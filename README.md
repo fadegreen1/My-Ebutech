@@ -1,1 +1,372 @@
-# My-Ebutech
+# EBUTECH Global Hub Innovation – Backend API
+
+Production-ready Node.js + Express + MongoDB backend for the EBUTECH website. It serves your existing frontend, handles contact form submissions, sends email notifications, and provides an authenticated admin API for managing enquiries and testimonials.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Runtime | Node.js ≥ 18 |
+| Framework | Express.js 4 |
+| Database | MongoDB + Mongoose |
+| Auth | JWT (HTTP-only cookie + Bearer) |
+| Email | Nodemailer (SMTP) |
+| Validation | express-validator |
+| Security | Helmet, CORS, Rate Limiting, HPP, Mongo Sanitize |
+| Logging | Winston + Morgan |
+| Password hashing | bcryptjs (12 rounds) |
+
+---
+
+## Folder Structure
+
+```
+ebutech-backend/
+├── config/
+│   └── database.js          # MongoDB connection
+├── controllers/
+│   ├── authController.js    # Admin login / logout / me
+│   ├── contactController.js # Service Request Form & inquiry management
+│   ├── testimonialController.js
+│   └── serviceCatalogController.js  # Service Category/Group/Service CRUD + public tree
+├── middleware/
+│   ├── auth.js              # JWT protect + role guard
+│   ├── errorHandler.js      # Global error handler
+│   ├── upload.js            # Multer config for Service Request Form attachments
+│   └── validators.js        # Input validation rules
+├── models/
+│   ├── Admin.js              # Admin user with bcrypt password
+│   ├── ContactInquiry.js     # Service Request Form submissions
+│   ├── Testimonial.js        # Website testimonials
+│   ├── ServiceCategory.js    # Level 1 of the Service Catalogue
+│   ├── ServiceGroup.js       # Level 2 — belongs to a ServiceCategory
+│   └── Service.js            # Level 3 (leaf) — belongs to a ServiceGroup
+├── routes/
+│   ├── adminRoutes.js       # /api/admin/* (incl. service catalogue CRUD)
+│   ├── contactRoutes.js     # /api/contact
+│   ├── testimonialRoutes.js # /api/testimonials
+│   └── serviceRoutes.js     # /api/services/tree (public catalogue)
+├── utils/
+│   ├── AppError.js          # Custom error class
+│   ├── email.js             # Nodemailer email helpers
+│   ├── logger.js            # Winston logger
+│   ├── seed.js               # Database seed script (admin, testimonials, catalogue)
+│   └── serviceCatalogueData.js  # Master Service Catalogue seed data
+├── views/                   # Server-rendered EJS pages (the marketing site)
+│   ├── partials/
+│   │   ├── head-nav.ejs      # Shared <head> + navbar (edit once, applies everywhere)
+│   │   └── footer.ejs        # Shared footer + scroll banner
+│   └── pages/
+│       ├── home.ejs
+│       ├── about.ejs
+│       ├── workforce.ejs
+│       ├── services.ejs
+│       ├── industries.ejs
+│       ├── why-us.ejs
+│       ├── contact.ejs       # Includes the dynamic Service Request Form
+│       └── 404.ejs
+├── public/                  # Static assets only
+│   ├── style.css
+│   ├── script.js             # Loads catalogue & submits multipart requests
+│   ├── images/
+│   ├── admin-dashboard.html  # Includes the Services management tab
+│   ├── admin-dashboard.js
+│   ├── admin-dashboard.css
+│   ├── admin-login.html
+│   └── admin-reset-password.html
+├── uploads/                 # Service Request Form photo/document attachments (created automatically)
+├── logs/                    # Created automatically in production
+├── app.js                   # Express app setup
+├── server.js                # Entry point
+├── .env.example             # Environment variable template
+├── .gitignore
+└── package.json
+```
+
+---
+
+## Quick Start
+
+### 1. Install Node.js and MongoDB
+
+- Node.js ≥ 18: https://nodejs.org
+- MongoDB Community: https://www.mongodb.com/try/download/community
+  - OR use MongoDB Atlas (free cloud tier): https://www.mongodb.com/atlas
+
+### 2. Clone / place the project
+
+```bash
+# If you received this as a zip, extract it, then:
+cd ebutech-backend
+```
+
+### 3. Install dependencies
+
+```bash
+npm install
+```
+
+### 4. Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and fill in:
+
+```env
+NODE_ENV=development
+PORT=5000
+MONGO_URI=mongodb://localhost:27017/ebutech
+
+JWT_SECRET=your_super_secret_key_minimum_64_characters_long_change_this
+JWT_EXPIRES_IN=7d
+JWT_COOKIE_EXPIRES_IN=7
+
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USER=your-gmail@gmail.com
+EMAIL_PASS=your-16-char-app-password
+EMAIL_FROM=EBUTECH Global Hub <no-reply@ebutechhub.com>
+ADMIN_EMAIL=ebutechglobalhubinnovation@gmail.com
+
+ALLOWED_ORIGINS=http://localhost:5000,https://www.ebutechhub.com
+```
+
+> **Gmail App Password**: Go to Google Account → Security → 2-Step Verification → App Passwords. Generate one for "Mail".
+
+### 5. Frontend files are already in place
+
+`style.css`, `script.js`, and `images/` live in `public/`. The pages themselves are the EJS views in `views/pages/` (see [Multi-Page Site (EJS)](#multi-page-site-ejs) below) — nothing to copy in manually.
+
+### 6. Seed the database
+
+```bash
+npm run seed
+```
+
+This creates:
+- **Superadmin**: `admin@ebutechhub.com` / `Ebutech@2024!`
+- 3 default testimonials
+- The full **Service Catalogue** (22 categories, 35 groups, 217 specific services) from `utils/serviceCatalogueData.js`, so the Service Request Form and Admin Dashboard have real data immediately
+
+Re-running `npm run seed` is always safe — it only inserts items that don't already exist (matched by name), so you can add new entries to `serviceCatalogueData.js` and re-seed without creating duplicates.
+
+> ⚠️ **Change the admin password immediately** after first login!
+
+### 7. Start the server
+
+```bash
+# Development (auto-reload)
+npm run dev
+
+# Production
+npm start
+```
+
+Visit: http://localhost:5000
+
+---
+
+## API Reference
+
+### Public Endpoints
+
+| Method | URL | Description |
+|---|---|---|
+| GET | `/api/health` | Server health check |
+| POST | `/api/contact` | Submit the Service Request Form (multipart/form-data) |
+| GET | `/api/testimonials` | Get published testimonials |
+| GET | `/api/services/tree` | Active Service Catalogue tree (Category → Group → Specific Service) |
+
+#### POST `/api/contact`
+Sent as `multipart/form-data` (so optional photo/document attachments can ride along). Fields:
+
+```
+name, email, phone
+serviceCategoryId, serviceGroupId, specificServiceId   ← chosen from GET /api/services/tree
+state, address, propertyType (optional), preferredDate (optional)
+message
+consent                                                 ← must be "true"
+attachments[]                                           ← up to 5 files, 8MB each (images/PDF)
+```
+
+The category/group/service IDs are re-validated against the live, active catalogue on the
+server before the request is saved — disabled or deleted items can never be submitted. The
+chosen names are snapshotted onto the saved request so historical job records stay accurate
+even if the catalogue later changes.
+
+**Response 201:**
+```json
+{
+  "status": "success",
+  "message": "Thank you! We'll be in touch shortly.",
+  "data": {
+    "id": "...",
+    "name": "Chidi Okafor",
+    "serviceCategory": { "id": "...", "name": "Electrical Services" },
+    "serviceGroup": { "id": "...", "name": "Standard Electrical Works" },
+    "specificService": { "id": "...", "name": "House wiring" },
+    "status": "pending"
+  }
+}
+```
+
+#### GET `/api/services/tree`
+Returns only active categories/groups/services, nested, for populating the Service Request
+Form's cascading dropdowns:
+```json
+{
+  "status": "success",
+  "data": [
+    {
+      "_id": "...", "name": "Electrical Services", "icon": "⚡",
+      "groups": [
+        { "_id": "...", "name": "Minor Electrical Repairs",
+          "services": [{ "_id": "...", "name": "Changing switches" }, ...] }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+### Admin Endpoints (require JWT)
+
+All admin routes need the header: `Authorization: Bearer <token>`
+or the `jwt` HttpOnly cookie set by the login endpoint.
+
+#### Auth
+
+| Method | URL | Description |
+|---|---|---|
+| POST | `/api/admin/auth/login` | Login, returns JWT |
+| POST | `/api/admin/auth/logout` | Clears cookie |
+| GET | `/api/admin/auth/me` | Current admin info |
+| PATCH | `/api/admin/auth/change-password` | Update password |
+
+#### Inquiries
+
+| Method | URL | Description |
+|---|---|---|
+| GET | `/api/admin/inquiries` | List with filter/pagination |
+| GET | `/api/admin/inquiries/stats` | Dashboard stats |
+| GET | `/api/admin/inquiries/:id` | Single inquiry |
+| PATCH | `/api/admin/inquiries/:id` | Update status/notes |
+| DELETE | `/api/admin/inquiries/:id` | Soft-delete (superadmin) |
+
+**Query params for GET /inquiries:**
+```
+?status=pending&category=<serviceCategoryId>&page=1&limit=20&sort=-createdAt&search=chidi
+```
+
+#### Testimonials
+
+| Method | URL | Description |
+|---|---|---|
+| GET | `/api/admin/testimonials` | All testimonials |
+| POST | `/api/admin/testimonials` | Create |
+| PATCH | `/api/admin/testimonials/:id` | Update |
+| DELETE | `/api/admin/testimonials/:id` | Delete (superadmin) |
+
+#### Service Catalogue (Category → Group → Specific Service)
+
+Lets administrators add/edit/delete/enable/disable services without touching any code —
+managed from the **Services** tab in the Admin Dashboard.
+
+| Method | URL | Description |
+|---|---|---|
+| GET | `/api/admin/services/tree` | Full catalogue (active + disabled), nested |
+| POST | `/api/admin/services/categories` | Create a Service Category |
+| PATCH | `/api/admin/services/categories/:id` | Edit / enable / disable a category |
+| DELETE | `/api/admin/services/categories/:id` | Delete a category + everything nested under it (superadmin) |
+| POST | `/api/admin/services/groups` | Create a Service Group (`category` id required) |
+| PATCH | `/api/admin/services/groups/:id` | Edit / enable / disable / re-parent a group |
+| DELETE | `/api/admin/services/groups/:id` | Delete a group + its services (superadmin) |
+| POST | `/api/admin/services` | Create a Specific Service (`group` id required) |
+| PATCH | `/api/admin/services/:id` | Edit / enable / disable / re-parent a service |
+| DELETE | `/api/admin/services/:id` | Delete a specific service (superadmin) |
+
+Disabling a category or group also hides everything nested beneath it from the public
+`GET /api/services/tree` endpoint, without deleting any data.
+
+---
+
+## Security Features
+
+- **Helmet** – sets secure HTTP headers
+- **CORS** – only allows origins listed in `ALLOWED_ORIGINS`
+- **Rate limiting** – 100 req/15 min globally; 5 submissions/15 min on the contact form
+- **Mongo sanitize** – strips `$` and `.` from inputs to prevent NoSQL injection
+- **HPP** – prevents HTTP parameter pollution
+- **JWT** – tokens stored in HttpOnly cookies (not accessible to JS)
+- **bcrypt** – passwords hashed with 12 rounds
+- **Body size limit** – 10KB max request body
+- **Input validation** – express-validator on all inputs
+- **Soft deletes** – inquiries are never permanently deleted unless superadmin
+
+---
+
+## Deployment (Production Checklist)
+
+- [ ] Set `NODE_ENV=production` in your environment
+- [ ] Use a strong, unique `JWT_SECRET` (64+ random characters)
+- [ ] Set `MONGO_URI` to your MongoDB Atlas connection string
+- [ ] Set `ALLOWED_ORIGINS` to your actual domain(s)
+- [ ] Use HTTPS (required for `secure` cookie flag)
+- [ ] Put Nginx in front for SSL termination and static file serving
+- [ ] Create `logs/` directory (auto-created in production by Winston)
+- [ ] Change the default admin password
+
+### Recommended Platforms
+- **Railway** – `railway up` (zero config, free tier available)
+- **Render** – connect GitHub repo, set env vars in dashboard
+- **DigitalOcean App Platform** – production-grade, easy scaling
+- **VPS (Ubuntu)** – use PM2 for process management: `pm2 start server.js --name ebutech`
+
+---
+
+## Frontend Integration
+
+The `public/script.js` automatically calls `POST /api/contact` when the form is submitted. No changes to your HTML or CSS are needed. The script falls back gracefully if the API is unreachable (e.g., during development without the server running).
+
+The testimonials section is also hydrated from the API (`GET /api/testimonials`) and falls back to the static HTML if the API is unavailable.
+
+---
+
+## Multi-Page Site (EJS)
+
+The site is a set of separate pages rendered server-side with **EJS**, not one long scrolling page and not a single-page app:
+
+| URL | View | Content |
+|---|---|---|
+| `/` or `/home` | `views/pages/home.ejs` | Hero, teasers, testimonials |
+| `/about` | `views/pages/about.ejs` | About, mission/vision, core values |
+| `/workforce` | `views/pages/workforce.ejs` | Hire Professionals, How It Works |
+| `/services` | `views/pages/services.ejs` | Engineering Solutions, Projects |
+| `/industries` | `views/pages/industries.ejs` | Industries We Serve |
+| `/why-us` | `views/pages/why-us.ejs` | Why EBUTECH, checklist, testimonials |
+| `/contact` | `views/pages/contact.ejs` | Contact form (unchanged) |
+
+Unmatched routes render `views/pages/404.ejs` with a 404 status.
+
+**The navbar and footer only exist in one place**, so you never edit them per-page:
+
+```
+views/partials/head-nav.ejs   <- <head>, meta title/description, navbar
+views/partials/footer.ejs     <- footer, scroll banner, closing tags
+views/pages/<page>.ejs        <- the unique content for one page
+app.js                        <- page titles/descriptions + route -> view mapping
+```
+
+Every page starts with `<%- include('../partials/head-nav', { title, desc, active }) %>` and ends with `<%- include('../partials/footer') %>`. `app.js` passes `title`, `desc`, and `active` (which nav link to highlight) for each route -- see the `PAGES` object near the top of the route definitions.
+
+There's no build step -- edit a `.ejs` file and refresh the page; Express renders it fresh on every request. `public/` now holds only static assets (`style.css`, `script.js`, `images/`) plus the separate admin pages (`admin-login.html`, `admin-dashboard.html`, `admin-reset-password.html`), which are unaffected by any of this.
+
+
+## License
+
+Proprietary – EBUTECH Global Hub Innovation © 2024

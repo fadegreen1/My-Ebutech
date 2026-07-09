@@ -1,0 +1,215 @@
+// app.js
+// Express app configuration – middleware stack, routes, error handling
+
+const express = require('express');
+const morgan = require('morgan');
+const helmet = require('helmet');
+const cors = require('cors');
+const compression = require('compression');
+const cookieParser = require('cookie-parser');
+const mongoSanitize = require('express-mongo-sanitize');
+const hpp = require('hpp');
+const rateLimit = require('express-rate-limit');
+const path = require('path');
+
+const logger = require('./utils/logger');
+const AppError = require('./utils/AppError');
+const errorHandler = require('./middleware/errorHandler');
+
+// Route modules
+const contactRoutes = require('./routes/contactRoutes');
+const adminRoutes = require('./routes/adminRoutes');
+const testimonialRoutes = require('./routes/testimonialRoutes');
+const siteContentRoutes = require('./routes/siteContentRoutes');
+const serviceRoutes = require('./routes/serviceRoutes');
+
+const app = express();
+
+// ── View Engine (EJS) ─────────────────────────────────────────────────────────
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+
+// ── Trust proxy (for correct IP behind Nginx/Heroku/Railway) ─────────────────
+app.set('trust proxy', 1);
+
+// ── Security Headers (Helmet) ─────────────────────────────────────────────────
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // Disable for API; enable if serving HTML
+    crossOriginEmbedderPolicy: false,
+  })
+);
+
+// ── CORS ──────────────────────────────────────────────────────────────────────
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5000')
+  .split(',')
+  .map((o) => o.trim());
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (curl, Postman) in development
+      if (!origin && process.env.NODE_ENV !== 'production') return callback(null, true);
+      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      callback(new Error(`CORS policy: origin ${origin} not allowed`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+
+// ── Global Rate Limiter ───────────────────────────────────────────────────────
+const globalLimiter = rateLimit({
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || 900000),
+  max: parseInt(process.env.RATE_LIMIT_MAX || 100),
+  message: {
+    status: 'fail',
+    message: 'Too many requests from this IP. Please try again later.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api', globalLimiter);
+
+// ── HTTP Request Logger ───────────────────────────────────────────────────────
+if (process.env.NODE_ENV === 'development') {
+  app.use(morgan('dev'));
+} else {
+  // Stream morgan output through winston
+  app.use(
+    morgan('combined', {
+      stream: { write: (message) => logger.info(message.trim()) },
+    })
+  );
+}
+
+// ── Body Parsers ──────────────────────────────────────────────────────────────
+app.use(express.json({ limit: '10kb' }));       // Reject very large payloads
+app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+app.use(cookieParser());
+
+// ── Data Sanitisation ─────────────────────────────────────────────────────────
+app.use(mongoSanitize()); // Prevent NoSQL injection (strips $ and . from input)
+app.use(hpp());           // Prevent HTTP parameter pollution
+
+// ── Compression ───────────────────────────────────────────────────────────────
+app.use(compression());
+
+// ── Static Files (serve assets — css, js, images — from /public) ─────────────
+// Admin pages (admin-login.html etc.) also live here as plain static HTML
+// and are unaffected by the page routes below.
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ── Static Files (serve uploaded Service Request attachments) ────────────────
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// ── Marketing Site Pages (server-rendered EJS) ────────────────────────────────
+// Shared navbar/footer live in views/partials/ and are included on every page,
+// so they only ever need to be edited in one place.
+const PAGES = {
+  home: {
+    view: 'pages/home',
+    title: 'EBUTECH Global Hub Innovation | Hire Verified Engineers & Technicians in Nigeria',
+    desc: "Nigeria's trusted engineering, facility management, and workforce solutions company. Hire verified engineers, technicians, artisans, and skilled professionals — fast, trusted, professional.",
+  },
+  about: {
+    view: 'pages/about',
+    title: 'About Us | EBUTECH Global Hub Innovation',
+    desc: 'EBUTECH Global Hub Innovation is a registered Nigerian engineering and workforce solutions company. Learn about our mission, vision, and core values.',
+  },
+  workforce: {
+    view: 'pages/workforce',
+    title: 'Hire Professionals | EBUTECH Global Hub Innovation',
+    desc: 'Hire verified engineers, technicians, artisans, and skilled professionals on demand — available across Nigeria with rapid response.',
+  },
+  services: {
+    view: 'pages/services',
+    title: 'Engineering Solutions | EBUTECH Global Hub Innovation',
+    desc: 'Complete technical and engineering solutions under one trusted platform — electrical, AC, plumbing, CCTV, cleaning, and flooring services.',
+  },
+  industries: {
+    view: 'pages/industries',
+    title: 'Industries We Serve | EBUTECH Global Hub Innovation',
+    desc: 'Healthcare, commercial, residential, industrial, hospitality, government, and more — EBUTECH serves every sector across Nigeria.',
+  },
+  'why-us': {
+    view: 'pages/why-us',
+    title: 'Why EBUTECH | EBUTECH Global Hub Innovation',
+    desc: 'Why thousands trust EBUTECH — verified professionals, fast response, transparent pricing, and corporate-quality service delivery.',
+  },
+  contact: {
+    view: 'pages/contact',
+    title: 'Contact Us | EBUTECH Global Hub Innovation',
+    desc: 'Get in touch with EBUTECH Global Hub Innovation to hire a verified professional, request a consultation, or ask a question.',
+  },
+  privacy: {
+    view: 'pages/privacy',
+    title: 'Privacy Policy | EBUTECH Global Hub Innovation',
+    desc: 'How EBUTECH Global Hub Innovation collects, uses, and protects your information.',
+  },
+  terms: {
+    view: 'pages/terms',
+    title: 'Terms & Conditions | EBUTECH Global Hub Innovation',
+    desc: 'The terms that govern your use of the EBUTECH website and services.',
+  },
+};
+
+function renderPage(key) {
+  const meta = PAGES[key];
+  return (req, res) => {
+    res.render(meta.view, { title: meta.title, desc: meta.desc, active: key });
+  };
+}
+
+app.get(['/', '/home'], renderPage('home'));
+app.get('/about', renderPage('about'));
+app.get('/workforce', renderPage('workforce'));
+app.get('/services', renderPage('services'));
+app.get('/industries', renderPage('industries'));
+app.get('/why-us', renderPage('why-us'));
+app.get('/contact', renderPage('contact'));
+app.get('/privacy', renderPage('privacy'));
+app.get('/terms', renderPage('terms'));
+
+// ── API Routes ────────────────────────────────────────────────────────────────
+app.use('/api/contact', contactRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/testimonials', testimonialRoutes);
+app.use('/api/site-content', siteContentRoutes); // Public CMS content for the main website
+app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category → Group → Specific Service)
+
+// ── Health Check ──────────────────────────────────────────────────────────────
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    status: 'success',
+    message: 'EBUTECH API is running',
+    environment: process.env.NODE_ENV,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// ── 404 Fallback (this is a multi-page site, not a SPA) ───────────────────────
+// If express.static and the page routes above didn't match, render the
+// branded 404 page.
+app.get('*', (req, res, next) => {
+  // Don't intercept API routes
+  if (req.originalUrl.startsWith('/api')) {
+    return next(new AppError(`Cannot ${req.method} ${req.originalUrl}`, 404));
+  }
+  res.status(404).render('pages/404', {
+    title: 'Page Not Found | EBUTECH Global Hub Innovation',
+    desc: 'The page you are looking for could not be found.',
+    active: '',
+  });
+});
+
+// ── 404 for unmatched API routes ──────────────────────────────────────────────
+app.use('/api/*', (req, res, next) => {
+  next(new AppError(`Cannot find ${req.originalUrl} on this server`, 404));
+});
+
+// ── Global Error Handler ──────────────────────────────────────────────────────
+app.use(errorHandler);
+
+module.exports = app;

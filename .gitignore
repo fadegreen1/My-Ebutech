@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Environment variables — never commit real secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Uploaded files (user content, not source)
+uploads/
+
+# OS/editor cruft
+.DS_Store
+.vscode/
+.idea/

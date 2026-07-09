@@ -1,0 +1,118 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+
+  <!-- ==================== PAGE HERO ==================== -->
+  <section class="page-hero">
+    <div class="container">
+      <span class="eyebrow">CONTACT US</span>
+      <h1>Let's get your project moving.</h1>
+      <p>Send us the details below and we'll match you with the right specialist — usually within 24 hours.</p>
+    </div>
+  </section>
+
+  <!-- ==================== CONTACT ==================== -->
+  <section class="cta-contact" id="contact">
+    <div class="container cta-contact-inner">
+      <!-- Left CTA -->
+      <div class="cta-left">
+        <h2>Need a Verified <span class="hero-accent">Professional</span> Today?</h2>
+        <p>Hire qualified engineers, technicians, artisans, and skilled professionals with confidence.</p>
+        <div class="final-cta-tagline" style="margin-bottom:24px;">Professional Service. Verified Workforce. Nationwide Coverage.</div>
+        <div class="cta-buttons">
+          <a href="#contact" class="btn btn-primary">Get Free Consultation <span class="btn-arrow">→</span></a>
+          <a href="tel:08160125533" class="btn btn-outline-dark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 014.5 11.07 19.79 19.79 0 011.42 2.45 2 2 0 013.41.27h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L7.09 8a16 16 0 006.29 6.29l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+            Call Now: 081-6012-5533
+          </a>
+        </div>
+      </div>
+
+      <!-- Center Contact Info -->
+      <div class="contact-info">
+        <h3>CONTACT INFORMATION</h3>
+        <div class="contact-list">
+          <div class="contact-row">
+            <span class="contact-icon" style="color:var(--gold)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 6-9 12-9 12s-9-6-9-12a9 9 0 1 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>
+            <span>Port Harcourt, Rivers State, Nigeria</span>
+          </div>
+          <div class="contact-row">
+            <span class="contact-icon" style="color:var(--gold)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 014.5 11.07 19.79 19.79 0 011.42 2.45 2 2 0 013.41.27h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L7.09 8a16 16 0 006.29 6.29l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg></span>
+            <span>+234 8160125533</span>
+          </div>
+          <div class="contact-row">
+            <span class="contact-icon" style="color:var(--gold)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg></span>
+            <span>info@eburechhub.com</span>
+          </div>
+          <div class="contact-row">
+            <span class="contact-icon" style="color:var(--gold)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></svg></span>
+            <span>ebutechglobalhubinnovation@gmail.com</span>
+          </div>
+          <div class="contact-row">
+            <span class="contact-icon" style="color:var(--gold)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/></svg></span>
+            <span>www.ebutechhub.com</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Form (UNCHANGED — form fields/logic left exactly as-is) -->
+      <div class="contact-form-wrap">
+        <div class="contact-form-grid">
+          <input type="text" placeholder="Your Name" class="form-input" id="reqName" />
+          <input type="email" placeholder="Email Address" class="form-input" id="reqEmail" />
+          <input type="tel" placeholder="Phone Number" class="form-input full-span" id="reqPhone" />
+
+          <select class="form-input full-span" id="reqCategory">
+            <option value="" disabled selected>Loading service categories…</option>
+          </select>
+          <select class="form-input full-span" id="reqGroup" disabled>
+            <option value="" disabled selected>Select a Service Category first</option>
+          </select>
+          <select class="form-input full-span" id="reqService" disabled>
+            <option value="" disabled selected>Select a Service Group first</option>
+          </select>
+
+          <select class="form-input full-span" id="reqState">
+            <option value="" disabled selected>State</option>
+          </select>
+          <select class="form-input full-span" id="reqPropertyType">
+            <option value="" disabled selected>Property Type (optional)</option>
+            <option>Home</option>
+            <option>Office</option>
+            <option>Shop</option>
+            <option>Hotel</option>
+            <option>Church</option>
+            <option>School</option>
+            <option>Factory</option>
+            <option>Estate</option>
+            <option>Other</option>
+          </select>
+          <input type="text" placeholder="Full Address (where the service is needed)" class="form-input full-span" id="reqAddress" />
+
+          <div class="form-field full-span">
+            <label class="form-field-label" for="reqDate">Preferred Service Date <span>(optional)</span></label>
+            <input type="date" class="form-input" id="reqDate" />
+          </div>
+
+          <textarea placeholder="Describe the service you need" class="form-input full-span form-textarea" id="reqMessage"></textarea>
+
+          <div class="form-field full-span">
+            <label class="form-field-label" for="reqAttachments">Upload Photos or Documents <span>(optional, up to 5 files, 8MB each)</span></label>
+            <input type="file" class="form-input form-file" id="reqAttachments" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" />
+          </div>
+
+          <label class="form-consent-row full-span" for="reqConsent">
+            <input type="checkbox" id="reqConsent" />
+            <span>I consent to be contacted by EBUTECH regarding this service request.</span>
+          </label>
+
+          <button type="button" class="btn btn-primary full-span form-submit" id="submitBtn">
+            Submit Request <span class="btn-arrow">→</span>
+          </button>
+        </div>
+        <div class="form-success" id="formSuccess">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><polyline points="20 6 9 17 4 12"/></svg>Thank you! We'll be in touch shortly.
+        </div>
+      </div>
+    </div>
+  </section>
+
+<%- include('../partials/footer') %>

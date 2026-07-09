@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title><%= title %></title>
+  <meta name="description" content="<%= desc %>" />
+  <meta name="theme-color" content="#111111" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+  <!-- ==================== NAVBAR ==================== -->
+  <header class="navbar" id="navbar">
+    <div class="container nav-inner">
+      <!-- Logo -->
+      <a href="/home" class="logo">
+        <div class="logo-icon">
+          <img src="images/logo36.png" alt="EBUTECH Logo" class="logo-img">
+        </div>
+        <div class="logo-text">
+          <span class="logo-name">EBUTECH</span>
+        </div>
+      </a>
+
+      <!-- Desktop Nav -->
+      <nav class="nav-links" id="navLinks">
+        <a href="/home" class="nav-link<%= active === 'home' ? ' active' : '' %>">Home</a>
+        <a href="/about" class="nav-link<%= active === 'about' ? ' active' : '' %>">About</a>
+        <a href="/workforce" class="nav-link<%= active === 'workforce' ? ' active' : '' %>">Hire Professionals</a>
+        <a href="/services" class="nav-link<%= active === 'services' ? ' active' : '' %>">Engineering Solutions</a>
+        <a href="/industries" class="nav-link<%= active === 'industries' ? ' active' : '' %>">Industries</a>
+        <a href="/why-us" class="nav-link<%= active === 'why-us' ? ' active' : '' %>">Why EBUTECH</a>
+        <a href="/contact" class="nav-link<%= active === 'contact' ? ' active' : '' %>">Contact</a>
+      </nav>
+
+      <!-- Right actions -->
+      <div class="nav-actions">
+        <a href="/contact" class="btn btn-primary">Hire a Professional</a>
+        <button class="hamburger" id="hamburger" aria-label="Toggle menu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>

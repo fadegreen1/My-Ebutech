@@ -1,0 +1,145 @@
+// middleware/validators.js
+// Input validation rules using express-validator
+
+const { body, validationResult } = require('express-validator');
+const AppError = require('../utils/AppError');
+
+/** Run validation and return 422 if any errors exist */
+exports.validate = (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    const messages = errors.array().map((e) => e.msg).join('. ');
+    return next(new AppError(messages, 422));
+  }
+  next();
+};
+
+// ── Service Request Form (public) ──────────────────────────────────────────────
+// The 3-level service selection (category/group/specific service) is cross-checked
+// against the live database in contactController so disabled/renamed/deleted
+// catalogue items can never be submitted — see serviceCatalogController.resolveSelection.
+const mongoose = require('mongoose');
+const isObjectId = (value) => mongoose.Types.ObjectId.isValid(value);
+
+exports.contactFormRules = [
+  body('name').trim().notEmpty().withMessage('Name is required')
+    .isLength({ min: 2, max: 100 }).withMessage('Name must be 2–100 characters').escape(),
+  body('email').trim().notEmpty().withMessage('Email is required')
+    .isEmail().withMessage('Please provide a valid email address').normalizeEmail(),
+  body('phone').trim().notEmpty().withMessage('Phone number is required')
+    .matches(/^[\+]?[\d\s\-\(\)]{7,20}$/).withMessage('Please provide a valid phone number'),
+
+  body('serviceCategoryId').notEmpty().withMessage('Please select a service category')
+    .custom(isObjectId).withMessage('Invalid service category selection'),
+  body('serviceGroupId').notEmpty().withMessage('Please select a service group')
+    .custom(isObjectId).withMessage('Invalid service group selection'),
+  body('specificServiceId').notEmpty().withMessage('Please select a specific service')
+    .custom(isObjectId).withMessage('Invalid specific service selection'),
+
+  body('state').trim().notEmpty().withMessage('State is required')
+    .isLength({ max: 100 }).withMessage('State name cannot exceed 100 characters').escape(),
+  body('address').trim().notEmpty().withMessage('Address is required')
+    .isLength({ min: 5, max: 300 }).withMessage('Address must be 5–300 characters').escape(),
+  body('propertyType').optional({ checkFalsy: true }).trim()
+    .isIn(['Home', 'Office', 'Shop', 'Hotel', 'Church', 'School', 'Factory', 'Estate', 'Other'])
+    .withMessage('Invalid property type selection'),
+  body('preferredDate').optional({ checkFalsy: true })
+    .isISO8601().withMessage('Please provide a valid preferred date').toDate(),
+
+  body('message').trim().notEmpty().withMessage('Please describe the service you need')
+    .isLength({ min: 10, max: 2000 }).withMessage('Description must be 10–2000 characters').escape(),
+
+  body('consent').custom((value) => value === true || value === 'true' || value === 'on')
+    .withMessage('You must consent to be contacted regarding this request'),
+];
+
+// ── Admin Auth ────────────────────────────────────────────────────────────────
+exports.adminLoginRules = [
+  body('email').trim().notEmpty().withMessage('Email is required')
+    .isEmail().withMessage('Please provide a valid email').normalizeEmail(),
+  body('password').notEmpty().withMessage('Password is required')
+    .isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
+];
+
+// ── Inquiry Status Update ─────────────────────────────────────────────────────
+// Status values per spec: Pending → In Progress → Completed / Cancelled
+exports.updateInquiryStatusRules = [
+  body('status').notEmpty().withMessage('Status is required')
+    .isIn(['pending', 'in-progress', 'completed', 'cancelled'])
+    .withMessage('Invalid status value. Must be: pending, in-progress, completed, or cancelled'),
+  body('adminNotes').optional().trim()
+    .isLength({ max: 1000 }).withMessage('Admin notes cannot exceed 1000 characters').escape(),
+  body('technician').optional().trim()
+    .isLength({ max: 100 }).withMessage('Technician name cannot exceed 100 characters').escape(),
+];
+
+// ── Testimonial ───────────────────────────────────────────────────────────────
+exports.testimonialRules = [
+  body('clientName').trim().notEmpty().withMessage('Client name is required')
+    .isLength({ max: 100 }).withMessage('Client name cannot exceed 100 characters').escape(),
+  body('clientTitle').trim().notEmpty().withMessage('Client title is required')
+    .isLength({ max: 100 }).withMessage('Client title cannot exceed 100 characters').escape(),
+  body('company').optional().trim().isLength({ max: 150 }).escape(),
+  body('rating').notEmpty().withMessage('Rating is required')
+    .isInt({ min: 1, max: 5 }).withMessage('Rating must be between 1 and 5'),
+  body('testimonial').trim().notEmpty().withMessage('Testimonial text is required')
+    .isLength({ min: 20, max: 500 }).withMessage('Testimonial must be 20–500 characters').escape(),
+  body('industry').optional()
+    .isIn(['Healthcare','Commercial','Educational','Industrial','Residential','Other'])
+    .withMessage('Invalid industry selection'),
+];
+
+// ── Service Catalogue: Category / Group / Specific Service ────────────────────
+// These only run on CREATE; PATCH (edit/enable/disable) intentionally skips strict
+// validation so admins can toggle a single field (e.g. isActive) without resending
+// the whole record — matches the existing pattern used for testimonials.
+exports.serviceCategoryRules = [  body('name').trim().notEmpty().withMessage('Category name is required')
+    .isLength({ max: 100 }).withMessage('Category name cannot exceed 100 characters'),
+  body('icon').optional().trim().isLength({ max: 10 }).withMessage('Icon should be a short emoji'),
+  body('description').optional().trim().isLength({ max: 300 }).escape(),
+  body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
+  body('displayOrder').optional().isInt().withMessage('displayOrder must be a number'),
+];
+
+exports.serviceGroupRules = [
+  body('name').trim().notEmpty().withMessage('Group name is required')
+    .isLength({ max: 120 }).withMessage('Group name cannot exceed 120 characters'),
+  body('category').notEmpty().withMessage('A parent category is required')
+    .custom(isObjectId).withMessage('Invalid category id'),
+  body('description').optional().trim().isLength({ max: 300 }).escape(),
+  body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
+  body('displayOrder').optional().isInt().withMessage('displayOrder must be a number'),
+];
+
+exports.serviceRules = [
+  body('name').trim().notEmpty().withMessage('Service name is required')
+    .isLength({ max: 150 }).withMessage('Service name cannot exceed 150 characters'),
+  body('group').notEmpty().withMessage('A parent group is required')
+    .custom(isObjectId).withMessage('Invalid group id'),
+  body('description').optional().trim().isLength({ max: 300 }).escape(),
+  body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
+  body('displayOrder').optional().isInt().withMessage('displayOrder must be a number'),
+];
+
+// ── Worker (Worker Management / Assignment Workflow) ──────────────────────────
+const Worker = require('../models/Worker');
+
+exports.workerRules = [
+  body('fullName').trim().notEmpty().withMessage('Full name is required')
+    .isLength({ min: 2, max: 100 }).withMessage('Full name must be 2–100 characters').escape(),
+  body('phone').trim().notEmpty().withMessage('Phone number is required')
+    .matches(/^[\+]?[\d\s\-\(\)]{7,20}$/).withMessage('Please provide a valid phone number'),
+  body('email').trim().notEmpty().withMessage('Email is required')
+    .isEmail().withMessage('Please provide a valid email address').normalizeEmail(),
+  body('state').trim().notEmpty().withMessage('State is required')
+    .isLength({ max: 100 }).withMessage('State name cannot exceed 100 characters').escape(),
+  body('profession').trim().notEmpty().withMessage('Profession/sector is required')
+    .isIn(Worker.PROFESSIONS).withMessage('Please select a valid profession/sector'),
+  body('notes').optional({ checkFalsy: true }).trim()
+    .isLength({ max: 500 }).withMessage('Notes cannot exceed 500 characters').escape(),
+];
+
+exports.assignWorkerRules = [
+  body('workerId').notEmpty().withMessage('A worker must be selected')
+    .custom(isObjectId).withMessage('Invalid worker selection'),
+];
