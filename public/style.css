@@ -1939,3 +1939,66 @@ h4 { font-size: 1rem; font-weight: 700; }
     margin-left:auto; margin-right:auto;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   REFINEMENTS v2  ·  cleaner, more app-like (Starlink-style): lightly-rounded
+   buttons, fewer decorative icons, tightened cards & spacing.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Buttons: back to lightly-rounded corners (not full pills), everywhere */
+.btn{ border-radius: 6px; }
+.nav-actions .btn-primary,
+.form-submit{ border-radius: 6px; }
+
+/* Breathing room above centred CTAs — fixes the "See Why Businesses Trust Us"
+   button sitting too close to / overlapping the stat cards above it */
+.projects-cta{ margin-top: 48px; }
+
+/* Fewer icons: drop the decorative stat / about / vision glyphs for a clean,
+   typographic look. Numbers and words carry the message. */
+.stat-icon,
+.about-icon,
+.vision-icon{ display: none !important; }
+.about-icon-item{ font-size: 14px; }
+.vision-card{ gap: 0; }
+
+/* Home · About-teaser value list (replaces the old icon grid) */
+.about-teaser-values{ gap: 14px; }
+.value-item{
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--gold);
+  border-radius: 8px;
+  background: #fff;
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+.value-item:hover{ transform: translateY(-2px); box-shadow: var(--shadow); }
+.value-item strong{ display:block; font-size: 14.5px; font-weight: 700; color: var(--dark); margin-bottom: 3px; }
+.value-item span{ font-size: 12.5px; color: var(--gray); }
+
+/* Home · Services teaser — clean text cards (no icon badges) */
+.service-card-mini{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 92px;
+  padding: 20px 16px;
+  text-align: center;
+  text-decoration: none;
+}
+.service-card-mini h3{
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dark);
+  letter-spacing: 0.1px;
+}
+.service-card-mini:hover h3{ color: var(--gold-dark); }
+
+/* Interior-page CTA strip (About, Why-Us): cinematic dark, like the admin */
+.page-cta-strip{
+  background:
+    radial-gradient(circle at 15% 20%, rgba(245,166,35,0.14) 0%, transparent 45%),
+    radial-gradient(circle at 85% 85%, rgba(245,166,35,0.10) 0%, transparent 46%),
+    linear-gradient(135deg,#151517 0%,#0c0c0d 100%);
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
