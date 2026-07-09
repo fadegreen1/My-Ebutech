@@ -1097,7 +1097,12 @@ kbd {
    PREMIUM DARK THEME  ·  cinematic SpaceX/Starlink look, matched to the
    admin login page.  Appended last so it layers cleanly over the base styles
    above without rewriting them.  Structure/markup unchanged — skin only.
+
+   Scoped to prefers-color-scheme: dark so the panel follows the device/OS
+   appearance — cinematic dark in dark mode, the original clean light theme
+   in light mode. (Toggling your phone's Light/Dark switch flips it live.)
    ══════════════════════════════════════════════════════════════════════════ */
+@media (prefers-color-scheme: dark) {
 :root{
   --pd-bg:        #0c0c0d;
   --pd-card:      rgba(255,255,255,0.038);
@@ -1255,3 +1260,5 @@ kbd{ background: rgba(255,255,255,0.06); border-color: var(--border); color: var
    Buttons on gold keep their dark glyph. ─────────────────────────────── */
 img[src*="lucide"]{ filter: brightness(0) invert(0.82); }
 .btn-primary img, .page-btn.active img, .nav-item.active img{ filter: none; }
+
+} /* end @media (prefers-color-scheme: dark) — premium dark theme */

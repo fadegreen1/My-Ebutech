@@ -238,6 +238,8 @@ h4 { font-size: 1rem; font-weight: 700; }
   align-items: center;
   gap: 16px;
   flex-shrink: 0;
+  margin-left: auto; /* keeps the hamburger pinned to the far right on mobile,
+                        where .nav-links leaves the flow (position:fixed) */
 }
 .nav-phone {
   display: flex;
@@ -1798,4 +1800,142 @@ h4 { font-size: 1rem; font-weight: 700; }
 @media (max-width: 640px) {
   .footer-copy { display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .footer-legal-links { margin-left: 0; padding-left: 0; border-left: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PREMIUM REFINEMENTS  ·  cohesive with the admin login/portal:
+   pill buttons, cinematic dark sections (light page, dark "wow" bands),
+   redesigned footer, and mobile-centred CTAs. Appended last to layer over
+   the base styles without rewriting them.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Buttons: clean Apple/SpaceX-style pills ──────────────────────────── */
+.btn{
+  padding: 14px 30px;
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  border-radius: 999px;
+  line-height: 1;
+}
+.btn-primary{ box-shadow: 0 6px 20px -8px rgba(212,175,55,0.6); }
+.btn-primary:hover{ transform: translateY(-2px); box-shadow: 0 12px 28px -10px rgba(212,175,55,0.7); }
+.btn-outline:hover, .btn-outline-dark:hover{ transform: translateY(-2px); }
+.btn-arrow{ font-size: 1.05em; }
+/* Compact nav button (the big pill would crowd the header) */
+.nav-actions .btn-primary{ padding: 10px 22px; min-height: 42px; font-size: 14px; }
+.form-submit{ border-radius: 999px; }
+
+/* ── Cinematic dark bands (mirror the admin login backdrop) ───────────── */
+.page-hero{
+  background:
+    radial-gradient(circle at 12% 18%, rgba(245,166,35,0.18) 0%, transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(245,166,35,0.11) 0%, transparent 46%),
+    linear-gradient(135deg,#151517 0%,#0c0c0d 100%);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.page-hero::before{ opacity: 0.05; }
+
+.workforce-teaser{
+  background:
+    radial-gradient(circle at 15% 20%, rgba(245,166,35,0.14) 0%, transparent 44%),
+    radial-gradient(circle at 85% 80%, rgba(245,166,35,0.10) 0%, transparent 46%),
+    #0c0c0d;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.final-cta{
+  background:
+    radial-gradient(circle at 20% 15%, rgba(245,166,35,0.15) 0%, transparent 45%),
+    radial-gradient(circle at 82% 92%, rgba(245,166,35,0.10) 0%, transparent 46%),
+    linear-gradient(180deg,#151517 0%,#0c0c0d 100%);
+}
+.final-cta h2{ color:#ffffff; }
+.final-cta p{ color:#b6b6bf; }
+.final-cta-tagline{ color:#ffffff; }
+.final-cta .btn-outline{ color:#fff; border-color: rgba(255,255,255,0.28); }
+.final-cta .btn-outline:hover{ background:#fff; color:#151515; border-color:#fff; }
+
+/* ── Redesigned footer ────────────────────────────────────────────────── */
+.footer{
+  position: relative;
+  overflow: hidden;
+  background: #0c0c0d;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding: 60px 0 0;
+}
+.footer-glow{
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(circle at 10% 0%, rgba(245,166,35,0.14) 0%, transparent 40%),
+    radial-gradient(circle at 92% 12%, rgba(245,166,35,0.07) 0%, transparent 46%);
+}
+.footer .container{ position: relative; z-index: 1; }
+.footer-inner{
+  display: grid;
+  grid-template-columns: 1.7fr 1fr 1fr 1.4fr;
+  gap: 40px;
+  align-items: flex-start;
+  padding: 8px 24px 44px;
+}
+.footer-brand{ max-width: 340px; }
+.footer-logo{ display: inline-flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.footer-logo-icon{ display: inline-flex; align-items: center; }
+.footer-logo-icon .logo-img{ display: block; width: 34px; height: 34px; object-fit: contain; }
+.footer-brand-name{
+  font-weight: 800; font-size: 20px; letter-spacing: 1px;
+  background: linear-gradient(180deg,#FFF4B0 0%,#F4C542 45%,#B8860B 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.footer-brand-desc{ color:#9a9aa3; font-size:13.5px; line-height:1.75; margin-bottom:20px; }
+.footer-col{ display:flex; flex-direction:column; gap:12px; }
+.footer-col h4{
+  color:#fff; font-size:12px; font-weight:700; letter-spacing:1.2px;
+  text-transform:uppercase; margin-bottom:4px;
+}
+.footer-col a{ color:#9a9aa3; font-size:13.5px; transition:color .2s; }
+.footer-col a:hover{ color:var(--gold-light); }
+.footer-contact a{ word-break:break-word; }
+.footer-contact span{ color:#6f6f78; font-size:13px; line-height:1.6; }
+.footer-social{ display:flex; gap:10px; }
+.footer .social-icon{
+  width:36px; height:36px; border-radius:9px;
+  background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.10);
+  color:#c9c9d0; display:flex; align-items:center; justify-content:center; transition:all .2s;
+}
+.footer .social-icon:hover{ background:var(--gold); border-color:var(--gold); color:#151515; transform:translateY(-2px); }
+.footer-bottom{
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;
+  padding:20px 24px; margin:0 auto; border-top:1px solid rgba(255,255,255,0.07);
+}
+.footer-copy{ color:#6f6f78; font-size:12.5px; }
+.footer-legal-links{ display:flex; align-items:center; gap:10px; }
+.footer-legal-links a{ color:#9a9aa3; font-size:12.5px; text-decoration:none; }
+.footer-legal-links a:hover{ color:var(--gold-light); text-decoration:none; }
+
+@media (max-width: 900px){
+  .footer-inner{ grid-template-columns:1fr 1fr; gap:32px; }
+  .footer-brand{ grid-column:1 / -1; max-width:none; }
+}
+@media (max-width: 560px){
+  .footer-inner{ grid-template-columns:1fr; text-align:center; }
+  .footer-logo{ justify-content:center; }
+  .footer-social{ justify-content:center; }
+  .footer-col{ align-items:center; }
+  .footer-bottom{ flex-direction:column; text-align:center; }
+}
+
+/* ── Mobile: centre the CTAs (full-width pills) ───────────────────────── */
+@media (max-width: 640px){
+  .hero-buttons, .cta-buttons, .cta-buttons-center,
+  .projects-cta, .final-cta .cta-buttons { justify-content:center; }
+  .workforce-teaser-inner{ justify-content:center; text-align:center; }
+  .hero-buttons .btn, .cta-buttons .btn, .cta-buttons-center .btn,
+  .projects-cta .btn, .final-cta .btn, .workforce-teaser .btn, .about-teaser-text .btn{
+    width:100%; max-width:320px; justify-content:center;
+    margin-left:auto; margin-right:auto;
+  }
 }
