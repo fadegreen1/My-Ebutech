@@ -1,0 +1,600 @@
+/* ============================================================
+   EBUTECH – Main JavaScript
+   Handles: mobile nav, scroll effects, reveal animations,
+            active nav link tracking, contact form submission,
+            dynamic testimonials from API
+   ============================================================ */
+
+(function () {
+  'use strict';
+
+  /* ---------------------------------------------------------
+     CONFIGURATION
+     --------------------------------------------------------- */
+  // In production this file is served from the same origin,
+  // so an empty string resolves to the same host:port.
+  const API_BASE = '';
+
+  /* ---------------------------------------------------------
+     1. MOBILE NAV TOGGLE
+     --------------------------------------------------------- */
+  const hamburger = document.getElementById('hamburger');
+  const navLinks = document.getElementById('navLinks');
+
+  if (hamburger && navLinks) {
+    const setMenuOpen = (open) => {
+      navLinks.classList.toggle('open', open);
+      hamburger.classList.toggle('open', open);
+      hamburger.setAttribute('aria-expanded', open);
+      // Prevent background scroll while the dropdown is open (mobile UX)
+      document.body.style.overflow = open ? 'hidden' : '';
+    };
+
+    hamburger.addEventListener('click', () => {
+      setMenuOpen(!navLinks.classList.contains('open'));
+    });
+
+    navLinks.querySelectorAll('.nav-link').forEach((link) => {
+      link.addEventListener('click', () => setMenuOpen(false));
+    });
+
+    document.addEventListener('click', (e) => {
+      const clickedInsideNav = navLinks.contains(e.target) || hamburger.contains(e.target);
+      if (!clickedInsideNav && navLinks.classList.contains('open')) setMenuOpen(false);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && navLinks.classList.contains('open')) setMenuOpen(false);
+    });
+
+    // If the viewport is resized past the mobile breakpoint while the menu
+    // is open (e.g. rotating a tablet to landscape), close it so it doesn't
+    // get stuck open once nav-links reverts to its desktop layout.
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 1180 && navLinks.classList.contains('open')) setMenuOpen(false);
+    });
+  }
+
+  /* ---------------------------------------------------------
+     2. NAVBAR SCROLL SHADOW
+     --------------------------------------------------------- */
+  const navbar = document.getElementById('navbar');
+
+  function updateNavbarOnScroll() {
+    if (!navbar) return;
+    navbar.classList.toggle('scrolled', window.scrollY > 10);
+  }
+  updateNavbarOnScroll();
+  window.addEventListener('scroll', updateNavbarOnScroll, { passive: true });
+
+  /* ---------------------------------------------------------
+     3. ACTIVE NAV LINK
+     Each page is now its own EJS view (see views/pages/), so the
+     "active" nav link is set server-side by app.js (passed to the
+     head-nav partial) rather than tracked via scroll position.
+     --------------------------------------------------------- */
+
+  /* ---------------------------------------------------------
+     4. SMOOTH SCROLL FOR ANCHOR LINKS
+     --------------------------------------------------------- */
+  const NAVBAR_HEIGHT = 72;
+
+  document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
+    anchor.addEventListener('click', function (e) {
+      const targetId = this.getAttribute('href');
+      if (targetId === '#') {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const targetEl = document.querySelector(targetId);
+      if (targetEl) {
+        e.preventDefault();
+        const targetPosition = targetEl.getBoundingClientRect().top + window.scrollY - NAVBAR_HEIGHT;
+        window.scrollTo({ top: targetPosition, behavior: 'smooth' });
+      }
+    });
+  });
+
+  /* ---------------------------------------------------------
+     5. SCROLL REVEAL ANIMATIONS
+     --------------------------------------------------------- */
+  function initScrollReveal() {
+    const revealTargets = [
+      { selector: '.about-img-wrap', delay: 0 },
+      { selector: '.about-content', delay: 1 },
+      { selector: '.about-vision', delay: 2 },
+      { selector: '.service-card', delay: null, stagger: true },
+      { selector: '.stat-card', delay: null, stagger: true },
+      { selector: '.why-checklist .check-item', delay: null, stagger: true },
+      { selector: '.project-card', delay: null, stagger: true },
+      { selector: '.industry-item', delay: null, stagger: true },
+      { selector: '.testimonial-card', delay: null, stagger: true },
+      { selector: '.section-header', delay: 0 },
+      { selector: '.cta-left', delay: 0 },
+      { selector: '.contact-info', delay: 1 },
+      { selector: '.contact-form-wrap', delay: 2 },
+    ];
+
+    revealTargets.forEach(({ selector, delay, stagger }) => {
+      document.querySelectorAll(selector).forEach((el, index) => {
+        el.classList.add('reveal');
+        const delayIndex = stagger ? (index % 5) + 1 : delay;
+        if (delayIndex) el.classList.add(`reveal-delay-${delayIndex}`);
+      });
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+  }
+
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!prefersReducedMotion) {
+    initScrollReveal();
+  }
+
+  /* ---------------------------------------------------------
+     6. SERVICE REQUEST FORM — dynamic 3-level catalogue +
+        submission to the backend API (multipart, supports
+        optional photo/document attachments)
+     --------------------------------------------------------- */
+  const NIGERIA_STATES = [
+    'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
+    'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT - Abuja', 'Gombe',
+    'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos',
+    'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto',
+    'Taraba', 'Yobe', 'Zamfara',
+  ];
+
+  const submitBtn = document.getElementById('submitBtn');
+  const formSuccess = document.getElementById('formSuccess');
+  const contactFormWrap = document.querySelector('.contact-form-wrap');
+  const categorySelect = document.getElementById('reqCategory');
+  const groupSelect = document.getElementById('reqGroup');
+  const serviceSelect = document.getElementById('reqService');
+  const stateSelect = document.getElementById('reqState');
+
+  let serviceCatalogue = []; // full active tree fetched from the API
+
+  function showFormMessage(text, type = 'success') {
+    if (!formSuccess) return;
+    formSuccess.style.display = 'block';
+    if (type === 'success') {
+      formSuccess.style.background = '#e8f8e8';
+      formSuccess.style.borderColor = '#4caf50';
+      formSuccess.style.color = '#2e7d32';
+    } else {
+      formSuccess.style.background = '#fdecea';
+      formSuccess.style.borderColor = '#e53935';
+      formSuccess.style.color = '#c62828';
+    }
+    formSuccess.textContent = text;
+  }
+
+  // ── Populate the State dropdown (static list, not part of the catalogue) ──
+  if (stateSelect) {
+    NIGERIA_STATES.forEach((state) => {
+      const opt = document.createElement('option');
+      opt.value = state;
+      opt.textContent = state;
+      stateSelect.appendChild(opt);
+    });
+  }
+
+  // ── Fetch the live Service Catalogue and populate Category → Group → Service ──
+  async function loadServiceCatalogue() {
+    if (!categorySelect) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/services/tree`);
+      const raw = await res.text();
+      const data = raw ? JSON.parse(raw) : null;
+      if (!res.ok || !data || !data.data) throw new Error('Could not load services');
+
+      serviceCatalogue = data.data;
+      categorySelect.innerHTML = '<option value="" disabled selected>Select Service Category</option>';
+      serviceCatalogue.forEach((cat) => {
+        const opt = document.createElement('option');
+        opt.value = cat._id;
+        opt.textContent = cat.name;
+        categorySelect.appendChild(opt);
+      });
+    } catch (err) {
+      categorySelect.innerHTML = '<option value="" disabled selected>Unable to load services — refresh the page</option>';
+    }
+  }
+  loadServiceCatalogue();
+
+  function resetCascadeFrom(level) {
+    if (level <= 1) {
+      groupSelect.innerHTML = '<option value="" disabled selected>Select a Service Category first</option>';
+      groupSelect.disabled = true;
+    }
+    if (level <= 2) {
+      serviceSelect.innerHTML = '<option value="" disabled selected>Select a Service Group first</option>';
+      serviceSelect.disabled = true;
+    }
+  }
+
+  if (categorySelect) {
+    categorySelect.addEventListener('change', () => {
+      const cat = serviceCatalogue.find((c) => c._id === categorySelect.value);
+      resetCascadeFrom(2);
+      if (!cat || !cat.groups.length) {
+        groupSelect.innerHTML = '<option value="" disabled selected>No groups available for this category</option>';
+        return;
+      }
+      groupSelect.disabled = false;
+      groupSelect.innerHTML = '<option value="" disabled selected>Select Service Group</option>';
+      cat.groups.forEach((grp) => {
+        const opt = document.createElement('option');
+        opt.value = grp._id;
+        opt.textContent = grp.name;
+        groupSelect.appendChild(opt);
+      });
+    });
+  }
+
+  if (groupSelect) {
+    groupSelect.addEventListener('change', () => {
+      const cat = serviceCatalogue.find((c) => c._id === categorySelect.value);
+      const grp = cat && cat.groups.find((g) => g._id === groupSelect.value);
+      resetCascadeFrom(3);
+      if (!grp || !grp.services.length) {
+        serviceSelect.innerHTML = '<option value="" disabled selected>No services available in this group</option>';
+        return;
+      }
+      serviceSelect.disabled = false;
+      serviceSelect.innerHTML = '<option value="" disabled selected>Select Specific Service</option>';
+      grp.services.forEach((svc) => {
+        const opt = document.createElement('option');
+        opt.value = svc._id;
+        opt.textContent = svc.name;
+        serviceSelect.appendChild(opt);
+      });
+    });
+  }
+
+  if (submitBtn && contactFormWrap) {
+    const requiredTextInputs = [
+      'reqName', 'reqEmail', 'reqPhone', 'reqAddress', 'reqMessage',
+    ].map((id) => document.getElementById(id));
+    const requiredSelects = [categorySelect, groupSelect, serviceSelect, stateSelect];
+    const consentCheckbox = document.getElementById('reqConsent');
+
+    function markInvalid(el, invalid) {
+      if (!el) return;
+      el.style.borderColor = invalid ? '#e53935' : '';
+    }
+
+    function validateForm() {
+      let isValid = true;
+
+      requiredTextInputs.forEach((input) => {
+        const value = input.value.trim();
+        const invalid = !value || (input.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
+        markInvalid(input, invalid);
+        if (invalid) isValid = false;
+      });
+
+      requiredSelects.forEach((select) => {
+        const invalid = !select.value;
+        markInvalid(select, invalid);
+        if (invalid) isValid = false;
+      });
+
+      if (!consentCheckbox.checked) {
+        isValid = false;
+        showFormMessage('Please confirm consent to be contacted before submitting.', 'error');
+      }
+
+      return isValid;
+    }
+
+    function buildFormData() {
+      const fd = new FormData();
+      fd.append('name', document.getElementById('reqName').value.trim());
+      fd.append('email', document.getElementById('reqEmail').value.trim());
+      fd.append('phone', document.getElementById('reqPhone').value.trim());
+      fd.append('serviceCategoryId', categorySelect.value);
+      fd.append('serviceGroupId', groupSelect.value);
+      fd.append('specificServiceId', serviceSelect.value);
+      fd.append('state', stateSelect.value);
+      fd.append('address', document.getElementById('reqAddress').value.trim());
+      const propertyType = document.getElementById('reqPropertyType').value;
+      if (propertyType) fd.append('propertyType', propertyType);
+      const preferredDate = document.getElementById('reqDate').value;
+      if (preferredDate) fd.append('preferredDate', preferredDate);
+      fd.append('message', document.getElementById('reqMessage').value.trim());
+      fd.append('consent', consentCheckbox.checked ? 'true' : 'false');
+
+      const fileInput = document.getElementById('reqAttachments');
+      if (fileInput && fileInput.files) {
+        [...fileInput.files].forEach((file) => fd.append('attachments', file));
+      }
+      return fd;
+    }
+
+    function resetForm() {
+      requiredTextInputs.forEach((input) => { input.value = ''; markInvalid(input, false); });
+      document.getElementById('reqDate').value = '';
+      document.getElementById('reqPropertyType').selectedIndex = 0;
+      document.getElementById('reqAttachments').value = '';
+      consentCheckbox.checked = false;
+      requiredSelects.forEach((select) => { select.selectedIndex = 0; markInvalid(select, false); });
+      resetCascadeFrom(1);
+    }
+
+    submitBtn.addEventListener('click', async () => {
+      if (!validateForm()) {
+        if (formSuccess.style.display !== 'block') {
+          showFormMessage('Please fill in all required fields correctly.', 'error');
+        }
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending…';
+
+      try {
+        const response = await fetch(`${API_BASE}/api/contact`, {
+          method: 'POST',
+          body: buildFormData(), // multipart/form-data — browser sets the boundary header automatically
+        });
+
+        const raw = await response.text();
+        let data = null;
+        if (raw) {
+          try {
+            data = JSON.parse(raw);
+          } catch (parseErr) {
+            throw new Error('Server returned an unexpected response. Is the backend running?');
+          }
+        }
+
+        if (!response.ok) {
+          throw new Error(data?.message || `Submission failed (status ${response.status}).`);
+        }
+
+        showFormMessage("Thank you! We'll be in touch shortly.", 'success');
+        setTimeout(resetForm, 600);
+        setTimeout(() => {
+          if (formSuccess) formSuccess.style.display = 'none';
+        }, 6000);
+      } catch (err) {
+        showFormMessage(`${err.message}`, 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = 'Submit Request <span class="btn-arrow">→</span>';
+      }
+    });
+
+    // Clear red border on correction
+    [...requiredTextInputs, ...requiredSelects].forEach((input) => {
+      input.addEventListener('input', () => markInvalid(input, false));
+      input.addEventListener('change', () => markInvalid(input, false));
+    });
+  }
+
+  /* ---------------------------------------------------------
+     7. DYNAMIC TESTIMONIALS from API
+     --------------------------------------------------------- */
+  async function loadTestimonials() {
+    const grid = document.querySelector('.testimonials-grid');
+    if (!grid) return;
+
+    try {
+      const res = await fetch(`${API_BASE}/api/testimonials`);
+      if (!res.ok) return; // Fall back to static HTML on error
+
+      const raw = await res.text();
+      if (!raw) return; // Empty body — fall back to static HTML
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (parseErr) {
+        return; // Non-JSON response — fall back to static HTML
+      }
+      if (!data.data || data.data.length === 0) return;
+
+      grid.innerHTML = data.data
+        .map(
+          (t) => `
+        <div class="testimonial-card reveal">
+          <div class="stars">${'★'.repeat(t.rating)}${'☆'.repeat(5 - t.rating)}</div>
+          <p>"${t.testimonial}"</p>
+          <div class="testimonial-footer">
+            <div class="client-info">
+              <strong>— ${t.clientName}</strong>
+              <span>${t.company || t.industry}</span>
+            </div>
+            <div class="quote-icon">"</div>
+          </div>
+        </div>
+      `
+        )
+        .join('');
+
+      // Re-run scroll reveal on newly inserted cards
+      if (!prefersReducedMotion) {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('visible');
+                observer.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.12 }
+        );
+        grid.querySelectorAll('.testimonial-card').forEach((el) => observer.observe(el));
+      }
+    } catch (_) {
+      // Silently fall back to static HTML if API unavailable
+    }
+  }
+
+  loadTestimonials();
+
+  /* ---------------------------------------------------------
+     8. CURRENT YEAR IN FOOTER
+     --------------------------------------------------------- */
+  const footerCopy = document.querySelector('.footer-copy');
+  if (footerCopy) {
+    const currentYear = new Date().getFullYear();
+    footerCopy.textContent = footerCopy.textContent.replace(/\d{4}/, currentYear);
+  }
+
+  /* ---------------------------------------------------------
+     9. CMS SITE CONTENT — inject editable content from admin
+     --------------------------------------------------------- */
+  async function loadSiteContent() {
+    try {
+      const res  = await fetch(API_BASE + '/api/site-content');
+      if (!res.ok) return;
+      const { data } = await res.json();
+      if (!data) return;
+
+      // Hero section
+      if (data.hero) {
+        const h = data.hero;
+        const eyebrow = document.getElementById('heroEyebrow');
+        const title   = document.getElementById('heroTitle');
+        const desc    = document.getElementById('heroDesc');
+        const cta     = document.getElementById('heroCta');
+        if (eyebrow && h.eyebrow)     eyebrow.textContent = h.eyebrow;
+        if (desc    && h.description) desc.textContent    = h.description;
+        if (cta     && h.ctaText)     cta.childNodes[0].textContent = h.ctaText + ' ';
+        if (title   && h.title) {
+          // Title supports newlines — render each line with a <br/>
+          const lines = h.title.split('\n').filter(Boolean);
+          title.innerHTML = lines.map((l, i) =>
+            i === lines.length - 1
+              ? `<span class="hero-accent">${l}</span>`
+              : l + '<br/>'
+          ).join('');
+        }
+      }
+
+      // About section
+      if (data.about) {
+        const a = data.about;
+        const aboutEyebrow = document.getElementById('aboutEyebrow');
+        const aboutHeading = document.getElementById('aboutHeading');
+        const aboutP1      = document.getElementById('aboutP1');
+        const aboutP2      = document.getElementById('aboutP2');
+        if (aboutEyebrow && a.eyebrow)    aboutEyebrow.textContent = a.eyebrow;
+        if (aboutHeading && a.heading)    aboutHeading.textContent = a.heading;
+        if (aboutP1      && a.paragraph1) aboutP1.textContent      = a.paragraph1;
+        if (aboutP2      && a.paragraph2) aboutP2.textContent      = a.paragraph2;
+      }
+
+      // Contact / phone
+      if (data.contact) {
+        const c = data.contact;
+        const navPhone     = document.getElementById('navPhone');
+        const navPhoneText = document.getElementById('navPhoneText');
+        if (navPhone     && c.phoneRaw) navPhone.href        = 'tel:' + c.phoneRaw;
+        if (navPhoneText && c.phone)    navPhoneText.textContent = c.phone;
+      }
+    } catch (_) {
+      // Silently ignore — page static content is already in the HTML
+    }
+  }
+
+  loadSiteContent();
+
+})();
+
+/* ═══════════════════════════════════════════════════════════════════
+   SCROLL BANNER
+   Shows when user scrolls past the hero section, hides when back
+   at the top. Can be dismissed once per page session.
+   ═══════════════════════════════════════════════════════════════════ */
+(function () {
+  const banner   = document.getElementById('scrollBanner');
+  const hero     = document.getElementById('home');
+  const navbar   = document.getElementById('navbar');
+
+  if (!banner || !hero) return;
+
+  let dismissed  = false;
+  let isVisible  = false;
+
+  function showBanner() {
+    if (dismissed || isVisible) return;
+    isVisible = true;
+    banner.classList.remove('is-dismissed');
+    if (navbar) navbar.classList.add('nav-hidden');
+    // Tiny rAF ensures transition fires (avoids display: none flash)
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        banner.classList.add('is-visible');
+        banner.removeAttribute('aria-hidden');
+      });
+    });
+  }
+
+  function hideBanner() {
+    if (!isVisible) return;
+    isVisible = false;
+    banner.classList.remove('is-visible');
+    banner.setAttribute('aria-hidden', 'true');
+    if (navbar) navbar.classList.remove('nav-hidden');
+  }
+
+  // Use IntersectionObserver — fires when hero bottom leaves viewport
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) {
+          // Hero is fully off screen → show banner
+          showBanner();
+        } else {
+          // Hero is back in view → hide banner (unless dismissed)
+          hideBanner();
+        }
+      });
+    },
+    {
+      root: null,
+      // Fire when hero has scrolled 100% out of view
+      threshold: 0,
+      rootMargin: '0px 0px 0px 0px',
+    }
+  );
+
+  observer.observe(hero);
+
+  // CTA scroll — smooth scroll to contact and close banner
+  const cta = banner.querySelector('.scroll-banner-cta');
+  if (cta) {
+    cta.addEventListener('click', (e) => {
+      const target = document.querySelector(cta.getAttribute('href'));
+      if (target) {
+        e.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // Slight delay then dismiss so it doesn't feel abrupt
+        setTimeout(() => {
+          dismissed = true;
+          banner.classList.add('is-dismissed');
+          banner.classList.remove('is-visible');
+          banner.setAttribute('aria-hidden', 'true');
+          if (navbar) navbar.classList.remove('nav-hidden');
+        }, 400);
+      }
+    });
+  }
+
+})();

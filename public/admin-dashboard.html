@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard – EBUTECH</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="admin-dashboard.css" />
+</head>
+<body>
+
+<!-- ── Sidebar overlay (mobile) ── -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<div class="admin-wrap" id="adminWrap" style="display:none">
+
+  <!-- ══ SIDEBAR ══ -->
+  <aside class="sidebar" id="sidebar">
+    <a href="/" class="sidebar-logo">
+      <svg width="34" height="34" viewBox="0 0 38 38" fill="none">
+        <rect width="38" height="38" rx="6" fill="#F5A623"/>
+        <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" font-weight="900" font-size="16" fill="#1a1a1a">E⚡</text>
+      </svg>
+      <div>
+        <div class="logo-name">EBUTECH</div>
+        <span class="logo-tag">ADMIN PANEL</span>
+      </div>
+    </a>
+
+    <nav class="sidebar-nav">
+      <button class="nav-item active" data-tab="overview">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        Overview
+      </button>
+      <button class="nav-item" data-tab="requests">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Service Requests
+        <span class="nav-badge" id="navBadge" style="display:none;margin-left:auto;background:var(--gold);color:var(--dark);font-size:11px;font-weight:700;padding:2px 7px;border-radius:10px;"></span>
+      </button>
+      <button class="nav-item" data-tab="workers">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+        Workers
+      </button>
+      <button class="nav-item" data-tab="reports">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Monthly Reports
+      </button>
+      <button class="nav-item" data-tab="testimonials">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        Testimonials
+      </button>
+      <button class="nav-item" data-tab="services">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+        Services
+      </button>
+      <div class="nav-divider"></div>
+      <button class="nav-item" data-tab="website">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+        Website Editor
+      </button>
+      <button class="nav-item" data-tab="settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+        Settings
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="admin-info">
+        <div class="admin-name" id="sidebarAdminName">Loading…</div>
+        <div class="admin-role" id="sidebarAdminRole">admin</div>
+      </div>
+      <button class="btn-logout" id="logoutBtn">Sign Out</button>
+    </div>
+  </aside>
+
+  <!-- ══ MAIN CONTENT ══ -->
+  <main class="main-content">
+
+    <!-- Header -->
+    <div class="content-header">
+      <div style="display:flex;align-items:center;gap:14px;">
+        <button class="hamburger-btn" id="hamburgerBtn" aria-label="Open menu">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <h1 id="pageTitle">Overview</h1>
+      </div>
+      <span class="header-badge" id="headerDate"></span>
+    </div>
+
+    <!-- Body -->
+    <div class="content-body">
+
+      <!-- ══ OVERVIEW TAB ══ -->
+      <div class="tab-panel active" id="tab-overview">
+
+        <!-- Quick actions -->
+        <div class="quick-actions">
+          <button class="quick-action-btn" onclick="switchTab('requests')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            View All Requests
+          </button>
+          <button class="quick-action-btn" onclick="switchTab('reports')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Monthly Report
+          </button>
+          <button class="quick-action-btn" onclick="switchTab('testimonials')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            Manage Testimonials
+          </button>
+          <button class="quick-action-btn" onclick="switchTab('website')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+            Edit Website
+          </button>
+        </div>
+        <div class="stats-grid" id="statsGrid">          <div class="stat-card"><div class="loading-overlay"><div class="big-spinner"></div></div></div>
+          <div class="stat-card"><div class="loading-overlay"><div class="big-spinner"></div></div></div>
+          <div class="stat-card"><div class="loading-overlay"><div class="big-spinner"></div></div></div>
+          <div class="stat-card"><div class="loading-overlay"><div class="big-spinner"></div></div></div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Recent Service Requests</h2>
+            <button class="btn btn-outline btn-sm" id="viewAllBtn">View All</button>
+          </div>
+          <div class="panel-card-body">
+            <div id="recentRequestsList"><div class="loading-overlay"><div class="big-spinner"></div><span>Loading…</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ SERVICE REQUESTS TAB ══ -->
+      <div class="tab-panel" id="tab-requests">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>All Service Requests</h2>
+            <div class="toolbar">
+              <div class="toolbar-search">
+                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="searchInput" placeholder="Search by name, email…" />
+              </div>
+              <select id="statusFilter">
+                <option value="">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="in-progress">In Progress</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <select id="serviceFilter">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+          </div>
+          <div class="panel-card-body" id="requestsTableWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading requests…</span></div>
+          </div>
+          <div class="pagination" id="requestsPagination" style="display:none">
+            <span id="paginationInfo"></span>
+            <div class="pagination-btns" id="paginationBtns"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ WORKERS TAB ══ -->
+      <div class="tab-panel" id="tab-workers">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Worker Management</h2>
+            <div class="toolbar">
+              <div class="toolbar-search">
+                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="workerSearchInput" placeholder="Search name, email, phone, code…" />
+              </div>
+              <select id="workerProfessionFilter">
+                <option value="">All Professions</option>
+              </select>
+              <select id="workerStatusFilter">
+                <option value="">All Workers</option>
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+              <button class="btn btn-outline btn-sm" id="printWorkersBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                Print List
+              </button>
+              <button class="btn btn-primary btn-sm" id="addWorkerBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Worker
+              </button>
+            </div>
+          </div>
+          <p style="font-size:13px;color:var(--gray-light);padding:0 22px 14px;">
+            Verified professionals available for assignment to service requests. Each worker is issued a unique verification code clients can confirm on-site before work begins.
+          </p>
+          <div class="panel-card-body" id="workersTableWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading workers…</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ TESTIMONIALS TAB ══ -->
+      <div class="tab-panel" id="tab-testimonials">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Testimonials</h2>
+            <button class="btn btn-primary btn-sm" id="addTestimonialBtn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add Testimonial
+            </button>
+          </div>
+          <div class="panel-card-body" id="testimonialsListWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading…</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ SERVICES (CATALOGUE) TAB ══ -->
+      <div class="tab-panel" id="tab-services">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Service Catalogue</h2>
+            <div class="toolbar">
+              <div class="toolbar-search">
+                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="catalogueSearch" placeholder="Search categories, groups, services…" />
+              </div>
+              <button class="btn btn-primary btn-sm" id="addCategoryBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Category
+              </button>
+            </div>
+          </div>
+          <p style="font-size:13px;color:var(--gray-light);padding:0 22px 14px;">
+            Three-level catalogue used to populate the website's Service Request Form: <strong>Service Category → Service Group → Specific Service</strong>.
+            Disabled items are hidden from the form but kept here for re-enabling. Deleting a category or group also removes everything nested under it.
+          </p>
+          <div class="panel-card-body" id="catalogueTreeWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading catalogue…</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ WEBSITE EDITOR TAB ══ -->
+      <div class="tab-panel" id="tab-website">
+        <div style="margin-bottom:16px;">
+          <p style="font-size:14px;color:var(--gray);">Edit your website content below. Changes save instantly and go live on the website immediately.</p>
+        </div>
+        <div class="inline-alert" id="cmsAlert"></div>
+        <div class="editor-sections" id="editorSections"></div>
+      </div>
+
+      <!-- ══ MONTHLY REPORTS TAB ══ -->
+      <div class="tab-panel" id="tab-reports">
+        <div class="report-controls" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:20px;">
+          <div class="form-group" style="margin:0;">
+            <label style="font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:6px;">Month</label>
+            <select id="reportMonth" class="filter-select" style="min-width:130px;">
+              <option value="1">January</option><option value="2">February</option>
+              <option value="3">March</option><option value="4">April</option>
+              <option value="5">May</option><option value="6">June</option>
+              <option value="7">July</option><option value="8">August</option>
+              <option value="9">September</option><option value="10">October</option>
+              <option value="11">November</option><option value="12">December</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label style="font-size:12px;font-weight:600;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:6px;">Year</label>
+            <select id="reportYear" class="filter-select" style="min-width:100px;" id="reportYear"></select>
+          </div>
+          <button class="btn btn-primary" id="loadReportBtn" style="height:40px;padding:0 20px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            Generate Report
+          </button>
+          <button class="btn btn-secondary" id="printReportBtn" style="height:40px;padding:0 20px;margin-left:auto;" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            Print / Save PDF
+          </button>
+        </div>
+
+        <div id="reportOutput">
+          <div class="state-msg" style="padding:60px 0;">
+            <span class="emoji">📊</span>
+            Select a month and year, then click <strong>Generate Report</strong>.
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ SETTINGS TAB ══ -->
+      <div class="tab-panel" id="tab-settings">
+
+        <div class="settings-grid">
+
+          <!-- Change Password -->
+          <div class="settings-card">
+            <div class="settings-card-icon">🔒</div>
+            <h2>Change Password</h2>
+            <p>Update your admin account password. You will stay logged in after changing it.</p>
+            <div class="inline-alert" id="pwAlert"></div>
+            <form id="changePwForm" novalidate>
+              <div class="form-group">
+                <label>Current Password</label>
+                <div class="password-wrap" style="position:relative;display:flex;">
+                  <input type="password" id="currentPw" placeholder="Your current password" style="padding-right:44px;width:100%;" required />
+                  <button type="button" class="toggle-password" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--gray-light);display:flex;align-items:center;padding:4px;" id="toggleCurrent">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>New Password</label>
+                <div class="password-wrap" style="position:relative;display:flex;">
+                  <input type="password" id="newPw" placeholder="Minimum 8 characters" style="padding-right:44px;width:100%;" required minlength="8" />
+                  <button type="button" class="toggle-password" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--gray-light);display:flex;align-items:center;padding:4px;" id="toggleNew">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Confirm New Password</label>
+                <input type="password" id="confirmPw" placeholder="Re-enter new password" required />
+              </div>
+              <button type="submit" class="btn btn-primary" id="changePwBtn">
+                <span>Update Password</span>
+                <span class="spinner"></span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Session Info -->
+          <div class="settings-card">
+            <div class="settings-card-icon">👤</div>
+            <h2>Session Info</h2>
+            <p>Details about your current admin session.</p>
+            <div class="session-info-grid">
+              <div class="session-row"><span class="session-label">Name</span><span class="session-val" id="settingsName">—</span></div>
+              <div class="session-row"><span class="session-label">Role</span><span class="session-val" id="settingsRole">—</span></div>
+              <div class="session-row"><span class="session-label">Email</span><span class="session-val" id="settingsEmail">—</span></div>
+              <div class="session-row"><span class="session-label">Session started</span><span class="session-val" id="settingsLoginTime">—</span></div>
+            </div>
+          </div>
+
+          <!-- Keyboard Shortcuts -->
+          <div class="settings-card">
+            <div class="settings-card-icon">⌨️</div>
+            <h2>Keyboard Shortcuts</h2>
+            <p>Speed up your workflow with these shortcuts.</p>
+            <div class="shortcuts-list">
+              <div class="shortcut-row"><kbd>/</kbd><span>Focus search</span></div>
+              <div class="shortcut-row"><kbd>Esc</kbd><span>Close modal</span></div>
+              <div class="shortcut-row"><kbd>G</kbd> <kbd>O</kbd><span>Go to Overview</span></div>
+              <div class="shortcut-row"><kbd>G</kbd> <kbd>R</kbd><span>Go to Requests</span></div>
+              <div class="shortcut-row"><kbd>G</kbd> <kbd>T</kbd><span>Go to Testimonials</span></div>
+              <div class="shortcut-row"><kbd>G</kbd> <kbd>C</kbd><span>Go to Services</span></div>
+              <div class="shortcut-row"><kbd>G</kbd> <kbd>M</kbd><span>Go to Reports</span></div>
+            </div>
+          </div>
+
+          <!-- Danger Zone -->
+          <div class="settings-card settings-danger">
+            <div class="settings-card-icon">⚠️</div>
+            <h2>Danger Zone</h2>
+            <p>Irreversible actions. Use with caution.</p>
+            <button class="btn btn-danger" id="clearAllRequestsBtn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+              Clear All Service Requests
+            </button>
+            <p style="font-size:11.5px;color:var(--gray-light);margin-top:8px;margin-bottom:0;">Permanently deletes all requests from the database. Use before going live.</p>
+          </div>
+
+        </div>
+      </div>
+
+    </div><!-- /content-body -->
+  </main>
+</div><!-- /admin-wrap -->
+
+<!-- Loading screen -->
+<div id="loadingScreen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--gray-bg);">
+  <div style="text-align:center;">
+    <div style="width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 16px;"></div>
+    <p style="color:var(--gray-light);font-size:14px;">Loading dashboard…</p>
+  </div>
+</div>
+<style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+
+<!-- ══ REQUEST DETAIL MODAL ══ -->
+<div class="modal-overlay" id="requestModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <h3>Service Request</h3>
+        <span class="modal-req-id" id="modalReqId"></span>
+        <span class="unsaved-dot" id="unsavedDot" title="Unsaved changes"></span>
+      </div>
+      <button class="modal-close" id="closeRequestModal">✕</button>
+    </div>
+    <div class="modal-body" id="requestModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="closeRequestModalFooter">Close</button>
+      <button class="btn btn-primary" id="saveRequestBtn">
+        <span>Save Changes</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ WORKER MODAL ══ -->
+<div class="modal-overlay" id="workerModal">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <h3 id="workerModalTitle">Add Worker</h3>
+      <button class="modal-close" id="closeWorkerModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="inline-alert" id="workerAlert"></div>
+
+      <div class="worker-code-box" id="workerCodeBox" style="display:none;">
+        <span>Verification Code</span>
+        <strong id="workerCodeDisplay">EBT-000000</strong>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group"><label>Full Name *</label><input type="text" id="wFullName" placeholder="e.g. Chinedu Okafor" /></div>
+        <div class="form-group"><label>Phone Number *</label><input type="tel" id="wPhone" placeholder="e.g. 08012345678" /></div>
+      </div>
+      <div class="form-group"><label>Email Address *</label><input type="email" id="wEmail" placeholder="e.g. chinedu@example.com" /></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>State *</label>
+          <select id="wState"><option value="">Select state…</option></select>
+        </div>
+        <div class="form-group">
+          <label>Profession / Sector *</label>
+          <select id="wProfession"><option value="">Select profession…</option></select>
+        </div>
+      </div>
+      <div class="form-group"><label>Notes (optional)</label><textarea id="wNotes" rows="2" placeholder="Internal notes about this worker"></textarea></div>
+      <div class="form-group" id="wActiveRow" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;display:none;">
+        <label class="toggle-switch">
+          <input type="checkbox" id="wActive" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <span style="font-size:13.5px;font-weight:600;">Active (available for assignment)</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="closeWorkerModalFooter">Cancel</button>
+      <button class="btn btn-primary" id="saveWorkerBtn">
+        <span id="workerBtnText">Add Worker</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="testimonialModal">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <h3 id="testimonialModalTitle">Add Testimonial</h3>
+      <button class="modal-close" id="closeTestimonialModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="inline-alert" id="testimonialAlert"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Client Name *</label><input type="text" id="tClientName" placeholder="e.g. John Adeyemi" /></div>
+        <div class="form-group"><label>Client Title *</label><input type="text" id="tClientTitle" placeholder="e.g. Facilities Manager" /></div>
+      </div>
+      <div class="form-group"><label>Company</label><input type="text" id="tCompany" placeholder="e.g. XYZ Healthcare, Port Harcourt" /></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Rating *</label>
+          <select id="tRating">
+            <option value="5">⭐⭐⭐⭐⭐ (5)</option>
+            <option value="4">⭐⭐⭐⭐ (4)</option>
+            <option value="3">⭐⭐⭐ (3)</option>
+            <option value="2">⭐⭐ (2)</option>
+            <option value="1">⭐ (1)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Industry</label>
+          <select id="tIndustry">
+            <option value="Commercial">Commercial</option>
+            <option value="Healthcare">Healthcare</option>
+            <option value="Educational">Educational</option>
+            <option value="Industrial">Industrial</option>
+            <option value="Residential">Residential</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group"><label>Testimonial Text * (20–500 chars)</label><textarea id="tText" rows="4" placeholder="What did the client say about EBUTECH?"></textarea></div>
+      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
+        <label class="toggle-switch">
+          <input type="checkbox" id="tPublished" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <span style="font-size:13.5px;font-weight:600;">Published (visible on website)</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="closeTestimonialModalFooter">Cancel</button>
+      <button class="btn btn-primary" id="saveTestimonialBtn">
+        <span id="testimonialBtnText">Add Testimonial</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SERVICE CATEGORY MODAL ══ -->
+<div class="modal-overlay" id="categoryModal">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <h3 id="categoryModalTitle">Add Service Category</h3>
+      <button class="modal-close" id="closeCategoryModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="inline-alert" id="categoryAlert"></div>
+      <div class="form-group"><label>Category Name *</label><input type="text" id="catName" placeholder="e.g. Electrical Services" /></div>
+      <div class="form-group"><label>Description (optional)</label><textarea id="catDescription" rows="2" placeholder="Short description shown to admins"></textarea></div>
+      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
+        <label class="toggle-switch">
+          <input type="checkbox" id="catActive" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <span style="font-size:13.5px;font-weight:600;">Active (visible on Service Request Form)</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="closeCategoryModalFooter">Cancel</button>
+      <button class="btn btn-primary" id="saveCategoryBtn">
+        <span id="categoryBtnText">Add Category</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SERVICE GROUP MODAL ══ -->
+<div class="modal-overlay" id="groupModal">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <h3 id="groupModalTitle">Add Service Group</h3>
+      <button class="modal-close" id="closeGroupModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="inline-alert" id="groupAlert"></div>
+      <div class="form-group"><label>Parent Category *</label><select id="grpCategory"></select></div>
+      <div class="form-group"><label>Group Name *</label><input type="text" id="grpName" placeholder="e.g. Minor Electrical Repairs" /></div>
+      <div class="form-group"><label>Description (optional)</label><textarea id="grpDescription" rows="2"></textarea></div>
+      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
+        <label class="toggle-switch">
+          <input type="checkbox" id="grpActive" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <span style="font-size:13.5px;font-weight:600;">Active (visible on Service Request Form)</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="closeGroupModalFooter">Cancel</button>
+      <button class="btn btn-primary" id="saveGroupBtn">
+        <span id="groupBtnText">Add Group</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SPECIFIC SERVICE MODAL ══ -->
+<div class="modal-overlay" id="serviceModal">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <h3 id="serviceModalTitle">Add Specific Service</h3>
+      <button class="modal-close" id="closeServiceModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="inline-alert" id="serviceAlert"></div>
+      <div class="form-group"><label>Parent Category *</label><select id="svcCategory"></select></div>
+      <div class="form-group"><label>Parent Group *</label><select id="svcGroup"></select></div>
+      <div class="form-group"><label>Service Name *</label><input type="text" id="svcName" placeholder="e.g. Changing switches" /></div>
+      <div class="form-group"><label>Description (optional)</label><textarea id="svcDescription" rows="2"></textarea></div>
+      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
+        <label class="toggle-switch">
+          <input type="checkbox" id="svcActive" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <span style="font-size:13.5px;font-weight:600;">Active (visible on Service Request Form)</span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="closeServiceModalFooter">Cancel</button>
+      <button class="btn btn-primary" id="saveServiceBtn">
+        <span id="serviceBtnText">Add Service</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CONFIRM DELETE MODAL ══ -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <h3 id="confirmTitle">Confirm Delete</h3>
+      <button class="modal-close" id="closeConfirmModal">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="confirmMessage" style="font-size:14px;color:var(--gray);line-height:1.6;"></p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="cancelConfirmBtn">Cancel</button>
+      <button class="btn btn-danger" id="okConfirmBtn">
+        <span id="confirmBtnText">Delete</span>
+        <span class="spinner"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notifications -->
+<div id="toastContainer" style="position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:10px;pointer-events:none;"></div>
+
+<!-- ══ WORKER LIST — PRINT-ONLY AREA ══
+     Populated dynamically right before printing (see printWorkers() in
+     admin-dashboard.js). Scoped print rules in admin-dashboard.css hide
+     everything else in <body> and show only this, so printing the worker
+     list is unaffected by whichever dashboard tab happens to be open. -->
+<div id="workerPrintArea"></div>
+
+<script src="admin-dashboard.js"></script>
+</body>
+</html>

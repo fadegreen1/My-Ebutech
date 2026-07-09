@@ -1,0 +1,177 @@
+// models/ContactInquiry.js
+// Schema for contact form submissions from the website
+
+const mongoose = require('mongoose');
+
+const contactInquirySchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Name is required'],
+      trim: true,
+      minlength: [2, 'Name must be at least 2 characters'],
+      maxlength: [100, 'Name cannot exceed 100 characters'],
+    },
+    email: {
+      type: String,
+      required: [true, 'Email is required'],
+      trim: true,
+      lowercase: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address'],
+    },
+    phone: {
+      type: String,
+      required: [true, 'Phone number is required'],
+      trim: true,
+      match: [/^[\+]?[\d\s\-\(\)]{7,20}$/, 'Please provide a valid phone number'],
+    },
+    // ── Service selection (3-level catalogue: Category → Group → Specific Service) ──
+    // Each level stores both the catalogue ObjectId (for joins/reporting) and a name
+    // snapshot taken at submission time, so the request stays accurate for job
+    // assignment & tracking even if the catalogue entry is later renamed or removed.
+    serviceCategory: {
+      id: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceCategory', required: true },
+      name: { type: String, required: true, trim: true },
+    },
+    serviceGroup: {
+      id: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceGroup', required: true },
+      name: { type: String, required: true, trim: true },
+    },
+    specificService: {
+      id: { type: mongoose.Schema.Types.ObjectId, ref: 'Service', required: true },
+      name: { type: String, required: true, trim: true },
+    },
+
+    // ── Job location & scheduling ───────────────────────────────────────────
+    state: {
+      type: String,
+      required: [true, 'State is required'],
+      trim: true,
+      maxlength: [100, 'State name cannot exceed 100 characters'],
+    },
+    address: {
+      type: String,
+      required: [true, 'Address is required'],
+      trim: true,
+      minlength: [5, 'Address must be at least 5 characters'],
+      maxlength: [300, 'Address cannot exceed 300 characters'],
+    },
+    propertyType: {
+      type: String,
+      enum: ['Home', 'Office', 'Shop', 'Hotel', 'Church', 'School', 'Factory', 'Estate', 'Other'],
+      default: 'Other',
+    },
+    preferredDate: {
+      type: Date,
+    },
+
+    message: {
+      type: String,
+      required: [true, 'Please describe the service you need'],
+      trim: true,
+      minlength: [10, 'Message must be at least 10 characters'],
+      maxlength: [2000, 'Message cannot exceed 2000 characters'],
+    },
+
+    // ── Optional photos/documents uploaded with the request ────────────────
+    attachments: [
+      {
+        filename: String,
+        url: String,
+        mimeType: String,
+        size: Number,
+      },
+    ],
+
+    consent: {
+      type: Boolean,
+      required: [true, 'Consent to be contacted is required'],
+    },
+
+    // ── Status per spec: Pending → In Progress → Completed / Cancelled ─────
+    status: {
+      type: String,
+      enum: ['pending', 'in-progress', 'completed', 'cancelled'],
+      default: 'pending',
+    },
+
+    // ── Admin-managed fields ───────────────────────────────────────────────
+    technician: {
+      type: String,
+      trim: true,
+      maxlength: [100, 'Technician name cannot exceed 100 characters'],
+    },
+    // ── Worker assignment (Worker Assignment Workflow) ──────────────────────
+    // Snapshot of the assigned Worker at the moment of assignment (name, phone,
+    // profession, verification code) — matches the same snapshot pattern used
+    // for serviceCategory/serviceGroup/specificService above, so the record
+    // stays accurate even if the Worker is later edited or removed.
+    assignedWorker: {
+      id: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker', default: null },
+      name: { type: String, trim: true },
+      phone: { type: String, trim: true },
+      email: { type: String, trim: true },
+      profession: { type: String, trim: true },
+      verificationCode: { type: String, trim: true },
+    },
+    assignedAt: {
+      type: Date,
+      default: null,
+    },
+    appointmentDate: {
+      type: Date,
+    },
+    adminNotes: {
+      type: String,
+      maxlength: [1000, 'Admin notes cannot exceed 1000 characters'],
+    },
+    jobPrice: {
+      type: Number,
+      min: [0, 'Price cannot be negative'],
+      default: null,
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // ── Tracking ───────────────────────────────────────────────────────────
+    ipAddress: {
+      type: String,
+      select: false,
+    },
+    emailNotificationSent: { type: Boolean, default: false },
+    autoReplySent: { type: Boolean, default: false },
+    isDeleted: { type: Boolean, default: false, select: false },
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
+);
+
+// Indexes for common admin queries
+contactInquirySchema.index({ status: 1, createdAt: -1 });
+contactInquirySchema.index({ email: 1 });
+contactInquirySchema.index({ 'serviceCategory.id': 1 });
+contactInquirySchema.index({ 'specificService.id': 1 });
+
+// Exclude soft-deleted docs by default
+contactInquirySchema.pre(/^find/, function (next) {
+  this.where({ isDeleted: false });
+  next();
+});
+
+// Auto-stamp completedAt when status set to 'completed'
+contactInquirySchema.pre('findOneAndUpdate', function (next) {
+  const update = this.getUpdate();
+  const status = update && (update.status || (update.$set && update.$set.status));
+  if (status === 'completed') {
+    this.set({ completedAt: new Date() });
+  }
+  next();
+});
+
+const ContactInquiry = mongoose.model('ContactInquiry', contactInquirySchema);
+module.exports = ContactInquiry;

@@ -1,0 +1,416 @@
+// utils/email.js
+// Email sending utility using Nodemailer.
+//
+// All templates share one visual language ("emailShell" below): clean white
+// card on a soft gray background, an SF-Pro-style system font stack, no
+// emojis, generous spacing. Brand gold is used sparingly as an accent rather
+// than as a loud banner color, so the emails read as premium/professional
+// rather than promotional.
+
+const nodemailer = require('nodemailer');
+const logger = require('./logger');
+
+const createTransporter = () => {
+  return nodemailer.createTransport({
+    host: process.env.EMAIL_HOST,
+    port: parseInt(process.env.EMAIL_PORT, 10) || 587,
+    secure: process.env.EMAIL_PORT === '465',
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASS,
+    },
+  });
+};
+
+const SUPPORT_EMAIL = process.env.ADMIN_EMAIL || 'ebutechglobalhubinnovation@gmail.com';
+const SUPPORT_PHONE = '+234 816 012 5533';
+const SUPPORT_PHONE_TEL = '+2348160125533';
+
+// System font stack that renders as each platform's native UI font
+// (SF Pro on iOS/macOS Mail, Roboto on Android/Gmail, Segoe UI on Outlook/Windows).
+const FONT_STACK =
+  "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+const COLOR = {
+  bg: '#f5f5f7',
+  card: '#ffffff',
+  text: '#1d1d1f',
+  textSoft: '#6e6e73',
+  border: '#d2d2d7',
+  gold: '#c8891a',
+  goldBg: '#fbf3e3',
+  dark: '#1d1d1f',
+};
+
+/**
+ * Shared shell every email is built on: centered 560px card, logo lockup at
+ * top, arbitrary body HTML in the middle, small footer at the bottom.
+ *
+ * The <img src=""> below is intentionally left blank — paste a hosted logo
+ * URL into it once you have one. Until then the text wordmark next to it
+ * renders as the visible logo, so the email never shows a broken-image icon.
+ */
+function emailShell({ preheader = '', bodyHtml, footerNote = '' }) {
+  const year = new Date().getFullYear();
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light" />
+</head>
+<body style="margin:0;padding:0;background:${COLOR.bg};font-family:${FONT_STACK};">
+  <!-- Preheader (hidden preview text in inbox list) -->
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${preheader}</div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.bg};padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${COLOR.card};border-radius:16px;overflow:hidden;">
+
+          <!-- Logo lockup -->
+          <tr>
+            <td style="padding:36px 40px 20px;text-align:center;border-bottom:1px solid ${COLOR.border};">
+              <!-- Replace src="" with a hosted logo URL when ready; the text wordmark below renders in the meantime -->
+              <img src="" alt="EBUTECH Logo" style="display:block;height:0;width:0;margin:0 auto;" />
+              <span style="display:inline-block;background:${COLOR.dark};color:${COLOR.gold};font-weight:800;font-size:15px;letter-spacing:0.5px;padding:8px 14px;border-radius:8px;font-family:${FONT_STACK};">
+                EBUTECH
+              </span>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:40px;">
+              ${bodyHtml}
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:24px 40px 32px;border-top:1px solid ${COLOR.border};text-align:center;">
+              ${footerNote ? `<p style="margin:0 0 10px;font-size:12.5px;color:${COLOR.textSoft};line-height:1.6;">${footerNote}</p>` : ''}
+              <p style="margin:0;font-size:12px;color:${COLOR.textSoft};">
+                &copy; ${year} EBUTECH Global Hub Innovation &middot; Port Harcourt, Rivers State, Nigeria
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+/** Apple-style pill button */
+function emailButton({ href, label }) {
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto 4px;">
+      <tr>
+        <td style="border-radius:980px;background:${COLOR.dark};">
+          <a href="${href}" style="display:inline-block;padding:13px 30px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:980px;font-family:${FONT_STACK};">
+            ${label}
+          </a>
+        </td>
+      </tr>
+    </table>`;
+}
+
+/** A single label/value row used in the info cards below */
+function infoRow(label, value) {
+  return `
+    <tr>
+      <td style="padding:10px 0;border-bottom:1px solid ${COLOR.border};font-size:13px;color:${COLOR.textSoft};width:150px;vertical-align:top;font-family:${FONT_STACK};">${label}</td>
+      <td style="padding:10px 0;border-bottom:1px solid ${COLOR.border};font-size:14px;color:${COLOR.text};font-weight:500;vertical-align:top;font-family:${FONT_STACK};">${value}</td>
+    </tr>`;
+}
+
+function infoCard(rowsHtml) {
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;">
+      ${rowsHtml}
+    </table>`;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   1. ADMIN NOTIFICATION — sent to EBUTECH when a client submits a request
+   ══════════════════════════════════════════════════════════════════════ */
+const sendContactFormEmail = async ({
+  name, email, phone, serviceLabel, message,
+  state, address, propertyType, preferredDate,
+  serviceCategoryName, specificServiceName, submittedAt,
+  portalUrl,
+}) => {
+  const transporter = createTransporter();
+
+  const rows = [
+    infoRow('Client Name', name),
+    infoRow('Phone Number', `<a href="tel:${phone}" style="color:${COLOR.gold};text-decoration:none;">${phone}</a>`),
+    infoRow('Email', `<a href="mailto:${email}" style="color:${COLOR.gold};text-decoration:none;">${email}</a>`),
+    infoRow('Address', address),
+    infoRow('State', state),
+    infoRow('Service Category', serviceCategoryName || serviceLabel),
+    infoRow('Selected Service', specificServiceName || serviceLabel),
+    infoRow('Property Type', propertyType || '—'),
+    infoRow('Preferred Date', preferredDate ? new Date(preferredDate).toDateString() : '—'),
+    infoRow('Submission Time', (submittedAt || new Date()).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
+  ].join('');
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 6px;font-size:22px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      New Service Request
+    </h1>
+    <p style="margin:0 0 4px;font-size:14.5px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">
+      A client has submitted a new service request through the website.
+    </p>
+
+    ${infoCard(rows)}
+
+    <div style="background:${COLOR.bg};border-radius:12px;padding:16px 18px;margin:20px 0;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Job Description</p>
+      <p style="margin:0;font-size:14px;color:${COLOR.text};line-height:1.65;font-family:${FONT_STACK};">${message}</p>
+    </div>
+
+    <p style="margin:24px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.6;text-align:center;font-family:${FONT_STACK};">
+      Review this request and assign a verified professional from the admin portal.
+    </p>
+    <div style="text-align:center;">
+      ${emailButton({ href: portalUrl, label: 'Open Admin Portal' })}
+    </div>`;
+
+  const html = emailShell({
+    preheader: `New service request from ${name} — ${serviceLabel}`,
+    bodyHtml,
+  });
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: process.env.ADMIN_EMAIL,
+    replyTo: email,
+    subject: `New Service Request — ${serviceLabel} — ${name}`,
+    html,
+    text: `New service request\n\nClient Name: ${name}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\nSelected Service: ${specificServiceName || serviceLabel}\nProperty Type: ${propertyType || '—'}\nPreferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
+  });
+  logger.info(`Admin notification email sent for ${name} (${email})`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   2. CLIENT CONFIRMATION — auto-reply sent to the client right after submit
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificServiceName, serviceLabel }) => {
+  const transporter = createTransporter();
+
+  const category = serviceCategoryName || (serviceLabel || '').split('›')[0].trim();
+  const specific = specificServiceName || (serviceLabel || '').split('›').pop().trim();
+
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">
+      We've received your request
+    </p>
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      Hello, ${name}
+    </h1>
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Thank you for reaching out to EBUTECH. We've successfully received your enquiry for:
+    </p>
+
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;text-align:center;">
+      <p style="margin:0;font-size:15px;font-weight:600;color:${COLOR.text};font-family:${FONT_STACK};">
+        ${category} <span style="color:${COLOR.gold};">&rarr;</span> ${specific}
+      </p>
+    </div>
+
+    <p style="margin:0 0 26px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Our team is currently reviewing your request and will assign the most suitable professional shortly.
+    </p>
+
+    <div style="border-top:1px solid ${COLOR.border};padding-top:20px;">
+      <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Need immediate assistance?</p>
+      <p style="margin:0;font-size:14.5px;color:${COLOR.text};line-height:1.8;font-family:${FONT_STACK};">
+        Phone: <a href="tel:${SUPPORT_PHONE_TEL}" style="color:${COLOR.gold};text-decoration:none;">${SUPPORT_PHONE}</a><br/>
+        Email: <a href="mailto:${SUPPORT_EMAIL}" style="color:${COLOR.gold};text-decoration:none;">${SUPPORT_EMAIL}</a>
+      </p>
+    </div>
+
+    <p style="margin:26px 0 0;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">
+      Thank you for choosing EBUTECH.
+    </p>
+    <p style="margin:16px 0 0;font-size:15px;color:${COLOR.text};font-family:${FONT_STACK};">
+      Regards,<br/>The EBUTECH Team
+    </p>`;
+
+  const html = emailShell({
+    preheader: `We've received your ${specific} request`,
+    bodyHtml,
+  });
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `We've received your request — EBUTECH`,
+    html,
+    text: `Hello, ${name}\n\nThank you for reaching out to EBUTECH. We've successfully received your enquiry for:\n${category} -> ${specific}\n\nOur team is currently reviewing your request and will assign the most suitable professional shortly.\n\nNeed immediate assistance?\nPhone: ${SUPPORT_PHONE}\nEmail: ${SUPPORT_EMAIL}\n\nThank you for choosing EBUTECH.\n\nRegards,\nThe EBUTECH Team`,
+  });
+  logger.info(`Client confirmation email sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   3. CLIENT ASSIGNMENT EMAIL — sent once admin assigns a worker
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientAssignmentEmail = async ({ name, email, worker }) => {
+  const transporter = createTransporter();
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      Hello, ${name}
+    </h1>
+    <p style="margin:0 0 26px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Your request has been reviewed and one of our professionals has been assigned to assist you.
+    </p>
+
+    <div style="background:${COLOR.bg};border-radius:12px;padding:22px 24px;margin:0 0 24px;">
+      <p style="margin:0 0 14px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Assigned Professional</p>
+      ${infoCard([
+        infoRow('Name', worker.name),
+        infoRow('Phone Number', `<a href="tel:${worker.phone}" style="color:${COLOR.gold};text-decoration:none;">${worker.phone}</a>`),
+        infoRow('Profession', worker.profession),
+      ].join(''))}
+      <div style="text-align:center;margin-top:18px;">
+        <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Verification Code</p>
+        <p style="margin:0;font-size:26px;font-weight:800;letter-spacing:2px;color:${COLOR.text};font-family:${FONT_STACK};">${worker.verificationCode}</p>
+      </div>
+    </div>
+
+    <p style="margin:0 0 20px;font-size:14.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Please verify this code with the technician when they arrive, before allowing work to begin.
+    </p>
+
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      We appreciate your patience.
+    </p>
+
+    <p style="margin:26px 0 0;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">
+      Thank you for choosing EBUTECH.
+    </p>
+    <p style="margin:16px 0 0;font-size:15px;color:${COLOR.text};font-family:${FONT_STACK};">
+      Regards,<br/>The EBUTECH Team
+    </p>`;
+
+  const html = emailShell({
+    preheader: `${worker.name} has been assigned to your request`,
+    bodyHtml,
+  });
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `A professional has been assigned to your request — EBUTECH`,
+    html,
+    text: `Hello, ${name}\n\nYour request has been reviewed and one of our professionals has been assigned to assist you.\n\nAssigned Professional\nName: ${worker.name}\nPhone: ${worker.phone}\nProfession: ${worker.profession}\nVerification Code: ${worker.verificationCode}\n\nPlease verify this code with the technician when they arrive, before allowing work to begin.\n\nThank you for choosing EBUTECH.\n\nRegards,\nThe EBUTECH Team`,
+  });
+  logger.info(`Client assignment email sent to ${email} (worker: ${worker.name})`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   4. WORKER ASSIGNMENT EMAIL — sent to the technician being assigned
+   ══════════════════════════════════════════════════════════════════════ */
+const sendWorkerAssignmentEmail = async ({ worker, job }) => {
+  const transporter = createTransporter();
+
+  const rows = [
+    infoRow('Client Name', job.clientName),
+    infoRow('Client Phone', `<a href="tel:${job.clientPhone}" style="color:${COLOR.gold};text-decoration:none;">${job.clientPhone}</a>`),
+    infoRow('Client Address', job.address),
+    infoRow('State', job.state),
+    infoRow('Property Type', job.propertyType || '—'),
+    infoRow('Service Category', job.serviceCategoryName),
+    infoRow('Service Requested', job.specificServiceName),
+    infoRow('Scheduled Date', job.preferredDate ? new Date(job.preferredDate).toDateString() : 'To be confirmed with client'),
+    infoRow('Assignment Time', job.assignedAt.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
+  ].join('');
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      New Job Assignment
+    </h1>
+    <p style="margin:0 0 24px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${worker.name}, you've been assigned to a new client job. Please contact the client below to confirm arrival before heading to the location.
+    </p>
+
+    <div style="background:${COLOR.bg};border-radius:12px;padding:18px 20px;margin:0 0 22px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Job Description</p>
+      <p style="margin:0;font-size:14px;color:${COLOR.text};line-height:1.65;font-family:${FONT_STACK};">${job.message}</p>
+    </div>
+
+    ${infoCard(rows)}
+
+    <p style="margin:24px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Please represent EBUTECH professionally on-site. Your verification code is <strong style="color:${COLOR.text};">${worker.verificationCode}</strong> — the client may ask for it before work begins.
+    </p>`;
+
+  const html = emailShell({
+    preheader: `New job assignment: ${job.specificServiceName} for ${job.clientName}`,
+    bodyHtml,
+  });
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: worker.email,
+    subject: `New Job Assignment — EBUTECH`,
+    html,
+    text: `New Job Assignment\n\nClient Name: ${job.clientName}\nClient Phone: ${job.clientPhone}\nAddress: ${job.address}\nState: ${job.state}\nProperty Type: ${job.propertyType || '—'}\nService Category: ${job.serviceCategoryName}\nService Requested: ${job.specificServiceName}\nScheduled Date: ${job.preferredDate || 'To be confirmed with client'}\n\nJob Description:\n${job.message}\n\nYour Verification Code: ${worker.verificationCode}\n\nPlease contact the client before arrival.`,
+  });
+  logger.info(`Worker assignment email sent to ${worker.email} (${worker.name})`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   5. ADMIN PASSWORD RESET (unchanged flow, restyled to match)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
+  const transporter = createTransporter();
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      Password Reset Request
+    </h1>
+    <p style="margin:0 0 8px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name}, we received a request to reset your admin account password.
+    </p>
+    <p style="margin:0 0 4px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      This link expires in <strong style="color:${COLOR.text};">1 hour</strong>.
+    </p>
+    <div style="text-align:center;">
+      ${emailButton({ href: resetURL, label: 'Reset My Password' })}
+    </div>
+    <p style="margin:26px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">
+      If you did not request this, you can safely ignore this email — your password will not change.
+    </p>
+    <p style="margin:14px 0 0;font-size:12px;color:${COLOR.textSoft};word-break:break-all;font-family:${FONT_STACK};">
+      Or copy this link: ${resetURL}
+    </p>`;
+
+  const html = emailShell({
+    preheader: 'Reset your EBUTECH admin password',
+    bodyHtml,
+    footerNote: 'EBUTECH Admin System',
+  });
+
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'EBUTECH Admin — Password Reset Link',
+    html,
+    text: `Hello ${name},\n\nClick this link to reset your password (valid for 1 hour):\n${resetURL}\n\nIf you did not request this, ignore this email.`,
+  });
+  logger.info(`Password reset email sent to ${email}`);
+};
+
+module.exports = {
+  sendContactFormEmail,
+  sendClientAutoReply,
+  sendClientAssignmentEmail,
+  sendWorkerAssignmentEmail,
+  sendPasswordResetEmail,
+};
