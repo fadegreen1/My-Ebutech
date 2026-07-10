@@ -1,0 +1,69 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+
+  <!-- ==================== HERO ==================== -->
+  <section class="page-hero">
+    <div class="container">
+      <span class="eyebrow">CAREERS AT EBUTECH</span>
+      <h1>Become an EBUTECH Professional</h1>
+      <p>
+        Join a growing network of trusted engineers, technicians, and skilled professionals
+        delivering quality engineering and technical services across Nigeria.
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== INTRO ==================== -->
+  <section class="jw-intro">
+    <div class="container jw-narrow">
+      <p>
+        Whether you're an experienced electrician, CCTV technician, solar engineer, plumber,
+        HVAC specialist, civil engineer, or another certified professional, EBUTECH provides
+        opportunities to work on meaningful projects while maintaining the highest standards of
+        professionalism and customer satisfaction.
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== WHY JOIN ==================== -->
+  <section class="jw-why">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHY JOIN EBUTECH</span>
+        <h2>Grow your career with a trusted company.</h2>
+      </div>
+      <div class="jw-benefits">
+        <div class="value-item"><strong>Work with verified clients</strong><span>Every job comes from a vetted, genuine customer.</span></div>
+        <div class="value-item"><strong>Quality job opportunities</strong><span>Meaningful projects matched to your skills.</span></div>
+        <div class="value-item"><strong>Flexible work schedule</strong><span>Take on work that fits your availability.</span></div>
+        <div class="value-item"><strong>Grow your reputation</strong><span>Build a verified professional profile.</span></div>
+        <div class="value-item"><strong>A trusted engineering company</strong><span>Represent an established, professional brand.</span></div>
+        <div class="value-item"><strong>Timely communication</strong><span>Clear updates from assignment to completion.</span></div>
+        <div class="value-item"><strong>Fair assignment process</strong><span>Transparent, profession-based job matching.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== APPLY CTA ==================== -->
+  <section class="jw-cta">
+    <div class="container jw-narrow" style="text-align:center;">
+      <span class="eyebrow">READY TO JOIN?</span>
+      <h2>Start your application.</h2>
+      <p class="section-sub" style="margin:0 auto 30px;">
+        It takes about 10–15 minutes. Have your CV, a valid government ID, proof of address,
+        and a device with a camera ready — you'll complete the form one simple step at a time.
+      </p>
+      <a href="/apply" class="btn btn-primary jw-apply-btn" id="jwApplyNow">Apply Now <span class="btn-arrow">&rarr;</span></a>
+    </div>
+  </section>
+
+  <!-- Loading overlay shown while routing to the application wizard -->
+  <div class="jw-loader" id="jwLoader" aria-hidden="true">
+    <div class="jw-loader-inner">
+      <div class="jw-loader-brand">EBUTECH</div>
+      <div class="jw-loader-ring"></div>
+      <div class="jw-loader-text">Preparing your application&hellip;</div>
+    </div>
+  </div>
+
+  <script src="/join-workforce.js"></script>
+<%- include('../partials/footer') %>

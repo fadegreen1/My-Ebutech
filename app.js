@@ -22,6 +22,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const testimonialRoutes = require('./routes/testimonialRoutes');
 const siteContentRoutes = require('./routes/siteContentRoutes');
 const serviceRoutes = require('./routes/serviceRoutes');
+const careerRoutes = require('./routes/careerRoutes');
 
 const app = express();
 
@@ -123,6 +124,16 @@ const PAGES = {
     title: 'Hire Professionals | EBUTECH Global Hub Innovation',
     desc: 'Hire verified engineers, technicians, artisans, and skilled professionals on demand — available across Nigeria with rapid response.',
   },
+  'join-workforce': {
+    view: 'pages/join-workforce',
+    title: 'Become an EBUTECH Professional | Join Our Verified Workforce',
+    desc: 'Apply to join EBUTECH\'s verified workforce. Skilled engineers, technicians, and tradespeople can submit their CV and complete our professional screening to work on quality projects across Nigeria.',
+  },
+  apply: {
+    view: 'pages/apply',
+    title: 'Apply | Become an EBUTECH Professional',
+    desc: 'Complete your application to join EBUTECH\'s verified workforce — step by step.',
+  },
   services: {
     view: 'pages/services',
     title: 'Engineering Solutions | EBUTECH Global Hub Innovation',
@@ -165,6 +176,11 @@ function renderPage(key) {
 app.get(['/', '/home'], renderPage('home'));
 app.get('/about', renderPage('about'));
 app.get('/workforce', renderPage('workforce'));
+app.get('/join-workforce', renderPage('join-workforce'));
+// The application wizard lives on its own page; keep "Join Workforce" active in the nav.
+app.get('/apply', (req, res) => {
+  res.render(PAGES.apply.view, { title: PAGES.apply.title, desc: PAGES.apply.desc, active: 'join-workforce' });
+});
 app.get('/services', renderPage('services'));
 app.get('/industries', renderPage('industries'));
 app.get('/why-us', renderPage('why-us'));
@@ -178,6 +194,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/testimonials', testimonialRoutes);
 app.use('/api/site-content', siteContentRoutes); // Public CMS content for the main website
 app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category → Group → Specific Service)
+app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
 
 // ── Health Check ──────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {

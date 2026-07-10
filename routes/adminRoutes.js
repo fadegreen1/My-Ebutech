@@ -10,6 +10,7 @@ const testimonialController = require('../controllers/testimonialController');
 const siteContentController = require('../controllers/siteContentController');
 const serviceCatalogController = require('../controllers/serviceCatalogController');
 const workerController = require('../controllers/workerController');
+const applicationController = require('../controllers/professionalApplicationController');
 const { protect, restrictTo } = require('../middleware/auth');
 const {
   adminLoginRules,
@@ -70,6 +71,23 @@ router.delete(
   restrictTo('superadmin'),
   workerController.deleteWorker
 );
+
+// ── Professional Applications (Become an EBUTECH Professional) ───────────────
+// Reads require a logged-in admin (protect). Document downloads are additionally
+// audit-logged in the controller. Hard-delete is superadmin only.
+router.get('/applications/stats', protect, applicationController.getApplicationStats);
+router.get('/applications',       protect, applicationController.getAllApplications);
+router.get('/applications/:id',   protect, applicationController.getApplication);
+router.get(
+  '/applications/:id/documents/:docId',
+  protect,
+  restrictTo('superadmin', 'admin'),
+  applicationController.downloadDocument
+);
+router.patch('/applications/:id/status',       protect, applicationController.updateApplicationStatus);
+router.post('/applications/:id/request-info',  protect, applicationController.requestMoreInfo);
+router.post('/applications/:id/notes',         protect, applicationController.addNote);
+router.delete('/applications/:id', protect, restrictTo('superadmin'), applicationController.deleteApplication);
 
 // ── Testimonials ──────────────────────────────────────────────────────────────
 router.get('/testimonials',     protect, testimonialController.getAllTestimonials);

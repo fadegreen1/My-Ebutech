@@ -1,9 +1,33 @@
 /* ============================================================
    EBUTECH – Main JavaScript
-   Handles: mobile nav, scroll effects, reveal animations,
-            active nav link tracking, contact form submission,
-            dynamic testimonials from API
+   Handles: reload→home routing, mobile nav, scroll effects,
+            reveal animations, active nav link tracking,
+            contact form submission, dynamic testimonials
    ============================================================ */
+
+/* ------------------------------------------------------------
+   0. RELOAD → HOME
+   App-like behaviour: whenever a page is *reloaded* (refresh
+   button / pull-to-refresh), send the visitor back to the home
+   page. Normal link clicks and back/forward are unaffected.
+   Runs before anything else so the redirect is instant.
+   ------------------------------------------------------------ */
+(function () {
+  try {
+    var path = window.location.pathname;
+    if (path === '/' || path === '/home') return; // already home
+
+    var isReload = false;
+    var navEntries = performance.getEntriesByType && performance.getEntriesByType('navigation');
+    if (navEntries && navEntries.length) {
+      isReload = navEntries[0].type === 'reload';
+    } else if (performance.navigation) {
+      isReload = performance.navigation.type === 1; // 1 === TYPE_RELOAD (legacy)
+    }
+
+    if (isReload) window.location.replace('/home');
+  } catch (e) { /* no-op — never block the page over this */ }
+})();
 
 (function () {
   'use strict';
@@ -277,28 +301,40 @@
       el.style.borderColor = invalid ? '#e53935' : '';
     }
 
+    // Requires text before @, text after @, then a dot and a 2+ char TLD —
+    // so "augustus@gmail" (no ".com") and "a@b.c" are rejected.
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    const emailInput = document.getElementById('reqEmail');
+
+    // Returns '' when the form is valid, otherwise a specific, friendly message.
     function validateForm() {
-      let isValid = true;
+      let firstMsg = '';
+      const fail = (msg) => { if (!firstMsg) firstMsg = msg; };
 
       requiredTextInputs.forEach((input) => {
         const value = input.value.trim();
-        const invalid = !value || (input.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
+        const badEmail = input === emailInput && value && !EMAIL_RE.test(value);
+        const invalid = !value || badEmail;
         markInvalid(input, invalid);
-        if (invalid) isValid = false;
+        if (badEmail)      fail('Please enter a valid email address, e.g. name@example.com');
+        else if (invalid)  fail('Please fill in all the required fields.');
       });
 
       requiredSelects.forEach((select) => {
         const invalid = !select.value;
         markInvalid(select, invalid);
-        if (invalid) isValid = false;
+        if (invalid) fail('Please select your service and state from the dropdowns.');
       });
 
+      const consentRow = document.querySelector('.form-consent-row');
       if (!consentCheckbox.checked) {
-        isValid = false;
-        showFormMessage('Please confirm consent to be contacted before submitting.', 'error');
+        if (consentRow) consentRow.style.color = '#e53935';
+        fail('Please tick the consent box so we can contact you about your request.');
+      } else if (consentRow) {
+        consentRow.style.color = '';
       }
 
-      return isValid;
+      return firstMsg;
     }
 
     function buildFormData() {
@@ -331,15 +367,16 @@
       document.getElementById('reqPropertyType').selectedIndex = 0;
       document.getElementById('reqAttachments').value = '';
       consentCheckbox.checked = false;
+      const consentRow = document.querySelector('.form-consent-row');
+      if (consentRow) consentRow.style.color = '';
       requiredSelects.forEach((select) => { select.selectedIndex = 0; markInvalid(select, false); });
       resetCascadeFrom(1);
     }
 
     submitBtn.addEventListener('click', async () => {
-      if (!validateForm()) {
-        if (formSuccess.style.display !== 'block') {
-          showFormMessage('Please fill in all required fields correctly.', 'error');
-        }
+      const errorMsg = validateForm();
+      if (errorMsg) {
+        showFormMessage(errorMsg, 'error');
         return;
       }
 
