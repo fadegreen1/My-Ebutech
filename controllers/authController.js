@@ -6,7 +6,8 @@ const jwt = require('jsonwebtoken');
 const Admin = require('../models/Admin');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
-const { sendPasswordResetEmail, sendTestEmail } = require('../utils/email');
+const baseUrl = require('../utils/baseUrl');
+const { sendPasswordResetEmail, sendTestEmail, emailEnabled } = require('../utils/email');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -179,10 +180,10 @@ exports.forgotPassword = async (req, res, next) => {
     await admin.save({ validateBeforeSave: false });
 
     // Build the full reset URL
-    const resetURL = `${req.protocol}://${req.get('host')}/admin-reset-password.html?token=${resetToken}`;
+    const resetURL = `${baseUrl(req)}/admin-reset-password.html?token=${resetToken}`;
 
     try {
-      if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
+      if (emailEnabled()) {
         await sendPasswordResetEmail({ name: admin.name, email: admin.email, resetURL });
       }
 

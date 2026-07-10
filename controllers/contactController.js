@@ -5,6 +5,8 @@ const ContactInquiry = require('../models/ContactInquiry');
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const baseUrl = require('../utils/baseUrl');
+const { emailEnabled } = require('../utils/email');
 const {
   sendContactFormEmail,
   sendClientAutoReply,
@@ -66,10 +68,10 @@ exports.submitContactForm = async (req, res, next) => {
     });
 
     const serviceLabel = `${selection.serviceCategory.name} › ${selection.serviceGroup.name} › ${selection.specificService.name}`;
-    const portalUrl = `${req.protocol}://${req.get('host')}/admin-dashboard.html`;
+    const portalUrl = `${baseUrl(req)}/admin-dashboard.html`;
 
     // Fire-and-forget emails
-    if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
+    if (emailEnabled()) {
       Promise.all([
         sendContactFormEmail({
           name, email, phone, serviceLabel, message, state, address, propertyType, preferredDate,
@@ -262,7 +264,7 @@ exports.assignWorker = async (req, res, next) => {
     logger.info(`Worker ${worker.fullName} (${worker.verificationCode}) assigned to request #${inquiry._id} by admin ${req.admin.email}`);
 
     // Fire both notification emails simultaneously (per spec)
-    if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
+    if (emailEnabled()) {
       Promise.all([
         sendClientAssignmentEmail({
           name: inquiry.name,

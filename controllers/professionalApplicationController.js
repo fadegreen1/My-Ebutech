@@ -9,9 +9,11 @@ const mongoose = require('mongoose');
 const ProfessionalApplication = require('../models/ProfessionalApplication');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const baseUrl = require('../utils/baseUrl');
 const fieldCrypto = require('../utils/fieldCrypto');
 const { verifyIdentity } = require('../utils/identityVerification');
 const { SECURE_DIR } = require('../middleware/applicationUpload');
+const { emailEnabled } = require('../utils/email');
 const {
   sendApplicationReceivedEmail,
   sendApplicationAdminEmail,
@@ -162,8 +164,8 @@ exports.submitApplication = async (req, res, next) => {
     logger.info(`New professional application #${application._id} — ${application.fullName} (${application.email}) — ${professionLabel}`);
 
     // Fire-and-forget emails
-    if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
-      const portalUrl = `${req.protocol}://${req.get('host')}/admin-dashboard.html`;
+    if (emailEnabled()) {
+      const portalUrl = `${baseUrl(req)}/admin-dashboard.html`;
       Promise.allSettled([
         sendApplicationReceivedEmail({ name: application.firstName, email: application.email, profession: professionLabel }),
         sendApplicationAdminEmail({
@@ -284,7 +286,7 @@ exports.updateApplicationStatus = async (req, res, next) => {
 
     logger.info(`Application #${application._id} status -> ${status} by ${req.admin.email}`);
 
-    if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
+    if (emailEnabled()) {
       sendApplicationStatusEmail({
         name: application.firstName, email: application.email,
         kind: status, note: req.body.note,
@@ -310,7 +312,7 @@ exports.requestMoreInfo = async (req, res, next) => {
     application.adminNotes.push({ note: `Requested more info: ${message}`, by: req.admin.email });
     await application.save();
 
-    if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
+    if (emailEnabled()) {
       sendApplicationStatusEmail({
         name: application.firstName, email: application.email,
         kind: 'info-required', note: message,

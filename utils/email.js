@@ -105,6 +105,14 @@ async function sendViaSmtp(mail) {
   }
 }
 
+// True when email can be sent — SMTP configured, or Brevo configured. Controllers
+// gate their fire-and-forget sends on this so switching providers "just works".
+function emailEnabled() {
+  const provider = (process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
+  if (provider === 'brevo') return !!process.env.BREVO_API_KEY;
+  return !!(process.env.EMAIL_HOST && process.env.EMAIL_USER);
+}
+
 // Single delivery entry point used by every template below.
 async function deliver(mail) {
   const provider = (process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
@@ -637,5 +645,6 @@ module.exports = {
   sendApplicationAdminEmail,
   sendApplicationStatusEmail,
   sendTestEmail,
+  emailEnabled,
   verifyEmailTransport,
 };
