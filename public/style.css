@@ -268,9 +268,12 @@ h4 { font-size: 1rem; font-weight: 700; }
   border-radius: 2px;
   transition: all var(--transition);
 }
-.hamburger.open span:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
+/* Clean X: move the top/bottom bars to the centre (gap 5 + height 2 = 7px),
+   then rotate — so they cross exactly and the middle bar fully disappears. */
+.hamburger span { transform-origin: center; }
+.hamburger.open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
 .hamburger.open span:nth-child(2) { opacity: 0; }
-.hamburger.open span:nth-child(3) { transform: rotate(-45deg) translate(5px, -5px); }
+.hamburger.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
 
 /* ============================================================
    HERO
@@ -2072,4 +2075,91 @@ h4 { font-size: 1rem; font-weight: 700; }
   .jw-grid{ grid-template-columns:1fr; }
   .jw-section{ padding:20px 16px 22px; }
   .jw-apply{ padding:52px 0 64px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CONTACT PAGE — responsive hardening (stop the form/content overflowing)
+   ══════════════════════════════════════════════════════════════════════════ */
+/* Grid/flex children default to min-width:auto, so a long email or a nowrap
+   button forces a column wider than the screen. Allow them to shrink. */
+.cta-contact-inner{ min-width: 0; }
+.cta-contact-inner > *{ min-width: 0; }
+.cta-left, .contact-info, .contact-form-wrap{ min-width: 0; max-width: 100%; }
+.contact-row{ min-width: 0; }
+.contact-row span{ min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.contact-form-wrap .form-input,
+.contact-form-wrap .form-textarea,
+.contact-form-wrap input[type="date"],
+.contact-form-wrap .form-file{ max-width: 100%; }
+
+@media (max-width: 640px){
+  .cta-contact{ padding: 56px 0; }
+  .cta-buttons{ flex-direction: column; align-items: stretch; }
+  .cta-buttons .btn{ width: 100%; max-width: none; justify-content: center; }
+  .contact-form-grid{ gap: 12px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   JOIN WORKFORCE — apply CTA + loading animation
+   ══════════════════════════════════════════════════════════════════════════ */
+.jw-cta{ background: var(--gray-bg); padding: 72px 0 90px; }
+.jw-apply-btn{ min-height: 54px; padding: 16px 40px; font-size: 16px; }
+
+.jw-loader{
+  position: fixed; inset: 0; z-index: 3000; display: none;
+  align-items: center; justify-content: center; opacity: 0;
+  transition: opacity 0.35s ease;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(245,166,35,0.12) 0%, transparent 58%),
+    #0c0c0d;
+}
+.jw-loader.show{ display: flex; opacity: 1; }
+.jw-loader-inner{ text-align: center; }
+.jw-loader-brand{
+  font-weight: 800; font-size: 20px; letter-spacing: 3px; margin-bottom: 22px;
+  background: linear-gradient(180deg,#FFF4B0 0%,#F4C542 45%,#B8860B 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.jw-loader-ring{
+  width: 52px; height: 52px; margin: 0 auto 18px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,0.12); border-top-color: var(--gold);
+  animation: jwspin 0.9s linear infinite;
+}
+.jw-loader-text{ color: #cfcfd6; font-size: 13.5px; letter-spacing: 0.3px; }
+@keyframes jwspin{ to { transform: rotate(360deg); } }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   APPLICATION WIZARD (/apply) — horizontal, gated, manual slide
+   ══════════════════════════════════════════════════════════════════════════ */
+.wizard-hero{ padding: 60px 0 48px; }
+.wizard-wrap{ background: var(--gray-bg); padding: 40px 0 80px; }
+
+.wizard-progress{ height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
+.wizard-progress-bar{
+  height: 100%; width: 9%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold), var(--gold-dark));
+  transition: width 0.45s ease;
+}
+.wizard-steplabel{ font-size: 13px; font-weight: 700; color: var(--gray); margin-bottom: 22px; letter-spacing: 0.3px; }
+
+.wizard-viewport{ overflow: hidden; transition: height 0.45s ease; }
+.wizard-track{ display: flex; transition: transform 0.5s cubic-bezier(0.65,0,0.35,1); will-change: transform; }
+.wizard-step{ flex: 0 0 100%; width: 100%; padding: 2px; }
+.wizard-step .jw-section{ margin-bottom: 0; }
+
+.wizard-nav{ display: flex; align-items: center; gap: 14px; margin-top: 24px; }
+.wizard-nav .wizard-nav-msg{ flex: 1; font-size: 13px; color: #c62828; text-align: center; }
+.wizard-nav #wizNext, .wizard-nav #jwSubmit{ margin-left: auto; }
+.wizard-nav .btn{ min-height: 48px; }
+/* Locked = section not yet complete: dim and clearly "not bright". */
+.btn.is-locked{ opacity: 0.45; filter: grayscale(0.25); box-shadow: none; }
+.btn.is-locked:hover{ transform: none; }
+
+@media (max-width: 640px){
+  .wizard-wrap{ padding: 28px 0 60px; }
+  .wizard-nav{ flex-wrap: wrap; }
+  .wizard-nav #wizBack{ order: 2; }
+  .wizard-nav .wizard-nav-msg{ order: 1; flex: 0 0 100%; margin-bottom: 4px; }
+  .wizard-nav #wizNext, .wizard-nav #jwSubmit{ order: 3; }
 }
