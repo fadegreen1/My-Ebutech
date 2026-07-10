@@ -1,0 +1,48 @@
+# Render deployment blueprint for EBUTECH.
+# Use it via Render → New → Blueprint (reads this file), OR just create a
+# Web Service manually with the same Build/Start commands and env vars below.
+#
+# NOTE: the free plan has NO persistent disk, so uploaded files (worker CVs/IDs/
+# selfies, contact attachments) are wiped on restart/redeploy — fine for testing,
+# not for storing real documents. For production, add a paid disk or switch
+# uploads to Cloudinary.
+
+services:
+  - type: web
+    name: ebutech
+    runtime: node
+    plan: free
+    # Deploy the working branch (change to "main" once you merge).
+    branch: claude/ebutech-website-overhaul-b3kenx
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Non-secret defaults (safe to keep here)
+      - key: NODE_ENV
+        value: production
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: JWT_COOKIE_EXPIRES_IN
+        value: "7"
+      - key: EMAIL_PROVIDER
+        value: brevo
+      # Secrets / environment-specific — set these in the Render dashboard
+      # (sync:false means Render will prompt you and never store them in git).
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: APP_ENCRYPTION_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
