@@ -2002,3 +2002,6 @@ h4 { font-size: 1rem; font-weight: 700; }
     linear-gradient(135deg,#151517 0%,#0c0c0d 100%);
   border-top: 1px solid rgba(255,255,255,0.06);
 }
+
+/* About page · capabilities as clean bordered cards */
+.about-capabilities{ margin-top: 28px; }
