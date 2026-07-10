@@ -604,6 +604,29 @@ const sendApplicationStatusEmail = async ({ name, email, kind, note }) => {
   logger.info(`Application status email (${kind}) sent to ${email}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   9. TEST EMAIL — one-click delivery check from the admin dashboard
+   ══════════════════════════════════════════════════════════════════════ */
+const sendTestEmail = async ({ to }) => {
+  const provider = (process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
+  const bodyHtml = `
+    <h1 style="margin:0 0 14px;font-size:22px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Email delivery is working</h1>
+    <p style="margin:0 0 16px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      If you're reading this, EBUTECH can successfully send emails. This is a test message triggered from the admin dashboard.
+    </p>
+    <div style="background:${COLOR.bg};border-radius:12px;padding:14px 16px;margin:8px 0 0;">
+      <p style="margin:0;font-size:13px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Transport: <strong style="color:${COLOR.text};">${provider}</strong> &middot; Sent: ${new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+    </div>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to,
+    subject: 'EBUTECH — Test email',
+    html: emailShell({ preheader: 'EBUTECH email delivery test', bodyHtml, footerNote: 'Test message from the EBUTECH admin dashboard.' }),
+    text: `Email delivery is working.\n\nThis is a test message from the EBUTECH admin dashboard (transport: ${provider}).`,
+  });
+  logger.info(`Test email sent to ${to} via ${provider}`);
+};
+
 module.exports = {
   sendContactFormEmail,
   sendClientAutoReply,
@@ -613,5 +636,6 @@ module.exports = {
   sendApplicationReceivedEmail,
   sendApplicationAdminEmail,
   sendApplicationStatusEmail,
+  sendTestEmail,
   verifyEmailTransport,
 };

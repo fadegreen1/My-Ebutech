@@ -6,7 +6,7 @@ const jwt = require('jsonwebtoken');
 const Admin = require('../models/Admin');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
-const { sendPasswordResetEmail } = require('../utils/email');
+const { sendPasswordResetEmail, sendTestEmail } = require('../utils/email');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -118,6 +118,34 @@ exports.changePassword = async (req, res, next) => {
     sendTokenResponse(admin, 200, res);
   } catch (err) {
     next(err);
+  }
+};
+
+/**
+ * POST /api/admin/test-email
+ * Admin – send a test email to confirm delivery is working. Returns the actual
+ * delivery error message so the admin can diagnose (blocked port, bad key, etc.).
+ */
+exports.sendTestEmail = async (req, res, next) => {
+  try {
+    const emailConfigured =
+      (process.env.EMAIL_HOST && process.env.EMAIL_USER) ||
+      (String(process.env.EMAIL_PROVIDER).toLowerCase() === 'brevo' && process.env.BREVO_API_KEY);
+    if (!emailConfigured) {
+      return next(new AppError('Email is not configured on the server (.env EMAIL_* / EMAIL_PROVIDER).', 400));
+    }
+
+    let to = (req.body && req.body.to ? String(req.body.to).trim() : '') || req.admin.email;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      return next(new AppError('Please provide a valid recipient email address.', 422));
+    }
+
+    await sendTestEmail({ to });
+    logger.info(`Test email sent to ${to} by admin ${req.admin.email}`);
+    res.status(200).json({ status: 'success', message: `Test email sent to ${to}. Check the inbox (and spam/Promotions).` });
+  } catch (err) {
+    logger.error(`Test email failed: ${err.message}`);
+    return next(new AppError(err.message || 'Failed to send test email.', 502));
   }
 };
 

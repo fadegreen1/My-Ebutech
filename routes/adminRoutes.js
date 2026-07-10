@@ -30,6 +30,9 @@ router.post('/auth/logout',          protect, authController.logout);
 router.get('/auth/me',               protect, authController.getMe);
 router.patch('/auth/change-password', protect, authController.changePassword);
 
+// Email delivery test (admin utility)
+router.post('/test-email', protect, authController.sendTestEmail);
+
 // Password reset (no auth needed – admin is locked out)
 router.post('/auth/forgot-password',       authController.forgotPassword);
 router.post('/auth/reset-password/:token', authController.resetPassword);

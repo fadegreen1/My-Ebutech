@@ -2214,6 +2214,34 @@ window.appDelete = (id) => {
 };
 
 // ═══════════════════════════════════════════════════════════════
+// SETTINGS — send test email
+// ═══════════════════════════════════════════════════════════════
+(function () {
+  const btn = document.getElementById('sendTestEmailBtn');
+  if (!btn) return;
+  const alertEl = document.getElementById('testEmailAlert');
+  const txt = document.getElementById('sendTestEmailText');
+  btn.addEventListener('click', async () => {
+    const to = document.getElementById('testEmailTo').value.trim();
+    hideAlert(alertEl);
+    btn.disabled = true;
+    const orig = txt.textContent;
+    txt.textContent = 'Sending…';
+    try {
+      const res = await api('POST', '/admin/test-email', to ? { to } : {});
+      showAlert(alertEl, res.message || 'Test email sent.', 'success');
+      toast('Test email sent.', 'success');
+    } catch (err) {
+      showAlert(alertEl, err.message, 'error');
+      toast('Test email failed — see details.', 'error');
+    } finally {
+      btn.disabled = false;
+      txt.textContent = orig;
+    }
+  });
+})();
+
+// ═══════════════════════════════════════════════════════════════
 // START
 // ═══════════════════════════════════════════════════════════════
 boot();

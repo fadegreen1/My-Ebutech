@@ -378,6 +378,22 @@
             </div>
           </div>
 
+          <!-- Email Delivery -->
+          <div class="settings-card">
+            <div class="settings-card-icon">✉️</div>
+            <h2>Email Delivery</h2>
+            <p>Send a test email to confirm notifications are working (uses your live email settings).</p>
+            <div class="inline-alert" id="testEmailAlert"></div>
+            <div class="form-group">
+              <label>Send test to</label>
+              <input type="email" id="testEmailTo" placeholder="Defaults to your admin email" />
+            </div>
+            <button type="button" class="btn btn-primary" id="sendTestEmailBtn">
+              <span id="sendTestEmailText">Send Test Email</span>
+              <span class="spinner"></span>
+            </button>
+          </div>
+
           <!-- Keyboard Shortcuts -->
           <div class="settings-card">
             <div class="settings-card-icon">⌨️</div>
