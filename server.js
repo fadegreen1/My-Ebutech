@@ -16,6 +16,23 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   await connectDB();
 
+  // Non-blocking email connectivity check — surfaces a clear log at boot so a
+  // blocked SMTP port (connect ETIMEDOUT) is obvious before a form is submitted.
+  if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
+    require('./utils/email')
+      .verifyEmailTransport()
+      .then((r) => {
+        if (r.ok) logger.info(`Email transport OK — ${r.detail}`);
+        else logger.warn(
+          `Email transport UNREACHABLE — ${r.detail}. Emails will not send. ` +
+          `Your network is likely blocking outbound SMTP; set EMAIL_PROVIDER=brevo + BREVO_API_KEY (sends over HTTPS) or use a network that allows SMTP.`
+        );
+      })
+      .catch(() => {});
+  } else {
+    logger.warn('Email is not configured (EMAIL_HOST / EMAIL_USER missing) — notifications are disabled.');
+  }
+
   const server = app.listen(PORT, () => {
     logger.info(`
 ╔══════════════════════════════════════════════════╗

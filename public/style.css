@@ -173,8 +173,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 
 .logo-name {
-    font-size: 19px;
-    font-weight: 800;
+    font-size: 13px;
+    font-weight: 700;
     color: var(--dark);
     letter-spacing: 1px;
     line-height: 1;
@@ -183,7 +183,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 
 /* Logo Image */
 .logo-img {
-    width: 52px;
+    width: 34px;
     height: auto;
     display: none;
     object-fit: contain;

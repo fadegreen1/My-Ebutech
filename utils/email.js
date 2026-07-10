@@ -10,21 +10,134 @@
 const nodemailer = require('nodemailer');
 const logger = require('./logger');
 
-const createTransporter = () => {
+// ── Email delivery ─────────────────────────────────────────────────────────
+// Every template sends through deliver() below. It supports two transports:
+//
+//  1. SMTP (default) — Nodemailer to EMAIL_HOST. Fails fast with explicit
+//     timeouts, and if the connection itself can't be made on the primary port
+//     (the "connect ETIMEDOUT ...:587" symptom — a firewall/ISP blocking
+//     outbound SMTP, common in Nigeria and on office/campus Wi-Fi) it
+//     automatically retries once on port 465 (SSL).
+//
+//  2. HTTP API (EMAIL_PROVIDER=brevo + BREVO_API_KEY) — sends over HTTPS:443,
+//     which is essentially never blocked. This is the reliable fix when SMTP
+//     ports are blocked. (Brevo has a free tier and works well from Nigeria.)
+
+const SMTP_TIMEOUTS = { connectionTimeout: 15000, greetingTimeout: 10000, socketTimeout: 25000 };
+
+function smtpAuth() {
+  return {
+    user: (process.env.EMAIL_USER || '').trim(),
+    // Gmail shows App Passwords as "abcd efgh ijkl mnop" (with spaces). Pasted
+    // verbatim, Gmail rejects the login — strip whitespace so it still works.
+    pass: (process.env.EMAIL_PASS || '').replace(/\s+/g, ''),
+  };
+}
+
+function buildTransport(port) {
   return nodemailer.createTransport({
     host: process.env.EMAIL_HOST,
-    port: parseInt(process.env.EMAIL_PORT, 10) || 587,
-    secure: process.env.EMAIL_PORT === '465',
-    auth: {
-      user: (process.env.EMAIL_USER || '').trim(),
-      // Gmail shows App Passwords as "abcd efgh ijkl mnop" (with spaces). If
-      // pasted verbatim, Gmail rejects the login and no email is ever sent —
-      // the #1 cause of "the reset link never arrives". Strip whitespace so a
-      // password copied with spaces still authenticates.
-      pass: (process.env.EMAIL_PASS || '').replace(/\s+/g, ''),
-    },
+    port,
+    secure: port === 465,
+    auth: smtpAuth(),
+    family: 4, // skip broken IPv6 paths that add a full timeout before IPv4
+    ...SMTP_TIMEOUTS,
   });
-};
+}
+
+function isConnError(err) {
+  if (!err) return false;
+  const codes = ['ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN', 'EDNS'];
+  return codes.includes(err.code) || /ETIMEDOUT|ECONNREFUSED|ESOCKET|tim|connect/i.test(err.message || '');
+}
+
+// Parse EMAIL_FROM ("EBUTECH <no-reply@x.com>" or "no-reply@x.com") for the HTTP API.
+function parseSender() {
+  const raw = (process.env.EMAIL_FROM || process.env.EMAIL_USER || '').trim();
+  const m = raw.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/);
+  if (m) return { name: (m[1] || 'EBUTECH').trim(), email: m[2].trim() };
+  return { name: 'EBUTECH', email: raw };
+}
+
+async function sendViaBrevo(mail) {
+  if (typeof fetch !== 'function') {
+    throw new Error('The Brevo email provider needs Node 18+ (global fetch). Please upgrade Node, or use SMTP.');
+  }
+  const body = {
+    sender: parseSender(),
+    to: [{ email: mail.to }],
+    subject: mail.subject,
+    htmlContent: mail.html,
+    textContent: mail.text,
+  };
+  if (mail.replyTo) body.replyTo = { email: mail.replyTo };
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Brevo API responded ${res.status}: ${detail.slice(0, 300)}`);
+  }
+  return res.json().catch(() => ({}));
+}
+
+async function sendViaSmtp(mail) {
+  const primaryPort = parseInt(process.env.EMAIL_PORT, 10) || 587;
+  try {
+    return await buildTransport(primaryPort).sendMail(mail);
+  } catch (err) {
+    if (isConnError(err) && primaryPort !== 465) {
+      logger.warn(`SMTP connect on port ${primaryPort} failed (${err.code || err.message}). Retrying on 465 (SSL)…`);
+      try {
+        return await buildTransport(465).sendMail(mail);
+      } catch (err2) {
+        throw new Error(
+          `Could not reach the mail server on port ${primaryPort} or 465 (${err2.code || err2.message}). ` +
+          `Your network is almost certainly blocking outbound SMTP. Fix: set EMAIL_PROVIDER=brevo and BREVO_API_KEY ` +
+          `(sends over HTTPS, never blocked), or run the server on a network/host that allows SMTP.`
+        );
+      }
+    }
+    throw err;
+  }
+}
+
+// Single delivery entry point used by every template below.
+async function deliver(mail) {
+  const provider = (process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
+  if (provider === 'brevo') {
+    if (!process.env.BREVO_API_KEY) throw new Error('EMAIL_PROVIDER=brevo but BREVO_API_KEY is not set.');
+    return sendViaBrevo(mail);
+  }
+  return sendViaSmtp(mail);
+}
+
+/**
+ * Optional startup connectivity check. Returns { ok, detail } without throwing,
+ * so the server can log a clear warning at boot if email can't be delivered.
+ */
+async function verifyEmailTransport() {
+  const provider = (process.env.EMAIL_PROVIDER || 'smtp').toLowerCase();
+  if (provider === 'brevo') {
+    return process.env.BREVO_API_KEY
+      ? { ok: true, detail: 'Brevo HTTP API configured' }
+      : { ok: false, detail: 'EMAIL_PROVIDER=brevo but BREVO_API_KEY missing' };
+  }
+  const primaryPort = parseInt(process.env.EMAIL_PORT, 10) || 587;
+  try {
+    await buildTransport(primaryPort).verify();
+    return { ok: true, detail: `SMTP reachable on ${process.env.EMAIL_HOST}:${primaryPort}` };
+  } catch (err) {
+    if (isConnError(err) && primaryPort !== 465) {
+      try { await buildTransport(465).verify(); return { ok: true, detail: `SMTP reachable on ${process.env.EMAIL_HOST}:465` }; }
+      catch (e2) { return { ok: false, detail: `SMTP unreachable on ${primaryPort} & 465: ${e2.code || e2.message}` }; }
+    }
+    return { ok: false, detail: `${err.code || err.message}` };
+  }
+}
 
 const SUPPORT_EMAIL = process.env.ADMIN_EMAIL || 'ebutechglobalhubinnovation@gmail.com';
 const SUPPORT_PHONE = '+234 816 012 5533';
@@ -147,7 +260,6 @@ const sendContactFormEmail = async ({
   serviceCategoryName, specificServiceName, submittedAt,
   portalUrl,
 }) => {
-  const transporter = createTransporter();
 
   const rows = [
     infoRow('Client Name', name),
@@ -189,7 +301,7 @@ const sendContactFormEmail = async ({
     bodyHtml,
   });
 
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     replyTo: email,
@@ -204,7 +316,6 @@ const sendContactFormEmail = async ({
    2. CLIENT CONFIRMATION — auto-reply sent to the client right after submit
    ══════════════════════════════════════════════════════════════════════ */
 const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificServiceName, serviceLabel }) => {
-  const transporter = createTransporter();
 
   const category = serviceCategoryName || (serviceLabel || '').split('›')[0].trim();
   const specific = specificServiceName || (serviceLabel || '').split('›').pop().trim();
@@ -250,7 +361,7 @@ const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificS
     bodyHtml,
   });
 
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: `We've received your request — EBUTECH`,
@@ -264,7 +375,6 @@ const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificS
    3. CLIENT ASSIGNMENT EMAIL — sent once admin assigns a worker
    ══════════════════════════════════════════════════════════════════════ */
 const sendClientAssignmentEmail = async ({ name, email, worker }) => {
-  const transporter = createTransporter();
 
   const bodyHtml = `
     <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
@@ -307,7 +417,7 @@ const sendClientAssignmentEmail = async ({ name, email, worker }) => {
     bodyHtml,
   });
 
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: `A professional has been assigned to your request — EBUTECH`,
@@ -321,7 +431,6 @@ const sendClientAssignmentEmail = async ({ name, email, worker }) => {
    4. WORKER ASSIGNMENT EMAIL — sent to the technician being assigned
    ══════════════════════════════════════════════════════════════════════ */
 const sendWorkerAssignmentEmail = async ({ worker, job }) => {
-  const transporter = createTransporter();
 
   const rows = [
     infoRow('Client Name', job.clientName),
@@ -359,7 +468,7 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
     bodyHtml,
   });
 
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: worker.email,
     subject: `New Job Assignment — EBUTECH`,
@@ -373,7 +482,6 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
    5. ADMIN PASSWORD RESET (unchanged flow, restyled to match)
    ══════════════════════════════════════════════════════════════════════ */
 const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
-  const transporter = createTransporter();
 
   const bodyHtml = `
     <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
@@ -401,7 +509,7 @@ const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
     footerNote: 'EBUTECH Admin System',
   });
 
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: 'EBUTECH Admin — Password Reset Link',
@@ -415,7 +523,6 @@ const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
    6. PROFESSIONAL APPLICATION — confirmation to the applicant on submit
    ══════════════════════════════════════════════════════════════════════ */
 const sendApplicationReceivedEmail = async ({ name, email, profession }) => {
-  const transporter = createTransporter();
   const bodyHtml = `
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Application received</p>
     <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Hello, ${name}</h1>
@@ -426,7 +533,7 @@ const sendApplicationReceivedEmail = async ({ name, email, profession }) => {
       As part of our verification process we may contact you for additional documents or to schedule a short interview. We'll keep you updated by email at every stage.
     </p>
     <p style="margin:26px 0 0;font-size:15px;color:${COLOR.text};font-family:${FONT_STACK};">Regards,<br/>The EBUTECH Recruitment Team</p>`;
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: 'We received your application — EBUTECH',
@@ -440,7 +547,6 @@ const sendApplicationReceivedEmail = async ({ name, email, profession }) => {
    7. PROFESSIONAL APPLICATION — admin notification of a new application
    ══════════════════════════════════════════════════════════════════════ */
 const sendApplicationAdminEmail = async ({ name, profession, years, email, phone, portalUrl }) => {
-  const transporter = createTransporter();
   const rows = [
     infoRow('Applicant', name),
     infoRow('Profession', profession || '—'),
@@ -454,7 +560,7 @@ const sendApplicationAdminEmail = async ({ name, profession, years, email, phone
     ${infoCard(rows)}
     <p style="margin:24px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.6;text-align:center;font-family:${FONT_STACK};">Review the full application, documents and verification in the admin portal.</p>
     <div style="text-align:center;">${emailButton({ href: portalUrl, label: 'Open Admin Portal' })}</div>`;
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     replyTo: email,
@@ -469,7 +575,6 @@ const sendApplicationAdminEmail = async ({ name, profession, years, email, phone
    8. PROFESSIONAL APPLICATION — status updates to the applicant
    ══════════════════════════════════════════════════════════════════════ */
 const sendApplicationStatusEmail = async ({ name, email, kind, note }) => {
-  const transporter = createTransporter();
   const M = {
     screening:  { subject: 'Your application is under review — EBUTECH', eyebrow: 'Screening started', title: `Hi ${name}, your application is under review`, body: 'Our team has started screening your application and verifying your details. We\'ll be in touch with the outcome or any next steps shortly.' },
     interview:  { subject: 'Interview invitation — EBUTECH', eyebrow: 'Next step', title: `Hi ${name}, we'd like to speak with you`, body: 'Your application has progressed to the interview stage. A member of our team will reach out to arrange a convenient time.' },
@@ -489,7 +594,7 @@ const sendApplicationStatusEmail = async ({ name, email, kind, note }) => {
     <p style="margin:0 0 16px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">${m.body}</p>
     ${noteBlock}
     <p style="margin:26px 0 0;font-size:15px;color:${COLOR.text};font-family:${FONT_STACK};">Regards,<br/>The EBUTECH Recruitment Team</p>`;
-  await transporter.sendMail({
+  await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: m.subject,
@@ -508,4 +613,5 @@ module.exports = {
   sendApplicationReceivedEmail,
   sendApplicationAdminEmail,
   sendApplicationStatusEmail,
+  verifyEmailTransport,
 };

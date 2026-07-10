@@ -58,6 +58,22 @@ html, body {
   border-bottom: 1px solid rgba(255,255,255,0.08);
   text-decoration: none;
 }
+.logo-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+.logo-img-main {
+    width: 34px;
+    height: auto;
+    /* display: none; */
+    object-fit: contain;
+    border-radius: 0;
+    image-rendering: auto;
+    filter: brightness(1.03) contrast(0.92) saturate(0.9);
+}
 .logo-name {
   font-weight: 800;
   font-size: 16px;
