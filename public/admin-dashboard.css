@@ -1262,3 +1262,20 @@ img[src*="lucide"]{ filter: brightness(0) invert(0.82); }
 .btn-primary img, .page-btn.active img, .nav-item.active img{ filter: none; }
 
 } /* end @media (prefers-color-scheme: dark) — premium dark theme */
+
+/* ── Professional Applications ────────────────────────────────────────── */
+.app-sect{ margin-bottom: 20px; }
+.app-sect-title{
+  font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;
+  color: var(--gold-dark); margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+}
+.app-doc-row{
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13.5px;
+}
+.app-doc-row:last-child{ border-bottom: none; }
+.app-doc-name{ word-break: break-word; }
+.app-doc-actions{ display: flex; gap: 8px; flex-shrink: 0; }
+.app-selfie{ width: 160px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+.app-note{ background: var(--gray-bg); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; }
+.app-actions{ display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 18px; }

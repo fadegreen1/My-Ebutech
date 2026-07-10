@@ -151,6 +151,7 @@ const TAB_TITLES = {
   requests:     'Service Requests',
   workers:      'Worker Management',
   reports:      'Monthly Reports',
+  applications: 'Professional Applications',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
   website:      'Website Editor',
@@ -165,6 +166,7 @@ function switchTab(tab) {
   // Lazy load
   if (tab === 'requests')     loadRequests();
   if (tab === 'workers')      loadWorkers();
+  if (tab === 'applications') loadApplications();
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     loadCatalogue();
   if (tab === 'website')      loadCMSContent();
@@ -204,6 +206,7 @@ async function boot() {
     document.getElementById('adminWrap').style.display = 'flex';
     loadOverview();
     populateCategoryFilter();
+    loadApplicationBadge();
   } catch {
     window.location.href = '/admin-login.html';
   }
@@ -1922,10 +1925,293 @@ function closeModalOn(modalId, btnIds) {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const wasOpen = document.getElementById('requestModal').classList.contains('open');
-    ['requestModal','workerModal','testimonialModal','categoryModal','groupModal','serviceModal','confirmModal'].forEach(id => closeModal(id));
+    ['requestModal','workerModal','testimonialModal','categoryModal','groupModal','serviceModal','confirmModal','applicationModal'].forEach(id => closeModal(id));
     if (wasOpen) loadOverview();
   }
 });
+
+// ═══════════════════════════════════════════════════════════════
+// PROFESSIONAL APPLICATIONS
+// ═══════════════════════════════════════════════════════════════
+state.applications = { page: 1, pages: 1, total: 0, data: [], filters: { status: '', profession: '', search: '' } };
+
+const APP_PROFESSIONS = [
+  'Electrical Engineer','Solar Engineer','CCTV Technician','Network Engineer','Mechanical Engineer',
+  'Civil Engineer','Plumber','HVAC Technician','Air Conditioning Technician','Carpenter','Welder',
+  'Fabricator','Generator Technician','Painter','POP Installer','Tiler','Mason','Borehole Technician',
+  'Furniture Installer','Facility Manager','Industrial Technician','Instrumentation Technician',
+  'Automation Technician','Heavy Equipment Operator','Marine Technician','Safety Officer (HSE)',
+  'Cleaner','Security Personnel','Driver','General Technician','Other',
+];
+
+function appBadge(status) {
+  const map = {
+    pending:   ['badge-pending',  'Pending'],
+    screening: ['badge-progress', 'Screening'],
+    interview: ['badge-progress', 'Interview'],
+    approved:  ['badge-completed','Approved'],
+    rejected:  ['badge-cancelled','Rejected'],
+    hired:     ['badge-published','Hired'],
+  };
+  const [cls, label] = map[status] || ['badge-draft', status];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+(function initApplicationFilters() {
+  const profSel = document.getElementById('appProfessionFilter');
+  if (profSel) profSel.innerHTML = '<option value="">All Professions</option>' +
+    APP_PROFESSIONS.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+
+  let t;
+  const search = document.getElementById('appSearchInput');
+  if (search) search.addEventListener('input', (e) => {
+    clearTimeout(t);
+    t = setTimeout(() => { state.applications.filters.search = e.target.value.trim(); state.applications.page = 1; loadApplications(); }, 350);
+  });
+  if (profSel) profSel.addEventListener('change', (e) => { state.applications.filters.profession = e.target.value; state.applications.page = 1; loadApplications(); });
+  const statusSel = document.getElementById('appStatusFilter');
+  if (statusSel) statusSel.addEventListener('change', (e) => { state.applications.filters.status = e.target.value; state.applications.page = 1; loadApplications(); });
+
+  const close = document.getElementById('closeApplicationModal');
+  if (close) close.addEventListener('click', () => document.getElementById('applicationModal').classList.remove('open'));
+})();
+
+async function loadApplicationBadge() {
+  try {
+    const res = await api('GET', '/admin/applications/stats');
+    const pending = (res.data.byStatus || []).find(s => s._id === 'pending');
+    const badge = document.getElementById('appNavBadge');
+    if (badge) {
+      if (pending && pending.count > 0) { badge.textContent = pending.count; badge.style.display = 'inline'; }
+      else badge.style.display = 'none';
+    }
+  } catch { /* non-critical */ }
+}
+
+async function loadApplications() {
+  const wrap = document.getElementById('applicationsTableWrap');
+  wrap.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading applications…</span></div>';
+  document.getElementById('applicationsPagination').style.display = 'none';
+  try {
+    const { status, profession, search } = state.applications.filters;
+    let qs = `?page=${state.applications.page}&limit=15&sort=-createdAt`;
+    if (status)     qs += `&status=${encodeURIComponent(status)}`;
+    if (profession) qs += `&profession=${encodeURIComponent(profession)}`;
+    if (search)     qs += `&search=${encodeURIComponent(search)}`;
+    const res = await api('GET', '/admin/applications' + qs);
+    state.applications.data  = res.data || [];
+    state.applications.pages = res.pagination?.pages || 1;
+    state.applications.total = res.pagination?.total || 0;
+    renderApplicationsTable();
+    renderAppPagination();
+  } catch (err) {
+    wrap.innerHTML = `<div class="state-msg"><span class="emoji">${icon('triangle-alert', 18)}</span>${esc(err.message)}</div>`;
+  }
+}
+
+function renderApplicationsTable() {
+  const wrap = document.getElementById('applicationsTableWrap');
+  if (!state.applications.data.length) {
+    wrap.innerHTML = `<div class="state-msg"><span class="emoji">${icon('inbox', 18)}</span>No applications match your filters.</div>`;
+    return;
+  }
+  const rows = state.applications.data.map(a => {
+    const prof = a.profession === 'Other' && a.otherProfession ? a.otherProfession : a.profession;
+    const name = [a.firstName, a.lastName].filter(Boolean).join(' ');
+    return `
+    <tr onclick="window.openApplicationModal('${a._id}')">
+      <td><div class="td-name">${esc(name)}</div><div class="td-sub">${esc(a.email)}</div></td>
+      <td>${esc(prof || '—')}</td>
+      <td>${a.yearsOfExperience != null ? esc(a.yearsOfExperience) + ' yr' : '—'}</td>
+      <td>${appBadge(a.status)}</td>
+      <td>${fmtDate(a.createdAt)}</td>
+    </tr>`;
+  }).join('');
+  wrap.innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Applicant</th><th>Profession</th><th>Exp.</th><th>Status</th><th>Applied</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function renderAppPagination() {
+  const pg = document.getElementById('applicationsPagination');
+  const { page, pages, total } = state.applications;
+  if (pages <= 1) { pg.style.display = 'none'; return; }
+  pg.style.display = 'flex';
+  document.getElementById('appPaginationInfo').textContent = `${total} applications • Page ${page} of ${pages}`;
+  let html = `<button class="page-btn" onclick="appChangePage(${page - 1})" ${page <= 1 ? 'disabled' : ''}>‹ Prev</button>`;
+  for (let i = 1; i <= pages; i++) html += `<button class="page-btn ${i === page ? 'active' : ''}" onclick="appChangePage(${i})">${i}</button>`;
+  html += `<button class="page-btn" onclick="appChangePage(${page + 1})" ${page >= pages ? 'disabled' : ''}>Next ›</button>`;
+  document.getElementById('appPaginationBtns').innerHTML = html;
+}
+window.appChangePage = (p) => { state.applications.page = p; loadApplications(); };
+
+const APP_STATUSES = ['pending', 'screening', 'interview', 'approved', 'rejected', 'hired'];
+let currentAppId = null;
+
+window.openApplicationModal = async (id) => {
+  currentAppId = id;
+  const modal = document.getElementById('applicationModal');
+  const body  = document.getElementById('applicationModalBody');
+  document.getElementById('appModalId').textContent = '#' + id.slice(-6).toUpperCase();
+  body.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading…</span></div>';
+  modal.classList.add('open');
+  try {
+    const res = await api('GET', '/admin/applications/' + id);
+    renderApplicationDetail(res.data);
+  } catch (err) {
+    body.innerHTML = `<div class="state-msg"><span class="emoji">${icon('triangle-alert', 18)}</span>${esc(err.message)}</div>`;
+  }
+};
+
+function di(label, value) {
+  return `<div class="detail-item"><div class="detail-label">${esc(label)}</div><div class="detail-value">${value == null || value === '' ? '—' : esc(String(value))}</div></div>`;
+}
+function appDocLink(id, doc) {
+  const base = `/api/admin/applications/${id}/documents/${doc._id}`;
+  return `<div class="app-doc-row">
+    <span class="app-doc-name">${esc(doc.originalName || doc.category)}</span>
+    <span class="app-doc-actions">
+      <a class="btn btn-outline btn-sm" href="${base}" target="_blank" rel="noopener">View</a>
+      <a class="btn btn-outline btn-sm" href="${base}?download=1">Download</a>
+    </span>
+  </div>`;
+}
+
+function renderApplicationDetail(a) {
+  const body = document.getElementById('applicationModalBody');
+  const name = [a.firstName, a.middleName, a.lastName].filter(Boolean).join(' ');
+  const prof = a.profession === 'Other' && a.otherProfession ? a.otherProfession : a.profession;
+  document.getElementById('appModalTitle').textContent = name || 'Application';
+  const docs = a.documents || [];
+  const byCat = (c) => docs.filter(d => d.category === c);
+  const selfie = byCat('selfie')[0];
+  const otherDocs = docs.filter(d => d.category !== 'selfie');
+  const sv = a.selfieVerification || {};
+
+  const sect = (title, inner) => `<div class="app-sect"><div class="app-sect-title">${title}</div>${inner}</div>`;
+  const grid = (items) => `<div class="detail-grid">${items.join('')}</div>`;
+
+  const screening = [
+    ['Why EBUTECH', a.whyJoin], ['Previous experience', a.previousExperience],
+    ['Difficult project', a.difficultProject], ['What makes them different', a.whatMakesDifferent],
+  ].filter(x => x[1]).map(x => `<div class="detail-item full"><div class="detail-label">${x[0]}</div><div class="detail-message">${esc(x[1])}</div></div>`).join('');
+
+  body.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+      ${appBadge(a.status)}
+      <span class="detail-value" style="font-weight:600;">${esc(prof || '')}</span>
+      <span class="detail-label" style="margin-left:auto;">Applied ${fmtTime(a.createdAt)}</span>
+    </div>
+
+    ${sect('Personal', grid([
+      di('Full name', name), di('Date of birth', a.dateOfBirth ? fmtDate(a.dateOfBirth) : '—'),
+      di('Gender', a.gender), di('Nationality', a.nationality),
+      di('State', a.stateOfResidence), di('LGA', a.lga),
+      di('Phone', a.phone), di('Alt. phone', a.altPhone),
+      di('Email', a.email), di('Expected income', a.expectedMonthlyIncome),
+      `<div class="detail-item full">${'' }<div class="detail-label">Residential address</div><div class="detail-value">${esc(a.residentialAddress || '—')}</div></div>`,
+    ]))}
+
+    ${sect('Professional', grid([
+      di('Profession', prof), di('Experience', a.yearsOfExperience != null ? a.yearsOfExperience + ' years' : '—'),
+      di('Employment status', a.employmentStatus), di('Availability', a.availability),
+      di('Works weekends', a.canWorkWeekends), di('Owns tools', a.ownsTools),
+      di('Worked with customers', a.workedWithCustomers), di('Willing to travel', a.willingToTravel),
+    ]) + (a.toolsDescription ? `<div class="detail-item full"><div class="detail-label">Tools</div><div class="detail-value">${esc(a.toolsDescription)}</div></div>` : ''))}
+
+    ${screening ? sect('Screening', grid([screening])) : ''}
+
+    ${sect('Identity verification', grid([
+      di('ID type', a.identity && a.identity.idType), di('ID number', a.identity && a.identity.idNumber),
+      di('Selfie check', (sv.status || 'not_started').replace(/_/g, ' ')), di('Provider', sv.provider),
+    ]) + (selfie ? `<div style="margin-top:12px;"><div class="detail-label" style="margin-bottom:6px;">Live selfie</div><img class="app-selfie" src="/api/admin/applications/${a._id}/documents/${selfie._id}" alt="Applicant selfie"/></div>` : ''))}
+
+    ${sect('Background', grid([
+      di('Convicted (fraud/theft)', a.background && a.background.convictedFraudTheft),
+      di('Worked for eng. company', a.background && a.background.workedForEngineeringCompany),
+      di('Can contact prev. employer', a.background && a.background.canContactPreviousEmployer),
+    ]))}
+
+    ${(a.references && a.references.length) ? sect('References', grid(a.references.flatMap((r, i) => [
+      di(`Ref ${i + 1} name`, r.name), di(`Ref ${i + 1} phone`, r.phone),
+      di(`Ref ${i + 1} relationship`, r.relationship), di(`Ref ${i + 1} occupation`, r.occupation),
+    ]))) : ''}
+
+    ${(a.guarantor && (a.guarantor.fullName || a.guarantor.phone)) ? sect('Guarantor', grid([
+      di('Name', a.guarantor.fullName), di('Relationship', a.guarantor.relationship),
+      di('Phone', a.guarantor.phone), di('Occupation', a.guarantor.occupation),
+      `<div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(a.guarantor.residentialAddress || '—')}</div></div>`,
+    ])) : ''}
+
+    ${(a.emergencyContact && a.emergencyContact.name) ? sect('Emergency contact', grid([
+      di('Name', a.emergencyContact.name), di('Relationship', a.emergencyContact.relationship),
+      di('Phone', a.emergencyContact.phone), di('Address', a.emergencyContact.address),
+    ])) : ''}
+
+    ${sect('Documents', otherDocs.length ? otherDocs.map(d => appDocLink(a._id, d)).join('') : '<p class="detail-label">No documents uploaded.</p>')}
+
+    ${(a.adminNotes && a.adminNotes.length) ? sect('Internal notes', a.adminNotes.map(n =>
+      `<div class="app-note"><div>${esc(n.note)}</div><div class="detail-label">${esc(n.by || '')} · ${fmtTime(n.at)}</div></div>`).join('')) : ''}
+
+    <div class="modal-divider"></div>
+
+    <div class="app-actions">
+      <div class="form-group" style="min-width:200px;">
+        <label>Update status</label>
+        <select id="appStatusSelect">${APP_STATUSES.map(s => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}</select>
+      </div>
+      <button class="btn btn-primary" onclick="appSaveStatus()">Update &amp; Notify</button>
+      <button class="btn btn-outline" onclick="window.print()">Print</button>
+      ${state.admin.role === 'superadmin' ? `<button class="btn btn-danger" onclick="appDelete('${a._id}')">Delete</button>` : ''}
+    </div>
+
+    <div class="form-group"><label>Add internal note</label><textarea id="appNoteInput" rows="2" placeholder="Visible to admins only"></textarea></div>
+    <button class="btn btn-outline btn-sm" onclick="appAddNote()">Add Note</button>
+
+    <div class="form-group" style="margin-top:16px;"><label>Request more documents / info (emails the applicant)</label><textarea id="appInfoInput" rows="2" placeholder="Describe what the applicant should provide"></textarea></div>
+    <button class="btn btn-outline btn-sm" onclick="appRequestInfo()">Send Request</button>
+  `;
+}
+
+window.appSaveStatus = async () => {
+  const status = document.getElementById('appStatusSelect').value;
+  try {
+    await api('PATCH', `/admin/applications/${currentAppId}/status`, { status });
+    toast('Status updated — applicant notified by email.', 'success');
+    document.getElementById('applicationModal').classList.remove('open');
+    loadApplications(); loadApplicationBadge();
+  } catch (err) { toast(err.message, 'error'); }
+};
+window.appAddNote = async () => {
+  const note = document.getElementById('appNoteInput').value.trim();
+  if (!note) return;
+  try {
+    await api('POST', `/admin/applications/${currentAppId}/notes`, { note });
+    toast('Note added.', 'success');
+    window.openApplicationModal(currentAppId);
+  } catch (err) { toast(err.message, 'error'); }
+};
+window.appRequestInfo = async () => {
+  const message = document.getElementById('appInfoInput').value.trim();
+  if (!message) return;
+  try {
+    await api('POST', `/admin/applications/${currentAppId}/request-info`, { message });
+    toast('Request sent to applicant.', 'success');
+    document.getElementById('appInfoInput').value = '';
+  } catch (err) { toast(err.message, 'error'); }
+};
+window.appDelete = (id) => {
+  openConfirm('Delete application', 'Delete this application permanently? This cannot be undone.', async () => {
+    try {
+      await api('DELETE', `/admin/applications/${id}`);
+      toast('Application deleted.', 'success');
+      document.getElementById('applicationModal').classList.remove('open');
+      loadApplications(); loadApplicationBadge();
+    } catch (err) { toast(err.message, 'error'); }
+  });
+};
 
 // ═══════════════════════════════════════════════════════════════
 // START

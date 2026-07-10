@@ -1,0 +1,276 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+
+  <!-- ==================== HERO ==================== -->
+  <section class="page-hero">
+    <div class="container">
+      <span class="eyebrow">CAREERS AT EBUTECH</span>
+      <h1>Become an EBUTECH Professional</h1>
+      <p>
+        Join a growing network of trusted engineers, technicians, and skilled professionals
+        delivering quality engineering and technical services across Nigeria.
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== INTRO ==================== -->
+  <section class="jw-intro">
+    <div class="container jw-narrow">
+      <p>
+        Whether you're an experienced electrician, CCTV technician, solar engineer, plumber,
+        HVAC specialist, civil engineer, or another certified professional, EBUTECH provides
+        opportunities to work on meaningful projects while maintaining the highest standards of
+        professionalism and customer satisfaction.
+      </p>
+    </div>
+  </section>
+
+  <!-- ==================== WHY JOIN ==================== -->
+  <section class="jw-why">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHY JOIN EBUTECH</span>
+        <h2>Grow your career with a trusted company.</h2>
+      </div>
+      <div class="jw-benefits">
+        <div class="value-item"><strong>Work with verified clients</strong><span>Every job comes from a vetted, genuine customer.</span></div>
+        <div class="value-item"><strong>Quality job opportunities</strong><span>Meaningful projects matched to your skills.</span></div>
+        <div class="value-item"><strong>Flexible work schedule</strong><span>Take on work that fits your availability.</span></div>
+        <div class="value-item"><strong>Grow your reputation</strong><span>Build a verified professional profile.</span></div>
+        <div class="value-item"><strong>A trusted engineering company</strong><span>Represent an established, professional brand.</span></div>
+        <div class="value-item"><strong>Timely communication</strong><span>Clear updates from assignment to completion.</span></div>
+        <div class="value-item"><strong>Fair assignment process</strong><span>Transparent, profession-based job matching.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== APPLICATION FORM ==================== -->
+  <section class="jw-apply" id="apply">
+    <div class="container jw-form-shell">
+      <div class="jw-form-head">
+        <h2>Application form</h2>
+        <p>All fields marked <span class="req-star">*</span> are required. Your information is handled securely and used only for recruitment and verification.</p>
+      </div>
+
+      <form id="jwForm" novalidate>
+
+        <!-- 1. Personal Information -->
+        <fieldset class="jw-section">
+          <legend>Personal Information</legend>
+          <div class="jw-grid">
+            <div class="form-field"><label>First Name <span class="req-star">*</span></label><input class="form-input" name="firstName" required maxlength="80" /></div>
+            <div class="form-field"><label>Last Name <span class="req-star">*</span></label><input class="form-input" name="lastName" required maxlength="80" /></div>
+            <div class="form-field"><label>Middle Name</label><input class="form-input" name="middleName" maxlength="80" /></div>
+            <div class="form-field"><label>Date of Birth <span class="req-star">*</span></label><input class="form-input" type="date" name="dateOfBirth" id="jwDob" required /></div>
+            <div class="form-field"><label>Age</label><input class="form-input" id="jwAge" readonly placeholder="—" /></div>
+            <div class="form-field"><label>Gender <span class="req-star">*</span></label>
+              <select class="form-input" name="gender" required>
+                <option value="" disabled selected>Select</option>
+                <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
+              </select>
+            </div>
+            <div class="form-field"><label>Nationality</label><input class="form-input" name="nationality" value="Nigerian" maxlength="60" /></div>
+            <div class="form-field"><label>State of Residence <span class="req-star">*</span></label>
+              <select class="form-input" name="stateOfResidence" id="jwState" required><option value="" disabled selected>Select state</option></select>
+            </div>
+            <div class="form-field"><label>Local Government Area (LGA)</label><input class="form-input" name="lga" maxlength="100" /></div>
+            <div class="form-field jw-span-2"><label>Residential Address <span class="req-star">*</span></label><input class="form-input" name="residentialAddress" required maxlength="300" /></div>
+            <div class="form-field jw-span-2"><label>Postal Address</label><input class="form-input" name="postalAddress" maxlength="300" /></div>
+            <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" name="phone" required maxlength="30" /></div>
+            <div class="form-field"><label>Alternative Phone</label><input class="form-input" type="tel" name="altPhone" maxlength="30" /></div>
+            <div class="form-field jw-span-2"><label>Email Address <span class="req-star">*</span></label><input class="form-input" type="email" name="email" id="jwEmail" required maxlength="120" /></div>
+          </div>
+        </fieldset>
+
+        <!-- 2. Professional Information -->
+        <fieldset class="jw-section">
+          <legend>Professional Information</legend>
+          <div class="jw-grid">
+            <div class="form-field"><label>Profession <span class="req-star">*</span></label>
+              <select class="form-input" name="profession" id="jwProfession" required>
+                <option value="" disabled selected>Select your profession</option>
+                <option>Electrical Engineer</option><option>Solar Engineer</option><option>CCTV Technician</option>
+                <option>Network Engineer</option><option>Mechanical Engineer</option><option>Civil Engineer</option>
+                <option>Plumber</option><option>HVAC Technician</option><option>Air Conditioning Technician</option>
+                <option>Carpenter</option><option>Welder</option><option>Fabricator</option><option>Generator Technician</option>
+                <option>Painter</option><option>POP Installer</option><option>Tiler</option><option>Mason</option>
+                <option>Borehole Technician</option><option>Furniture Installer</option><option>Facility Manager</option>
+                <option>Industrial Technician</option><option>Instrumentation Technician</option><option>Automation Technician</option>
+                <option>Heavy Equipment Operator</option><option>Marine Technician</option><option>Safety Officer (HSE)</option>
+                <option>Cleaner</option><option>Security Personnel</option><option>Driver</option><option>General Technician</option>
+                <option>Other</option>
+              </select>
+            </div>
+            <div class="form-field jw-hidden" id="jwOtherWrap"><label>Please specify your profession</label><input class="form-input" name="otherProfession" maxlength="100" /></div>
+            <div class="form-field"><label>Years of Experience</label><input class="form-input" type="number" name="yearsOfExperience" min="0" max="70" /></div>
+            <div class="form-field"><label>Employment Status</label>
+              <select class="form-input" name="employmentStatus">
+                <option value="" disabled selected>Select</option>
+                <option>Self-employed</option><option>Freelancer</option><option>Company Employee</option><option>Unemployed</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- 3. Screening Questions -->
+        <fieldset class="jw-section">
+          <legend>Screening</legend>
+          <div class="jw-grid">
+            <div class="form-field jw-span-2"><label>Why do you want to work with EBUTECH?</label><textarea class="form-input form-textarea" name="whyJoin" maxlength="2000"></textarea></div>
+            <div class="form-field jw-span-2"><label>Describe your previous experience.</label><textarea class="form-input form-textarea" name="previousExperience" maxlength="2000"></textarea></div>
+            <div class="form-field jw-span-2"><label>Describe a difficult project you've successfully completed.</label><textarea class="form-input form-textarea" name="difficultProject" maxlength="2000"></textarea></div>
+            <div class="form-field jw-span-2"><label>What makes you different from other professionals?</label><textarea class="form-input form-textarea" name="whatMakesDifferent" maxlength="2000"></textarea></div>
+            <div class="form-field"><label>Have you worked directly with customers before?</label>
+              <select class="form-input" name="workedWithCustomers"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+            </div>
+            <div class="form-field"><label>Are you willing to travel for jobs?</label>
+              <select class="form-input" name="willingToTravel"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+            </div>
+            <div class="form-field"><label>Do you own the tools required for your profession?</label>
+              <select class="form-input" name="ownsTools" id="jwOwnsTools"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+            </div>
+            <div class="form-field jw-hidden" id="jwToolsWrap"><label>Describe your tools</label><input class="form-input" name="toolsDescription" maxlength="1000" /></div>
+          </div>
+        </fieldset>
+
+        <!-- 4. Availability -->
+        <fieldset class="jw-section">
+          <legend>Availability</legend>
+          <div class="jw-grid">
+            <div class="form-field"><label>Availability</label>
+              <select class="form-input" name="availability"><option value="" disabled selected>Select</option><option>Full Time</option><option>Part Time</option><option>Contract</option></select>
+            </div>
+            <div class="form-field"><label>Can you work weekends?</label>
+              <select class="form-input" name="canWorkWeekends"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+            </div>
+            <div class="form-field"><label>Expected Monthly Income (₦)</label><input class="form-input" name="expectedMonthlyIncome" maxlength="60" placeholder="e.g. 150,000" /></div>
+          </div>
+        </fieldset>
+
+        <!-- 5. Certifications & Resume -->
+        <fieldset class="jw-section">
+          <legend>Certifications &amp; Resume</legend>
+          <p class="jw-note">Accepted files: PDF, DOC, DOCX, JPG, PNG. Maximum 10MB per file.</p>
+          <div class="jw-grid">
+            <div class="form-field jw-span-2"><label>CV / Resume <span class="req-star">*</span></label><input class="form-input form-file" type="file" name="cv" id="jwCv" accept=".pdf,.doc,.docx" required /></div>
+            <div class="form-field jw-span-2"><label>Professional / Trade Certificate(s)</label><input class="form-input form-file" type="file" name="certificates" multiple accept=".pdf,.doc,.docx,image/*" /></div>
+            <div class="form-field"><label>Engineering License (if applicable)</label><input class="form-input form-file" type="file" name="engineeringLicense" accept=".pdf,image/*" /></div>
+            <div class="form-field"><label>COREN Registration <span class="jw-opt">(recommended)</span></label><input class="form-input form-file" type="file" name="corenRegistration" accept=".pdf,image/*" /></div>
+          </div>
+        </fieldset>
+
+        <!-- 6. Emergency Contact -->
+        <fieldset class="jw-section">
+          <legend>Emergency Contact</legend>
+          <div class="jw-grid">
+            <div class="form-field"><label>Full Name</label><input class="form-input" name="emergencyName" maxlength="120" /></div>
+            <div class="form-field"><label>Relationship</label><input class="form-input" name="emergencyRelationship" maxlength="80" /></div>
+            <div class="form-field"><label>Phone Number</label><input class="form-input" type="tel" name="emergencyPhone" maxlength="30" /></div>
+            <div class="form-field"><label>Address</label><input class="form-input" name="emergencyAddress" maxlength="300" /></div>
+          </div>
+        </fieldset>
+
+        <!-- 7. Identity Verification -->
+        <fieldset class="jw-section">
+          <legend>Identity Verification</legend>
+          <p class="jw-note">Because EBUTECH professionals work inside clients' homes and businesses, we verify every applicant's identity to protect both our customers and our professionals. Your documents are stored securely and accessed only by authorized staff.</p>
+          <div class="jw-grid">
+            <div class="form-field"><label>Government-issued ID Type <span class="req-star">*</span></label>
+              <select class="form-input" name="idType" required>
+                <option value="" disabled selected>Select</option>
+                <option>NIN Slip</option><option>National ID Card</option><option>Driver's License</option>
+                <option>International Passport</option><option>Voter's Card</option>
+              </select>
+            </div>
+            <div class="form-field"><label>ID Number <span class="jw-opt">(encrypted)</span></label><input class="form-input" name="idNumber" maxlength="60" autocomplete="off" /></div>
+            <div class="form-field jw-span-2"><label>Upload Government-issued ID <span class="req-star">*</span></label><input class="form-input form-file" type="file" name="governmentId" accept=".pdf,image/*" required /></div>
+            <div class="form-field jw-span-2"><label>Proof of Address <span class="req-star">*</span> <span class="jw-opt">(utility bill within 3 months, bank statement, or tenancy agreement)</span></label><input class="form-input form-file" type="file" name="proofOfAddress" accept=".pdf,image/*" required /></div>
+          </div>
+
+          <!-- Live selfie capture -->
+          <div class="jw-selfie" id="jwSelfie">
+            <div class="jw-selfie-label">Live Selfie Verification <span class="req-star">*</span></div>
+            <p class="jw-note">Take a live selfie so we can confirm it matches your ID. This must be completed before you submit.</p>
+            <div class="jw-selfie-stage">
+              <video id="jwVideo" autoplay playsinline muted class="jw-selfie-media"></video>
+              <canvas id="jwCanvas" class="jw-selfie-media jw-hidden"></canvas>
+              <img id="jwSelfiePreview" class="jw-selfie-media jw-hidden" alt="Captured selfie" />
+            </div>
+            <div class="jw-selfie-actions">
+              <button type="button" class="btn btn-outline" id="jwStartCam">Start Camera</button>
+              <button type="button" class="btn btn-primary jw-hidden" id="jwCapture">Capture Selfie</button>
+              <button type="button" class="btn btn-outline jw-hidden" id="jwRetake">Retake</button>
+            </div>
+            <p class="jw-selfie-status" id="jwSelfieStatus">Camera not started.</p>
+          </div>
+        </fieldset>
+
+        <!-- 8. Background -->
+        <fieldset class="jw-section">
+          <legend>Background</legend>
+          <div class="jw-grid">
+            <div class="form-field"><label>Ever been convicted of fraud or theft?</label>
+              <select class="form-input" name="bgConviction"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+            </div>
+            <div class="form-field"><label>Ever worked for another engineering company?</label>
+              <select class="form-input" name="bgWorkedEngineering"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+            </div>
+            <div class="form-field"><label>Can we contact your previous employer?</label>
+              <select class="form-input" name="bgContactEmployer"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- 9. References -->
+        <fieldset class="jw-section">
+          <legend>References</legend>
+          <div class="jw-subhead">Reference One</div>
+          <div class="jw-grid">
+            <div class="form-field"><label>Name</label><input class="form-input" name="ref1Name" maxlength="120" /></div>
+            <div class="form-field"><label>Phone</label><input class="form-input" type="tel" name="ref1Phone" maxlength="30" /></div>
+            <div class="form-field"><label>Relationship</label><input class="form-input" name="ref1Relationship" maxlength="80" /></div>
+            <div class="form-field"><label>Occupation</label><input class="form-input" name="ref1Occupation" maxlength="100" /></div>
+          </div>
+          <div class="jw-subhead">Reference Two</div>
+          <div class="jw-grid">
+            <div class="form-field"><label>Name</label><input class="form-input" name="ref2Name" maxlength="120" /></div>
+            <div class="form-field"><label>Phone</label><input class="form-input" type="tel" name="ref2Phone" maxlength="30" /></div>
+            <div class="form-field"><label>Relationship</label><input class="form-input" name="ref2Relationship" maxlength="80" /></div>
+            <div class="form-field"><label>Occupation</label><input class="form-input" name="ref2Occupation" maxlength="100" /></div>
+          </div>
+        </fieldset>
+
+        <!-- 10. Guarantor -->
+        <fieldset class="jw-section">
+          <legend>Guarantor</legend>
+          <p class="jw-note">A guarantor provides an extra layer of accountability when we assign you to clients' homes and businesses.</p>
+          <div class="jw-grid">
+            <div class="form-field"><label>Full Name</label><input class="form-input" name="guarantorName" maxlength="120" /></div>
+            <div class="form-field"><label>Relationship</label><input class="form-input" name="guarantorRelationship" maxlength="80" /></div>
+            <div class="form-field"><label>Phone Number</label><input class="form-input" type="tel" name="guarantorPhone" maxlength="30" /></div>
+            <div class="form-field"><label>Occupation</label><input class="form-input" name="guarantorOccupation" maxlength="100" /></div>
+            <div class="form-field jw-span-2"><label>Residential Address</label><input class="form-input" name="guarantorAddress" maxlength="300" /></div>
+            <div class="form-field jw-span-2"><label>Means of Identification <span class="jw-opt">(optional upload)</span></label><input class="form-input form-file" type="file" name="guarantorId" accept=".pdf,image/*" /></div>
+          </div>
+        </fieldset>
+
+        <!-- 11. Declarations -->
+        <fieldset class="jw-section">
+          <legend>Declarations</legend>
+          <label class="form-consent-row" for="jwCertify">
+            <input type="checkbox" id="jwCertify" name="certifyTrue" />
+            <span>I certify that all information provided is true and understand that false information may result in rejection or termination.</span>
+          </label>
+          <label class="form-consent-row" for="jwConsent">
+            <input type="checkbox" id="jwConsent" name="consentNDPA" />
+            <span>I consent to EBUTECH securely processing my personal information solely for recruitment, identity verification, and employment purposes in accordance with the Nigeria Data Protection Act (NDPA).</span>
+          </label>
+        </fieldset>
+
+        <button type="button" class="btn btn-primary jw-submit" id="jwSubmit">Submit Application <span class="btn-arrow">→</span></button>
+        <div class="form-success jw-msg" id="jwMsg"></div>
+      </form>
+    </div>
+  </section>
+
+  <script src="/join-workforce.js"></script>
+<%- include('../partials/footer') %>

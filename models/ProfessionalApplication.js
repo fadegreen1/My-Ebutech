@@ -1,0 +1,190 @@
+// models/ProfessionalApplication.js
+// "Become an EBUTECH Professional" — worker recruitment application.
+//
+// Security notes:
+//  • Uploaded documents (CV, certificates, government ID, proof of address,
+//    selfie, guarantor ID) are stored OUTSIDE the public web root and are
+//    NEVER served statically. They are streamed only through an authenticated,
+//    role-checked, access-logged admin route (see professionalApplicationController).
+//  • The government ID number is encrypted at rest (AES-256-GCM, utils/fieldCrypto).
+//  • Every access to a sensitive document is appended to `accessLog`.
+
+'use strict';
+
+const mongoose = require('mongoose');
+
+// Profession list = the client-supplied list + roles drawn from the Master
+// Service Catalogue, kept in sync with the public dropdown and the admin filter.
+const PROFESSIONS = [
+  'Electrical Engineer', 'Solar Engineer', 'CCTV Technician', 'Network Engineer',
+  'Mechanical Engineer', 'Civil Engineer', 'Plumber', 'HVAC Technician',
+  'Air Conditioning Technician', 'Carpenter', 'Welder', 'Fabricator',
+  'Generator Technician', 'Painter', 'POP Installer', 'Tiler', 'Mason',
+  'Borehole Technician', 'Furniture Installer', 'Facility Manager',
+  'Industrial Technician', 'Instrumentation Technician', 'Automation Technician',
+  'Heavy Equipment Operator', 'Marine Technician', 'Safety Officer (HSE)',
+  'Cleaner', 'Security Personnel', 'Driver', 'General Technician', 'Other',
+];
+
+const YES_NO = ['Yes', 'No'];
+
+const fileSchema = new mongoose.Schema(
+  {
+    originalName: String,
+    storedName: String,           // random on-disk name (never the original)
+    mimeType: String,
+    size: Number,
+    category: String,             // cv | certificate | governmentId | proofOfAddress | selfie | guarantorId | engineeringLicense
+    uploadedAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
+const referenceSchema = new mongoose.Schema(
+  { name: String, phone: String, relationship: String, occupation: String },
+  { _id: false }
+);
+
+const APPLICATION_STATUSES = ['pending', 'screening', 'interview', 'approved', 'rejected', 'hired'];
+
+const applicationSchema = new mongoose.Schema(
+  {
+    // ── Personal ──────────────────────────────────────────────────────────
+    firstName:  { type: String, required: [true, 'First name is required'], trim: true, maxlength: 80 },
+    lastName:   { type: String, required: [true, 'Last name is required'], trim: true, maxlength: 80 },
+    middleName: { type: String, trim: true, maxlength: 80 },
+    dateOfBirth:{ type: Date, required: [true, 'Date of birth is required'] },
+    gender:     { type: String, enum: ['Male', 'Female', 'Other', 'Prefer not to say'], required: true },
+    nationality:{ type: String, trim: true, default: 'Nigerian' },
+    stateOfResidence: { type: String, required: [true, 'State of residence is required'], trim: true, maxlength: 100 },
+    lga:        { type: String, trim: true, maxlength: 100 },
+    residentialAddress: { type: String, required: [true, 'Residential address is required'], trim: true, maxlength: 300 },
+    postalAddress: { type: String, trim: true, maxlength: 300 },
+    phone:      { type: String, required: [true, 'Phone number is required'], trim: true, maxlength: 30 },
+    altPhone:   { type: String, trim: true, maxlength: 30 },
+    email: {
+      type: String, required: [true, 'Email is required'], trim: true, lowercase: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address'],
+    },
+
+    // ── Professional ──────────────────────────────────────────────────────
+    profession:      { type: String, required: [true, 'Profession is required'], trim: true },
+    otherProfession: { type: String, trim: true, maxlength: 100 },
+    yearsOfExperience: { type: Number, min: 0, max: 70 },
+    employmentStatus: { type: String, enum: ['Self-employed', 'Freelancer', 'Company Employee', 'Unemployed'] },
+
+    // ── Screening ─────────────────────────────────────────────────────────
+    whyJoin:            { type: String, trim: true, maxlength: 2000 },
+    previousExperience: { type: String, trim: true, maxlength: 2000 },
+    difficultProject:   { type: String, trim: true, maxlength: 2000 },
+    whatMakesDifferent: { type: String, trim: true, maxlength: 2000 },
+    workedWithCustomers:{ type: String, enum: YES_NO },
+    willingToTravel:    { type: String, enum: YES_NO },
+    ownsTools:          { type: String, enum: YES_NO },
+    toolsDescription:   { type: String, trim: true, maxlength: 1000 },
+
+    // ── Availability ──────────────────────────────────────────────────────
+    availability:       { type: String, enum: ['Full Time', 'Part Time', 'Contract'] },
+    canWorkWeekends:    { type: String, enum: YES_NO },
+    expectedMonthlyIncome: { type: String, trim: true, maxlength: 60 },
+
+    // ── Emergency contact ─────────────────────────────────────────────────
+    emergencyContact: {
+      name: { type: String, trim: true, maxlength: 120 },
+      relationship: { type: String, trim: true, maxlength: 80 },
+      phone: { type: String, trim: true, maxlength: 30 },
+      address: { type: String, trim: true, maxlength: 300 },
+    },
+
+    // ── Identity verification ─────────────────────────────────────────────
+    identity: {
+      idType: { type: String, enum: ['NIN Slip', 'National ID Card', "Driver's License", 'International Passport', "Voter's Card", ''] },
+      // Encrypted at rest via utils/fieldCrypto — never store a raw ID number.
+      idNumberEncrypted: { type: String, select: false },
+    },
+    selfieVerification: {
+      status: { type: String, enum: ['not_started', 'captured', 'pending_review', 'verified', 'failed'], default: 'not_started' },
+      provider: { type: String, default: 'manual' },   // manual | smileid | prembly | verifyme | youverify
+      reference: { type: String },                     // provider job/reference id
+      matchScore: { type: Number },                    // 0–100 when a provider returns one
+      checkedAt: { type: Date },
+    },
+
+    // ── Background ────────────────────────────────────────────────────────
+    background: {
+      convictedFraudTheft:      { type: String, enum: YES_NO },
+      workedForEngineeringCompany: { type: String, enum: YES_NO },
+      canContactPreviousEmployer:  { type: String, enum: YES_NO },
+    },
+
+    // ── References ────────────────────────────────────────────────────────
+    references: { type: [referenceSchema], default: [] },
+
+    // ── Guarantor (Nigerian field-work best practice) ─────────────────────
+    guarantor: {
+      fullName: { type: String, trim: true, maxlength: 120 },
+      relationship: { type: String, trim: true, maxlength: 80 },
+      phone: { type: String, trim: true, maxlength: 30 },
+      residentialAddress: { type: String, trim: true, maxlength: 300 },
+      occupation: { type: String, trim: true, maxlength: 100 },
+    },
+
+    // ── Uploaded documents (stored outside the public web root) ───────────
+    documents: { type: [fileSchema], default: [] },
+
+    // ── Consents (NDPA) ───────────────────────────────────────────────────
+    certifyTrue:  { type: Boolean, required: true },
+    consentNDPA:  { type: Boolean, required: true },
+
+    // ── Workflow ──────────────────────────────────────────────────────────
+    status: { type: String, enum: APPLICATION_STATUSES, default: 'pending' },
+    statusHistory: [
+      { status: String, at: { type: Date, default: Date.now }, by: String },
+    ],
+    adminNotes: [
+      { note: String, by: String, at: { type: Date, default: Date.now } },
+    ],
+
+    // ── Sensitive-document access audit trail ─────────────────────────────
+    accessLog: {
+      type: [
+        {
+          adminEmail: String,
+          adminRole: String,
+          documentId: String,
+          category: String,
+          ip: String,
+          at: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+      select: false, // keep the audit trail out of normal list/detail payloads
+    },
+
+    ipAddress: { type: String, select: false },
+    isDeleted: { type: Boolean, default: false, select: false },
+  },
+  { timestamps: true }
+);
+
+applicationSchema.index({ status: 1, createdAt: -1 });
+applicationSchema.index({ profession: 1 });
+applicationSchema.index({ email: 1 });
+
+applicationSchema.pre(/^find/, function (next) {
+  if (!this.getFilter().hasOwnProperty('isDeleted')) this.where({ isDeleted: false });
+  next();
+});
+
+// Virtual full name
+applicationSchema.virtual('fullName').get(function () {
+  return [this.firstName, this.middleName, this.lastName].filter(Boolean).join(' ');
+});
+
+applicationSchema.statics.PROFESSIONS = PROFESSIONS;
+applicationSchema.statics.STATUSES = APPLICATION_STATUSES;
+
+const ProfessionalApplication = mongoose.model('ProfessionalApplication', applicationSchema);
+module.exports = ProfessionalApplication;
+module.exports.PROFESSIONS = PROFESSIONS;
+module.exports.APPLICATION_STATUSES = APPLICATION_STATUSES;

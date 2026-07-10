@@ -411,10 +411,101 @@ const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
   logger.info(`Password reset email sent to ${email}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   6. PROFESSIONAL APPLICATION — confirmation to the applicant on submit
+   ══════════════════════════════════════════════════════════════════════ */
+const sendApplicationReceivedEmail = async ({ name, email, profession }) => {
+  const transporter = createTransporter();
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Application received</p>
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Hello, ${name}</h1>
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Thank you for applying to join the EBUTECH professional network${profession ? ` as a <strong style="color:${COLOR.text};">${profession}</strong>` : ''}. We've received your application and our team will begin reviewing it shortly.
+    </p>
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      As part of our verification process we may contact you for additional documents or to schedule a short interview. We'll keep you updated by email at every stage.
+    </p>
+    <p style="margin:26px 0 0;font-size:15px;color:${COLOR.text};font-family:${FONT_STACK};">Regards,<br/>The EBUTECH Recruitment Team</p>`;
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'We received your application — EBUTECH',
+    html: emailShell({ preheader: 'Your EBUTECH professional application has been received', bodyHtml }),
+    text: `Hello ${name},\n\nThank you for applying to join the EBUTECH professional network${profession ? ` as a ${profession}` : ''}. We've received your application and will begin reviewing it shortly. We'll keep you updated by email.\n\nRegards,\nThe EBUTECH Recruitment Team`,
+  });
+  logger.info(`Application confirmation email sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   7. PROFESSIONAL APPLICATION — admin notification of a new application
+   ══════════════════════════════════════════════════════════════════════ */
+const sendApplicationAdminEmail = async ({ name, profession, years, email, phone, portalUrl }) => {
+  const transporter = createTransporter();
+  const rows = [
+    infoRow('Applicant', name),
+    infoRow('Profession', profession || '—'),
+    infoRow('Experience', years !== undefined && years !== null ? `${years} year(s)` : '—'),
+    infoRow('Email', `<a href="mailto:${email}" style="color:${COLOR.gold};text-decoration:none;">${email}</a>`),
+    infoRow('Phone', `<a href="tel:${phone}" style="color:${COLOR.gold};text-decoration:none;">${phone}</a>`),
+  ].join('');
+  const bodyHtml = `
+    <h1 style="margin:0 0 6px;font-size:22px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">New Professional Application</h1>
+    <p style="margin:0 0 4px;font-size:14.5px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">A new applicant has submitted the "Become an EBUTECH Professional" form.</p>
+    ${infoCard(rows)}
+    <p style="margin:24px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.6;text-align:center;font-family:${FONT_STACK};">Review the full application, documents and verification in the admin portal.</p>
+    <div style="text-align:center;">${emailButton({ href: portalUrl, label: 'Open Admin Portal' })}</div>`;
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: process.env.ADMIN_EMAIL,
+    replyTo: email,
+    subject: `New Professional Application — ${profession || 'Applicant'} — ${name}`,
+    html: emailShell({ preheader: `New application from ${name} — ${profession || ''}`, bodyHtml }),
+    text: `New Professional Application\n\nApplicant: ${name}\nProfession: ${profession || '—'}\nExperience: ${years ?? '—'} year(s)\nEmail: ${email}\nPhone: ${phone}\n\nOpen Admin Portal: ${portalUrl}`,
+  });
+  logger.info(`Application admin notification sent for ${name} (${email})`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   8. PROFESSIONAL APPLICATION — status updates to the applicant
+   ══════════════════════════════════════════════════════════════════════ */
+const sendApplicationStatusEmail = async ({ name, email, kind, note }) => {
+  const transporter = createTransporter();
+  const M = {
+    screening:  { subject: 'Your application is under review — EBUTECH', eyebrow: 'Screening started', title: `Hi ${name}, your application is under review`, body: 'Our team has started screening your application and verifying your details. We\'ll be in touch with the outcome or any next steps shortly.' },
+    interview:  { subject: 'Interview invitation — EBUTECH', eyebrow: 'Next step', title: `Hi ${name}, we'd like to speak with you`, body: 'Your application has progressed to the interview stage. A member of our team will reach out to arrange a convenient time.' },
+    approved:   { subject: 'Your application has been approved — EBUTECH', eyebrow: 'Approved', title: `Congratulations, ${name}`, body: 'Your application has been approved. We\'ll follow up shortly with the next steps to complete your onboarding as a verified EBUTECH professional.' },
+    rejected:   { subject: 'Update on your application — EBUTECH', eyebrow: 'Application update', title: `Hi ${name}, thank you for applying`, body: 'After careful review, we\'re unable to move forward with your application at this time. We genuinely appreciate your interest and encourage you to apply again in the future.' },
+    hired:      { subject: 'Welcome to EBUTECH', eyebrow: 'Welcome aboard', title: `Welcome to the team, ${name}`, body: 'You are now part of the EBUTECH professional network. Our team will share your onboarding details and how job assignments will reach you. We\'re glad to have you on board.' },
+    'info-required': { subject: 'Additional documents required — EBUTECH', eyebrow: 'Action needed', title: `Hi ${name}, we need a little more`, body: 'To continue reviewing your application, we need some additional information or documents:' },
+  };
+  const m = M[kind] || M.screening;
+  const noteBlock = (kind === 'info-required' && note)
+    ? `<div style="background:${COLOR.goldBg};border-radius:12px;padding:16px 18px;margin:18px 0;"><p style="margin:0;font-size:14.5px;color:${COLOR.text};line-height:1.65;font-family:${FONT_STACK};">${note}</p></div>
+       <p style="margin:0 0 8px;font-size:14.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">Please reply to this email with the requested items and we'll continue your review.</p>`
+    : '';
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">${m.eyebrow}</p>
+    <h1 style="margin:0 0 18px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">${m.title}</h1>
+    <p style="margin:0 0 16px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">${m.body}</p>
+    ${noteBlock}
+    <p style="margin:26px 0 0;font-size:15px;color:${COLOR.text};font-family:${FONT_STACK};">Regards,<br/>The EBUTECH Recruitment Team</p>`;
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: m.subject,
+    html: emailShell({ preheader: m.title, bodyHtml }),
+    text: `${m.title}\n\n${m.body}${(kind === 'info-required' && note) ? `\n\n${note}` : ''}\n\nRegards,\nThe EBUTECH Recruitment Team`,
+  });
+  logger.info(`Application status email (${kind}) sent to ${email}`);
+};
+
 module.exports = {
   sendContactFormEmail,
   sendClientAutoReply,
   sendClientAssignmentEmail,
   sendWorkerAssignmentEmail,
   sendPasswordResetEmail,
+  sendApplicationReceivedEmail,
+  sendApplicationAdminEmail,
+  sendApplicationStatusEmail,
 };
