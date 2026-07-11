@@ -1879,6 +1879,11 @@ h4 { font-size: 1rem; font-weight: 700; }
   .nav-links .nav-link.active {
     background: var(--gray-bg);
   }
+  /* The mobile dropdown panel is white, so its links must be dark even on the
+     home page (whose top-bar links are otherwise white over the hero image). */
+  .navbar-overlay .nav-links .nav-link { color: var(--gray); }
+  .navbar-overlay .nav-links .nav-link:hover,
+  .navbar-overlay .nav-links .nav-link.active { color: var(--dark); }
   .hamburger { display: flex; }
 }
 
