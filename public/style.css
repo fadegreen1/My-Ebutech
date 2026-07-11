@@ -1829,16 +1829,16 @@ h4 { font-size: 1rem; font-weight: 700; }
   .nav-links {
     display: flex;
     flex-direction: column;
+    justify-content: center;   /* centre the links in the full-screen panel */
     position: fixed;
-    top: 72px; left: 0; right: 0;
+    /* Fill the whole screen below the top bar */
+    top: 72px; left: 0; right: 0; bottom: 0;
     background: var(--white);
-    padding: 16px 18px 22px;
-    box-shadow: 0 18px 40px -12px rgba(0,0,0,0.28);
+    padding: 24px 22px calc(24px + env(safe-area-inset-bottom, 0px));
+    box-shadow: none;
     z-index: 999;
-    gap: 2px;
+    gap: 4px;
     border-top: 1px solid var(--border);
-    border-radius: 0 0 18px 18px;
-    max-height: calc(100vh - 72px);
     overflow-y: auto;
     opacity: 0;
     visibility: hidden;
@@ -1859,9 +1859,10 @@ h4 { font-size: 1rem; font-weight: 700; }
   }
   /* Each link cascades in for a polished, intentional feel */
   .nav-links .nav-link {
-    padding: 13px 14px;
-    border-radius: 10px;
-    font-size: 15px;
+    padding: 16px 16px;
+    border-radius: 12px;
+    font-size: 17px;
+    flex: 0 0 auto;
     opacity: 0;
     transform: translateY(-8px);
     transition: opacity 0.3s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, color 0.2s ease;
