@@ -26,16 +26,39 @@ const adminSchema = new mongoose.Schema(
       minlength: [8, 'Password must be at least 8 characters'],
       select: false, // never returned in queries unless explicitly requested
     },
+    // Two-tier access model:
+    //  - 'admin'    → the main administrator. Full, unrestricted access.
+    //  - 'subadmin' → a restricted operator. Can run day-to-day actions
+    //                 (assign/add workers, update statuses) but cannot delete
+    //                 anything, edit the Website Editor / Service Catalogue, or
+    //                 send test emails. Up to 3 sub-admin accounts are intended.
     role: {
       type: String,
-      enum: ['admin', 'superadmin'],
-      default: 'admin',
+      enum: ['admin', 'subadmin'],
+      default: 'subadmin',
     },
     isActive: {
       type: Boolean,
       default: true,
     },
+    // Active login sessions (one entry per signed-in device). Each JWT carries a
+    // matching `sid`; middleware/auth.js rejects tokens whose sid is no longer
+    // listed here — that's how "log out the other device" works. The main admin
+    // is capped at 1 concurrent session, a sub-admin at 3 (enforced on login).
+    sessions: [
+      {
+        _id: false,
+        sid: String,
+        ip: String,
+        device: String,
+        location: String,
+        userAgent: String,
+        createdAt: { type: Date, default: Date.now },
+        lastSeen: { type: Date, default: Date.now },
+      },
+    ],
     lastLogin: Date,
+    lastLoginIp: String,
     passwordChangedAt: Date,
     passwordResetToken: String,
     passwordResetExpires: Date,

@@ -36,6 +36,36 @@ async function api(method, path, body) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// ROLE HELPERS  (two-tier access: 'admin' = full, 'subadmin' = restricted)
+// ═══════════════════════════════════════════════════════════════
+const ROLE_LABEL = { admin: 'Admin', subadmin: 'Sub-Admin' };
+function isMainAdmin() { return !!(state.admin && state.admin.role === 'admin'); }
+window.isMainAdmin = isMainAdmin;
+
+// Attributes/classes for a restricted (admin-only) control: sub-admins still SEE
+// it, but it renders "switched off" (transparent) and is non-functional.
+const offClass = () => (isMainAdmin() ? '' : ' feature-off');
+const offAttr  = () => (isMainAdmin() ? '' : ' disabled aria-disabled="true" title="Only the main admin can do this"');
+// Guard for window.* action handlers (defence in depth — backend also enforces).
+function requireAdmin() {
+  if (isMainAdmin()) return true;
+  toast('This action is restricted to the main admin.', 'error');
+  return false;
+}
+
+// Applies role restrictions to STATIC admin-only elements marked
+// [data-admin-only] (dynamic content is gated at render time via offClass/offAttr).
+function applyRoleRestrictions() {
+  const restricted = !isMainAdmin();
+  document.body.classList.toggle('role-subadmin', restricted);
+  document.querySelectorAll('[data-admin-only]').forEach((el) => {
+    el.classList.toggle('feature-off', restricted);
+    if (el.matches('button, input, select, textarea')) el.disabled = restricted;
+    el.querySelectorAll('button, input, select, textarea').forEach((c) => { c.disabled = restricted; });
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
 // UTILITY
 // ═══════════════════════════════════════════════════════════════
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-NG', { day:'numeric', month:'short', year:'numeric' }) : '—';
@@ -200,8 +230,9 @@ async function boot() {
     const me = await api('GET', '/admin/auth/me');
     state.admin = me.data.admin;
     document.getElementById('sidebarAdminName').textContent = state.admin.name || 'Admin';
-    document.getElementById('sidebarAdminRole').textContent = state.admin.role || 'admin';
+    document.getElementById('sidebarAdminRole').textContent = ROLE_LABEL[state.admin.role] || state.admin.role || 'admin';
     document.getElementById('headerDate').textContent = new Date().toLocaleDateString('en-NG', { weekday:'short', day:'numeric', month:'long', year:'numeric' });
+    applyRoleRestrictions();
     document.getElementById('loadingScreen').style.display = 'none';
     document.getElementById('adminWrap').style.display = 'flex';
     loadOverview();
@@ -545,9 +576,8 @@ window.openRequestModal = async (id) => {
         <textarea id="modalNotes" rows="3" placeholder="Notes visible only to admins…" maxlength="1000">${esc(r.adminNotes||'')}</textarea>
         <div class="char-count" id="notesCharCount">${(r.adminNotes||'').length}/1000</div>
       </div>
-      ${state.admin.role === 'superadmin' ? `
       <div class="modal-divider"></div>
-      <button class="btn btn-danger btn-sm" onclick="deleteRequest('${r._id}')">${icon('trash-2', 16)} Delete this request</button>` : ''}
+      <button class="btn btn-danger btn-sm${offClass()}"${offAttr()} onclick="deleteRequest('${r._id}')">${icon('trash-2', 16)} Delete this request</button>
     `;
 
     // Store original values for unsaved-changes detection
@@ -622,6 +652,7 @@ document.getElementById('saveRequestBtn').addEventListener('click', async () => 
 });
 
 window.deleteRequest = (id) => {
+  if (!requireAdmin()) return;
   openConfirm('Delete Service Request', 'This will permanently remove the request. This action cannot be undone.', async () => {
     await api('DELETE', `/admin/inquiries/${id}`);
     closeModal('requestModal');
@@ -745,7 +776,7 @@ function renderWorkersTable() {
       <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span></td>
       <td style="white-space:nowrap;">
         <button class="btn btn-outline btn-sm" onclick="openWorkerModal('${w._id}')">Edit</button>
-        ${state.admin.role === 'superadmin' ? `<button class="btn btn-danger btn-sm" onclick="deleteWorker('${w._id}')">Del</button>` : ''}
+        <button class="btn btn-danger btn-sm${offClass()}"${offAttr()} onclick="deleteWorker('${w._id}')">Del</button>
       </td>
     </tr>`).join('');
   wrap.innerHTML = `
@@ -840,6 +871,7 @@ document.getElementById('saveWorkerBtn').addEventListener('click', async () => {
 });
 
 window.deleteWorker = (id) => {
+  if (!requireAdmin()) return;
   openConfirm('Delete Worker', 'This permanently removes the worker from your roster. Past job assignments already on file are unaffected. This action cannot be undone.', async () => {
     await api('DELETE', `/admin/workers/${id}`);
     toast('Worker deleted', 'info');
@@ -1021,7 +1053,7 @@ function renderTestimonials() {
       <div class="testimonial-actions">
         <span class="badge ${t.isPublished ? 'badge-published' : 'badge-draft'}">${t.isPublished ? 'Published' : 'Draft'}</span>
         <button class="btn btn-outline btn-sm" onclick="openTestimonialModal('${t._id}')">Edit</button>
-        ${state.admin.role === 'superadmin' ? `<button class="btn btn-danger btn-sm" onclick="deleteTestimonial('${t._id}')">Del</button>` : ''}
+        <button class="btn btn-danger btn-sm${offClass()}"${offAttr()} onclick="deleteTestimonial('${t._id}')">Del</button>
       </div>
     </div>`).join('');
 }
@@ -1096,6 +1128,7 @@ document.getElementById('saveTestimonialBtn').addEventListener('click', async ()
 });
 
 window.deleteTestimonial = (id) => {
+  if (!requireAdmin()) return;
   openConfirm('Delete Testimonial', 'This will permanently remove the testimonial from your website.', async () => {
     await api('DELETE', `/admin/testimonials/${id}`);
     toast('Testimonial deleted', 'info');
@@ -1168,9 +1201,9 @@ function renderCatalogue(query = '') {
               <span class="svc-name">${esc(svc.name)}</span>
               ${!svc.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
               <div class="svc-actions">
-                <button class="icon-btn" title="${svc.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleServiceActive('${svc._id}', ${!svc.isActive})">${svc.isActive ? icon('power', 14) : icon('check', 14)}</button>
-                <button class="icon-btn" title="Edit" onclick="event.stopPropagation(); openServiceModal('${svc._id}')">${icon('pencil', 14)}</button>
-                <button class="icon-btn danger" title="Delete" onclick="event.stopPropagation(); deleteService('${svc._id}', '${esc(svc.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
+                <button class="icon-btn${offClass()}"${offAttr()} title="${svc.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleServiceActive('${svc._id}', ${!svc.isActive})">${svc.isActive ? icon('power', 14) : icon('check', 14)}</button>
+                <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openServiceModal('${svc._id}')">${icon('pencil', 14)}</button>
+                <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteService('${svc._id}', '${esc(svc.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
               </div>
             </div>`).join('')
         : '<div class="empty-hint">No specific services in this group yet.</div>';
@@ -1183,14 +1216,14 @@ function renderCatalogue(query = '') {
             <span class="grp-count">${grp.services.length} service${grp.services.length === 1 ? '' : 's'}</span>
             ${!grp.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
             <div class="grp-actions">
-              <button class="icon-btn" title="${grp.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleGroupActive('${grp._id}', ${!grp.isActive})">${grp.isActive ? icon('power', 14) : icon('check', 14)}</button>
-              <button class="icon-btn" title="Edit" onclick="event.stopPropagation(); openGroupModal('${grp._id}')">${icon('pencil', 14)}</button>
-              <button class="icon-btn danger" title="Delete" onclick="event.stopPropagation(); deleteGroup('${grp._id}', '${esc(grp.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
+              <button class="icon-btn${offClass()}"${offAttr()} title="${grp.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleGroupActive('${grp._id}', ${!grp.isActive})">${grp.isActive ? icon('power', 14) : icon('check', 14)}</button>
+              <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openGroupModal('${grp._id}')">${icon('pencil', 14)}</button>
+              <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteGroup('${grp._id}', '${esc(grp.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
             </div>
           </div>
           <div class="grp-body">
             ${servicesHtml}
-            <button class="add-inline-btn" onclick="openServiceModal(null, '${cat._id}', '${grp._id}')">＋ Add Specific Service</button>
+            <button class="add-inline-btn${offClass()}"${offAttr()} onclick="openServiceModal(null, '${cat._id}', '${grp._id}')">＋ Add Specific Service</button>
           </div>
         </div>`;
     }).join('');
@@ -1204,14 +1237,14 @@ function renderCatalogue(query = '') {
           <span class="cat-count">${cat.groups.length} group${cat.groups.length === 1 ? '' : 's'} · ${totalServices} service${totalServices === 1 ? '' : 's'}</span>
           ${!cat.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
           <div class="cat-actions">
-            <button class="icon-btn" title="${cat.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleCategoryActive('${cat._id}', ${!cat.isActive})">${cat.isActive ? icon('power', 14) : icon('check', 14)}</button>
-            <button class="icon-btn" title="Edit" onclick="event.stopPropagation(); openCategoryModal('${cat._id}')">${icon('pencil', 14)}</button>
-            <button class="icon-btn danger" title="Delete" onclick="event.stopPropagation(); deleteCategory('${cat._id}', '${esc(cat.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
+            <button class="icon-btn${offClass()}"${offAttr()} title="${cat.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleCategoryActive('${cat._id}', ${!cat.isActive})">${cat.isActive ? icon('power', 14) : icon('check', 14)}</button>
+            <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openCategoryModal('${cat._id}')">${icon('pencil', 14)}</button>
+            <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteCategory('${cat._id}', '${esc(cat.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
           </div>
         </div>
         <div class="cat-body">
           ${groupsHtml || '<div class="empty-hint">No service groups in this category yet.</div>'}
-          <button class="add-inline-btn" onclick="openGroupModal(null, '${cat._id}')">＋ Add Service Group</button>
+          <button class="add-inline-btn${offClass()}"${offAttr()} onclick="openGroupModal(null, '${cat._id}')">＋ Add Service Group</button>
         </div>
       </div>`;
   }).join('');
@@ -1230,20 +1263,24 @@ window.toggleGroupExpand = (id) => {
 
 // ─── Toggle enable/disable shortcuts (no modal needed) ─────────────────────
 window.toggleCategoryActive = async (id, nextActive) => {
+  if (!requireAdmin()) return;
   try { await api('PATCH', `/admin/services/categories/${id}`, { isActive: nextActive }); toast(nextActive ? 'Category enabled' : 'Category disabled', 'info'); loadCatalogue(); }
   catch (err) { toast(err.message, 'error'); }
 };
 window.toggleGroupActive = async (id, nextActive) => {
+  if (!requireAdmin()) return;
   try { await api('PATCH', `/admin/services/groups/${id}`, { isActive: nextActive }); toast(nextActive ? 'Group enabled' : 'Group disabled', 'info'); loadCatalogue(); }
   catch (err) { toast(err.message, 'error'); }
 };
 window.toggleServiceActive = async (id, nextActive) => {
+  if (!requireAdmin()) return;
   try { await api('PATCH', `/admin/services/${id}`, { isActive: nextActive }); toast(nextActive ? 'Service enabled' : 'Service disabled', 'info'); loadCatalogue(); }
   catch (err) { toast(err.message, 'error'); }
 };
 
 // ─── Delete shortcuts (confirm first — cascades to children) ───────────────
 window.deleteCategory = (id, name) => {
+  if (!requireAdmin()) return;
   openConfirm('Delete Service Category', `This will permanently delete "${name}" and every group and service nested under it. This cannot be undone.`, async () => {
     await api('DELETE', `/admin/services/categories/${id}`);
     toast('Category deleted', 'info');
@@ -1251,6 +1288,7 @@ window.deleteCategory = (id, name) => {
   });
 };
 window.deleteGroup = (id, name) => {
+  if (!requireAdmin()) return;
   openConfirm('Delete Service Group', `This will permanently delete "${name}" and every specific service nested under it. This cannot be undone.`, async () => {
     await api('DELETE', `/admin/services/groups/${id}`);
     toast('Group deleted', 'info');
@@ -1258,6 +1296,7 @@ window.deleteGroup = (id, name) => {
   });
 };
 window.deleteService = (id, name) => {
+  if (!requireAdmin()) return;
   openConfirm('Delete Specific Service', `This will permanently delete "${name}". This cannot be undone.`, async () => {
     await api('DELETE', `/admin/services/${id}`);
     toast('Service deleted', 'info');
@@ -1271,6 +1310,7 @@ let editingCategoryId = null;
 document.getElementById('addCategoryBtn').addEventListener('click', () => openCategoryModal(null));
 
 window.openCategoryModal = (id) => {
+  if (!requireAdmin()) return;
   editingCategoryId = id;
   const titleEl = document.getElementById('categoryModalTitle');
   const btnText = document.getElementById('categoryBtnText');
@@ -1336,6 +1376,7 @@ function populateCategorySelect(selectEl, selectedId) {
 }
 
 window.openGroupModal = (id, presetCategoryId) => {
+  if (!requireAdmin()) return;
   editingGroupId = id;
   const titleEl = document.getElementById('groupModalTitle');
   const btnText = document.getElementById('groupBtnText');
@@ -1413,6 +1454,7 @@ function populateGroupSelect(selectEl, categoryId, selectedGroupId) {
 }
 
 window.openServiceModal = (id, presetCategoryId, presetGroupId) => {
+  if (!requireAdmin()) return;
   editingServiceId = id;
   const titleEl = document.getElementById('serviceModalTitle');
   const btnText = document.getElementById('serviceBtnText');
@@ -1580,6 +1622,15 @@ function renderCMS() {
   // Open first section by default
   const firstBody = document.querySelector('.editor-section-body');
   if (firstBody) { firstBody.classList.add('open'); firstBody.closest('.editor-section').classList.add('expanded'); }
+
+  // Sub-admins can view the Website Editor but not edit it — switch every
+  // control off and show a clear notice.
+  if (!isMainAdmin()) {
+    wrap.classList.add('cms-locked');
+    wrap.querySelectorAll('input, textarea, select, button').forEach((el) => { el.disabled = true; });
+    wrap.insertAdjacentHTML('afterbegin',
+      `<div class="restricted-banner">${icon('lock', 16)} The Website Editor is available to the main admin only. You can view the content, but editing is switched off for your account.</div>`);
+  }
 }
 
 function cmsSection(id, title, content) {
@@ -1597,6 +1648,7 @@ function cmsSection(id, title, content) {
 }
 
 window.saveCMSSection = async (section, fields) => {
+  if (!requireAdmin()) return;
   const alert = document.getElementById(`cms-alert-${section}`);
   hideAlert(alert);
   const data = {};
@@ -1875,7 +1927,7 @@ function populateSettings() {
   if (!state.admin) return;
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || '—'; };
   set('settingsName',  state.admin.name);
-  set('settingsRole',  state.admin.role);
+  set('settingsRole',  ROLE_LABEL[state.admin.role] || state.admin.role);
   set('settingsEmail', state.admin.email);
   set('settingsLoginTime', new Date().toLocaleString('en-NG', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }));
 }
@@ -1891,6 +1943,7 @@ document.querySelectorAll('.nav-item').forEach(btn => {
 const clearBtn = document.getElementById('clearAllRequestsBtn');
 if (clearBtn) {
   clearBtn.addEventListener('click', () => {
+    if (!requireAdmin()) return;
     openConfirm(
       '⚠️ Clear All Service Requests',
       'This will permanently delete every service request from the database. This cannot be undone. Only do this before going live.',
@@ -2164,7 +2217,7 @@ function renderApplicationDetail(a) {
       </div>
       <button class="btn btn-primary" onclick="appSaveStatus()">Update &amp; Notify</button>
       <button class="btn btn-outline" onclick="window.print()">Print</button>
-      ${state.admin.role === 'superadmin' ? `<button class="btn btn-danger" onclick="appDelete('${a._id}')">Delete</button>` : ''}
+      <button class="btn btn-danger${offClass()}"${offAttr()} onclick="appDelete('${a._id}')">Delete</button>
     </div>
 
     <div class="form-group"><label>Add internal note</label><textarea id="appNoteInput" rows="2" placeholder="Visible to admins only"></textarea></div>
@@ -2203,6 +2256,7 @@ window.appRequestInfo = async () => {
   } catch (err) { toast(err.message, 'error'); }
 };
 window.appDelete = (id) => {
+  if (!requireAdmin()) return;
   openConfirm('Delete application', 'Delete this application permanently? This cannot be undone.', async () => {
     try {
       await api('DELETE', `/admin/applications/${id}`);
@@ -2222,6 +2276,7 @@ window.appDelete = (id) => {
   const alertEl = document.getElementById('testEmailAlert');
   const txt = document.getElementById('sendTestEmailText');
   btn.addEventListener('click', async () => {
+    if (!requireAdmin()) return;
     const to = document.getElementById('testEmailTo').value.trim();
     hideAlert(alertEl);
     btn.disabled = true;

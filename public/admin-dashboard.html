@@ -263,7 +263,7 @@
                 <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 <input type="text" id="catalogueSearch" placeholder="Search categories, groups, services…" />
               </div>
-              <button class="btn btn-primary btn-sm" id="addCategoryBtn">
+              <button class="btn btn-primary btn-sm" id="addCategoryBtn" data-admin-only>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 Add Category
               </button>
@@ -378,11 +378,11 @@
             </div>
           </div>
 
-          <!-- Email Delivery -->
-          <div class="settings-card">
+          <!-- Email Delivery (main admin only) -->
+          <div class="settings-card" data-admin-only>
             <div class="settings-card-icon">✉️</div>
             <h2>Email Delivery</h2>
-            <p>Send a test email to confirm notifications are working (uses your live email settings).</p>
+            <p>Send a test email to confirm notifications are working (uses your live email settings). <span class="subadmin-note">Main admin only.</span></p>
             <div class="inline-alert" id="testEmailAlert"></div>
             <div class="form-group">
               <label>Send test to</label>
@@ -394,27 +394,11 @@
             </button>
           </div>
 
-          <!-- Keyboard Shortcuts -->
-          <div class="settings-card">
-            <div class="settings-card-icon">⌨️</div>
-            <h2>Keyboard Shortcuts</h2>
-            <p>Speed up your workflow with these shortcuts.</p>
-            <div class="shortcuts-list">
-              <div class="shortcut-row"><kbd>/</kbd><span>Focus search</span></div>
-              <div class="shortcut-row"><kbd>Esc</kbd><span>Close modal</span></div>
-              <div class="shortcut-row"><kbd>G</kbd> <kbd>O</kbd><span>Go to Overview</span></div>
-              <div class="shortcut-row"><kbd>G</kbd> <kbd>R</kbd><span>Go to Requests</span></div>
-              <div class="shortcut-row"><kbd>G</kbd> <kbd>T</kbd><span>Go to Testimonials</span></div>
-              <div class="shortcut-row"><kbd>G</kbd> <kbd>C</kbd><span>Go to Services</span></div>
-              <div class="shortcut-row"><kbd>G</kbd> <kbd>M</kbd><span>Go to Reports</span></div>
-            </div>
-          </div>
-
-          <!-- Danger Zone -->
-          <div class="settings-card settings-danger">
+          <!-- Danger Zone (main admin only) -->
+          <div class="settings-card settings-danger" data-admin-only>
             <div class="settings-card-icon">⚠️</div>
             <h2>Danger Zone</h2>
-            <p>Irreversible actions. Use with caution.</p>
+            <p>Irreversible actions. Use with caution. <span class="subadmin-note">Main admin only.</span></p>
             <button class="btn btn-danger" id="clearAllRequestsBtn">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
               Clear All Service Requests

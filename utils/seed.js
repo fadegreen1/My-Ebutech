@@ -55,19 +55,40 @@ const seed = async () => {
     await connectDB();
     console.log('✅ Connected to MongoDB');
 
-    // ── Create superadmin ────────────────────────────────────────────────────
+    // ── Create main admin (full access) ──────────────────────────────────────
+    // Migrate any legacy 'superadmin' role first.
+    await Admin.updateMany({ role: 'superadmin' }, { $set: { role: 'admin' } });
+
     const existingAdmin = await Admin.findOne({ email: 'admin@ebutechhub.com' });
     if (!existingAdmin) {
       await Admin.create({
         name: 'EBUTECH Admin',
         email: 'admin@ebutechhub.com',
         password: 'Ebutech@2024!',
-        role: 'superadmin',
+        role: 'admin',
       });
-      console.log('✅ Superadmin created: admin@ebutechhub.com / Ebutech@2024!');
+      console.log('✅ Main admin created: admin@ebutechhub.com / Ebutech@2024!');
       console.log('   ⚠️  CHANGE THIS PASSWORD immediately via the Settings tab in the admin dashboard!');
     } else {
-      console.log('ℹ️  Admin already exists – skipping');
+      if (existingAdmin.role !== 'admin') {
+        existingAdmin.role = 'admin';
+        await existingAdmin.save({ validateBeforeSave: false });
+      }
+      console.log('ℹ️  Main admin already exists – skipping');
+    }
+
+    // ── Create example sub-admin (restricted access) ─────────────────────────
+    const existingSub = await Admin.findOne({ email: 'subadmin@ebutechhub.com' });
+    if (!existingSub) {
+      await Admin.create({
+        name: 'EBUTECH Sub-Admin',
+        email: 'subadmin@ebutechhub.com',
+        password: 'Ebutech@2025!',
+        role: 'subadmin',
+      });
+      console.log('✅ Sub-admin created: subadmin@ebutechhub.com / Ebutech@2025!');
+    } else {
+      console.log('ℹ️  Sub-admin already exists – skipping');
     }
 
     // ── Seed testimonials ────────────────────────────────────────────────────

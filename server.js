@@ -16,6 +16,11 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   await connectDB();
 
+  // Ensure the admin/sub-admin role accounts exist and migrate any legacy
+  // 'superadmin' role to 'admin' (idempotent — safe to run on every boot).
+  const ensureAdmins = require('./utils/ensureAdmins');
+  await ensureAdmins();
+
   // Non-blocking email connectivity check — surfaces a clear log at boot so a
   // blocked SMTP port (connect ETIMEDOUT) or misconfig is obvious before a form
   // is submitted. Provider-aware: true for SMTP *or* Brevo.

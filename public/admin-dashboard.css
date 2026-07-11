@@ -1295,3 +1295,50 @@ img[src*="lucide"]{ filter: brightness(0) invert(0.82); }
 .app-selfie{ width: 160px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
 .app-note{ background: var(--gray-bg); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; }
 .app-actions{ display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 18px; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ROLE-BASED ACCESS — sub-admin "switched off" (transparent, non-functional)
+   Restricted controls stay VISIBLE so sub-admins can see the full dashboard,
+   but they render dimmed/greyed and don't respond to input.
+   ══════════════════════════════════════════════════════════════════════════ */
+.feature-off,
+[data-admin-only].feature-off {
+  opacity: 0.4 !important;
+  filter: grayscale(0.55);
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+  user-select: none;
+}
+.feature-off:hover { transform: none !important; box-shadow: none !important; }
+
+/* Website Editor locked state for sub-admins */
+.cms-locked .editor-section { opacity: 0.55; }
+.cms-locked input,
+.cms-locked textarea,
+.cms-locked select,
+.cms-locked button { pointer-events: none; }
+
+/* Inline "restricted" banner shown at the top of locked panels */
+.restricted-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(212,175,55,0.10);
+  border: 1px solid rgba(212,175,55,0.35);
+  color: var(--gold-dark, #b8860b);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+.restricted-banner img { opacity: 0.85; }
+
+/* Small "Main admin only" tag — only visible when the viewer is a sub-admin */
+.subadmin-note { display: none; }
+body.role-subadmin .subadmin-note {
+  display: inline;
+  color: var(--gold-dark, #b8860b);
+  font-weight: 700;
+}

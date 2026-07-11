@@ -253,79 +253,112 @@ h4 { font-size: 1rem; font-weight: 700; }
 .nav-phone:hover { color: var(--gold); }
 .nav-phone svg { color: var(--gold); }
 
-/* Hamburger */
+/* Hamburger → clean X.
+   Absolute-positioned bars (not flex-gap) so the maths is exact: on open, the
+   top and bottom bars both land on the vertical centre (top:50% / translateY
+   −50%) and rotate ±45° — they cross precisely, and the middle bar is removed
+   with BOTH opacity:0 and scaleX(0) so no stray line can ever show through. */
 .hamburger {
   display: none;
-  flex-direction: column;
-  gap: 5px;
-  padding: 4px;
+  position: relative;
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  background: transparent;
+  border: none;
 }
 .hamburger span {
-  display: block;
-  width: 24px;
+  position: absolute;
+  left: 0;
+  width: 100%;
   height: 2px;
   background: var(--dark);
   border-radius: 2px;
-  transition: all var(--transition);
+  transform-origin: center;
+  transition: top 0.25s ease, transform 0.25s ease, opacity 0.2s ease;
 }
-/* Clean X: move the top/bottom bars to the centre (gap 5 + height 2 = 7px),
-   then rotate — so they cross exactly and the middle bar fully disappears. */
-.hamburger span { transform-origin: center; }
-.hamburger.open span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
-.hamburger.open span:nth-child(2) { opacity: 0; }
-.hamburger.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+.hamburger span:nth-child(1) { top: 3px; }
+.hamburger span:nth-child(2) { top: 9px; }
+.hamburger span:nth-child(3) { top: 15px; }
+
+.hamburger.open span:nth-child(1) { top: 9px; transform: rotate(45deg); }
+.hamburger.open span:nth-child(2) { opacity: 0; transform: scaleX(0); }
+.hamburger.open span:nth-child(3) { top: 9px; transform: rotate(-45deg); }
 
 /* ============================================================
    HERO
    ============================================================ */
+/* Landing hero — cinematic dark band (mirrors the admin login / .page-hero),
+   but TALLER than the interior page heroes since this is the front door.
+   Text-only, centred: the empty image placeholders are hidden (see below). */
 .hero {
   margin-top: 72px;
-  padding: 60px 0 40px;
-  background: rgba(242, 242, 242, 0.438);
+  padding: 130px 0 120px;
+  background:
+    radial-gradient(circle at 12% 18%, rgba(245,166,35,0.18) 0%, transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(245,166,35,0.12) 0%, transparent 46%),
+    linear-gradient(135deg, #151517 0%, #0c0c0d 100%);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
   position: relative;
   overflow: hidden;
 }
 
-/* Subtle dot pattern background */
+/* Subtle dot pattern across the whole dark band */
 .hero::before {
   content: '';
   position: absolute;
-  top: 0; right: 0;
-  width: 300px; height: 300px;
+  inset: 0;
   background-image: radial-gradient(circle, var(--gold) 1px, transparent 1px);
-  background-size: 18px 18px;
-  opacity: 0.12;
+  background-size: 22px 22px;
+  opacity: 0.05;
   pointer-events: none;
 }
 
 .hero-inner {
-  display: grid;
-  grid-template-columns: 1fr 340px 240px;
-  gap: 40px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  text-align: center;
+  gap: 0;
+  position: relative;
+  z-index: 1;
 }
 
-.hero-content { padding-right: 20px; }
+/* The decorative image column + side gallery are empty placeholders, so the
+   landing hero is now a clean, centred, text-first statement. */
+.hero-center,
+.hero-gallery { display: none !important; }
+
+.hero-content { padding-right: 0; max-width: 860px; }
 
 .hero-title {
-  margin: 12px 0 20px;
-  font-size: clamp(1.9rem, 3.5vw, 2.9rem);
+  margin: 10px 0 22px;
+  font-size: clamp(2.4rem, 5.5vw, 4rem);
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.06;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+}
+.hero-title .hero-accent {
+  background: linear-gradient(180deg, #FFF4B0 0%, #F4C542 45%, #B8860B 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
 }
 
 .hero-desc {
-  font-size: 15px;
-  color: var(--gray);
-  max-width: 440px;
-  margin-bottom: 32px;
-  line-height: 1.7;
+  font-size: 17px;
+  color: #c7c7cf;
+  max-width: 620px;
+  margin: 0 auto 36px;
+  line-height: 1.75;
+  font-weight: 400;
 }
 
 .hero-buttons {
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
+  justify-content: center;
   margin-bottom: 40px;
 }
 
@@ -334,6 +367,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 10px 22px;
 }
 .trust-item {
@@ -341,7 +375,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.2px;
-  color: var(--dark);
+  color: #d7d7de;
   padding-left: 16px;
 }
 .trust-item::before {
@@ -357,6 +391,18 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 .trust-item:first-child { padding-left: 0; }
 .trust-item:first-child::before { display: none; }
+
+/* Secondary hero button reads as light on the dark band */
+.hero .btn-outline {
+  color: #fff;
+  border-color: rgba(255,255,255,0.30);
+  background: transparent;
+}
+.hero .btn-outline:hover {
+  background: #fff;
+  color: #151515;
+  border-color: #fff;
+}
 
 /* Hero Center */
 .hero-center { position: relative; }
@@ -1029,11 +1075,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 
 /* Tablet: 768px */
 @media (max-width: 900px) {
-  .hero-inner {
-    grid-template-columns: 1fr;
-    text-align: center;
-  }
-  .hero-center, .hero-gallery { display: none; }
+  .hero { padding: 104px 0 92px; }
   .hero-content { padding-right: 0; }
   .hero-desc { margin: 0 auto 32px; }
   .hero-buttons, .trust-bar { justify-content: center; }
@@ -1065,7 +1107,9 @@ h4 { font-size: 1rem; font-weight: 700; }
 /* Mobile: 480px */
 @media (max-width: 480px) {
   .services-grid { grid-template-columns: 1fr; }
-  .hero-title { font-size: 1.8rem; }
+  .hero { padding: 88px 0 76px; }
+  .hero-title { font-size: 2.15rem; }
+  .hero-desc { font-size: 15.5px; }
   .industries-grid { gap: 24px; }
   .industries-grid .industry-item { min-width: 100px; }
 }
@@ -2082,21 +2126,34 @@ h4 { font-size: 1rem; font-weight: 700; }
    ══════════════════════════════════════════════════════════════════════════ */
 /* Grid/flex children default to min-width:auto, so a long email or a nowrap
    button forces a column wider than the screen. Allow them to shrink. */
-.cta-contact-inner{ min-width: 0; }
-.cta-contact-inner > *{ min-width: 0; }
+.cta-contact{ overflow-x: hidden; }
+.cta-contact-inner{ min-width: 0; max-width: 100%; }
+.cta-contact-inner > *{ min-width: 0; max-width: 100%; }
 .cta-left, .contact-info, .contact-form-wrap{ min-width: 0; max-width: 100%; }
+.cta-left h2{ overflow-wrap: anywhere; }
 .contact-row{ min-width: 0; }
 .contact-row span{ min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+/* Every control in the form fills its cell and never exceeds it (fixes iOS
+   date/file inputs that carry an intrinsic width wider than the screen). */
+.contact-form-grid{ min-width: 0; }
 .contact-form-wrap .form-input,
+.contact-form-wrap select.form-input,
 .contact-form-wrap .form-textarea,
 .contact-form-wrap input[type="date"],
-.contact-form-wrap .form-file{ max-width: 100%; }
+.contact-form-wrap input[type="file"],
+.contact-form-wrap .form-file{ width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 
+/* Collapse the 3-column contact layout to a single column well before phones,
+   so the form and info blocks are always full-width and never crowd/overflow. */
+@media (max-width: 860px){
+  .cta-contact-inner{ grid-template-columns: 1fr; gap: 40px; }
+}
 @media (max-width: 640px){
   .cta-contact{ padding: 56px 0; }
   .cta-buttons{ flex-direction: column; align-items: stretch; }
   .cta-buttons .btn{ width: 100%; max-width: none; justify-content: center; }
-  .contact-form-grid{ gap: 12px; }
+  .contact-form-grid{ grid-template-columns: 1fr; gap: 12px; }
+  .contact-form-grid .full-span{ grid-column: span 1; }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

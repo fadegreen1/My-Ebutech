@@ -635,6 +635,39 @@ const sendTestEmail = async ({ to }) => {
   logger.info(`Test email sent to ${to} via ${provider}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   10. SECURITY — new-device sign-in alert for the main admin account
+   Sent to the main admin email whenever the admin signs in from a new
+   device/location (the previous session is signed out automatically).
+   ══════════════════════════════════════════════════════════════════════ */
+const sendNewDeviceLoginEmail = async ({ to, name, device, location, ip, time, evicted }) => {
+  const rows = [
+    infoRow('Account', name || 'EBUTECH Admin'),
+    infoRow('Device', device || 'Unknown device'),
+    infoRow('Location', location || 'Unknown location'),
+    infoRow('IP address', ip || '—'),
+    infoRow('Signed in', time || new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
+  ].join('');
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Security alert</p>
+    <h1 style="margin:0 0 14px;font-size:22px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">New sign-in to your admin account</h1>
+    <p style="margin:0 0 4px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Your EBUTECH admin account was just accessed from a new device.${evicted ? ' For your security, any other signed-in device has been signed out — only this new device is now active.' : ''}
+    </p>
+    ${infoCard(rows)}
+    <p style="margin:20px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.65;font-family:${FONT_STACK};">
+      If this was you, no action is needed. <strong style="color:${COLOR.text};">If you don't recognise this sign-in, change your password immediately</strong> from the admin dashboard Settings tab.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to,
+    subject: 'Security alert: new sign-in to your EBUTECH admin account',
+    html: emailShell({ preheader: `New admin sign-in from ${location || 'a new device'}`, bodyHtml, footerNote: 'EBUTECH Admin Security' }),
+    text: `New sign-in to your EBUTECH admin account.\n\nAccount: ${name || 'EBUTECH Admin'}\nDevice: ${device || 'Unknown'}\nLocation: ${location || 'Unknown'}\nIP: ${ip || '—'}\nSigned in: ${time || new Date().toISOString()}\n${evicted ? '\nAny other signed-in device has been signed out.\n' : ''}\nIf this wasn't you, change your password immediately.`,
+  });
+  logger.info(`New-device login alert sent to ${to}`);
+};
+
 module.exports = {
   sendContactFormEmail,
   sendClientAutoReply,
@@ -645,6 +678,7 @@ module.exports = {
   sendApplicationAdminEmail,
   sendApplicationStatusEmail,
   sendTestEmail,
+  sendNewDeviceLoginEmail,
   emailEnabled,
   verifyEmailTransport,
 };

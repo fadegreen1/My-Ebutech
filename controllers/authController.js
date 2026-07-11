@@ -7,18 +7,59 @@ const Admin = require('../models/Admin');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
-const { sendPasswordResetEmail, sendTestEmail, emailEnabled } = require('../utils/email');
+const { sendPasswordResetEmail, sendTestEmail, sendNewDeviceLoginEmail, emailEnabled } = require('../utils/email');
+const { clientIp, describeDevice, geolocateIp } = require('../utils/requestContext');
+
+// Concurrent-device caps per role. Main admin = single device (any new sign-in
+// signs the previous one out); a sub-admin may be signed in on up to 3 devices.
+const DEVICE_CAP = { admin: 1, subadmin: 3 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const signToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
+const signToken = (id, sid) => {
+  return jwt.sign({ id, sid }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 };
 
-const sendTokenResponse = (admin, statusCode, res) => {
-  const token = signToken(admin._id);
+/**
+ * Register a fresh login session for `admin` on the current device, enforcing
+ * the per-role device cap by evicting the oldest sessions when over the limit.
+ * Returns { sid, evicted, device, location, ip } for the caller (login) to use
+ * for the security-alert email. Also persists the change.
+ */
+async function registerSession(admin, req, { reset = false } = {}) {
+  const ip = clientIp(req);
+  const userAgent = req.headers['user-agent'] || '';
+  const device = describeDevice(userAgent);
+  const location = (await geolocateIp(ip)) || 'Unknown location';
+  const sid = crypto.randomBytes(16).toString('hex');
+
+  if (!Array.isArray(admin.sessions)) admin.sessions = [];
+  // Password changes reset everything; a normal login keeps other devices
+  // (subject to the cap below).
+  if (reset) admin.sessions = [];
+
+  const cap = DEVICE_CAP[admin.role] || 1;
+  // How many existing sessions must be evicted to make room for this one.
+  let evicted = 0;
+  while (admin.sessions.length >= cap) {
+    admin.sessions.shift(); // drop the oldest (front of the array)
+    evicted++;
+  }
+
+  admin.sessions.push({ sid, ip, device, location, userAgent, createdAt: new Date(), lastSeen: new Date() });
+
+  const isNewIp = admin.lastLoginIp && admin.lastLoginIp !== ip;
+  admin.lastLogin = new Date();
+  admin.lastLoginIp = ip;
+  await admin.save({ validateBeforeSave: false });
+
+  return { sid, evicted, device, location, ip, isNewIp };
+}
+
+const sendTokenResponse = (admin, sid, statusCode, res) => {
+  const token = signToken(admin._id, sid);
 
   const cookieOptions = {
     expires: new Date(
@@ -33,6 +74,7 @@ const sendTokenResponse = (admin, statusCode, res) => {
   res.cookie('jwt', token, cookieOptions);
 
   admin.password = undefined;
+  admin.sessions = undefined; // never leak the session list to the client
 
   res.status(statusCode).json({
     status: 'success',
@@ -56,11 +98,29 @@ exports.login = async (req, res, next) => {
       return next(new AppError('Incorrect email or password', 401));
     }
 
-    admin.lastLogin = Date.now();
-    await admin.save({ validateBeforeSave: false });
+    // Register this device as a session (enforces the per-role device cap;
+    // for the main admin that means the previous device is signed out).
+    const { sid, evicted, device, location, ip, isNewIp } = await registerSession(admin, req);
 
-    logger.info(`Admin login: ${admin.email}`);
-    sendTokenResponse(admin, 200, res);
+    logger.info(`Admin login: ${admin.email} (${device} · ${location} · ${ip})`);
+
+    // Security alert to the MAIN admin email when the main admin signs in on a
+    // new device (a previous session was evicted, or the IP is new). Best-effort
+    // and fire-and-forget so a slow mail send never delays the login response.
+    if (admin.role === 'admin' && (evicted > 0 || isNewIp) && emailEnabled()) {
+      const alertTo = process.env.ADMIN_EMAIL || admin.email;
+      sendNewDeviceLoginEmail({
+        to: alertTo,
+        name: admin.name,
+        device,
+        location,
+        ip,
+        time: new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }),
+        evicted: evicted > 0,
+      }).catch((e) => logger.error(`New-device login alert failed: ${e.message}`));
+    }
+
+    sendTokenResponse(admin, sid, 200, res);
   } catch (err) {
     next(err);
   }
@@ -69,7 +129,15 @@ exports.login = async (req, res, next) => {
 /**
  * POST /api/admin/auth/logout
  */
-exports.logout = (req, res) => {
+exports.logout = async (req, res) => {
+  // Remove just this device's session so its token can't be reused.
+  try {
+    if (req.admin && req.sessionId && Array.isArray(req.admin.sessions)) {
+      req.admin.sessions = req.admin.sessions.filter((s) => s.sid !== req.sessionId);
+      await req.admin.save({ validateBeforeSave: false });
+    }
+  } catch (_) { /* best-effort */ }
+
   res.cookie('jwt', 'loggedout', {
     expires: new Date(Date.now() + 5 * 1000),
     httpOnly: true,
@@ -82,7 +150,7 @@ exports.logout = (req, res) => {
  */
 exports.getMe = async (req, res, next) => {
   try {
-    const admin = await Admin.findById(req.admin._id);
+    const admin = await Admin.findById(req.admin._id).select('-sessions');
     res.status(200).json({ status: 'success', data: { admin } });
   } catch (err) {
     next(err);
@@ -115,8 +183,11 @@ exports.changePassword = async (req, res, next) => {
     admin.password = newPassword;
     await admin.save();
 
+    // Changing the password signs out every device; keep only this one.
+    const { sid } = await registerSession(admin, req, { reset: true });
+
     logger.info(`Password changed for admin: ${admin.email}`);
-    sendTokenResponse(admin, 200, res);
+    sendTokenResponse(admin, sid, 200, res);
   } catch (err) {
     next(err);
   }
@@ -251,8 +322,11 @@ exports.resetPassword = async (req, res, next) => {
     admin.passwordResetExpires = undefined;
     await admin.save();
 
+    // A reset signs out every previously-active device; keep only this one.
+    const { sid } = await registerSession(admin, req, { reset: true });
+
     logger.info(`Password reset successful for admin: ${admin.email}`);
-    sendTokenResponse(admin, 200, res);
+    sendTokenResponse(admin, sid, 200, res);
   } catch (err) {
     next(err);
   }

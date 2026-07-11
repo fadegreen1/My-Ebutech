@@ -255,10 +255,11 @@ exports.getApplication = async (req, res, next) => {
 
     const obj = application.toObject({ virtuals: true });
 
-    // Decrypt the ID number for authorized display (masked for non-superadmins)
+    // Decrypt the ID number for display. The main admin sees the full number;
+    // sub-admins see a masked value (sensitive KYC data is restricted).
     if (obj.identity && obj.identity.idNumberEncrypted) {
       const plain = fieldCrypto.decrypt(obj.identity.idNumberEncrypted);
-      obj.identity.idNumber = req.admin.role === 'superadmin' ? plain : fieldCrypto.mask(plain);
+      obj.identity.idNumber = req.admin.role === 'admin' ? plain : fieldCrypto.mask(plain);
       delete obj.identity.idNumberEncrypted;
     }
 
@@ -388,7 +389,7 @@ exports.downloadDocument = async (req, res, next) => {
 };
 
 /**
- * DELETE /api/admin/applications/:id  (superadmin) — soft delete
+ * DELETE /api/admin/applications/:id  (main admin) — soft delete
  */
 exports.deleteApplication = async (req, res, next) => {
   try {

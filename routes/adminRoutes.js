@@ -30,8 +30,8 @@ router.post('/auth/logout',          protect, authController.logout);
 router.get('/auth/me',               protect, authController.getMe);
 router.patch('/auth/change-password', protect, authController.changePassword);
 
-// Email delivery test (admin utility)
-router.post('/test-email', protect, authController.sendTestEmail);
+// Email delivery test (main admin only — restricted feature for sub-admins)
+router.post('/test-email', protect, restrictTo('admin'), authController.sendTestEmail);
 
 // Password reset (no auth needed – admin is locked out)
 router.post('/auth/forgot-password',       authController.forgotPassword);
@@ -52,7 +52,7 @@ router.patch(
 router.delete(
   '/inquiries/:id',
   protect,
-  restrictTo('superadmin'),
+  restrictTo('admin'),
   contactController.deleteInquiry
 );
 router.post(
@@ -71,26 +71,26 @@ router.patch('/workers/:id', protect, workerController.updateWorker);
 router.delete(
   '/workers/:id',
   protect,
-  restrictTo('superadmin'),
+  restrictTo('admin'),
   workerController.deleteWorker
 );
 
 // ── Professional Applications (Become an EBUTECH Professional) ───────────────
 // Reads require a logged-in admin (protect). Document downloads are additionally
-// audit-logged in the controller. Hard-delete is superadmin only.
+// audit-logged in the controller. Hard-delete is main-admin only.
 router.get('/applications/stats', protect, applicationController.getApplicationStats);
 router.get('/applications',       protect, applicationController.getAllApplications);
 router.get('/applications/:id',   protect, applicationController.getApplication);
 router.get(
   '/applications/:id/documents/:docId',
   protect,
-  restrictTo('superadmin', 'admin'),
+  restrictTo('admin', 'subadmin'),
   applicationController.downloadDocument
 );
 router.patch('/applications/:id/status',       protect, applicationController.updateApplicationStatus);
 router.post('/applications/:id/request-info',  protect, applicationController.requestMoreInfo);
 router.post('/applications/:id/notes',         protect, applicationController.addNote);
-router.delete('/applications/:id', protect, restrictTo('superadmin'), applicationController.deleteApplication);
+router.delete('/applications/:id', protect, restrictTo('admin'), applicationController.deleteApplication);
 
 // ── Testimonials ──────────────────────────────────────────────────────────────
 router.get('/testimonials',     protect, testimonialController.getAllTestimonials);
@@ -99,43 +99,46 @@ router.patch('/testimonials/:id', protect, testimonialController.updateTestimoni
 router.delete(
   '/testimonials/:id',
   protect,
-  restrictTo('superadmin'),
+  restrictTo('admin'),
   testimonialController.deleteTestimonial
 );
 
-// ── Site Content (CMS) ────────────────────────────────────────────────────────
-router.patch('/site-content', protect, siteContentController.updateSiteContent);
+// ── Site Content (CMS / Website Editor) ──────────────────────────────────────
+// Main admin only — sub-admins cannot edit the live website content.
+router.patch('/site-content', protect, restrictTo('admin'), siteContentController.updateSiteContent);
 
 // ── Service Catalogue (Category → Group → Specific Service) ──────────────────
-// Lets administrators add/edit/delete/enable/disable services without code changes.
+// Reading the tree is open to any admin, but creating/editing/deleting the
+// catalogue is main-admin only — sub-admins cannot edit the Service Catalogue.
 router.get('/services/tree', protect, serviceCatalogController.getAdminTree);
 
 router.post(
   '/services/categories',
   protect,
+  restrictTo('admin'),
   serviceCategoryRules,
   validate,
   serviceCatalogController.createCategory
 );
-router.patch('/services/categories/:id', protect, serviceCatalogController.updateCategory);
+router.patch('/services/categories/:id', protect, restrictTo('admin'), serviceCatalogController.updateCategory);
 router.delete(
   '/services/categories/:id',
   protect,
-  restrictTo('superadmin'),
+  restrictTo('admin'),
   serviceCatalogController.deleteCategory
 );
 
-router.post('/services/groups', protect, serviceGroupRules, validate, serviceCatalogController.createGroup);
-router.patch('/services/groups/:id', protect, serviceCatalogController.updateGroup);
+router.post('/services/groups', protect, restrictTo('admin'), serviceGroupRules, validate, serviceCatalogController.createGroup);
+router.patch('/services/groups/:id', protect, restrictTo('admin'), serviceCatalogController.updateGroup);
 router.delete(
   '/services/groups/:id',
   protect,
-  restrictTo('superadmin'),
+  restrictTo('admin'),
   serviceCatalogController.deleteGroup
 );
 
-router.post('/services', protect, serviceRules, validate, serviceCatalogController.createService);
-router.patch('/services/:id', protect, serviceCatalogController.updateService);
-router.delete('/services/:id', protect, restrictTo('superadmin'), serviceCatalogController.deleteService);
+router.post('/services', protect, restrictTo('admin'), serviceRules, validate, serviceCatalogController.createService);
+router.patch('/services/:id', protect, restrictTo('admin'), serviceCatalogController.updateService);
+router.delete('/services/:id', protect, restrictTo('admin'), serviceCatalogController.deleteService);
 
 module.exports = router;

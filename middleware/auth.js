@@ -48,7 +48,23 @@ exports.protect = async (req, res, next) => {
       return next(new AppError('Password was recently changed. Please log in again.', 401));
     }
 
+    // Device/session enforcement: the token's session id must still be in the
+    // account's active sessions. If it was evicted (e.g. this admin signed in on
+    // another device, or a sub-admin exceeded the 3-device cap), the session is
+    // gone and the token is no longer valid — forcing a fresh login.
+    const sid = decoded.sid;
+    const sessions = Array.isArray(currentAdmin.sessions) ? currentAdmin.sessions : [];
+    const activeSession = sid ? sessions.find((s) => s.sid === sid) : null;
+    if (!activeSession) {
+      return next(new AppError('Your session has ended — you may have signed in on another device. Please log in again.', 401));
+    }
+
+    // Touch lastSeen (best-effort; don't block the request on it)
+    activeSession.lastSeen = new Date();
+    currentAdmin.save({ validateBeforeSave: false }).catch(() => {});
+
     req.admin = currentAdmin;
+    req.sessionId = sid;
     next();
   } catch (err) {
     logger.error(`Auth middleware error: ${err.message}`);
@@ -58,7 +74,7 @@ exports.protect = async (req, res, next) => {
 
 /**
  * Role-based access control
- * Usage: restrictTo('superadmin')
+ * Usage: restrictTo('admin')  — 'admin' = full access, 'subadmin' = restricted
  */
 exports.restrictTo = (...roles) => {
   return (req, res, next) => {
