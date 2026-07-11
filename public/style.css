@@ -303,15 +303,54 @@ h4 { font-size: 1rem; font-weight: 700; }
   overflow: hidden;
 }
 
-/* Subtle dot pattern across the whole dark band */
+/* Subtle dot pattern across the whole dark band (above the image + overlay) */
 .hero::before {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1;
   background-image: radial-gradient(circle, var(--gold) 1px, transparent 1px);
   background-size: 22px 22px;
   opacity: 0.05;
   pointer-events: none;
+}
+
+/* ── Hero background slideshow ─────────────────────────────────────────────
+   Sits behind the content (z-index 0); a dark overlay (z-index 1) keeps the
+   white text readable; the content is z-index 2. */
+.hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.hero-slide {
+  position: absolute; inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 1.6s ease-in-out;
+  will-change: opacity, transform;
+}
+.hero-slide.is-active { opacity: 1; animation: heroPan 7s ease-out forwards; }
+/* Slow horizontal pan (left→right) while a slide is shown */
+@keyframes heroPan {
+  from { transform: scale(1.06) translateX(2.2%); }
+  to   { transform: scale(1.12) translateX(-2.2%); }
+}
+.hero-overlay {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  /* Stronger on the left where the (left-aligned) text sits */
+  background:
+    linear-gradient(90deg, rgba(8,8,10,0.90) 0%, rgba(8,8,10,0.72) 42%, rgba(8,8,10,0.52) 100%),
+    linear-gradient(180deg, rgba(8,8,10,0.30) 0%, rgba(8,8,10,0.28) 55%, rgba(8,8,10,0.60) 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide.is-active { animation: none; transform: scale(1.04); }
+  .hero-slide { transition: opacity 0.4s ease; }
+}
+/* Text is centred on mobile — darken evenly for contrast on all sides */
+@media (max-width: 640px) {
+  .hero-overlay {
+    background: linear-gradient(180deg, rgba(8,8,10,0.72) 0%, rgba(8,8,10,0.64) 50%, rgba(8,8,10,0.80) 100%);
+  }
 }
 
 .hero-inner {
@@ -321,7 +360,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   text-align: left;
   gap: 0;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 /* The decorative image column + side gallery are empty placeholders, so the

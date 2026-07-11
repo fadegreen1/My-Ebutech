@@ -1,7 +1,23 @@
 <%- include('../partials/head-nav', { title, desc, active }) %>
 
   <!-- ==================== HERO ==================== -->
+  <%
+    // Background slideshow. Add more entries here as images are supplied — the
+    // slider cycles through them automatically. Each needs a matching
+    // /public/images/hero/<img>.webp (+ .jpg fallback).
+    const heroSlides = [
+      { img: 'hero-1', alt: 'EBUTECH solar technician installing panels' },
+    ];
+  %>
   <section class="hero" id="home">
+    <!-- Background image slideshow (behind the content, with a dark overlay) -->
+    <div class="hero-bg" id="heroBg" aria-hidden="true">
+      <% heroSlides.forEach(function (s, i) { %>
+        <div class="hero-slide<%= i === 0 ? ' is-active' : '' %>" data-img="<%= s.img %>"<%= i === 0 ? ' style="background-image:url(\'/images/hero/' + s.img + '.jpg\')"' : '' %>></div>
+      <% }); %>
+    </div>
+    <div class="hero-overlay" aria-hidden="true"></div>
+
     <div class="container hero-inner">
       <!-- Left Content -->
       <div class="hero-content">
@@ -226,5 +242,7 @@
       </div>
     </div>
   </section>
+
+  <script src="/hero-slider.js"></script>
 
 <%- include('../partials/footer') %>
