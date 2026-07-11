@@ -2238,7 +2238,11 @@ h4 { font-size: 1rem; font-weight: 700; }
   margin: 0 -24px 26px;
   padding-left: 24px; padding-right: 24px;
   border-bottom: 1px solid var(--border);
+  transition: top 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* When a category is expanded the navbar slides away (immersive focus mode),
+   so the toolbar rises to the very top and the catalogue gets the full height. */
+body.svc-focus .svc-toolbar { top: 0; }
 .svc-search {
   display: flex; align-items: center; gap: 10px;
   background: var(--gray-bg);
@@ -2343,18 +2347,19 @@ h4 { font-size: 1rem; font-weight: 700; }
 
 /* Per-category CTA */
 .svc-cta {
-  margin: 8px 20px 22px;
-  padding: 20px 22px;
+  margin: 6px 20px 18px;
+  padding: 14px 18px;
   border-radius: 14px;
   background:
     radial-gradient(circle at 12% 20%, rgba(245,166,35,0.16) 0%, transparent 46%),
     linear-gradient(135deg, #151517 0%, #0c0c0d 100%);
-  display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
 }
-.svc-cta-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.svc-cta-text strong { color: #fff; font-size: 16px; font-weight: 700; }
-.svc-cta-text span { color: #b6b6bf; font-size: 13px; line-height: 1.55; max-width: 460px; }
-.svc-cta-btns { display: flex; gap: 12px; flex-wrap: wrap; flex-shrink: 0; }
+.svc-cta-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.svc-cta-text strong { color: #fff; font-size: 15.5px; font-weight: 700; }
+.svc-cta-text span { color: #b6b6bf; font-size: 12.5px; line-height: 1.5; max-width: 460px; }
+.svc-cta-btns { display: flex; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+.svc-cta-btns .btn { min-height: 44px; padding: 11px 22px; }
 .svc-cta-btns .btn-outline-dark { color: #fff; border-color: rgba(255,255,255,0.28); }
 .svc-cta-btns .btn-outline-dark:hover { background: #fff; color: #151515; border-color: #fff; }
 
@@ -2370,7 +2375,19 @@ h4 { font-size: 1rem; font-weight: 700; }
   .svc-catalogue { padding: 24px 0 70px; }
   .svc-toolbar { top: 72px; margin: 0 -16px 22px; padding-left: 16px; padding-right: 16px; }
   .svc-grid { grid-template-columns: 1fr; gap: 16px; }
-  .svc-cta { flex-direction: column; align-items: stretch; }
-  .svc-cta-btns { }
-  .svc-cta-btns .btn { flex: 1; justify-content: center; }
+  /* Shorter image banner on an open card so the services list is higher up */
+  .svc-card.open .svc-media { height: 108px; }
+  .svc-card.open .svc-media-icon svg { width: 38px; height: 38px; }
+  /* Compact "Need this service?" panel — drop the long paragraph and put the
+     two buttons side by side to reclaim vertical space on phones. */
+  .svc-cta {
+    flex-direction: column; align-items: stretch; gap: 12px;
+    padding: 14px 14px; margin: 4px 16px 14px;
+  }
+  .svc-cta-text strong { font-size: 15px; }
+  .svc-cta-text span { display: none; }
+  .svc-cta-btns { gap: 10px; }
+  .svc-cta-btns .btn { flex: 1 1 0; min-width: 0; justify-content: center; min-height: 46px; padding: 12px 12px; font-size: 13.5px; }
+  .svc-expand .svc-groups { padding: 4px 16px; }
+  .svc-group { margin: 12px 0; }
 }

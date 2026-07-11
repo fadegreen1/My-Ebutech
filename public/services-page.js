@@ -15,7 +15,23 @@
   var chipsWrap = document.getElementById('svcChips');
   var emptyEl = document.getElementById('svcEmpty');
   var emptyTerm = document.getElementById('svcEmptyTerm');
-  var NAV_OFFSET = 88;
+  var navbar = document.getElementById('navbar');
+  var toolbar = document.querySelector('.svc-toolbar');
+
+  // Distance from the top a newly-opened card should sit below — the sticky
+  // toolbar (and navbar when it's showing). Computed live so it's correct
+  // whether or not the navbar is hidden.
+  function topOffset() {
+    var tb = toolbar ? toolbar.offsetHeight : 0;
+    return tb + 10;
+  }
+
+  // Immersive focus mode: when a category is expanded we hide the top navbar so
+  // the catalogue gets the full height of the screen (biggest win on mobile).
+  function setFocus(on) {
+    document.body.classList.toggle('svc-focus', on);
+    if (navbar) navbar.classList.toggle('nav-hidden', on);
+  }
 
   /* ---------- Expand / collapse ---------- */
   function setOpen(card, open) {
@@ -29,18 +45,20 @@
     cards.forEach(function (c) { if (c !== card) setOpen(c, false); });
     setOpen(card, true);
     grid.classList.add('has-open');
+    setFocus(true);
     if (scroll) {
-      // Wait a frame so the expansion has begun, then bring the card into view.
+      // Wait a frame so the navbar has begun sliding away, then bring the card
+      // into view just below the sticky toolbar.
       requestAnimationFrame(function () {
-        var y = card.getBoundingClientRect().top + window.scrollY - NAV_OFFSET;
-        window.scrollTo({ top: y, behavior: 'smooth' });
+        var y = card.getBoundingClientRect().top + window.scrollY - topOffset();
+        window.scrollTo({ top: y < 0 ? 0 : y, behavior: 'smooth' });
       });
     }
   }
 
   function closeCard(card) {
     setOpen(card, false);
-    if (!grid.querySelector('.svc-card.open')) grid.classList.remove('has-open');
+    if (!grid.querySelector('.svc-card.open')) { grid.classList.remove('has-open'); setFocus(false); }
   }
 
   cards.forEach(function (card) {
@@ -135,6 +153,7 @@
     if (filter === 'all' || !filter) {
       cards.forEach(function (card) { card.classList.remove('search-hidden'); setOpen(card, false); });
       grid.classList.remove('has-open');
+      setFocus(false);
       return;
     }
     var target = null;
@@ -145,10 +164,11 @@
       if (match) target = card;
     });
     grid.classList.toggle('has-open', !!target);
+    setFocus(!!target);
     if (target) {
       requestAnimationFrame(function () {
-        var y = grid.getBoundingClientRect().top + window.scrollY - NAV_OFFSET;
-        window.scrollTo({ top: y, behavior: 'smooth' });
+        var y = grid.getBoundingClientRect().top + window.scrollY - topOffset();
+        window.scrollTo({ top: y < 0 ? 0 : y, behavior: 'smooth' });
       });
     }
   }
