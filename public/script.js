@@ -522,25 +522,13 @@
       const { data } = await res.json();
       if (!data) return;
 
-      // Hero section
+      // Hero section — the headline & subheading are fixed brand copy in the
+      // page (kept all-white, no gold accent), so they are intentionally NOT
+      // overridden from the CMS. Only the CTA button label is synced.
       if (data.hero) {
         const h = data.hero;
-        const eyebrow = document.getElementById('heroEyebrow');
-        const title   = document.getElementById('heroTitle');
-        const desc    = document.getElementById('heroDesc');
-        const cta     = document.getElementById('heroCta');
-        if (eyebrow && h.eyebrow)     eyebrow.textContent = h.eyebrow;
-        if (desc    && h.description) desc.textContent    = h.description;
-        if (cta     && h.ctaText)     cta.childNodes[0].textContent = h.ctaText + ' ';
-        if (title   && h.title) {
-          // Title supports newlines — render each line with a <br/>
-          const lines = h.title.split('\n').filter(Boolean);
-          title.innerHTML = lines.map((l, i) =>
-            i === lines.length - 1
-              ? `<span class="hero-accent">${l}</span>`
-              : l + '<br/>'
-          ).join('');
-        }
+        const cta = document.getElementById('heroCta');
+        if (cta && h.ctaText) cta.childNodes[0].textContent = h.ctaText + ' ';
       }
 
       // About section
