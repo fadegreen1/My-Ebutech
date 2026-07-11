@@ -250,7 +250,8 @@
       if (!match) return;
       categorySelect.value = match._id;
       categorySelect.dispatchEvent(new Event('change')); // cascade to populate groups
-      const target = document.getElementById('contact');
+      // Scroll straight to the form itself (not the contact-info block above it).
+      const target = document.getElementById('request-form') || contactFormWrap;
       if (target) setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
     } catch (_) { /* non-critical */ }
   }

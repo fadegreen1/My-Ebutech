@@ -2127,6 +2127,9 @@ h4 { font-size: 1rem; font-weight: 700; }
 /* Grid/flex children default to min-width:auto, so a long email or a nowrap
    button forces a column wider than the screen. Allow them to shrink. */
 .cta-contact{ overflow-x: hidden; }
+/* Deep links from the Services page land on the form itself, clearing the
+   fixed navbar (used by scrollIntoView and the #request-form anchor jump). */
+#request-form{ scroll-margin-top: 88px; }
 .cta-contact-inner{ min-width: 0; max-width: 100%; }
 .cta-contact-inner > *{ min-width: 0; max-width: 100%; }
 .cta-left, .contact-info, .contact-form-wrap{ min-width: 0; max-width: 100%; }
