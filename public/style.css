@@ -317,8 +317,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 .hero-inner {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: flex-start;   /* left-aligned on desktop/tablet (centred on mobile) */
+  text-align: left;
   gap: 0;
   position: relative;
   z-index: 1;
@@ -348,8 +348,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 .hero-desc {
   font-size: 17px;
   color: #c7c7cf;
-  max-width: 620px;
-  margin: 0 auto 36px;
+  max-width: 600px;
+  margin: 0 0 36px;
   line-height: 1.75;
   font-weight: 400;
 }
@@ -358,7 +358,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   margin-bottom: 40px;
 }
 
@@ -367,7 +367,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 10px 22px;
 }
 .trust-item {
@@ -1077,8 +1077,6 @@ h4 { font-size: 1rem; font-weight: 700; }
 @media (max-width: 900px) {
   .hero { padding: 104px 0 92px; }
   .hero-content { padding-right: 0; }
-  .hero-desc { margin: 0 auto 32px; }
-  .hero-buttons, .trust-bar { justify-content: center; }
   .nav-phone { display: none; }
   .about-inner { grid-template-columns: 1fr; }
   .about-img-wrap { height: 260px; }
@@ -1102,6 +1100,13 @@ h4 { font-size: 1rem; font-weight: 700; }
   .contact-form-grid { grid-template-columns: 1fr; }
   .full-span { grid-column: span 1; }
   h2 { font-size: 1.6rem; }
+}
+
+/* Mobile: centre the hero (short copy reads better centred on phones) */
+@media (max-width: 640px) {
+  .hero-inner { align-items: center; text-align: center; }
+  .hero-desc { margin: 0 auto 32px; }
+  .hero-buttons, .trust-bar { justify-content: center; }
 }
 
 /* Mobile: 480px */
@@ -2405,4 +2410,26 @@ body.svc-focus .svc-toolbar { top: 0; }
   input[type="text"], input[type="email"], input[type="tel"],
   input[type="password"], input[type="date"], input[type="search"],
   select.form-input, textarea { font-size: 16px; }
+}
+
+/* ── About page: "What we do" lead band (moved from the home hero) ────────── */
+.about-lead { background: var(--white); padding: 64px 0 8px; }
+.about-lead .container { max-width: 860px; text-align: center; }
+.about-lead h2 {
+  font-size: clamp(1.7rem, 3vw, 2.4rem);
+  font-weight: 800;
+  color: var(--dark);
+  margin-bottom: 16px;
+  line-height: 1.2;
+}
+.about-lead p {
+  font-size: 16.5px;
+  color: var(--gray);
+  line-height: 1.8;
+  max-width: 720px;
+  margin: 0 auto;
+}
+@media (max-width: 640px) {
+  .about-lead { padding: 44px 0 4px; }
+  .about-lead p { font-size: 15.5px; }
 }
