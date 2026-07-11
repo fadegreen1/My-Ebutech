@@ -92,8 +92,12 @@
         <article class="svc-card" id="cat-<%= cat.slug %>" data-slug="<%= cat.slug %>" data-name="<%= cat.name.toLowerCase() %>" data-index="<%= searchIndex.replace(/"/g, '&quot;') %>">
           <button type="button" class="svc-card-head" aria-expanded="false" aria-controls="exp-<%= cat.slug %>">
             <div class="svc-media">
-              <!-- Real image drops in automatically once /images/services/<slug>.jpg exists -->
-              <img class="svc-media-img" src="/images/services/<%= cat.slug %>.jpg" alt="<%= cat.name %>" loading="lazy" onerror="this.remove()" />
+              <!-- Real photo drops in automatically once /images/services/<slug>.webp
+                   (+ .jpg fallback) exists; until then the centred icon shows. -->
+              <picture>
+                <source type="image/webp" srcset="/images/services/<%= cat.slug %>.webp" />
+                <img class="svc-media-img" src="/images/services/<%= cat.slug %>.jpg" alt="<%= cat.name %>" loading="lazy" onerror="var p=this.closest('picture'); if(p) p.remove();" />
+              </picture>
               <span class="svc-media-icon"><%- svg(cat.icon) %></span>
             </div>
             <div class="svc-card-info">
