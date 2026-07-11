@@ -70,11 +70,65 @@
     });
   });
 
-  /* ---------- Search ---------- */
+  /* ---------- Search (keyword / token based) ----------
+     How it works:
+       • The query is split into individual words ("tokens"), each lightly
+         "stemmed" (changing→chang, bulbs→bulb) so plurals/verb endings match.
+       • Every service is matched against its OWN name PLUS its group name PLUS
+         its category name, so a word from any level counts — e.g. "electrical
+         bulb" finds "Replacing bulbs" inside Electrical Services.
+       • A word matches if the text contains it as a substring OR their stems
+         match, so "fix bulb", "bulbs", "bulb" all surface "Replacing bulbs".
+       • Smart AND→OR: if some services match ALL the words, we show only those
+         (precise, e.g. "office wiring" → just "Office wiring"). If nothing
+         matches every word, we fall back to matching ANY word so the search is
+         still forgiving (e.g. "fix bulbs" → "Replacing bulbs", since only
+         "bulbs" exists in the catalogue). */
+
+  function normalize(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  // Strip one common English suffix so word forms match (min stem length 3).
+  function stem(w) {
+    var suf = ['ing', 'ed', 'es', 's', 'e'];
+    for (var i = 0; i < suf.length; i++) {
+      var L = suf[i].length;
+      if (w.length - L >= 3 && w.slice(-L) === suf[i]) return w.slice(0, -L);
+    }
+    return w;
+  }
+  function stemPhrase(s) { return normalize(s).split(' ').map(stem).join(' '); }
+
+  // Build a search index once: each service carries the combined text of its
+  // own name + its group title + its category name (raw + stemmed).
+  var searchIndex = cards.map(function (card) {
+    var catText = normalize(card.getAttribute('data-name'));
+    var catStem = stemPhrase(card.getAttribute('data-name'));
+    var groups = Array.prototype.slice.call(card.querySelectorAll('.svc-group')).map(function (group) {
+      var titleEl = group.querySelector('.svc-group-title');
+      var gt = titleEl ? normalize(titleEl.textContent) : '';
+      var gtStem = titleEl ? stemPhrase(titleEl.textContent) : '';
+      var items = Array.prototype.slice.call(group.querySelectorAll('.svc-list li')).map(function (li) {
+        var t = normalize(li.getAttribute('data-svc') || li.textContent);
+        var base = catText + ' ' + gt + ' ' + t;
+        return { li: li, text: base, stem: catStem + ' ' + gtStem + ' ' + stemPhrase(t), words: base.split(' ') };
+      });
+      return { el: group, items: items };
+    });
+    return { card: card, groups: groups };
+  });
+
+  function tokenHits(item, tok, tokStem) {
+    // Short tokens (e.g. the acronym "ac") must be a whole word, otherwise they
+    // match inside unrelated words like "repl-ac-ing" / "mainten-a-nce".
+    if (tok.length <= 2) return item.words.indexOf(tok) !== -1;
+    if (item.text.indexOf(tok) !== -1) return true;
+    return tokStem.length >= 3 && item.stem.indexOf(tokStem) !== -1;
+  }
+
   function clearSearchMode() {
     cards.forEach(function (card) {
       card.classList.remove('search-hidden');
-      // restore all services/groups
       card.querySelectorAll('.svc-list li').forEach(function (li) { li.hidden = false; });
       card.querySelectorAll('.svc-group').forEach(function (g) { g.hidden = false; });
       setOpen(card, false);
@@ -83,47 +137,59 @@
     if (emptyEl) emptyEl.hidden = true;
   }
 
-  function runSearch(term) {
-    term = term.trim().toLowerCase();
-    if (searchClear) searchClear.hidden = term.length === 0;
-
-    if (!term) { clearSearchMode(); applyChip(getActiveChip()); return; }
+  function runSearch(raw) {
+    var qn = normalize(raw);
+    if (searchClear) searchClear.hidden = qn.length === 0;
+    if (!qn) { clearSearchMode(); applyChip(getActiveChip()); return; }
 
     // Searching overrides the chip filter.
     setActiveChip('all');
 
-    var visible = 0;
-    cards.forEach(function (card) {
-      var name = card.getAttribute('data-name') || '';
-      var index = (card.getAttribute('data-index') || '');
-      var catMatches = name.indexOf(term) !== -1;
-      var anyServiceMatch = false;
+    var tokens = qn.split(' ').filter(Boolean);
+    var tokStems = tokens.map(stem);
 
-      card.querySelectorAll('.svc-group').forEach(function (group) {
-        var groupTitleEl = group.querySelector('.svc-group-title');
-        var groupTitle = groupTitleEl ? groupTitleEl.textContent.toLowerCase() : '';
-        var groupMatches = groupTitle.indexOf(term) !== -1;
-        var groupHasVisible = false;
+    function hitCount(it) {
+      var c = 0;
+      for (var i = 0; i < tokens.length; i++) {
+        if (tokenHits(it, tokens[i], tokStems[i])) c++;
+      }
+      return c;
+    }
 
-        group.querySelectorAll('.svc-list li').forEach(function (li) {
-          var svc = (li.getAttribute('data-svc') || '');
-          var show = catMatches || groupMatches || svc.indexOf(term) !== -1;
-          li.hidden = !show;
-          if (show) { groupHasVisible = true; anyServiceMatch = true; }
+    // Pass 1 — score every service; note whether a full (all-words) match exists.
+    var anyFull = false;
+    searchIndex.forEach(function (ci) {
+      ci.groups.forEach(function (gi) {
+        gi.items.forEach(function (it) {
+          it._hits = hitCount(it);
+          if (it._hits === tokens.length) anyFull = true;
         });
-        group.hidden = !groupHasVisible;
       });
+    });
+    var need = anyFull ? tokens.length : 1; // precise when possible, forgiving otherwise
 
-      var cardMatches = catMatches || anyServiceMatch || index.indexOf(term) !== -1;
-      card.classList.toggle('search-hidden', !cardMatches);
-      setOpen(card, cardMatches); // auto-expand matches so the results are visible
-      if (cardMatches) visible++;
+    // Pass 2 — show/hide.
+    var visibleCards = 0;
+    searchIndex.forEach(function (ci) {
+      var cardHasVisible = false;
+      ci.groups.forEach(function (gi) {
+        var groupHasVisible = false;
+        gi.items.forEach(function (it) {
+          var show = it._hits >= need;
+          it.li.hidden = !show;
+          if (show) { groupHasVisible = true; cardHasVisible = true; }
+        });
+        gi.el.hidden = !groupHasVisible;
+      });
+      ci.card.classList.toggle('search-hidden', !cardHasVisible);
+      setOpen(ci.card, cardHasVisible); // auto-expand matches so results are visible
+      if (cardHasVisible) visibleCards++;
     });
 
-    grid.classList.toggle('has-open', visible > 0);
+    grid.classList.toggle('has-open', visibleCards > 0);
     if (emptyEl) {
-      emptyEl.hidden = visible !== 0;
-      if (emptyTerm) emptyTerm.textContent = term;
+      emptyEl.hidden = visibleCards !== 0;
+      if (emptyTerm) emptyTerm.textContent = raw.trim();
     }
   }
 
