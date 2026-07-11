@@ -646,3 +646,40 @@
   }
 
 })();
+
+/* ═══════════════════════════════════════════════════════════════════
+   AUTO-HIDE NAVBAR (interior pages)
+   Once you scroll past the hero, the fixed navbar smoothly slides up and
+   hides; it slides back when you return to the hero. Position-based with a
+   hysteresis gap + rAF throttle so small scrolls never flicker.
+   Excluded: the home page (its navbar is absolute and scrolls away with the
+   hero) and the Services page (self-managed in services-page.js).
+   ═══════════════════════════════════════════════════════════════════ */
+(function () {
+  var navbar = document.getElementById('navbar');
+  if (!navbar) return;
+  if (navbar.classList.contains('navbar-overlay')) return; // home
+  if (document.getElementById('svcGrid')) return;          // services (self-managed)
+
+  var hero = document.querySelector('.page-hero') || document.querySelector('section');
+  if (!hero) return;
+
+  var hidden = false;
+  function threshold() { return hero.offsetTop + hero.offsetHeight - 64; }
+  function setHidden(h) {
+    if (h === hidden) return;
+    hidden = h;
+    navbar.classList.toggle('nav-hidden', h);
+  }
+  function update() {
+    var y = window.pageYOffset, t = threshold();
+    if (!hidden && y > t) setHidden(true);
+    else if (hidden && y < t - 90) setHidden(false); // hysteresis
+  }
+  var ticking = false;
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(function () { update(); ticking = false; }); }
+  }, { passive: true });
+  window.addEventListener('resize', update, { passive: true });
+  update();
+})();

@@ -138,13 +138,22 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 .navbar.scrolled { box-shadow: 0 2px 16px rgba(0,0,0,0.1); }
 
-/* ── Overlay navbar (home): sits transparently over the hero image, with
-   white text, until you scroll past the hero — then it turns solid/light. ── */
 .navbar,
 .logo-name, .nav-link, .nav-phone, .hamburger span {
   transition: background-color 0.35s ease, color 0.3s ease, border-color 0.35s ease, box-shadow 0.3s ease, transform 0.45s cubic-bezier(0.16,1,0.3,1), opacity 0.3s ease;
 }
-.navbar-overlay { background: transparent; border-bottom-color: transparent; }
+
+/* ── Overlay navbar (home) ──────────────────────────────────────────────────
+   On the landing page the top bar is part of the hero: it has NO background,
+   sits over the hero image with white text, and — because it's absolutely
+   positioned rather than fixed — it scrolls UP and away together with the hero
+   image instead of staying pinned (so hero text never slides under it). */
+.navbar-overlay {
+  position: absolute;
+  background: transparent;
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
 .navbar-overlay .logo-name { color: #fff; }
 .navbar-overlay .nav-link { color: rgba(255,255,255,0.82); }
 .navbar-overlay .nav-link:hover,
@@ -152,26 +161,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 .navbar-overlay .nav-phone { color: #fff; }
 .navbar-overlay .nav-phone svg { color: var(--gold-light); }
 .navbar-overlay .hamburger span { background: #fff; }
-
-/* Once scrolled past the hero (or when the mobile menu is open) → solid light */
-.navbar-overlay.scrolled,
-.navbar-overlay:has(#navLinks.open) {
-  background: var(--white);
-  border-bottom-color: var(--border);
-}
-.navbar-overlay.scrolled .logo-name,
-.navbar-overlay:has(#navLinks.open) .logo-name { color: var(--dark); }
-.navbar-overlay.scrolled .nav-link,
-.navbar-overlay:has(#navLinks.open) .nav-link { color: var(--gray); }
-.navbar-overlay.scrolled .nav-link:hover,
-.navbar-overlay.scrolled .nav-link.active,
-.navbar-overlay:has(#navLinks.open) .nav-link:hover,
-.navbar-overlay:has(#navLinks.open) .nav-link.active { color: var(--dark); }
-.navbar-overlay.scrolled .nav-phone,
-.navbar-overlay:has(#navLinks.open) .nav-phone { color: var(--dark); }
-.navbar-overlay.scrolled .nav-phone svg { color: var(--gold); }
-.navbar-overlay.scrolled .hamburger span,
-.navbar-overlay:has(#navLinks.open) .hamburger span { background: var(--dark); }
+/* Keep it background-free even when the scroll class is toggled */
+.navbar-overlay.scrolled { background: transparent; border-bottom-color: transparent; box-shadow: none; }
 
 /* Hidden while the floating scroll banner is showing */
 .navbar.nav-hidden {
