@@ -1841,18 +1841,24 @@ h4 { font-size: 1rem; font-weight: 700; }
     position: fixed;
     top: 72px; left: 0; right: 0;
     background: var(--white);
-    padding: 24px;
-    box-shadow: var(--shadow-lg);
+    padding: 16px 18px 22px;
+    box-shadow: 0 18px 40px -12px rgba(0,0,0,0.28);
     z-index: 999;
-    gap: 4px;
+    gap: 2px;
     border-top: 1px solid var(--border);
+    border-radius: 0 0 18px 18px;
     max-height: calc(100vh - 72px);
     overflow-y: auto;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateY(-8px);
-    transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s;
+    transform: translateY(-16px);
+    /* Smooth, premium slide-down + fade (matched close animation) */
+    transition:
+      opacity 0.34s ease,
+      transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0.5s;
+    will-change: opacity, transform;
   }
   .nav-links.open {
     opacity: 1;
@@ -1860,11 +1866,24 @@ h4 { font-size: 1rem; font-weight: 700; }
     pointer-events: auto;
     transform: translateY(0);
   }
+  /* Each link cascades in for a polished, intentional feel */
   .nav-links .nav-link {
-    padding: 12px 14px;
-    border-radius: 8px;
+    padding: 13px 14px;
+    border-radius: 10px;
     font-size: 15px;
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: opacity 0.3s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, color 0.2s ease;
   }
+  .nav-links.open .nav-link { opacity: 1; transform: none; }
+  .nav-links.open .nav-link:nth-child(1) { transition-delay: 0.06s; }
+  .nav-links.open .nav-link:nth-child(2) { transition-delay: 0.10s; }
+  .nav-links.open .nav-link:nth-child(3) { transition-delay: 0.14s; }
+  .nav-links.open .nav-link:nth-child(4) { transition-delay: 0.18s; }
+  .nav-links.open .nav-link:nth-child(5) { transition-delay: 0.22s; }
+  .nav-links.open .nav-link:nth-child(6) { transition-delay: 0.26s; }
+  .nav-links.open .nav-link:nth-child(7) { transition-delay: 0.30s; }
+  .nav-links.open .nav-link:nth-child(8) { transition-delay: 0.34s; }
   .nav-links .nav-link:hover,
   .nav-links .nav-link.active {
     background: var(--gray-bg);
@@ -1874,7 +1893,9 @@ h4 { font-size: 1rem; font-weight: 700; }
 
 /* Respect reduced-motion preferences: skip the slide/fade, just show/hide */
 @media (prefers-reduced-motion: reduce) {
-  .nav-links { transition: none !important; }
+  .nav-links,
+  .nav-links .nav-link { transition: none !important; }
+  .nav-links.open .nav-link { transition-delay: 0s !important; }
 }
 
 /* ---------- Responsive: multi-page additions ---------- */
@@ -2347,9 +2368,9 @@ h4 { font-size: 1rem; font-weight: 700; }
   border-bottom: 1px solid var(--border);
   transition: top 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
-/* When a category is expanded the navbar slides away (immersive focus mode),
-   so the toolbar rises to the very top and the catalogue gets the full height. */
-body.svc-focus .svc-toolbar { top: 0; }
+/* When the navbar auto-hides (scrolled past the hero), the toolbar rises to the
+   very top so the catalogue gets the full screen height. */
+body.svc-nav-hidden .svc-toolbar { top: 0; }
 .svc-search {
   display: flex; align-items: center; gap: 10px;
   background: var(--gray-bg);

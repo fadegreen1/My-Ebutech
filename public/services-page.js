@@ -18,19 +18,44 @@
   var navbar = document.getElementById('navbar');
   var toolbar = document.querySelector('.svc-toolbar');
 
-  // Distance from the top a newly-opened card should sit below — the sticky
-  // toolbar (and navbar when it's showing). Computed live so it's correct
-  // whether or not the navbar is hidden.
-  function topOffset() {
-    var tb = toolbar ? toolbar.offsetHeight : 0;
-    return tb + 10;
-  }
+  var hero = document.querySelector('.page-hero');
 
-  // Immersive focus mode: when a category is expanded we hide the top navbar so
-  // the catalogue gets the full height of the screen (biggest win on mobile).
-  function setFocus(on) {
-    document.body.classList.toggle('svc-focus', on);
-    if (navbar) navbar.classList.toggle('nav-hidden', on);
+  // ── Auto-hide navbar past the hero ───────────────────────────────────────
+  // Once the hero has scrolled off, the top navbar slides away to give the
+  // catalogue the full screen; it slides back when you return to the hero.
+  // Purely position-based with a hysteresis gap so small scrolls don't flicker.
+  var navHidden = false;
+  function hideThreshold() {
+    var hb = hero ? hero.offsetTop + hero.offsetHeight : 300;
+    return hb - 64; // start hiding just before the hero fully leaves
+  }
+  function setNavHidden(h) {
+    if (h === navHidden) return;
+    navHidden = h;
+    if (navbar) navbar.classList.toggle('nav-hidden', h);
+    document.body.classList.toggle('svc-nav-hidden', h);
+  }
+  function updateNav() {
+    var y = window.scrollY, t = hideThreshold();
+    if (!navHidden && y > t) setNavHidden(true);
+    else if (navHidden && y < t - 90) setNavHidden(false); // hysteresis
+  }
+  var ticking = false;
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(function () { updateNav(); ticking = false; }); }
+  }, { passive: true });
+  window.addEventListener('resize', updateNav, { passive: true });
+  updateNav();
+
+  // Where a newly-opened card should sit: below the sticky toolbar, plus the
+  // navbar height when the navbar will still be showing at the destination.
+  function scrollToY(destTop) {
+    var tb = toolbar ? toolbar.offsetHeight : 0;
+    var navH = navbar ? navbar.offsetHeight : 0;
+    var provisional = destTop - tb - 12;
+    var navShowing = provisional <= hideThreshold(); // navbar still visible there
+    var y = destTop - (tb + 12 + (navShowing ? navH : 0));
+    window.scrollTo({ top: y < 0 ? 0 : y, behavior: 'smooth' });
   }
 
   /* ---------- Expand / collapse ---------- */
@@ -45,20 +70,16 @@
     cards.forEach(function (c) { if (c !== card) setOpen(c, false); });
     setOpen(card, true);
     grid.classList.add('has-open');
-    setFocus(true);
     if (scroll) {
-      // Wait a frame so the navbar has begun sliding away, then bring the card
-      // into view just below the sticky toolbar.
       requestAnimationFrame(function () {
-        var y = card.getBoundingClientRect().top + window.scrollY - topOffset();
-        window.scrollTo({ top: y < 0 ? 0 : y, behavior: 'smooth' });
+        scrollToY(card.getBoundingClientRect().top + window.scrollY);
       });
     }
   }
 
   function closeCard(card) {
     setOpen(card, false);
-    if (!grid.querySelector('.svc-card.open')) { grid.classList.remove('has-open'); setFocus(false); }
+    if (!grid.querySelector('.svc-card.open')) grid.classList.remove('has-open');
   }
 
   cards.forEach(function (card) {
@@ -219,7 +240,6 @@
     if (filter === 'all' || !filter) {
       cards.forEach(function (card) { card.classList.remove('search-hidden'); setOpen(card, false); });
       grid.classList.remove('has-open');
-      setFocus(false);
       return;
     }
     var target = null;
@@ -230,11 +250,9 @@
       if (match) target = card;
     });
     grid.classList.toggle('has-open', !!target);
-    setFocus(!!target);
     if (target) {
       requestAnimationFrame(function () {
-        var y = grid.getBoundingClientRect().top + window.scrollY - topOffset();
-        window.scrollTo({ top: y < 0 ? 0 : y, behavior: 'smooth' });
+        scrollToY(grid.getBoundingClientRect().top + window.scrollY);
       });
     }
   }
