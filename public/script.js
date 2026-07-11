@@ -86,7 +86,11 @@
 
   function updateNavbarOnScroll() {
     if (!navbar) return;
-    navbar.classList.toggle('scrolled', window.scrollY > 10);
+    // The overlay navbar (home) stays transparent over the hero, turning solid
+    // only once you've scrolled roughly past it; other pages flip almost at once.
+    var overlay = navbar.classList.contains('navbar-overlay');
+    var threshold = overlay ? Math.min(520, Math.round(window.innerHeight * 0.6)) : 10;
+    navbar.classList.toggle('scrolled', window.scrollY > threshold);
   }
   updateNavbarOnScroll();
   window.addEventListener('scroll', updateNavbarOnScroll, { passive: true });

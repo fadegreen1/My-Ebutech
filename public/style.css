@@ -138,6 +138,41 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 .navbar.scrolled { box-shadow: 0 2px 16px rgba(0,0,0,0.1); }
 
+/* ── Overlay navbar (home): sits transparently over the hero image, with
+   white text, until you scroll past the hero — then it turns solid/light. ── */
+.navbar,
+.logo-name, .nav-link, .nav-phone, .hamburger span {
+  transition: background-color 0.35s ease, color 0.3s ease, border-color 0.35s ease, box-shadow 0.3s ease, transform 0.45s cubic-bezier(0.16,1,0.3,1), opacity 0.3s ease;
+}
+.navbar-overlay { background: transparent; border-bottom-color: transparent; }
+.navbar-overlay .logo-name { color: #fff; }
+.navbar-overlay .nav-link { color: rgba(255,255,255,0.82); }
+.navbar-overlay .nav-link:hover,
+.navbar-overlay .nav-link.active { color: #fff; }
+.navbar-overlay .nav-phone { color: #fff; }
+.navbar-overlay .nav-phone svg { color: var(--gold-light); }
+.navbar-overlay .hamburger span { background: #fff; }
+
+/* Once scrolled past the hero (or when the mobile menu is open) → solid light */
+.navbar-overlay.scrolled,
+.navbar-overlay:has(#navLinks.open) {
+  background: var(--white);
+  border-bottom-color: var(--border);
+}
+.navbar-overlay.scrolled .logo-name,
+.navbar-overlay:has(#navLinks.open) .logo-name { color: var(--dark); }
+.navbar-overlay.scrolled .nav-link,
+.navbar-overlay:has(#navLinks.open) .nav-link { color: var(--gray); }
+.navbar-overlay.scrolled .nav-link:hover,
+.navbar-overlay.scrolled .nav-link.active,
+.navbar-overlay:has(#navLinks.open) .nav-link:hover,
+.navbar-overlay:has(#navLinks.open) .nav-link.active { color: var(--dark); }
+.navbar-overlay.scrolled .nav-phone,
+.navbar-overlay:has(#navLinks.open) .nav-phone { color: var(--dark); }
+.navbar-overlay.scrolled .nav-phone svg { color: var(--gold); }
+.navbar-overlay.scrolled .hamburger span,
+.navbar-overlay:has(#navLinks.open) .hamburger span { background: var(--dark); }
+
 /* Hidden while the floating scroll banner is showing */
 .navbar.nav-hidden {
   transform: translateY(-100%);
@@ -292,8 +327,10 @@ h4 { font-size: 1rem; font-weight: 700; }
    but TALLER than the interior page heroes since this is the front door.
    Text-only, centred: the empty image placeholders are hidden (see below). */
 .hero {
-  margin-top: 72px;
-  padding: 130px 0 120px;
+  /* No top margin: the hero image runs edge-to-edge to the very top, behind the
+     transparent navbar (Starlink-style). Top padding clears the 72px nav. */
+  margin-top: 0;
+  padding: 150px 0 120px;
   background:
     radial-gradient(circle at 12% 18%, rgba(245,166,35,0.18) 0%, transparent 42%),
     radial-gradient(circle at 88% 82%, rgba(245,166,35,0.12) 0%, transparent 46%),
@@ -337,10 +374,12 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 .hero-overlay {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  /* Stronger on the left where the (left-aligned) text sits */
+  /* Top scrim keeps the (white) navbar readable; then a left-heavy darkening
+     for the left-aligned hero text. */
   background:
+    linear-gradient(180deg, rgba(0,0,0,0.45) 0px, rgba(0,0,0,0.12) 120px, rgba(0,0,0,0) 210px),
     linear-gradient(90deg, rgba(8,8,10,0.90) 0%, rgba(8,8,10,0.72) 42%, rgba(8,8,10,0.52) 100%),
-    linear-gradient(180deg, rgba(8,8,10,0.30) 0%, rgba(8,8,10,0.28) 55%, rgba(8,8,10,0.60) 100%);
+    linear-gradient(180deg, rgba(8,8,10,0.28) 0%, rgba(8,8,10,0.26) 55%, rgba(8,8,10,0.60) 100%);
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-slide.is-active { animation: none; transform: scale(1.04); }
@@ -399,6 +438,27 @@ h4 { font-size: 1rem; font-weight: 700; }
   flex-wrap: wrap;
   justify-content: flex-start;
   margin-bottom: 40px;
+}
+
+/* Hero buttons — a touch smaller (less width & height) */
+.hero-buttons .btn {
+  min-height: 44px;
+  padding: 11px 24px;
+  font-size: 14px;
+}
+/* Primary "Hire a Professional": white with a subtle gold (brand) accent */
+.hero-buttons .btn-primary {
+  background: #ffffff;
+  color: #17170f;
+  border: 1.5px solid var(--gold);
+  box-shadow: none;
+}
+.hero-buttons .btn-primary:hover {
+  background: var(--gold-light);
+  border-color: var(--gold-light);
+  color: #17170f;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px -12px rgba(212,175,55,0.7);
 }
 
 /* Trust bar — clean text-only trust indicators (no repeated icons) */
@@ -1114,7 +1174,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 
 /* Tablet: 768px */
 @media (max-width: 900px) {
-  .hero { padding: 104px 0 92px; }
+  .hero { padding: 120px 0 88px; }
   .hero-content { padding-right: 0; }
   .nav-phone { display: none; }
   .about-inner { grid-template-columns: 1fr; }
@@ -1151,7 +1211,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 /* Mobile: 480px */
 @media (max-width: 480px) {
   .services-grid { grid-template-columns: 1fr; }
-  .hero { padding: 88px 0 76px; }
+  .hero { padding: 108px 0 76px; }
   .hero-title { font-size: 2.15rem; }
   .hero-desc { font-size: 15.5px; }
   .industries-grid { gap: 24px; }
