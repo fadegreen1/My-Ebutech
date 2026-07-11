@@ -2,10 +2,11 @@
    EBUTECH — Hero background slideshow
    Cycles through professional service images behind the hero
    content. Crossfade + slow horizontal pan; auto, infinite loop.
+   - Art-directed: a portrait "-mobile" crop is served on phones so
+     the subject isn't cropped out; the wide image is used on desktop.
    - Serves WebP where supported, JPEG otherwise.
-   - Lazy-loads every slide except the first (which is inlined in
-     the HTML for a fast first paint / no layout shift).
-   - Respects prefers-reduced-motion (static first image, no cycle).
+   - Lazy-loads each slide's image; pauses when the tab is hidden;
+     respects prefers-reduced-motion (static first image, no cycle).
    ============================================================ */
 (function () {
   'use strict';
@@ -18,45 +19,53 @@
 
   var SLIDE_MS = 6000;       // ~6s per slide
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var mobileMQ = window.matchMedia('(max-width: 640px)');
 
-  // Detect WebP support once (canvas encodes webp only where it's supported).
+  // WebP support (canvas encodes webp only where it's supported).
   var ext = 'jpg';
   try {
     var c = document.createElement('canvas');
     if (c.getContext && c.getContext('2d') && c.toDataURL('image/webp').indexOf('data:image/webp') === 0) ext = 'webp';
   } catch (e) { /* keep jpg */ }
 
-  var urlFor = function (name) { return '/images/hero/' + name + '.' + ext; };
+  // On phones use the "-mobile" crop; on desktop/tablet the wide image.
+  function suffix() { return mobileMQ.matches ? '-mobile' : ''; }
+  function urlFor(name) { return '/images/hero/' + name + suffix() + '.' + ext; }
 
-  // Preload an image, then set it as a slide's background. Returns a Promise-ish
-  // via callback so we only reveal a slide once its image is ready (no flash).
+  var current = 0;
+
+  // Preload an image, then set it as a slide's background (no flash).
   function loadSlide(slide, cb) {
-    if (slide._loaded) { cb && cb(); return; }
+    if (slide._loaded && slide._variant === suffix()) { cb && cb(); return; }
     var name = slide.getAttribute('data-img');
+    var url = urlFor(name);
     var img = new Image();
     img.onload = function () {
-      slide.style.backgroundImage = "url('" + urlFor(name) + "')";
+      slide.style.backgroundImage = "url('" + url + "')";
       slide._loaded = true;
+      slide._variant = suffix();
       cb && cb();
     };
     img.onerror = function () { cb && cb(); };
-    img.src = urlFor(name);
+    img.src = url;
   }
 
-  // Upgrade the first slide (inlined JPEG) to WebP + mark loaded.
-  var first = slides[0];
-  first._loaded = false;
-  loadSlide(first, function () {});
+  // Show the first slide immediately.
+  loadSlide(slides[0]);
+
+  // When crossing the mobile/desktop breakpoint (resize or rotate), reload the
+  // visible slide with the correct crop; others reload when next shown.
+  function onBreakpointChange() {
+    slides.forEach(function (s) { s._loaded = false; });
+    loadSlide(slides[current]);
+  }
+  if (mobileMQ.addEventListener) mobileMQ.addEventListener('change', onBreakpointChange);
+  else if (mobileMQ.addListener) mobileMQ.addListener(onBreakpointChange);
 
   // Only one image, or reduced motion → no slideshow.
   if (slides.length < 2 || reduce) return;
 
-  var current = 0;
-
-  function preloadNext() {
-    var next = slides[(current + 1) % slides.length];
-    loadSlide(next, function () {});
-  }
+  function preloadNext() { loadSlide(slides[(current + 1) % slides.length]); }
   preloadNext();
 
   function advance() {
@@ -71,8 +80,6 @@
   }
 
   var timer = setInterval(advance, SLIDE_MS);
-
-  // Pause while the tab is hidden (saves work, avoids a jump on return).
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { clearInterval(timer); timer = null; }
     else if (!timer) { timer = setInterval(advance, SLIDE_MS); }

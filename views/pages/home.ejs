@@ -13,7 +13,7 @@
     <!-- Background image slideshow (behind the content, with a dark overlay) -->
     <div class="hero-bg" id="heroBg" aria-hidden="true">
       <% heroSlides.forEach(function (s, i) { %>
-        <div class="hero-slide<%= i === 0 ? ' is-active' : '' %>" data-img="<%= s.img %>"<%= i === 0 ? ' style="background-image:url(\'/images/hero/' + s.img + '.jpg\')"' : '' %>></div>
+        <div class="hero-slide<%= i === 0 ? ' is-active' : '' %>" data-img="<%= s.img %>"></div>
       <% }); %>
     </div>
     <div class="hero-overlay" aria-hidden="true"></div>
