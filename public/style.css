@@ -2253,7 +2253,8 @@ body.svc-focus .svc-toolbar { top: 0; }
 }
 .svc-search:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(212,175,55,0.12); background: #fff; }
 .svc-search svg { color: var(--gray-light); flex-shrink: 0; }
-.svc-search input { flex: 1; border: none; background: transparent; outline: none; font-family: var(--font); font-size: 15px; color: var(--dark); min-width: 0; }
+/* font-size must be >=16px or iOS Safari auto-zooms the page on focus */
+.svc-search input { flex: 1; border: none; background: transparent; outline: none; font-family: var(--font); font-size: 16px; color: var(--dark); min-width: 0; }
 .svc-search input::placeholder { color: var(--gray-light); }
 .svc-search-clear { border: none; background: none; color: var(--gray-light); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .svc-search-clear:hover { color: var(--dark); }
@@ -2390,4 +2391,15 @@ body.svc-focus .svc-toolbar { top: 0; }
   .svc-cta-btns .btn { width: 100%; max-width: 320px; justify-content: center; min-height: 46px; font-size: 14px; }
   .svc-expand .svc-groups { padding: 4px 16px; }
   .svc-group { margin: 12px 0; }
+}
+
+/* ── iOS: stop the auto-zoom when focusing a field ─────────────────────────
+   iOS Safari zooms the page whenever a focused input's font-size is < 16px.
+   Force 16px for all public form controls on phones (visual change is tiny,
+   and it makes the fields a touch more legible on mobile anyway). */
+@media (max-width: 640px) {
+  .form-input, .form-textarea, .form-file,
+  input[type="text"], input[type="email"], input[type="tel"],
+  input[type="password"], input[type="date"], input[type="search"],
+  select.form-input, textarea { font-size: 16px; }
 }
