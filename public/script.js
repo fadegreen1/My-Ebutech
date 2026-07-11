@@ -233,10 +233,28 @@
         opt.textContent = cat.name;
         categorySelect.appendChild(opt);
       });
+
+      // Pre-fill the category when the Services page deep-links here with
+      // ?category=<name> (the "Request Service" / "Talk to an Expert" buttons).
+      preselectCategoryFromURL();
     } catch (err) {
       categorySelect.innerHTML = '<option value="" disabled selected>Unable to load services — refresh the page</option>';
     }
   }
+
+  function preselectCategoryFromURL() {
+    try {
+      const wanted = (new URLSearchParams(window.location.search).get('category') || '').trim().toLowerCase();
+      if (!wanted) return;
+      const match = serviceCatalogue.find((c) => (c.name || '').toLowerCase() === wanted);
+      if (!match) return;
+      categorySelect.value = match._id;
+      categorySelect.dispatchEvent(new Event('change')); // cascade to populate groups
+      const target = document.getElementById('contact');
+      if (target) setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
+    } catch (_) { /* non-critical */ }
+  }
+
   loadServiceCatalogue();
 
   function resetCascadeFrom(level) {

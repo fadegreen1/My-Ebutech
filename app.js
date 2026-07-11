@@ -136,8 +136,8 @@ const PAGES = {
   },
   services: {
     view: 'pages/services',
-    title: 'Engineering Solutions | EBUTECH Global Hub Innovation',
-    desc: 'Complete technical and engineering solutions under one trusted platform — electrical, AC, plumbing, CCTV, cleaning, and flooring services.',
+    title: 'Services | EBUTECH Global Hub Innovation',
+    desc: 'Browse the full EBUTECH service catalogue — electrical, solar, CCTV & security, air conditioning, plumbing, fabrication, workforce supply, facility management, and more.',
   },
   industries: {
     view: 'pages/industries',
@@ -181,7 +181,24 @@ app.get('/join-workforce', renderPage('join-workforce'));
 app.get('/apply', (req, res) => {
   res.render(PAGES.apply.view, { title: PAGES.apply.title, desc: PAGES.apply.desc, active: 'join-workforce' });
 });
-app.get('/services', renderPage('services'));
+// Services is a rich display page rendered from the master service catalogue
+// (the same list the Contact form uses), so it always matches what clients can
+// actually request. It is display-only — no admin management is attached to it.
+app.get('/services', (req, res) => {
+  const serviceCatalogue = require('./utils/serviceCatalogueData');
+  const slugify = (s) => String(s).toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const catalogue = serviceCatalogue.map((cat) => ({
+    ...cat,
+    slug: slugify(cat.name),
+    serviceCount: cat.groups.reduce((n, g) => n + g.services.length, 0),
+  }));
+  res.render(PAGES.services.view, {
+    title: PAGES.services.title,
+    desc: PAGES.services.desc,
+    active: 'services',
+    catalogue,
+  });
+});
 app.get('/industries', renderPage('industries'));
 app.get('/why-us', renderPage('why-us'));
 app.get('/contact', renderPage('contact'));
