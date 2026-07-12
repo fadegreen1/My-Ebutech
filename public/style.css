@@ -1341,11 +1341,17 @@ h4 { font-size: 1rem; font-weight: 700; }
   h2 { font-size: 1.6rem; }
 }
 
-/* Mobile: centre the hero and anchor it near the bottom of the image */
+/* Mobile: centre the hero and anchor content above the bottom. Uses svh so the
+   content clears the browser's bottom toolbar instead of spilling behind it. */
 @media (max-width: 640px) {
-  .hero { align-items: flex-end; padding: 100px 0 clamp(46px, 11vh, 92px); }
+  .hero {
+    min-height: 86vh;
+    min-height: 86svh;
+    align-items: flex-end;
+    padding: 88px 0 66px;
+  }
   .hero-inner { align-items: center; text-align: center; }
-  .hero-desc { margin: 0 auto 22px; }
+  .hero-desc { margin: 0 auto 20px; }
   .hero-buttons { justify-content: center; width: 100%; }
   .hero-book { width: 100%; max-width: 360px; }
 }
@@ -1353,7 +1359,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 /* Mobile: 480px */
 @media (max-width: 480px) {
   .services-grid { grid-template-columns: 1fr; }
-  .hero { padding: 100px 0 52px; }
+  .hero { padding: 80px 0 60px; }
   .hero-title { font-size: 1.95rem; }
   .hero-desc { font-size: 14.5px; }
   .industries-grid { gap: 24px; }
