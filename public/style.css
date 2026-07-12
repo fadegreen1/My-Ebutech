@@ -303,9 +303,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 .nav-links.open .nav-panel { transform: none; }
 
-.nav-menu-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.nav-menu-logo { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 800; letter-spacing: 1px; color: var(--dark); }
-.nav-menu-logo .logo-img { display: block; width: 30px; height: auto; }
+.nav-menu-top { display: flex; align-items: center; justify-content: flex-end; margin-bottom: 8px; }
 .nav-close {
   width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
   border: 1px solid var(--border); background: var(--white); color: var(--dark);
@@ -420,8 +418,8 @@ h4 { font-size: 1rem; font-weight: 700; }
   margin-top: 0;
   min-height: 100vh;
   display: flex;
-  align-items: flex-start;   /* content sits at the top */
-  padding: 128px 0 60px;
+  align-items: flex-start;   /* desktop: content sits at the upper-centre (see padding) */
+  padding: clamp(150px, 27vh, 300px) 0 60px;
   background:
     radial-gradient(circle at 12% 18%, rgba(245,166,35,0.18) 0%, transparent 42%),
     radial-gradient(circle at 88% 82%, rgba(245,166,35,0.12) 0%, transparent 46%),
@@ -1343,8 +1341,9 @@ h4 { font-size: 1rem; font-weight: 700; }
   h2 { font-size: 1.6rem; }
 }
 
-/* Mobile: centre the hero (short copy reads better centred on phones) */
+/* Mobile: centre the hero and anchor it near the bottom of the image */
 @media (max-width: 640px) {
+  .hero { align-items: flex-end; padding: 100px 0 clamp(46px, 11vh, 92px); }
   .hero-inner { align-items: center; text-align: center; }
   .hero-desc { margin: 0 auto 22px; }
   .hero-buttons { justify-content: center; width: 100%; }

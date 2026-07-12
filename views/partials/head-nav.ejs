@@ -87,10 +87,6 @@
     <div class="nav-links" id="navLinks">
       <div class="nav-panel">
         <div class="nav-menu-top">
-          <a href="<%= homeHref %>" class="nav-menu-logo">
-            <img src="/images/logo36.png" alt="EBUTECH Logo" class="logo-img" width="30" height="30">
-            <span>EBUTECH</span>
-          </a>
           <button class="nav-close" id="navClose" aria-label="Close menu">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -104,7 +100,6 @@
         </div>
 
         <div class="nav-menu-section">
-          <span class="nav-menu-label"><%= navMode === 'business' ? 'Get started' : "Who it's for" %></span>
           <% topLinks.forEach(function (l) { %>
             <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
           <% }); %>
