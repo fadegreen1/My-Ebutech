@@ -69,7 +69,40 @@
     }
   }
 
-  /* ---------- 3) FAQ accordion ---------- */
+  /* ---------- 3) Step 1 request slider (auto, back and forth) ---------- */
+  var slider = document.getElementById('reqSlider');
+  if (slider) {
+    var track = slider.querySelector('.phone-track');
+    var dots = Array.prototype.slice.call(slider.querySelectorAll('.phone-dot'));
+    var count = dots.length;
+    var cur = 0;
+    var slideTimer = null;
+
+    function showSlide(i) {
+      cur = i;
+      track.style.transform = 'translateX(-' + (i * 50) + '%)';
+      dots.forEach(function (d, k) { d.classList.toggle('is-active', k === i); });
+    }
+    function nextSlide() { showSlide((cur + 1) % count); }
+    function playSlider() { if (reduce) return; stopSlider(); slideTimer = setInterval(nextSlide, 2600); }
+    function stopSlider() { if (slideTimer) { clearInterval(slideTimer); slideTimer = null; } }
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) stopSlider(); else playSlider();
+    });
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) playSlider(); else stopSlider();
+        });
+      }, { threshold: 0.3 }).observe(slider);
+    } else {
+      playSlider();
+    }
+  }
+
+  /* ---------- 4) FAQ accordion ---------- */
   var faqList = document.getElementById('faqList');
   if (faqList) {
     var items = Array.prototype.slice.call(faqList.querySelectorAll('.faq-item'));

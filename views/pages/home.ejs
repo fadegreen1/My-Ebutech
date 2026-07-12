@@ -98,24 +98,27 @@
 
       <div class="hiw-steps">
 
-        <!-- Step 1 — Service Request -->
+        <!-- Step 1 — Service Request (auto-sliding two-screen slider) -->
         <div class="hiw-step" data-animate>
           <div class="hiw-phone">
-            <div class="iphone">
-              <div class="iphone-screen pscreen-app">
-                <div class="pstatus"><span>9:41</span><span class="pstatus-r"></span></div>
-                <div class="papp-head">
-                  <span class="papp-logo">E</span>
-                  <span class="papp-name">EBUTECH</span>
+            <div class="phone-slider" id="reqSlider" aria-label="Request a service, two steps">
+              <div class="phone-track">
+                <div class="phone-slide">
+                  <picture>
+                    <source srcset="/images/mockups/request-basic.webp" type="image/webp">
+                    <img src="/images/mockups/request-basic.png" alt="EBUTECH app request form, basic information" class="phone-img" loading="lazy" decoding="async">
+                  </picture>
                 </div>
-                <div class="papp-body">
-                  <div class="ptitle">Request a service</div>
-                  <label class="pfield"><span>Service</span><div class="pselect">Electrical Installation<i></i></div></label>
-                  <label class="pfield"><span>Your name</span><div class="pinput">Ada Okafor</div></label>
-                  <label class="pfield"><span>Phone</span><div class="pinput">0810 000 0000</div></label>
-                  <label class="pfield"><span>Address</span><div class="pinput">12 Aba Road, PH</div></label>
-                  <div class="pbtn">Submit Request</div>
+                <div class="phone-slide">
+                  <picture>
+                    <source srcset="/images/mockups/request-details.webp" type="image/webp">
+                    <img src="/images/mockups/request-details.png" alt="EBUTECH app request form, more details" class="phone-img" loading="lazy" decoding="async">
+                  </picture>
                 </div>
+              </div>
+              <div class="phone-dots" id="reqDots" aria-hidden="true">
+                <span class="phone-dot is-active"></span>
+                <span class="phone-dot"></span>
               </div>
             </div>
           </div>
@@ -134,20 +137,10 @@
         <!-- Step 2 — Worker Assignment -->
         <div class="hiw-step reverse" data-animate>
           <div class="hiw-phone">
-            <div class="iphone">
-              <div class="iphone-screen pscreen-lock">
-                <div class="plock-time">9:41</div>
-                <div class="plock-date">Monday, 12 July</div>
-                <div class="pnotif">
-                  <span class="pnotif-icon">E</span>
-                  <div class="pnotif-body">
-                    <div class="pnotif-top"><strong>EBUTECH</strong><span>now</span></div>
-                    <div class="pnotif-title">Your worker has been assigned</div>
-                    <div class="pnotif-text">Tap to view worker details and estimated arrival time.</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <picture>
+              <source srcset="/images/mockups/worker-assigned.webp" type="image/webp">
+              <img src="/images/mockups/worker-assigned.png" alt="EBUTECH notification, your worker has been assigned" class="phone-img" loading="lazy" decoding="async">
+            </picture>
           </div>
           <div class="hiw-copy">
             <span class="hiw-num">Step 2</span>
@@ -159,27 +152,10 @@
         <!-- Step 3 — Service Completed -->
         <div class="hiw-step" data-animate>
           <div class="hiw-phone">
-            <div class="iphone">
-              <div class="iphone-screen pscreen-app">
-                <div class="pstatus"><span>9:41</span><span class="pstatus-r"></span></div>
-                <div class="pdone">
-                  <div class="pdone-check">
-                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                  </div>
-                  <div class="pdone-title">Job Completed</div>
-                  <div class="pdone-sub">Thanks for using EBUTECH</div>
-                  <div class="pworker">
-                    <span class="pworker-avatar">JO</span>
-                    <div class="pworker-info">
-                      <strong>James Obi</strong>
-                      <span>Verified Electrician</span>
-                    </div>
-                    <span class="pworker-rating">★ 4.9</span>
-                  </div>
-                  <div class="pbtn pbtn-ghost">Rate your experience</div>
-                </div>
-              </div>
-            </div>
+            <picture>
+              <source srcset="/images/mockups/job-completed.webp" type="image/webp">
+              <img src="/images/mockups/job-completed.png" alt="EBUTECH job completed screen with verified worker profile" class="phone-img" loading="lazy" decoding="async">
+            </picture>
           </div>
           <div class="hiw-copy">
             <span class="hiw-num">Step 3</span>

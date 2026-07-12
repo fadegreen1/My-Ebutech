@@ -2731,64 +2731,32 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
   width: 20px; height: 20px; border-radius: 50%; background: var(--gold); color: #fff; font-size: 11px; font-weight: 900; flex-shrink: 0;
 }
 
-/* iPhone mockup */
-.iphone {
-  width: 246px; height: 512px; background: #0b0b0d; border-radius: 44px; padding: 10px; position: relative;
-  box-shadow: 0 36px 72px -28px rgba(0,0,0,0.55), 0 6px 16px rgba(0,0,0,0.18), inset 0 0 0 2px rgba(255,255,255,0.06);
+/* Phone mockup images (studio-rendered, backdrop matches the step card) */
+.phone-img { display: block; width: 100%; max-width: 300px; height: auto; }
+.hiw-phone > picture { display: flex; justify-content: center; width: 100%; }
+
+/* Step 1 — continuous auto-sliding two-screen slider */
+.phone-slider { position: relative; width: 100%; max-width: 300px; margin: 0 auto; overflow: hidden; }
+.phone-track { display: flex; width: 200%; transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
+.phone-slide { flex: 0 0 50%; display: flex; justify-content: center; }
+.phone-dots { display: flex; justify-content: center; gap: 7px; margin-top: 16px; }
+.phone-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(0,0,0,0.16); transition: width 0.35s ease, background 0.35s ease; }
+.phone-dot.is-active { width: 20px; border-radius: 4px; background: var(--gold-dark); }
+@media (prefers-reduced-motion: reduce) { .phone-track { transition: none; } }
+
+/* Directional reveal: phone slides in from the outer edge, copy from the inner */
+.hiw-step[data-animate] { opacity: 1; transform: none; transition: none; }
+.hiw-step .hiw-phone, .hiw-step .hiw-copy {
+  opacity: 0; transition: opacity 0.8s ease, transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.iphone-screen { position: relative; width: 100%; height: 100%; border-radius: 34px; overflow: hidden; background: #fff; }
-.iphone-screen::before { content: ''; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 80px; height: 22px; background: #000; border-radius: 14px; z-index: 6; }
-.pstatus { display: flex; justify-content: space-between; align-items: center; padding: 15px 22px 4px; font-size: 12px; font-weight: 700; color: #111; }
-.pstatus-r { width: 22px; height: 11px; border: 1.5px solid #111; border-radius: 3px; position: relative; }
-.pstatus-r::after { content: ''; position: absolute; inset: 1.5px; right: 6px; background: #111; border-radius: 1px; }
-
-/* App screen */
-.pscreen-app { display: flex; flex-direction: column; }
-.papp-head { display: flex; align-items: center; gap: 8px; padding: 6px 22px 13px; border-bottom: 1px solid #eee; }
-.papp-logo, .pnotif-icon, .pworker-avatar { background: linear-gradient(135deg, #1e1e1e, #000); color: var(--gold); font-weight: 900; display: flex; align-items: center; justify-content: center; }
-.papp-logo { width: 26px; height: 26px; border-radius: 8px; font-size: 14px; }
-.papp-name { font-weight: 800; font-size: 15px; letter-spacing: 0.4px; color: #111; }
-.papp-body { padding: 15px 22px; }
-.ptitle { font-size: 15px; font-weight: 800; color: #111; margin-bottom: 14px; }
-.pfield { display: block; margin-bottom: 11px; }
-.pfield > span { display: block; font-size: 10.5px; font-weight: 600; color: #999; margin-bottom: 5px; }
-.pinput, .pselect { background: #f4f4f5; border: 1px solid #e7e7ea; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: #333; }
-.pselect { display: flex; justify-content: space-between; align-items: center; }
-.pselect i { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid #aaa; }
-.pbtn { margin-top: 6px; background: linear-gradient(135deg, var(--gold-light), var(--gold-dark)); color: #1c1a12; font-weight: 800; font-size: 13.5px; text-align: center; padding: 12px; border-radius: 12px; box-shadow: 0 8px 18px -9px rgba(212,175,55,0.7); }
-.pbtn-ghost { background: #fff; border: 1.5px solid var(--gold); color: var(--dark); box-shadow: none; }
-
-/* Lock screen + notification */
-.pscreen-lock { background: radial-gradient(circle at 50% 22%, #2b2b38 0%, #0b0b12 72%); color: #fff; display: flex; flex-direction: column; align-items: center; }
-.plock-time { font-size: 58px; font-weight: 300; letter-spacing: -1.5px; margin-top: 74px; line-height: 1; }
-.plock-date { font-size: 14px; color: rgba(255,255,255,0.78); margin-top: 6px; margin-bottom: auto; }
-.pnotif {
-  display: flex; gap: 10px; align-items: flex-start; width: calc(100% - 24px); margin: 0 12px 20px;
-  background: rgba(245,245,247,0.85); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
-  border-radius: 18px; padding: 12px; box-shadow: 0 10px 34px rgba(0,0,0,0.35);
+.hiw-step .hiw-phone { transform: translateX(-38px) scale(0.97); }
+.hiw-step .hiw-copy  { transform: translateX(38px); transition-delay: 0.08s; }
+.hiw-step.reverse .hiw-phone { transform: translateX(38px) scale(0.97); }
+.hiw-step.reverse .hiw-copy  { transform: translateX(-38px); }
+.hiw-step.in .hiw-phone, .hiw-step.in .hiw-copy { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hiw-step .hiw-phone, .hiw-step .hiw-copy { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
-.pnotif-icon { width: 38px; height: 38px; border-radius: 9px; font-size: 18px; flex-shrink: 0; }
-.pnotif-body { flex: 1; min-width: 0; color: #111; }
-.pnotif-top { display: flex; justify-content: space-between; align-items: baseline; }
-.pnotif-top strong { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
-.pnotif-top span { color: #777; font-size: 11px; }
-.pnotif-title { font-weight: 700; font-size: 13px; margin-top: 2px; color: #111; }
-.pnotif-text { font-size: 12.5px; color: #444; line-height: 1.4; margin-top: 1px; }
-.hiw-step.in .pnotif { animation: notifPop 0.6s 0.35s both; }
-@keyframes notifPop { from { opacity: 0; transform: translateY(-8px) scale(0.94); } to { opacity: 1; transform: none; } }
-
-/* Job completed */
-.pdone { padding: 26px 22px; text-align: center; display: flex; flex-direction: column; align-items: center; }
-.pdone-check { width: 66px; height: 66px; border-radius: 50%; background: #e8f8ee; color: #23a15b; display: flex; align-items: center; justify-content: center; margin: 22px 0 16px; }
-.hiw-step.in .pdone-check { animation: notifPop 0.55s 0.3s both; }
-.pdone-title { font-size: 19px; font-weight: 800; color: #111; }
-.pdone-sub { font-size: 12.5px; color: #999; margin-top: 4px; margin-bottom: 22px; }
-.pworker { display: flex; align-items: center; gap: 10px; width: 100%; background: #f6f6f7; border: 1px solid #ececee; border-radius: 14px; padding: 10px 12px; }
-.pworker-avatar { width: 40px; height: 40px; border-radius: 50%; font-size: 13px; flex-shrink: 0; }
-.pworker-info { flex: 1; text-align: left; min-width: 0; }
-.pworker-info strong { display: block; font-size: 13.5px; color: #111; }
-.pworker-info span { font-size: 11.5px; color: #999; }
-.pworker-rating { font-size: 13px; font-weight: 800; color: var(--gold-dark); }
 
 /* ── Why thousands choose EBUTECH (animated stats) ──────────────────────── */
 .why-choose { position: relative; overflow: hidden; padding: 86px 0; color: #fff; background: linear-gradient(135deg, #151517 0%, #0c0c0d 100%); }
