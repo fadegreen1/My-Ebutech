@@ -1,113 +1,228 @@
 <%- include('../partials/head-nav', { title, desc, active }) %>
 
-  <!-- ==================== PAGE HERO ==================== -->
-  <section class="page-hero">
+<%
+  // Core values shown in the auto-cycling carousel below.
+  const values = [
+    { name: 'Integrity',              desc: 'We do the right thing, even when no one is watching.' },
+    { name: 'Professional Excellence',desc: 'We hold every job to a high standard.' },
+    { name: 'Innovation',             desc: 'We keep finding smarter ways to serve you.' },
+    { name: 'Safety First',           desc: 'We protect people and property on every job.' },
+    { name: 'Reliability',            desc: 'We show up, and we follow through.' },
+    { name: 'Customer Satisfaction',  desc: 'Your experience guides every decision we make.' },
+    { name: 'Accountability',         desc: 'We own our work and stand behind it.' },
+    { name: 'Continuous Improvement', desc: 'We get a little better with every project.' },
+  ];
+%>
+
+  <!-- ==================== HERO / INTRODUCTION ==================== -->
+  <section class="page-hero about-hero">
     <div class="container">
       <span class="eyebrow">ABOUT EBUTECH</span>
-      <h1>The professionals behind<br/>every great result.</h1>
-      <p>A Nigerian engineering and workforce company built to make hiring skilled, verified professionals simple and reliable.</p>
+      <h1>Trusted people for every job.</h1>
+      <p>EBUTECH connects homes, businesses, and industries with verified professionals who deliver quality work you can rely on.</p>
     </div>
   </section>
 
-  <!-- ==================== LEAD / WHAT WE DO ==================== -->
-  <section class="about-lead">
+  <!-- ==================== OUR STORY ==================== -->
+  <section class="ab-section ab-story">
+    <div class="container ab-split">
+      <div class="ab-split-head">
+        <span class="eyebrow">OUR STORY</span>
+        <h2>Built to make good work easy to find.</h2>
+      </div>
+      <div class="ab-split-body">
+        <p>Finding a skilled and honest worker used to be stressful, and hiring the wrong one was even worse. EBUTECH was created to fix that.</p>
+        <p>What began as a simple idea has grown into a trusted marketplace that links clients with vetted engineers, technicians, and tradespeople across Nigeria.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MISSION & VISION ==================== -->
+  <section class="ab-section ab-mv">
+    <div class="container ab-mv-grid">
+      <div class="ab-mv-card">
+        <span class="ab-mv-label">Our Mission</span>
+        <p>To make hiring skilled, verified professionals simple, safe, and reliable for everyone.</p>
+      </div>
+      <div class="ab-mv-card">
+        <span class="ab-mv-label">Our Vision</span>
+        <p>To become the most trusted name for professional services and workforce solutions in Nigeria and beyond.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== WHAT WE DO ==================== -->
+  <section class="ab-section ab-do">
     <div class="container">
-      <span class="eyebrow">WHAT WE DO</span>
-      <h2>Get Verified Workers for Your Home or Business</h2>
-      <p>Whether you need help at home, for your business, or on an industrial project, EBUTECH connects you with trusted, verified workers across electrical, plumbing, cleaning, HVAC, solar, security, maintenance, and many more professional services.</p>
-    </div>
-  </section>
-
-  <!-- ==================== ABOUT ==================== -->
-  <section class="about" id="about">
-    <div class="container about-inner">
-      <!-- Left Image -->
-      <div class="about-img-wrap">
-        <div class="about-img-placeholder">
-          <img src="" alt="EBUTECH team at work" class="user-photo">
-          <div class="worker-label">EBUTECH<br/><small>INNOVATION BEFORE TIME</small></div>
-        </div>
-      </div>
-
-      <!-- Center Content -->
-      <div class="about-content">
-        <span class="eyebrow" id="aboutEyebrow">ABOUT US</span>
-        <h2 id="aboutHeading">Engineering Excellence.<br/>Skilled Workforce. Reliable Solutions.</h2>
-        <p id="aboutP1">
-          EBUTECH Global Hub Innovation is a registered Nigerian engineering and workforce solutions company providing integrated technical services, facility management, maintenance, and verified manpower supply across residential, commercial, industrial, and institutional sectors.
-        </p>
-        <p id="aboutP2">
-          We simplify access to trusted professionals by connecting clients with carefully verified engineers, technicians, artisans, operators, and maintenance specialists who deliver quality work backed by professional supervision and customer support.
-        </p>
-        <p>
-          From emergency repairs and routine maintenance to large engineering projects and workforce deployment, we help organizations and homeowners complete every project efficiently, safely, and professionally.
-        </p>
-        <div class="about-teaser-values about-capabilities">
-          <div class="value-item">
-            <strong>Engineering Support</strong>
-            <span>Design, installation &amp; supervision</span>
-          </div>
-          <div class="value-item">
-            <strong>Facility Management</strong>
-            <span>Maintenance &amp; long-term upkeep</span>
-          </div>
-          <div class="value-item">
-            <strong>Skilled Workforce</strong>
-            <span>Verified professionals on demand</span>
-          </div>
-          <div class="value-item">
-            <strong>Security &amp; Compliance</strong>
-            <span>Safe, standards-based delivery</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Right Vision/Mission -->
-      <div class="about-vision">
-        <div class="vision-card">
-          <div class="vision-icon" style="color:var(--gold)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></div>
-          <div>
-            <h4>Our Mission</h4>
-            <p>To make professional engineering and technical services accessible, reliable, and efficient by deploying verified skilled professionals and delivering exceptional service experiences across Nigeria.</p>
-          </div>
-        </div>
-        <div class="vision-card">
-          <div class="vision-icon" style="color:var(--gold)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></div>
-          <div>
-            <h4>Our Vision</h4>
-            <p>To become Nigeria's most trusted platform for engineering services, facility management, and skilled workforce solutions through innovation, professionalism, and operational excellence.</p>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Core Values -->
-    <div class="container core-values">
       <div class="section-header">
-        <span class="eyebrow">OUR CORE VALUES</span>
+        <span class="eyebrow">WHAT WE DO</span>
+        <h2>One platform for real work.</h2>
+        <p class="ab-lead">From quick repairs to full projects and long term staffing, we send the right professional to your door.</p>
       </div>
-      <div class="core-values-grid">
-        <div class="core-value-chip">Integrity</div>
-        <div class="core-value-chip">Professional Excellence</div>
-        <div class="core-value-chip">Innovation</div>
-        <div class="core-value-chip">Safety First</div>
-        <div class="core-value-chip">Reliability</div>
-        <div class="core-value-chip">Customer Satisfaction</div>
-        <div class="core-value-chip">Accountability</div>
-        <div class="core-value-chip">Continuous Improvement</div>
+      <div class="ab-card-grid ab-grid-4">
+        <div class="ab-feature">
+          <h3>On-Demand Services</h3>
+          <p>Electrical, plumbing, solar, cleaning, and more, ready when you need them.</p>
+        </div>
+        <div class="ab-feature">
+          <h3>Verified Workforce</h3>
+          <p>Skilled staff you can hire with confidence, screened before they arrive.</p>
+        </div>
+        <div class="ab-feature">
+          <h3>Facility Management</h3>
+          <p>Ongoing care for buildings, offices, and estates, handled for you.</p>
+        </div>
+        <div class="ab-feature">
+          <h3>Engineering Projects</h3>
+          <p>Bigger builds delivered with professional planning and supervision.</p>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- ==================== CTA STRIP ==================== -->
+  <!-- ==================== WHO WE SERVE ==================== -->
+  <section class="ab-section ab-serve">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHO WE SERVE</span>
+        <h2>Built for everyone who needs it done right.</h2>
+      </div>
+      <div class="ab-card-grid ab-grid-3">
+        <div class="ab-serve-card">
+          <h3>Homeowners</h3>
+          <p>Reliable help for repairs, upgrades, and everyday home needs.</p>
+        </div>
+        <div class="ab-serve-card">
+          <h3>Businesses</h3>
+          <p>Skilled support that keeps your operations running smoothly.</p>
+        </div>
+        <div class="ab-serve-card">
+          <h3>Industry &amp; Corporate</h3>
+          <p>Certified specialists and workforce for large scale demands.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== HOW EBUTECH WORKS ==================== -->
+  <section class="ab-section ab-how">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">HOW IT WORKS</span>
+        <h2>Getting started is simple.</h2>
+      </div>
+      <div class="ab-steps">
+        <div class="ab-step">
+          <span class="ab-step-num">1</span>
+          <h3>Tell us what you need</h3>
+          <p>Share the details of your job in a few taps.</p>
+        </div>
+        <div class="ab-step">
+          <span class="ab-step-num">2</span>
+          <h3>We match you with a pro</h3>
+          <p>You get a verified expert suited to the task.</p>
+        </div>
+        <div class="ab-step">
+          <span class="ab-step-num">3</span>
+          <h3>The work gets done</h3>
+          <p>Your job is completed and backed by our support.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== WHY CLIENTS TRUST EBUTECH ==================== -->
+  <section class="ab-trust">
+    <div class="ab-trust-glow" aria-hidden="true"></div>
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHY EBUTECH</span>
+        <h2>Trust is built into every job.</h2>
+        <p class="ab-lead">Every professional on EBUTECH is checked long before they reach you.</p>
+      </div>
+      <div class="ab-card-grid ab-grid-4">
+        <div class="ab-trust-card">
+          <span class="ab-trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <h3>Verified identity</h3>
+          <p>We confirm who they are before they ever join.</p>
+        </div>
+        <div class="ab-trust-card">
+          <span class="ab-trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2"/></svg></span>
+          <h3>Proven skills</h3>
+          <p>We review real experience and quality of work.</p>
+        </div>
+        <div class="ab-trust-card">
+          <span class="ab-trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 11 2 2 4-4"/></svg></span>
+          <h3>Background screening</h3>
+          <p>We vet for reliability and safety on every hire.</p>
+        </div>
+        <div class="ab-trust-card">
+          <span class="ab-trust-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+          <h3>Real support</h3>
+          <p>Our team stays with you from request to result.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CORE VALUES CAROUSEL ==================== -->
+  <section class="ab-section ab-values">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHAT WE STAND FOR</span>
+        <h2>The values behind our work.</h2>
+      </div>
+
+      <div class="values-carousel" id="valuesCarousel" aria-roledescription="carousel">
+        <div class="values-viewport">
+          <div class="values-track" id="valuesTrack">
+            <% values.forEach(function (v, i) { %>
+              <div class="value-slide">
+                <div class="value-card">
+                  <span class="value-index"><%= String(i + 1).padStart(2, '0') %></span>
+                  <h3 class="value-name"><%= v.name %></h3>
+                  <p class="value-desc"><%= v.desc %></p>
+                </div>
+              </div>
+            <% }); %>
+            <!-- clone of the first slide for a seamless infinite loop -->
+            <div class="value-slide" aria-hidden="true">
+              <div class="value-card">
+                <span class="value-index">01</span>
+                <h3 class="value-name"><%= values[0].name %></h3>
+                <p class="value-desc"><%= values[0].desc %></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="values-arrow values-prev" id="valuesPrev" aria-label="Previous value">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button type="button" class="values-arrow values-next" id="valuesNext" aria-label="Next value">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+
+        <div class="values-dots" id="valuesDots">
+          <% values.forEach(function (v, i) { %>
+            <button type="button" class="values-dot<%= i === 0 ? ' active' : '' %>" aria-label="Go to <%= v.name %>"></button>
+          <% }); %>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CALL TO ACTION ==================== -->
   <section class="page-cta-strip">
     <div class="container page-cta-strip-inner">
       <div>
-        <h3>Let's get your project moving.</h3>
-        <p>Tell us what you need — we'll match you with the right professional.</p>
+        <h3>Ready when you are.</h3>
+        <p>Tell us what you need, and we will match you with the right professional.</p>
       </div>
       <a href="/contact" class="btn btn-primary">Hire a Professional <span class="btn-arrow">→</span></a>
     </div>
   </section>
+
+  <script src="/about-page.js"></script>
 
 <%- include('../partials/footer') %>
