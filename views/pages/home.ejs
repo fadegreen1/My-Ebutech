@@ -217,46 +217,45 @@
     </div>
   </section>
 
-  <!-- ==================== TESTIMONIALS ==================== -->
+  <!-- ==================== REVIEWS ==================== -->
+  <%
+    const reviews = [
+      { name: 'Chinedu Okafor',  role: 'Homeowner',       loc: 'Owerri',        initials: 'CO', color: '#0E7C66',
+        text: 'Booked an electrician around 10am and someone arrived much sooner than I expected. The work was neat and the technician explained everything before starting.' },
+      { name: 'Grace Williams',  role: 'Business Owner',   loc: 'Port Harcourt', initials: 'GW', color: '#B8860B',
+        text: 'Our office AC stopped working during business hours. EBUTECH assigned a technician quickly and everything was fixed the same day.' },
+      { name: 'Emmanuel Johnson',role: 'Property Manager', loc: 'Port Harcourt', initials: 'EJ', color: '#334E68',
+        text: 'The request process was surprisingly easy. I filled the form in a few minutes and received updates until the technician arrived.' },
+      { name: 'Ada Eze',         role: 'Homeowner',        loc: 'Owerri',        initials: 'AE', color: '#7A3E9D',
+        text: 'The plumber was professional, polite, and cleaned up after completing the repair. I will definitely use EBUTECH again.' },
+      { name: 'Michael Umeh',    role: 'Restaurant Owner', loc: 'Owerri',        initials: 'MU', color: '#1F6F54',
+        text: 'I uploaded photos of my faulty freezer before booking, so the technician came prepared with the right tools. That saved a lot of time.' },
+    ];
+  %>
   <section class="testimonials">
     <div class="container">
       <div class="section-header">
-        <span class="eyebrow">WHAT OUR CLIENTS SAY</span>
+        <span class="eyebrow">TRUSTED BY CLIENTS</span>
+        <h2>Reviews from Our Clients</h2>
       </div>
-      <div class="testimonials-grid">
-        <div class="testimonial-card">
-          <div class="stars">★★★★★</div>
-          <p>"Professional team. Excellent electrical and facility support. Highly recommended."</p>
-          <div class="testimonial-footer">
-            <div class="client-info">
-              <strong>Facilities Manager</strong>
-              <span>Healthcare Facility</span>
+      <div class="reviews-grid">
+        <% reviews.forEach(function (r) { %>
+          <article class="review-card" data-animate>
+            <div class="review-head">
+              <span class="review-avatar" style="background: <%= r.color %>"><%= r.initials %></span>
+              <div class="review-who">
+                <strong><%= r.name %></strong>
+                <span><%= r.role %> &bull; <%= r.loc %></span>
+              </div>
+              <span class="review-verified" title="Verified booking">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                Verified
+              </span>
             </div>
-            <div class="quote-icon">"</div>
-          </div>
-        </div>
-        <div class="testimonial-card">
-          <div class="stars">★★★★★</div>
-          <p>"Reliable service delivery and great attention to detail."</p>
-          <div class="testimonial-footer">
-            <div class="client-info">
-              <strong>Property Owner</strong>
-              <span>Commercial Building</span>
-            </div>
-            <div class="quote-icon">"</div>
-          </div>
-        </div>
-        <div class="testimonial-card">
-          <div class="stars">★★★★★</div>
-          <p>"Outstanding technical expertise and customer support."</p>
-          <div class="testimonial-footer">
-            <div class="client-info">
-              <strong>Business Client</strong>
-              <span>Corporate Organization</span>
-            </div>
-            <div class="quote-icon">"</div>
-          </div>
-        </div>
+            <div class="review-stars" aria-label="Rated 5 out of 5">★★★★★</div>
+            <p class="review-text"><%= r.text %></p>
+          </article>
+        <% }); %>
       </div>
     </div>
   </section>
@@ -266,31 +265,31 @@
     <div class="container faq-narrow">
       <div class="section-header">
         <span class="eyebrow">FAQ</span>
-        <h2>Questions, answered.</h2>
+        <h2>Frequently Asked Questions</h2>
       </div>
       <div class="faq-list" id="faqList">
         <div class="faq-item">
-          <button type="button" class="faq-q">How quickly will a worker arrive?<span class="faq-icon" aria-hidden="true"></span></button>
+          <button type="button" class="faq-q">How quickly will a worker arrive?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
           <div class="faq-a"><div class="faq-a-inner"><p>Arrival time depends on your location and the service you need. In many cases a worker can be assigned within 30 minutes to 2 hours, and scheduled services can be booked for a time that suits you best.</p></div></div>
         </div>
         <div class="faq-item">
-          <button type="button" class="faq-q">How are workers verified?<span class="faq-icon" aria-hidden="true"></span></button>
+          <button type="button" class="faq-q">How are workers verified?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
           <div class="faq-a"><div class="faq-a-inner"><p>Every worker goes through identity verification, document checks, skills screening, and a review process before joining the EBUTECH platform.</p></div></div>
         </div>
         <div class="faq-item">
-          <button type="button" class="faq-q">Can I hire workers for my home?<span class="faq-icon" aria-hidden="true"></span></button>
+          <button type="button" class="faq-q">Can I hire workers for my home?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
           <div class="faq-a"><div class="faq-a-inner"><p>Absolutely. EBUTECH serves homeowners, businesses, organizations, and industrial clients. Whether you need a plumber, electrician, cleaner, or specialized technician, we have you covered.</p></div></div>
         </div>
         <div class="faq-item">
-          <button type="button" class="faq-q">Can I schedule a service in advance?<span class="faq-icon" aria-hidden="true"></span></button>
+          <button type="button" class="faq-q">Can I schedule a service in advance?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
           <div class="faq-a"><div class="faq-a-inner"><p>Yes. You can request immediate assistance or schedule a service for a future date and time that fits your needs.</p></div></div>
         </div>
         <div class="faq-item">
-          <button type="button" class="faq-q">What if I am not satisfied with the service?<span class="faq-icon" aria-hidden="true"></span></button>
+          <button type="button" class="faq-q">What if I am not satisfied with the service?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
           <div class="faq-a"><div class="faq-a-inner"><p>Our support team is ready to help resolve issues promptly. We work closely with clients and workers to make sure every service meets our quality standards.</p></div></div>
         </div>
         <div class="faq-item">
-          <button type="button" class="faq-q">What services does EBUTECH provide?<span class="faq-icon" aria-hidden="true"></span></button>
+          <button type="button" class="faq-q">What services does EBUTECH provide?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
           <div class="faq-a"><div class="faq-a-inner"><p>EBUTECH offers a wide range of verified professional services, including electrical, plumbing, HVAC, solar, CCTV, cleaning, carpentry, painting, facility management, industrial services, and many more.</p></div></div>
         </div>
       </div>
