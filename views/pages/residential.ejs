@@ -2,29 +2,31 @@
 
 <%
   // Home-focused service groups, drawn from the master catalogue.
+  // `cat` maps each home-service card to the real catalogue category so the
+  // Book a Service form pre-selects it (?category=<name>#request-form).
   const offerings = [
-    { t: 'Home Repairs & Electrical', d: 'Switches, sockets, wiring, fans, and tripping faults fixed fast.',
+    { t: 'Home Repairs & Electrical', cat: 'Electrical Services', d: 'Switches, sockets, wiring, fans, and tripping faults fixed fast.',
       ex: ['Changing sockets', 'Fan repairs', 'House wiring', 'Tripping fault repairs'],
       ic: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>' },
-    { t: 'Cooling & Comfort', d: 'Stay cool with expert AC installation, servicing, and repairs.',
+    { t: 'Cooling & Comfort', cat: 'Air Conditioning Services', d: 'Stay cool with expert AC installation, servicing, and repairs.',
       ex: ['Split unit install', 'AC servicing', 'Gas refilling', 'Repairs'],
       ic: '<line x1="12" y1="2" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="19.1" y2="4.9"/>' },
-    { t: 'Plumbing & Water', d: 'Leaks, tanks, pumps, bathrooms, and boreholes, all sorted.',
+    { t: 'Plumbing & Water', cat: 'Plumbing & Water Services', d: 'Leaks, tanks, pumps, bathrooms, and boreholes, all sorted.',
       ex: ['Leak repairs', 'Pump installation', 'Bathroom plumbing', 'Borehole technician'],
       ic: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
-    { t: 'Cleaning & Home Care', d: 'A spotless home without lifting a finger.',
+    { t: 'Cleaning & Home Care', cat: 'Cleaning Services', d: 'A spotless home without lifting a finger.',
       ex: ['Home cleaning', 'Move-in cleaning', 'Fumigation', 'Gardening'],
       ic: '<path d="M19.4 7.34 16.66 4.6A2 2 0 0 0 14 4.53l-9 9a2 2 0 0 0-.57 1.21l-.44 4.44a1 1 0 0 0 1.1 1.1l4.44-.44a2 2 0 0 0 1.21-.57l9-9a2 2 0 0 0 .06-2.72Z"/><path d="m15 5 4 4"/>' },
-    { t: 'Interior & Furniture', d: 'Make your space beautiful, from POP to custom furniture.',
+    { t: 'Interior & Furniture', cat: 'Interior & Finishing Services', d: 'Make your space beautiful, from POP to custom furniture.',
       ex: ['POP ceiling', 'Painting', 'Wallpaper', 'Custom furniture'],
       ic: '<path d="M12 22a9 9 0 1 1 9-10c0 1.5-1.2 2.5-2.5 2.5h-2.3c-1 0-1.7.9-1.4 1.8.4 1.3-.5 2.7-1.8 2.7Z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>' },
-    { t: 'Solar & Backup Power', d: 'Never sit in darkness, dependable solar and backup power.',
+    { t: 'Solar & Backup Power', cat: 'Solar Services', d: 'Never sit in darkness, dependable solar and backup power.',
       ex: ['Solar installation', 'Inverter install', 'Battery install', 'Generator repair'],
       ic: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
-    { t: 'Home Staff', d: 'Hire trusted help for the home, from a personal chef to a driver.',
+    { t: 'Home Staff', cat: 'Workforce Supply', d: 'Hire trusted help for the home, from a personal chef to a driver.',
       ex: ['Personal chef', 'Cook', 'Housekeeper', 'Personal driver'],
       ic: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
-    { t: 'Home Security', d: 'Protect what matters with cameras, alarms, and trusted guards.',
+    { t: 'Home Security', cat: 'CCTV & Security Systems', d: 'Protect what matters with cameras, alarms, and trusted guards.',
       ex: ['Home CCTV', 'Alarm systems', 'Access control', 'Gateman'],
       ic: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
   ];
@@ -60,7 +62,7 @@
             <div class="aud-chips">
               <% o.ex.forEach(function (e) { %><span class="aud-chip"><%= e %></span><% }); %>
             </div>
-            <a href="/book-a-service" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
+            <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %>#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
           </article>
         <% }); %>
       </div>
