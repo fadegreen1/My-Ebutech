@@ -2,15 +2,12 @@
 
   <!-- ==================== HERO ==================== -->
   <%
-    // Background slideshow. Add more entries here as images are supplied — the
-    // slider cycles through them automatically. Each needs a matching
-    // /public/images/hero/<img>.webp (+ .jpg fallback).
+    // Background slideshow. Add more entries here as images are supplied.
     const heroSlides = [
       { img: 'hero-1', alt: 'EBUTECH solar technician installing panels' },
     ];
   %>
   <section class="hero" id="home">
-    <!-- Background image slideshow (behind the content, with a dark overlay) -->
     <div class="hero-bg" id="heroBg" aria-hidden="true">
       <% heroSlides.forEach(function (s, i) { %>
         <div class="hero-slide<%= i === 0 ? ' is-active' : '' %>" data-img="<%= s.img %>"></div>
@@ -19,7 +16,6 @@
     <div class="hero-overlay" aria-hidden="true"></div>
 
     <div class="container hero-inner">
-      <!-- Left Content -->
       <div class="hero-content">
         <h1 class="hero-title" id="heroTitle">
           Hire Trusted Workers
@@ -31,61 +27,11 @@
           <a href="/contact" class="btn btn-primary" id="heroCta">Hire a Professional</a>
           <a href="/services" class="btn btn-outline">Explore Services</a>
         </div>
-        <!-- Trust indicators -->
         <div class="trust-bar">
           <span class="trust-item">Vetted&nbsp;Specialists</span>
           <span class="trust-item">Nationwide&nbsp;Coverage</span>
           <span class="trust-item">24-Hour&nbsp;Response</span>
           <span class="trust-item">Corporate-Grade&nbsp;Delivery</span>
-        </div>
-      </div>
-
-      <!-- Center Hero Image -->
-      <div class="hero-center">
-        <div class="hero-img-wrap">
-          <div class="hero-img-placeholder">
-            <img src="" alt="EBUTECH technician at work" class="user-photo">
-            <div class="hero-worker-card">
-              
-            </div>
-          </div>
-          <!-- SPC Floor installer badge -->
-          <div class="spc-badge">
-            <div class="spc-badge-icon">
-              <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><rect width="28" height="28" rx="6" fill="#D4AF37"/><svg x="6" y="6" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 10V8a3 3 0 0 1 6 0v2"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1 7 7 0 0 0-7-7H9a7 7 0 0 0-7 7Z"/></svg></svg>
-            </div>
-            <div class="spc-info">
-              <strong>SPC FLOOR<br/>INSTALLER</strong>
-              <ul>
-                <li>✦ Expert Installation</li>
-                <li>✦ Attention to Detail</li>
-                <li>✦ Durable &amp; Long-Lasting</li>
-                <li>✦ Clean &amp; Professional</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Right Gallery -->
-      <div class="hero-gallery">
-        <div class="gallery-img gallery-img-1">
-          <div class="img-placeholder electrical-bg">
-            <img src="" alt="Electrical Work" class="user-photo">
-            <div class="img-overlay-text"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>Electrical Work</div>
-          </div>
-        </div>
-        <div class="gallery-img gallery-img-2">
-          <div class="img-placeholder ac-bg">
-            <img src="" alt="AC Services" class="user-photo">
-            <div class="img-overlay-text"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><line x1="12" y1="2" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="19.07" y2="4.93"/></svg>AC Services</div>
-          </div>
-        </div>
-        <div class="gallery-img gallery-img-3">
-          <div class="img-placeholder plumbing-bg">
-            <img src="" alt="Plumbing" class="user-photo">
-            <div class="img-overlay-text"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Plumbing</div>
-          </div>
         </div>
       </div>
     </div>
@@ -96,7 +42,7 @@
     <div class="container about-teaser-inner">
       <div class="about-teaser-text">
         <h2>One company for every technical need.</h2>
-        <p>EBUTECH Global Hub Innovation is a registered Nigerian engineering and workforce company. We connect homes, businesses, and industries with verified professionals — and stand behind every job with proper supervision and support.</p>
+        <p>EBUTECH connects homes, businesses, and industries with verified professionals, and we stand behind every job with proper supervision and support.</p>
         <a href="/about" class="btn btn-outline">Learn More About Us <span class="btn-arrow">→</span></a>
       </div>
       <div class="about-teaser-values">
@@ -125,7 +71,7 @@
     <div class="container">
       <div class="section-header">
         <h2>One platform. Every technical service.</h2>
-        <p class="section-sub">From a quick repair to a full engineering project — book a trusted professional in minutes.</p>
+        <p class="section-sub">From a quick repair to a full engineering project, book a trusted professional in minutes.</p>
       </div>
       <div class="services-grid services-grid-compact">
         <a href="/services" class="service-card-mini"><h3>Electrical Installation</h3></a>
@@ -141,47 +87,156 @@
     </div>
   </section>
 
-  <!-- ==================== VERIFIED WORKFORCE TEASER ==================== -->
-  <section class="workforce-teaser">
-    <div class="container workforce-teaser-inner">
-      <div>
-        <h2>The right specialist is already on our roster.</h2>
-        <p>EBUTECH supplies trained, experienced hands for residential, commercial, industrial, and institutional projects — from electricians and solar engineers to facility managers and general labour.</p>
+  <!-- ==================== HOW IT WORKS (phone showcase) ==================== -->
+  <section class="hiw">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">HOW IT WORKS</span>
+        <h2>Hiring a pro takes minutes.</h2>
+        <p class="section-sub">Request, get matched, and relax. Here is how simple it is.</p>
       </div>
-      <a href="/workforce" class="btn btn-primary">Hire a Professional <span class="btn-arrow">→</span></a>
+
+      <div class="hiw-steps">
+
+        <!-- Step 1 — Service Request -->
+        <div class="hiw-step" data-animate>
+          <div class="hiw-phone">
+            <div class="iphone">
+              <div class="iphone-screen pscreen-app">
+                <div class="pstatus"><span>9:41</span><span class="pstatus-r"></span></div>
+                <div class="papp-head">
+                  <span class="papp-logo">E</span>
+                  <span class="papp-name">EBUTECH</span>
+                </div>
+                <div class="papp-body">
+                  <div class="ptitle">Request a service</div>
+                  <label class="pfield"><span>Service</span><div class="pselect">Electrical Installation<i></i></div></label>
+                  <label class="pfield"><span>Your name</span><div class="pinput">Ada Okafor</div></label>
+                  <label class="pfield"><span>Phone</span><div class="pinput">0810 000 0000</div></label>
+                  <label class="pfield"><span>Address</span><div class="pinput">12 Aba Road, PH</div></label>
+                  <div class="pbtn">Submit Request</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="hiw-copy">
+            <span class="hiw-num">Step 1</span>
+            <h3>Request a service</h3>
+            <p>Tell us what you need in a few taps.</p>
+            <ul class="hiw-list">
+              <li>Select your service</li>
+              <li>Fill in your details</li>
+              <li>Submit your request</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Step 2 — Worker Assignment -->
+        <div class="hiw-step reverse" data-animate>
+          <div class="hiw-phone">
+            <div class="iphone">
+              <div class="iphone-screen pscreen-lock">
+                <div class="plock-time">9:41</div>
+                <div class="plock-date">Monday, 12 July</div>
+                <div class="pnotif">
+                  <span class="pnotif-icon">E</span>
+                  <div class="pnotif-body">
+                    <div class="pnotif-top"><strong>EBUTECH</strong><span>now</span></div>
+                    <div class="pnotif-title">Your worker has been assigned</div>
+                    <div class="pnotif-text">Tap to view worker details and estimated arrival time.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="hiw-copy">
+            <span class="hiw-num">Step 2</span>
+            <h3>Get matched instantly</h3>
+            <p>We carefully match you with a qualified, verified worker for the job, then send their details and arrival time straight to your phone.</p>
+          </div>
+        </div>
+
+        <!-- Step 3 — Service Completed -->
+        <div class="hiw-step" data-animate>
+          <div class="hiw-phone">
+            <div class="iphone">
+              <div class="iphone-screen pscreen-app">
+                <div class="pstatus"><span>9:41</span><span class="pstatus-r"></span></div>
+                <div class="pdone">
+                  <div class="pdone-check">
+                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </div>
+                  <div class="pdone-title">Job Completed</div>
+                  <div class="pdone-sub">Thanks for using EBUTECH</div>
+                  <div class="pworker">
+                    <span class="pworker-avatar">JO</span>
+                    <div class="pworker-info">
+                      <strong>James Obi</strong>
+                      <span>Verified Electrician</span>
+                    </div>
+                    <span class="pworker-rating">★ 4.9</span>
+                  </div>
+                  <div class="pbtn pbtn-ghost">Rate your experience</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="hiw-copy">
+            <span class="hiw-num">Step 3</span>
+            <h3>The job gets done</h3>
+            <p>Your worker arrives, completes the job, and every service is backed by our support so you are always covered.</p>
+          </div>
+        </div>
+
+      </div>
     </div>
   </section>
 
-  <!-- ==================== WHY US TEASER ==================== -->
-  <section class="why-us-teaser">
+  <!-- ==================== WHY THOUSANDS CHOOSE EBUTECH (animated stats) ==================== -->
+  <section class="why-choose" id="stats">
+    <div class="why-choose-glow" aria-hidden="true"></div>
     <div class="container">
       <div class="section-header">
-        <h2>Why Thousands Trust EBUTECH</h2>
+        <span class="eyebrow">WHY EBUTECH</span>
+        <h2>Why thousands choose EBUTECH.</h2>
       </div>
-      <div class="stats-grid stats-grid-4">
-        <div class="stat-card">
-          <div class="stat-icon" style="color:var(--gold)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></div>
-          <div class="stat-value">10+</div>
-          <div class="stat-label">Service Categories</div>
+      <div class="stat-cards" id="statCards">
+        <div class="stat-tile" data-animate>
+          <div class="stat-num" data-count="500" data-suffix="+">0</div>
+          <div class="stat-cap">Verified Workers</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="color:var(--gold)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></div>
-          <div class="stat-value">100%</div>
-          <div class="stat-label">Verified Professionals</div>
+        <div class="stat-tile" data-animate>
+          <div class="stat-num" data-count="200" data-suffix="+">0</div>
+          <div class="stat-cap">Services Available</div>
         </div>
-        <div class="stat-card highlight">
-          <div class="stat-icon" style="color:var(--gold)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 10V8a3 3 0 0 1 6 0v2"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1 7 7 0 0 0-7-7H9a7 7 0 0 0-7 7Z"/></svg></div>
-          <div class="stat-value">24hr</div>
-          <div class="stat-label">Rapid Response</div>
+        <div class="stat-tile" data-animate>
+          <div class="stat-num" data-count="98" data-suffix="%">0</div>
+          <div class="stat-cap">Client Satisfaction</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-icon" style="color:var(--gold)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
-          <div class="stat-value">100%</div>
-          <div class="stat-label">Professional Delivery</div>
+        <div class="stat-tile" data-animate>
+          <div class="stat-num" data-count="24" data-suffix="h">0</div>
+          <div class="stat-cap">Response Window</div>
         </div>
       </div>
-      <div class="projects-cta">
-        <a href="/why-us" class="btn btn-outline">See Why Businesses Trust Us <span class="btn-arrow">→</span></a>
+    </div>
+  </section>
+
+  <!-- ==================== TRUSTED BY HOMES & BUSINESSES ==================== -->
+  <section class="trusted">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">TRUSTED ACROSS NIGERIA</span>
+        <h2>Serving homes and businesses alike.</h2>
+      </div>
+      <div class="trusted-grid">
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/></svg></span>Homes</div>
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01"/></svg></span>Offices</div>
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V7l9-4 9 4v14"/><path d="M3 21h18"/><path d="M8 21v-5h8v5"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg></span>Hotels</div>
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v16"/><path d="M3 21h18"/><path d="M12 7v6M9 10h6"/></svg></span>Hospitals</div>
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 9h4"/><path d="M12 7v10"/><path d="M4 22V11l8-6 8 6v11"/><path d="M4 22h16"/></svg></span>Churches</div>
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1 2 3 6 3s6-2 6-3v-5"/></svg></span>Schools</div>
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 20H2v-8"/><path d="m2 12 8-8 6 6"/><path d="M14 10h8v10h-8Z"/><path d="M18 14h.01M18 17h.01"/></svg></span>Construction</div>
+        <div class="trusted-item"><span class="trusted-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9l-6 4V9l-6 4V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M7 18h.01M12 18h.01M17 18h.01"/></svg></span>Manufacturing</div>
       </div>
     </div>
   </section>
@@ -198,7 +253,7 @@
           <p>"Professional team. Excellent electrical and facility support. Highly recommended."</p>
           <div class="testimonial-footer">
             <div class="client-info">
-              <strong>— Facilities Manager</strong>
+              <strong>Facilities Manager</strong>
               <span>Healthcare Facility</span>
             </div>
             <div class="quote-icon">"</div>
@@ -209,7 +264,7 @@
           <p>"Reliable service delivery and great attention to detail."</p>
           <div class="testimonial-footer">
             <div class="client-info">
-              <strong>— Property Owner</strong>
+              <strong>Property Owner</strong>
               <span>Commercial Building</span>
             </div>
             <div class="quote-icon">"</div>
@@ -220,7 +275,7 @@
           <p>"Outstanding technical expertise and customer support."</p>
           <div class="testimonial-footer">
             <div class="client-info">
-              <strong>— Business Client</strong>
+              <strong>Business Client</strong>
               <span>Corporate Organization</span>
             </div>
             <div class="quote-icon">"</div>
@@ -230,19 +285,56 @@
     </div>
   </section>
 
+  <!-- ==================== FAQ ==================== -->
+  <section class="faq">
+    <div class="container faq-narrow">
+      <div class="section-header">
+        <span class="eyebrow">FAQ</span>
+        <h2>Questions, answered.</h2>
+      </div>
+      <div class="faq-list" id="faqList">
+        <div class="faq-item">
+          <button type="button" class="faq-q">How quickly will a worker arrive?<span class="faq-icon" aria-hidden="true"></span></button>
+          <div class="faq-a"><div class="faq-a-inner"><p>Arrival time depends on your location and the service you need. In many cases a worker can be assigned within 30 minutes to 2 hours, and scheduled services can be booked for a time that suits you best.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q">How are workers verified?<span class="faq-icon" aria-hidden="true"></span></button>
+          <div class="faq-a"><div class="faq-a-inner"><p>Every worker goes through identity verification, document checks, skills screening, and a review process before joining the EBUTECH platform.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q">Can I hire workers for my home?<span class="faq-icon" aria-hidden="true"></span></button>
+          <div class="faq-a"><div class="faq-a-inner"><p>Absolutely. EBUTECH serves homeowners, businesses, organizations, and industrial clients. Whether you need a plumber, electrician, cleaner, or specialized technician, we have you covered.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q">Can I schedule a service in advance?<span class="faq-icon" aria-hidden="true"></span></button>
+          <div class="faq-a"><div class="faq-a-inner"><p>Yes. You can request immediate assistance or schedule a service for a future date and time that fits your needs.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q">What if I am not satisfied with the service?<span class="faq-icon" aria-hidden="true"></span></button>
+          <div class="faq-a"><div class="faq-a-inner"><p>Our support team is ready to help resolve issues promptly. We work closely with clients and workers to make sure every service meets our quality standards.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button type="button" class="faq-q">What services does EBUTECH provide?<span class="faq-icon" aria-hidden="true"></span></button>
+          <div class="faq-a"><div class="faq-a-inner"><p>EBUTECH offers a wide range of verified professional services, including electrical, plumbing, HVAC, solar, CCTV, cleaning, carpentry, painting, facility management, industrial services, and many more.</p></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== FINAL CTA ==================== -->
   <section class="final-cta">
     <div class="container final-cta-inner">
-      <h2>Ready when <span class="hero-accent">you</span> are.</h2>
-      <p>Tell us what you need — an emergency repair, a full engineering project, or a team of skilled hands. We'll match you with the right specialist and get moving, often within 24 hours.</p>
+      <h2>Ready to hire a <span class="hero-accent">trusted</span> worker?</h2>
+      <p>Join the homeowners and businesses who rely on EBUTECH for verified, dependable professional services.</p>
       <div class="final-cta-tagline">Professional Service. Trusted Workforce. Nationwide Coverage.</div>
       <div class="cta-buttons cta-buttons-center">
-        <a href="/contact" class="btn btn-primary">Get Free Consultation</a>
-
+        <a href="/contact" class="btn btn-primary">Request a Service</a>
+        <a href="/services" class="btn btn-outline">Browse Services</a>
       </div>
     </div>
   </section>
 
   <script src="/hero-slider.js"></script>
+  <script src="/home-page.js"></script>
 
 <%- include('../partials/footer') %>
