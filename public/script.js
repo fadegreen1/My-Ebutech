@@ -44,13 +44,14 @@
      --------------------------------------------------------- */
   const hamburger = document.getElementById('hamburger');
   const navLinks = document.getElementById('navLinks');
+  const navClose = document.getElementById('navClose');
 
   if (hamburger && navLinks) {
     const setMenuOpen = (open) => {
       navLinks.classList.toggle('open', open);
       hamburger.classList.toggle('open', open);
       hamburger.setAttribute('aria-expanded', open);
-      // Prevent background scroll while the dropdown is open (mobile UX)
+      // Prevent background scroll while the menu is open
       document.body.style.overflow = open ? 'hidden' : '';
     };
 
@@ -58,13 +59,16 @@
       setMenuOpen(!navLinks.classList.contains('open'));
     });
 
+    if (navClose) navClose.addEventListener('click', () => setMenuOpen(false));
+
+    // Close when a real menu link is tapped
     navLinks.querySelectorAll('.nav-link').forEach((link) => {
       link.addEventListener('click', () => setMenuOpen(false));
     });
 
-    document.addEventListener('click', (e) => {
-      const clickedInsideNav = navLinks.contains(e.target) || hamburger.contains(e.target);
-      if (!clickedInsideNav && navLinks.classList.contains('open')) setMenuOpen(false);
+    // Close when the dimmed backdrop (the area outside the panel) is clicked
+    navLinks.addEventListener('click', (e) => {
+      if (e.target === navLinks) setMenuOpen(false);
     });
 
     document.addEventListener('keydown', (e) => {
