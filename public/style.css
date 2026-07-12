@@ -1599,6 +1599,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   line-height: 1.7;
   position: relative;
 }
+.page-hero-actions { position: relative; margin-top: 26px; display: flex; justify-content: center; }
 .not-found-hero { padding: 130px 0 110px; }
 
 /* ---------- Section sub paragraph (under section-header h2) ---------- */
