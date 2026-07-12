@@ -287,8 +287,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 .hamburger {
   display: none;
   position: relative;
-  width: 26px;
-  height: 20px;
+  width: 21px;
+  height: 15px;
   padding: 0;
   background: transparent;
   border: none;
@@ -303,13 +303,13 @@ h4 { font-size: 1rem; font-weight: 700; }
   transform-origin: center;
   transition: top 0.25s ease, transform 0.25s ease, opacity 0.2s ease;
 }
-.hamburger span:nth-child(1) { top: 3px; }
-.hamburger span:nth-child(2) { top: 9px; }
-.hamburger span:nth-child(3) { top: 15px; }
+.hamburger span:nth-child(1) { top: 2px; }
+.hamburger span:nth-child(2) { top: 7px; }
+.hamburger span:nth-child(3) { top: 12px; }
 
-.hamburger.open span:nth-child(1) { top: 9px; transform: rotate(45deg); }
+.hamburger.open span:nth-child(1) { top: 7px; transform: rotate(45deg); }
 .hamburger.open span:nth-child(2) { opacity: 0; transform: scaleX(0); }
-.hamburger.open span:nth-child(3) { top: 9px; transform: rotate(-45deg); }
+.hamburger.open span:nth-child(3) { top: 7px; transform: rotate(-45deg); }
 
 /* ============================================================
    HERO
@@ -319,9 +319,13 @@ h4 { font-size: 1rem; font-weight: 700; }
    Text-only, centred: the empty image placeholders are hidden (see below). */
 .hero {
   /* No top margin: the hero image runs edge-to-edge to the very top, behind the
-     transparent navbar (Starlink-style). Top padding clears the 72px nav. */
+     transparent navbar (Starlink-style). Content is anchored to the bottom so
+     the image subject stays visible up top. */
   margin-top: 0;
-  padding: 150px 0 120px;
+  min-height: 90vh;
+  display: flex;
+  align-items: flex-end;
+  padding: 120px 0 58px;
   background:
     radial-gradient(circle at 12% 18%, rgba(245,166,35,0.18) 0%, transparent 42%),
     radial-gradient(circle at 88% 82%, rgba(245,166,35,0.12) 0%, transparent 46%),
@@ -365,21 +369,23 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 .hero-overlay {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  /* Top scrim keeps the (white) navbar readable; then a left-heavy darkening
-     for the left-aligned hero text. */
+  /* A light top scrim keeps the (white) navbar readable while leaving the
+     image subject clearly visible; a bottom scrim darkens behind the hero
+     text (Starlink-style, content anchored to the bottom). */
   background:
-    linear-gradient(180deg, rgba(0,0,0,0.45) 0px, rgba(0,0,0,0.12) 120px, rgba(0,0,0,0) 210px),
-    linear-gradient(90deg, rgba(8,8,10,0.90) 0%, rgba(8,8,10,0.72) 42%, rgba(8,8,10,0.52) 100%),
-    linear-gradient(180deg, rgba(8,8,10,0.28) 0%, rgba(8,8,10,0.26) 55%, rgba(8,8,10,0.60) 100%);
+    linear-gradient(180deg, rgba(0,0,0,0.34) 0px, rgba(0,0,0,0) 160px),
+    linear-gradient(180deg, rgba(8,8,10,0) 44%, rgba(8,8,10,0.55) 74%, rgba(8,8,10,0.86) 100%);
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-slide.is-active { animation: none; transform: scale(1.04); }
   .hero-slide { transition: opacity 0.4s ease; }
 }
-/* Text is centred on mobile — darken evenly for contrast on all sides */
+/* Mobile: keep the worker visible up top, darken the bottom behind the text */
 @media (max-width: 640px) {
   .hero-overlay {
-    background: linear-gradient(180deg, rgba(8,8,10,0.72) 0%, rgba(8,8,10,0.64) 50%, rgba(8,8,10,0.80) 100%);
+    background:
+      linear-gradient(180deg, rgba(0,0,0,0.30) 0px, rgba(0,0,0,0) 130px),
+      linear-gradient(180deg, rgba(8,8,10,0) 40%, rgba(8,8,10,0.55) 70%, rgba(8,8,10,0.90) 100%);
   }
 }
 
@@ -398,13 +404,13 @@ h4 { font-size: 1rem; font-weight: 700; }
 .hero-center,
 .hero-gallery { display: none !important; }
 
-.hero-content { padding-right: 0; max-width: 860px; }
+.hero-content { padding-right: 0; max-width: 600px; }
 
 .hero-title {
-  margin: 10px 0 22px;
-  font-size: clamp(2.4rem, 5.5vw, 4rem);
-  font-weight: 900;
-  line-height: 1.06;
+  margin: 0 0 14px;
+  font-size: clamp(2rem, 4.4vw, 3rem);
+  font-weight: 800;
+  line-height: 1.08;
   letter-spacing: -0.5px;
   color: #ffffff;
 }
@@ -415,11 +421,11 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 
 .hero-desc {
-  font-size: 17px;
-  color: #c7c7cf;
-  max-width: 600px;
-  margin: 0 0 36px;
-  line-height: 1.75;
+  font-size: 15px;
+  color: #cfcfd6;
+  max-width: 500px;
+  margin: 0 0 26px;
+  line-height: 1.6;
   font-weight: 400;
 }
 
@@ -428,7 +434,19 @@ h4 { font-size: 1rem; font-weight: 700; }
   gap: 14px;
   flex-wrap: wrap;
   justify-content: flex-start;
-  margin-bottom: 40px;
+  margin-bottom: 0;
+}
+
+/* Single white hero CTA (Starlink-style) */
+.hero-book {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #ffffff; color: #17170f;
+  border: none; font-weight: 700; font-size: 15px;
+  min-height: 50px; padding: 14px 40px; border-radius: 10px;
+}
+.hero-book:hover {
+  background: var(--gold-light); color: #17170f;
+  transform: translateY(-2px); box-shadow: 0 12px 26px -14px rgba(0,0,0,0.6);
 }
 
 /* Hero buttons — a touch smaller (less width & height) */
@@ -1237,16 +1255,17 @@ h4 { font-size: 1rem; font-weight: 700; }
 /* Mobile: centre the hero (short copy reads better centred on phones) */
 @media (max-width: 640px) {
   .hero-inner { align-items: center; text-align: center; }
-  .hero-desc { margin: 0 auto 32px; }
-  .hero-buttons, .trust-bar { justify-content: center; }
+  .hero-desc { margin: 0 auto 22px; }
+  .hero-buttons { justify-content: center; width: 100%; }
+  .hero-book { width: 100%; max-width: 360px; }
 }
 
 /* Mobile: 480px */
 @media (max-width: 480px) {
   .services-grid { grid-template-columns: 1fr; }
-  .hero { padding: 108px 0 76px; }
-  .hero-title { font-size: 2.15rem; }
-  .hero-desc { font-size: 15.5px; }
+  .hero { padding: 100px 0 52px; }
+  .hero-title { font-size: 1.95rem; }
+  .hero-desc { font-size: 14.5px; }
   .industries-grid { gap: 24px; }
   .industries-grid .industry-item { min-width: 100px; }
 }
