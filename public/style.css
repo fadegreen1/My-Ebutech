@@ -417,6 +417,7 @@ h4 { font-size: 1rem; font-weight: 700; }
      the image subject stays visible up top. */
   margin-top: 0;
   min-height: 100vh;
+  min-height: 100dvh;        /* fill the visible screen, adjusting to the browser UI */
   display: flex;
   align-items: flex-start;   /* desktop: content sits at the upper-centre (see padding) */
   padding: clamp(150px, 27vh, 300px) 0 60px;
@@ -1345,10 +1346,10 @@ h4 { font-size: 1rem; font-weight: 700; }
    content clears the browser's bottom toolbar instead of spilling behind it. */
 @media (max-width: 640px) {
   .hero {
-    min-height: 86vh;
-    min-height: 86svh;
+    min-height: 100vh;
+    min-height: 100dvh;        /* fills the phone screen; adjusts to the browser bar */
     align-items: flex-end;
-    padding: 88px 0 66px;
+    padding: 88px 0 clamp(58px, 8vh, 88px);
   }
   .hero-inner { align-items: center; text-align: center; }
   .hero-desc { margin: 0 auto 20px; }
