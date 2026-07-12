@@ -152,7 +152,38 @@ const PAGES = {
   contact: {
     view: 'pages/contact',
     title: 'Contact Us | EBUTECH Global Hub Innovation',
-    desc: 'Get in touch with EBUTECH Global Hub Innovation to hire a verified professional, request a consultation, or ask a question.',
+    desc: 'Get in touch with EBUTECH Global Hub Innovation — call, WhatsApp, or email our customer care team.',
+  },
+  'book-a-service': {
+    view: 'pages/book-a-service',
+    title: 'Book a Service | EBUTECH Global Hub Innovation',
+    desc: 'Request a verified professional in minutes. Tell us what you need and we will match you with the right expert, usually within 24 hours.',
+  },
+  'our-professionals': {
+    view: 'pages/our-professionals',
+    title: 'Our Professionals | EBUTECH Global Hub Innovation',
+    desc: 'Every EBUTECH professional is verified, skilled, and backed by our support. See how we vet the people you hire.',
+  },
+  residential: {
+    view: 'pages/residential',
+    title: 'Home Services | EBUTECH Global Hub Innovation',
+    desc: 'Hire verified professionals for your home — repairs, cleaning, AC, plumbing, solar, security, and household staff like personal chefs and drivers.',
+  },
+  commercial: {
+    view: 'pages/commercial',
+    title: 'Commercial Services | EBUTECH Global Hub Innovation',
+    desc: 'Services for shops, offices, hotels, and restaurants — fit-out, cleaning, security, facility management, and hospitality staff.',
+  },
+  institutions: {
+    view: 'pages/institutions',
+    title: 'Services for Institutions | EBUTECH Global Hub Innovation',
+    desc: 'Reliable service for schools, churches, hospitals, and estates — power, security, water systems, cleaning, and facility management.',
+  },
+  business: {
+    view: 'pages/business',
+    title: 'EBUTECH for Business | Work With Us',
+    desc: 'Work with EBUTECH — become a verified worker, register your service business, or partner with us on projects and contracts.',
+    mode: 'business',
   },
   privacy: {
     view: 'pages/privacy',
@@ -169,13 +200,17 @@ const PAGES = {
 function renderPage(key) {
   const meta = PAGES[key];
   return (req, res) => {
-    res.render(meta.view, { title: meta.title, desc: meta.desc, active: key });
+    res.render(meta.view, {
+      title: meta.title,
+      desc: meta.desc,
+      active: key,
+      mode: meta.mode || 'personal',
+    });
   };
 }
 
 app.get(['/', '/home'], renderPage('home'));
 app.get('/about', renderPage('about'));
-app.get('/workforce', renderPage('workforce'));
 app.get('/join-workforce', renderPage('join-workforce'));
 // The application wizard lives on its own page; keep "Join Workforce" active in the nav.
 app.get('/apply', (req, res) => {
@@ -200,8 +235,21 @@ app.get('/services', (req, res) => {
   });
 });
 app.get('/industries', renderPage('industries'));
-app.get('/why-us', renderPage('why-us'));
 app.get('/contact', renderPage('contact'));
+
+// ── Personal experience: audience + booking pages ────────────────────────────
+app.get('/residential', renderPage('residential'));
+app.get('/commercial', renderPage('commercial'));
+app.get('/institutions', renderPage('institutions'));
+app.get('/book-a-service', renderPage('book-a-service'));
+app.get('/our-professionals', renderPage('our-professionals'));
+
+// ── Business experience (separate site version) ──────────────────────────────
+app.get('/business', renderPage('business'));
+
+// "Hire Professionals" + "Why EBUTECH" were merged into "Our Professionals";
+// keep the old URLs working by redirecting them.
+app.get(['/workforce', '/why-us'], (req, res) => res.redirect(301, '/our-professionals'));
 app.get('/privacy', renderPage('privacy'));
 app.get('/terms', renderPage('terms'));
 

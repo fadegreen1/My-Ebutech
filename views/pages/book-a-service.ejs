@@ -1,0 +1,92 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+
+  <!-- ==================== PAGE HERO ==================== -->
+  <section class="page-hero">
+    <div class="container">
+      <span class="eyebrow">BOOK A SERVICE</span>
+      <h1>Tell us what you need.</h1>
+      <p>Fill in a few details and we'll match you with a verified professional, usually within 24 hours.</p>
+    </div>
+  </section>
+
+  <!-- ==================== BOOKING ==================== -->
+  <section class="cta-contact" id="contact">
+    <div class="container cta-contact-inner book-inner">
+      <!-- Left: reassurance + steps -->
+      <div class="cta-left book-aside">
+        <h2>Booking takes <span class="hero-accent">two minutes</span>.</h2>
+        <p>No back and forth. Share the job, and we handle the rest with a professional you can trust.</p>
+        <ul class="book-steps">
+          <li><span class="book-step-n">1</span><div><strong>Describe the job</strong><span>Pick a service and add your details.</span></div></li>
+          <li><span class="book-step-n">2</span><div><strong>We match you</strong><span>A verified pro suited to the task.</span></div></li>
+          <li><span class="book-step-n">3</span><div><strong>The work gets done</strong><span>Backed by our support from start to finish.</span></div></li>
+        </ul>
+        <div class="book-assure">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          Your details are secure and used only to process your request.
+        </div>
+      </div>
+
+      <!-- Right: request form (same fields/IDs the API expects) -->
+      <div class="contact-form-wrap" id="request-form">
+        <div class="contact-form-grid">
+          <input type="text" placeholder="Your Name" class="form-input" id="reqName" />
+          <input type="email" placeholder="Email Address" class="form-input" id="reqEmail" />
+          <input type="tel" placeholder="Phone Number" class="form-input full-span" id="reqPhone" />
+
+          <select class="form-input full-span" id="reqCategory">
+            <option value="" disabled selected>Loading service categories…</option>
+          </select>
+          <select class="form-input full-span" id="reqGroup" disabled>
+            <option value="" disabled selected>Select a Service Category first</option>
+          </select>
+          <select class="form-input full-span" id="reqService" disabled>
+            <option value="" disabled selected>Select a Service Group first</option>
+          </select>
+
+          <select class="form-input full-span" id="reqState">
+            <option value="" disabled selected>State</option>
+          </select>
+          <select class="form-input full-span" id="reqPropertyType">
+            <option value="" disabled selected>Property Type (optional)</option>
+            <option>Home</option>
+            <option>Office</option>
+            <option>Shop</option>
+            <option>Hotel</option>
+            <option>Church</option>
+            <option>School</option>
+            <option>Factory</option>
+            <option>Estate</option>
+            <option>Other</option>
+          </select>
+          <input type="text" placeholder="Full Address (where the service is needed)" class="form-input full-span" id="reqAddress" />
+
+          <div class="form-field full-span">
+            <label class="form-field-label" for="reqDate">Preferred Service Date <span>(optional)</span></label>
+            <input type="date" class="form-input" id="reqDate" />
+          </div>
+
+          <textarea placeholder="Describe the service you need" class="form-input full-span form-textarea" id="reqMessage"></textarea>
+
+          <div class="form-field full-span">
+            <label class="form-field-label" for="reqAttachments">Upload Photos or Documents <span>(optional, up to 5 files, 8MB each)</span></label>
+            <input type="file" class="form-input form-file" id="reqAttachments" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" />
+          </div>
+
+          <label class="form-consent-row full-span" for="reqConsent">
+            <input type="checkbox" id="reqConsent" />
+            <span>I consent to be contacted by EBUTECH regarding this service request.</span>
+          </label>
+
+          <button type="button" class="btn btn-primary full-span form-submit" id="submitBtn">
+            Submit Request <span class="btn-arrow">→</span>
+          </button>
+        </div>
+        <div class="form-success" id="formSuccess">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><polyline points="20 6 9 17 4 12"/></svg>Thank you! We'll be in touch shortly.
+        </div>
+      </div>
+    </div>
+  </section>
+
+<%- include('../partials/footer') %>

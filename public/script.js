@@ -71,12 +71,8 @@
       if (e.key === 'Escape' && navLinks.classList.contains('open')) setMenuOpen(false);
     });
 
-    // If the viewport is resized past the mobile breakpoint while the menu
-    // is open (e.g. rotating a tablet to landscape), close it so it doesn't
-    // get stuck open once nav-links reverts to its desktop layout.
-    window.addEventListener('resize', () => {
-      if (window.innerWidth > 1180 && navLinks.classList.contains('open')) setMenuOpen(false);
-    });
+    // The hamburger menu is now used at every width (Starlink-style), so there
+    // is no desktop layout to revert to — the menu stays open across resizes.
   }
 
   /* ---------------------------------------------------------

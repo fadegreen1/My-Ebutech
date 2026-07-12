@@ -10,37 +10,102 @@
 </head>
 <body>
 
+<%
+  // Site "world": personal (clients requesting a service for themselves,
+  // their home, shop, school, church, etc.) vs business (people/companies
+  // who want to work with EBUTECH). Defaults to personal.
+  var navMode = (typeof mode !== 'undefined' && mode) ? mode : 'personal';
+
+  // Audience quick-links shown inline on the top bar (desktop) — mode aware.
+  var topLinks = navMode === 'business'
+    ? [
+        { href: '/business#register',   label: 'Register a Business', key: 'register-business' },
+        { href: '/business#worker',     label: 'Become a Worker',     key: 'become-worker' },
+        { href: '/business#partner',    label: 'Partnerships',        key: 'partnerships' },
+      ]
+    : [
+        { href: '/residential',  label: 'Residential',  key: 'residential' },
+        { href: '/commercial',   label: 'Commercial',   key: 'commercial' },
+        { href: '/institutions', label: 'Institutions', key: 'institutions' },
+      ];
+
+  // Full menu inside the hamburger overlay — mode aware.
+  var menuLinks = navMode === 'business'
+    ? [
+        { href: '/business',        label: 'Business Home',       key: 'business' },
+        { href: '/business#register', label: 'Register a Business', key: 'register-business' },
+        { href: '/business#worker',   label: 'Become a Worker',     key: 'become-worker' },
+        { href: '/business#partner',  label: 'Partnerships',        key: 'partnerships' },
+        { href: '/about',           label: 'About',               key: 'about' },
+        { href: '/contact',         label: 'Contact',             key: 'contact' },
+      ]
+    : [
+        { href: '/home',              label: 'Home',              key: 'home' },
+        { href: '/about',             label: 'About',             key: 'about' },
+        { href: '/our-professionals', label: 'Our Professionals', key: 'our-professionals' },
+        { href: '/services',          label: 'Services',          key: 'services' },
+        { href: '/book-a-service',    label: 'Book a Service',    key: 'book-a-service' },
+        { href: '/contact',           label: 'Contact',           key: 'contact' },
+      ];
+
+  var homeHref = navMode === 'business' ? '/business' : '/home';
+%>
+
   <!-- ==================== NAVBAR ==================== -->
-  <header class="navbar<%= active === 'home' ? ' navbar-overlay' : '' %>" id="navbar">
+  <header class="navbar<%= active === 'home' ? ' navbar-overlay' : '' %>" id="navbar" data-mode="<%= navMode %>">
     <div class="container nav-inner">
       <!-- Logo -->
-      <a href="/home" class="logo">
+      <a href="<%= homeHref %>" class="logo">
         <div class="logo-icon">
-          <img src="images/logo36.png" alt="EBUTECH Logo" class="logo-img">
+          <img src="/images/logo36.png" alt="EBUTECH Logo" class="logo-img">
         </div>
         <div class="logo-text">
           <span class="logo-name">EBUTECH</span>
         </div>
       </a>
 
-      <!-- Desktop Nav -->
-      <nav class="nav-links" id="navLinks">
-        <a href="/home" class="nav-link<%= active === 'home' ? ' active' : '' %>">Home</a>
-        <a href="/about" class="nav-link<%= active === 'about' ? ' active' : '' %>">About</a>
-        <a href="/workforce" class="nav-link<%= active === 'workforce' ? ' active' : '' %>">Hire Professionals</a>
-        <a href="/join-workforce" class="nav-link<%= active === 'join-workforce' ? ' active' : '' %>">Join Workforce</a>
-        <a href="/services" class="nav-link<%= active === 'services' ? ' active' : '' %>">Services</a>
-        <a href="/industries" class="nav-link<%= active === 'industries' ? ' active' : '' %>">Industries</a>
-        <a href="/why-us" class="nav-link<%= active === 'why-us' ? ' active' : '' %>">Why EBUTECH</a>
-        <a href="/contact" class="nav-link<%= active === 'contact' ? ' active' : '' %>">Contact</a>
+      <!-- Inline audience links (desktop) -->
+      <nav class="nav-top" aria-label="Sections">
+        <% topLinks.forEach(function (l) { %>
+          <a href="<%= l.href %>" class="nav-top-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+        <% }); %>
       </nav>
 
-      <!-- Right actions -->
+      <!-- Right actions: Personal/Business toggle + hamburger -->
       <div class="nav-actions">
-        <a href="/contact" class="btn btn-primary">Hire a Professional</a>
-        <button class="hamburger" id="hamburger" aria-label="Toggle menu">
+        <div class="mode-toggle" role="tablist" aria-label="Choose experience">
+          <a href="/home" class="mode-opt<%= navMode === 'personal' ? ' is-active' : '' %>" role="tab" aria-selected="<%= navMode === 'personal' ? 'true' : 'false' %>">Personal</a>
+          <a href="/business" class="mode-opt<%= navMode === 'business' ? ' is-active' : '' %>" role="tab" aria-selected="<%= navMode === 'business' ? 'true' : 'false' %>">Business</a>
+        </div>
+        <button class="hamburger" id="hamburger" aria-label="Toggle menu" aria-expanded="false">
           <span></span><span></span><span></span>
         </button>
+      </div>
+    </div>
+
+    <!-- ============ FULL-SCREEN OVERLAY MENU (hamburger) ============ -->
+    <div class="nav-links" id="navLinks">
+      <div class="nav-menu-inner">
+        <!-- Personal / Business toggle (shown inside the menu, mainly for mobile) -->
+        <div class="nav-menu-modes">
+          <a href="/home" class="nav-mode<%= navMode === 'personal' ? ' is-active' : '' %>">Personal</a>
+          <span class="nav-mode-sep" aria-hidden="true"></span>
+          <a href="/business" class="nav-mode<%= navMode === 'business' ? ' is-active' : '' %>">Business</a>
+        </div>
+
+        <div class="nav-menu-section">
+          <span class="nav-menu-label"><%= navMode === 'business' ? 'Get started' : "Who it's for" %></span>
+          <% topLinks.forEach(function (l) { %>
+            <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+          <% }); %>
+        </div>
+
+        <div class="nav-menu-section">
+          <span class="nav-menu-label">Menu</span>
+          <% menuLinks.forEach(function (l) { %>
+            <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+          <% }); %>
+        </div>
       </div>
     </div>
   </header>
