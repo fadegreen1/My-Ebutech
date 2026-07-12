@@ -417,7 +417,7 @@ h4 { font-size: 1rem; font-weight: 700; }
      the image subject stays visible up top. */
   margin-top: 0;
   min-height: 100vh;
-  min-height: 100dvh;        /* fill the visible screen, adjusting to the browser UI */
+  min-height: 100svh;        /* fill the screen; static so it never zooms on scroll */
   display: flex;
   align-items: flex-start;   /* desktop: content sits at the upper-centre (see padding) */
   padding: clamp(150px, 27vh, 300px) 0 60px;
@@ -1347,7 +1347,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 @media (max-width: 640px) {
   .hero {
     min-height: 100vh;
-    min-height: 100dvh;        /* fills the phone screen; adjusts to the browser bar */
+    min-height: 100svh;        /* fills the phone screen; static, so no zoom on scroll */
     align-items: flex-end;
     padding: 88px 0 clamp(58px, 8vh, 88px);
   }
