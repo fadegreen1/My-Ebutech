@@ -122,6 +122,19 @@ function badgeHtml(status) {
   return `<span class="badge ${cls}">${label}</span>`;
 }
 
+// Which part of the site the client booked from (Residential / Commercial /
+// Institution / General). Colour-coded so it's scannable at a glance.
+function segmentBadge(segment) {
+  const map = {
+    residential:  ['#0E7C66', 'Residential'],
+    commercial:   ['#B8860B', 'Commercial'],
+    institutions: ['#334E68', 'Institution'],
+    general:      ['#777777', 'General'],
+  };
+  const [color, label] = map[segment] || map.general;
+  return `<span class="badge" style="background:${color}1a;color:${color};border:1px solid ${color}55;">${label}</span>`;
+}
+
 function showAlert(el, msg, type = 'error') {
   el.textContent = msg;
   el.className = `inline-alert ${type} show`;
@@ -509,6 +522,7 @@ window.openRequestModal = async (id) => {
           </div>
         </div>
         <div class="detail-item"><div class="detail-label">State</div><div class="detail-value">${esc(r.state)}</div></div>
+        <div class="detail-item"><div class="detail-label">Booked From</div><div class="detail-value">${segmentBadge(r.segment)}</div></div>
         <div class="detail-item"><div class="detail-label">Property Type</div><div class="detail-value">${esc(r.propertyType || '—')}</div></div>
         <div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(r.address)}</div></div>
         <div class="detail-item"><div class="detail-label">Preferred Date</div><div class="detail-value">${r.preferredDate ? fmtDate(r.preferredDate) : '—'}</div></div>

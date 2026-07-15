@@ -56,10 +56,20 @@ const contactInquirySchema = new mongoose.Schema(
       minlength: [5, 'Address must be at least 5 characters'],
       maxlength: [300, 'Address cannot exceed 300 characters'],
     },
+    // Which audience/site section the client booked from. Gives the admin an
+    // immediate sense of the job context even before reading the property type.
+    segment: {
+      type: String,
+      enum: ['residential', 'commercial', 'institutions', 'general'],
+      default: 'general',
+    },
+    // Free text (labels are segment-specific and controlled by the booking
+    // form), so it isn't tied to a fixed enum. Required per business rule.
     propertyType: {
       type: String,
-      enum: ['Home', 'Office', 'Shop', 'Hotel', 'Church', 'School', 'Factory', 'Estate', 'Other'],
-      default: 'Other',
+      required: [true, 'Property type is required'],
+      trim: true,
+      maxlength: [60, 'Property type cannot exceed 60 characters'],
     },
     preferredDate: {
       type: Date,

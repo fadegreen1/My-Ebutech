@@ -241,7 +241,12 @@ app.get('/contact', renderPage('contact'));
 app.get('/residential', renderPage('residential'));
 app.get('/commercial', renderPage('commercial'));
 app.get('/institutions', renderPage('institutions'));
-app.get('/book-a-service', renderPage('book-a-service'));
+app.get('/book-a-service', (req, res) => {
+  const meta = PAGES['book-a-service'];
+  const allowed = ['residential', 'commercial', 'institutions', 'general'];
+  const segment = allowed.includes(req.query.segment) ? req.query.segment : 'general';
+  res.render(meta.view, { title: meta.title, desc: meta.desc, active: 'book-a-service', mode: 'personal', segment });
+});
 app.get('/our-professionals', renderPage('our-professionals'));
 
 // ── Business experience (separate site version) ──────────────────────────────

@@ -1,11 +1,48 @@
 <%- include('../partials/head-nav', { title, desc, active }) %>
 
+<%
+  // The form adapts to the section the client booked from (segment). Each
+  // segment gets its own heading, microcopy and property-type list.
+  var segKey = (typeof segment !== 'undefined' && segment) ? segment : 'general';
+  var SEG = {
+    residential: {
+      badge: 'Home Service', eyebrow: 'HOME SERVICE REQUEST',
+      title: 'Book a service for your home.',
+      lead: "Tell us what you need and we'll send a verified professional to your home.",
+      addr: 'Home address (where the service is needed)',
+      propTypes: ['Home / House', 'Apartment / Flat', 'Duplex', 'Bungalow', 'Self-Contained', 'Estate Home', 'Other'],
+    },
+    commercial: {
+      badge: 'Commercial Service', eyebrow: 'COMMERCIAL SERVICE REQUEST',
+      title: 'Book a service for your business.',
+      lead: "Tell us what your premises need and we'll match you with the right professional.",
+      addr: 'Business address (where the service is needed)',
+      propTypes: ['Office', 'Shop / Store', 'Supermarket', 'Restaurant / Lounge', 'Hotel / Guest House', 'Warehouse', 'Filling Station', 'Other'],
+    },
+    institutions: {
+      badge: 'Institution Service', eyebrow: 'INSTITUTION SERVICE REQUEST',
+      title: 'Book a service for your facility.',
+      lead: "Tell us what your facility needs and we'll send a verified team.",
+      addr: 'Facility address (where the service is needed)',
+      propTypes: ['School', 'Church', 'Mosque', 'Hospital / Clinic', 'Estate / Facility', 'Government Building', 'Hall / Event Centre', 'Other'],
+    },
+    general: {
+      badge: '', eyebrow: 'BOOK A SERVICE',
+      title: 'Tell us what you need.',
+      lead: "Fill in a few details and we'll match you with a verified professional, usually within 24 hours.",
+      addr: 'Full Address (where the service is needed)',
+      propTypes: ['Home', 'Office', 'Shop', 'Hotel', 'Church', 'School', 'Factory', 'Estate', 'Other'],
+    },
+  };
+  var seg = SEG[segKey] || SEG.general;
+%>
+
   <!-- ==================== PAGE HERO ==================== -->
   <section class="page-hero">
     <div class="container">
-      <span class="eyebrow">BOOK A SERVICE</span>
-      <h1>Tell us what you need.</h1>
-      <p>Fill in a few details and we'll match you with a verified professional, usually within 24 hours.</p>
+      <span class="eyebrow"><%= seg.eyebrow %></span>
+      <h1><%= seg.title %></h1>
+      <p><%= seg.lead %></p>
     </div>
   </section>
 
@@ -29,6 +66,8 @@
 
       <!-- Right: request form (same fields/IDs the API expects) -->
       <div class="contact-form-wrap" id="request-form">
+        <% if (seg.badge) { %><span class="book-segment-badge"><%= seg.badge %></span><% } %>
+        <input type="hidden" id="reqSegment" value="<%= segKey %>" />
         <div class="contact-form-grid">
           <input type="text" placeholder="Your Name" class="form-input" id="reqName" />
           <input type="email" placeholder="Email Address" class="form-input" id="reqEmail" />
@@ -47,19 +86,11 @@
           <select class="form-input full-span" id="reqState">
             <option value="" disabled selected>State</option>
           </select>
-          <select class="form-input full-span" id="reqPropertyType">
-            <option value="" disabled selected>Property Type (optional)</option>
-            <option>Home</option>
-            <option>Office</option>
-            <option>Shop</option>
-            <option>Hotel</option>
-            <option>Church</option>
-            <option>School</option>
-            <option>Factory</option>
-            <option>Estate</option>
-            <option>Other</option>
+          <select class="form-input full-span" id="reqPropertyType" required>
+            <option value="" disabled selected>Property Type *</option>
+            <% seg.propTypes.forEach(function (pt) { %><option><%= pt %></option><% }); %>
           </select>
-          <input type="text" placeholder="Full Address (where the service is needed)" class="form-input full-span" id="reqAddress" />
+          <input type="text" placeholder="<%= seg.addr %>" class="form-input full-span" id="reqAddress" />
 
           <div class="form-field full-span">
             <label class="form-field-label" for="reqDate">Preferred Service Date <span>(optional)</span></label>

@@ -40,7 +40,7 @@
       <h1>Everything your home needs, one trusted call.</h1>
       <p>From a leaking tap to a personal chef, hire verified professionals for your home and get it done properly.</p>
       <div class="page-hero-actions">
-        <a href="/book-a-service" class="btn btn-primary">Book a Service <span class="btn-arrow">→</span></a>
+        <a href="/book-a-service?segment=residential" class="btn btn-primary">Book a Service <span class="btn-arrow">→</span></a>
       </div>
     </div>
   </section>
@@ -62,7 +62,7 @@
             <div class="aud-chips">
               <% o.ex.forEach(function (e) { %><span class="aud-chip"><%= e %></span><% }); %>
             </div>
-            <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %>#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
+            <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %>&segment=residential#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
           </article>
         <% }); %>
       </div>
@@ -76,7 +76,7 @@
         <span class="eyebrow">A LITTLE LUXURY</span>
         <h2>Get a personal chef at home.</h2>
         <p>Enjoy tasty, freshly cooked meals without the stress. Book a verified chef for a one-off dinner, a special occasion, or regular home cooking, tailored to how you like it.</p>
-        <a href="/book-a-service" class="btn btn-outline-dark">Book a Chef <span class="btn-arrow">→</span></a>
+        <a href="/book-a-service?segment=residential" class="btn btn-outline-dark">Book a Chef <span class="btn-arrow">→</span></a>
       </div>
       <div class="aud-feature-badges">
         <div class="aud-badge"><strong>Home cooking</strong><span>Everyday meals, your way</span></div>
@@ -93,7 +93,7 @@
         <h3>Ready to sort your home?</h3>
         <p>Book a verified professional in a couple of minutes.</p>
       </div>
-      <a href="/book-a-service" class="btn btn-primary">Book a Service <span class="btn-arrow">→</span></a>
+      <a href="/book-a-service?segment=residential" class="btn btn-primary">Book a Service <span class="btn-arrow">→</span></a>
     </div>
   </section>
 

@@ -28,8 +28,14 @@ exports.submitContactForm = async (req, res, next) => {
       name, email, phone,
       serviceCategoryId, serviceGroupId, specificServiceId,
       state, address, propertyType, preferredDate,
-      message, consent,
+      message, consent, segment,
     } = req.body;
+
+    if (!propertyType || !String(propertyType).trim()) {
+      return next(new AppError('Please select a property type.', 400));
+    }
+    const allowedSegments = ['residential', 'commercial', 'institutions', 'general'];
+    const bookingSegment = allowedSegments.includes(segment) ? segment : 'general';
 
     let selection;
     try {
@@ -58,7 +64,8 @@ exports.submitContactForm = async (req, res, next) => {
       specificService: selection.specificService,
       state,
       address,
-      propertyType: propertyType || 'Other',
+      segment: bookingSegment,
+      propertyType: String(propertyType).trim(),
       preferredDate: preferredDate || undefined,
       message,
       attachments,
@@ -75,6 +82,7 @@ exports.submitContactForm = async (req, res, next) => {
       Promise.all([
         sendContactFormEmail({
           name, email, phone, serviceLabel, message, state, address, propertyType, preferredDate,
+          segment: bookingSegment,
           serviceCategoryName: selection.serviceCategory.name,
           specificServiceName: selection.specificService.name,
           submittedAt: inquiry.createdAt,

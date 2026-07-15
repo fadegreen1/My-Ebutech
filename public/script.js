@@ -192,6 +192,8 @@
   const groupSelect = document.getElementById('reqGroup');
   const serviceSelect = document.getElementById('reqService');
   const stateSelect = document.getElementById('reqState');
+  const propertyTypeSelect = document.getElementById('reqPropertyType');
+  const segmentInput = document.getElementById('reqSegment');
 
   let serviceCatalogue = []; // full active tree fetched from the API
 
@@ -316,7 +318,7 @@
     const requiredTextInputs = [
       'reqName', 'reqEmail', 'reqPhone', 'reqAddress', 'reqMessage',
     ].map((id) => document.getElementById(id));
-    const requiredSelects = [categorySelect, groupSelect, serviceSelect, stateSelect];
+    const requiredSelects = [categorySelect, groupSelect, serviceSelect, stateSelect, propertyTypeSelect];
     const consentCheckbox = document.getElementById('reqConsent');
 
     function markInvalid(el, invalid) {
@@ -346,7 +348,7 @@
       requiredSelects.forEach((select) => {
         const invalid = !select.value;
         markInvalid(select, invalid);
-        if (invalid) fail('Please select your service and state from the dropdowns.');
+        if (invalid) fail('Please select your service, state and property type.');
       });
 
       const consentRow = document.querySelector('.form-consent-row');
@@ -370,7 +372,8 @@
       fd.append('specificServiceId', serviceSelect.value);
       fd.append('state', stateSelect.value);
       fd.append('address', document.getElementById('reqAddress').value.trim());
-      const propertyType = document.getElementById('reqPropertyType').value;
+      fd.append('segment', (segmentInput && segmentInput.value) || 'general');
+      const propertyType = propertyTypeSelect.value;
       if (propertyType) fd.append('propertyType', propertyType);
       const preferredDate = document.getElementById('reqDate').value;
       if (preferredDate) fd.append('preferredDate', preferredDate);
