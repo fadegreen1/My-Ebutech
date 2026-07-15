@@ -2,29 +2,31 @@
 
 <%
   // For schools, churches, hospitals, estates and other institutions.
+  // `cat` maps each card to the real catalogue category so the Book a Service
+  // form pre-selects it (?category=<name>#request-form).
   const offerings = [
-    { t: 'Electrical & Power', d: 'Safe, reliable power for buildings that can never go dark.',
+    { t: 'Electrical & Power', cat: 'Electrical Services', d: 'Safe, reliable power for buildings that can never go dark.',
       ex: ['Church wiring', 'Three-phase installation', 'Generator changeover', 'Maintenance contracts'],
       ic: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>' },
-    { t: 'Solar & Backup Power', d: 'Cut running costs with solar and dependable backup.',
+    { t: 'Solar & Backup Power', cat: 'Solar Services', d: 'Cut running costs with solar and dependable backup.',
       ex: ['Solar projects', 'Inverter install', 'Battery banks', 'Off-grid systems'],
       ic: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
-    { t: 'Security & Safety', d: 'Protect people and property with modern security systems.',
+    { t: 'Security & Safety', cat: 'CCTV & Security Systems', d: 'Protect people and property with modern security systems.',
       ex: ['CCTV', 'Access control', 'Fire alarm systems', 'Security guards'],
       ic: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
-    { t: 'Cleaning & Hygiene', d: 'Clean, welcoming spaces for staff, students, and worshippers.',
+    { t: 'Cleaning & Hygiene', cat: 'Cleaning Services', d: 'Clean, welcoming spaces for staff, students, and worshippers.',
       ex: ['Church cleaning', 'Deep cleaning', 'Post-construction', 'Fumigation'],
       ic: '<path d="M19.4 7.34 16.66 4.6A2 2 0 0 0 14 4.53l-9 9a2 2 0 0 0-.57 1.21l-.44 4.44a1 1 0 0 0 1.1 1.1l4.44-.44a2 2 0 0 0 1.21-.57l9-9a2 2 0 0 0 .06-2.72Z"/><path d="m15 5 4 4"/>' },
-    { t: 'Water Systems', d: 'Steady, clean water for large buildings and campuses.',
+    { t: 'Water Systems', cat: 'Plumbing & Water Services', d: 'Steady, clean water for large buildings and campuses.',
       ex: ['Borehole technician', 'Water tanks', 'Pump installation', 'Water treatment'],
       ic: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
-    { t: 'Facility Management', d: 'One team to keep the whole facility running well.',
+    { t: 'Facility Management', cat: 'Facility Management', d: 'One team to keep the whole facility running well.',
       ex: ['Church maintenance', 'Estate maintenance', 'Building maintenance', 'Repairs'],
       ic: '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.8-.4l-5.2 4V8.5a.5.5 0 0 0-.8-.4l-5.2 4V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M7 18h.01M12 18h.01M17 18h.01"/>' },
-    { t: 'Interior & Finishing', d: 'Comfortable, well-finished halls, offices, and classrooms.',
+    { t: 'Interior & Finishing', cat: 'Interior & Finishing Services', d: 'Comfortable, well-finished halls, offices, and classrooms.',
       ex: ['POP ceiling', 'Painting', 'Tiling', 'Wall panels'],
       ic: '<path d="M12 22a9 9 0 1 1 9-10c0 1.5-1.2 2.5-2.5 2.5h-2.3c-1 0-1.7.9-1.4 1.8.4 1.3-.5 2.7-1.8 2.7Z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>' },
-    { t: 'Support Staff', d: 'Screened staff to keep day-to-day operations smooth.',
+    { t: 'Support Staff', cat: 'Workforce Supply', d: 'Screened staff to keep day-to-day operations smooth.',
       ex: ['Cleaners', 'Security personnel', 'Admin assistants', 'Caretakers'],
       ic: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
   ];
@@ -60,7 +62,7 @@
             <div class="aud-chips">
               <% o.ex.forEach(function (e) { %><span class="aud-chip"><%= e %></span><% }); %>
             </div>
-            <a href="/book-a-service" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
+            <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %>#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
           </article>
         <% }); %>
       </div>
