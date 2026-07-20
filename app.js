@@ -266,6 +266,13 @@ app.use('/api/site-content', siteContentRoutes); // Public CMS content for the m
 app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category → Group → Specific Service)
 app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
 
+// ── Keep-alive ping ───────────────────────────────────────────────────────────
+// Ultra-light endpoint for uptime pingers (UptimeRobot/cron-job.org) to keep the
+// free Render instance awake. No DB, no JSON build — just an instant 200 "pong".
+app.get('/api/ping', (req, res) => {
+  res.type('text/plain').status(200).send('pong');
+});
+
 // ── Health Check ──────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   res.status(200).json({
