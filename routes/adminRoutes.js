@@ -2,6 +2,7 @@
 // All /api/admin/* routes – auth, inquiry management, testimonials, stats, site content
 
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 
 const authController = require('../controllers/authController');
@@ -24,8 +25,24 @@ const {
   validate,
 } = require('../middleware/validators');
 
+// Brute-force protection for admin authentication: at most 10 attempts per IP
+// per 15 minutes across login + password-reset endpoints. This is far stricter
+// than the global /api limiter and is the primary defence against password
+// guessing and reset-link spam. Runs before the body validators so bad payloads
+// still count toward the limit.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: {
+    status: 'fail',
+    message: 'Too many attempts from this device. Please try again in 15 minutes.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // ── Auth ──────────────────────────────────────────────────────────────────────
-router.post('/auth/login',           adminLoginRules, validate, authController.login);
+router.post('/auth/login',           authLimiter, adminLoginRules, validate, authController.login);
 router.post('/auth/logout',          protect, authController.logout);
 router.get('/auth/me',               protect, authController.getMe);
 router.patch('/auth/change-password', protect, authController.changePassword);
@@ -34,8 +51,8 @@ router.patch('/auth/change-password', protect, authController.changePassword);
 router.post('/test-email', protect, restrictTo('admin'), authController.sendTestEmail);
 
 // Password reset (no auth needed – admin is locked out)
-router.post('/auth/forgot-password',       authController.forgotPassword);
-router.post('/auth/reset-password/:token', authController.resetPassword);
+router.post('/auth/forgot-password',       authLimiter, authController.forgotPassword);
+router.post('/auth/reset-password/:token', authLimiter, authController.resetPassword);
 
 // ── Inquiries ────────────────────────────────────────────────────────────────
 router.get('/inquiries/stats',  protect, contactController.getInquiryStats);

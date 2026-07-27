@@ -263,8 +263,11 @@ exports.forgotPassword = async (req, res, next) => {
         message: successMsg,
       };
 
-      // In development, expose the reset URL directly (no email configured)
-      if (process.env.NODE_ENV !== 'production') {
+      // Only in an explicit development environment do we expose the reset URL
+      // directly (no email configured). Fail-safe: if NODE_ENV is unset or
+      // anything other than 'development', the link is NEVER returned in the
+      // response — so a misconfigured deploy can't hand out password-reset links.
+      if (process.env.NODE_ENV === 'development') {
         responseData.devResetURL = resetURL;
       }
 

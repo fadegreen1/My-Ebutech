@@ -70,7 +70,18 @@ function applyRoleRestrictions() {
 // ═══════════════════════════════════════════════════════════════
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-NG', { day:'numeric', month:'short', year:'numeric' }) : '—';
 const fmtTime = (d) => d ? new Date(d).toLocaleString('en-NG', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
-const esc     = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+// Escape for safe interpolation into HTML — including quotes, so values placed
+// inside attributes (href, value, title) can't break out. For inline on* handlers
+// pass user/admin data as esc(JSON.stringify(value)) (see copyText / delete calls).
+const esc     = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+// Copy helper used by the request-detail copy buttons. Called as
+// copyText(esc(JSON.stringify(value))) so client-supplied data (e.g. a booking
+// email) is never inlined into a JS string — closing an XSS vector.
+window.copyText = (text, label) => {
+  try { navigator.clipboard.writeText(String(text)); toast((label || 'Copied') + ' copied', 'info', 2000); }
+  catch (_) { /* clipboard unavailable */ }
+};
 
 // ─── Lucide icon helper (replaces emoji glyphs with clean SVG icons) ───────
 const ICON_CDN = 'https://unpkg.com/lucide-static/icons/';
@@ -508,7 +519,7 @@ window.openRequestModal = async (id) => {
         <div class="detail-item"><div class="detail-label">Email</div>
           <div class="detail-value" style="display:flex;align-items:center;gap:6px;">
             <a href="mailto:${esc(r.email)}" style="color:var(--gold-dark)">${esc(r.email)}</a>
-            <button onclick="navigator.clipboard.writeText('${esc(r.email)}');toast('Email copied','info',2000)" style="background:none;border:none;cursor:pointer;color:var(--gray-light);padding:2px;" title="Copy">
+            <button onclick="copyText(${esc(JSON.stringify(r.email || ''))}, 'Email')" style="background:none;border:none;cursor:pointer;color:var(--gray-light);padding:2px;" title="Copy">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
             </button>
           </div>
@@ -516,7 +527,7 @@ window.openRequestModal = async (id) => {
         <div class="detail-item"><div class="detail-label">Phone</div>
           <div class="detail-value" style="display:flex;align-items:center;gap:6px;">
             <a href="tel:${esc(r.phone)}" style="color:var(--gold-dark)">${esc(r.phone)}</a>
-            <button onclick="navigator.clipboard.writeText('${esc(r.phone)}');toast('Phone copied','info',2000)" style="background:none;border:none;cursor:pointer;color:var(--gray-light);padding:2px;" title="Copy">
+            <button onclick="copyText(${esc(JSON.stringify(r.phone || ''))}, 'Phone')" style="background:none;border:none;cursor:pointer;color:var(--gray-light);padding:2px;" title="Copy">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
             </button>
           </div>
@@ -1217,7 +1228,7 @@ function renderCatalogue(query = '') {
               <div class="svc-actions">
                 <button class="icon-btn${offClass()}"${offAttr()} title="${svc.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleServiceActive('${svc._id}', ${!svc.isActive})">${svc.isActive ? icon('power', 14) : icon('check', 14)}</button>
                 <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openServiceModal('${svc._id}')">${icon('pencil', 14)}</button>
-                <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteService('${svc._id}', '${esc(svc.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
+                <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteService('${svc._id}', ${esc(JSON.stringify(svc.name || ''))})">${icon('trash-2', 14)}</button>
               </div>
             </div>`).join('')
         : '<div class="empty-hint">No specific services in this group yet.</div>';
@@ -1232,7 +1243,7 @@ function renderCatalogue(query = '') {
             <div class="grp-actions">
               <button class="icon-btn${offClass()}"${offAttr()} title="${grp.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleGroupActive('${grp._id}', ${!grp.isActive})">${grp.isActive ? icon('power', 14) : icon('check', 14)}</button>
               <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openGroupModal('${grp._id}')">${icon('pencil', 14)}</button>
-              <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteGroup('${grp._id}', '${esc(grp.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
+              <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteGroup('${grp._id}', ${esc(JSON.stringify(grp.name || ''))})">${icon('trash-2', 14)}</button>
             </div>
           </div>
           <div class="grp-body">
@@ -1253,7 +1264,7 @@ function renderCatalogue(query = '') {
           <div class="cat-actions">
             <button class="icon-btn${offClass()}"${offAttr()} title="${cat.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleCategoryActive('${cat._id}', ${!cat.isActive})">${cat.isActive ? icon('power', 14) : icon('check', 14)}</button>
             <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openCategoryModal('${cat._id}')">${icon('pencil', 14)}</button>
-            <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteCategory('${cat._id}', '${esc(cat.name).replace(/'/g, "\\'")}')">${icon('trash-2', 14)}</button>
+            <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteCategory('${cat._id}', ${esc(JSON.stringify(cat.name || ''))})">${icon('trash-2', 14)}</button>
           </div>
         </div>
         <div class="cat-body">
