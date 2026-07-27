@@ -1,31 +1,24 @@
 /* ============================================================
    EBUTECH – Main JavaScript
-   Handles: reload→home routing, mobile nav, scroll effects,
+   Handles: reload scroll-to-top, mobile nav, scroll effects,
             reveal animations, active nav link tracking,
             contact form submission, dynamic testimonials
    ============================================================ */
 
 /* ------------------------------------------------------------
-   0. RELOAD → HOME
-   App-like behaviour: whenever a page is *reloaded* (refresh
-   button / pull-to-refresh), send the visitor back to the home
-   page. Normal link clicks and back/forward are unaffected.
-   Runs before anything else so the redirect is instant.
+   0. REFRESH → TOP OF CURRENT PAGE
+   Refreshing stays on the same page (no forced redirect to the
+   home / personal section) and lands the visitor at the top of
+   that page, the way most sites behave. Deep links with a #hash
+   (e.g. /book-a-service#request-form) are left untouched so they
+   still scroll to their anchor.
    ------------------------------------------------------------ */
 (function () {
   try {
-    var path = window.location.pathname;
-    if (path === '/' || path === '/home') return; // already home
-
-    var isReload = false;
-    var navEntries = performance.getEntriesByType && performance.getEntriesByType('navigation');
-    if (navEntries && navEntries.length) {
-      isReload = navEntries[0].type === 'reload';
-    } else if (performance.navigation) {
-      isReload = performance.navigation.type === 1; // 1 === TYPE_RELOAD (legacy)
-    }
-
-    if (isReload) window.location.replace('/home');
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    window.addEventListener('load', function () {
+      if (!window.location.hash) window.scrollTo(0, 0);
+    });
   } catch (e) { /* no-op — never block the page over this */ }
 })();
 
