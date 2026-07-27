@@ -4,6 +4,15 @@
    Colors: #D4AF37 (antique gold), #1a1a1a (near-black), #fff
    ============================================================ */
 
+/* ---------- Web font (self-hosted so every device renders the same) ---------- */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/inter-variable.woff2') format('woff2');
+}
+
 /* ---------- CSS Variables ---------- */
 :root {
   --gold:       #D4AF37;
@@ -23,7 +32,7 @@
   --shadow:     0 4px 24px rgba(0,0,0,0.08);
   --shadow-lg:  0 8px 40px rgba(0,0,0,0.13);
   --transition: 0.25s ease;
-  --font:       -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font:       'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 /* ---------- Reset & Base ---------- */
@@ -59,8 +68,8 @@ button { cursor: pointer; border: none; background: none; font-family: var(--fon
   margin-bottom: 10px;
 }
 h1, h2, h3, h4 { font-family: var(--font); line-height: 1.2; color: var(--dark); }
-h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 800; }
-h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; }
+h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; letter-spacing: -0.5px; }
+h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 700; letter-spacing: -0.4px; }
 h3 { font-size: 1.15rem; font-weight: 700; }
 h4 { font-size: 1rem; font-weight: 700; }
 .hero-accent { color: var(--gold); }
