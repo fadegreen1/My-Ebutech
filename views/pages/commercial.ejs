@@ -17,7 +17,7 @@
     { t: 'Plumbing', cat: 'Plumbing & Water Services', d: 'Restrooms, water systems, pumps and drainage kept flowing.',
       ex: ['Restroom plumbing', 'Water systems', 'Pumps', 'Drainage', 'Leak repairs'],
       ic: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>' },
-    { t: 'Cleaning & Janitorial', cat: 'Cleaning Services', d: 'Offices, hotels and shops kept spotless, on a schedule that suits you.',
+    { t: 'Cleaning & Janitorial', cat: 'Cleaning Services', grp: 'Commercial', d: 'Offices, hotels and shops kept spotless, on a schedule that suits you.',
       ex: ['Office cleaning', 'Hotel cleaning', 'Deep cleaning', 'Post-construction'],
       ic: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>' },
     { t: 'Security & Surveillance', cat: 'CCTV & Security Systems', d: 'CCTV, alarms, access control and fencing to protect your premises.',
@@ -103,7 +103,7 @@
             <div class="aud-chips">
               <% o.ex.forEach(function (e) { %><span class="aud-chip"><%= e %></span><% }); %>
             </div>
-            <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %>&segment=commercial#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
+            <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %><%= o.grp ? '&group=' + encodeURIComponent(o.grp) : '' %>&segment=commercial#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
           </article>
         <% }); %>
       </div>

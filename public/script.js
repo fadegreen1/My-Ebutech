@@ -251,19 +251,24 @@
       categorySelect.value = cat._id;
       categorySelect.dispatchEvent(new Event('change')); // populate groups (runs synchronously)
 
-      // Optionally pre-fill the group and the specific service too, so deep-links
-      // (e.g. household-staff cards) land on a ready-to-submit form.
+      // Narrow the form down as far as we sensibly can:
+      //  - if the deep-link names a group, use it;
+      //  - otherwise, if the category has only one group, auto-select it
+      //    (there is nothing to choose, so skip that step for the client).
       const wantGroup = (params.get('group') || '').trim().toLowerCase();
-      if (wantGroup && groupSelect) {
-        const grp = (cat.groups || []).find((g) => (g.name || '').toLowerCase() === wantGroup);
-        if (grp) {
-          groupSelect.value = grp._id;
-          groupSelect.dispatchEvent(new Event('change')); // populate services (synchronously)
-          const wantSvc = (params.get('service') || '').trim().toLowerCase();
-          if (wantSvc && serviceSelect) {
-            const svc = (grp.services || []).find((s) => (s.name || '').toLowerCase() === wantSvc);
-            if (svc) serviceSelect.value = svc._id;
-          }
+      let grp = null;
+      if (wantGroup) {
+        grp = (cat.groups || []).find((g) => (g.name || '').toLowerCase() === wantGroup);
+      } else if ((cat.groups || []).length === 1) {
+        grp = cat.groups[0];
+      }
+      if (grp && groupSelect) {
+        groupSelect.value = grp._id;
+        groupSelect.dispatchEvent(new Event('change')); // populate services (synchronously)
+        const wantSvc = (params.get('service') || '').trim().toLowerCase();
+        if (wantSvc && serviceSelect) {
+          const svc = (grp.services || []).find((s) => (s.name || '').toLowerCase() === wantSvc);
+          if (svc) serviceSelect.value = svc._id;
         }
       }
 
