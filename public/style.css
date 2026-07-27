@@ -2167,7 +2167,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   position: relative;
   overflow: hidden;
   background: #0c0c0d;
-  padding: 72px 0 0;
+  padding: 48px 0 0;
 }
 .footer-glow{
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
@@ -2185,7 +2185,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   justify-content: space-between;
   gap: 44px;
   flex-wrap: wrap;
-  padding: 0 24px 44px;
+  padding: 0 24px 30px;
   border-bottom: 1px solid rgba(255,255,255,0.12);
 }
 .footer-nl-copy{ max-width: 460px; }
