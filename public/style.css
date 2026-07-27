@@ -2142,12 +2142,12 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 
 .final-cta{
-  /* Ends on a mid-charcoal (not the footer's near-black) so there is a clear
-     tonal step down into the footer instead of one continuous dark block. */
+  /* Distinctly lighter graphite so it clearly reads as its own band, with a
+     hard step down into the near-black footer (no more one merged dark block). */
   background:
     radial-gradient(circle at 20% 15%, rgba(245,166,35,0.15) 0%, transparent 45%),
     radial-gradient(circle at 82% 92%, rgba(245,166,35,0.10) 0%, transparent 46%),
-    linear-gradient(180deg,#212127 0%,#1a1a1f 100%);
+    linear-gradient(180deg,#33333c 0%,#2a2a31 100%);
 }
 .final-cta h2{ color:#ffffff; }
 .final-cta p{ color:#b6b6bf; }
@@ -2159,8 +2159,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 .footer{
   position: relative;
   overflow: hidden;
-  background: #0c0c0d;
-  border-top: 1px solid rgba(255,255,255,0.16);
+  background: #08080a;
+  border-top: 1px solid rgba(255,255,255,0.22);
   padding: 72px 0 0;
 }
 .footer-glow{
