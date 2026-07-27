@@ -474,6 +474,18 @@ module.exports = [
           'Security personnel',
         ],
       },
+      {
+        name: 'Domestic & Home',
+        services: [
+          'Personal Chef',
+          'Nanny / Babysitter',
+          'Maid',
+          'Housekeeper',
+          'Domestic Assistant',
+          'Elderly Caregiver',
+          'Home Cleaner',
+        ],
+      },
     ],
   },
   {

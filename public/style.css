@@ -3048,32 +3048,82 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
 .aud-card {
   display: flex; flex-direction: column;
   background: var(--white); border: 1px solid var(--border);
-  border-radius: 18px; padding: 26px 24px;
-  transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+  border-radius: 20px; padding: 28px 26px;
+  transition: transform .3s cubic-bezier(.16,1,.3,1), box-shadow .3s ease, border-color .3s ease;
 }
-.aud-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); border-color: rgba(212,175,55,0.5); }
+.aud-card:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 24px 52px -26px rgba(20,20,25,0.28);
+  border-color: rgba(212,175,55,0.55);
+}
 .aud-ic {
-  width: 48px; height: 48px; border-radius: 14px;
+  width: 54px; height: 54px; border-radius: 15px;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(212,175,55,0.12); color: var(--gold-dark); margin-bottom: 16px;
+  color: var(--gold-dark); margin-bottom: 18px;
+  background: linear-gradient(145deg, rgba(212,175,55,0.20), rgba(212,175,55,0.05));
+  box-shadow: inset 0 0 0 1px rgba(212,175,55,0.22);
+  transition: background .3s ease, color .3s ease, box-shadow .3s ease, transform .3s ease;
 }
-.aud-ic svg { width: 25px; height: 25px; }
+.aud-ic svg { width: 26px; height: 26px; }
+.aud-card:hover .aud-ic {
+  background: linear-gradient(145deg, var(--gold-light), var(--gold-dark));
+  color: #1c1a12;
+  box-shadow: 0 10px 22px -8px rgba(212,175,55,0.55);
+  transform: translateY(-2px);
+}
 /* Numbered label for clean, icon-free premium cards */
 .aud-num { font-size: 12.5px; font-weight: 800; letter-spacing: 2.5px; color: var(--gold-dark); margin-bottom: 14px; }
-.aud-card h3 { font-size: 1.12rem; font-weight: 800; margin-bottom: 7px; color: var(--dark); }
-.aud-card > p { color: var(--gray); font-size: 14px; line-height: 1.6; margin-bottom: 15px; }
-.aud-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
+.aud-card h3 { font-size: 1.16rem; font-weight: 800; letter-spacing: -0.2px; margin-bottom: 8px; color: var(--dark); }
+.aud-card > p { color: var(--gray); font-size: 14px; line-height: 1.6; margin-bottom: 16px; }
+.aud-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .aud-chip {
-  font-size: 11.5px; font-weight: 600; color: var(--gray);
+  font-size: 11.5px; font-weight: 600; color: #52525b;
   background: var(--gray-bg); border: 1px solid var(--border);
-  padding: 4px 10px; border-radius: 999px;
+  padding: 5px 11px; border-radius: 999px;
+  transition: border-color .25s ease, color .25s ease, background .25s ease;
 }
+.aud-card:hover .aud-chip { border-color: rgba(212,175,55,0.3); }
 .aud-card-link {
   margin-top: auto; font-size: 13.5px; font-weight: 700; color: var(--gold-dark);
   display: inline-flex; align-items: center; gap: 6px;
   transition: gap var(--transition);
 }
 .aud-card:hover .aud-card-link { gap: 10px; }
+
+/* ── Household staff tiles (Residential) ─────────────────────────────────── */
+.home-staff { padding: 18px 0 78px; }
+.staff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 16px;
+  margin-top: 40px;
+}
+.staff-card {
+  display: flex; align-items: center; gap: 15px;
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: 16px; padding: 17px 20px;
+  transition: transform .3s cubic-bezier(.16,1,.3,1), box-shadow .3s ease, border-color .3s ease;
+}
+.staff-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 42px -24px rgba(20,20,25,0.26);
+  border-color: rgba(212,175,55,0.5);
+}
+.staff-ic {
+  flex: 0 0 auto; width: 46px; height: 46px; border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--gold-dark);
+  background: linear-gradient(145deg, rgba(212,175,55,0.20), rgba(212,175,55,0.05));
+  box-shadow: inset 0 0 0 1px rgba(212,175,55,0.22);
+  transition: background .3s ease, color .3s ease;
+}
+.staff-ic svg { width: 23px; height: 23px; }
+.staff-card:hover .staff-ic { background: linear-gradient(145deg, var(--gold-light), var(--gold-dark)); color: #1c1a12; }
+.staff-info { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.staff-info strong { font-size: 1rem; font-weight: 800; color: var(--dark); letter-spacing: -0.2px; }
+.staff-info span { font-size: 12.5px; color: var(--gray); line-height: 1.45; }
+.staff-arrow { flex: 0 0 auto; color: var(--gold-dark); font-weight: 700; font-size: 17px; transition: transform .3s ease; }
+.staff-card:hover .staff-arrow { transform: translateX(4px); }
 
 /* Feature strip (text + badges) */
 .aud-feature { padding: 20px 0 78px; }
