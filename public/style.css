@@ -2295,8 +2295,10 @@ h4 { font-size: 1rem; font-weight: 700; }
 
 /* ── Mobile: centre the CTAs (full-width pills) ───────────────────────── */
 @media (max-width: 640px){
-  .final-cta{ padding: 12px 14px 48px; }
-  .final-cta-inner{ padding: 54px 24px; border-radius: 20px; }
+  .final-cta{ padding: 10px 20px 44px; }
+  .final-cta-inner{ padding: 38px 22px; border-radius: 18px; }
+  .final-cta h2{ font-size: 1.35rem; }
+  .final-cta p{ font-size: 13px; }
   .hero-buttons, .cta-buttons, .cta-buttons-center,
   .projects-cta, .final-cta .cta-buttons { justify-content:center; }
   .workforce-teaser-inner{ justify-content:center; text-align:center; }
