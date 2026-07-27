@@ -568,9 +568,12 @@
    ═══════════════════════════════════════════════════════════════════ */
 (function () {
   const banner   = document.getElementById('scrollBanner');
-  const hero     = document.getElementById('home');
   const navbar   = document.getElementById('navbar');
 
+  // Personal section only — skip Business pages entirely
+  if (navbar && navbar.dataset.mode === 'business') return;
+
+  const hero     = document.getElementById('home') || document.querySelector('.page-hero');
   if (!banner || !hero) return;
 
   let dismissed  = false;
