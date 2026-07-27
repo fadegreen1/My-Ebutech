@@ -284,12 +284,14 @@ app.get('/commercial', renderPage('commercial'));
 app.get('/institutions', renderPage('institutions'));
 app.get('/book-a-service', (req, res) => {
   const meta = PAGES['book-a-service'];
-  const segmentCategories = require('./utils/segmentCategories');
+  const segmentRules = require('./utils/segmentRules');
   const allowed = ['residential', 'commercial', 'institutions', 'general'];
   const segment = allowed.includes(req.query.segment) ? req.query.segment : 'general';
-  // Scope the category list to the audience; the generic form shows everything.
-  const allowedCategories = segmentCategories[segment] || null;
-  res.render(meta.view, { title: meta.title, desc: meta.desc, active: 'book-a-service', mode: 'personal', segment, allowedCategories });
+  // Scope the form to the audience; the generic form shows everything.
+  const rule = segmentRules[segment] || null;
+  const allowedCategories = rule ? rule.categories : null;
+  const allowedGroups = rule ? rule.groups : null;
+  res.render(meta.view, { title: meta.title, desc: meta.desc, active: 'book-a-service', mode: 'personal', segment, allowedCategories, allowedGroups });
 });
 app.get('/our-professionals', renderPage('our-professionals'));
 

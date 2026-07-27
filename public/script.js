@@ -216,6 +216,49 @@
   }
 
   // ── Fetch the live Service Catalogue and populate Category → Group → Service ──
+  /* ---------------------------------------------------------
+     AUDIENCE SERVICE FILTER (mirrors utils/serviceFilter.js)
+     Hides services that name a different audience (e.g. "Church CCTV"
+     on the Commercial form) and heavy/industrial roles from homes and
+     institutions. Generic services show everywhere.
+     --------------------------------------------------------- */
+  const AUDIENCE_KEYWORDS = {
+    residential: ['home', 'house', 'apartment', 'flat', 'duplex', 'bungalow', 'self', 'move'],
+    commercial: ['office', 'shop', 'store', 'supermarket', 'restaurant', 'lounge', 'hotel', 'warehouse', 'bar'],
+    institutions: ['church', 'mosque', 'school', 'hospital', 'clinic', 'estate', 'government', 'campus', 'hostel'],
+  };
+  const HEAVY_KEYWORDS = ['industrial', 'factory', 'refinery', 'marine', 'rig', 'vessel', 'bulldozer', 'excavator', 'forklift', 'caterpillar', 'crane', 'truck'];
+  function hasWord(text, word) {
+    const esc = word.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
+    return new RegExp('\\b' + esc + '\\b', 'i').test(text);
+  }
+  function serviceAudiences(name) {
+    const n = String(name || '');
+    const tags = [];
+    Object.keys(AUDIENCE_KEYWORDS).forEach((a) => {
+      if (AUDIENCE_KEYWORDS[a].some((w) => hasWord(n, w))) tags.push(a);
+    });
+    return tags;
+  }
+  function isHeavyIndustrial(name) {
+    const n = String(name || '');
+    return HEAVY_KEYWORDS.some((w) => hasWord(n, w));
+  }
+  function serviceAllowed(name, segment) {
+    if (segment === 'general' || !segment) return true;
+    const tags = serviceAudiences(name);
+    if (tags.length) return tags.indexOf(segment) !== -1;
+    if (isHeavyIndustrial(name)) return segment === 'commercial';
+    return true;
+  }
+
+  function parseSelectJSON(attr) {
+    try {
+      const raw = (categorySelect.getAttribute(attr) || '').trim();
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
   async function loadServiceCatalogue() {
     if (!categorySelect) return;
     try {
@@ -224,20 +267,34 @@
       const data = raw ? JSON.parse(raw) : null;
       if (!res.ok || !data || !data.data) throw new Error('Could not load services');
 
-      // Scope the categories to the audience the form was opened for. The
-      // category select carries an allow-list (data-allowed) on the audience
-      // pages; the generic form leaves it empty and shows everything.
+      // Scope the whole tree to the audience this form was opened for:
+      //  1. keep only allowed categories,
+      //  2. within each, keep only allowed groups (Workforce Supply),
+      //  3. within each group, drop services meant for another audience,
+      //  4. drop any group / category left empty.
+      // The generic form leaves the allow-lists empty and shows everything.
+      const segEl = document.getElementById('reqSegment');
+      const segment = (segEl && segEl.value) || 'general';
+      const allowedCats = parseSelectJSON('data-allowed');
+      const allowedGroups = parseSelectJSON('data-allowed-groups') || {};
+      const catSet = (Array.isArray(allowedCats) && allowedCats.length)
+        ? new Set(allowedCats.map((s) => String(s).toLowerCase())) : null;
+
       let list = data.data || [];
-      const allowedRaw = (categorySelect.getAttribute('data-allowed') || '').trim();
-      if (allowedRaw) {
-        try {
-          const allowed = JSON.parse(allowedRaw);
-          if (Array.isArray(allowed) && allowed.length) {
-            const set = new Set(allowed.map((s) => String(s).toLowerCase()));
-            list = list.filter((c) => set.has(String(c.name || '').toLowerCase()));
-          }
-        } catch (e) { /* malformed allow-list → fall back to showing all */ }
-      }
+      if (catSet) list = list.filter((c) => catSet.has(String(c.name || '').toLowerCase()));
+
+      list = list.map((cat) => {
+        const gArr = allowedGroups[cat.name];
+        const gSet = (Array.isArray(gArr) && gArr.length)
+          ? new Set(gArr.map((s) => String(s).toLowerCase())) : null;
+        const groups = (cat.groups || [])
+          .filter((g) => !gSet || gSet.has(String(g.name || '').toLowerCase()))
+          .map((g) => Object.assign({}, g, {
+            services: (g.services || []).filter((s) => serviceAllowed(s.name, segment)),
+          }))
+          .filter((g) => g.services.length > 0);
+        return Object.assign({}, cat, { groups });
+      }).filter((cat) => cat.groups.length > 0);
 
       serviceCatalogue = list;
       categorySelect.innerHTML = '<option value="" disabled selected>Select Service Category</option>';
