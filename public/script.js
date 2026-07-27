@@ -224,7 +224,22 @@
       const data = raw ? JSON.parse(raw) : null;
       if (!res.ok || !data || !data.data) throw new Error('Could not load services');
 
-      serviceCatalogue = data.data;
+      // Scope the categories to the audience the form was opened for. The
+      // category select carries an allow-list (data-allowed) on the audience
+      // pages; the generic form leaves it empty and shows everything.
+      let list = data.data || [];
+      const allowedRaw = (categorySelect.getAttribute('data-allowed') || '').trim();
+      if (allowedRaw) {
+        try {
+          const allowed = JSON.parse(allowedRaw);
+          if (Array.isArray(allowed) && allowed.length) {
+            const set = new Set(allowed.map((s) => String(s).toLowerCase()));
+            list = list.filter((c) => set.has(String(c.name || '').toLowerCase()));
+          }
+        } catch (e) { /* malformed allow-list → fall back to showing all */ }
+      }
+
+      serviceCatalogue = list;
       categorySelect.innerHTML = '<option value="" disabled selected>Select Service Category</option>';
       serviceCatalogue.forEach((cat) => {
         const opt = document.createElement('option');

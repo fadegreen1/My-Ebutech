@@ -73,7 +73,7 @@
           <input type="email" placeholder="Email Address" class="form-input" id="reqEmail" />
           <input type="tel" placeholder="Phone Number" class="form-input full-span" id="reqPhone" />
 
-          <select class="form-input full-span" id="reqCategory">
+          <select class="form-input full-span" id="reqCategory" data-allowed='<%= (typeof allowedCategories !== "undefined" && allowedCategories) ? JSON.stringify(allowedCategories) : "" %>'>
             <option value="" disabled selected>Loading service categories…</option>
           </select>
           <select class="form-input full-span" id="reqGroup" disabled>
