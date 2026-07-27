@@ -270,9 +270,9 @@ const sendContactFormEmail = async ({
 }) => {
 
   const SEGMENT_LABEL = {
-    residential: 'Home (Residential)',
-    commercial: 'Commercial (Business)',
-    institutions: 'Institution',
+    residential: 'Residential',
+    commercial: 'Commercial',
+    institutions: 'Institutions',
     general: 'General',
   };
 
