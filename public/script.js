@@ -243,12 +243,30 @@
 
   function preselectCategoryFromURL() {
     try {
-      const wanted = (new URLSearchParams(window.location.search).get('category') || '').trim().toLowerCase();
-      if (!wanted) return;
-      const match = serviceCatalogue.find((c) => (c.name || '').toLowerCase() === wanted);
-      if (!match) return;
-      categorySelect.value = match._id;
-      categorySelect.dispatchEvent(new Event('change')); // cascade to populate groups
+      const params = new URLSearchParams(window.location.search);
+      const wantCat = (params.get('category') || '').trim().toLowerCase();
+      if (!wantCat) return;
+      const cat = serviceCatalogue.find((c) => (c.name || '').toLowerCase() === wantCat);
+      if (!cat) return;
+      categorySelect.value = cat._id;
+      categorySelect.dispatchEvent(new Event('change')); // populate groups (runs synchronously)
+
+      // Optionally pre-fill the group and the specific service too, so deep-links
+      // (e.g. household-staff cards) land on a ready-to-submit form.
+      const wantGroup = (params.get('group') || '').trim().toLowerCase();
+      if (wantGroup && groupSelect) {
+        const grp = (cat.groups || []).find((g) => (g.name || '').toLowerCase() === wantGroup);
+        if (grp) {
+          groupSelect.value = grp._id;
+          groupSelect.dispatchEvent(new Event('change')); // populate services (synchronously)
+          const wantSvc = (params.get('service') || '').trim().toLowerCase();
+          if (wantSvc && serviceSelect) {
+            const svc = (grp.services || []).find((s) => (s.name || '').toLowerCase() === wantSvc);
+            if (svc) serviceSelect.value = svc._id;
+          }
+        }
+      }
+
       // Scroll straight to the form itself (not the contact-info block above it).
       const target = document.getElementById('request-form') || contactFormWrap;
       if (target) setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
