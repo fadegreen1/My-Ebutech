@@ -1760,7 +1760,10 @@ h4 { font-size: 1rem; font-weight: 700; }
   line-height: 1.7;
   position: relative;
 }
-.page-hero-actions { position: relative; margin-top: 26px; display: flex; justify-content: center; }
+.page-hero-actions { position: relative; margin-top: 26px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+/* Secondary outline button reads as light on the dark page hero */
+.page-hero .btn-outline { color: #fff; border-color: rgba(255,255,255,0.4); background: transparent; }
+.page-hero .btn-outline:hover { background: #fff; color: var(--dark); border-color: #fff; }
 .not-found-hero { padding: 130px 0 110px; }
 
 /* ---------- Section sub paragraph (under section-header h2) ---------- */

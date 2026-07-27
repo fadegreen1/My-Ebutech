@@ -209,6 +209,18 @@ const PAGES = {
     desc: 'Work with EBUTECH — become a verified worker, register your service business, or partner with us on projects and contracts.',
     mode: 'business',
   },
+  'business-register': {
+    view: 'pages/business-register',
+    title: 'Register Your Business | EBUTECH for Business',
+    desc: 'List your service business on EBUTECH to reach new customers, win bigger jobs, and grow under a trusted brand.',
+    mode: 'business',
+  },
+  'business-partnerships': {
+    view: 'pages/business-partnerships',
+    title: 'Partnerships | EBUTECH for Business',
+    desc: 'Partner with EBUTECH to deliver projects, contracts, and workforce supply at scale with a vetted network of professionals.',
+    mode: 'business',
+  },
   privacy: {
     view: 'pages/privacy',
     title: 'Privacy Policy | EBUTECH Global Hub Innovation',
@@ -235,10 +247,14 @@ function renderPage(key) {
 
 app.get(['/', '/home'], renderPage('home'));
 app.get('/about', renderPage('about'));
-app.get('/join-workforce', renderPage('join-workforce'));
-// The application wizard lives on its own page; keep "Join Workforce" active in the nav.
+// "Become a Worker" is the Business-side worker-application flow, so both the
+// landing and the wizard render in Business mode with the "become-worker" nav
+// item highlighted.
+app.get('/join-workforce', (req, res) => {
+  res.render(PAGES['join-workforce'].view, { title: PAGES['join-workforce'].title, desc: PAGES['join-workforce'].desc, active: 'become-worker', mode: 'business' });
+});
 app.get('/apply', (req, res) => {
-  res.render(PAGES.apply.view, { title: PAGES.apply.title, desc: PAGES.apply.desc, active: 'join-workforce' });
+  res.render(PAGES.apply.view, { title: PAGES.apply.title, desc: PAGES.apply.desc, active: 'become-worker', mode: 'business' });
 });
 // Services is a rich display page rendered from the master service catalogue
 // (the same list the Contact form uses), so it always matches what clients can
@@ -275,6 +291,15 @@ app.get('/our-professionals', renderPage('our-professionals'));
 
 // ── Business experience (separate site version) ──────────────────────────────
 app.get('/business', renderPage('business'));
+// active keys match the Business nav link keys so the current page highlights.
+app.get('/business/register', (req, res) => {
+  const m = PAGES['business-register'];
+  res.render(m.view, { title: m.title, desc: m.desc, active: 'register-business', mode: 'business' });
+});
+app.get('/business/partnerships', (req, res) => {
+  const m = PAGES['business-partnerships'];
+  res.render(m.view, { title: m.title, desc: m.desc, active: 'partnerships', mode: 'business' });
+});
 
 // "Hire Professionals" + "Why EBUTECH" were merged into "Our Professionals";
 // keep the old URLs working by redirecting them.

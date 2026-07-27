@@ -19,9 +19,9 @@
   // Audience quick-links shown inline on the top bar (desktop) — mode aware.
   var topLinks = navMode === 'business'
     ? [
-        { href: '/business#register',   label: 'Register a Business', key: 'register-business' },
-        { href: '/business#worker',     label: 'Become a Worker',     key: 'become-worker' },
-        { href: '/business#partner',    label: 'Partnerships',        key: 'partnerships' },
+        { href: '/business/register',     label: 'Register a Business', key: 'register-business' },
+        { href: '/join-workforce',        label: 'Become a Worker',     key: 'become-worker' },
+        { href: '/business/partnerships', label: 'Partnerships',        key: 'partnerships' },
       ]
     : [
         { href: '/residential',  label: 'Residential',  key: 'residential' },
@@ -32,12 +32,12 @@
   // Full menu inside the hamburger overlay — mode aware.
   var menuLinks = navMode === 'business'
     ? [
-        { href: '/business',        label: 'Business Home',       key: 'business' },
-        { href: '/business#register', label: 'Register a Business', key: 'register-business' },
-        { href: '/business#worker',   label: 'Become a Worker',     key: 'become-worker' },
-        { href: '/business#partner',  label: 'Partnerships',        key: 'partnerships' },
-        { href: '/about',           label: 'About',               key: 'about' },
-        { href: '/contact',         label: 'Contact',             key: 'contact' },
+        { href: '/business',              label: 'Business Home',       key: 'business' },
+        { href: '/business/register',     label: 'Register a Business', key: 'register-business' },
+        { href: '/join-workforce',        label: 'Become a Worker',     key: 'become-worker' },
+        { href: '/business/partnerships', label: 'Partnerships',        key: 'partnerships' },
+        { href: '/about',                 label: 'About',               key: 'about' },
+        { href: '/contact',               label: 'Contact',             key: 'contact' },
       ]
     : [
         { href: '/home',              label: 'Home',              key: 'home' },
