@@ -1968,10 +1968,10 @@ h4 { font-size: 1rem; font-weight: 700; }
    there is clear space between it and the (dark) footer below. */
 .final-cta { padding: 24px 20px 68px; background: var(--gray-bg); text-align: center; }
 .final-cta-inner {
-  max-width: 960px;
+  max-width: 700px;
   margin: 0 auto;
-  padding: 52px 40px;
-  border-radius: 24px;
+  padding: 44px 40px;
+  border-radius: 22px;
   box-shadow: 0 30px 80px -40px rgba(0,0,0,0.55);
 }
 .final-cta h2 { font-size: clamp(1.5rem, 2.6vw, 2.15rem); margin-bottom: 12px; }
