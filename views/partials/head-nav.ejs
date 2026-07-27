@@ -64,12 +64,15 @@
         </div>
       </a>
 
-      <!-- Inline audience links (desktop) -->
+      <!-- Inline audience links (desktop). Personal only — in Business mode these
+           live in the hamburger to avoid duplicating the on-page path cards. -->
+      <% if (navMode !== 'business') { %>
       <nav class="nav-top" aria-label="Sections">
         <% topLinks.forEach(function (l) { %>
           <a href="<%= l.href %>" class="nav-top-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
         <% }); %>
       </nav>
+      <% } %>
 
       <!-- Right actions: Personal/Business toggle + hamburger -->
       <div class="nav-actions">

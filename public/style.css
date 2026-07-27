@@ -1746,8 +1746,10 @@ h4 { font-size: 1rem; font-weight: 700; }
 .page-hero .eyebrow { color: var(--gold-light); }
 .page-hero h1 {
   color: var(--white);
+  font-weight: 600;          /* lighter, more premium than the global 800 */
+  letter-spacing: -0.4px;
   margin-bottom: 14px;
-  max-width: 780px;
+  max-width: 820px;
   margin-left: auto;
   margin-right: auto;
   position: relative;
@@ -2944,6 +2946,8 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
   background: rgba(212,175,55,0.12); color: var(--gold-dark); margin-bottom: 16px;
 }
 .aud-ic svg { width: 25px; height: 25px; }
+/* Numbered label for clean, icon-free premium cards */
+.aud-num { font-size: 12.5px; font-weight: 800; letter-spacing: 2.5px; color: var(--gold-dark); margin-bottom: 14px; }
 .aud-card h3 { font-size: 1.12rem; font-weight: 800; margin-bottom: 7px; color: var(--dark); }
 .aud-card > p { color: var(--gray); font-size: 14px; line-height: 1.6; margin-bottom: 15px; }
 .aud-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
@@ -2977,6 +2981,23 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
 .aud-badge span { font-size: 13px; color: var(--gray); }
 
 .biz-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+
+/* ── Business home extras ───────────────────────────────────────────────── */
+.biz-hero-trust { margin-top: 22px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.4px; color: rgba(255,255,255,0.6); }
+.biz-intro { padding: 76px 0 18px; }
+.biz-intro-inner { max-width: 760px; margin: 0 auto; text-align: center; }
+.biz-intro h2 { font-size: clamp(1.6rem, 3.4vw, 2.3rem); font-weight: 700; margin-bottom: 16px; }
+.biz-intro p { color: var(--gray); font-size: 16.5px; line-height: 1.85; }
+.biz-work { padding: 74px 0; background: var(--gray-bg); }
+.biz-work-cloud { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 40px auto 0; max-width: 880px; }
+.biz-work-chip {
+  font-size: 14px; font-weight: 600; color: var(--dark);
+  background: var(--white); border: 1px solid var(--border);
+  padding: 10px 18px; border-radius: 999px;
+  transition: border-color var(--transition), transform var(--transition), box-shadow var(--transition);
+}
+.biz-work-chip:hover { border-color: var(--gold); transform: translateY(-2px); box-shadow: var(--shadow); }
+@media (max-width: 640px) { .biz-intro { padding: 54px 0 12px; } .biz-work { padding: 52px 0; } }
 
 /* ── Book a Service ─────────────────────────────────────────────────────── */
 .book-inner { align-items: start; }
