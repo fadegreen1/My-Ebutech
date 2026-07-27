@@ -5,31 +5,65 @@
   // `cat` maps each card to the real catalogue category so the Book a Service
   // form pre-selects it (?category=<name>#request-form).
   const offerings = [
-    { t: 'Shop & Office Fit-out', cat: 'Electrical Services', d: 'Wiring, interior finishing, and setups that get you open for business.',
-      ex: ['Office wiring', 'Shop wiring', 'Interior finishing', 'Network & internet'],
-      ic: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01"/>' },
-    { t: 'Air Conditioning', cat: 'Air Conditioning Services', d: 'Keep staff and customers comfortable with reliable cooling.',
-      ex: ['Split & cassette AC', 'AC servicing', 'Gas refilling', 'Repairs'],
-      ic: '<line x1="12" y1="2" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="19.1" y2="4.9"/>' },
-    { t: 'Cleaning Services', cat: 'Cleaning Services', d: 'A clean, professional space, on schedule, every time.',
-      ex: ['Office cleaning', 'Hotel cleaning', 'Post-construction', 'Deep cleaning'],
-      ic: '<path d="M19.4 7.34 16.66 4.6A2 2 0 0 0 14 4.53l-9 9a2 2 0 0 0-.57 1.21l-.44 4.44a1 1 0 0 0 1.1 1.1l4.44-.44a2 2 0 0 0 1.21-.57l9-9a2 2 0 0 0 .06-2.72Z"/><path d="m15 5 4 4"/>' },
-    { t: 'CCTV & Security', cat: 'CCTV & Security Systems', d: 'Protect stock, staff, and premises with modern security.',
-      ex: ['Office CCTV', 'Hotel CCTV', 'Access control', 'Security guards'],
-      ic: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z"/><circle cx="12" cy="13" r="4"/>' },
-    { t: 'Facility Management', cat: 'Facility Management', d: 'Ongoing upkeep so your space always looks and works its best.',
-      ex: ['Office maintenance', 'Hotel maintenance', 'Building maintenance', 'Repairs'],
-      ic: '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.8-.4l-5.2 4V8.5a.5.5 0 0 0-.8-.4l-5.2 4V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M7 18h.01M12 18h.01M17 18h.01"/>' },
-    { t: 'Hospitality Staff', cat: 'Workforce Supply', d: 'Reliable, screened staff for hotels, restaurants, and lounges.',
-      ex: ['Chef', 'Waiter / waitress', 'Housekeeper', 'Steward'],
-      ic: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
-    { t: 'Power & Solar', cat: 'Solar Services', d: 'Keep the business running with backup power and solar.',
-      ex: ['Generator install', 'Solar projects', 'Inverter install', 'Changeover'],
-      ic: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
-    { t: 'Fabrication & Signage', cat: 'Fabrication & Construction Support', d: 'Gates, handrails, metalwork, and reinforcement for your premises.',
-      ex: ['Welding', 'Metal fabrication', 'Gate repairs', 'Handrail fabrication'],
-      ic: '<path d="M15 12l-8.5 8.5a2.12 2.12 0 0 1-3-3L12 9"/><path d="M17.6 15 22 10.6"/><path d="m20.9 11.7-1.25-1.25a3.2 3.2 0 0 1-.93-2.25v-.86L16 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h.86c.85 0 1.65.33 2.25.93l1.25 1.25"/>' },
+    { t: 'Electrical & Power', cat: 'Electrical Services', d: 'Office, shop and building wiring, boards and changeover, done to code.',
+      ex: ['Office & shop wiring', 'Distribution boards', 'Generator changeover', 'Three-phase', 'Fault tracing', 'Maintenance contracts'],
+      ic: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M6 8h12v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4Z"/>' },
+    { t: 'Interiors & Fit-out', cat: 'Interior & Finishing Services', d: 'Partitions, POP, painting and flooring for a sharp, on-brand space.',
+      ex: ['Partitions', 'POP ceilings', 'Painting', 'Tiling', 'SPC flooring', 'Wall panels'],
+      ic: '<rect width="16" height="6" x="2" y="2" rx="2"/><path d="M10 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 0 2-2V7"/><rect width="4" height="6" x="8" y="16" rx="1"/>' },
+    { t: 'Air Conditioning', cat: 'Air Conditioning Services', d: 'Split, cassette and standing AC installed, serviced and repaired.',
+      ex: ['Split & cassette', 'Standing AC', 'Servicing', 'Gas refilling', 'Repairs'],
+      ic: '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>' },
+    { t: 'Plumbing & Water', cat: 'Plumbing & Water Services', d: 'Restrooms, water systems, pumps and drainage kept flowing.',
+      ex: ['Restroom plumbing', 'Water systems', 'Pumps', 'Drainage', 'Leak repairs'],
+      ic: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>' },
+    { t: 'Cleaning & Janitorial', cat: 'Cleaning Services', d: 'Offices, hotels and shops kept spotless, on a schedule that suits you.',
+      ex: ['Office cleaning', 'Hotel cleaning', 'Deep cleaning', 'Post-construction'],
+      ic: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>' },
+    { t: 'Security & Surveillance', cat: 'CCTV & Security Systems', d: 'CCTV, alarms, access control and fencing to protect your premises.',
+      ex: ['CCTV systems', 'Access control', 'Alarm systems', 'Electric fence', 'Intercoms'],
+      ic: '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2"/>' },
+    { t: 'Facility Management', cat: 'Facility Management', d: 'One team to maintain, service and manage your premises end to end.',
+      ex: ['Building maintenance', 'Office upkeep', 'Hotel & estate', 'Service contracts'],
+      ic: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>' },
+    { t: 'Power & Solar', cat: 'Solar Services', d: 'Solar, inverters and backup power that keep the business on.',
+      ex: ['Solar projects', 'Inverter install', 'Battery banks', 'Maintenance'],
+      ic: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
+    { t: 'Office Furniture', cat: 'Furniture & Interior Services', d: 'Workstations, cabinets, reception units and fittings built to spec.',
+      ex: ['Custom furniture', 'Cabinets', 'Wardrobes', 'Shelving', 'Reception desks'],
+      ic: '<path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 11v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-4 0Z"/><path d="M4 18v2"/><path d="M20 18v2"/>' },
+    { t: 'Appliance & Equipment', cat: 'Appliance Repair Services', d: 'Commercial fridges, kitchen and laundry equipment back in service fast.',
+      ex: ['Refrigeration', 'Kitchen equipment', 'Washers & dryers', 'Microwaves', 'Cookers'],
+      ic: '<path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/>' },
+    { t: 'Fabrication & Metalwork', cat: 'Fabrication & Construction Support', d: 'Gates, railings, canopies and structural metalwork made and fitted.',
+      ex: ['Welding', 'Metal fabrication', 'Gate repairs', 'Handrails', 'Reinforcement'],
+      ic: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
+    { t: 'Grounds & Landscaping', cat: 'Outdoor Services', d: 'Gardens, lawns and exteriors kept sharp for hotels, estates and offices.',
+      ex: ['Landscaping', 'Gardening', 'Grounds upkeep', 'Fumigation', 'Pest control'],
+      ic: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>' },
   ];
+
+  // Business & hospitality staff, mapped to the exact catalogue category, group
+  // and specific service so the booking form fills all the way down.
+  const staff = [
+    { t: 'Chef', cat: 'Workforce Supply', grp: 'Hospitality', svc: 'Chef', d: 'Kitchen talent for hotels and restaurants.',
+      ic: '<path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><line x1="6" x2="18" y1="17" y2="17"/>' },
+    { t: 'Waiter / Waitress', cat: 'Workforce Supply', grp: 'Hospitality', svc: 'Waiter/Waitress', d: 'Attentive front-of-house service.',
+      ic: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>' },
+    { t: 'Steward', cat: 'Workforce Supply', grp: 'Hospitality', svc: 'Steward', d: 'Dependable dining and event support.',
+      ic: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' },
+    { t: 'Housekeeper', cat: 'Workforce Supply', grp: 'Hospitality', svc: 'Housekeeper', d: 'Rooms and spaces kept guest-ready.',
+      ic: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>' },
+    { t: 'Cleaner', cat: 'Workforce Supply', grp: 'Hospitality', svc: 'Cleaner', d: 'Daily upkeep for a spotless premises.',
+      ic: '<path d="m16 22-1-4"/><path d="M19 13.99a1 1 0 0 0 1-1V12a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v.99a1 1 0 0 0 1 1"/><path d="M5 14h14l1.973 6.767A1 1 0 0 1 20 22H4a1 1 0 0 1-.973-1.233z"/><path d="m8 22 1-4"/>' },
+    { t: 'Security Guard', cat: 'Security Services', grp: 'General Services', svc: 'Security Guard', d: 'Trained watch over staff and stock.',
+      ic: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
+    { t: 'Front Desk', cat: 'Workforce Supply', grp: 'Office', svc: 'Customer Care Representative', d: 'Warm, professional reception & support.',
+      ic: '<path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4a1 1 0 0 1-1-1v-5a9 9 0 0 1 18 0v5a1 1 0 0 1-1 1h-2a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>' },
+    { t: 'Company Driver', cat: 'Workforce Supply', grp: 'Drivers', svc: 'Company Driver', d: 'Safe, reliable driving for your team.',
+      ic: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.5 2.8C1.4 11.3 1 12 1 12.8V16c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>' },
+  ];
+
   const svg = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 %>
 
@@ -51,7 +85,7 @@
       <div class="section-header">
         <span class="eyebrow">COMMERCIAL SERVICES</span>
         <h2>Built for the way you work.</h2>
-        <p class="section-sub">One trusted partner for every job your premises needs.</p>
+        <p class="section-sub">One trusted partner for every job your premises needs. Tap any service to book in minutes.</p>
       </div>
       <div class="aud-grid">
         <% offerings.forEach(function (o) { %>
@@ -64,6 +98,29 @@
             </div>
             <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %>&segment=commercial#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
           </article>
+        <% }); %>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== BUSINESS & SUPPORT STAFF ==================== -->
+  <section class="staff-section">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">BUSINESS &amp; SUPPORT STAFF</span>
+        <h2>Staff your business with confidence.</h2>
+        <p class="section-sub">Hire vetted, dependable people for hotels, restaurants, offices and shops, full-time, part-time, or one-off.</p>
+      </div>
+      <div class="staff-grid">
+        <% staff.forEach(function (s) { %>
+          <a href="/book-a-service?category=<%= encodeURIComponent(s.cat) %>&group=<%= encodeURIComponent(s.grp) %>&service=<%= encodeURIComponent(s.svc) %>&segment=commercial#request-form" class="staff-card" data-animate>
+            <span class="staff-ic"><%- svg(s.ic) %></span>
+            <span class="staff-info">
+              <strong><%= s.t %></strong>
+              <span><%= s.d %></span>
+            </span>
+            <span class="staff-arrow" aria-hidden="true">→</span>
+          </a>
         <% }); %>
       </div>
     </div>

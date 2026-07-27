@@ -3090,8 +3090,8 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
 }
 .aud-card:hover .aud-card-link { gap: 10px; }
 
-/* ── Household staff tiles (Residential) ─────────────────────────────────── */
-.home-staff { padding: 18px 0 78px; }
+/* ── Staff tiles (Residential household / Commercial support) ────────────── */
+.home-staff, .staff-section { padding: 18px 0 78px; }
 .staff-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
