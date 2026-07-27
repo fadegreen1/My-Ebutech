@@ -1964,7 +1964,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 .why-checklist-full .check-item { font-size: 14.5px; }
 
 /* ---------- Final CTA (Home) ---------- */
-.final-cta { padding: 90px 0; background: var(--gray-bg); text-align: center; }
+.final-cta { padding: 90px 0 100px; background: var(--gray-bg); text-align: center; }
 .final-cta-inner { max-width: 720px; margin: 0 auto; }
 .final-cta h2 { margin-bottom: 16px; }
 .final-cta p { color: var(--gray); font-size: 15px; line-height: 1.75; margin-bottom: 14px; }
@@ -2158,8 +2158,8 @@ h4 { font-size: 1rem; font-weight: 700; }
   position: relative;
   overflow: hidden;
   background: #0c0c0d;
-  border-top: 1px solid rgba(255,255,255,0.08);
-  padding: 60px 0 0;
+  border-top: 1px solid rgba(255,255,255,0.12);
+  padding: 72px 0 0;
 }
 .footer-glow{
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
