@@ -36,7 +36,31 @@ app.set('trust proxy', 1);
 // ── Security Headers (Helmet) ─────────────────────────────────────────────────
 app.use(
   helmet({
-    contentSecurityPolicy: false, // Disable for API; enable if serving HTML
+    // Content-Security-Policy tuned to what the site actually loads. Everything
+    // is same-origin except the Lucide icon SVGs (unpkg, loaded as <img>). We
+    // allow 'unsafe-inline' for scripts/handlers/styles because the admin
+    // dashboard uses inline onclick handlers and inline styles — but the real
+    // wins remain: no external script/object can be injected, data can only be
+    // sent back to our own origin (connect-src 'self' blocks exfiltration), and
+    // the app can't be framed (frame-ancestors 'none' → clickjacking defence).
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrcAttr: ["'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://unpkg.com'],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        mediaSrc: ["'self'", 'blob:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: [],
+      },
+    },
     crossOriginEmbedderPolicy: false,
   })
 );
