@@ -137,7 +137,7 @@ function badgeHtml(status) {
 // Institution / General). Colour-coded so it's scannable at a glance.
 function segmentBadge(segment) {
   const map = {
-    residential:  ['#0E7C66', 'Residential'],
+    residential:  ['#0E7C66', 'Home'],
     commercial:   ['#B8860B', 'Commercial'],
     institutions: ['#334E68', 'Institution'],
     general:      ['#777777', 'General'],
