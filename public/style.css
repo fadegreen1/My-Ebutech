@@ -2142,10 +2142,12 @@ h4 { font-size: 1rem; font-weight: 700; }
 }
 
 .final-cta{
+  /* Ends on a mid-charcoal (not the footer's near-black) so there is a clear
+     tonal step down into the footer instead of one continuous dark block. */
   background:
     radial-gradient(circle at 20% 15%, rgba(245,166,35,0.15) 0%, transparent 45%),
     radial-gradient(circle at 82% 92%, rgba(245,166,35,0.10) 0%, transparent 46%),
-    linear-gradient(180deg,#151517 0%,#0c0c0d 100%);
+    linear-gradient(180deg,#212127 0%,#1a1a1f 100%);
 }
 .final-cta h2{ color:#ffffff; }
 .final-cta p{ color:#b6b6bf; }
@@ -2158,7 +2160,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   position: relative;
   overflow: hidden;
   background: #0c0c0d;
-  border-top: 1px solid rgba(255,255,255,0.12);
+  border-top: 1px solid rgba(255,255,255,0.16);
   padding: 72px 0 0;
 }
 .footer-glow{
@@ -2177,8 +2179,8 @@ h4 { font-size: 1rem; font-weight: 700; }
   justify-content: space-between;
   gap: 44px;
   flex-wrap: wrap;
-  padding: 0 24px 40px;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
+  padding: 0 24px 44px;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
 }
 .footer-nl-copy{ max-width: 460px; }
 .footer-nl-copy h3{
