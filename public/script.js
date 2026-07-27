@@ -572,6 +572,8 @@
 
   // Personal section only — skip Business pages entirely
   if (navbar && navbar.dataset.mode === 'business') return;
+  // Skip Services and Book a Service — the banner is redundant there
+  if (document.getElementById('svcGrid') || document.getElementById('request-form')) return;
 
   const hero     = document.getElementById('home') || document.querySelector('.page-hero');
   if (!banner || !hero) return;
