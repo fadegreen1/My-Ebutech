@@ -1974,10 +1974,11 @@ h4 { font-size: 1rem; font-weight: 700; }
   border-radius: 22px;
   box-shadow: 0 30px 80px -40px rgba(0,0,0,0.55);
 }
-.final-cta h2 { font-size: clamp(1.5rem, 2.6vw, 2.15rem); margin-bottom: 12px; }
+.final-cta h2 { font-size: clamp(1.35rem, 2.1vw, 1.85rem); margin-bottom: 12px; }
 .final-cta p { color: var(--gray); font-size: 13.5px; line-height: 1.7; margin-bottom: 12px; }
 .final-cta-tagline { font-weight: 800; color: var(--dark); font-size: 13px; letter-spacing: 0.3px; margin-bottom: 24px; }
-.cta-buttons-center { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.final-cta .btn { padding: 10px 22px; font-size: 13.5px; }
+.cta-buttons-center { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
 
 /* ---------- Generic CTA strip (bottom of sub-pages) ---------- */
 .page-cta-strip { padding: 52px 0; background: var(--dark); }
@@ -2297,9 +2298,10 @@ h4 { font-size: 1rem; font-weight: 700; }
 @media (max-width: 640px){
   .final-cta{ padding: 8px 26px 40px; }
   .final-cta-inner{ padding: 28px 18px; border-radius: 18px; }
-  .final-cta h2{ font-size: 1.22rem; margin-bottom: 10px; }
+  .final-cta h2{ font-size: 1.1rem; margin-bottom: 10px; }
   .final-cta p{ font-size: 12.5px; line-height: 1.6; margin-bottom: 18px; }
   .final-cta .cta-buttons-center{ gap: 10px; }
+  .final-cta .btn{ padding: 10px 18px; font-size: 13px; max-width: 280px; }
   .hero-buttons, .cta-buttons, .cta-buttons-center,
   .projects-cta, .final-cta .cta-buttons { justify-content:center; }
   .workforce-teaser-inner{ justify-content:center; text-align:center; }
