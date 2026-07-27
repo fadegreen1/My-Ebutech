@@ -1964,8 +1964,16 @@ h4 { font-size: 1rem; font-weight: 700; }
 .why-checklist-full .check-item { font-size: 14.5px; }
 
 /* ---------- Final CTA (Home) ---------- */
-.final-cta { padding: 90px 0 100px; background: var(--gray-bg); text-align: center; }
-.final-cta-inner { max-width: 720px; margin: 0 auto; }
+/* Final CTA is a rounded dark card floating on the light page background, so
+   there is clear space between it and the (dark) footer below. */
+.final-cta { padding: 24px 20px 68px; background: var(--gray-bg); text-align: center; }
+.final-cta-inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 78px 40px;
+  border-radius: 24px;
+  box-shadow: 0 30px 80px -40px rgba(0,0,0,0.55);
+}
 .final-cta h2 { margin-bottom: 16px; }
 .final-cta p { color: var(--gray); font-size: 15px; line-height: 1.75; margin-bottom: 14px; }
 .final-cta-tagline { font-weight: 800; color: var(--dark); font-size: 14px; letter-spacing: 0.3px; margin-bottom: 30px; }
@@ -2141,13 +2149,12 @@ h4 { font-size: 1rem; font-weight: 700; }
   border-bottom: 1px solid rgba(255,255,255,0.06);
 }
 
-.final-cta{
-  /* Distinctly lighter graphite so it clearly reads as its own band, with a
-     hard step down into the near-black footer (no more one merged dark block). */
+.final-cta-inner{
+  /* Dark gradient lives on the card itself (not the full-width section). */
   background:
     radial-gradient(circle at 20% 15%, rgba(245,166,35,0.15) 0%, transparent 45%),
-    radial-gradient(circle at 82% 92%, rgba(245,166,35,0.10) 0%, transparent 46%),
-    linear-gradient(180deg,#33333c 0%,#2a2a31 100%);
+    radial-gradient(circle at 82% 90%, rgba(245,166,35,0.10) 0%, transparent 46%),
+    linear-gradient(180deg,#1c1c22 0%,#141418 100%);
 }
 .final-cta h2{ color:#ffffff; }
 .final-cta p{ color:#b6b6bf; }
@@ -2159,8 +2166,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 .footer{
   position: relative;
   overflow: hidden;
-  background: #08080a;
-  border-top: 1px solid rgba(255,255,255,0.22);
+  background: #0c0c0d;
   padding: 72px 0 0;
 }
 .footer-glow{
@@ -2289,6 +2295,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 
 /* ── Mobile: centre the CTAs (full-width pills) ───────────────────────── */
 @media (max-width: 640px){
+  .final-cta{ padding: 12px 14px 48px; }
+  .final-cta-inner{ padding: 54px 24px; border-radius: 20px; }
   .hero-buttons, .cta-buttons, .cta-buttons-center,
   .projects-cta, .final-cta .cta-buttons { justify-content:center; }
   .workforce-teaser-inner{ justify-content:center; text-align:center; }
