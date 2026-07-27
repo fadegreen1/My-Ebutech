@@ -684,3 +684,62 @@
   window.addEventListener('resize', update, { passive: true });
   update();
 })();
+
+/* ═══════════════════════════════════════════════════════════════════
+   NEWSLETTER SIGNUP (footer)
+   Posts the email to /api/subscribe and shows an inline status message.
+   ═══════════════════════════════════════════════════════════════════ */
+(function () {
+  var form = document.getElementById('newsletterForm');
+  if (!form) return;
+
+  var email  = document.getElementById('nlEmail');
+  var btn    = document.getElementById('nlBtn');
+  var msg    = document.getElementById('nlMsg');
+  var source = document.getElementById('nlSource');
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  function setMsg(text, type) {
+    msg.textContent = text;
+    msg.className = 'footer-nl-msg' + (type ? ' is-' + type : '');
+  }
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var value = (email.value || '').trim();
+
+    if (!EMAIL_RE.test(value)) {
+      setMsg('Please enter a valid email address.', 'error');
+      email.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    var original = btn.textContent;
+    btn.textContent = 'Subscribing…';
+
+    try {
+      var res = await fetch('/api/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: value, source: source ? source.value : 'personal' }),
+      });
+
+      var raw = await res.text();
+      var data = null;
+      if (raw) { try { data = JSON.parse(raw); } catch (e2) { /* ignore */ } }
+
+      if (!res.ok) {
+        throw new Error((data && data.message) || 'Something went wrong. Please try again.');
+      }
+
+      setMsg((data && data.message) || 'You are subscribed. Thank you!', 'success');
+      form.reset();
+    } catch (err) {
+      setMsg(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  });
+})();

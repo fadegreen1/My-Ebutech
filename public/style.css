@@ -2168,12 +2168,70 @@ h4 { font-size: 1rem; font-weight: 700; }
     radial-gradient(circle at 92% 12%, rgba(245,166,35,0.07) 0%, transparent 46%);
 }
 .footer .container{ position: relative; z-index: 1; }
+
+/* ── Footer newsletter ────────────────────────────────────────────────── */
+.footer-newsletter{ position: relative; z-index: 1; }
+.footer-newsletter-inner{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 44px;
+  flex-wrap: wrap;
+  padding: 0 24px 40px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.footer-nl-copy{ max-width: 460px; }
+.footer-nl-copy h3{
+  color: #fff; font-size: 20px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 8px;
+}
+.footer-nl-copy p{ color: #9a9aa4; font-size: 14px; line-height: 1.6; }
+.footer-nl-action{ flex: 0 1 430px; min-width: 280px; }
+.footer-nl-form{ display: flex; gap: 10px; }
+.footer-nl-input{
+  flex: 1; min-width: 0;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 10px;
+  padding: 13px 16px;
+  color: #fff; font-size: 14px; font-family: var(--font);
+  transition: border-color .2s, background .2s;
+}
+.footer-nl-input::placeholder{ color: #7d7d86; }
+.footer-nl-input:focus{
+  outline: none;
+  border-color: var(--gold);
+  background: rgba(255,255,255,0.08);
+}
+.footer-nl-btn{
+  flex: 0 0 auto;
+  background: linear-gradient(180deg, #F0D060 0%, #C09820 100%);
+  color: #1a1a1a; font-weight: 700; font-size: 14px;
+  padding: 13px 26px; border-radius: 10px;
+  font-family: var(--font);
+  transition: transform .15s ease, box-shadow .2s ease, opacity .2s ease;
+}
+.footer-nl-btn:hover{ transform: translateY(-1px); box-shadow: 0 6px 18px rgba(212,175,55,0.28); }
+.footer-nl-btn:disabled{ opacity: .6; cursor: default; transform: none; box-shadow: none; }
+.footer-nl-msg{ font-size: 13px; margin-top: 10px; min-height: 18px; }
+.footer-nl-msg.is-success{ color: #6fd08c; }
+.footer-nl-msg.is-error{ color: #f08a8a; }
+
+@media (max-width: 720px){
+  .footer-newsletter-inner{
+    flex-direction: column; align-items: stretch; gap: 20px; text-align: center;
+  }
+  .footer-nl-copy{ max-width: none; }
+  .footer-nl-action{ flex: none; min-width: 0; }
+  .footer-nl-form{ flex-direction: column; }
+  .footer-nl-msg{ text-align: center; }
+}
+
 .footer-inner{
   display: grid;
   grid-template-columns: 1.7fr 1fr 1fr 1.4fr;
   gap: 40px;
   align-items: flex-start;
-  padding: 8px 24px 44px;
+  padding: 44px 24px;
 }
 .footer-brand{ max-width: 340px; }
 .footer-logo{ display: inline-flex; align-items: center; gap: 10px; margin-bottom: 16px; }

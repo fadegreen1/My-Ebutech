@@ -1,19 +1,79 @@
+  <%
+    // Footer adapts to the site "world" (personal vs business). Falls back to
+    // personal wherever mode isn't passed (e.g. the Services route).
+    var footMode = (typeof mode !== 'undefined' && mode) ? mode : 'personal';
+    var footYear = new Date().getFullYear();
+    var footHome = footMode === 'business' ? '/business' : '/home';
+
+    // Column 1 — Company (shared, with a cross-link to the other world).
+    var companyLinks = [
+      { href: '/about',              label: 'About Us' },
+      { href: '/our-professionals',  label: 'Our Professionals' },
+      { href: '/industries',         label: 'Industries' },
+      footMode === 'business'
+        ? { href: '/home',     label: 'For Individuals' }
+        : { href: '/business', label: 'For Business' },
+      { href: '/contact',            label: 'Contact' },
+    ];
+
+    // Column 2 — mode specific.
+    var exploreTitle = footMode === 'business' ? 'Work With Us' : 'Explore';
+    var exploreLinks = footMode === 'business'
+      ? [
+          { href: '/join-workforce',        label: 'Become a Worker' },
+          { href: '/business/register',     label: 'Register a Business' },
+          { href: '/business/partnerships', label: 'Partnerships' },
+          { href: '/services',              label: 'All Services' },
+        ]
+      : [
+          { href: '/book-a-service', label: 'Book a Service' },
+          { href: '/services',       label: 'All Services' },
+          { href: '/residential',    label: 'Residential' },
+          { href: '/commercial',     label: 'Commercial' },
+          { href: '/institutions',   label: 'Institutions' },
+        ];
+
+    // Newsletter copy — mode aware.
+    var nlHeading = footMode === 'business' ? 'Grow with EBUTECH' : 'Stay in the loop';
+    var nlText = footMode === 'business'
+      ? 'New opportunities, tips, and updates for professionals and businesses, sent to your inbox.'
+      : 'Service tips, offers, and updates from EBUTECH, now and then. No spam.';
+  %>
+
   <!-- ==================== FOOTER ==================== -->
   <footer class="footer">
     <div class="footer-glow" aria-hidden="true"></div>
 
+    <!-- Newsletter signup -->
+    <div class="footer-newsletter">
+      <div class="container footer-newsletter-inner">
+        <div class="footer-nl-copy">
+          <h3><%= nlHeading %></h3>
+          <p><%= nlText %></p>
+        </div>
+        <div class="footer-nl-action">
+          <form class="footer-nl-form" id="newsletterForm" novalidate>
+            <input type="hidden" id="nlSource" value="<%= footMode %>">
+            <input type="email" id="nlEmail" class="footer-nl-input" placeholder="Enter your email" autocomplete="email" aria-label="Email address" required>
+            <button type="submit" class="footer-nl-btn" id="nlBtn">Subscribe</button>
+          </form>
+          <p class="footer-nl-msg" id="nlMsg" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+
     <div class="container footer-inner">
       <!-- Brand -->
       <div class="footer-brand">
-        <a href="/home" class="footer-logo">
+        <a href="<%= footHome %>" class="footer-logo">
           <span class="footer-logo-icon">
-            <img src="images/logo36.png" alt="EBUTECH Logo" class="logo-img" width="34" height="34">
+            <img src="/images/logo36.png" alt="EBUTECH Logo" class="logo-img" width="34" height="34">
           </span>
           <span class="footer-brand-name">EBUTECH</span>
         </a>
         <p class="footer-brand-desc">
-          Engineering excellence, facility management, and verified workforce
-          solutions, delivered by trusted professionals across Nigeria.
+          Engineering, facility management, and verified workforce solutions,
+          delivered by trusted professionals across Nigeria.
         </p>
         <div class="footer-social">
           <a href="#" class="social-icon" aria-label="Facebook"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12.06C22 6.51 17.52 2 12 2S2 6.51 2 12.06c0 5.02 3.66 9.17 8.44 9.94v-7.03H7.9v-2.91h2.54V9.84c0-2.51 1.49-3.89 3.77-3.89 1.09 0 2.23.2 2.23.2v2.46h-1.26c-1.24 0-1.63.78-1.63 1.57v1.89h2.78l-.45 2.91h-2.33V22c4.78-.77 8.44-4.92 8.44-9.94Z"/></svg></a>
@@ -26,20 +86,16 @@
       <!-- Link columns -->
       <nav class="footer-col">
         <h4>Company</h4>
-        <a href="/about">About Us</a>
-        <a href="/our-professionals">Our Professionals</a>
-        <a href="/industries">Industries</a>
-        <a href="/business">For Business</a>
-        <a href="/contact">Contact</a>
+        <% companyLinks.forEach(function (l) { %>
+          <a href="<%= l.href %>"><%= l.label %></a>
+        <% }); %>
       </nav>
 
       <nav class="footer-col">
-        <h4>Explore</h4>
-        <a href="/book-a-service">Book a Service</a>
-        <a href="/services">All Services</a>
-        <a href="/residential">Residential</a>
-        <a href="/commercial">Commercial</a>
-        <a href="/institutions">Institutions</a>
+        <h4><%= exploreTitle %></h4>
+        <% exploreLinks.forEach(function (l) { %>
+          <a href="<%= l.href %>"><%= l.label %></a>
+        <% }); %>
       </nav>
 
       <div class="footer-col footer-contact">
@@ -52,7 +108,7 @@
 
     <!-- Bottom bar -->
     <div class="container footer-bottom">
-      <span class="footer-copy">© 2024 EBUTECH Global Hub Innovation. All Rights Reserved.</span>
+      <span class="footer-copy">© <%= footYear %> EBUTECH Global Hub Innovation. All Rights Reserved.</span>
       <span class="footer-legal-links">
         <a href="/privacy">Privacy Policy</a>
         <span aria-hidden="true">·</span>

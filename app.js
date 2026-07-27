@@ -23,6 +23,7 @@ const testimonialRoutes = require('./routes/testimonialRoutes');
 const siteContentRoutes = require('./routes/siteContentRoutes');
 const serviceRoutes = require('./routes/serviceRoutes');
 const careerRoutes = require('./routes/careerRoutes');
+const newsletterRoutes = require('./routes/newsletterRoutes');
 
 const app = express();
 
@@ -314,6 +315,7 @@ app.use('/api/testimonials', testimonialRoutes);
 app.use('/api/site-content', siteContentRoutes); // Public CMS content for the main website
 app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category → Group → Specific Service)
 app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
+app.use('/api/subscribe', newsletterRoutes); // Public footer newsletter signups
 
 // ── Keep-alive ping ───────────────────────────────────────────────────────────
 // Ultra-light endpoint for uptime pingers (UptimeRobot/cron-job.org) to keep the
