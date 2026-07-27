@@ -66,15 +66,15 @@
       </div>
       <div class="aud-grid biz-grid">
         <% paths.forEach(function (p) { %>
-          <article class="aud-card" data-animate>
+          <a href="<%= p.href %>" class="aud-card biz-path" data-animate>
             <span class="aud-num"><%= p.n %></span>
             <h3><%= p.t %></h3>
             <p><%= p.d %></p>
             <div class="aud-chips">
               <% p.chips.forEach(function (c) { %><span class="aud-chip"><%= c %></span><% }); %>
             </div>
-            <a href="<%= p.href %>" class="aud-card-link"><%= p.cta %> <span aria-hidden="true">→</span></a>
-          </article>
+            <span class="biz-path-cta"><%= p.cta %> <span aria-hidden="true">→</span></span>
+          </a>
         <% }); %>
       </div>
     </div>

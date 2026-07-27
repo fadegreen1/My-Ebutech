@@ -102,11 +102,13 @@
           <a href="/business" class="nav-mode<%= navMode === 'business' ? ' is-active' : '' %>">Business</a>
         </div>
 
+        <% if (navMode !== 'business') { %>
         <div class="nav-menu-section">
           <% topLinks.forEach(function (l) { %>
             <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
           <% }); %>
         </div>
+        <% } %>
 
         <div class="nav-menu-section">
           <span class="nav-menu-label">Menu</span>

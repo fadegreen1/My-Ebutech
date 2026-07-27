@@ -2982,6 +2982,30 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
 
 .biz-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 
+/* Premium clickable path cards (Become a Worker / Register / Partnerships) */
+.biz-path { text-decoration: none; position: relative; overflow: hidden; padding: 32px 28px; }
+.biz-path::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, var(--gold-light), var(--gold-dark));
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.biz-path:hover::before { transform: scaleX(1); }
+.biz-path .aud-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 46px; height: 46px; border-radius: 50%;
+  border: 1.5px solid rgba(212,175,55,0.45); color: var(--gold-dark);
+  font-size: 15px; letter-spacing: 0.5px; margin-bottom: 20px;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+.biz-path:hover .aud-num { background: var(--gold); border-color: var(--gold); color: #1c1a12; }
+.biz-path h3 { font-size: 1.3rem; }
+.biz-path-cta {
+  margin-top: auto; padding-top: 4px; font-size: 14px; font-weight: 700; color: var(--gold-dark);
+  display: inline-flex; align-items: center; gap: 6px; transition: gap var(--transition);
+}
+.biz-path:hover .biz-path-cta { gap: 11px; }
+
 /* ── Business home extras ───────────────────────────────────────────────── */
 .biz-hero-trust { margin-top: 22px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.4px; color: rgba(255,255,255,0.6); }
 .biz-intro { padding: 76px 0 18px; }
