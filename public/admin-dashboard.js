@@ -1343,8 +1343,7 @@ document.getElementById('syncCatalogueBtn').addEventListener('click', () => {
       try {
         const res = await api('POST', '/admin/services/sync');
         const c = (res.data && res.data.created) || {};
-        const r = (res.data && res.data.removed) || {};
-        toast(`Catalogue updated · +${(c.categories || 0) + (c.groups || 0) + (c.services || 0)} added, −${(r.categories || 0) + (r.groups || 0) + (r.services || 0)} removed`, 'success', 5000);
+        toast(`Catalogue updated · ${c.categories || 0} categories, ${c.groups || 0} groups, ${c.services || 0} services`, 'success', 5000);
         loadCatalogue();
       } catch (err) {
         toast(err.message || 'Could not update the catalogue.', 'error');

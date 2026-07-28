@@ -318,101 +318,90 @@ exports.deleteService = async (req, res, next) => {
 /* ════════════════════════════════════════════════════════════════════════
    SYNC FROM MASTER LIST
    POST /api/admin/services/sync  (main-admin only)
-   Reconciles the live catalogue to the built-in master list
-   (utils/serviceCatalogueData.js): adds anything missing, refreshes order,
-   and removes categories/groups/services no longer in the master list. Lets
-   an admin push code-side catalogue changes to the live form from the
-   dashboard without shell access. Existing service requests keep their own
-   snapshot, so history is unaffected.
+   Rebuilds the live catalogue from the built-in master list
+   (utils/serviceCatalogueData.js) so an admin can push code-side catalogue
+   changes to the live form without shell access.
+
+   Done in a handful of bulk operations (not row-by-row) so it finishes in
+   well under a second and never hits a request timeout. Everything is built
+   in memory first, then the three collections are swapped. Existing service
+   requests keep their own snapshot of the chosen service, so history is
+   unaffected.
    ════════════════════════════════════════════════════════════════════════ */
 const serviceCatalogueData = require('../utils/serviceCatalogueData');
 
+const slugify = (str) =>
+  String(str).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
 exports.syncCatalogueFromMaster = async (req, res, next) => {
   try {
-    const created = { categories: 0, groups: 0, services: 0 };
-    const removed = { categories: 0, groups: 0, services: 0 };
+    // 1. Swap out the current catalogue (safe: nothing references these ids
+    //    long-term — requests store their own snapshot).
+    await Promise.all([
+      Service.deleteMany({}),
+      ServiceGroup.deleteMany({}),
+      ServiceCategory.deleteMany({}),
+    ]);
 
-    const fileCatNames = new Set(serviceCatalogueData.map((c) => c.name));
+    // 2. Categories (one insert).
+    const catDocs = await ServiceCategory.insertMany(
+      serviceCatalogueData.map((c, ci) => ({
+        name: c.name,
+        slug: slugify(c.name),
+        icon: c.icon,
+        displayOrder: ci,
+        isActive: true,
+      }))
+    );
+    const catIdByName = new Map(catDocs.map((c) => [c.name, c._id]));
 
-    for (let ci = 0; ci < serviceCatalogueData.length; ci++) {
-      const catData = serviceCatalogueData[ci];
+    // 3. Groups (one insert).
+    const groupsToInsert = [];
+    serviceCatalogueData.forEach((c) => {
+      c.groups.forEach((g, gi) => {
+        groupsToInsert.push({
+          name: g.name,
+          slug: slugify(g.name),
+          category: catIdByName.get(c.name),
+          displayOrder: gi,
+          isActive: true,
+        });
+      });
+    });
+    const groupDocs = await ServiceGroup.insertMany(groupsToInsert);
+    const groupIdByKey = new Map();
+    groupDocs.forEach((g) => groupIdByKey.set(String(g.category) + '|' + g.name, g._id));
 
-      let category = await ServiceCategory.findOne({ name: catData.name });
-      if (!category) {
-        category = await ServiceCategory.create({ name: catData.name, icon: catData.icon, displayOrder: ci });
-        created.categories++;
-      } else {
-        category.icon = catData.icon;
-        category.displayOrder = ci;
-        category.isActive = true;
-        await category.save({ validateBeforeSave: false });
-      }
-
-      // Remove groups (and their services) no longer in the master list.
-      const fileGroupNames = new Set(catData.groups.map((g) => g.name));
-      const dbGroups = await ServiceGroup.find({ category: category._id });
-      for (const g of dbGroups) {
-        if (!fileGroupNames.has(g.name)) {
-          await Service.deleteMany({ group: g._id });
-          await ServiceGroup.deleteOne({ _id: g._id });
-          removed.groups++;
-        }
-      }
-
-      for (let gi = 0; gi < catData.groups.length; gi++) {
-        const groupData = catData.groups[gi];
-
-        let group = await ServiceGroup.findOne({ name: groupData.name, category: category._id });
-        if (!group) {
-          group = await ServiceGroup.create({ name: groupData.name, category: category._id, displayOrder: gi });
-          created.groups++;
-        } else {
-          group.displayOrder = gi;
-          group.isActive = true;
-          await group.save({ validateBeforeSave: false });
-        }
-
-        // Remove services no longer in the master list for this group.
-        const fileServiceNames = new Set(groupData.services);
-        const dbServices = await Service.find({ group: group._id });
-        for (const s of dbServices) {
-          if (!fileServiceNames.has(s.name)) {
-            await Service.deleteOne({ _id: s._id });
-            removed.services++;
-          }
-        }
-
-        for (let si = 0; si < groupData.services.length; si++) {
-          const svcName = groupData.services[si];
-          let svc = await Service.findOne({ name: svcName, group: group._id });
-          if (!svc) {
-            await Service.create({ name: svcName, group: group._id, category: category._id, displayOrder: si });
-            created.services++;
-          } else {
-            svc.displayOrder = si;
-            svc.isActive = true;
-            await svc.save({ validateBeforeSave: false });
-          }
-        }
-      }
-    }
-
-    // Remove whole categories no longer in the master list.
-    const dbCats = await ServiceCategory.find({});
-    for (const c of dbCats) {
-      if (!fileCatNames.has(c.name)) {
-        const gs = await ServiceGroup.find({ category: c._id });
-        for (const g of gs) await Service.deleteMany({ group: g._id });
-        await ServiceGroup.deleteMany({ category: c._id });
-        await ServiceCategory.deleteOne({ _id: c._id });
-        removed.categories++;
-      }
-    }
+    // 4. Specific services (one insert).
+    const servicesToInsert = [];
+    serviceCatalogueData.forEach((c) => {
+      const catId = catIdByName.get(c.name);
+      c.groups.forEach((g) => {
+        const groupId = groupIdByKey.get(String(catId) + '|' + g.name);
+        g.services.forEach((s, si) => {
+          servicesToInsert.push({
+            name: s,
+            slug: slugify(s),
+            group: groupId,
+            category: catId,
+            displayOrder: si,
+            isActive: true,
+          });
+        });
+      });
+    });
+    if (servicesToInsert.length) await Service.insertMany(servicesToInsert);
 
     res.status(200).json({
       status: 'success',
-      message: 'Catalogue synced to the master list.',
-      data: { created, removed },
+      message: 'Catalogue updated to the master list.',
+      data: {
+        created: {
+          categories: catDocs.length,
+          groups: groupDocs.length,
+          services: servicesToInsert.length,
+        },
+      },
     });
   } catch (err) {
     next(err);
