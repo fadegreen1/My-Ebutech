@@ -125,10 +125,36 @@ app.use(compression());
 // ── Static Files (serve assets — css, js, images — from /public) ─────────────
 // Admin pages (admin-login.html etc.) also live here as plain static HTML
 // and are unaffected by the page routes below.
-app.use(express.static(path.join(__dirname, 'public')));
+//
+// Caching policy so visitors/admins never have to clear their cache to see an
+// update: HTML/JS/CSS are served "no-cache" — the browser keeps a copy but
+// revalidates with the server on every load (via ETag), getting an instant
+// 304 when nothing changed and the fresh file the moment it does. Images and
+// fonts rarely change, so they get a normal 7-day cache.
+app.use(express.static(path.join(__dirname, 'public'), {
+  etag: true,
+  lastModified: true,
+  setHeaders: (res, filePath) => {
+    if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    } else if (/\.(png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+    }
+  },
+}));
 
 // ── Static Files (serve uploaded Service Request attachments) ────────────────
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Server-rendered marketing pages: always revalidate so content updates show
+// without a manual cache clear. (Static assets and the API set their own
+// caching above/below; only fall through here for rendered HTML pages.)
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/uploads')) {
+    res.setHeader('Cache-Control', 'no-cache');
+  }
+  next();
+});
 
 // ── Marketing Site Pages (server-rendered EJS) ────────────────────────────────
 // Shared navbar/footer live in views/partials/ and are included on every page,
