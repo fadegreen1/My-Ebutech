@@ -64,57 +64,76 @@
         </div>
       </div>
 
-      <!-- Right: request form (same fields/IDs the API expects) -->
+      <!-- Right: request form (two steps; same field IDs the API expects) -->
       <div class="contact-form-wrap" id="request-form">
         <% if (seg.badge) { %><span class="book-segment-badge"><%= seg.badge %></span><% } %>
         <input type="hidden" id="reqSegment" value="<%= segKey %>" />
-        <div class="contact-form-grid">
-          <input type="text" placeholder="Your Name" class="form-input" id="reqName" />
-          <input type="email" placeholder="Email Address" class="form-input" id="reqEmail" />
-          <input type="tel" placeholder="Phone Number" class="form-input full-span" id="reqPhone" />
 
-          <select class="form-input full-span" id="reqCategory"
-            data-allowed='<%= (typeof allowedCategories !== "undefined" && allowedCategories) ? JSON.stringify(allowedCategories) : "" %>'
-            data-allowed-groups='<%= (typeof allowedGroups !== "undefined" && allowedGroups) ? JSON.stringify(allowedGroups) : "" %>'>
-            <option value="" disabled selected>Loading service categories…</option>
-          </select>
-          <select class="form-input full-span" id="reqGroup" disabled>
-            <option value="" disabled selected>Select a Service Category first</option>
-          </select>
-          <select class="form-input full-span" id="reqService" disabled>
-            <option value="" disabled selected>Select a Service Group first</option>
-          </select>
+        <!-- Step progress -->
+        <div class="book-progress" id="bookProgress">
+          <span class="book-progress-step is-active" data-step="1"><b>1</b> What &amp; where</span>
+          <span class="book-progress-line"></span>
+          <span class="book-progress-step" data-step="2"><b>2</b> Your details</span>
+        </div>
 
-          <select class="form-input full-span" id="reqState">
-            <option value="" disabled selected>State</option>
-          </select>
-          <select class="form-input full-span" id="reqPropertyType" required>
-            <option value="" disabled selected>Property Type *</option>
-            <% seg.propTypes.forEach(function (pt) { %><option><%= pt %></option><% }); %>
-          </select>
-          <input type="text" placeholder="<%= seg.addr %>" class="form-input full-span" id="reqAddress" />
+        <!-- STEP 1 — what & where -->
+        <div class="book-step" id="bookStep1">
+          <div class="contact-form-grid">
+            <select class="form-input full-span" id="reqCategory"
+              data-allowed='<%= (typeof allowedCategories !== "undefined" && allowedCategories) ? JSON.stringify(allowedCategories) : "" %>'
+              data-allowed-groups='<%= (typeof allowedGroups !== "undefined" && allowedGroups) ? JSON.stringify(allowedGroups) : "" %>'>
+              <option value="" disabled selected>Loading service categories…</option>
+            </select>
+            <select class="form-input full-span" id="reqService" disabled>
+              <option value="" disabled selected>Select a Service Category first</option>
+            </select>
 
-          <div class="form-field full-span">
-            <label class="form-field-label" for="reqDate">Preferred Service Date <span>(optional)</span></label>
-            <input type="date" class="form-input" id="reqDate" />
+            <select class="form-input" id="reqPropertyType" required>
+              <option value="" disabled selected>Property Type *</option>
+              <% seg.propTypes.forEach(function (pt) { %><option><%= pt %></option><% }); %>
+            </select>
+            <select class="form-input" id="reqState">
+              <option value="" disabled selected>State</option>
+            </select>
+            <input type="text" placeholder="<%= seg.addr %>" class="form-input full-span" id="reqAddress" />
           </div>
-
-          <textarea placeholder="Describe the service you need" class="form-input full-span form-textarea" id="reqMessage"></textarea>
-
-          <div class="form-field full-span">
-            <label class="form-field-label" for="reqAttachments">Upload Photos or Documents <span>(optional, up to 5 files, 8MB each)</span></label>
-            <input type="file" class="form-input form-file" id="reqAttachments" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" />
-          </div>
-
-          <label class="form-consent-row full-span" for="reqConsent">
-            <input type="checkbox" id="reqConsent" />
-            <span>I consent to be contacted by EBUTECH regarding this service request.</span>
-          </label>
-
-          <button type="button" class="btn btn-primary full-span form-submit" id="submitBtn">
-            Submit Request <span class="btn-arrow">→</span>
+          <button type="button" class="btn btn-primary full-span form-submit" id="nextBtn">
+            Continue <span class="btn-arrow">→</span>
           </button>
         </div>
+
+        <!-- STEP 2 — your details -->
+        <div class="book-step" id="bookStep2" hidden>
+          <div class="contact-form-grid">
+            <input type="text" placeholder="Your Name" class="form-input" id="reqName" />
+            <input type="tel" placeholder="Phone Number" class="form-input" id="reqPhone" />
+            <input type="email" placeholder="Email Address" class="form-input full-span" id="reqEmail" />
+
+            <div class="form-field full-span">
+              <label class="form-field-label" for="reqDate">Preferred Service Date <span>(optional)</span></label>
+              <input type="date" class="form-input" id="reqDate" />
+            </div>
+
+            <textarea placeholder="Describe the service you need" class="form-input full-span form-textarea" id="reqMessage"></textarea>
+
+            <div class="form-field full-span">
+              <label class="form-field-label" for="reqAttachments">Upload Photos or Documents <span>(optional, up to 5 files, 8MB each)</span></label>
+              <input type="file" class="form-input form-file" id="reqAttachments" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" />
+            </div>
+
+            <label class="form-consent-row full-span" for="reqConsent">
+              <input type="checkbox" id="reqConsent" />
+              <span>I consent to be contacted by EBUTECH regarding this service request.</span>
+            </label>
+          </div>
+          <div class="book-step-actions">
+            <button type="button" class="btn btn-outline-dark" id="backBtn"><span class="btn-arrow" style="transform:rotate(180deg)">→</span> Back</button>
+            <button type="button" class="btn btn-primary form-submit" id="submitBtn">
+              Submit Request <span class="btn-arrow">→</span>
+            </button>
+          </div>
+        </div>
+
         <div class="form-success" id="formSuccess">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><polyline points="20 6 9 17 4 12"/></svg>Thank you! We'll be in touch shortly.
         </div>

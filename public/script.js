@@ -182,7 +182,6 @@
   const formSuccess = document.getElementById('formSuccess');
   const contactFormWrap = document.querySelector('.contact-form-wrap');
   const categorySelect = document.getElementById('reqCategory');
-  const groupSelect = document.getElementById('reqGroup');
   const serviceSelect = document.getElementById('reqService');
   const stateSelect = document.getElementById('reqState');
   const propertyTypeSelect = document.getElementById('reqPropertyType');
@@ -313,6 +312,30 @@
     }
   }
 
+  // Populate the (flat) service dropdown for a chosen category. The catalogue's
+  // group level is folded away here — every service across the category's groups
+  // is listed directly, de-duplicated by name, and each option carries its group
+  // id (data-group) so we can still submit category → group → service.
+  function populateServices(cat) {
+    serviceSelect.innerHTML = '<option value="" disabled selected>Select the service you need</option>';
+    serviceSelect.disabled = true;
+    if (!cat) return;
+    const seen = new Set();
+    (cat.groups || []).forEach((grp) => {
+      (grp.services || []).forEach((svc) => {
+        const key = (svc.name || '').toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        const opt = document.createElement('option');
+        opt.value = svc._id;
+        opt.textContent = svc.name;
+        opt.dataset.group = grp._id;
+        serviceSelect.appendChild(opt);
+      });
+    });
+    serviceSelect.disabled = serviceSelect.options.length <= 1;
+  }
+
   function preselectCategoryFromURL() {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -321,27 +344,13 @@
       const cat = serviceCatalogue.find((c) => (c.name || '').toLowerCase() === wantCat);
       if (!cat) return;
       categorySelect.value = cat._id;
-      categorySelect.dispatchEvent(new Event('change')); // populate groups (runs synchronously)
+      categorySelect.dispatchEvent(new Event('change')); // builds the flat service list
 
-      // Narrow the form down as far as we sensibly can:
-      //  - if the deep-link names a group, use it;
-      //  - otherwise, if the category has only one group, auto-select it
-      //    (there is nothing to choose, so skip that step for the client).
-      const wantGroup = (params.get('group') || '').trim().toLowerCase();
-      let grp = null;
-      if (wantGroup) {
-        grp = (cat.groups || []).find((g) => (g.name || '').toLowerCase() === wantGroup);
-      } else if ((cat.groups || []).length === 1) {
-        grp = cat.groups[0];
-      }
-      if (grp && groupSelect) {
-        groupSelect.value = grp._id;
-        groupSelect.dispatchEvent(new Event('change')); // populate services (synchronously)
-        const wantSvc = (params.get('service') || '').trim().toLowerCase();
-        if (wantSvc && serviceSelect) {
-          const svc = (grp.services || []).find((s) => (s.name || '').toLowerCase() === wantSvc);
-          if (svc) serviceSelect.value = svc._id;
-        }
+      // Pre-select the specific service if the deep-link names one.
+      const wantSvc = (params.get('service') || '').trim().toLowerCase();
+      if (wantSvc) {
+        const opt = [...serviceSelect.options].find((o) => o.textContent.toLowerCase() === wantSvc);
+        if (opt) serviceSelect.value = opt.value;
       }
 
       // Scroll straight to the form itself (not the contact-info block above it).
@@ -352,62 +361,26 @@
 
   loadServiceCatalogue();
 
-  function resetCascadeFrom(level) {
-    if (level <= 1) {
-      groupSelect.innerHTML = '<option value="" disabled selected>Select a Service Category first</option>';
-      groupSelect.disabled = true;
-    }
-    if (level <= 2) {
-      serviceSelect.innerHTML = '<option value="" disabled selected>Select a Service Group first</option>';
-      serviceSelect.disabled = true;
-    }
-  }
-
   if (categorySelect) {
     categorySelect.addEventListener('change', () => {
       const cat = serviceCatalogue.find((c) => c._id === categorySelect.value);
-      resetCascadeFrom(2);
-      if (!cat || !cat.groups.length) {
-        groupSelect.innerHTML = '<option value="" disabled selected>No groups available for this category</option>';
-        return;
-      }
-      groupSelect.disabled = false;
-      groupSelect.innerHTML = '<option value="" disabled selected>Select Service Group</option>';
-      cat.groups.forEach((grp) => {
-        const opt = document.createElement('option');
-        opt.value = grp._id;
-        opt.textContent = grp.name;
-        groupSelect.appendChild(opt);
-      });
-    });
-  }
-
-  if (groupSelect) {
-    groupSelect.addEventListener('change', () => {
-      const cat = serviceCatalogue.find((c) => c._id === categorySelect.value);
-      const grp = cat && cat.groups.find((g) => g._id === groupSelect.value);
-      resetCascadeFrom(3);
-      if (!grp || !grp.services.length) {
-        serviceSelect.innerHTML = '<option value="" disabled selected>No services available in this group</option>';
-        return;
-      }
-      serviceSelect.disabled = false;
-      serviceSelect.innerHTML = '<option value="" disabled selected>Select Specific Service</option>';
-      grp.services.forEach((svc) => {
-        const opt = document.createElement('option');
-        opt.value = svc._id;
-        opt.textContent = svc.name;
-        serviceSelect.appendChild(opt);
-      });
+      populateServices(cat);
     });
   }
 
   if (submitBtn && contactFormWrap) {
-    const requiredTextInputs = [
-      'reqName', 'reqEmail', 'reqPhone', 'reqAddress', 'reqMessage',
-    ].map((id) => document.getElementById(id));
-    const requiredSelects = [categorySelect, groupSelect, serviceSelect, stateSelect, propertyTypeSelect];
+    const nextBtn = document.getElementById('nextBtn');
+    const backBtn = document.getElementById('backBtn');
+    const step1 = document.getElementById('bookStep1');
+    const step2 = document.getElementById('bookStep2');
+    const progress = document.getElementById('bookProgress');
+    const emailInput = document.getElementById('reqEmail');
     const consentCheckbox = document.getElementById('reqConsent');
+
+    // Step 1 = what & where; Step 2 = your details.
+    const step1Selects = [categorySelect, serviceSelect, propertyTypeSelect, stateSelect];
+    const step1Text = ['reqAddress'].map((id) => document.getElementById(id));
+    const step2Text = ['reqName', 'reqEmail', 'reqPhone', 'reqMessage'].map((id) => document.getElementById(id));
 
     function markInvalid(el, invalid) {
       if (!el) return;
@@ -417,28 +390,36 @@
     // Requires text before @, text after @, then a dot and a 2+ char TLD —
     // so "augustus@gmail" (no ".com") and "a@b.c" are rejected.
     const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    const emailInput = document.getElementById('reqEmail');
 
-    // Returns '' when the form is valid, otherwise a specific, friendly message.
-    function validateForm() {
+    // Step 1 validation (service, property type, state, address).
+    function validateStep1() {
       let firstMsg = '';
       const fail = (msg) => { if (!firstMsg) firstMsg = msg; };
+      step1Selects.forEach((select) => {
+        const invalid = !select.value;
+        markInvalid(select, invalid);
+        if (invalid) fail('Please choose your service, property type and state.');
+      });
+      step1Text.forEach((input) => {
+        const invalid = !input.value.trim();
+        markInvalid(input, invalid);
+        if (invalid) fail('Please add the address where the service is needed.');
+      });
+      return firstMsg;
+    }
 
-      requiredTextInputs.forEach((input) => {
+    // Step 2 validation (name, phone, email, message, consent).
+    function validateStep2() {
+      let firstMsg = '';
+      const fail = (msg) => { if (!firstMsg) firstMsg = msg; };
+      step2Text.forEach((input) => {
         const value = input.value.trim();
         const badEmail = input === emailInput && value && !EMAIL_RE.test(value);
         const invalid = !value || badEmail;
         markInvalid(input, invalid);
-        if (badEmail)      fail('Please enter a valid email address, e.g. name@example.com');
-        else if (invalid)  fail('Please fill in all the required fields.');
+        if (badEmail)     fail('Please enter a valid email address, e.g. name@example.com');
+        else if (invalid) fail('Please fill in your name, phone, email and a short description.');
       });
-
-      requiredSelects.forEach((select) => {
-        const invalid = !select.value;
-        markInvalid(select, invalid);
-        if (invalid) fail('Please select your service, state and property type.');
-      });
-
       const consentRow = document.querySelector('.form-consent-row');
       if (!consentCheckbox.checked) {
         if (consentRow) consentRow.style.color = '#e53935';
@@ -446,17 +427,30 @@
       } else if (consentRow) {
         consentRow.style.color = '';
       }
-
       return firstMsg;
     }
 
+    function setStep(n) {
+      const onTwo = n === 2;
+      step1.hidden = onTwo;
+      step2.hidden = !onTwo;
+      if (progress) {
+        progress.querySelectorAll('.book-progress-step').forEach((el) => {
+          el.classList.toggle('is-active', Number(el.dataset.step) <= n);
+        });
+      }
+      const top = document.getElementById('request-form') || contactFormWrap;
+      if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function buildFormData() {
+      const svcOpt = serviceSelect.selectedOptions[0];
       const fd = new FormData();
       fd.append('name', document.getElementById('reqName').value.trim());
       fd.append('email', document.getElementById('reqEmail').value.trim());
       fd.append('phone', document.getElementById('reqPhone').value.trim());
       fd.append('serviceCategoryId', categorySelect.value);
-      fd.append('serviceGroupId', groupSelect.value);
+      fd.append('serviceGroupId', (svcOpt && svcOpt.dataset.group) || '');
       fd.append('specificServiceId', serviceSelect.value);
       fd.append('state', stateSelect.value);
       fd.append('address', document.getElementById('reqAddress').value.trim());
@@ -476,21 +470,35 @@
     }
 
     function resetForm() {
-      requiredTextInputs.forEach((input) => { input.value = ''; markInvalid(input, false); });
+      [...step1Text, ...step2Text].forEach((input) => { input.value = ''; markInvalid(input, false); });
       document.getElementById('reqDate').value = '';
-      document.getElementById('reqPropertyType').selectedIndex = 0;
       document.getElementById('reqAttachments').value = '';
       consentCheckbox.checked = false;
       const consentRow = document.querySelector('.form-consent-row');
       if (consentRow) consentRow.style.color = '';
-      requiredSelects.forEach((select) => { select.selectedIndex = 0; markInvalid(select, false); });
-      resetCascadeFrom(1);
+      step1Selects.forEach((select) => { select.selectedIndex = 0; markInvalid(select, false); });
+      serviceSelect.innerHTML = '<option value="" disabled selected>Select a Service Category first</option>';
+      serviceSelect.disabled = true;
+      setStep(1);
     }
 
+    // Step navigation
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        const err = validateStep1();
+        if (err) { showFormMessage(err, 'error'); return; }
+        if (formSuccess) formSuccess.style.display = 'none';
+        setStep(2);
+      });
+    }
+    if (backBtn) backBtn.addEventListener('click', () => setStep(1));
+
     submitBtn.addEventListener('click', async () => {
-      const errorMsg = validateForm();
-      if (errorMsg) {
-        showFormMessage(errorMsg, 'error');
+      // Guard both steps (step 1 was validated on Continue, but re-check in case).
+      const err = validateStep1() || validateStep2();
+      if (err) {
+        if (validateStep1()) setStep(1);
+        showFormMessage(err, 'error');
         return;
       }
 
@@ -522,8 +530,8 @@
         setTimeout(() => {
           if (formSuccess) formSuccess.style.display = 'none';
         }, 6000);
-      } catch (err) {
-        showFormMessage(`${err.message}`, 'error');
+      } catch (err2) {
+        showFormMessage(`${err2.message}`, 'error');
       } finally {
         submitBtn.disabled = false;
         submitBtn.innerHTML = 'Submit Request <span class="btn-arrow">→</span>';
@@ -531,7 +539,7 @@
     });
 
     // Clear red border on correction
-    [...requiredTextInputs, ...requiredSelects].forEach((input) => {
+    [...step1Selects, ...step1Text, ...step2Text].forEach((input) => {
       input.addEventListener('input', () => markInvalid(input, false));
       input.addEventListener('change', () => markInvalid(input, false));
     });
