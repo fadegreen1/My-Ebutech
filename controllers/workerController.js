@@ -120,12 +120,16 @@ exports.sendWorkerLogin = async (req, res, next) => {
 
     const info = await provisionAndEmail(worker, req);
     logger.info(`Worker login link (re)sent: ${worker.fullName} (${info.workerNumber}) by admin ${req.admin.email}`);
+    const payload = { workerNumber: info.workerNumber, emailed: emailEnabled() };
+    // When email isn't configured there's no other way to deliver the link, so
+    // hand it back to the (authenticated) admin to pass on manually.
+    if (!emailEnabled()) payload.setupUrl = info.setupUrl;
     res.status(200).json({
       status: 'success',
       message: emailEnabled()
         ? `Login link emailed to ${worker.email}.`
-        : 'Login provisioned (email is not configured, so no link was sent).',
-      data: { workerNumber: info.workerNumber, emailed: emailEnabled() },
+        : 'Login provisioned. Email is not configured — copy the setup link below to the worker.',
+      data: payload,
     });
   } catch (err) {
     next(err);
