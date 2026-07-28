@@ -11,7 +11,6 @@ const state = {
   activeTab: 'overview',
   requests: { page: 1, pages: 1, total: 0, data: [], filters: { status: '', category: '', search: '' } },
   testimonials: [],
-  siteContent: null,
   catalogue: [],          // full Service Catalogue tree (admin view — includes disabled items)
   workers: [],            // Worker roster (Worker Management / Assignment picker)
   expandedCats: new Set(),
@@ -208,7 +207,6 @@ const TAB_TITLES = {
   applications: 'Professional Applications',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
-  website:      'Website Editor',
   settings:     'Settings',
 };
 
@@ -223,7 +221,6 @@ function switchTab(tab) {
   if (tab === 'applications') loadApplications();
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     loadCatalogue();
-  if (tab === 'website')      loadCMSContent();
   if (tab === 'reports')      initReports();
   // Close sidebar on mobile
   document.getElementById('sidebar').classList.remove('open');
@@ -1582,139 +1579,6 @@ document.getElementById('saveServiceBtn').addEventListener('click', async () => 
 
 closeModalOn('serviceModal', ['closeServiceModal', 'closeServiceModalFooter']);
 
-// ═══════════════════════════════════════════════════════════════
-// WEBSITE CMS EDITOR
-// ═══════════════════════════════════════════════════════════════
-async function loadCMSContent() {
-  const wrap = document.getElementById('editorSections');
-  if (state.siteContent) { renderCMS(); return; }
-  wrap.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading content…</span></div>';
-  try {
-    const res = await api('GET', '/site-content');
-    state.siteContent = res.data;
-    renderCMS();
-  } catch (err) {
-    wrap.innerHTML = `<div class="state-msg"><span class="emoji">${icon('triangle-alert', 18)}</span>${esc(err.message)}</div>`;
-  }
-}
-
-function renderCMS() {
-  const c = state.siteContent;
-  const wrap = document.getElementById('editorSections');
-  wrap.innerHTML = `
-    ${cmsSection('hero', `${icon('home', 18)} Hero Section`, `
-      <div class="form-group"><label>Eyebrow Text (small text above headline)</label>
-        <input type="text" id="cms-hero-eyebrow" value="${esc(c.hero?.eyebrow||'')}" /></div>
-      <div class="form-group"><label>Main Headline</label>
-        <textarea id="cms-hero-title" rows="3">${esc(c.hero?.title||'')}</textarea></div>
-      <div class="form-group"><label>Description Paragraph</label>
-        <textarea id="cms-hero-description" rows="3">${esc(c.hero?.description||'')}</textarea></div>
-      <div class="form-group"><label>CTA Button Text</label>
-        <input type="text" id="cms-hero-ctaText" value="${esc(c.hero?.ctaText||'')}" /></div>
-      <button class="btn btn-primary btn-sm" onclick="saveCMSSection('hero',['eyebrow','title','description','ctaText'])">
-        Save Hero Section
-      </button>`)}
-
-    ${cmsSection('about', `${icon('book-open', 18)} About Section`, `
-      <div class="form-group"><label>Eyebrow Text</label>
-        <input type="text" id="cms-about-eyebrow" value="${esc(c.about?.eyebrow||'')}" /></div>
-      <div class="form-group"><label>Section Heading</label>
-        <input type="text" id="cms-about-heading" value="${esc(c.about?.heading||'')}" /></div>
-      <div class="form-group"><label>First Paragraph</label>
-        <textarea id="cms-about-paragraph1" rows="3">${esc(c.about?.paragraph1||'')}</textarea></div>
-      <div class="form-group"><label>Second Paragraph</label>
-        <textarea id="cms-about-paragraph2" rows="3">${esc(c.about?.paragraph2||'')}</textarea></div>
-      <button class="btn btn-primary btn-sm" onclick="saveCMSSection('about',['eyebrow','heading','paragraph1','paragraph2'])">
-        Save About Section
-      </button>`)}
-
-    ${cmsSection('contact', `${icon('phone', 18)} Contact Information`, `
-      <div class="form-row">
-        <div class="form-group"><label>Display Phone</label>
-          <input type="text" id="cms-contact-phone" value="${esc(c.contact?.phone||'')}" placeholder="081-6012-5533" /></div>
-        <div class="form-group"><label>Raw Phone (for tel: links)</label>
-          <input type="text" id="cms-contact-phoneRaw" value="${esc(c.contact?.phoneRaw||'')}" placeholder="08160125533" /></div>
-      </div>
-      <div class="form-group"><label>WhatsApp Number (with country code)</label>
-        <input type="text" id="cms-contact-whatsapp" value="${esc(c.contact?.whatsapp||'')}" placeholder="+2348160125533" /></div>
-      <div class="form-group"><label>Email Address</label>
-        <input type="email" id="cms-contact-email" value="${esc(c.contact?.email||'')}" /></div>
-      <div class="form-group"><label>Address</label>
-        <input type="text" id="cms-contact-address" value="${esc(c.contact?.address||'')}" /></div>
-      <button class="btn btn-primary btn-sm" onclick="saveCMSSection('contact',['phone','phoneRaw','whatsapp','email','address'])">
-        Save Contact Info
-      </button>`)}
-
-    ${cmsSection('company', `${icon('building-2', 18)} Company Details`, `
-      <div class="form-group"><label>Company Name</label>
-        <input type="text" id="cms-company-name" value="${esc(c.company?.name||'')}" /></div>
-      <div class="form-group"><label>Tagline</label>
-        <input type="text" id="cms-company-tagline" value="${esc(c.company?.tagline||'')}" /></div>
-      <div class="form-group"><label>Registration Number (optional)</label>
-        <input type="text" id="cms-company-registrationNumber" value="${esc(c.company?.registrationNumber||'')}" /></div>
-      <button class="btn btn-primary btn-sm" onclick="saveCMSSection('company',['name','tagline','registrationNumber'])">
-        Save Company Details
-      </button>`)}
-  `;
-
-  // Accordion toggle
-  document.querySelectorAll('.editor-section-header').forEach(header => {
-    header.addEventListener('click', () => {
-      const section = header.closest('.editor-section');
-      const body    = section.querySelector('.editor-section-body');
-      const isOpen  = body.classList.contains('open');
-      document.querySelectorAll('.editor-section-body').forEach(b => b.classList.remove('open'));
-      document.querySelectorAll('.editor-section').forEach(s => s.classList.remove('expanded'));
-      if (!isOpen) { body.classList.add('open'); section.classList.add('expanded'); }
-    });
-  });
-  // Open first section by default
-  const firstBody = document.querySelector('.editor-section-body');
-  if (firstBody) { firstBody.classList.add('open'); firstBody.closest('.editor-section').classList.add('expanded'); }
-
-  // Sub-admins can view the Website Editor but not edit it — switch every
-  // control off and show a clear notice.
-  if (!isMainAdmin()) {
-    wrap.classList.add('cms-locked');
-    wrap.querySelectorAll('input, textarea, select, button').forEach((el) => { el.disabled = true; });
-    wrap.insertAdjacentHTML('afterbegin',
-      `<div class="restricted-banner">${icon('lock', 16)} The Website Editor is available to the main admin only. You can view the content, but editing is switched off for your account.</div>`);
-  }
-}
-
-function cmsSection(id, title, content) {
-  return `
-    <div class="editor-section" id="cms-section-${id}">
-      <div class="editor-section-header">
-        <h3 style="display:flex;align-items:center;gap:8px;">${title}</h3>
-        <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-      </div>
-      <div class="editor-section-body">
-        ${content}
-        <div class="inline-alert" id="cms-alert-${id}" style="margin-top:12px;"></div>
-      </div>
-    </div>`;
-}
-
-window.saveCMSSection = async (section, fields) => {
-  if (!requireAdmin()) return;
-  const alert = document.getElementById(`cms-alert-${section}`);
-  hideAlert(alert);
-  const data = {};
-  fields.forEach(f => {
-    const el = document.getElementById(`cms-${section}-${f}`);
-    if (el) data[f] = el.value;
-  });
-  try {
-    const res = await api('PATCH', '/admin/site-content', { section, data });
-    state.siteContent = res.data;
-    showAlert(alert, '✓ Saved! Changes are now live on your website.', 'success');
-    toast(`${section.charAt(0).toUpperCase() + section.slice(1)} section updated`, 'success');
-  } catch (err) {
-    showAlert(alert, err.message, 'error');
-    toast(err.message, 'error');
-  }
-};
 
 // ═══════════════════════════════════════════════════════════════
 // SETTINGS — CHANGE PASSWORD
@@ -1964,7 +1828,7 @@ document.addEventListener('keydown', (e) => {
   // G + key navigation
   if (e.key === 'g' && !inInput) { gPressed = true; setTimeout(() => gPressed = false, 1000); return; }
   if (gPressed && !inInput) {
-    const map = { o: 'overview', r: 'requests', t: 'testimonials', c: 'services', m: 'reports', w: 'website', s: 'settings' };
+    const map = { o: 'overview', r: 'requests', t: 'testimonials', c: 'services', m: 'reports', s: 'settings' };
     if (map[e.key]) { switchTab(map[e.key]); gPressed = false; }
   }
 });
