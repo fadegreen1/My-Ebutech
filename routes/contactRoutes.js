@@ -44,4 +44,14 @@ const trackLimiter = rateLimit({
 });
 router.get('/track/:code', trackLimiter, contactController.trackInquiry);
 
+// Submit the client's rating for a completed job (one per job).
+const rateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: { status: 'fail', message: 'Too many attempts. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.post('/track/:code/rate', rateLimiter, contactController.submitRating);
+
 module.exports = router;

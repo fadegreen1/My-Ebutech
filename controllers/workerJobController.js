@@ -12,8 +12,9 @@ const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const { hashToken } = require('../utils/workerCredentials');
+const baseUrl = require('../utils/baseUrl');
 const { emailEnabled } = require('../utils/email');
-const { sendClientWorkerEnRouteEmail, sendClientArrivalCodeEmail } = require('../utils/email');
+const { sendClientWorkerEnRouteEmail, sendClientArrivalCodeEmail, sendClientRatingRequest } = require('../utils/email');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -201,6 +202,15 @@ exports.complete = async (req, res, next) => {
 
     // Count the completed job toward the worker's record (feeds ranking later).
     Worker.updateOne({ _id: req.worker._id }, { $inc: { jobsCompleted: 1 } }).catch(() => {});
+
+    // Ask the client to rate the professional. (When Paystack lands, this moves
+    // to fire after successful payment instead of at completion.)
+    if (emailEnabled() && job.trackingCode) {
+      sendClientRatingRequest({
+        name: job.name, email: job.email, workerName: req.worker.fullName,
+        rateUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+      }).catch((e) => logger.error(`Rating request email failed: ${e.message}`));
+    }
 
     logger.info(`Job ${job.trackingCode}: COMPLETED by ${req.worker.workerNumber}, amount ₦${job.quotedAmount}`);
     // NOTE: the Paystack payment request to the client is the next phase; the

@@ -45,7 +45,13 @@ exports.getAllWorkers = async (req, res, next) => {
       ];
     }
 
-    const workers = await Worker.find(filter).sort({ fullName: 1 });
+    // Smart ranking: best-rated, most-experienced workers first so the
+    // assignment picker surfaces the strongest professionals at the top.
+    // `sort=name` falls back to alphabetical when the admin wants it.
+    const sort = req.query.sort === 'name'
+      ? { fullName: 1 }
+      : { 'rating.avg': -1, jobsCompleted: -1, fullName: 1 };
+    const workers = await Worker.find(filter).sort(sort);
     res.status(200).json({ status: 'success', results: workers.length, data: workers });
   } catch (err) {
     next(err);

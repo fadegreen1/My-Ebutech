@@ -104,12 +104,20 @@ const workerSchema = new mongoose.Schema(
       count: { type: Number, default: 0 },
     },
     jobsCompleted: { type: Number, default: 0 },
+    // Fraud / quality flags raised by clients in reviews. High flag counts push
+    // a worker down the ranking and surface them for admin review.
+    flags: {
+      paymentDiversion: { type: Number, default: 0 },
+      impolite: { type: Number, default: 0 },
+    },
   },
   { timestamps: true }
 );
 
 workerSchema.index({ profession: 1, isActive: 1 });
 workerSchema.index({ state: 1 });
+// Smart ranking: best-rated, most-experienced workers first.
+workerSchema.index({ 'rating.avg': -1, jobsCompleted: -1 });
 
 workerSchema.statics.PROFESSIONS = PROFESSIONS;
 

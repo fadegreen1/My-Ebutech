@@ -770,6 +770,30 @@ const sendClientArrivalCodeEmail = async ({ name, email, code, worker }) => {
   logger.info(`Arrival-code email sent to ${email}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — "rate your professional" (after the job is completed)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientRatingRequest = async ({ name, email, workerName, rateUrl }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Job completed</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">How did it go, ${name}?</h1>
+    <p style="margin:0 0 8px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Thank you for choosing EBUTECH${workerName ? `. We hope <strong>${workerName}</strong> did a great job` : ''}. Please take a moment to rate your professional — it helps us keep quality high and reward our best workers.
+    </p>
+    ${emailButton({ href: rateUrl, label: 'Rate your professional' })}
+    <p style="margin:18px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      A reminder for your safety: only pay via the official EBUTECH payment link. Never pay a worker directly.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'How was your EBUTECH service?',
+    html: emailShell({ preheader: 'Rate your EBUTECH professional', bodyHtml }),
+    text: `How did it go, ${name}?\n\nThank you for choosing EBUTECH${workerName ? `. We hope ${workerName} did a great job` : ''}.\nRate your professional: ${rateUrl}\n\nFor your safety: only pay via the official EBUTECH payment link, never a worker directly.`,
+  });
+  logger.info(`Rating request sent to ${email}`);
+};
+
 module.exports = {
   sendContactFormEmail,
   sendClientAutoReply,
@@ -784,6 +808,7 @@ module.exports = {
   sendWorkerLoginSetupEmail,
   sendClientWorkerEnRouteEmail,
   sendClientArrivalCodeEmail,
+  sendClientRatingRequest,
   emailEnabled,
   verifyEmailTransport,
 };

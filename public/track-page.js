@@ -106,8 +106,88 @@
         workerHtml +
         (data.appointmentDate ? '<p class="track-appt">Scheduled for <strong>' + esc(fmtDate(data.appointmentDate)) + '</strong></p>' : '') +
         '<p class="track-updated">Submitted ' + esc(fmtDate(data.createdAt)) + '</p>' +
-      '</div>';
+      '</div>' +
+      ratingSection(data);
     result.hidden = false;
+    wireRating(data);
+  }
+
+  function starRow(n) {
+    var out = '';
+    for (var i = 1; i <= 5; i++) out += '<span class="rstar' + (i <= n ? ' on' : '') + '">★</span>';
+    return out;
+  }
+
+  function ratingSection(data) {
+    if (data.rated) {
+      return '<div class="track-card track-rated"><span class="track-rated-stars">' + starRow(data.reviewStars || 0) + '</span>' +
+             '<p>Thanks for rating this job.</p></div>';
+    }
+    if (!data.rateable) return '';
+    return '' +
+      '<div class="track-card track-rate" id="rateCard">' +
+        '<h3>Rate your professional</h3>' +
+        '<p class="track-rate-sub">Your feedback keeps quality high and rewards our best workers.</p>' +
+        '<div class="rate-stars" id="rateStars" role="radiogroup" aria-label="Star rating">' +
+          [1,2,3,4,5].map(function (i) { return '<button type="button" class="rate-star" data-star="' + i + '" aria-label="' + i + ' stars">★</button>'; }).join('') +
+        '</div>' +
+        '<div class="rate-q"><span>Did they complete the job?</span>' +
+          '<label><input type="radio" name="completed" value="true"> Yes</label>' +
+          '<label><input type="radio" name="completed" value="false"> No</label>' +
+        '</div>' +
+        '<div class="rate-q"><span>Were you satisfied?</span>' +
+          '<label><input type="radio" name="satisfied" value="true"> Yes</label>' +
+          '<label><input type="radio" name="satisfied" value="false"> No</label>' +
+        '</div>' +
+        '<label class="rate-flag"><input type="checkbox" id="flagPay"> They asked me to pay into a personal account</label>' +
+        '<label class="rate-flag"><input type="checkbox" id="flagPolite"> They were not polite</label>' +
+        '<textarea id="rateComment" class="form-input" rows="3" maxlength="1000" placeholder="Anything else? (optional)"></textarea>' +
+        '<button type="button" class="btn btn-primary" id="rateSubmit">Submit rating</button>' +
+        '<p class="track-msg" id="rateMsg" role="status" aria-live="polite"></p>' +
+      '</div>';
+  }
+
+  function wireRating(data) {
+    if (data.rated || !data.rateable) return;
+    var chosen = 0;
+    var starsWrap = document.getElementById('rateStars');
+    var submit = document.getElementById('rateSubmit');
+    var rmsg = document.getElementById('rateMsg');
+    if (!starsWrap || !submit) return;
+
+    starsWrap.addEventListener('click', function (e) {
+      var b = e.target.closest('.rate-star');
+      if (!b) return;
+      chosen = Number(b.dataset.star);
+      Array.prototype.forEach.call(starsWrap.children, function (el, idx) {
+        el.classList.toggle('on', idx < chosen);
+      });
+    });
+
+    submit.addEventListener('click', function () {
+      if (!chosen) { rmsg.textContent = 'Please tap a star rating.'; rmsg.className = 'track-msg is-error'; return; }
+      var pick = function (name) { var el = document.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : undefined; };
+      var payload = {
+        stars: chosen,
+        completedJob: pick('completed'),
+        satisfied: pick('satisfied'),
+        paymentDiversion: document.getElementById('flagPay').checked,
+        impolite: document.getElementById('flagPolite').checked,
+        comment: document.getElementById('rateComment').value,
+      };
+      submit.disabled = true;
+      rmsg.textContent = 'Submitting…'; rmsg.className = 'track-msg';
+      fetch('/api/contact/track/' + encodeURIComponent(data.code) + '/rate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      })
+        .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
+        .then(function (r) {
+          if (!r.ok) throw new Error((r.d && r.d.message) || 'Could not submit.');
+          var card = document.getElementById('rateCard');
+          if (card) card.innerHTML = '<div class="track-rated"><span class="track-rated-stars">' + starRow(chosen) + '</span><p>Thank you for your feedback!</p></div>';
+        })
+        .catch(function (err) { rmsg.textContent = err.message; rmsg.className = 'track-msg is-error'; submit.disabled = false; });
+    });
   }
 
   function lookup(code) {

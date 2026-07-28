@@ -22,11 +22,19 @@
 - ✅ **Phase 2 — Arrival validation.** One-time 6-digit code emailed to the
   client on "Arrived"; worker must enter it to start work (clock starts at
   validation).
-- ⏳ **Next:** Payments (Phase 3), Ratings (Phase 4), Payout engine (Phase 5),
-  Notifications/SMS + in-app (Phase 6), Tracking/ETA (Phase 7).
-- ↪ Follow-ups: admin dashboard "Send login link" button (endpoint exists);
-  auto-provision worker on application approval; SMS + in-app delivery of the
-  arrival code (email done).
+- ✅ **Phase 4 — Ratings + smart ranking.** After completion the client is
+  emailed a "rate your professional" link; the tracker shows a rating form
+  (stars + completed/satisfied + red flags: payment-diversion / impolite +
+  comment). Ratings update the worker's running average; red flags increment
+  fraud counters and log a warning. The admin worker list / assignment picker
+  now sorts best-rated first (smart ranking). One review per job.
+- ⏳ **Next:** Payments (Phase 3 — needs Paystack details), Payout engine
+  (Phase 5), Notifications/SMS + in-app + QR arrival (Phase 6), Tracking/ETA
+  (Phase 7).
+- ↪ Follow-ups: admin dashboard "Send login link" button (endpoint exists) +
+  show review/flags on the admin job detail; auto-provision worker on
+  application approval; SMS + scannable QR for the arrival code (email done);
+  move the rating trigger to fire after payment once Phase 3 lands.
 
 ---
 

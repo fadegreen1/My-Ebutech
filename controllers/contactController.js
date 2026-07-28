@@ -191,8 +191,86 @@ exports.trackInquiry = async (req, res, next) => {
         updatedAt: inquiry.updatedAt,
         appointmentDate: inquiry.appointmentDate || null,
         assignedWorker: worker,
+        // Rating: whether this job can be / has been rated (client-facing form).
+        rateable: ['completed', 'awaiting_payment', 'paid', 'closed'].includes(inquiry.stage),
+        rated: !!(inquiry.review && inquiry.review.ratedAt),
+        reviewStars: inquiry.review && inquiry.review.ratedAt ? inquiry.review.stars : null,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/contact/track/:code/rate
+ * Public — the client rates the worker after the job. One review per job.
+ * Red flags update the worker's fraud/quality signals; the star rating updates
+ * their running average (which drives smart ranking at assignment time).
+ */
+exports.submitRating = async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(code)) {
+      return next(new AppError('Invalid booking code.', 400));
+    }
+
+    const inquiry = await ContactInquiry.findOne({ trackingCode: code });
+    if (!inquiry) return next(new AppError('No booking found with that code.', 404));
+
+    const rateable = ['completed', 'awaiting_payment', 'paid', 'closed'].includes(inquiry.stage);
+    if (!rateable) return next(new AppError('You can rate the job once it is completed.', 409));
+    if (inquiry.review && inquiry.review.ratedAt) {
+      return next(new AppError('You have already rated this job. Thank you!', 409));
+    }
+
+    const b = req.body || {};
+    const stars = Number(b.stars);
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+      return next(new AppError('Please give a star rating from 1 to 5.', 400));
+    }
+    const asBool = (v) => v === true || v === 'true' || v === 'on' || v === 1 || v === '1';
+    const review = {
+      stars,
+      completedJob: b.completedJob !== undefined ? asBool(b.completedJob) : undefined,
+      satisfied: b.satisfied !== undefined ? asBool(b.satisfied) : undefined,
+      paymentDiversion: asBool(b.paymentDiversion),
+      impolite: asBool(b.impolite),
+      comment: b.comment ? String(b.comment).trim().slice(0, 1000) : undefined,
+      ratedAt: new Date(),
+    };
+
+    inquiry.review = review;
+    // Rating closes out the job lifecycle.
+    if (inquiry.stage !== 'cancelled') {
+      inquiry.stage = 'closed';
+      inquiry.stageTimes = inquiry.stageTimes || {};
+      inquiry.stageTimes.closedAt = new Date();
+    }
+    await inquiry.save();
+
+    // Update the worker's running average + flags (feeds smart ranking).
+    const workerId = inquiry.assignedWorker && inquiry.assignedWorker.id;
+    if (workerId) {
+      const worker = await Worker.findById(workerId);
+      if (worker) {
+        const prevCount = (worker.rating && worker.rating.count) || 0;
+        const prevAvg = (worker.rating && worker.rating.avg) || 0;
+        const newCount = prevCount + 1;
+        const newAvg = (prevAvg * prevCount + stars) / newCount;
+        worker.rating = { avg: Math.round(newAvg * 100) / 100, count: newCount };
+        worker.flags = worker.flags || { paymentDiversion: 0, impolite: 0 };
+        if (review.paymentDiversion) worker.flags.paymentDiversion += 1;
+        if (review.impolite) worker.flags.impolite += 1;
+        await worker.save({ validateBeforeSave: false });
+        if (review.paymentDiversion) {
+          logger.warn(`FRAUD FLAG: worker ${worker.workerNumber} (${worker.fullName}) flagged for payment diversion on job ${inquiry.trackingCode}`);
+        }
+      }
+    }
+
+    logger.info(`Job ${inquiry.trackingCode} rated ${stars}★${review.paymentDiversion ? ' [payment-diversion flag]' : ''}`);
+    res.status(200).json({ status: 'success', message: 'Thank you for your feedback!' });
   } catch (err) {
     next(err);
   }

@@ -144,6 +144,19 @@ const contactInquirySchema = new mongoose.Schema(
     // collected to EBUTECH via Paystack in a later phase.
     quotedAmount: { type: Number, min: 0, default: null },
 
+    // ── Client's rating of the worker (after the job) ───────────────────────
+    // One review per job. Red flags (paymentDiversion / impolite) feed the
+    // worker's fraud/quality signals and the smart-ranking used at assignment.
+    review: {
+      stars: { type: Number, min: 1, max: 5 },
+      completedJob: Boolean,
+      satisfied: Boolean,
+      paymentDiversion: Boolean, // "asked me to pay into a personal account"
+      impolite: Boolean,
+      comment: { type: String, trim: true, maxlength: [1000, 'Comment cannot exceed 1000 characters'] },
+      ratedAt: Date,
+    },
+
     // ── Admin-managed fields ───────────────────────────────────────────────
     technician: {
       type: String,

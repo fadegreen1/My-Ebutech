@@ -3426,3 +3426,26 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
   content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gold);
   box-shadow: 0 0 0 4px rgba(212,175,55,0.18);
 }
+
+/* ── Tracker: rating form ────────────────────────────────────────────────── */
+.track-rate { margin-top: 18px; }
+.track-rate h3 { font-size: 1.05rem; margin-bottom: 4px; }
+.track-rate-sub { color: var(--gray); font-size: 13px; margin-bottom: 16px; }
+.rate-stars { display: flex; gap: 6px; margin-bottom: 18px; }
+.rate-star {
+  font-size: 30px; line-height: 1; color: #d8d8dc; background: none; border: none; cursor: pointer;
+  transition: color .12s, transform .12s; padding: 0;
+}
+.rate-star:hover { transform: scale(1.1); }
+.rate-star.on { color: var(--gold); }
+.rate-q { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13.5px; color: var(--dark); margin-bottom: 12px; }
+.rate-q > span { font-weight: 600; flex: 1 1 100%; }
+.rate-q label { display: inline-flex; align-items: center; gap: 6px; color: var(--gray); cursor: pointer; }
+.rate-flag { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gray); margin-bottom: 10px; cursor: pointer; }
+.track-rate textarea { width: 100%; margin: 6px 0 14px; resize: vertical; }
+.track-rate .btn { width: 100%; justify-content: center; }
+.track-rated { text-align: center; padding: 8px 0; }
+.track-rated-stars { color: var(--gold); font-size: 22px; letter-spacing: 2px; }
+.track-rated p { color: var(--gray); font-size: 13.5px; margin-top: 6px; }
+.track-rated-stars .rstar { color: #d8d8dc; }
+.track-rated-stars .rstar.on { color: var(--gold); }
