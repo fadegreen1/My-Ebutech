@@ -2208,28 +2208,28 @@ h4 { font-size: 1rem; font-weight: 700; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 44px;
+  gap: 32px;
   flex-wrap: wrap;
-  padding: 0 24px 30px;
+  padding: 0 24px 24px;
   border-bottom: 1px solid rgba(255,255,255,0.12);
 }
-.footer-nl-copy{ max-width: 460px; }
+.footer-nl-copy{ max-width: 400px; }
 .footer-nl-copy h3{
-  color: #fff; font-size: 20px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 8px;
+  color: #fff; font-size: 17px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 6px;
 }
-.footer-nl-copy p{ color: #9a9aa4; font-size: 14px; line-height: 1.6; }
-.footer-nl-action{ flex: 0 1 430px; min-width: 280px; }
-.footer-nl-form{ display: flex; gap: 10px; }
+.footer-nl-copy p{ color: #9a9aa4; font-size: 13px; line-height: 1.5; }
+.footer-nl-action{ flex: 0 1 370px; min-width: 260px; }
+.footer-nl-form{ display: flex; gap: 8px; }
 .footer-nl-input{
   flex: 1; min-width: 0;
   background: rgba(255,255,255,0.05);
   border: 1px solid rgba(255,255,255,0.14);
-  border-radius: 10px;
-  padding: 13px 16px;
-  color: #fff; font-size: 14px; font-family: var(--font);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #fff; font-size: 13px; font-family: var(--font);
   transition: border-color .2s, background .2s;
 }
-.footer-nl-input::placeholder{ color: #7d7d86; }
+.footer-nl-input::placeholder{ color: #7d7d86; font-size: 12.5px; }
 .footer-nl-input:focus{
   outline: none;
   border-color: var(--gold);
@@ -2238,8 +2238,8 @@ h4 { font-size: 1rem; font-weight: 700; }
 .footer-nl-btn{
   flex: 0 0 auto;
   background: linear-gradient(180deg, #F0D060 0%, #C09820 100%);
-  color: #1a1a1a; font-weight: 700; font-size: 14px;
-  padding: 13px 26px; border-radius: 10px;
+  color: #1a1a1a; font-weight: 700; font-size: 13px;
+  padding: 10px 20px; border-radius: 8px;
   font-family: var(--font);
   transition: transform .15s ease, box-shadow .2s ease, opacity .2s ease;
 }
