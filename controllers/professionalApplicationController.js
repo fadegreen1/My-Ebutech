@@ -13,6 +13,7 @@ const baseUrl = require('../utils/baseUrl');
 const fieldCrypto = require('../utils/fieldCrypto');
 const { verifyIdentity } = require('../utils/identityVerification');
 const { SECURE_DIR } = require('../middleware/applicationUpload');
+const { signedUrl } = require('../utils/cloudinary');
 const { emailEnabled } = require('../utils/email');
 const {
   sendApplicationReceivedEmail,
@@ -43,12 +44,17 @@ function collectDocuments(files) {
   for (const field of Object.keys(files)) {
     const category = FIELD_TO_CATEGORY[field] || 'other';
     for (const f of files[field]) {
+      const isCloud = f.provider === 'cloudinary';
       docs.push({
         originalName: f.originalname,
-        storedName: f.filename,
+        // Cloudinary keeps its public_id here; local storage keeps the disk name.
+        storedName: isCloud ? f.publicId : f.filename,
         mimeType: f.mimetype,
         size: f.size,
         category,
+        provider: isCloud ? 'cloudinary' : 'local',
+        publicId: isCloud ? f.publicId : undefined,
+        resourceType: isCloud ? f.resourceType : undefined,
       });
     }
   }
@@ -146,9 +152,14 @@ exports.submitApplication = async (req, res, next) => {
     const govId = documents.find((d) => d.category === 'governmentId');
     if (selfie) {
       try {
+        // Local files pass a filesystem path; Cloudinary files pass their
+        // public_id (the identity provider integration is a stub for now, so it
+        // simply records the reference either way).
         const result = await verifyIdentity({
-          selfiePath: path.join(SECURE_DIR, selfie.storedName),
-          idPath: govId ? path.join(SECURE_DIR, govId.storedName) : null,
+          selfiePath: selfie.provider === 'cloudinary' ? null : path.join(SECURE_DIR, selfie.storedName),
+          idPath: govId && govId.provider !== 'cloudinary' ? path.join(SECURE_DIR, govId.storedName) : null,
+          selfieRef: selfie.publicId,
+          idRef: govId ? govId.publicId : null,
           idNumber: b.idNumber,
         });
         doc.selfieVerification = { ...result, checkedAt: new Date() };
@@ -360,14 +371,7 @@ exports.downloadDocument = async (req, res, next) => {
     const doc = application.documents.id(docId);
     if (!doc) return next(new AppError('Document not found.', 404));
 
-    // Prevent path traversal: only a bare filename is ever allowed.
-    const safeName = path.basename(doc.storedName);
-    const filePath = path.join(SECURE_DIR, safeName);
-    if (!filePath.startsWith(SECURE_DIR) || !fs.existsSync(filePath)) {
-      return next(new AppError('Stored file is missing.', 404));
-    }
-
-    // Audit every access to a sensitive document.
+    // Audit every access to a sensitive document (before serving it).
     await ProfessionalApplication.updateOne(
       { _id: id },
       { $push: { accessLog: {
@@ -376,6 +380,22 @@ exports.downloadDocument = async (req, res, next) => {
       } } }
     );
     logger.info(`Document access: app #${id} doc ${docId} (${doc.category}) by ${req.admin.email} [${req.ip}]`);
+
+    // Cloudinary (private asset): hand back a short-lived signed URL. The file is
+    // never public; the link expires in a few minutes.
+    if (doc.provider === 'cloudinary' && doc.publicId) {
+      const link = signedUrl(doc.publicId, { resourceType: doc.resourceType || 'image' });
+      if (!link) return next(new AppError('Document storage is not available.', 503));
+      return res.redirect(302, link);
+    }
+
+    // Local (disk fallback): stream the file. Prevent path traversal — only a
+    // bare filename is ever allowed.
+    const safeName = path.basename(doc.storedName);
+    const filePath = path.join(SECURE_DIR, safeName);
+    if (!filePath.startsWith(SECURE_DIR) || !fs.existsSync(filePath)) {
+      return next(new AppError('Stored file is missing.', 404));
+    }
 
     const disposition = req.query.download === '1' ? 'attachment' : 'inline';
     res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');

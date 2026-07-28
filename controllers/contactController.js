@@ -50,9 +50,12 @@ exports.submitContactForm = async (req, res, next) => {
 
     const attachments = (req.files || []).map((f) => ({
       filename: f.originalname,
-      url: `/uploads/service-requests/${f.filename}`,
+      // Cloudinary gives a permanent secure_url; local storage serves from /uploads.
+      url: f.provider === 'cloudinary' ? f.url : `/uploads/service-requests/${f.filename}`,
       mimeType: f.mimetype,
       size: f.size,
+      provider: f.provider || 'local',
+      publicId: f.publicId, // undefined for local files
     }));
 
     const inquiry = await ContactInquiry.create({

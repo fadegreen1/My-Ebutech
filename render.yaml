@@ -2,10 +2,10 @@
 # Use it via Render → New → Blueprint (reads this file), OR just create a
 # Web Service manually with the same Build/Start commands and env vars below.
 #
-# NOTE: the free plan has NO persistent disk, so uploaded files (worker CVs/IDs/
-# selfies, contact attachments) are wiped on restart/redeploy — fine for testing,
-# not for storing real documents. For production, add a paid disk or switch
-# uploads to Cloudinary.
+# NOTE: the free plan has NO persistent disk, so files written to local disk are
+# wiped on restart/redeploy. Set the CLOUDINARY_* env vars below to store uploads
+# (worker CVs/IDs/selfies, contact attachments) durably on Cloudinary instead —
+# the app switches automatically when those keys are present.
 
 services:
   - type: web
@@ -45,4 +45,13 @@ services:
       - key: APP_BASE_URL
         sync: false
       - key: ALLOWED_ORIGINS
+        sync: false
+      # Cloudinary — durable file storage (the free plan has no persistent disk,
+      # so set these to stop uploads being wiped on redeploy). If unset, the app
+      # falls back to local disk automatically.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
         sync: false

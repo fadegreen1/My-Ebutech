@@ -90,6 +90,11 @@ const contactInquirySchema = new mongoose.Schema(
         url: String,
         mimeType: String,
         size: Number,
+        // Where the file lives: 'local' (served from /uploads) or 'cloudinary'.
+        provider: { type: String, default: 'local' },
+        // Cloudinary public_id (present only when provider === 'cloudinary'),
+        // kept so the asset can be managed/deleted later.
+        publicId: String,
       },
     ],
 

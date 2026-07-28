@@ -31,10 +31,15 @@ const YES_NO = ['Yes', 'No'];
 const fileSchema = new mongoose.Schema(
   {
     originalName: String,
-    storedName: String,           // random on-disk name (never the original)
+    storedName: String,           // random on-disk name, or Cloudinary public_id
     mimeType: String,
     size: Number,
     category: String,             // cv | certificate | governmentId | proofOfAddress | selfie | guarantorId | engineeringLicense
+    // Where the file lives: 'local' (secure-uploads dir) or 'cloudinary'.
+    provider: { type: String, default: 'local' },
+    // Cloudinary private-asset identifiers (present only for provider 'cloudinary').
+    publicId: String,
+    resourceType: String,         // 'image' | 'raw' — needed to sign the delivery URL
     uploadedAt: { type: Date, default: Date.now },
   },
   { _id: true }
