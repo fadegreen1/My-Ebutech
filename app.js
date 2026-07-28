@@ -164,6 +164,16 @@ app.use((req, res, next) => {
   next();
 });
 
+// Expose the request path and canonical site origin to every rendered view
+// (via res.locals) so the shared <head> can emit correct canonical/Open-Graph
+// URLs without every route having to pass them in.
+const SITE_ORIGIN = (process.env.APP_BASE_URL || 'https://www.ebutechglobal.com').replace(/\/+$/, '');
+app.use((req, res, next) => {
+  res.locals.siteOrigin = SITE_ORIGIN;
+  res.locals.currentPath = req.path;
+  next();
+});
+
 // ── Marketing Site Pages (server-rendered EJS) ────────────────────────────────
 // Shared navbar/footer live in views/partials/ and are included on every page,
 // so they only ever need to be edited in one place.
@@ -329,6 +339,16 @@ app.get('/book-a-service', (req, res) => {
 });
 app.get('/our-professionals', renderPage('our-professionals'));
 
+// Public booking-status tracker (client enters/opens their reference code).
+app.get('/track', (req, res) => {
+  res.render('pages/track', {
+    title: 'Track Your Booking | EBUTECH Global Hub Innovation',
+    desc: 'Check the status of your EBUTECH service request with your booking reference code.',
+    active: '',
+    mode: 'personal',
+  });
+});
+
 // ── Business experience (separate site version) ──────────────────────────────
 app.get('/business', renderPage('business'));
 // active keys match the Business nav link keys so the current page highlights.
@@ -350,6 +370,29 @@ app.get('/business/contact', (req, res) => {
 app.get(['/workforce', '/why-us'], (req, res) => res.redirect(301, '/our-professionals'));
 app.get('/privacy', renderPage('privacy'));
 app.get('/terms', renderPage('terms'));
+
+// ── SEO: robots.txt + sitemap.xml (generated with the live origin) ────────────
+const SEO_PATHS = [
+  '/home', '/about', '/our-professionals', '/services', '/book-a-service',
+  '/residential', '/commercial', '/institutions', '/contact', '/track',
+  '/business', '/join-workforce', '/business/partnerships',
+  '/privacy', '/terms',
+];
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send(
+    `User-agent: *\nAllow: /\nDisallow: /admin-dashboard.html\nDisallow: /admin-login.html\nDisallow: /api/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`
+  );
+});
+app.get('/sitemap.xml', (req, res) => {
+  const today = new Date().toISOString().split('T')[0];
+  const urls = SEO_PATHS.map(
+    (p) => `  <url><loc>${SITE_ORIGIN}${p}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq>` +
+           `<priority>${p === '/home' ? '1.0' : '0.7'}</priority></url>`
+  ).join('\n');
+  res.type('application/xml').send(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+  );
+});
 
 // ── API Routes ────────────────────────────────────────────────────────────────
 app.use('/api/contact', contactRoutes);

@@ -151,6 +151,17 @@ const contactInquirySchema = new mongoose.Schema(
     },
 
     // ── Tracking ───────────────────────────────────────────────────────────
+    // Public, human-friendly reference (e.g. "EBU-K7M2QP") the client uses to
+    // check their booking status on /track without needing an account. Random
+    // and unguessable, so possession of the code authorises the lookup.
+    trackingCode: {
+      type: String,
+      unique: true,
+      sparse: true,
+      uppercase: true,
+      trim: true,
+      index: true,
+    },
     ipAddress: {
       type: String,
       select: false,

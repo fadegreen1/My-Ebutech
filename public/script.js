@@ -525,11 +525,27 @@
           throw new Error(data?.message || `Submission failed (status ${response.status}).`);
         }
 
-        showFormMessage("Thank you! We'll be in touch shortly.", 'success');
-        setTimeout(resetForm, 600);
-        setTimeout(() => {
-          if (formSuccess) formSuccess.style.display = 'none';
-        }, 6000);
+        var trackCode = data && data.data && data.data.trackingCode;
+        if (trackCode && formSuccess) {
+          // Show the booking reference + a link to the tracker, and leave it
+          // on screen (don't auto-hide) so the client can note the code.
+          var trackHref = (data.data.trackUrl) || ('/track?code=' + trackCode);
+          formSuccess.style.display = 'block';
+          formSuccess.style.background = '#e8f8e8';
+          formSuccess.style.borderColor = '#4caf50';
+          formSuccess.style.color = '#2e7d32';
+          formSuccess.innerHTML =
+            "<strong>Thank you! We'll be in touch shortly.</strong><br>" +
+            'Your booking reference is <strong>' + trackCode + '</strong>. ' +
+            '<a href="' + trackHref + '" style="color:#1c7a41;font-weight:700;text-decoration:underline;">Track your booking &rarr;</a>';
+          setTimeout(resetForm, 600);
+        } else {
+          showFormMessage("Thank you! We'll be in touch shortly.", 'success');
+          setTimeout(resetForm, 600);
+          setTimeout(() => {
+            if (formSuccess) formSuccess.style.display = 'none';
+          }, 6000);
+        }
       } catch (err2) {
         showFormMessage(`${err2.message}`, 'error');
       } finally {

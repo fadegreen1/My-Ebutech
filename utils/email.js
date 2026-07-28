@@ -266,6 +266,7 @@ const sendContactFormEmail = async ({
   name, email, phone, serviceLabel, message,
   state, address, propertyType, preferredDate, segment,
   serviceCategoryName, specificServiceName, submittedAt,
+  trackingCode,
   portalUrl,
 }) => {
 
@@ -278,6 +279,7 @@ const sendContactFormEmail = async ({
 
   const rows = [
     infoRow('Client Name', name),
+    ...(trackingCode ? [infoRow('Booking Ref', trackingCode)] : []),
     infoRow('Booked From', SEGMENT_LABEL[segment] || 'General'),
     infoRow('Phone Number', `<a href="tel:${phone}" style="color:${COLOR.gold};text-decoration:none;">${phone}</a>`),
     infoRow('Email', `<a href="mailto:${email}" style="color:${COLOR.gold};text-decoration:none;">${email}</a>`),
@@ -331,10 +333,18 @@ const sendContactFormEmail = async ({
 /* ══════════════════════════════════════════════════════════════════════
    2. CLIENT CONFIRMATION — auto-reply sent to the client right after submit
    ══════════════════════════════════════════════════════════════════════ */
-const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificServiceName, serviceLabel }) => {
+const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificServiceName, serviceLabel, trackingCode, trackUrl }) => {
 
   const category = serviceCategoryName || (serviceLabel || '').split('›')[0].trim();
   const specific = specificServiceName || (serviceLabel || '').split('›').pop().trim();
+
+  // Booking reference + a one-tap link to the public status tracker.
+  const trackBlock = trackingCode ? `
+    <div style="border:1px solid ${COLOR.border};border-radius:12px;padding:18px 20px;margin:0 0 22px;text-align:center;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Your booking reference</p>
+      <p style="margin:0 0 14px;font-size:22px;font-weight:700;color:${COLOR.text};letter-spacing:1px;font-family:${FONT_STACK};">${trackingCode}</p>
+      ${trackUrl ? `<a href="${trackUrl}" style="display:inline-block;background:${COLOR.gold};color:#1a1a1a;font-weight:700;font-size:14px;text-decoration:none;padding:11px 22px;border-radius:9px;font-family:${FONT_STACK};">Track your booking</a>` : ''}
+    </div>` : '';
 
   const bodyHtml = `
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">
@@ -353,9 +363,11 @@ const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificS
       </p>
     </div>
 
-    <p style="margin:0 0 26px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+    <p style="margin:0 0 22px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       Our team is currently reviewing your request and will assign the most suitable professional shortly.
     </p>
+
+    ${trackBlock}
 
     <div style="border-top:1px solid ${COLOR.border};padding-top:20px;">
       <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Need immediate assistance?</p>
@@ -382,7 +394,7 @@ const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificS
     to: email,
     subject: `We've received your request — EBUTECH`,
     html,
-    text: `Hello, ${name}\n\nThank you for reaching out to EBUTECH. We've successfully received your enquiry for:\n${category} -> ${specific}\n\nOur team is currently reviewing your request and will assign the most suitable professional shortly.\n\nNeed immediate assistance?\nPhone: ${SUPPORT_PHONE}\nEmail: ${SUPPORT_EMAIL}\n\nThank you for choosing EBUTECH.\n\nRegards,\nThe EBUTECH Team`,
+    text: `Hello, ${name}\n\nThank you for reaching out to EBUTECH. We've successfully received your enquiry for:\n${category} -> ${specific}\n\nOur team is currently reviewing your request and will assign the most suitable professional shortly.\n${trackingCode ? `\nYour booking reference: ${trackingCode}\n${trackUrl ? `Track your booking: ${trackUrl}\n` : ''}` : ''}\nNeed immediate assistance?\nPhone: ${SUPPORT_PHONE}\nEmail: ${SUPPORT_EMAIL}\n\nThank you for choosing EBUTECH.\n\nRegards,\nThe EBUTECH Team`,
   });
   logger.info(`Client confirmation email sent to ${email}`);
 };

@@ -509,6 +509,14 @@ window.openRequestModal = async (id) => {
     body.innerHTML = `
       <div class="detail-grid">
         <div class="detail-item"><div class="detail-label">Customer Name</div><div class="detail-value">${esc(r.name)}</div></div>
+        ${r.trackingCode ? `<div class="detail-item"><div class="detail-label">Booking Ref</div>
+          <div class="detail-value" style="display:flex;align-items:center;gap:6px;">
+            <strong>${esc(r.trackingCode)}</strong>
+            <button onclick="copyText(${esc(JSON.stringify(r.trackingCode))}, 'Booking reference')" style="background:none;border:none;cursor:pointer;color:var(--gray-light);padding:2px;" title="Copy">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            </button>
+          </div>
+        </div>` : ''}
         <div class="detail-item full">
           <div class="detail-label">Service Requested</div>
           <div class="detail-value">${esc(r.serviceCategory?.name)} › ${esc(r.serviceGroup?.name)} › <strong>${esc(r.specificService?.name)}</strong></div>

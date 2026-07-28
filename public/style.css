@@ -3342,3 +3342,79 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
   .aud-feature { padding: 6px 0 54px; }
   .contact-page { padding: 48px 0 60px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   BOOKING STATUS TRACKER (/track)
+   ═══════════════════════════════════════════════════════════════════ */
+.track-section { padding: 40px 0 80px; }
+.track-narrow { max-width: 620px; }
+.track-form { display: flex; gap: 10px; }
+.track-form .form-input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+.track-form .btn { flex: 0 0 auto; }
+.track-msg { min-height: 20px; margin: 12px 2px 0; font-size: 13.5px; color: var(--gray); }
+.track-msg.is-error { color: #e53935; }
+
+.track-result { margin-top: 24px; }
+.track-card {
+  background: var(--white);
+  border: 1px solid var(--border, #ececec);
+  border-radius: 18px;
+  padding: 26px 26px 22px;
+  box-shadow: 0 24px 60px -40px rgba(0,0,0,0.45);
+}
+.track-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.track-code { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--gold-dark); margin-bottom: 6px; }
+.track-card-head h3 { font-size: 1.15rem; line-height: 1.35; }
+.track-loc { color: var(--gray); font-size: 13px; margin-top: 4px; }
+.track-badge {
+  flex: 0 0 auto; font-size: 11.5px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
+  padding: 6px 12px; border-radius: 999px; white-space: nowrap;
+}
+.track-badge-pending { background: #fff4d6; color: #8a6d1b; }
+.track-badge-in-progress { background: #e2f0ff; color: #1e5fa8; }
+.track-badge-completed { background: #ddf5e4; color: #1c7a41; }
+.track-badge-cancelled { background: #fbe0e0; color: #a52a2a; }
+
+.track-cancelled {
+  background: #fbe0e0; color: #a52a2a; border-radius: 10px;
+  padding: 12px 14px; font-size: 13.5px; margin-bottom: 20px;
+}
+
+.track-steps { list-style: none; margin: 0; padding: 0; }
+.track-step { display: flex; gap: 14px; padding-bottom: 22px; position: relative; }
+.track-step:not(:last-child)::before {
+  content: ''; position: absolute; left: 15px; top: 30px; bottom: 0; width: 2px; background: #e6e6e6;
+}
+.track-step.is-done:not(:last-child)::before { background: var(--gold); }
+.track-step-dot {
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; border: 2px solid #e0e0e0; color: #9a9a9a; background: #fff; z-index: 1;
+}
+.track-step.is-done .track-step-dot { background: var(--gold); border-color: var(--gold); color: #1c1a12; }
+.track-step.is-current .track-step-dot { border-color: var(--gold); color: var(--gold-dark); box-shadow: 0 0 0 4px rgba(212,175,55,0.16); }
+.track-step-body { padding-top: 4px; }
+.track-step-label { display: block; font-weight: 700; font-size: 14.5px; color: var(--dark); }
+.track-step.is-todo .track-step-label, .track-step.is-muted .track-step-label { color: #b0b0b0; }
+.track-step-desc { display: block; font-size: 13px; color: var(--gray); margin-top: 2px; }
+.track-step.is-todo .track-step-desc, .track-step.is-muted .track-step-desc { color: #c2c2c2; }
+
+.track-worker {
+  margin-top: 6px; padding: 16px 18px; border-radius: 12px;
+  background: var(--gray-bg); border: 1px solid var(--border, #ececec);
+}
+.track-worker-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--gray); }
+.track-worker-name { font-weight: 700; font-size: 15px; margin: 6px 0 8px; color: var(--dark); }
+.track-worker-call {
+  display: inline-block; background: var(--gold); color: #1c1a12; font-weight: 700; font-size: 13.5px;
+  padding: 8px 16px; border-radius: 8px;
+}
+.track-appt { margin-top: 16px; font-size: 14px; color: var(--dark); }
+.track-updated { margin-top: 14px; font-size: 12.5px; color: var(--gray); }
+
+@media (max-width: 560px) {
+  .track-form { flex-direction: column; }
+  .track-form .btn { width: 100%; justify-content: center; }
+  .track-card { padding: 22px 18px 18px; }
+  .track-card-head { flex-direction: column; gap: 10px; }
+}

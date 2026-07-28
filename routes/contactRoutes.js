@@ -33,4 +33,15 @@ router.post(
   contactController.submitContactForm
 );
 
+// Public booking-status lookup by tracking code. Rate-limited so a random code
+// can't be brute-forced (30 lookups / 15 min / IP).
+const trackLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: { status: 'fail', message: 'Too many lookups. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.get('/track/:code', trackLimiter, contactController.trackInquiry);
+
 module.exports = router;

@@ -6,6 +6,56 @@
   <title><%= title %></title>
   <meta name="description" content="<%= desc %>" />
   <meta name="theme-color" content="#111111" />
+  <%
+    // Canonical + social URLs. siteOrigin/currentPath come from res.locals
+    // (set in app.js); fall back sensibly if a view is rendered without them.
+    var _origin = (typeof siteOrigin !== 'undefined' && siteOrigin) ? siteOrigin : 'https://www.ebutechglobal.com';
+    var _path = (typeof currentPath !== 'undefined' && currentPath) ? currentPath : '/';
+    var _canonical = _origin + _path;
+    var _ogImage = _origin + '/images/backgroundimage11.png';
+  %>
+  <link rel="canonical" href="<%= _canonical %>" />
+
+  <!-- Open Graph / social share -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="EBUTECH Global Hub Innovation" />
+  <meta property="og:title" content="<%= title %>" />
+  <meta property="og:description" content="<%= desc %>" />
+  <meta property="og:url" content="<%= _canonical %>" />
+  <meta property="og:image" content="<%= _ogImage %>" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="<%= title %>" />
+  <meta name="twitter:description" content="<%= desc %>" />
+  <meta name="twitter:image" content="<%= _ogImage %>" />
+
+  <!-- PWA: installable to home screen -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/images/logo55.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="EBUTECH" />
+
+  <!-- Organization structured data (SEO / rich results) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "EBUTECH Global Hub Innovation",
+    "url": "<%= _origin %>",
+    "logo": "<%= _origin %>/images/logo55.png",
+    "description": "Nigeria's trusted engineering, facility management, and verified workforce solutions company.",
+    "email": "ebutechglobalhubinnovation@gmail.com",
+    "telephone": "+2348160125533",
+    "areaServed": "NG",
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": "Port Harcourt",
+      "addressRegion": "Rivers State",
+      "addressCountry": "NG"
+    }
+  }
+  </script>
+
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>

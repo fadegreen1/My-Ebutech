@@ -1,6 +1,7 @@
 // controllers/contactController.js
 // Handles Service Request Form submissions from the EBUTECH website
 
+const crypto = require('crypto');
 const ContactInquiry = require('../models/ContactInquiry');
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
@@ -14,6 +15,15 @@ const {
   sendWorkerAssignmentEmail,
 } = require('../utils/email');
 const { resolveSelection } = require('./serviceCatalogController');
+
+// Human-friendly tracking code, e.g. "EBU-K7M2QP". Ambiguous characters
+// (0/O, 1/I/L) are omitted so it's easy to read out and type.
+const TRACK_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function makeTrackingCode() {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += TRACK_ALPHABET[crypto.randomInt(TRACK_ALPHABET.length)];
+  return `EBU-${s}`;
+}
 
 /**
  * POST /api/contact
@@ -58,7 +68,7 @@ exports.submitContactForm = async (req, res, next) => {
       publicId: f.publicId, // undefined for local files
     }));
 
-    const inquiry = await ContactInquiry.create({
+    const baseDoc = {
       name,
       email,
       phone,
@@ -75,10 +85,23 @@ exports.submitContactForm = async (req, res, next) => {
       consent: consent === true || consent === 'true' || consent === 'on',
       status: 'pending', // Always starts as Pending per workflow spec
       ipAddress: req.ip,
-    });
+    };
+
+    // Create with a unique tracking code, retrying on the (very rare) collision.
+    let inquiry;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        inquiry = await ContactInquiry.create({ ...baseDoc, trackingCode: makeTrackingCode() });
+        break;
+      } catch (e) {
+        if (e && e.code === 11000 && e.keyPattern && e.keyPattern.trackingCode && attempt < 4) continue;
+        throw e;
+      }
+    }
 
     const serviceLabel = `${selection.serviceCategory.name} › ${selection.serviceGroup.name} › ${selection.specificService.name}`;
     const portalUrl = `${baseUrl(req)}/admin-dashboard.html`;
+    const trackUrl = `${baseUrl(req)}/track?code=${inquiry.trackingCode}`;
 
     // Fire-and-forget emails
     if (emailEnabled()) {
@@ -89,6 +112,7 @@ exports.submitContactForm = async (req, res, next) => {
           serviceCategoryName: selection.serviceCategory.name,
           specificServiceName: selection.specificService.name,
           submittedAt: inquiry.createdAt,
+          trackingCode: inquiry.trackingCode,
           portalUrl,
         })
           .then(() => ContactInquiry.findByIdAndUpdate(inquiry._id, { emailNotificationSent: true }))
@@ -97,13 +121,15 @@ exports.submitContactForm = async (req, res, next) => {
           name, email, serviceLabel,
           serviceCategoryName: selection.serviceCategory.name,
           specificServiceName: selection.specificService.name,
+          trackingCode: inquiry.trackingCode,
+          trackUrl,
         })
           .then(() => ContactInquiry.findByIdAndUpdate(inquiry._id, { autoReplySent: true }))
           .catch((err) => logger.error(`Auto-reply failed: ${err.message}`)),
       ]);
     }
 
-    logger.info(`New service request #${inquiry._id} from ${name} (${email}) – ${serviceLabel} [status: pending]`);
+    logger.info(`New service request #${inquiry._id} (${inquiry.trackingCode}) from ${name} (${email}) – ${serviceLabel} [status: pending]`);
 
     res.status(201).json({
       status: 'success',
@@ -111,11 +137,59 @@ exports.submitContactForm = async (req, res, next) => {
       data: {
         id: inquiry._id,
         name: inquiry.name,
+        trackingCode: inquiry.trackingCode,
+        trackUrl: `/track?code=${inquiry.trackingCode}`,
         serviceCategory: inquiry.serviceCategory,
         serviceGroup: inquiry.serviceGroup,
         specificService: inquiry.specificService,
         status: inquiry.status,
         createdAt: inquiry.createdAt,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/contact/track/:code
+ * Public — look up a booking by its tracking code and return a SAFE subset
+ * (status, service, dates, and the assigned worker's contact once matched).
+ * The code is random and unguessable, so possession authorises the lookup;
+ * no personal data of the client is echoed back.
+ */
+exports.trackInquiry = async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(code)) {
+      return next(new AppError('Please enter a valid booking code, e.g. EBU-K7M2QP.', 400));
+    }
+
+    const inquiry = await ContactInquiry.findOne({ trackingCode: code });
+    if (!inquiry) {
+      return next(new AppError('No booking found with that code. Please check it and try again.', 404));
+    }
+
+    const worker = inquiry.assignedWorker && inquiry.assignedWorker.id
+      ? {
+          name: inquiry.assignedWorker.name,
+          profession: inquiry.assignedWorker.profession,
+          phone: inquiry.assignedWorker.phone,
+        }
+      : null;
+
+    res.status(200).json({
+      status: 'success',
+      data: {
+        code: inquiry.trackingCode,
+        status: inquiry.status,
+        serviceCategory: inquiry.serviceCategory && inquiry.serviceCategory.name,
+        service: inquiry.specificService && inquiry.specificService.name,
+        state: inquiry.state,
+        createdAt: inquiry.createdAt,
+        updatedAt: inquiry.updatedAt,
+        appointmentDate: inquiry.appointmentDate || null,
+        assignedWorker: worker,
       },
     });
   } catch (err) {

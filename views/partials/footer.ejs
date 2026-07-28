@@ -51,6 +51,10 @@
         <span class="footer-copy">© <%= footYear %> EBUTECH Global Hub Innovation. All Rights Reserved.</span>
       </div>
       <span class="footer-legal-links">
+        <% if (footMode !== 'business') { %>
+        <a href="/track">Track a Booking</a>
+        <span aria-hidden="true">·</span>
+        <% } %>
         <a href="/privacy">Privacy Policy</a>
         <span aria-hidden="true">·</span>
         <a href="/terms">Terms &amp; Conditions</a>
@@ -74,6 +78,15 @@
   <!-- ══ END SCROLL BANNER ══ -->
 
   <script src="/script.js"></script>
+
+  <!-- PWA: register the service worker (installable + offline shell) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () {});
+      });
+    }
+  </script>
 
 </body>
 </html>
