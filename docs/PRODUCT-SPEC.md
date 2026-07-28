@@ -1,0 +1,230 @@
+# EBUTECH — Product Specification (Full App + Web App)
+
+> Living document. Captures how the EBUTECH platform works end to end so both
+> the **web app** (this Node/Express + EJS site) and the future **native app**
+> (App Store / Play Store) are built from one shared understanding.
+>
+> Mental model: **EBUTECH is to services what Bolt is to rides.** Bolt orders a
+> driver; EBUTECH books a verified worker for a job. The lifecycle mechanics are
+> deliberately similar (request → assign → en route → arrive → do the work →
+> pay → rate → payout).
+
+---
+
+## 1. Actors
+
+- **Client** — books a service (home, business, or institution).
+- **Worker** — a vetted professional who fulfils jobs. Only workers whose CV /
+  application has been **approved** get worker access.
+- **Admin / Agent** — reviews applications, assigns workers, oversees jobs,
+  handles payouts.
+
+---
+
+## 2. End-to-end job lifecycle
+
+Each booking (a "job") moves through an explicit state machine. Timestamps are
+recorded at every transition so we can measure response time, arrival time, and
+job duration.
+
+| # | State | Trigger | Who | Notifications |
+|---|-------|---------|-----|---------------|
+| 1 | `pending` | Client submits booking | Client | Client: "request received, assigning a worker". Admin: "new service request". **(already built)** |
+| 2 | `assigned` | Admin assigns a worker | Admin | Client: "worker assigned, on his way" (email + in-app). Worker: "you've been assigned a job near you" (email + in-app). |
+| 3 | `en_route` | Worker taps **On my way** | Worker | Client: "your professional is on the way (~ETA)". Must be done fast or the job is reassigned to another worker. |
+| 4 | `arrived` | Worker taps **I've arrived** | Worker | Client receives a **one-time arrival code / QR**. Worker is immediately shown the field to enter it. |
+| 5 | `in_progress` | Worker enters the client's code and it validates | Worker + Client confirm | Client sees a green **"Validated"** check. **This is when the job clock starts** (see §4). |
+| 6 | `completed` | Worker taps **Job completed** + enters the agreed amount | Worker | Triggers the payment request flow (§5). |
+| 7 | `awaiting_payment` | Payment request created | System | Client: SMS + email + in-app checkout with the **EBUTECH account** and amount. |
+| 8 | `paid` | Paystack confirms payment | System (webhook) | Client: "thank you for choosing EBUTECH". Rating prompt appears (§6). |
+| 9 | `closed` | Client submits rating (or auto-closes) | Client | Worker: "congratulations, your pay will be processed" (§7). |
+| — | `cancelled` | Client/admin cancels, or worker fails to respond in time | any | Reassign or close. |
+
+---
+
+## 3. Worker onboarding & authentication
+
+- A worker cannot self-serve into the worker area. The public site has a
+  "Become a Worker" application (**already built**). Approval is manual by admin.
+- **On approval**, the system provisions a worker login and emails the worker a
+  **secret worker profile link** plus:
+  - a **Worker Number** (special ID), and
+  - a **PIN** they set / receive.
+- **Web app:** the secret link opens the worker login; the worker signs in with
+  Worker Number + PIN → gets a worker session (JWT). No public "worker login"
+  button is advertised on the marketing site.
+- **Native app:** there is a Worker section, but it is **only visible to
+  approved workers** (gated by their approved email / phone). Others never see it.
+- Security: PIN is bcrypt-hashed, rate-limited, lockout on repeated failures,
+  device/session handling like the admin auth already has.
+
+---
+
+## 4. Arrival validation (anti-fraud) + when the job "starts"
+
+Purpose: prove to the client that the person at their door is a real
+EBUTECH-dispatched worker (protects clients from impostors).
+
+Flow:
+1. Worker taps **I've arrived** → an input field for the code appears on the
+   worker's screen, and a **one-time code (and QR)** is sent to the client
+   (in-app + as a fallback the client can read it out).
+2. The worker **scans the client's QR** or **types the code** into their profile.
+3. On match, the client sees a green **"Validated"** state.
+
+**Decision — when does work officially start? → RECOMMENDATION: at code
+validation (state `in_progress`), not at "I've arrived".**
+Reasoning: "I've arrived" is worker-asserted and unverified; the validated code
+is a **mutually confirmed** event (client + worker both present, identity
+proven). Starting the clock there gives an accurate, tamper-resistant job
+duration and cleanly ties "work started" to proof of a legitimate on-site
+worker. So: arrival is a claim; **validation is the start.**
+
+---
+
+## 5. Payments (Paystack) — money ALWAYS to EBUTECH, never the worker
+
+- On **Job completed**, the worker submits the agreed amount.
+- The system creates a payment request and notifies the client via **email +
+  SMS + in-app**:
+  - **SMS:** the EBUTECH account number + the exact amount.
+  - **Email:** disclosure — pay only the amount shown, only to the EBUTECH
+    account, **never** to the worker or anyone else.
+  - **In-app:** a normal Paystack checkout (card, bank transfer, etc.).
+- Funds settle to **EBUTECH**, which then pays workers separately via the payout
+  engine (§7). This is a marketplace/aggregator model — critical that client
+  money never routes to a worker directly.
+- Implementation notes: use Paystack Payment Requests / a dedicated EBUTECH
+  settlement account; verify completion via **Paystack webhook** (not just the
+  client's browser), then transition the job to `paid`.
+
+---
+
+## 6. Ratings & smart worker ranking
+
+- After payment, the client gets a **rate-the-worker** prompt (Bolt-style):
+  - Did he complete the job? Are you satisfied? What went wrong?
+  - **Red-flag questions:** did he ask you to pay into his personal account?
+    was he impolite? — these feed anti-fraud.
+- Ratings aggregate into a **worker score**.
+- **Smart ranking:** higher-scored workers are recommended first — they appear
+  at the top of the admin's assignment list and get more jobs.
+
+---
+
+## 7. Worker payout engine (INTERNAL — company confidential)
+
+- **No work → no pay.** Only completed, paid jobs count.
+- Payouts run on a period (e.g. **bi-weekly** or monthly).
+- The payout amount is **not** simply the revenue the worker generated. A
+  server-side engine computes it from multiple signals:
+  - jobs completed in the period,
+  - rating,
+  - arrival speed,
+  - completion speed,
+  - reviews / red flags,
+  - **regional worker scarcity** (states with fewer workers can pay more),
+  - transparency / anti-fraud (did they try to divert payment?).
+- **Confidential:** the exact weights/formula live **server-side only**, never
+  in any client bundle or API response. Workers only ever see the **basics**:
+  respond speed, arrival speed, transparency. The internal multipliers stay
+  secret.
+- **Display like X (Twitter) monetization:** show the payout in **USD**, e.g.
+  a worker who generated ₦500k in 2 weeks might see *"Payout $150 🎉 is being
+  processed and will arrive in 2 business days."* (Naira-generated ≠ payout;
+  the engine decides the figure.)
+- Workers get a **history**: past jobs, past payouts, and total value generated
+  for EBUTECH this month / year.
+
+Design: a pluggable `computePayout(worker, period)` function with the signal
+weights in server config (env or a secured settings collection), so the formula
+can be tuned without exposing it.
+
+---
+
+## 8. Notifications layer (unified)
+
+Three channels, used together at key moments:
+- **Email** — disclosures, confirmations, assignment, payout notices.
+- **SMS** — arrival code + payment (account number + amount). Provider TBD
+  (Termii / Africa's Talking / Twilio — pick one with good Nigeria delivery).
+- **In-app** — a Notification feed for both clients and workers (native + web).
+
+Plus **client lifecycle marketing emails**: weekly "new service added / hire a
+chef" style nudges to the newsletter list (the `Subscriber` model already exists).
+
+---
+
+## 9. Live tracking / ETA (SAVED FOR LATER — as requested)
+
+Goal: reassure the client where the worker is / when they'll arrive.
+
+Recommended **phased** approach (cheapest-that-works first):
+- **Phase A (web + MVP):** status + coarse ETA. When the worker taps "On my
+  way," capture their location once, estimate distance/ETA to the client address
+  via a routing API (Google Directions / Mapbox), and show the client
+  *"On the way, ~12 min."* Optionally refresh a few times. No live map, low
+  battery, low cost, achieves the reassurance goal.
+- **Phase B (native app):** true **live GPS map** like Bolt — the worker app
+  streams location over a realtime channel (WebSocket / Pusher / Firebase) and
+  the client watches a moving pin. Needs background-location permission and a
+  maps SDK; best suited to the native app, not the browser.
+
+Start with Phase A (even just the status stages `en_route → nearby → arrived`
+with timestamps) and upgrade to Phase B when the native app ships.
+
+---
+
+## 10. Architecture — one backend, two clients
+
+**Key principle: build the business logic ONCE, in the backend API, and let both
+clients consume it.**
+
+- **Backend (this repo):** Express + MongoDB. This is the shared brain — data
+  models, job state machine, worker auth, arrival validation, Paystack, ratings,
+  payout engine, notifications. Everything below depends on it.
+- **Web app (this repo's EJS site):** the client-facing site + a **worker web
+  portal** (reached via the secret link) + the in-browser client checkout.
+- **Native app (future, separate project):** React Native or Flutter (decision
+  pending), talking to the **same** backend API. Downloaded from App Store /
+  Play Store. The worker section is gated to approved workers.
+
+So "build the full app" is mostly: build the shared API + web portal now; add
+the native client later against the same endpoints. Avoid duplicating logic in
+the client.
+
+---
+
+## 11. Phased build plan
+
+0. **Worker auth & profile portal** (no external keys) — provision login on
+   approval, secret link, Worker Number + PIN, worker session, gated worker area.
+1. **Job lifecycle state machine** — expand statuses (assigned → en_route →
+   arrived → in_progress → completed → awaiting_payment → paid → closed) with
+   worker-side actions + timestamps.
+2. **Arrival validation** — one-time code / QR, validate → start job clock.
+3. **Payments (Paystack)** — completion → payment request → webhook → paid.
+   Money to EBUTECH only.
+4. **Ratings + smart ranking** — post-payment survey, worker score, ranked
+   assignment.
+5. **Payout engine** — internal formula, USD display, worker payout history.
+6. **Notifications** — unify email + SMS + in-app feeds.
+7. **Tracking / ETA** — Phase A now, Phase B with native app.
+8. **Client lifecycle emails** — weekly service nudges to subscribers.
+9. **Native app** — new client on the same API.
+
+---
+
+## 12. Open decisions (needed before the relevant phase)
+
+- **Paystack:** business account confirmed? single settlement account vs
+  per-job dedicated virtual accounts? live vs test keys for now.
+- **SMS provider:** Termii / Africa's Talking / Twilio (Nigeria delivery + cost).
+- **Native framework:** React Native vs Flutter.
+- **Payout cadence:** bi-weekly vs monthly; and the (confidential) signal
+  weights for `computePayout`.
+- **Maps/routing provider** for ETA (Google vs Mapbox) when we reach Phase 7.
+
+---
+
+_Last updated by the current build session. Keep this in sync as decisions land._
