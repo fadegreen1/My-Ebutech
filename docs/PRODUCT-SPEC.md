@@ -9,6 +9,25 @@
 > deliberately similar (request → assign → en route → arrive → do the work →
 > pay → rate → payout).
 
+## Build status (web app)
+
+- ✅ **Phase 0 — Worker auth & portal.** Secret Worker Number + PIN (set via an
+  emailed link, never emailed directly), worker JWT session, worker web portal
+  (`/worker` → login/setup + dashboard). Login provisioned automatically when an
+  admin adds a worker; admin can re-send the link.
+- ✅ **Phase 1 — Job lifecycle.** `stage` state machine on each job
+  (requested→assigned→en_route→arrived→in_progress→completed…) with worker
+  actions (On my way / Arrived / Validate / Job done) and timestamps. Admin
+  assignment sets `assigned`; the public tracker shows the live stage.
+- ✅ **Phase 2 — Arrival validation.** One-time 6-digit code emailed to the
+  client on "Arrived"; worker must enter it to start work (clock starts at
+  validation).
+- ⏳ **Next:** Payments (Phase 3), Ratings (Phase 4), Payout engine (Phase 5),
+  Notifications/SMS + in-app (Phase 6), Tracking/ETA (Phase 7).
+- ↪ Follow-ups: admin dashboard "Send login link" button (endpoint exists);
+  auto-provision worker on application approval; SMS + in-app delivery of the
+  arrival code (email done).
+
 ---
 
 ## 1. Actors

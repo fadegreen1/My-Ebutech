@@ -3418,3 +3418,11 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
   .track-card { padding: 22px 18px 18px; }
   .track-card-head { flex-direction: column; gap: 10px; }
 }
+.track-live {
+  margin: 0 0 18px; font-size: 14px; font-weight: 700; color: var(--gold-dark);
+  display: flex; align-items: center; gap: 8px;
+}
+.track-live::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 0 4px rgba(212,175,55,0.18);
+}

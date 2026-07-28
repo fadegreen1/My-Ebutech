@@ -183,6 +183,7 @@ exports.trackInquiry = async (req, res, next) => {
       data: {
         code: inquiry.trackingCode,
         status: inquiry.status,
+        stage: inquiry.stage || 'requested',
         serviceCategory: inquiry.serviceCategory && inquiry.serviceCategory.name,
         service: inquiry.specificService && inquiry.specificService.name,
         state: inquiry.state,
@@ -343,6 +344,13 @@ exports.assignWorker = async (req, res, next) => {
     // Assigning a worker means the job is underway — but don't reopen a job
     // that's already been marked completed or cancelled by mistake.
     if (inquiry.status === 'pending') inquiry.status = 'in-progress';
+    // Move the granular lifecycle to 'assigned' so the worker can act on it
+    // from their portal (On my way → Arrived → Validate → Complete).
+    if (['requested', 'assigned'].includes(inquiry.stage) || !inquiry.stage) {
+      inquiry.stage = 'assigned';
+      inquiry.stageTimes = inquiry.stageTimes || {};
+      inquiry.stageTimes.assignedAt = assignedAt;
+    }
 
     await inquiry.save();
 

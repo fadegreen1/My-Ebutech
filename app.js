@@ -24,6 +24,7 @@ const siteContentRoutes = require('./routes/siteContentRoutes');
 const serviceRoutes = require('./routes/serviceRoutes');
 const careerRoutes = require('./routes/careerRoutes');
 const newsletterRoutes = require('./routes/newsletterRoutes');
+const workerRoutes = require('./routes/workerRoutes');
 
 const app = express();
 
@@ -339,6 +340,9 @@ app.get('/book-a-service', (req, res) => {
 });
 app.get('/our-professionals', renderPage('our-professionals'));
 
+// Friendly entry point for the worker portal (the static login page).
+app.get('/worker', (req, res) => res.redirect('/worker-login.html'));
+
 // Public booking-status tracker (client enters/opens their reference code).
 app.get('/track', (req, res) => {
   res.render('pages/track', {
@@ -380,7 +384,7 @@ const SEO_PATHS = [
 ];
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send(
-    `User-agent: *\nAllow: /\nDisallow: /admin-dashboard.html\nDisallow: /admin-login.html\nDisallow: /api/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`
+    `User-agent: *\nAllow: /\nDisallow: /admin-dashboard.html\nDisallow: /admin-login.html\nDisallow: /worker-dashboard.html\nDisallow: /worker-login.html\nDisallow: /api/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`
   );
 });
 app.get('/sitemap.xml', (req, res) => {
@@ -402,6 +406,7 @@ app.use('/api/site-content', siteContentRoutes); // Public CMS content for the m
 app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category → Group → Specific Service)
 app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
 app.use('/api/subscribe', newsletterRoutes); // Public footer newsletter signups
+app.use('/api/worker', workerRoutes); // Worker portal: auth + job lifecycle
 
 // ── Keep-alive ping ───────────────────────────────────────────────────────────
 // Ultra-light endpoint for uptime pingers (UptimeRobot/cron-job.org) to keep the

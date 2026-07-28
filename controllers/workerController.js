@@ -4,7 +4,23 @@
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const baseUrl = require('../utils/baseUrl');
 const { generateUniqueVerificationCode } = require('../utils/generateVerificationCode');
+const { provisionWorkerLogin } = require('../utils/workerCredentials');
+const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
+
+// Provision a worker's portal login and email them the set-your-PIN link.
+// Reused by createWorker and the explicit "resend login" admin action.
+async function provisionAndEmail(worker, req) {
+  const { workerNumber, setupToken } = await provisionWorkerLogin(worker);
+  const setupUrl = `${baseUrl(req)}/worker-login.html?setup=${setupToken}`;
+  if (emailEnabled()) {
+    await sendWorkerLoginSetupEmail({
+      name: worker.fullName, email: worker.email, workerNumber, setupUrl,
+    });
+  }
+  return { workerNumber, setupUrl };
+}
 
 /**
  * GET /api/admin/workers
@@ -70,9 +86,48 @@ exports.createWorker = async (req, res, next) => {
     });
 
     logger.info(`Worker created: ${worker.fullName} (${worker.verificationCode}) by admin ${req.admin.email}`);
-    res.status(201).json({ status: 'success', data: worker });
+
+    // Provision the worker-portal login and email the set-your-PIN link.
+    // Best-effort: a mail hiccup must not fail worker creation.
+    let loginInfo = null;
+    try {
+      loginInfo = await provisionAndEmail(worker, req);
+    } catch (e) {
+      logger.error(`Worker login provisioning failed for ${worker.email}: ${e.message}`);
+    }
+
+    res.status(201).json({
+      status: 'success',
+      data: worker,
+      login: loginInfo ? { workerNumber: loginInfo.workerNumber, emailed: emailEnabled() } : null,
+    });
   } catch (err) {
     if (err.code === 11000) return next(new AppError('A worker with this email already exists.', 409));
+    next(err);
+  }
+};
+
+/**
+ * POST /api/admin/workers/:id/send-login
+ * (Re)provision a worker's portal login and email them a fresh set-your-PIN
+ * link. Use when a worker never set a PIN, lost their link, or is locked out.
+ */
+exports.sendWorkerLogin = async (req, res, next) => {
+  try {
+    const worker = await Worker.findById(req.params.id);
+    if (!worker) return next(new AppError('Worker not found.', 404));
+    if (!worker.isActive) return next(new AppError('This worker is inactive.', 400));
+
+    const info = await provisionAndEmail(worker, req);
+    logger.info(`Worker login link (re)sent: ${worker.fullName} (${info.workerNumber}) by admin ${req.admin.email}`);
+    res.status(200).json({
+      status: 'success',
+      message: emailEnabled()
+        ? `Login link emailed to ${worker.email}.`
+        : 'Login provisioned (email is not configured, so no link was sent).',
+      data: { workerNumber: info.workerNumber, emailed: emailEnabled() },
+    });
+  } catch (err) {
     next(err);
   }
 };

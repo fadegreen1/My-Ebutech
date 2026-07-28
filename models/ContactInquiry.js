@@ -104,11 +104,45 @@ const contactInquirySchema = new mongoose.Schema(
     },
 
     // ── Status per spec: Pending → In Progress → Completed / Cancelled ─────
+    // Coarse status the admin dashboard shows. The finer worker-driven
+    // lifecycle lives in `stage` below and keeps this in sync automatically.
     status: {
       type: String,
       enum: ['pending', 'in-progress', 'completed', 'cancelled'],
       default: 'pending',
     },
+
+    // ── Granular job lifecycle (worker-driven, Bolt-style) ──────────────────
+    //   requested → assigned → en_route → arrived → in_progress →
+    //   completed → awaiting_payment → paid → closed   (or cancelled)
+    // `status` above is derived from this so existing admin views keep working.
+    stage: {
+      type: String,
+      enum: ['requested', 'assigned', 'en_route', 'arrived', 'in_progress', 'completed', 'awaiting_payment', 'paid', 'closed', 'cancelled'],
+      default: 'requested',
+      index: true,
+    },
+    stageTimes: {
+      assignedAt: Date,
+      enRouteAt: Date,
+      arrivedAt: Date,
+      startedAt: Date,   // work officially begins when the arrival code validates
+      completedAt: Date,
+      paidAt: Date,
+      closedAt: Date,
+    },
+    // On-site arrival validation. The client receives a one-time code; the
+    // worker must enter it (proving they're the dispatched EBUTECH worker)
+    // before work is marked started. Only the hash is stored.
+    arrival: {
+      codeHash: { type: String, select: false },
+      sentAt: Date,
+      validatedAt: Date,
+      attempts: { type: Number, default: 0 },
+    },
+    // Amount the worker enters at completion (the agreed price). Payment is
+    // collected to EBUTECH via Paystack in a later phase.
+    quotedAmount: { type: Number, min: 0, default: null },
 
     // ── Admin-managed fields ───────────────────────────────────────────────
     technician: {

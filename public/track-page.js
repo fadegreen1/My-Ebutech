@@ -13,18 +13,28 @@
   var STEPS = [
     { key: 'received', label: 'Request received', desc: 'We have your booking and are reviewing it.' },
     { key: 'matched', label: 'Professional matched', desc: 'A verified pro has been assigned to your job.' },
+    { key: 'onsite', label: 'On the way & on site', desc: 'Your professional is heading over and doing the work.' },
     { key: 'completed', label: 'Job completed', desc: 'The work is done and backed by our support.' },
   ];
 
-  // Map a booking status to how far along the 3-step timeline it is (0-based
-  // index of the current/last-reached step) plus a flag for cancelled.
-  function progressFor(status) {
-    switch (status) {
-      case 'pending': return { index: 0, cancelled: false };
-      case 'in-progress': return { index: 1, cancelled: false };
-      case 'completed': return { index: 2, cancelled: false };
-      case 'cancelled': return { index: -1, cancelled: true };
-      default: return { index: 0, cancelled: false };
+  // Map the granular lifecycle stage (falling back to coarse status) to how far
+  // along the 4-step timeline it is, plus a live label for the current activity.
+  function progressFor(data) {
+    var stage = data.stage || data.status;
+    switch (stage) {
+      case 'requested':
+      case 'pending': return { index: 0, live: 'Reviewing your request' };
+      case 'assigned': return { index: 1, live: 'A professional has been assigned' };
+      case 'en_route': return { index: 2, live: 'Your professional is on the way' };
+      case 'arrived': return { index: 2, live: 'Arrived — confirming with your code' };
+      case 'in_progress':
+      case 'in-progress': return { index: 2, live: 'Work in progress' };
+      case 'completed':
+      case 'awaiting_payment':
+      case 'paid':
+      case 'closed': return { index: 3, live: 'Job completed' };
+      case 'cancelled': return { index: -1, live: '', cancelled: true };
+      default: return { index: 0, live: '' };
     }
   }
 
@@ -47,7 +57,7 @@
   }
 
   function render(data) {
-    var prog = progressFor(data.status);
+    var prog = progressFor(data);
     var statusLabel = {
       pending: 'Pending', 'in-progress': 'In progress', completed: 'Completed', cancelled: 'Cancelled',
     }[data.status] || data.status;
@@ -91,6 +101,7 @@
           '<span class="track-badge track-badge-' + esc(data.status) + '">' + esc(statusLabel) + '</span>' +
         '</div>' +
         cancelledBanner +
+        (prog.live && !prog.cancelled ? '<p class="track-live">' + esc(prog.live) + '</p>' : '') +
         '<ul class="track-steps">' + stepsHtml + '</ul>' +
         workerHtml +
         (data.appointmentDate ? '<p class="track-appt">Scheduled for <strong>' + esc(fmtDate(data.appointmentDate)) + '</strong></p>' : '') +

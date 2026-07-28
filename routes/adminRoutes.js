@@ -84,6 +84,8 @@ router.post(
 router.get('/workers', protect, workerController.getAllWorkers);
 router.get('/workers/:id', protect, workerController.getWorker);
 router.post('/workers', protect, workerRules, validate, workerController.createWorker);
+// (Re)send a worker's portal login / set-PIN link.
+router.post('/workers/:id/send-login', protect, restrictTo('admin'), workerController.sendWorkerLogin);
 router.patch('/workers/:id', protect, workerController.updateWorker);
 router.delete(
   '/workers/:id',

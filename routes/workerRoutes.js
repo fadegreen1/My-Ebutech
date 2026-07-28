@@ -1,0 +1,35 @@
+// routes/workerRoutes.js
+// Worker-portal API: auth (set-PIN via link, login, me, logout) + job lifecycle.
+
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const router = express.Router();
+
+const authController = require('../controllers/workerAuthController');
+const jobController = require('../controllers/workerJobController');
+const { protectWorker } = require('../middleware/workerAuth');
+
+// Brute-force protection for worker sign-in + PIN setup.
+const workerAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// ── Auth ────────────────────────────────────────────────────────────────────
+router.post('/auth/setup-pin', workerAuthLimiter, authController.setupPin);
+router.post('/auth/login', workerAuthLimiter, authController.login);
+router.get('/auth/me', protectWorker, authController.getMe);
+router.post('/auth/logout', protectWorker, authController.logout);
+
+// ── Jobs (assigned to the logged-in worker) ──────────────────────────────────
+router.get('/jobs', protectWorker, jobController.getMyJobs);
+router.get('/jobs/:id', protectWorker, jobController.getJob);
+router.patch('/jobs/:id/on-my-way', protectWorker, jobController.onMyWay);
+router.patch('/jobs/:id/arrived', protectWorker, jobController.arrived);
+router.post('/jobs/:id/validate', protectWorker, jobController.validateArrival);
+router.post('/jobs/:id/complete', protectWorker, jobController.complete);
+
+module.exports = router;

@@ -688,6 +688,88 @@ const sendNewDeviceLoginEmail = async ({ to, name, device, location, ip, time, e
   logger.info(`New-device login alert sent to ${to}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   WORKER PORTAL — set-your-PIN link (sent when a worker is approved)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendWorkerLoginSetupEmail = async ({ name, email, workerNumber, setupUrl }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">You're approved</p>
+    <h1 style="margin:0 0 16px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Welcome to EBUTECH, ${name || 'professional'}</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Your application has been approved. Set up your worker profile to start receiving jobs near you.
+    </p>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 8px;text-align:center;">
+      <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Your Worker Number</p>
+      <p style="margin:0;font-size:22px;font-weight:700;color:${COLOR.text};letter-spacing:1px;font-family:${FONT_STACK};">${workerNumber}</p>
+    </div>
+    ${emailButton({ href: setupUrl, label: 'Set your PIN & log in' })}
+    <p style="margin:18px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Keep your Worker Number and PIN private. You'll use them to sign in to your worker profile. This setup link expires in 7 days.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'Your EBUTECH worker profile is ready',
+    html: emailShell({ preheader: 'Set up your EBUTECH worker profile', bodyHtml, footerNote: 'If you did not apply to EBUTECH, please ignore this email.' }),
+    text: `Welcome to EBUTECH, ${name || ''}\n\nYour application is approved.\nYour Worker Number: ${workerNumber}\nSet your PIN and log in: ${setupUrl}\n\nKeep your Worker Number and PIN private. This link expires in 7 days.`,
+  });
+  logger.info(`Worker setup email sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — "your professional is on the way"
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientWorkerEnRouteEmail = async ({ name, email, worker }) => {
+  const rows = [
+    infoRow('Professional', worker.name),
+    infoRow('Trade', worker.profession),
+    worker.phone ? infoRow('Phone', `<a href="tel:${worker.phone}" style="color:${COLOR.gold};text-decoration:none;">${worker.phone}</a>`) : '',
+    infoRow('Worker ID', worker.verificationCode || '—'),
+  ].join('');
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">On the way</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Your professional is on the way</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name}, the verified professional below is heading to your location. When they arrive, they'll show an arrival code you'll receive to confirm it's really them.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'Your EBUTECH professional is on the way',
+    html: emailShell({ preheader: `${worker.name} is on the way`, bodyHtml }),
+    text: `Hello ${name},\n\nYour verified professional is on the way:\nProfessional: ${worker.name}\nTrade: ${worker.profession}\n${worker.phone ? `Phone: ${worker.phone}\n` : ''}Worker ID: ${worker.verificationCode || '—'}\n\nWhen they arrive they'll show an arrival code to confirm it's really them.`,
+  });
+  logger.info(`En-route email sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — one-time arrival code (anti-fraud validation)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientArrivalCodeEmail = async ({ name, email, code, worker }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Arrival check</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Confirm your professional has arrived</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name}, ${worker && worker.name ? `<strong>${worker.name}</strong> (${worker.profession})` : 'your professional'} has arrived. Give them this code to confirm they are the real EBUTECH professional. Only share it with the person at your location.
+    </p>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Arrival code</p>
+      <p style="margin:0;font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+    </div>
+    <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      For your safety: never pay anyone directly. When the job is done, EBUTECH will send you an official payment link with the account to pay into.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `Your EBUTECH arrival code: ${code}`,
+    html: emailShell({ preheader: `Arrival code: ${code}`, bodyHtml, footerNote: 'Only share this code with the professional at your location.' }),
+    text: `Hello ${name},\n\nYour professional has arrived. Give them this arrival code to confirm they are the real EBUTECH professional:\n\nArrival code: ${code}\n\nOnly share it with the person at your location. Never pay anyone directly — EBUTECH will send an official payment link when the job is done.`,
+  });
+  logger.info(`Arrival-code email sent to ${email}`);
+};
+
 module.exports = {
   sendContactFormEmail,
   sendClientAutoReply,
@@ -699,6 +781,9 @@ module.exports = {
   sendApplicationStatusEmail,
   sendTestEmail,
   sendNewDeviceLoginEmail,
+  sendWorkerLoginSetupEmail,
+  sendClientWorkerEnRouteEmail,
+  sendClientArrivalCodeEmail,
   emailEnabled,
   verifyEmailTransport,
 };

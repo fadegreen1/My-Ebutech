@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Worker Portal – EBUTECH</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0c0c0d" />
+  <style>
+    * { margin: 0; box-sizing: border-box; }
+    :root { color-scheme: dark; }
+    body {
+      min-height: 100vh; min-height: 100svh; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 15% 15%, rgba(245,166,35,0.14) 0%, transparent 42%),
+                  radial-gradient(circle at 85% 85%, rgba(245,166,35,0.10) 0%, transparent 46%),
+                  linear-gradient(135deg, #151517 0%, #0c0c0d 100%);
+      color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      padding: 24px;
+    }
+    .card {
+      width: 100%; max-width: 400px; background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.10); border-radius: 20px; padding: 32px 26px;
+      box-shadow: 0 30px 80px -40px rgba(0,0,0,0.7);
+    }
+    .brand { text-align: center; margin-bottom: 24px; }
+    .brand img { width: 52px; height: 52px; object-fit: contain; margin: 0 auto 12px; display: block; }
+    .brand .wordmark { font-weight: 800; letter-spacing: 0.5px; font-size: 15px; color: #F0D060; }
+    h1 { font-size: 20px; font-weight: 700; text-align: center; margin-bottom: 6px; letter-spacing: -0.3px; }
+    .sub { text-align: center; color: #a9a9b2; font-size: 13.5px; line-height: 1.5; margin-bottom: 24px; }
+    label { display: block; font-size: 12.5px; font-weight: 600; color: #c9c9d0; margin: 0 0 7px 2px; }
+    input {
+      width: 100%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 11px; padding: 13px 15px; color: #fff; font-size: 15px; font-family: inherit; margin-bottom: 16px;
+      transition: border-color .2s, background .2s;
+    }
+    input:focus { outline: none; border-color: #F0D060; background: rgba(255,255,255,0.08); }
+    input#workerNumber { text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+    button {
+      width: 100%; background: linear-gradient(180deg, #F0D060 0%, #C09820 100%); color: #1a1a1a;
+      font-weight: 700; font-size: 15px; padding: 14px; border: none; border-radius: 11px; cursor: pointer;
+      font-family: inherit; transition: transform .15s, box-shadow .2s, opacity .2s;
+    }
+    button:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(212,175,55,0.3); }
+    button:disabled { opacity: .6; cursor: default; transform: none; box-shadow: none; }
+    .msg { min-height: 20px; font-size: 13px; margin: 14px 2px 0; text-align: center; }
+    .msg.error { color: #ff8a80; }
+    .msg.success { color: #8fe0a4; }
+    .foot { text-align: center; margin-top: 20px; font-size: 12px; color: #7d7d86; line-height: 1.6; }
+    .foot a { color: #c9c9d0; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <img src="/images/logo55.png" alt="EBUTECH" />
+      <div class="wordmark">EBUTECH</div>
+    </div>
+
+    <!-- LOGIN MODE -->
+    <form id="loginForm">
+      <h1>Worker sign in</h1>
+      <p class="sub">Enter your Worker Number and PIN to see your assigned jobs.</p>
+      <label for="workerNumber">Worker Number</label>
+      <input type="text" id="workerNumber" placeholder="EBW-XXXXXXXX" autocomplete="username" autocapitalize="characters" spellcheck="false" />
+      <label for="loginPin">PIN</label>
+      <input type="password" id="loginPin" placeholder="Your PIN" autocomplete="current-password" inputmode="numeric" />
+      <button type="submit" id="loginBtn">Log in</button>
+    </form>
+
+    <!-- SETUP MODE (from the emailed link) -->
+    <form id="setupForm" style="display:none">
+      <h1>Set your PIN</h1>
+      <p class="sub">Create a PIN to secure your worker profile. You'll use it with your Worker Number to sign in.</p>
+      <label for="newPin">Choose a PIN (4–12 characters)</label>
+      <input type="password" id="newPin" placeholder="New PIN" autocomplete="new-password" inputmode="numeric" />
+      <label for="confirmPin">Confirm PIN</label>
+      <input type="password" id="confirmPin" placeholder="Re-enter PIN" autocomplete="new-password" inputmode="numeric" />
+      <button type="submit" id="setupBtn">Set PIN & continue</button>
+    </form>
+
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    <p class="foot"><a href="/home">← Back to EBUTECH</a></p>
+  </div>
+
+  <script src="/worker-login.js"></script>
+</body>
+</html>

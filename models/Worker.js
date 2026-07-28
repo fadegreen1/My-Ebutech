@@ -5,6 +5,7 @@
 // (assignWorker) and utils/email.js (assignment email templates).
 
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
 
 // Kept in sync with the "Available Professionals" list shown on the public
 // Workforce page (views/pages/workforce.ejs) so the profession a worker is
@@ -76,6 +77,33 @@ const workerSchema = new mongoose.Schema(
       trim: true,
       maxlength: [500, 'Notes cannot exceed 500 characters'],
     },
+
+    // ── Worker portal login (secret credentials) ────────────────────────────
+    // Distinct from verificationCode (which clients see on-site). This is the
+    // secret ID the worker signs in with, alongside a PIN. Provisioned when the
+    // worker is approved; the worker sets their own PIN via an emailed link so
+    // the PIN is never sent over email.
+    workerNumber: {
+      type: String,
+      unique: true,
+      sparse: true, // allow existing workers without a number until provisioned
+      uppercase: true,
+      trim: true,
+      index: true,
+    },
+    pinHash: { type: String, select: false },
+    accessEnabled: { type: Boolean, default: false }, // true once a PIN is set
+    // One-time token (hashed) for the "set your PIN" / reset link.
+    setupTokenHash: { type: String, select: false },
+    setupTokenExpires: { type: Date, select: false },
+    lastLogin: { type: Date },
+
+    // ── Reputation (drives smart ranking + payout later) ────────────────────
+    rating: {
+      avg: { type: Number, default: 0, min: 0, max: 5 },
+      count: { type: Number, default: 0 },
+    },
+    jobsCompleted: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
@@ -84,6 +112,18 @@ workerSchema.index({ profession: 1, isActive: 1 });
 workerSchema.index({ state: 1 });
 
 workerSchema.statics.PROFESSIONS = PROFESSIONS;
+
+// Set (and hash) the worker's PIN. Keep it short-numeric-friendly but allow
+// alphanumerics; enforce a minimum length at the controller layer.
+workerSchema.methods.setPin = async function (plainPin) {
+  this.pinHash = await bcrypt.hash(String(plainPin), 12);
+  this.accessEnabled = true;
+};
+
+workerSchema.methods.correctPin = async function (candidatePin) {
+  if (!this.pinHash) return false;
+  return bcrypt.compare(String(candidatePin), this.pinHash);
+};
 
 const Worker = mongoose.model('Worker', workerSchema);
 module.exports = Worker;
