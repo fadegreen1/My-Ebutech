@@ -2006,7 +2006,7 @@ h4 { font-size: 1rem; font-weight: 700; }
 .cta-buttons-center { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
 
 /* ---------- Generic CTA strip (bottom of sub-pages) ---------- */
-.page-cta-strip { padding: 52px 0; margin-bottom: 44px; background: var(--dark); }
+.page-cta-strip { padding: 52px 0; margin-bottom: 80px; background: var(--dark); }
 .page-cta-strip-inner {
   display: flex;
   align-items: center;
@@ -2069,7 +2069,7 @@ h4 { font-size: 1rem; font-weight: 700; }
   .page-cta-strip-inner { text-align: center; justify-content: center; }
 }
 @media (max-width: 640px) {
-  .page-cta-strip { margin-bottom: 28px; }
+  .page-cta-strip { margin-bottom: 48px; }
 }
 @media (max-width: 640px) {
   .steps-grid { grid-template-columns: 1fr; }
