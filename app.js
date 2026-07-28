@@ -324,10 +324,10 @@ app.get('/our-professionals', renderPage('our-professionals'));
 // ── Business experience (separate site version) ──────────────────────────────
 app.get('/business', renderPage('business'));
 // active keys match the Business nav link keys so the current page highlights.
-app.get('/business/register', (req, res) => {
-  const m = PAGES['business-register'];
-  res.render(m.view, { title: m.title, desc: m.desc, active: 'register-business', mode: 'business' });
-});
+// "Register a Business" is still under development and turned off for now.
+// The links are visually muted in the UI; guard the route too so a direct
+// URL visit lands back on the business hub rather than an unfinished page.
+app.get('/business/register', (req, res) => res.redirect(302, '/business'));
 app.get('/business/partnerships', (req, res) => {
   const m = PAGES['business-partnerships'];
   res.render(m.view, { title: m.title, desc: m.desc, active: 'partnerships', mode: 'business' });

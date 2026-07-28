@@ -3178,6 +3178,51 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
 }
 .biz-path:hover .biz-path-cta { gap: 11px; }
 
+/* ── Disabled / "coming soon" states (feature turned off) ───────────────── */
+/* Path card: greyed out, non-clickable, clearly not yet available. */
+.biz-path.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  filter: grayscale(0.85);
+  background: var(--gray-bg);
+  border-style: dashed;
+}
+.biz-path.is-disabled::before { display: none; }
+.biz-path.is-disabled .aud-num { border-color: rgba(0,0,0,0.15); color: var(--gray); }
+.biz-path.is-disabled .biz-path-cta { color: var(--gray); font-weight: 600; }
+.biz-path-soon {
+  position: absolute; top: 16px; right: 16px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+  color: var(--gray); background: rgba(0,0,0,0.05);
+  border: 1px solid rgba(0,0,0,0.10); border-radius: 999px;
+  padding: 4px 10px;
+}
+/* Disabled hero button (Register a Business). */
+.btn.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  pointer-events: none;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.btn-soon-tag {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+  border: 1px solid currentColor; border-radius: 999px; padding: 2px 7px; opacity: 0.85;
+}
+/* Disabled nav entries (top bar + hamburger). */
+.nav-top-link.is-disabled,
+.nav-link.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+  pointer-events: none;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.nav-soon-tag {
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+  color: var(--gold-dark); background: rgba(212,175,55,0.14);
+  border: 1px solid rgba(212,175,55,0.30); border-radius: 999px; padding: 2px 7px;
+}
+.navbar-overlay .nav-top-link.is-disabled .nav-soon-tag { color: var(--gold-light); }
+
 /* ── Business home extras ───────────────────────────────────────────────── */
 .biz-hero-trust { margin-top: 22px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.4px; color: rgba(255,255,255,0.6); }
 .biz-intro { padding: 76px 0 18px; }

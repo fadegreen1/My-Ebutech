@@ -19,7 +19,7 @@
   // Audience quick-links shown inline on the top bar (desktop) — mode aware.
   var topLinks = navMode === 'business'
     ? [
-        { href: '/business/register',     label: 'Register a Business', key: 'register-business' },
+        { href: '/business/register',     label: 'Register a Business', key: 'register-business', disabled: true },
         { href: '/join-workforce',        label: 'Become a Worker',     key: 'become-worker' },
         { href: '/business/partnerships', label: 'Partnerships',        key: 'partnerships' },
       ]
@@ -33,7 +33,7 @@
   var menuLinks = navMode === 'business'
     ? [
         { href: '/business',              label: 'Business Home',       key: 'business' },
-        { href: '/business/register',     label: 'Register a Business', key: 'register-business' },
+        { href: '/business/register',     label: 'Register a Business', key: 'register-business', disabled: true },
         { href: '/join-workforce',        label: 'Become a Worker',     key: 'become-worker' },
         { href: '/business/partnerships', label: 'Partnerships',        key: 'partnerships' },
         { href: '/business/contact',      label: 'Contact',             key: 'contact' },
@@ -68,7 +68,11 @@
       <% if (navMode !== 'business') { %>
       <nav class="nav-top" aria-label="Sections">
         <% topLinks.forEach(function (l) { %>
-          <a href="<%= l.href %>" class="nav-top-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+          <% if (l.disabled) { %>
+            <span class="nav-top-link is-disabled" aria-disabled="true"><%= l.label %><span class="nav-soon-tag">Soon</span></span>
+          <% } else { %>
+            <a href="<%= l.href %>" class="nav-top-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+          <% } %>
         <% }); %>
       </nav>
       <% } %>
@@ -104,14 +108,22 @@
         <% if (navMode !== 'business') { %>
         <div class="nav-menu-section">
           <% topLinks.forEach(function (l) { %>
-            <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+            <% if (l.disabled) { %>
+              <span class="nav-link is-disabled" aria-disabled="true"><%= l.label %><span class="nav-soon-tag">Soon</span></span>
+            <% } else { %>
+              <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+            <% } %>
           <% }); %>
         </div>
         <% } %>
 
         <div class="nav-menu-section">
           <% menuLinks.forEach(function (l) { %>
-            <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+            <% if (l.disabled) { %>
+              <span class="nav-link is-disabled" aria-disabled="true"><%= l.label %><span class="nav-soon-tag">Soon</span></span>
+            <% } else { %>
+              <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+            <% } %>
           <% }); %>
         </div>
       </div>

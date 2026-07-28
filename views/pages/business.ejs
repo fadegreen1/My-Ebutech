@@ -5,7 +5,7 @@
     { n: '01', t: 'Become a Worker', href: '/join-workforce', cta: 'Apply to join',
       d: 'Skilled at what you do? Join as a verified professional and get matched with paying jobs near you, without chasing clients yourself.',
       chips: ['Steady work', 'Verified profile', 'Get paid'] },
-    { n: '02', t: 'Register a Business', href: '/business/register', cta: 'Register now',
+    { n: '02', t: 'Register a Business', href: '/business/register', cta: 'Register now', disabled: true,
       d: 'Run a service company? List it on EBUTECH to reach new customers, win bigger jobs, and grow under a name clients already trust.',
       chips: ['More customers', 'Bigger jobs', 'Trusted brand'] },
     { n: '03', t: 'Partnerships', href: '/business/partnerships', cta: 'Explore partnerships',
@@ -42,7 +42,7 @@
       <p>Whether you're a skilled professional, run a service business, or need a vetted workforce for projects, EBUTECH connects you to real work and real customers, all in one place.</p>
       <div class="page-hero-actions">
         <a href="/join-workforce" class="btn btn-primary">Become a Worker <span class="btn-arrow">→</span></a>
-        <a href="/business/register" class="btn btn-outline">Register a Business</a>
+        <span class="btn btn-outline is-disabled" aria-disabled="true">Register a Business <span class="btn-soon-tag">Soon</span></span>
       </div>
     </div>
   </section>
@@ -65,6 +65,18 @@
       </div>
       <div class="aud-grid biz-grid">
         <% paths.forEach(function (p) { %>
+          <% if (p.disabled) { %>
+          <div class="aud-card biz-path is-disabled" aria-disabled="true" data-animate>
+            <span class="biz-path-soon">Coming soon</span>
+            <span class="aud-num"><%= p.n %></span>
+            <h3><%= p.t %></h3>
+            <p><%= p.d %></p>
+            <div class="aud-chips">
+              <% p.chips.forEach(function (c) { %><span class="aud-chip"><%= c %></span><% }); %>
+            </div>
+            <span class="biz-path-cta">Not available yet</span>
+          </div>
+          <% } else { %>
           <a href="<%= p.href %>" class="aud-card biz-path" data-animate>
             <span class="aud-num"><%= p.n %></span>
             <h3><%= p.t %></h3>
@@ -74,6 +86,7 @@
             </div>
             <span class="biz-path-cta"><%= p.cta %> <span aria-hidden="true">→</span></span>
           </a>
+          <% } %>
         <% }); %>
       </div>
     </div>
