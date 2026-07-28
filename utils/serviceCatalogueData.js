@@ -25,9 +25,7 @@ module.exports = [
       {
         name: 'Standard Electrical Works',
         services: [
-          'House wiring',
-          'Office wiring',
-          'Shop wiring',
+          'Full wiring / rewiring',
           'Distribution board installation',
           'Conduit piping',
           'Surface wiring',
@@ -39,9 +37,6 @@ module.exports = [
         name: 'Professional Electrical Projects',
         services: [
           'Complete building wiring',
-          'Industrial wiring',
-          'Church wiring',
-          'Hotel electrical installation',
           'Generator changeover installation',
           'Three-phase installation',
           'Electrical design and supervision',
@@ -76,7 +71,7 @@ module.exports = [
         services: [
           'Complete solar system setup',
           'Off-grid solar systems',
-          'Commercial solar projects',
+          'Large-scale solar projects',
           'Solar upgrade and expansion',
         ],
       },
@@ -89,10 +84,9 @@ module.exports = [
       {
         name: 'CCTV Installation',
         services: [
-          'Home CCTV',
-          'Office CCTV',
-          'Hotel CCTV',
-          'Church CCTV',
+          'CCTV installation',
+          'CCTV upgrade & expansion',
+          'CCTV repair & maintenance',
         ],
       },
       {
@@ -219,7 +213,7 @@ module.exports = [
         services: [
           'Welding services',
           'Metal fabrication',
-          'Security house repairs',
+          'Security door repairs',
           'Door reinforcement',
           'Gate repairs',
           'Handrail fabrication',
@@ -341,27 +335,14 @@ module.exports = [
     icon: '🧹',
     groups: [
       {
-        name: 'Residential',
+        name: 'General Services',
         services: [
-          'Home cleaning',
-          'Move-in cleaning',
-          'Move-out cleaning',
-        ],
-      },
-      {
-        name: 'Commercial',
-        services: [
-          'Office cleaning',
-          'Church cleaning',
-          'Hotel cleaning',
-        ],
-      },
-      {
-        name: 'Specialized',
-        services: [
-          'Post-construction cleaning',
+          'General cleaning',
           'Deep cleaning',
-          'Industrial cleaning',
+          'Move-in / move-out cleaning',
+          'Post-construction cleaning',
+          'Upholstery & carpet cleaning',
+          'Water tank cleaning',
         ],
       },
     ],
@@ -483,7 +464,7 @@ module.exports = [
           'Housekeeper',
           'Domestic Assistant',
           'Elderly Caregiver',
-          'Home Cleaner',
+          'Domestic Cleaner',
         ],
       },
     ],
@@ -500,7 +481,7 @@ module.exports = [
           'Fire Alarm Systems',
           'Access Control Systems',
           'Intercom Systems',
-          'Smart Home Installation',
+          'Smart automation systems',
           'Network & Internet Installation',
         ],
       },
@@ -513,11 +494,10 @@ module.exports = [
       {
         name: 'General Services',
         services: [
-          'Building Maintenance',
-          'Hotel Maintenance',
-          'Church Maintenance',
-          'Estate Maintenance',
-          'Office Maintenance',
+          'Building maintenance',
+          'Preventive maintenance',
+          'Facility management contract',
+          'General repairs & upkeep',
         ],
       },
     ],

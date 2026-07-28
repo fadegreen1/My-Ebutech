@@ -223,7 +223,7 @@
      institutions. Generic services show everywhere.
      --------------------------------------------------------- */
   const AUDIENCE_KEYWORDS = {
-    residential: ['home', 'house', 'apartment', 'flat', 'duplex', 'bungalow', 'self', 'move'],
+    residential: ['home', 'house', 'apartment', 'flat', 'duplex', 'bungalow'],
     commercial: ['office', 'shop', 'store', 'supermarket', 'restaurant', 'lounge', 'hotel', 'warehouse', 'bar'],
     institutions: ['church', 'mosque', 'school', 'hospital', 'clinic', 'estate', 'government', 'campus', 'hostel'],
   };

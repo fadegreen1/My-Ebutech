@@ -129,6 +129,9 @@ router.patch('/site-content', protect, restrictTo('admin'), siteContentControlle
 // catalogue is main-admin only — sub-admins cannot edit the Service Catalogue.
 router.get('/services/tree', protect, serviceCatalogController.getAdminTree);
 
+// Sync the live catalogue to the built-in master list (main-admin only).
+router.post('/services/sync', protect, restrictTo('admin'), serviceCatalogController.syncCatalogueFromMaster);
+
 router.post(
   '/services/categories',
   protect,

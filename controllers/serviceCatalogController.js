@@ -314,3 +314,107 @@ exports.deleteService = async (req, res, next) => {
     next(err);
   }
 };
+
+/* ════════════════════════════════════════════════════════════════════════
+   SYNC FROM MASTER LIST
+   POST /api/admin/services/sync  (main-admin only)
+   Reconciles the live catalogue to the built-in master list
+   (utils/serviceCatalogueData.js): adds anything missing, refreshes order,
+   and removes categories/groups/services no longer in the master list. Lets
+   an admin push code-side catalogue changes to the live form from the
+   dashboard without shell access. Existing service requests keep their own
+   snapshot, so history is unaffected.
+   ════════════════════════════════════════════════════════════════════════ */
+const serviceCatalogueData = require('../utils/serviceCatalogueData');
+
+exports.syncCatalogueFromMaster = async (req, res, next) => {
+  try {
+    const created = { categories: 0, groups: 0, services: 0 };
+    const removed = { categories: 0, groups: 0, services: 0 };
+
+    const fileCatNames = new Set(serviceCatalogueData.map((c) => c.name));
+
+    for (let ci = 0; ci < serviceCatalogueData.length; ci++) {
+      const catData = serviceCatalogueData[ci];
+
+      let category = await ServiceCategory.findOne({ name: catData.name });
+      if (!category) {
+        category = await ServiceCategory.create({ name: catData.name, icon: catData.icon, displayOrder: ci });
+        created.categories++;
+      } else {
+        category.icon = catData.icon;
+        category.displayOrder = ci;
+        category.isActive = true;
+        await category.save({ validateBeforeSave: false });
+      }
+
+      // Remove groups (and their services) no longer in the master list.
+      const fileGroupNames = new Set(catData.groups.map((g) => g.name));
+      const dbGroups = await ServiceGroup.find({ category: category._id });
+      for (const g of dbGroups) {
+        if (!fileGroupNames.has(g.name)) {
+          await Service.deleteMany({ group: g._id });
+          await ServiceGroup.deleteOne({ _id: g._id });
+          removed.groups++;
+        }
+      }
+
+      for (let gi = 0; gi < catData.groups.length; gi++) {
+        const groupData = catData.groups[gi];
+
+        let group = await ServiceGroup.findOne({ name: groupData.name, category: category._id });
+        if (!group) {
+          group = await ServiceGroup.create({ name: groupData.name, category: category._id, displayOrder: gi });
+          created.groups++;
+        } else {
+          group.displayOrder = gi;
+          group.isActive = true;
+          await group.save({ validateBeforeSave: false });
+        }
+
+        // Remove services no longer in the master list for this group.
+        const fileServiceNames = new Set(groupData.services);
+        const dbServices = await Service.find({ group: group._id });
+        for (const s of dbServices) {
+          if (!fileServiceNames.has(s.name)) {
+            await Service.deleteOne({ _id: s._id });
+            removed.services++;
+          }
+        }
+
+        for (let si = 0; si < groupData.services.length; si++) {
+          const svcName = groupData.services[si];
+          let svc = await Service.findOne({ name: svcName, group: group._id });
+          if (!svc) {
+            await Service.create({ name: svcName, group: group._id, category: category._id, displayOrder: si });
+            created.services++;
+          } else {
+            svc.displayOrder = si;
+            svc.isActive = true;
+            await svc.save({ validateBeforeSave: false });
+          }
+        }
+      }
+    }
+
+    // Remove whole categories no longer in the master list.
+    const dbCats = await ServiceCategory.find({});
+    for (const c of dbCats) {
+      if (!fileCatNames.has(c.name)) {
+        const gs = await ServiceGroup.find({ category: c._id });
+        for (const g of gs) await Service.deleteMany({ group: g._id });
+        await ServiceGroup.deleteMany({ category: c._id });
+        await ServiceCategory.deleteOne({ _id: c._id });
+        removed.categories++;
+      }
+    }
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Catalogue synced to the master list.',
+      data: { created, removed },
+    });
+  } catch (err) {
+    next(err);
+  }
+};

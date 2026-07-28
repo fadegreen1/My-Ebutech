@@ -1334,6 +1334,30 @@ let editingCategoryId = null;
 
 document.getElementById('addCategoryBtn').addEventListener('click', () => openCategoryModal(null));
 
+// Sync the live catalogue to the built-in master list.
+document.getElementById('syncCatalogueBtn').addEventListener('click', () => {
+  if (!requireAdmin()) return;
+  openConfirm(
+    'Update Catalogue',
+    'This updates the live Book a Service form to match the built-in master list: it adds new services, refreshes their order, and removes any that are no longer in the list. Existing service requests keep their own details. Continue?',
+    async () => {
+      const btn = document.getElementById('syncCatalogueBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api('POST', '/admin/services/sync');
+        const c = (res.data && res.data.created) || {};
+        const r = (res.data && res.data.removed) || {};
+        toast(`Catalogue updated · +${(c.categories || 0) + (c.groups || 0) + (c.services || 0)} added, −${(r.categories || 0) + (r.groups || 0) + (r.services || 0)} removed`, 'success', 5000);
+        loadCatalogue();
+      } catch (err) {
+        toast(err.message || 'Could not update the catalogue.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+  );
+});
+
 window.openCategoryModal = (id) => {
   if (!requireAdmin()) return;
   editingCategoryId = id;
