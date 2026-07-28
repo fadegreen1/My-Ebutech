@@ -21,6 +21,24 @@ exports.validate = (req, res, next) => {
 const mongoose = require('mongoose');
 const isObjectId = (value) => mongoose.Types.ObjectId.isValid(value);
 
+// Allowed property-type values across every booking segment. Kept as a
+// whitelist (not free text) because propertyType is rendered unescaped in the
+// admin notification email (see utils/email.js infoRow), so only known dropdown
+// values may pass. MUST stay in sync with the propTypes lists in
+// views/pages/book-a-service.ejs (residential/commercial/institutions/general).
+const ALLOWED_PROPERTY_TYPES = [
+  // Residential
+  'Home / House', 'Apartment / Flat', 'Duplex', 'Bungalow', 'Self-Contained', 'Estate Home',
+  // Commercial
+  'Office', 'Shop / Store', 'Supermarket', 'Restaurant / Lounge', 'Hotel / Guest House', 'Warehouse', 'Filling Station',
+  // Institutions
+  'School', 'Church', 'Mosque', 'Hospital / Clinic', 'Estate / Facility', 'Government Building', 'Hall / Event Centre',
+  // General (legacy short labels)
+  'Home', 'Shop', 'Hotel', 'Factory', 'Estate',
+  // Shared
+  'Other',
+];
+
 exports.contactFormRules = [
   body('name').trim().notEmpty().withMessage('Name is required')
     .isLength({ min: 2, max: 100 }).withMessage('Name must be 2–100 characters').escape(),
@@ -40,8 +58,8 @@ exports.contactFormRules = [
     .isLength({ max: 100 }).withMessage('State name cannot exceed 100 characters').escape(),
   body('address').trim().notEmpty().withMessage('Address is required')
     .isLength({ min: 5, max: 300 }).withMessage('Address must be 5–300 characters').escape(),
-  body('propertyType').optional({ checkFalsy: true }).trim()
-    .isIn(['Home', 'Office', 'Shop', 'Hotel', 'Church', 'School', 'Factory', 'Estate', 'Other'])
+  body('propertyType').trim().notEmpty().withMessage('Please select a property type')
+    .isIn(ALLOWED_PROPERTY_TYPES)
     .withMessage('Invalid property type selection'),
   body('preferredDate').optional({ checkFalsy: true })
     .isISO8601().withMessage('Please provide a valid preferred date').toDate(),

@@ -12,19 +12,25 @@ const AppError = require('../utils/AppError');
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'service-requests');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'application/pdf',
-];
+// Map each allowed mime type to a safe, canonical extension. The stored file's
+// extension is ALWAYS derived from this map — never from the user's filename —
+// so a file that spoofs its mime type to something like text/html or image/svg+xml
+// (script-carrying) can never be written with an executable extension and later
+// served/rendered as HTML from the public /uploads path.
+const MIME_EXT = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'application/pdf': '.pdf',
+};
+const ALLOWED_MIME_TYPES = Object.keys(MIME_EXT);
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
   filename: (req, file, cb) => {
     const unique = crypto.randomBytes(8).toString('hex');
-    const ext = path.extname(file.originalname).toLowerCase();
+    const ext = MIME_EXT[file.mimetype] || '.bin';
     cb(null, `${Date.now()}-${unique}${ext}`);
   },
 });

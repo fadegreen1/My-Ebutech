@@ -144,7 +144,15 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 
 // ── Static Files (serve uploaded Service Request attachments) ────────────────
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// These are client-supplied files. Stored names always carry a safe,
+// mime-derived extension (see middleware/upload.js), and we add X-Content-Type-
+// Options: nosniff so a browser can never re-interpret an attachment as HTML/JS
+// and execute it in our origin.
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
+}));
 
 // Server-rendered marketing pages: always revalidate so content updates show
 // without a manual cache clear. (Static assets and the API set their own

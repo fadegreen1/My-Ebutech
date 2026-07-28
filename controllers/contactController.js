@@ -317,23 +317,29 @@ exports.getInquiryStats = async (req, res, next) => {
   try {
     const ContactInquiryRaw = require('mongoose').model('ContactInquiry');
 
+    // Aggregations bypass the pre(/^find/) soft-delete hook, so exclude deleted
+    // docs explicitly to keep these "active" figures accurate.
+    const activeOnly = { isDeleted: { $ne: true } };
     const [statusBreakdown, categoryBreakdown, topServices, recentTrend, allTimeTotal] = await Promise.all([
       // Active (non-deleted) counts by status
       ContactInquiry.aggregate([
+        { $match: activeOnly },
         { $group: { _id: '$status', count: { $sum: 1 } } },
         { $sort:  { count: -1 } },
       ]),
       ContactInquiry.aggregate([
+        { $match: activeOnly },
         { $group: { _id: '$serviceCategory.name', count: { $sum: 1 } } },
         { $sort:  { count: -1 } },
       ]),
       ContactInquiry.aggregate([
+        { $match: activeOnly },
         { $group: { _id: '$specificService.name', count: { $sum: 1 } } },
         { $sort:  { count: -1 } },
         { $limit: 10 },
       ]),
       ContactInquiry.aggregate([
-        { $match: { createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } },
+        { $match: { ...activeOnly, createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } },
         { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 } } },
         { $sort:  { _id: 1 } },
       ]),
