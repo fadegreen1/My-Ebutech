@@ -111,7 +111,6 @@
         <% } %>
 
         <div class="nav-menu-section">
-          <span class="nav-menu-label">Menu</span>
           <% menuLinks.forEach(function (l) { %>
             <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
           <% }); %>
