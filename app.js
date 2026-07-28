@@ -332,6 +332,10 @@ app.get('/business/partnerships', (req, res) => {
   const m = PAGES['business-partnerships'];
   res.render(m.view, { title: m.title, desc: m.desc, active: 'partnerships', mode: 'business' });
 });
+app.get('/business/contact', (req, res) => {
+  const m = PAGES.contact;
+  res.render(m.view, { title: m.title, desc: m.desc, active: 'contact', mode: 'business' });
+});
 
 // "Hire Professionals" + "Why EBUTECH" were merged into "Our Professionals";
 // keep the old URLs working by redirecting them.
