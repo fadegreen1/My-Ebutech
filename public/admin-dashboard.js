@@ -1351,7 +1351,8 @@ document.getElementById('syncCatalogueBtn').addEventListener('click', () => {
       } finally {
         if (btn) btn.disabled = false;
       }
-    }
+    },
+    { confirmText: 'Update Catalogue', danger: false }
   );
 });
 
@@ -1622,9 +1623,20 @@ document.getElementById('changePwForm').addEventListener('submit', async (e) => 
 // ═══════════════════════════════════════════════════════════════
 // CONFIRM MODAL
 // ═══════════════════════════════════════════════════════════════
-function openConfirm(title, message, onConfirm) {
+function openConfirm(title, message, onConfirm, options = {}) {
   document.getElementById('confirmTitle').textContent   = title;
   document.getElementById('confirmMessage').textContent = message;
+  // Confirm button label + style. Defaults to a red "Delete" (used by the many
+  // delete confirmations); pass { confirmText, danger:false } for non-destructive
+  // actions like syncing the catalogue.
+  const btn = document.getElementById('okConfirmBtn');
+  const txt = document.getElementById('confirmBtnText');
+  if (txt) txt.textContent = options.confirmText || 'Delete';
+  if (btn) {
+    const danger = options.danger !== false;
+    btn.classList.toggle('btn-danger', danger);
+    btn.classList.toggle('btn-primary', !danger);
+  }
   state.pendingDeleteFn = onConfirm;
   document.getElementById('confirmModal').classList.add('open');
 }
