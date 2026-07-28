@@ -10,12 +10,19 @@
     var nlText = footMode === 'business'
       ? 'New opportunities, tips, and updates for professionals and businesses, sent to your inbox.'
       : 'Service tips, offers, and updates from EBUTECH, now and then. No spam.';
+
+    // Pages where the newsletter band should NOT appear — the client is already
+    // in a task-oriented flow (booking / picking a service) and an email pitch
+    // is a distraction.
+    var footActive = (typeof active !== 'undefined' && active) ? active : '';
+    var showNewsletter = ['book-a-service', 'services'].indexOf(footActive) === -1;
   %>
 
   <!-- ==================== FOOTER ==================== -->
   <footer class="footer">
     <div class="footer-glow" aria-hidden="true"></div>
 
+    <% if (showNewsletter) { %>
     <!-- Newsletter signup -->
     <div class="footer-newsletter">
       <div class="container footer-newsletter-inner">
@@ -33,6 +40,7 @@
         </div>
       </div>
     </div>
+    <% } %>
 
     <!-- Bottom bar: logo · copyright · legal -->
     <div class="container footer-bottom">
