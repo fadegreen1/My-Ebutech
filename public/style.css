@@ -2250,13 +2250,20 @@ h4 { font-size: 1rem; font-weight: 700; }
 .footer-nl-msg.is-error{ color: #f08a8a; }
 
 @media (max-width: 720px){
+  .footer{ padding: 24px 0 0; }
   .footer-newsletter-inner{
-    flex-direction: column; align-items: stretch; gap: 20px; text-align: center;
+    flex-direction: column; align-items: stretch; gap: 12px; text-align: center;
+    padding: 0 20px 20px;
   }
   .footer-nl-copy{ max-width: none; }
+  .footer-nl-copy h3{ font-size: 16px; margin-bottom: 4px; }
+  .footer-nl-copy p{ font-size: 12.5px; line-height: 1.45; }
   .footer-nl-action{ flex: none; min-width: 0; }
-  .footer-nl-form{ flex-direction: column; }
-  .footer-nl-msg{ text-align: center; }
+  /* Keep email + button side-by-side on mobile so the band stays compact. */
+  .footer-nl-form{ flex-direction: row; gap: 8px; }
+  .footer-nl-input{ padding: 10px 12px; font-size: 13.5px; border-radius: 8px; }
+  .footer-nl-btn{ padding: 10px 16px; font-size: 13px; border-radius: 8px; }
+  .footer-nl-msg{ text-align: center; font-size: 12px; margin-top: 6px; min-height: 0; }
 }
 
 .footer-inner{
@@ -2314,8 +2321,11 @@ h4 { font-size: 1rem; font-weight: 700; }
   .footer-logo{ justify-content:center; }
   .footer-social{ justify-content:center; }
   .footer-col{ align-items:center; }
-  .footer-bottom{ flex-direction:column; text-align:center; gap:14px; }
-  .footer-bottom-left{ flex-direction:column; gap:10px; }
+  .footer-bottom{ flex-direction:column; text-align:center; gap:10px; padding: 16px 20px 20px; }
+  .footer-bottom-left{ flex-direction:column; gap:6px; }
+  .footer-bottom-logo img{ width:22px; height:22px; }
+  .footer-copy{ font-size:11.5px; }
+  .footer-legal-links a{ font-size:11.5px; }
 }
 
 /* ── Mobile: centre the CTAs (full-width pills) ───────────────────────── */
