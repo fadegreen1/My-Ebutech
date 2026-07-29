@@ -53,7 +53,32 @@
     '🎓': '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1 2 3 6 3s6-2 6-3v-5"/>',
   };
   const svg = (emoji) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[emoji] || ICONS['⚙️']}</svg>`;
+
+  // Service catalogue as structured data (ItemList of Service) so search
+  // engines understand exactly what EBUTECH offers.
+  const _svcOrigin = (typeof siteOrigin !== 'undefined' && siteOrigin) ? siteOrigin : '';
+  const _svcLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'EBUTECH Services',
+    itemListElement: (typeof catalogue !== 'undefined' ? catalogue : []).map(function (cat, i) {
+      return {
+        '@type': 'ListItem',
+        position: i + 1,
+        item: {
+          '@type': 'Service',
+          name: cat.name,
+          description: SVC_DESC[cat.name] || (cat.name + ' by EBUTECH.'),
+          serviceType: cat.name,
+          provider: { '@type': 'Organization', name: 'EBUTECH Global Hub Innovation' },
+          areaServed: { '@type': 'Country', name: 'Nigeria' },
+          url: _svcOrigin + '/services#cat-' + cat.slug
+        }
+      };
+    })
+  };
 %>
+<script type="application/ld+json"><%- JSON.stringify(_svcLd).replace(/</g, '\\u003c') %></script>
 
   <!-- ==================== PAGE HERO ==================== -->
   <section class="page-hero">

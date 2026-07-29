@@ -6,15 +6,90 @@
   <title><%= title %></title>
   <meta name="description" content="<%= desc %>" />
   <meta name="theme-color" content="#111111" />
+  <meta name="author" content="EBUTECH Global Hub Innovation" />
   <%
-    // Canonical + social URLs. siteOrigin/currentPath come from res.locals
-    // (set in app.js); fall back sensibly if a view is rendered without them.
+    // ── SEO context ────────────────────────────────────────────────────────
+    // siteOrigin/currentPath come from res.locals (set in app.js); fall back
+    // sensibly if a view is ever rendered without them.
     var _origin = (typeof siteOrigin !== 'undefined' && siteOrigin) ? siteOrigin : 'https://www.ebutechglobal.com';
     var _path = (typeof currentPath !== 'undefined' && currentPath) ? currentPath : '/';
     var _canonical = _origin + _path;
     var _ogImage = _origin + '/images/backgroundimage11.png';
+    var _active = (typeof active !== 'undefined' && active) ? active : '';
+    var _noindex = (typeof noindex !== 'undefined' && noindex) ? true : false;
+    var _jsonLdEsc = function (s) { return String(s == null ? '' : s).replace(/</g, '\\u003c'); };
+
+    // Human labels for breadcrumbs, keyed by the page's `active` key.
+    var _labels = {
+      home: 'Home', about: 'About', 'our-professionals': 'Our Professionals',
+      services: 'Services', 'book-a-service': 'Book a Service', residential: 'Residential',
+      commercial: 'Commercial', institutions: 'Institutions', contact: 'Contact',
+      track: 'Track Booking', business: 'For Business', 'register-business': 'Register a Business',
+      'become-worker': 'Become a Worker', partnerships: 'Partnerships',
+      privacy: 'Privacy Policy', terms: 'Terms & Conditions'
+    };
+    var _isBiz = (typeof mode !== 'undefined' && mode === 'business');
+    var _root = _isBiz ? { name: 'For Business', item: _origin + '/business' } : { name: 'Home', item: _origin + '/home' };
+    var _crumbs = [_root];
+    if (_active && _active !== 'home' && _active !== 'business') {
+      _crumbs.push({ name: _labels[_active] || 'Page', item: _canonical });
+    }
+    var _breadcrumbItems = _crumbs.map(function (c, i) {
+      return { '@type': 'ListItem', position: i + 1, name: c.name, item: c.item };
+    });
+
+    // Linked knowledge graph: one Organization + LocalBusiness + WebSite, plus
+    // a per-page BreadcrumbList. @id refs keep them connected.
+    var _orgId = _origin + '/#organization';
+    var _siteId = _origin + '/#website';
+    var _graph = [
+      {
+        '@type': ['Organization', 'ProfessionalService'],
+        '@id': _orgId,
+        name: 'EBUTECH Global Hub Innovation',
+        alternateName: 'EBUTECH',
+        url: _origin,
+        logo: { '@type': 'ImageObject', url: _origin + '/images/logo55.png', width: 1024, height: 1024 },
+        image: _ogImage,
+        description: "Nigeria's trusted engineering, facility management, and verified workforce solutions company. Hire verified engineers, technicians, artisans and skilled professionals.",
+        email: 'ebutechglobalhubinnovation@gmail.com',
+        telephone: '+2348160125533',
+        priceRange: '₦₦',
+        address: { '@type': 'PostalAddress', addressLocality: 'Port Harcourt', addressRegion: 'Rivers State', addressCountry: 'NG' },
+        geo: { '@type': 'GeoCoordinates', latitude: 4.8156, longitude: 7.0498 },
+        areaServed: { '@type': 'Country', name: 'Nigeria' },
+        openingHoursSpecification: [{
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+          opens: '08:00', closes: '18:00'
+        }],
+        contactPoint: {
+          '@type': 'ContactPoint', telephone: '+2348160125533', contactType: 'customer service',
+          areaServed: 'NG', availableLanguage: ['English']
+        }
+      },
+      {
+        '@type': 'WebSite',
+        '@id': _siteId,
+        url: _origin,
+        name: 'EBUTECH Global Hub Innovation',
+        publisher: { '@id': _orgId },
+        inLanguage: 'en-NG'
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': _canonical + '#breadcrumb',
+        itemListElement: _breadcrumbItems
+      }
+    ];
+    var _ld = { '@context': 'https://schema.org', '@graph': _graph };
   %>
   <link rel="canonical" href="<%= _canonical %>" />
+  <% if (_noindex) { %>
+  <meta name="robots" content="noindex, nofollow" />
+  <% } else { %>
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <% } %>
 
   <!-- Open Graph / social share -->
   <meta property="og:type" content="website" />
@@ -22,39 +97,27 @@
   <meta property="og:title" content="<%= title %>" />
   <meta property="og:description" content="<%= desc %>" />
   <meta property="og:url" content="<%= _canonical %>" />
+  <meta property="og:locale" content="en_NG" />
   <meta property="og:image" content="<%= _ogImage %>" />
+  <meta property="og:image:width" content="1717" />
+  <meta property="og:image:height" content="916" />
+  <meta property="og:image:alt" content="EBUTECH Global Hub Innovation" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="<%= title %>" />
   <meta name="twitter:description" content="<%= desc %>" />
   <meta name="twitter:image" content="<%= _ogImage %>" />
+  <meta name="twitter:image:alt" content="EBUTECH Global Hub Innovation" />
 
   <!-- PWA: installable to home screen -->
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="/images/logo55.png" />
   <link rel="apple-touch-icon" href="/images/logo55.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="EBUTECH" />
 
-  <!-- Organization structured data (SEO / rich results) -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "EBUTECH Global Hub Innovation",
-    "url": "<%= _origin %>",
-    "logo": "<%= _origin %>/images/logo55.png",
-    "description": "Nigeria's trusted engineering, facility management, and verified workforce solutions company.",
-    "email": "ebutechglobalhubinnovation@gmail.com",
-    "telephone": "+2348160125533",
-    "areaServed": "NG",
-    "address": {
-      "@type": "PostalAddress",
-      "addressLocality": "Port Harcourt",
-      "addressRegion": "Rivers State",
-      "addressCountry": "NG"
-    }
-  }
-  </script>
+  <!-- Structured data: linked Organization + WebSite + Breadcrumbs -->
+  <script type="application/ld+json"><%- _jsonLdEsc(JSON.stringify(_ld)) %></script>
 
   <link rel="stylesheet" href="/style.css" />
 </head>

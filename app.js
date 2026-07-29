@@ -380,25 +380,48 @@ app.get('/privacy', renderPage('privacy'));
 app.get('/terms', renderPage('terms'));
 
 // ── SEO: robots.txt + sitemap.xml (generated with the live origin) ────────────
-const SEO_PATHS = [
-  '/home', '/about', '/our-professionals', '/services', '/book-a-service',
-  '/residential', '/commercial', '/institutions', '/contact', '/track',
-  '/business', '/join-workforce', '/business/partnerships',
-  '/privacy', '/terms',
+// Each page carries a priority + change frequency so crawlers spend their
+// budget on the pages that matter most.
+const SEO_PAGES = [
+  { path: '/home',                   priority: '1.0', freq: 'weekly' },
+  { path: '/services',               priority: '0.9', freq: 'weekly' },
+  { path: '/book-a-service',         priority: '0.9', freq: 'weekly' },
+  { path: '/residential',            priority: '0.8', freq: 'weekly' },
+  { path: '/commercial',             priority: '0.8', freq: 'weekly' },
+  { path: '/institutions',           priority: '0.8', freq: 'weekly' },
+  { path: '/our-professionals',      priority: '0.8', freq: 'monthly' },
+  { path: '/business',               priority: '0.8', freq: 'monthly' },
+  { path: '/about',                  priority: '0.6', freq: 'monthly' },
+  { path: '/contact',                priority: '0.6', freq: 'monthly' },
+  { path: '/join-workforce',         priority: '0.7', freq: 'monthly' },
+  { path: '/business/partnerships',  priority: '0.6', freq: 'monthly' },
+  { path: '/track',                  priority: '0.4', freq: 'monthly' },
+  { path: '/privacy',                priority: '0.3', freq: 'yearly' },
+  { path: '/terms',                  priority: '0.3', freq: 'yearly' },
 ];
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send(
-    `User-agent: *\nAllow: /\nDisallow: /admin-dashboard.html\nDisallow: /admin-login.html\nDisallow: /worker-dashboard.html\nDisallow: /worker-login.html\nDisallow: /api/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`
+    'User-agent: *\n' +
+    'Allow: /\n' +
+    'Disallow: /admin-dashboard.html\n' +
+    'Disallow: /admin-login.html\n' +
+    'Disallow: /admin-reset-password.html\n' +
+    'Disallow: /worker-dashboard.html\n' +
+    'Disallow: /worker-login.html\n' +
+    'Disallow: /api/\n' +
+    'Disallow: /uploads/\n\n' +
+    `Sitemap: ${SITE_ORIGIN}/sitemap.xml\n`
   );
 });
 app.get('/sitemap.xml', (req, res) => {
   const today = new Date().toISOString().split('T')[0];
-  const urls = SEO_PATHS.map(
-    (p) => `  <url><loc>${SITE_ORIGIN}${p}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq>` +
-           `<priority>${p === '/home' ? '1.0' : '0.7'}</priority></url>`
+  const urls = SEO_PAGES.map((p) =>
+    `  <url>\n    <loc>${SITE_ORIGIN}${p.path}</loc>\n    <lastmod>${today}</lastmod>\n` +
+    `    <changefreq>${p.freq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
   ).join('\n');
   res.type('application/xml').send(
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
   );
 });
 
@@ -442,6 +465,7 @@ app.get('*', (req, res, next) => {
     title: 'Page Not Found | EBUTECH Global Hub Innovation',
     desc: 'The page you are looking for could not be found.',
     active: '',
+    noindex: true,
   });
 });
 

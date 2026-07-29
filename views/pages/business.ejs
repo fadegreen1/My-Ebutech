@@ -32,7 +32,17 @@
   ];
 
   const workTypes = ['Electrical', 'Solar & Inverters', 'Plumbing', 'Air Conditioning', 'CCTV & Security', 'Cleaning', 'Carpentry', 'Painting & POP', 'Welding & Fabrication', 'Facility Management', 'Driving & Logistics', 'Hospitality', 'Industrial', 'Household Staff'];
+
+  // FAQ structured data — eligible for rich FAQ results in Google.
+  const _faqLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map(function (f) {
+      return { '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } };
+    })
+  };
 %>
+<script type="application/ld+json"><%- JSON.stringify(_faqLd).replace(/</g, '\\u003c') %></script>
 
   <!-- ==================== HERO ==================== -->
   <section class="page-hero biz-hero">
