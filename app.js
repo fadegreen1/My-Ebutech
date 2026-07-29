@@ -25,6 +25,7 @@ const serviceRoutes = require('./routes/serviceRoutes');
 const careerRoutes = require('./routes/careerRoutes');
 const newsletterRoutes = require('./routes/newsletterRoutes');
 const workerRoutes = require('./routes/workerRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 
 const app = express();
 
@@ -112,7 +113,10 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 // ── Body Parsers ──────────────────────────────────────────────────────────────
-app.use(express.json({ limit: '10kb' }));       // Reject very large payloads
+// The Paystack webhook needs its RAW body to verify the signature, so it's
+// excluded from the JSON parser and reads the raw Buffer in its own route.
+const jsonParser = express.json({ limit: '10kb' }); // Reject very large payloads
+app.use((req, res, next) => (req.path === '/api/payments/webhook' ? next() : jsonParser(req, res, next)));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
 
@@ -407,6 +411,7 @@ app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category �
 app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
 app.use('/api/subscribe', newsletterRoutes); // Public footer newsletter signups
 app.use('/api/worker', workerRoutes); // Worker portal: auth + job lifecycle
+app.use('/api/payments', paymentRoutes); // Paystack: webhook + client pay status
 
 // ── Keep-alive ping ───────────────────────────────────────────────────────────
 // Ultra-light endpoint for uptime pingers (UptimeRobot/cron-job.org) to keep the

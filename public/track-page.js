@@ -107,9 +107,44 @@
         (data.appointmentDate ? '<p class="track-appt">Scheduled for <strong>' + esc(fmtDate(data.appointmentDate)) + '</strong></p>' : '') +
         '<p class="track-updated">Submitted ' + esc(fmtDate(data.createdAt)) + '</p>' +
       '</div>' +
+      paymentSection(data) +
       ratingSection(data);
     result.hidden = false;
     wireRating(data);
+  }
+
+  function naira(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
+
+  function paymentSection(data) {
+    var p = data.payment;
+    if (!p) return '';
+    if (p.status === 'paid') {
+      return '<div class="track-card track-paid"><span class="track-paid-check">✓</span>' +
+             '<div><strong>Payment received</strong><p>' + naira(p.amount) + ' — thank you for choosing EBUTECH.</p></div></div>';
+    }
+    if (p.status !== 'pending') return '';
+    var acct = '';
+    if (p.virtualAccount && p.virtualAccount.accountNumber) {
+      var v = p.virtualAccount;
+      acct =
+        '<div class="pay-acct">' +
+          '<div class="pay-acct-label">Bank transfer to</div>' +
+          '<div class="pay-acct-row"><span>Bank</span><strong>' + esc(v.bank || '—') + '</strong></div>' +
+          '<div class="pay-acct-row"><span>Account number</span><strong class="pay-acct-num">' + esc(v.accountNumber) + '</strong></div>' +
+          '<div class="pay-acct-row"><span>Account name</span><strong>' + esc(v.accountName || 'EBUTECH') + '</strong></div>' +
+        '</div>';
+    }
+    return '<div class="track-card track-pay">' +
+availableAmount(p) +
+      acct +
+      (p.checkoutUrl ? '<a class="btn btn-primary pay-btn" href="' + esc(p.checkoutUrl) + '">Pay securely online</a>' : '') +
+      '<p class="pay-warn">Pay only this amount, only to the EBUTECH account or secure link above. Never pay a worker or a personal account directly.</p>' +
+    '</div>';
+  }
+
+  function availableAmount(p) {
+    return '<div class="pay-head"><span class="pay-head-label">Amount to pay</span>' +
+           '<span class="pay-amount">' + naira(p.amount) + '</span></div>';
   }
 
   function starRow(n) {

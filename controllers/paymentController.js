@@ -1,0 +1,204 @@
+// controllers/paymentController.js
+// Job payment collection via Paystack. Funds settle to the EBUTECH company
+// account — never to a worker. A per-job reference (and, where available, a
+// dedicated virtual account) is created; the client pays by card or transfer;
+// a signed webhook confirms and moves the job to 'paid'.
+
+'use strict';
+
+const ContactInquiry = require('../models/ContactInquiry');
+const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
+const baseUrl = require('../utils/baseUrl');
+const paystack = require('../utils/paystack');
+const {
+  emailEnabled,
+  sendClientPaymentRequestEmail,
+  sendClientPaymentReceiptEmail,
+  sendClientRatingRequest,
+} = require('../utils/email');
+
+/**
+ * Create a payment request for a completed job. Used by the worker "Job done"
+ * action and the admin "request payment" button. Returns the job's payment info.
+ * Safe no-op-ish when Paystack isn't configured (caller decides the fallback).
+ */
+async function initiatePaymentForJob(job, req) {
+  if (!paystack.paystackEnabled()) return null;
+  if (!job.quotedAmount || job.quotedAmount <= 0) {
+    throw new AppError('This job has no agreed amount to charge.', 400);
+  }
+
+  const reference = `${job.trackingCode}-${Date.now().toString(36)}`.toUpperCase();
+  const amountKobo = Math.round(job.quotedAmount * 100);
+  const callbackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
+
+  const init = await paystack.initializeTransaction({
+    email: job.email,
+    amountKobo,
+    reference,
+    metadata: { jobId: String(job._id), trackingCode: job.trackingCode },
+    callbackUrl,
+  });
+
+  const payment = {
+    status: 'pending',
+    amount: job.quotedAmount,
+    provider: 'paystack',
+    reference,
+    checkoutUrl: init && init.authorization_url,
+    requestedAt: new Date(),
+  };
+
+  // Best-effort: provision a dedicated virtual account so the client can also
+  // transfer directly to an account number. If the feature isn't enabled the
+  // checkout link still works, so we never fail the flow on this.
+  try {
+    const nameParts = String(job.name || '').trim().split(/\s+/);
+    const customer = await paystack.createCustomer({
+      email: job.email,
+      firstName: nameParts[0] || 'EBUTECH',
+      lastName: nameParts.slice(1).join(' ') || 'Client',
+      phone: job.phone,
+    });
+    payment.customerCode = customer && customer.customer_code;
+    if (payment.customerCode) {
+      const dva = await paystack.createDedicatedAccount({ customerCode: payment.customerCode });
+      if (dva && dva.account_number) {
+        payment.virtualAccount = {
+          bank: dva.bank && dva.bank.name,
+          accountNumber: dva.account_number,
+          accountName: dva.account_name,
+        };
+      }
+    }
+  } catch (e) {
+    logger.warn(`Dedicated account not provisioned for ${job.trackingCode}: ${e.message}`);
+  }
+
+  job.payment = payment;
+  job.stage = 'awaiting_payment';
+  await job.save();
+
+  if (emailEnabled()) {
+    sendClientPaymentRequestEmail({
+      name: job.name,
+      email: job.email,
+      amount: job.quotedAmount,
+      account: payment.virtualAccount,
+      checkoutUrl: payment.checkoutUrl,
+      trackUrl: callbackUrl,
+    }).catch((e) => logger.error(`Payment request email failed: ${e.message}`));
+  }
+  logger.info(`Payment requested for job ${job.trackingCode}: ₦${job.quotedAmount} (ref ${reference})`);
+  return job.payment;
+}
+
+/**
+ * GET /api/payments/:code/status  (public)
+ * Payment info for the client's tracker pay screen.
+ */
+exports.getPaymentStatus = async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(code)) return next(new AppError('Invalid booking code.', 400));
+
+    const job = await ContactInquiry.findOne({ trackingCode: code });
+    if (!job) return next(new AppError('No booking found with that code.', 404));
+
+    const p = job.payment || {};
+    res.status(200).json({
+      status: 'success',
+      data: {
+        stage: job.stage,
+        payment: {
+          status: p.status || 'none',
+          amount: p.amount || job.quotedAmount || null,
+          checkoutUrl: p.checkoutUrl || null,
+          virtualAccount: p.virtualAccount || null,
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/payments/webhook  (public, signature-verified)
+ * Paystack calls this on payment events. We confirm charge.success against our
+ * stored reference and move the job to 'paid'.
+ */
+exports.handleWebhook = async (req, res) => {
+  try {
+    const raw = req.body; // Buffer (express.raw)
+    const signature = req.headers['x-paystack-signature'];
+    if (!paystack.verifySignature(raw, signature)) {
+      logger.warn('Paystack webhook: invalid signature');
+      return res.sendStatus(401);
+    }
+
+    let event;
+    try { event = JSON.parse(raw.toString('utf8')); } catch (e) { return res.sendStatus(400); }
+
+    // Acknowledge fast; do the work after.
+    res.sendStatus(200);
+
+    if (!event || event.event !== 'charge.success' || !event.data) return;
+    const reference = event.data.reference;
+    if (!reference) return;
+
+    const job = await ContactInquiry.findOne({ 'payment.reference': reference });
+    if (!job) { logger.warn(`Webhook: no job for reference ${reference}`); return; }
+    if (job.payment && job.payment.status === 'paid') return; // idempotent
+
+    job.payment.status = 'paid';
+    job.payment.paidAt = new Date();
+    job.payment.channel = event.data.channel;
+    job.payment.gatewayReference = String(event.data.reference || event.data.id || '');
+    job.stage = 'paid';
+    job.stageTimes = job.stageTimes || {};
+    job.stageTimes.paidAt = job.payment.paidAt;
+    await job.save();
+
+    logger.info(`Payment CONFIRMED for job ${job.trackingCode} (₦${job.payment.amount}, ${job.payment.channel})`);
+
+    if (emailEnabled()) {
+      const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
+      sendClientPaymentReceiptEmail({ name: job.name, email: job.email, amount: job.payment.amount, trackUrl })
+        .catch((e) => logger.error(`Receipt email failed: ${e.message}`));
+      sendClientRatingRequest({
+        name: job.name, email: job.email,
+        workerName: job.assignedWorker && job.assignedWorker.name,
+        rateUrl: trackUrl,
+      }).catch((e) => logger.error(`Rating request (post-payment) failed: ${e.message}`));
+    }
+  } catch (err) {
+    logger.error(`Webhook processing error: ${err.message}`);
+    // 200 was already sent; nothing else to do.
+  }
+};
+
+/**
+ * POST /api/admin/inquiries/:id/request-payment  (admin)
+ * Manually (re)create the payment request for a job — e.g. if the automatic
+ * one failed, or to resend the details.
+ */
+exports.requestPayment = async (req, res, next) => {
+  try {
+    if (!paystack.paystackEnabled()) {
+      return next(new AppError('Paystack is not configured on the server.', 400));
+    }
+    const job = await ContactInquiry.findById(req.params.id);
+    if (!job) return next(new AppError('Service request not found.', 404));
+    if (job.payment && job.payment.status === 'paid') {
+      return next(new AppError('This job has already been paid.', 409));
+    }
+    const payment = await initiatePaymentForJob(job, req);
+    res.status(200).json({ status: 'success', message: 'Payment request created and sent to the client.', data: payment });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.initiatePaymentForJob = initiatePaymentForJob;

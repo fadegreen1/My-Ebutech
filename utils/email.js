@@ -794,6 +794,67 @@ const sendClientRatingRequest = async ({ name, email, workerName, rateUrl }) => 
   logger.info(`Rating request sent to ${email}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — payment request (job completed, pay EBUTECH — never the worker)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientPaymentRequestEmail = async ({ name, email, amount, account, checkoutUrl, trackUrl }) => {
+  const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
+  const acctBlock = account && account.accountNumber ? `
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 16px;">
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay by bank transfer to</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:${FONT_STACK};">
+        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Bank</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${account.bank || '—'}</td></tr>
+        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Number</td><td style="padding:3px 0;font-size:16px;font-weight:800;letter-spacing:1px;color:${COLOR.text};text-align:right;">${account.accountNumber}</td></tr>
+        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Name</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${account.accountName || 'EBUTECH'}</td></tr>
+      </table>
+    </div>` : '';
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Payment for your job</p>
+    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Your job is complete, ${name}</h1>
+    <div style="text-align:center;margin:0 0 18px;">
+      <p style="margin:0 0 2px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Amount to pay</p>
+      <p style="margin:0;font-size:32px;font-weight:800;color:${COLOR.text};font-family:${FONT_STACK};">${naira}</p>
+    </div>
+    ${acctBlock}
+    ${checkoutUrl ? emailButton({ href: checkoutUrl, label: 'Pay securely online' }) : ''}
+    <div style="background:#fff6f6;border:1px solid #f2caca;border-radius:10px;padding:14px 16px;margin:18px 0 0;">
+      <p style="margin:0;font-size:13px;color:#9a2b2b;line-height:1.6;font-family:${FONT_STACK};">
+        <strong>Important:</strong> Pay only the amount above, only to the EBUTECH account shown here or the secure link. Never pay a worker or anyone else directly, and never send money to a personal account.
+      </p>
+    </div>
+    ${trackUrl ? `<p style="margin:16px 0 0;font-size:13px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Track your booking: <a href="${trackUrl}" style="color:${COLOR.gold};text-decoration:none;">${trackUrl}</a></p>` : ''}`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `Payment for your EBUTECH job — ${naira}`,
+    html: emailShell({ preheader: `Amount to pay: ${naira}`, bodyHtml, footerNote: 'Pay only via the official EBUTECH account or link. Never pay a worker directly.' }),
+    text: `Your job is complete, ${name}.\n\nAmount to pay: ${naira}\n${account && account.accountNumber ? `\nPay by transfer to:\nBank: ${account.bank || '—'}\nAccount Number: ${account.accountNumber}\nAccount Name: ${account.accountName || 'EBUTECH'}\n` : ''}${checkoutUrl ? `\nOr pay securely online: ${checkoutUrl}\n` : ''}\nIMPORTANT: Pay only this amount, only to the EBUTECH account/link above. Never pay a worker or a personal account directly.\n${trackUrl ? `\nTrack your booking: ${trackUrl}` : ''}`,
+  });
+  logger.info(`Payment request email sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — payment receipt (confirmed)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientPaymentReceiptEmail = async ({ name, email, amount, trackUrl }) => {
+  const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#1c7a41;text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Payment received</p>
+    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Thank you for choosing EBUTECH, ${name}</h1>
+    <p style="margin:0 0 16px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      We've received your payment of <strong>${naira}</strong> and your job is now complete. We'd love your feedback on the professional who served you.
+    </p>
+    ${trackUrl ? emailButton({ href: trackUrl, label: 'Rate your professional' }) : ''}`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'Payment received — thank you for choosing EBUTECH',
+    html: emailShell({ preheader: `Payment received: ${naira}`, bodyHtml }),
+    text: `Thank you for choosing EBUTECH, ${name}.\n\nWe've received your payment of ${naira} and your job is complete.\n${trackUrl ? `\nRate your professional: ${trackUrl}` : ''}`,
+  });
+  logger.info(`Payment receipt email sent to ${email}`);
+};
+
 module.exports = {
   sendContactFormEmail,
   sendClientAutoReply,
@@ -809,6 +870,8 @@ module.exports = {
   sendClientWorkerEnRouteEmail,
   sendClientArrivalCodeEmail,
   sendClientRatingRequest,
+  sendClientPaymentRequestEmail,
+  sendClientPaymentReceiptEmail,
   emailEnabled,
   verifyEmailTransport,
 };

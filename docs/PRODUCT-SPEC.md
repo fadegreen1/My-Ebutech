@@ -28,9 +28,19 @@
   comment). Ratings update the worker's running average; red flags increment
   fraud counters and log a warning. The admin worker list / assignment picker
   now sorts best-rated first (smart ranking). One review per job.
-- ⏳ **Next:** Payments (Phase 3 — needs Paystack details), Payout engine
-  (Phase 5), Notifications/SMS + in-app + QR arrival (Phase 6), Tracking/ETA
-  (Phase 7).
+- ✅ **Phase 3 — Payments (Paystack).** Foundation built behind a graceful
+  fallback (no keys → jobs stop at "completed", no payment step). On "Job done"
+  a per-job payment is created: a checkout link (card/transfer) plus, where the
+  Dedicated Virtual Account feature is enabled, a bank **account number** — both
+  settling to the **EBUTECH company account** (never the worker). Client is
+  emailed the amount + account/link with a strong "never pay a worker directly"
+  disclosure; the `/track` page shows a pay screen. A **signature-verified
+  webhook** (`/api/payments/webhook`) confirms payment → job 'paid' → receipt +
+  rating request fire. Admin can re-request payment for a job. Keys go in Render
+  later: `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_PREFERRED_BANK`,
+  and the webhook URL in the Paystack dashboard.
+- ⏳ **Next:** Payout engine (Phase 5), Notifications/SMS + in-app + QR arrival
+  (Phase 6), Tracking/ETA (Phase 7), then the native app on this same API.
 - ↪ Follow-ups: admin dashboard "Send login link" button (endpoint exists) +
   show review/flags on the admin job detail; auto-provision worker on
   application approval; SMS + scannable QR for the arrival code (email done);

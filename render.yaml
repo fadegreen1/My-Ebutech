@@ -55,3 +55,12 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      # Paystack — job payments to the company account. If unset, jobs stop at
+      # "completed" with no payment step. Set the webhook in the Paystack
+      # dashboard to https://YOUR-DOMAIN/api/payments/webhook
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: PAYSTACK_PREFERRED_BANK
+        value: wema-bank

@@ -141,8 +141,30 @@ const contactInquirySchema = new mongoose.Schema(
       attempts: { type: Number, default: 0 },
     },
     // Amount the worker enters at completion (the agreed price). Payment is
-    // collected to EBUTECH via Paystack in a later phase.
+    // collected to EBUTECH via Paystack.
     quotedAmount: { type: Number, min: 0, default: null },
+
+    // ── Payment (Paystack — settles to the EBUTECH company account) ──────────
+    // Money NEVER goes to a worker directly. A per-job reference + (optionally)
+    // a dedicated virtual account are created; the client pays via the checkout
+    // link or a bank transfer to the account number, and a webhook confirms it.
+    payment: {
+      status: { type: String, enum: ['none', 'pending', 'paid', 'failed'], default: 'none' },
+      amount: { type: Number, default: null },      // Naira
+      provider: { type: String, default: null },    // 'paystack'
+      reference: { type: String, index: true },      // our unique per-job reference
+      checkoutUrl: { type: String },                 // hosted Paystack checkout (card/transfer)
+      virtualAccount: {                              // direct-transfer NUBAN (if provisioned)
+        bank: String,
+        accountNumber: String,
+        accountName: String,
+      },
+      customerCode: { type: String },
+      channel: { type: String },                     // card / bank_transfer / etc (from webhook)
+      gatewayReference: { type: String },            // Paystack's own reference
+      requestedAt: { type: Date },
+      paidAt: { type: Date },
+    },
 
     // ── Client's rating of the worker (after the job) ───────────────────────
     // One review per job. Red flags (paymentDiversion / impolite) feed the

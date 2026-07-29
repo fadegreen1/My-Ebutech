@@ -15,6 +15,8 @@ const { hashToken } = require('../utils/workerCredentials');
 const baseUrl = require('../utils/baseUrl');
 const { emailEnabled } = require('../utils/email');
 const { sendClientWorkerEnRouteEmail, sendClientArrivalCodeEmail, sendClientRatingRequest } = require('../utils/email');
+const { paystackEnabled } = require('../utils/paystack');
+const { initiatePaymentForJob } = require('./paymentController');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -200,22 +202,32 @@ exports.complete = async (req, res, next) => {
     if (!job.completedAt) job.completedAt = job.stageTimes.completedAt; // legacy field
     await job.save();
 
-    // Count the completed job toward the worker's record (feeds ranking later).
+    // Count the completed job toward the worker's record (feeds ranking).
     Worker.updateOne({ _id: req.worker._id }, { $inc: { jobsCompleted: 1 } }).catch(() => {});
 
-    // Ask the client to rate the professional. (When Paystack lands, this moves
-    // to fire after successful payment instead of at completion.)
-    if (emailEnabled() && job.trackingCode) {
+    logger.info(`Job ${job.trackingCode}: COMPLETED by ${req.worker.workerNumber}, amount ₦${job.quotedAmount}`);
+
+    let message = 'Job marked complete.';
+    if (paystackEnabled()) {
+      // Create the payment request to the EBUTECH account; this moves the job to
+      // 'awaiting_payment' and emails the client the amount + account/link. The
+      // rating request fires after payment is confirmed (webhook).
+      try {
+        await initiatePaymentForJob(job, req);
+        message = "Job complete. We've sent the client the payment details.";
+      } catch (e) {
+        logger.error(`Payment initiation failed for ${job.trackingCode}: ${e.message}`);
+        message = 'Job complete. Payment could not be requested automatically — an admin will follow up.';
+      }
+    } else if (emailEnabled() && job.trackingCode) {
+      // No gateway configured: ask for the rating now, as before.
       sendClientRatingRequest({
         name: job.name, email: job.email, workerName: req.worker.fullName,
         rateUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
       }).catch((e) => logger.error(`Rating request email failed: ${e.message}`));
     }
 
-    logger.info(`Job ${job.trackingCode}: COMPLETED by ${req.worker.workerNumber}, amount ₦${job.quotedAmount}`);
-    // NOTE: the Paystack payment request to the client is the next phase; the
-    // job then moves awaiting_payment → paid → closed.
-    res.status(200).json({ status: 'success', message: 'Job marked complete. Payment collection is next.', data: jobView(job) });
+    res.status(200).json({ status: 'success', message, data: jobView(job) });
   } catch (err) {
     next(err);
   }

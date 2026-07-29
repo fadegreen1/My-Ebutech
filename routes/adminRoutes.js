@@ -12,6 +12,7 @@ const siteContentController = require('../controllers/siteContentController');
 const serviceCatalogController = require('../controllers/serviceCatalogController');
 const workerController = require('../controllers/workerController');
 const applicationController = require('../controllers/professionalApplicationController');
+const paymentController = require('../controllers/paymentController');
 const { protect, restrictTo } = require('../middleware/auth');
 const {
   adminLoginRules,
@@ -79,6 +80,8 @@ router.post(
   validate,
   contactController.assignWorker
 );
+// (Re)create the Paystack payment request for a completed job.
+router.post('/inquiries/:id/request-payment', protect, paymentController.requestPayment);
 
 // ── Workers (Worker Management System) ────────────────────────────────────────
 router.get('/workers', protect, workerController.getAllWorkers);

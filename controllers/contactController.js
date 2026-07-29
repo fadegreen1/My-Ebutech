@@ -191,8 +191,18 @@ exports.trackInquiry = async (req, res, next) => {
         updatedAt: inquiry.updatedAt,
         appointmentDate: inquiry.appointmentDate || null,
         assignedWorker: worker,
+        // Payment (safe subset) so the tracker can show the pay screen.
+        payment: inquiry.payment && inquiry.payment.status && inquiry.payment.status !== 'none' ? {
+          status: inquiry.payment.status,
+          amount: inquiry.payment.amount,
+          checkoutUrl: inquiry.payment.checkoutUrl || null,
+          virtualAccount: inquiry.payment.virtualAccount || null,
+        } : null,
         // Rating: whether this job can be / has been rated (client-facing form).
-        rateable: ['completed', 'awaiting_payment', 'paid', 'closed'].includes(inquiry.stage),
+        // Only offer the rating once the job is paid (or closed), so the pay
+        // step comes first.
+        rateable: ['paid', 'closed'].includes(inquiry.stage) ||
+          (['completed', 'awaiting_payment'].includes(inquiry.stage) && (!inquiry.payment || inquiry.payment.status === 'none')),
         rated: !!(inquiry.review && inquiry.review.ratedAt),
         reviewStars: inquiry.review && inquiry.review.ratedAt ? inquiry.review.stars : null,
       },
@@ -218,8 +228,12 @@ exports.submitRating = async (req, res, next) => {
     const inquiry = await ContactInquiry.findOne({ trackingCode: code });
     if (!inquiry) return next(new AppError('No booking found with that code.', 404));
 
-    const rateable = ['completed', 'awaiting_payment', 'paid', 'closed'].includes(inquiry.stage);
-    if (!rateable) return next(new AppError('You can rate the job once it is completed.', 409));
+    // Rating is available once paid/closed, or once completed when no payment
+    // gateway is in play (so the pay step always comes first when it applies).
+    const paymentPending = inquiry.payment && ['pending'].includes(inquiry.payment.status);
+    const rateable = ['paid', 'closed'].includes(inquiry.stage) ||
+      (['completed', 'awaiting_payment'].includes(inquiry.stage) && !paymentPending);
+    if (!rateable) return next(new AppError('Please complete payment before rating the job.', 409));
     if (inquiry.review && inquiry.review.ratedAt) {
       return next(new AppError('You have already rated this job. Thank you!', 409));
     }
