@@ -146,10 +146,23 @@ exports.handleWebhook = async (req, res) => {
 
     if (!event || event.event !== 'charge.success' || !event.data) return;
     const reference = event.data.reference;
-    if (!reference) return;
 
-    const job = await ContactInquiry.findOne({ 'payment.reference': reference });
-    if (!job) { logger.warn(`Webhook: no job for reference ${reference}`); return; }
+    // 1. Match by our per-job reference (payments made via the checkout link).
+    let job = reference ? await ContactInquiry.findOne({ 'payment.reference': reference }) : null;
+
+    // 2. Fallback for a DIRECT bank transfer to the dedicated virtual account:
+    //    that payment carries Paystack's own reference (not ours), so match the
+    //    oldest pending job for this customer with the same amount.
+    if (!job && event.data.customer && event.data.customer.customer_code) {
+      const amountNaira = Math.round((event.data.amount || 0) / 100);
+      job = await ContactInquiry.findOne({
+        'payment.customerCode': event.data.customer.customer_code,
+        'payment.status': 'pending',
+        'payment.amount': amountNaira,
+      }).sort({ 'payment.requestedAt': 1 });
+    }
+
+    if (!job) { logger.warn(`Webhook: no matching job for reference ${reference}`); return; }
     if (job.payment && job.payment.status === 'paid') return; // idempotent
 
     job.payment.status = 'paid';
