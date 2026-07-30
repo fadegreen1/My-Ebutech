@@ -434,6 +434,9 @@ h4 { font-size: 1rem; font-weight: 700; }
     radial-gradient(circle at 12% 18%, rgba(245,166,35,0.18) 0%, transparent 42%),
     radial-gradient(circle at 88% 82%, rgba(245,166,35,0.12) 0%, transparent 46%),
     linear-gradient(135deg, #151517 0%, #0c0c0d 100%);
+  /* Declared AFTER the shorthand (which would otherwise reset it) so the hero
+     band always has a solid black base beneath the gradients/photo. */
+  background-color: #000;
   border-bottom: 1px solid rgba(255,255,255,0.06);
   position: relative;
   overflow: hidden;
@@ -454,9 +457,14 @@ h4 { font-size: 1rem; font-weight: 700; }
 /* ── Hero background slideshow ─────────────────────────────────────────────
    Sits behind the content (z-index 0); a dark overlay (z-index 1) keeps the
    white text readable; the content is z-index 2. */
-.hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+/* Solid black canvas behind the photo. Large sites (Starlink et al.) do this so
+   that while the hero image is still downloading — or if it fails entirely —
+   the area reads as an intentional black band rather than flashing a gradient
+   or blank white. The white hero text stays readable against it either way. */
+.hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; background-color: #000; }
 .hero-slide {
   position: absolute; inset: 0;
+  background-color: #000;    /* black until the image paints */
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

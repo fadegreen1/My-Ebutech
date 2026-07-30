@@ -108,6 +108,15 @@
   <meta name="twitter:image" content="<%= _ogImage %>" />
   <meta name="twitter:image:alt" content="EBUTECH Global Hub Innovation" />
 
+  <% if (_active === 'home') { %>
+  <!-- Preload the hero photo (the page's LCP element) so the download starts
+       with the HTML instead of waiting for the slideshow script to run. The
+       art-directed mobile/desktop crops are selected by `media`. WebP only —
+       the rare browser without WebP support falls back to JPEG via the script. -->
+  <link rel="preload" as="image" href="/images/hero/hero-1.webp" media="(min-width: 641px)" fetchpriority="high" />
+  <link rel="preload" as="image" href="/images/hero/hero-1-mobile.webp" media="(max-width: 640px)" fetchpriority="high" />
+  <% } %>
+
   <!-- PWA: installable to home screen -->
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" href="/images/logo55.png" />
