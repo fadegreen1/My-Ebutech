@@ -48,12 +48,37 @@
       post('/api/worker/auth/setup-pin', { token: setupToken, pin: pin, confirmPin: confirmPin }, document.getElementById('setupBtn'));
     });
   } else {
+    var requestForm = document.getElementById('requestForm');
     loginForm.addEventListener('submit', function (e) {
       e.preventDefault();
       var workerNumber = document.getElementById('workerNumber').value.trim().toUpperCase();
       var pin = document.getElementById('loginPin').value;
       if (!workerNumber || !pin) return setMsg('Enter your Worker Number and PIN.', 'error');
       post('/api/worker/auth/login', { workerNumber: workerNumber, pin: pin }, document.getElementById('loginBtn'));
+    });
+
+    // Toggle to the "set up my PIN" view and back.
+    document.getElementById('needPinLink').addEventListener('click', function (e) {
+      e.preventDefault(); setMsg(''); loginForm.style.display = 'none'; requestForm.style.display = 'block';
+    });
+    document.getElementById('backToLogin').addEventListener('click', function (e) {
+      e.preventDefault(); setMsg(''); requestForm.style.display = 'none'; loginForm.style.display = 'block';
+    });
+
+    // Request a setup link (stays on the page and shows a generic confirmation).
+    requestForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var num = document.getElementById('reqWorkerNumber').value.trim().toUpperCase();
+      if (!num) return setMsg('Enter your Worker Number.', 'error');
+      var btn = document.getElementById('requestBtn');
+      btn.disabled = true; var orig = btn.textContent; btn.textContent = 'Sending…';
+      fetch('/api/worker/auth/request-setup', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workerNumber: num }),
+      })
+        .then(function (res) { return res.json(); })
+        .then(function (d) { setMsg((d && d.message) || 'If that number is registered, a link has been sent.', 'success'); })
+        .catch(function () { setMsg('Could not send right now. Please try again.', 'error'); })
+        .finally(function () { btn.disabled = false; btn.textContent = orig; });
     });
   }
 })();

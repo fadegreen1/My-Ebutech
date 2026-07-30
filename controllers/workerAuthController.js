@@ -8,7 +8,9 @@ const jwt = require('jsonwebtoken');
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
-const { hashToken } = require('../utils/workerCredentials');
+const baseUrl = require('../utils/baseUrl');
+const { hashToken, provisionWorkerLogin } = require('../utils/workerCredentials');
+const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
 
 const COOKIE = 'wjwt'; // separate from the admin 'jwt' cookie
 
@@ -78,6 +80,41 @@ exports.setupPin = async (req, res, next) => {
     sendToken(worker, 200, res);
   } catch (err) {
     next(err);
+  }
+};
+
+/**
+ * POST /api/worker/auth/request-setup   { workerNumber }
+ * Self-service for a worker who has a Worker Number but has never set a PIN (or
+ * lost their link). We email a fresh set-your-PIN link to the address on file.
+ * Always responds the same way so a Worker Number can't be probed, and the link
+ * only ever goes to the worker's registered email.
+ */
+exports.requestSetup = async (req, res, next) => {
+  const generic = {
+    status: 'success',
+    message: "If that Worker Number is registered, we've sent a setup link to the email on file. Please check your inbox (and spam).",
+  };
+  try {
+    const workerNumber = String((req.body && req.body.workerNumber) || '').trim().toUpperCase();
+    if (!/^EBW-[A-Z0-9]{8}$/.test(workerNumber)) return res.status(200).json(generic);
+
+    const worker = await Worker.findOne({ workerNumber, isActive: true });
+    if (!worker) return res.status(200).json(generic);
+
+    const { setupToken } = await provisionWorkerLogin(worker);
+    const setupUrl = `${baseUrl(req)}/worker-login.html?setup=${setupToken}`;
+    if (emailEnabled()) {
+      await sendWorkerLoginSetupEmail({
+        name: worker.fullName, email: worker.email, workerNumber: worker.workerNumber, setupUrl,
+      }).catch((e) => logger.error(`Worker self-setup email failed: ${e.message}`));
+    }
+    logger.info(`Worker self-service setup link requested for ${worker.workerNumber}`);
+    res.status(200).json(generic);
+  } catch (err) {
+    // Never leak internal errors on this endpoint; respond generically.
+    logger.error(`requestSetup error: ${err.message}`);
+    res.status(200).json(generic);
   }
 };
 

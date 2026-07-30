@@ -23,7 +23,7 @@
       box-shadow: 0 30px 80px -40px rgba(0,0,0,0.7);
     }
     .brand { text-align: center; margin-bottom: 24px; }
-    .brand img { width: 52px; height: 52px; object-fit: contain; margin: 0 auto 12px; display: block; }
+    .brand img { width: 46px; height: auto; object-fit: contain; margin: 0 auto 12px; display: block; }
     .brand .wordmark { font-weight: 800; letter-spacing: 0.5px; font-size: 15px; color: #F0D060; }
     h1 { font-size: 20px; font-weight: 700; text-align: center; margin-bottom: 6px; letter-spacing: -0.3px; }
     .sub { text-align: center; color: #a9a9b2; font-size: 13.5px; line-height: 1.5; margin-bottom: 24px; }
@@ -52,7 +52,7 @@
 <body>
   <div class="card">
     <div class="brand">
-      <img src="/images/logo55.png" alt="EBUTECH" />
+      <img src="/images/logo36.png" alt="EBUTECH" />
       <div class="wordmark">EBUTECH</div>
     </div>
 
@@ -65,6 +65,17 @@
       <label for="loginPin">PIN</label>
       <input type="password" id="loginPin" placeholder="Your PIN" autocomplete="current-password" inputmode="numeric" />
       <button type="submit" id="loginBtn">Log in</button>
+      <p class="foot" style="margin-top:14px"><a href="#" id="needPinLink">First time, or forgot your PIN?</a></p>
+    </form>
+
+    <!-- REQUEST-SETUP MODE (worker has a number but no PIN yet) -->
+    <form id="requestForm" style="display:none">
+      <h1>Set up your PIN</h1>
+      <p class="sub">Enter your Worker Number and we'll email a secure link to set your PIN to the address EBUTECH has on file.</p>
+      <label for="reqWorkerNumber">Worker Number</label>
+      <input type="text" id="reqWorkerNumber" placeholder="EBW-XXXXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:1px;font-weight:600" />
+      <button type="submit" id="requestBtn">Email me a setup link</button>
+      <p class="foot" style="margin-top:14px"><a href="#" id="backToLogin">← Back to sign in</a></p>
     </form>
 
     <!-- SETUP MODE (from the emailed link) -->

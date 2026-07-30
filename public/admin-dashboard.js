@@ -806,6 +806,7 @@ function renderWorkersTable() {
       <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span></td>
       <td style="white-space:nowrap;">
         <button class="btn btn-outline btn-sm" onclick="openWorkerModal('${w._id}')">Edit</button>
+        <button class="btn btn-outline btn-sm${offClass()}"${offAttr()} onclick="sendWorkerLogin('${w._id}', ${esc(JSON.stringify(w.fullName))})" title="Send this worker their portal login / set-PIN link">Login</button>
         <button class="btn btn-danger btn-sm${offClass()}"${offAttr()} onclick="deleteWorker('${w._id}')">Del</button>
       </td>
     </tr>`).join('');
@@ -839,6 +840,39 @@ document.getElementById('addWorkerBtn').addEventListener('click', () => {
   hideAlert(document.getElementById('workerAlert'));
   document.getElementById('workerModal').classList.add('open');
 });
+
+// (Re)send a worker their portal login. If email is configured the link is
+// emailed to the worker; otherwise the server returns the link + Worker Number
+// so the admin can pass them on manually. Use for workers who never set a PIN.
+window.sendWorkerLogin = (id, name) => {
+  if (!requireAdmin()) return;
+  openConfirm(
+    'Send login link',
+    `Send ${name || 'this worker'} their worker-portal login / set-PIN link?`,
+    async () => {
+      try {
+        const res = await api('POST', `/admin/workers/${id}/send-login`);
+        const d = res.data || {};
+        if (d.emailed) {
+          toast(res.message || `Login link emailed. Worker Number: ${d.workerNumber}`, 'success', 6000);
+        } else if (d.setupUrl) {
+          // Email not configured — show the link for the admin to hand over.
+          openConfirm(
+            `Worker Number: ${d.workerNumber}`,
+            `Email isn't configured, so share this one-time set-PIN link with the worker directly: ${d.setupUrl}`,
+            () => { copyText(d.setupUrl, 'Setup link'); },
+            { confirmText: 'Copy link', danger: false }
+          );
+        } else {
+          toast(res.message || 'Login provisioned.', 'success', 5000);
+        }
+      } catch (e) {
+        toast(e.message || 'Could not send the login link.', 'error');
+      }
+    },
+    { confirmText: 'Send link', danger: false }
+  );
+};
 
 window.openWorkerModal = (id) => {
   const w = state.workers.find(x => x._id === id);

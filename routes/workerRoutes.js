@@ -20,6 +20,7 @@ const workerAuthLimiter = rateLimit({
 
 // ── Auth ────────────────────────────────────────────────────────────────────
 router.post('/auth/setup-pin', workerAuthLimiter, authController.setupPin);
+router.post('/auth/request-setup', workerAuthLimiter, authController.requestSetup);
 router.post('/auth/login', workerAuthLimiter, authController.login);
 router.get('/auth/me', protectWorker, authController.getMe);
 router.post('/auth/logout', protectWorker, authController.logout);
