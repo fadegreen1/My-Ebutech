@@ -8,7 +8,8 @@
     ];
   %>
   <section class="hero" id="home">
-    <div class="hero-bg" id="heroBg" aria-hidden="true">
+    <div class="hero-bg" id="heroBg" aria-hidden="true"
+         data-ver="<%= (typeof heroVer !== 'undefined' && heroVer) ? heroVer : '' %>">
       <% heroSlides.forEach(function (s, i) { %>
         <div class="hero-slide<%= i === 0 ? ' is-active' : '' %>" data-img="<%= s.img %>"></div>
       <% }); %>

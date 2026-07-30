@@ -113,8 +113,9 @@
        with the HTML instead of waiting for the slideshow script to run. The
        art-directed mobile/desktop crops are selected by `media`. WebP only —
        the rare browser without WebP support falls back to JPEG via the script. -->
-  <link rel="preload" as="image" href="/images/hero/hero-1.webp" media="(min-width: 641px)" fetchpriority="high" />
-  <link rel="preload" as="image" href="/images/hero/hero-1-mobile.webp" media="(max-width: 640px)" fetchpriority="high" />
+  <% var _hv = (typeof heroVer !== 'undefined' && heroVer) ? ('?v=' + heroVer) : ''; %>
+  <link rel="preload" as="image" href="/images/hero/hero-1.webp<%= _hv %>" media="(min-width: 641px)" fetchpriority="high" />
+  <link rel="preload" as="image" href="/images/hero/hero-1-mobile.webp<%= _hv %>" media="(max-width: 640px)" fetchpriority="high" />
   <% } %>
 
   <!-- PWA: installable to home screen -->

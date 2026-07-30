@@ -28,9 +28,15 @@
     if (c.getContext && c.getContext('2d') && c.toDataURL('image/webp').indexOf('data:image/webp') === 0) ext = 'webp';
   } catch (e) { /* keep jpg */ }
 
+  // Cache-busting version (content hash) supplied by the server. Images are
+  // served with a long cache, so without this a replaced photo would keep
+  // showing the stale version until the browser cache expired.
+  var ver = bg.getAttribute('data-ver') || '';
+  var qs = ver ? '?v=' + ver : '';
+
   // On phones use the "-mobile" crop; on desktop/tablet the wide image.
   function suffix() { return mobileMQ.matches ? '-mobile' : ''; }
-  function urlFor(name) { return '/images/hero/' + name + suffix() + '.' + ext; }
+  function urlFor(name) { return '/images/hero/' + name + suffix() + '.' + ext + qs; }
 
   var current = 0;
 

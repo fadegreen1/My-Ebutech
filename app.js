@@ -173,9 +173,17 @@ app.use((req, res, next) => {
 // (via res.locals) so the shared <head> can emit correct canonical/Open-Graph
 // URLs without every route having to pass them in.
 const SITE_ORIGIN = (process.env.APP_BASE_URL || 'https://www.ebutechglobal.com').replace(/\/+$/, '');
+const { assetVersionOf } = require('./utils/assetVersion');
+// One version covering every hero crop/format, so replacing any of them busts
+// the cache (images are served with a long cache — see the static config above).
+const HERO_FILES = [
+  '/images/hero/hero-1.webp', '/images/hero/hero-1.jpg',
+  '/images/hero/hero-1-mobile.webp', '/images/hero/hero-1-mobile.jpg',
+];
 app.use((req, res, next) => {
   res.locals.siteOrigin = SITE_ORIGIN;
   res.locals.currentPath = req.path;
+  res.locals.heroVer = assetVersionOf(HERO_FILES);
   next();
 });
 
