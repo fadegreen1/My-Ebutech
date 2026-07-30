@@ -136,6 +136,10 @@ const contactInquirySchema = new mongoose.Schema(
     // before work is marked started. Only the hash is stored.
     arrival: {
       codeHash: { type: String, select: false },
+      // Plaintext code kept only while arrival is pending, so the client's QR
+      // (a signed image link in their email) can be regenerated. Hidden by
+      // default and cleared once the worker validates.
+      code: { type: String, select: false },
       sentAt: Date,
       validatedAt: Date,
       attempts: { type: Number, default: 0 },

@@ -91,6 +91,13 @@
     .eb-processing { background: #fff4d6; color: #8a6d1b; }
     .eb-pending { background: rgba(255,255,255,0.1); color: #c9c9d0; }
     .earn-note { font-size: 11px; color: #7d7d86; margin-top: 12px; line-height: 1.5; }
+
+    /* QR scan camera overlay */
+    .scan-overlay { position: fixed; inset: 0; z-index: 100; background: #000; display: flex; align-items: center; justify-content: center; }
+    .scan-overlay video { width: 100%; height: 100%; object-fit: cover; }
+    .scan-frame { position: absolute; width: 220px; height: 220px; border: 3px solid #F0D060; border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,0.45); }
+    .scan-tip { position: absolute; bottom: 120px; color: #fff; font-size: 14px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+    .scan-close { position: absolute; bottom: 48px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.3); color: #fff; font-size: 15px; font-weight: 700; padding: 12px 28px; border-radius: 999px; cursor: pointer; }
   </style>
 </head>
 <body>

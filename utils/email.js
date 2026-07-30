@@ -746,16 +746,18 @@ const sendClientWorkerEnRouteEmail = async ({ name, email, worker }) => {
 /* ══════════════════════════════════════════════════════════════════════
    CLIENT — one-time arrival code (anti-fraud validation)
    ══════════════════════════════════════════════════════════════════════ */
-const sendClientArrivalCodeEmail = async ({ name, email, code, worker }) => {
+const sendClientArrivalCodeEmail = async ({ name, email, code, qrUrl, worker }) => {
   const bodyHtml = `
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Arrival check</p>
     <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Confirm your professional has arrived</h1>
     <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Hello ${name}, ${worker && worker.name ? `<strong>${worker.name}</strong> (${worker.profession})` : 'your professional'} has arrived. Give them this code to confirm they are the real EBUTECH professional. Only share it with the person at your location.
+      Hello ${name}, ${worker && worker.name ? `<strong>${worker.name}</strong> (${worker.profession})` : 'your professional'} has arrived. Give them this code (or let them scan the QR) to confirm they are the real EBUTECH professional. Only share it with the person at your location.
     </p>
     <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
       <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Arrival code</p>
-      <p style="margin:0;font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+      <p style="margin:0 0 ${qrUrl ? '16px' : '0'};font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+      ${qrUrl ? `<img src="${qrUrl}" width="180" height="180" alt="Arrival QR code" style="display:block;margin:0 auto;border-radius:10px;background:#fff;padding:8px;" />
+      <p style="margin:10px 0 0;font-size:11.5px;color:${COLOR.textSoft};font-family:${FONT_STACK};">The professional can scan this instead of typing the code.</p>` : ''}
     </div>
     <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       For your safety: never pay anyone directly. When the job is done, EBUTECH will send you an official payment link with the account to pay into.

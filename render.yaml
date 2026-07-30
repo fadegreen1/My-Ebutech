@@ -70,3 +70,10 @@ services:
         value: "0.55"
       - key: PAYOUT_USD_RATE
         value: "1600"
+      # SMS (Termii). If unset, SMS is skipped and email still sends.
+      - key: TERMII_API_KEY
+        sync: false
+      - key: TERMII_SENDER_ID
+        value: EBUTECH
+      - key: TERMII_CHANNEL
+        value: generic

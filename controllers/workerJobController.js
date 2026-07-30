@@ -17,6 +17,8 @@ const { emailEnabled } = require('../utils/email');
 const { sendClientWorkerEnRouteEmail, sendClientArrivalCodeEmail, sendClientRatingRequest } = require('../utils/email');
 const { paystackEnabled } = require('../utils/paystack');
 const { initiatePaymentForJob } = require('./paymentController');
+const { sendSms } = require('../utils/sms');
+const arrivalQr = require('../utils/arrivalQr');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -56,7 +58,7 @@ function jobView(j) {
 
 // Load a job and assert it belongs to the logged-in worker.
 async function loadOwnedJob(req) {
-  const job = await ContactInquiry.findById(req.params.id).select('+arrival.codeHash');
+  const job = await ContactInquiry.findById(req.params.id).select('+arrival.codeHash +arrival.code');
   if (!job) throw new AppError('Job not found.', 404);
   const assignedId = job.assignedWorker && job.assignedWorker.id;
   if (!assignedId || String(assignedId) !== String(req.worker._id)) {
@@ -129,16 +131,24 @@ exports.arrived = async (req, res, next) => {
     job.status = statusForStage('arrived');
     job.stageTimes = job.stageTimes || {};
     job.stageTimes.arrivedAt = new Date();
-    job.arrival = { codeHash: hashToken(code), sentAt: new Date(), attempts: 0 };
+    // Store the hash (for validation) + plaintext (so the client's QR can be
+    // regenerated); the plaintext is cleared once validated.
+    job.arrival = { codeHash: hashToken(code), code, sentAt: new Date(), attempts: 0 };
     await job.save();
+
+    // Signed QR image link for the client's email (worker can scan instead of type).
+    const qrUrl = arrivalQr.url(baseUrl(req), String(job._id));
 
     if (emailEnabled()) {
       sendClientArrivalCodeEmail({
-        name: job.name, email: job.email, code,
+        name: job.name, email: job.email, code, qrUrl,
         worker: { name: req.worker.fullName, profession: req.worker.profession, verificationCode: req.worker.verificationCode },
       }).catch((e) => logger.error(`Arrival-code email failed: ${e.message}`));
     }
-    // TODO(payments/notifications phase): also send the code by SMS + in-app.
+    // SMS the code straight to the client's phone (best channel for arrival).
+    sendSms(job.phone, `EBUTECH: Your arrival code is ${code}. Give it to the professional at your location to confirm they are from EBUTECH. Do not share otherwise.`)
+      .catch(() => {});
+
     logger.info(`Job ${job.trackingCode}: worker ${req.worker.workerNumber} ARRIVED, code sent to client`);
     res.status(200).json({ status: 'success', message: 'Arrival code sent to the client. Ask them for it to validate.', data: jobView(job) });
   } catch (err) {
@@ -173,6 +183,7 @@ exports.validateArrival = async (req, res, next) => {
     job.stageTimes = job.stageTimes || {};
     job.stageTimes.startedAt = new Date();
     job.arrival.validatedAt = new Date();
+    job.arrival.code = undefined; // clear the plaintext code + disable the QR
     await job.save();
 
     logger.info(`Job ${job.trackingCode}: arrival VALIDATED, work started`);

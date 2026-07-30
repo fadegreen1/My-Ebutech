@@ -50,9 +50,28 @@
   their dashboard: estimated next payout + processing status + lifetime stats +
   payout history — all in USD, with NGN internals and the formula weights never
   exposed. Tunable via PAYOUT_BASE_SHARE / PAYOUT_USD_RATE.
-- ⏳ **Next:** Notifications/SMS + in-app + QR arrival (Phase 6), Tracking/ETA
-  (Phase 7), then the native app on this same API. Follow-up: an admin dashboard
-  UI for previewing/running payouts (endpoints are live: /api/admin/payouts*).
+- ✅ **Phase 6 (web) — SMS + QR arrival.** SMS via Termii (utils/sms.js, graceful
+  fallback): the client gets the **arrival code** and the **payment details
+  (account number + amount)** by SMS as well as email. The arrival email now
+  includes a **scannable QR** (signed image link, only in the client's private
+  email); the worker portal can **scan it with the camera** (native
+  BarcodeDetector on Android/Chrome) or type the 6-digit code as before. Keys:
+  TERMII_API_KEY / TERMII_SENDER_ID / TERMII_CHANNEL.
+- ⏳ **Next:** Tracking/ETA (Phase 7), then the **native app** on this same API.
+
+### Deferred / documented follow-ups
+- **Payout admin UI** (do later). The payout endpoints are live and working
+  (`GET /api/admin/payouts/preview?days=14`, `POST /api/admin/payouts/run`,
+  `GET /api/admin/payouts`, `PATCH /api/admin/payouts/:id {status}`); what's
+  missing is a **Payouts tab in the admin dashboard** to drive them visually:
+  a "Preview payout run" button (shows per-worker USD table from the preview
+  endpoint), a "Run payout" confirm, a payouts list with a "Mark paid" action,
+  and a period selector (last 2 weeks / month). All main-admin only. Backend
+  needs no changes — this is purely admin-dashboard.html + admin-dashboard.js.
+- **In-app worker notification feed** (with the native app). On the web, the
+  client's "in-app" equivalent is the `/track` page; workers get email (+ SMS
+  in Phase 6). A persistent notification bell/feed for workers is best built
+  alongside the native app, where push notifications also live.
 - ↪ Follow-ups: admin dashboard "Send login link" button (endpoint exists) +
   show review/flags on the admin job detail; auto-provision worker on
   application approval; SMS + scannable QR for the arrival code (email done);

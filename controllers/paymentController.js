@@ -11,6 +11,7 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const paystack = require('../utils/paystack');
+const { sendSms } = require('../utils/sms');
 const {
   emailEnabled,
   sendClientPaymentRequestEmail,
@@ -90,6 +91,14 @@ async function initiatePaymentForJob(job, req) {
       trackUrl: callbackUrl,
     }).catch((e) => logger.error(`Payment request email failed: ${e.message}`));
   }
+
+  // SMS the client the account number + amount (per spec). Fire-and-forget.
+  const nairaTxt = '₦' + Number(job.quotedAmount).toLocaleString('en-NG');
+  const smsBody = payment.virtualAccount && payment.virtualAccount.accountNumber
+    ? `EBUTECH: Pay ${nairaTxt} for your completed job to ${payment.virtualAccount.bank || ''} ${payment.virtualAccount.accountNumber} (${payment.virtualAccount.accountName || 'EBUTECH'}). Pay ONLY to this account. Never pay a worker directly.`
+    : `EBUTECH: Your job is complete. Amount due: ${nairaTxt}. Pay securely here: ${payment.checkoutUrl || ''}. Never pay a worker directly.`;
+  sendSms(job.phone, smsBody).catch(() => {});
+
   logger.info(`Payment requested for job ${job.trackingCode}: ₦${job.quotedAmount} (ref ${reference})`);
   return job.payment;
 }

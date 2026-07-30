@@ -6,6 +6,8 @@
   try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
 
   var jobsEl = document.getElementById('jobs');
+  // Native QR scanning (Chrome/Android). Where unsupported, workers type the code.
+  var hasScanner = ('BarcodeDetector' in window);
 
   function toLogin() { location.href = '/worker-login.html'; }
   if (!token) return toLogin();
@@ -42,11 +44,12 @@
         return '<button class="btn" data-action="arrived" data-id="' + j.id + '">I\'ve arrived at the location</button>' +
                '<p class="hint">The client will get a 6-digit code to confirm it\'s really you.</p>';
       case 'arrived':
-        return '<div class="inline">' +
+        return (hasScanner ? '<button class="btn secondary" data-action="scan" data-id="' + j.id + '">📷 Scan client\'s QR code</button>' : '') +
+               '<div class="inline">' +
                  '<input type="text" inputmode="numeric" maxlength="6" placeholder="Enter client\'s 6-digit code" data-code="' + j.id + '" />' +
                  '<button class="btn" data-action="validate" data-id="' + j.id + '">Validate</button>' +
                '</div>' +
-               '<p class="hint">Ask the client for the arrival code they received, then validate before starting.</p>';
+               '<p class="hint">Scan the QR in the client\'s message, or ask them for the 6-digit code, then validate before starting.</p>';
       case 'in_progress':
         return (j.arrivalValidated ? '<span class="validated">✓ Arrival validated — work started</span>' : '') +
                '<div class="inline">' +
@@ -120,6 +123,10 @@
       var amount = Number(amtInput && amtInput.value);
       if (!(amount >= 0)) { setJobMsg(id, 'Enter the agreed amount.', 'error'); btn.disabled = false; return; }
       req = api('/api/worker/jobs/' + id + '/complete', 'POST', { amount: amount });
+    } else if (action === 'scan') {
+      btn.disabled = false;
+      scanQr(id);
+      return;
     } else { btn.disabled = false; return; }
 
     req.then(function (d) {
@@ -130,6 +137,53 @@
       btn.disabled = false;
     });
   });
+
+  // Open the camera and scan the client's arrival QR (native BarcodeDetector).
+  // On a valid 6-digit QR, fill the code field and auto-validate. Falls back to
+  // manual entry if the camera or detector fails.
+  function scanQr(id) {
+    if (!hasScanner) return;
+    var detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    var overlay = document.createElement('div');
+    overlay.className = 'scan-overlay';
+    overlay.innerHTML = '<video autoplay playsinline muted></video>' +
+      '<div class="scan-frame"></div>' +
+      '<p class="scan-tip">Point at the client\'s QR code</p>' +
+      '<button class="scan-close">Cancel</button>';
+    document.body.appendChild(overlay);
+    var video = overlay.querySelector('video');
+    var stream = null, stopped = false, raf = null;
+    function stop() {
+      stopped = true;
+      if (raf) cancelAnimationFrame(raf);
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      overlay.remove();
+    }
+    overlay.querySelector('.scan-close').addEventListener('click', stop);
+
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      .then(function (s) {
+        stream = s; video.srcObject = s;
+        (function loop() {
+          if (stopped) return;
+          detector.detect(video).then(function (codes) {
+            for (var i = 0; i < codes.length; i++) {
+              var v = String(codes[i].rawValue || '').trim();
+              if (/^\d{6}$/.test(v)) {
+                var inp = document.querySelector('[data-code="' + id + '"]');
+                if (inp) inp.value = v;
+                stop();
+                var vbtn = document.querySelector('button[data-action="validate"][data-id="' + id + '"]');
+                if (vbtn) vbtn.click();
+                return;
+              }
+            }
+            raf = requestAnimationFrame(loop);
+          }).catch(function () { raf = requestAnimationFrame(loop); });
+        })();
+      })
+      .catch(function () { stop(); setJobMsg(id, 'Could not open the camera. Enter the code manually.', 'error'); });
+  }
 
   document.getElementById('logoutBtn').addEventListener('click', function () {
     api('/api/worker/auth/logout', 'POST').catch(function () {}).finally(function () {

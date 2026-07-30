@@ -451,6 +451,26 @@ app.get('/api/ping', (req, res) => {
   res.type('text/plain').status(200).send('pong');
 });
 
+// ── Arrival QR image (signed; only the client's emailed link works) ──────────
+const arrivalQr = require('./utils/arrivalQr');
+app.get('/api/qr/arrival/:id', async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id) || !arrivalQr.verify(req.params.id, req.query.t)) {
+      return res.status(403).end();
+    }
+    const ContactInquiry = require('./models/ContactInquiry');
+    const job = await ContactInquiry.findById(req.params.id).select('+arrival.code');
+    if (!job || !job.arrival || !job.arrival.code || job.arrival.validatedAt) return res.status(404).end();
+    const buf = await arrivalQr.png(job.arrival.code);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.end(buf);
+  } catch (e) {
+    res.status(500).end();
+  }
+});
+
 // ── Health Check ──────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   // Report the live database connection state so it can be checked from a
