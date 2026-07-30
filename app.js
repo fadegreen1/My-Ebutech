@@ -445,9 +445,17 @@ app.get('/api/ping', (req, res) => {
 
 // ── Health Check ──────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    status: 'success',
+  // Report the live database connection state so it can be checked from a
+  // browser (mongoose readyState: 1 = connected, 2 = connecting, 0 = disconnected).
+  const mongoose = require('mongoose');
+  const states = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
+  const readyState = mongoose.connection.readyState;
+  const dbOk = readyState === 1;
+  res.status(dbOk ? 200 : 503).json({
+    status: dbOk ? 'success' : 'degraded',
     message: 'EBUTECH API is running',
+    db: states[readyState] || 'unknown',
+    dbConnected: dbOk,
     environment: process.env.NODE_ENV,
     timestamp: new Date().toISOString(),
   });
