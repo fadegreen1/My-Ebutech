@@ -64,3 +64,9 @@ services:
         sync: false
       - key: PAYSTACK_PREFERRED_BANK
         value: wema-bank
+      # Worker payout tuning (confidential formula weights are in code; these
+      # two are safe knobs). Override in the dashboard if needed.
+      - key: PAYOUT_BASE_SHARE
+        value: "0.55"
+      - key: PAYOUT_USD_RATE
+        value: "1600"

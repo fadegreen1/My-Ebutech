@@ -7,6 +7,7 @@ const router = express.Router();
 
 const authController = require('../controllers/workerAuthController');
 const jobController = require('../controllers/workerJobController');
+const payoutController = require('../controllers/payoutController');
 const { protectWorker } = require('../middleware/workerAuth');
 
 // Brute-force protection for worker sign-in + PIN setup.
@@ -32,5 +33,8 @@ router.patch('/jobs/:id/on-my-way', protectWorker, jobController.onMyWay);
 router.patch('/jobs/:id/arrived', protectWorker, jobController.arrived);
 router.post('/jobs/:id/validate', protectWorker, jobController.validateArrival);
 router.post('/jobs/:id/complete', protectWorker, jobController.complete);
+
+// ── Earnings & payout history (worker's own, USD only) ───────────────────────
+router.get('/earnings', protectWorker, payoutController.workerEarnings);
 
 module.exports = router;

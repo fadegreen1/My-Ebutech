@@ -855,6 +855,36 @@ const sendClientPaymentReceiptEmail = async ({ name, email, amount, trackUrl }) 
   logger.info(`Payment receipt email sent to ${email}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   WORKER — payout being processed / paid (amount shown in USD, like X)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendWorkerPayoutEmail = async ({ name, email, amountUsd, status, portalUrl }) => {
+  const usd = '$' + Number(amountUsd || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const isPaid = status === 'paid';
+  const eyebrow = isPaid ? 'Payout sent' : 'Payout processing';
+  const headline = isPaid ? `Your payout has been sent 🎉` : `Your payout is being processed 🎉`;
+  const line = isPaid
+    ? `We've sent <strong>${usd}</strong> to your account. Thank you for your great work with EBUTECH.`
+    : `A payout of <strong>${usd}</strong> is being processed and will be deposited to your account within 2 business days.`;
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">${eyebrow}</p>
+    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">${headline}</h1>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
+      <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Payout</p>
+      <p style="margin:0;font-size:32px;font-weight:800;color:${COLOR.text};font-family:${FONT_STACK};">${usd}</p>
+    </div>
+    <p style="margin:0 0 8px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">Hello ${name || 'there'}, ${line}</p>
+    ${portalUrl ? emailButton({ href: portalUrl, label: 'View your earnings' }) : ''}`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: isPaid ? `Payout sent: ${usd} — EBUTECH` : `Payout processing: ${usd} — EBUTECH`,
+    html: emailShell({ preheader: `${eyebrow}: ${usd}`, bodyHtml }),
+    text: `${headline}\n\nHello ${name || 'there'}, ${isPaid ? `we've sent ${usd} to your account.` : `a payout of ${usd} is being processed and will arrive within 2 business days.`}\n${portalUrl ? `\nView your earnings: ${portalUrl}` : ''}`,
+  });
+  logger.info(`Payout email (${status}) sent to ${email}: ${usd}`);
+};
+
 module.exports = {
   sendContactFormEmail,
   sendClientAutoReply,
@@ -872,6 +902,7 @@ module.exports = {
   sendClientRatingRequest,
   sendClientPaymentRequestEmail,
   sendClientPaymentReceiptEmail,
+  sendWorkerPayoutEmail,
   emailEnabled,
   verifyEmailTransport,
 };

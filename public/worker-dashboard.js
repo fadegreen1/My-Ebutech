@@ -138,12 +138,48 @@
     });
   });
 
-  // Boot: greet the worker, then load jobs.
+  function usd(n) { return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtDate(iso) { try { return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } }
+
+  function loadEarnings() {
+    var el = document.getElementById('earnings');
+    if (!el) return;
+    api('/api/worker/earnings').then(function (r) {
+      var d = r.data || {};
+      var processing = (d.payouts || []).filter(function (p) { return p.status === 'processing' || p.status === 'pending'; });
+      var procTotal = processing.reduce(function (s, p) { return s + (p.amountUsd || 0); }, 0);
+      var stars = d.rating && d.rating.count ? (d.rating.avg.toFixed(1) + '★') : '—';
+
+      var histRows = (d.payouts || []).slice(0, 6).map(function (p) {
+        var cls = p.status === 'paid' ? 'eb-paid' : (p.status === 'processing' ? 'eb-processing' : 'eb-pending');
+        return '<div class="earn-hist-row"><span>' + esc(fmtDate(p.createdAt)) + ' · ' + p.jobs + ' job' + (p.jobs === 1 ? '' : 's') +
+               '</span><span><span class="earn-hist-amt">' + usd(p.amountUsd) + '</span> <span class="earn-hist-badge ' + cls + '">' + esc(p.status) + '</span></span></div>';
+      }).join('');
+
+      el.innerHTML =
+        '<div class="earn">' +
+          '<div class="earn-label">Estimated earnings (unpaid jobs)</div>' +
+          '<div class="earn-amount">' + usd(d.estimatedNextPayoutUsd) + '</div>' +
+          '<div class="earn-sub">From ' + (d.estimatedFromJobs || 0) + ' completed & paid job' + (d.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout.</div>' +
+          (procTotal > 0 ? '<span class="earn-processing">🎉 ' + usd(procTotal) + ' is being processed</span>' : '') +
+          '<div class="earn-stats">' +
+            '<div class="earn-stat"><b>' + (d.jobsCompleted || 0) + '</b><span>Jobs done</span></div>' +
+            '<div class="earn-stat"><b>' + stars + '</b><span>Rating</span></div>' +
+            '<div class="earn-stat"><b>' + (d.lifetimeJobsPaid || 0) + '</b><span>Paid jobs</span></div>' +
+          '</div>' +
+          (histRows ? '<div class="earn-hist">' + histRows + '</div>' : '') +
+          '<p class="earn-note">Payouts are processed periodically and deposited to your account within 2 business days.</p>' +
+        '</div>';
+    }).catch(function () { /* earnings are non-critical; leave the section empty */ });
+  }
+
+  // Boot: greet the worker, then load earnings + jobs.
   api('/api/worker/auth/me').then(function (d) {
     var w = d.data.worker;
     document.getElementById('wName').textContent = w.fullName || 'Worker';
     document.getElementById('wNum').textContent = w.workerNumber || '';
     document.getElementById('helloSub').textContent = (w.profession || 'Professional') + (w.state ? ' · ' + w.state : '');
+    loadEarnings();
     loadJobs();
   }).catch(function () { toLogin(); });
 })();

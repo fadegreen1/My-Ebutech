@@ -13,6 +13,7 @@ const serviceCatalogController = require('../controllers/serviceCatalogControlle
 const workerController = require('../controllers/workerController');
 const applicationController = require('../controllers/professionalApplicationController');
 const paymentController = require('../controllers/paymentController');
+const payoutController = require('../controllers/payoutController');
 const { protect, restrictTo } = require('../middleware/auth');
 const {
   adminLoginRules,
@@ -82,6 +83,12 @@ router.post(
 );
 // (Re)create the Paystack payment request for a completed job.
 router.post('/inquiries/:id/request-payment', protect, paymentController.requestPayment);
+
+// ── Worker payouts (main-admin only) ─────────────────────────────────────────
+router.get('/payouts/preview', protect, restrictTo('admin'), payoutController.previewPayouts);
+router.post('/payouts/run',     protect, restrictTo('admin'), payoutController.runPayouts);
+router.get('/payouts',          protect, payoutController.listPayouts);
+router.patch('/payouts/:id',    protect, restrictTo('admin'), payoutController.updatePayout);
 
 // ── Workers (Worker Management System) ────────────────────────────────────────
 router.get('/workers', protect, workerController.getAllWorkers);

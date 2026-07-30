@@ -166,6 +166,13 @@ const contactInquirySchema = new mongoose.Schema(
       paidAt: { type: Date },
     },
 
+    // Once a paid job has been rolled into a worker payout it's marked here so
+    // it can never be counted toward a second payout.
+    earnings: {
+      settledPayoutId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payout', default: null },
+      settledAt: { type: Date, default: null },
+    },
+
     // ── Client's rating of the worker (after the job) ───────────────────────
     // One review per job. Red flags (paymentDiversion / impolite) feed the
     // worker's fraud/quality signals and the smart-ranking used at assignment.

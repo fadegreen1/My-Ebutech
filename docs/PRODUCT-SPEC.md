@@ -39,8 +39,20 @@
   rating request fire. Admin can re-request payment for a job. Keys go in Render
   later: `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_PREFERRED_BANK`,
   and the webhook URL in the Paystack dashboard.
-- ⏳ **Next:** Payout engine (Phase 5), Notifications/SMS + in-app + QR arrival
-  (Phase 6), Tracking/ETA (Phase 7), then the native app on this same API.
+- ✅ **Phase 5 — Payout engine.** Confidential earnings engine
+  (utils/payoutEngine.js, server-side only): a worker's pay is a base share of
+  the revenue they generated, adjusted by a bounded performance multiplier
+  (rating, arrival speed, regional scarcity, transparency/fraud flags). Paid,
+  unsettled jobs are the eligible pool; admin previews then runs a payout
+  (main-admin only), which creates Payout records, marks jobs settled (no
+  double-pay), and emails workers "$X is being processed". Admin marks a payout
+  paid → worker gets a "payout sent" email. Workers see an Earnings card on
+  their dashboard: estimated next payout + processing status + lifetime stats +
+  payout history — all in USD, with NGN internals and the formula weights never
+  exposed. Tunable via PAYOUT_BASE_SHARE / PAYOUT_USD_RATE.
+- ⏳ **Next:** Notifications/SMS + in-app + QR arrival (Phase 6), Tracking/ETA
+  (Phase 7), then the native app on this same API. Follow-up: an admin dashboard
+  UI for previewing/running payouts (endpoints are live: /api/admin/payouts*).
 - ↪ Follow-ups: admin dashboard "Send login link" button (endpoint exists) +
   show review/flags on the admin job detail; auto-provision worker on
   application approval; SMS + scannable QR for the arrival code (email done);
