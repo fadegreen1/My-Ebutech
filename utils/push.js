@@ -1,0 +1,189 @@
+// utils/push.js
+// Expo push notifications — the only channel that actually interrupts the two
+// people holding the app (the worker and the client).
+//
+// Same graceful-fallback shape as utils/sms.js and utils/paystack.js: this
+// never throws into a lifecycle transition. A failed push must never roll back
+// a job that really did move to the next stage.
+//
+// Expo's push service needs no API key, so this is ON by default — with no
+// registered devices it simply sends nothing. Set PUSH_ENABLED=false to switch
+// it off entirely.
+//
+// Env:
+//   PUSH_ENABLED       'false' to disable (default: enabled)
+//   EXPO_ACCESS_TOKEN  optional; set it if you enable Expo's "enhanced security"
+//                      push setting, otherwise leave unset
+//
+// PRIVACY (see docs/BACKEND-REQUESTS.md P0-1): notification titles/bodies are
+// generic. No client name, phone or address; no worker name. Notifications
+// render on locked screens in public places. The payload carries only
+// { type, jobId } or { type, code } and the app fetches detail over the API
+// once the user taps in.
+
+'use strict';
+
+const logger = require('./logger');
+
+const EXPO_ENDPOINT = 'https://exp.host/--/api/v2/push/send';
+const BATCH_SIZE = 100;   // Expo accepts up to 100 messages per request
+const TIMEOUT_MS = 10000;
+const MAX_TOKENS_PER_BOOKING = 3;
+
+function pushEnabled() {
+  return String(process.env.PUSH_ENABLED || '').toLowerCase() !== 'false';
+}
+
+/** Expo tokens look like ExponentPushToken[xxxxxxxx] (or ExpoPushToken[...]). */
+function isExpoPushToken(token) {
+  return /^Expo(nent)?PushToken\[[^\]\s]+\]$/.test(String(token || '').trim());
+}
+
+function chunk(arr, size) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Low-level transport: send one notification to many tokens.
+ * Never throws. Returns { sent, invalid } where `invalid` holds tokens Expo
+ * reported as DeviceNotRegistered so callers can prune them.
+ */
+async function sendPush(tokens, { title, body, data } = {}) {
+  const list = (Array.isArray(tokens) ? tokens : [tokens])
+    .map((t) => String(t || '').trim())
+    .filter(isExpoPushToken);
+  const unique = [...new Set(list)];
+
+  if (!pushEnabled()) {
+    logger.warn('Push disabled (PUSH_ENABLED=false) — skipping notification.');
+    return { sent: 0, invalid: [] };
+  }
+  if (unique.length === 0) return { sent: 0, invalid: [] };
+
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (process.env.EXPO_ACCESS_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+  }
+
+  let sent = 0;
+  const invalid = [];
+
+  for (const group of chunk(unique, BATCH_SIZE)) {
+    const messages = group.map((to) => ({
+      to,
+      title,
+      body,
+      data: data || {},
+      sound: 'default',
+      priority: 'high',
+      channelId: 'default',
+    }));
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      const res = await fetch(EXPO_ENDPOINT, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(messages),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        logger.error(`Push send failed (${res.status}): ${JSON.stringify(payload || {}).slice(0, 300)}`);
+        continue;
+      }
+
+      // Expo replies with a ticket per message, positionally matched to input.
+      const tickets = (payload && payload.data) || [];
+      tickets.forEach((ticket, i) => {
+        if (ticket && ticket.status === 'ok') { sent += 1; return; }
+        const err = ticket && ticket.details && ticket.details.error;
+        if (err === 'DeviceNotRegistered') {
+          invalid.push(group[i]);            // app uninstalled / token rotated
+        } else if (ticket && ticket.message) {
+          logger.warn(`Push ticket error: ${ticket.message}`);
+        }
+      });
+    } catch (e) {
+      logger.error(`Push send error: ${e.message}`);
+    }
+  }
+
+  if (invalid.length) logger.info(`Push: ${invalid.length} dead token(s) to prune.`);
+  return { sent, invalid };
+}
+
+// ── Model-aware helpers ─────────────────────────────────────────────────────
+// These load the recipient's tokens, send, and prune anything Expo rejected so
+// the arrays don't grow unboundedly. All best-effort: they resolve rather than
+// reject so callers can fire-and-forget.
+
+/** Notify a worker on every device they've registered. */
+async function notifyWorker(workerId, message) {
+  try {
+    if (!workerId || !pushEnabled()) return { sent: 0 };
+    const Worker = require('../models/Worker');
+    const w = await Worker.findById(workerId).select('+pushTokens').lean();
+    const tokens = (w && w.pushTokens || []).map((t) => t.token);
+    if (!tokens.length) return { sent: 0 };
+
+    const { sent, invalid } = await sendPush(tokens, message);
+    if (invalid.length) {
+      await Worker.updateOne(
+        { _id: workerId },
+        { $pull: { pushTokens: { token: { $in: invalid } } } }
+      ).catch(() => {});
+    }
+    return { sent };
+  } catch (e) {
+    logger.error(`notifyWorker failed: ${e.message}`);
+    return { sent: 0 };
+  }
+}
+
+/**
+ * Notify the client of a booking. Clients have no accounts, so their devices
+ * are registered against the booking itself.
+ * Accepts a job document/id.
+ */
+async function notifyBooking(job, message) {
+  try {
+    if (!job || !pushEnabled()) return { sent: 0 };
+    const ContactInquiry = require('../models/ContactInquiry');
+    const id = job._id || job;
+    let tokens = [];
+    if (job.pushTokens && Array.isArray(job.pushTokens)) {
+      tokens = job.pushTokens.map((t) => t.token);
+    } else {
+      const doc = await ContactInquiry.findById(id).select('+pushTokens').lean();
+      tokens = (doc && doc.pushTokens || []).map((t) => t.token);
+    }
+    if (!tokens.length) return { sent: 0 };
+
+    const { sent, invalid } = await sendPush(tokens, message);
+    if (invalid.length) {
+      await ContactInquiry.updateOne(
+        { _id: id },
+        { $pull: { pushTokens: { token: { $in: invalid } } } }
+      ).catch(() => {});
+    }
+    return { sent };
+  } catch (e) {
+    logger.error(`notifyBooking failed: ${e.message}`);
+    return { sent: 0 };
+  }
+}
+
+module.exports = {
+  pushEnabled,
+  isExpoPushToken,
+  sendPush,
+  notifyWorker,
+  notifyBooking,
+  MAX_TOKENS_PER_BOOKING,
+};

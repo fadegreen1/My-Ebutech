@@ -12,6 +12,7 @@ const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const paystack = require('../utils/paystack');
 const { sendSms } = require('../utils/sms');
+const { notifyWorker, notifyBooking } = require('../utils/push');
 const {
   emailEnabled,
   sendClientPaymentRequestEmail,
@@ -98,6 +99,13 @@ async function initiatePaymentForJob(job, req) {
     ? `EBUTECH: Pay ${nairaTxt} for your completed job to ${payment.virtualAccount.bank || ''} ${payment.virtualAccount.accountNumber} (${payment.virtualAccount.accountName || 'EBUTECH'}). Pay ONLY to this account. Never pay a worker directly.`
     : `EBUTECH: Your job is complete. Amount due: ${nairaTxt}. Pay securely here: ${payment.checkoutUrl || ''}. Never pay a worker directly.`;
   sendSms(job.phone, smsBody).catch(() => {});
+
+  // Generic body — the amount and account details stay out of the lock screen.
+  notifyBooking(job, {
+    title: 'EBUTECH',
+    body: 'Payment details for your job are ready.',
+    data: { type: 'payment_requested', code: job.trackingCode },
+  }).catch(() => {});
 
   logger.info(`Payment requested for job ${job.trackingCode}: ₦${job.quotedAmount} (ref ${reference})`);
   return job.payment;
@@ -195,6 +203,20 @@ exports.handleWebhook = async (req, res) => {
         rateUrl: trackUrl,
       }).catch((e) => logger.error(`Rating request (post-payment) failed: ${e.message}`));
     }
+
+    // Tell the worker the money landed, and nudge the client to rate.
+    if (job.assignedWorker && job.assignedWorker.id) {
+      notifyWorker(job.assignedWorker.id, {
+        title: 'Payment received',
+        body: `Client paid for ${job.trackingCode}.`,
+        data: { type: 'payment_confirmed', jobId: String(job._id) },
+      }).catch(() => {});
+    }
+    notifyBooking(job, {
+      title: 'EBUTECH',
+      body: 'Payment confirmed — thank you. Tap to rate your professional.',
+      data: { type: 'payment_confirmed', code: job.trackingCode },
+    }).catch(() => {});
   } catch (err) {
     logger.error(`Webhook processing error: ${err.message}`);
     // 200 was already sent; nothing else to do.

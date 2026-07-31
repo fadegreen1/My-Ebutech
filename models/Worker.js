@@ -104,6 +104,27 @@ const workerSchema = new mongoose.Schema(
       count: { type: Number, default: 0 },
     },
     jobsCompleted: { type: Number, default: 0 },
+    // Declined assignments. A ranking signal: a worker who repeatedly turns
+    // work down should surface below one who takes it.
+    jobsDeclined: { type: Number, default: 0 },
+    // Profile photo shown to the client on the booking tracker — the single
+    // biggest trust upgrade before someone knocks on your door.
+    photoUrl: { type: String, trim: true, default: null },
+    // Registered devices for push. A worker may carry a phone and a tablet.
+    // Hidden by default: a device token is a privacy-relevant identifier and
+    // must not ride along in admin/API responses.
+    pushTokens: {
+      type: [
+        {
+          _id: false,
+          token: { type: String, required: true },
+          platform: { type: String, enum: ['ios', 'android', 'web'], default: undefined },
+          lastSeenAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+      select: false,
+    },
     // Fraud / quality flags raised by clients in reviews. High flag counts push
     // a worker down the ranking and surface them for admin review.
     flags: {

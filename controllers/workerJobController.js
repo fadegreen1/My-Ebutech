@@ -18,6 +18,7 @@ const { sendClientWorkerEnRouteEmail, sendClientArrivalCodeEmail, sendClientRati
 const { paystackEnabled } = require('../utils/paystack');
 const { initiatePaymentForJob } = require('./paymentController');
 const { sendSms } = require('../utils/sms');
+const { notifyBooking } = require('../utils/push');
 const arrivalQr = require('../utils/arrivalQr');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
@@ -51,6 +52,10 @@ function jobView(j) {
     preferredDate: j.preferredDate,
     quotedAmount: j.quotedAmount,
     arrivalValidated: !!(j.arrival && j.arrival.validatedAt),
+    // Has this worker confirmed they're taking the job? The stage stays
+    // 'assigned' either way — accepting is a timestamp, not a new stage, so
+    // nothing downstream had to change.
+    accepted: !!(j.stageTimes && j.stageTimes.acceptedAt),
     times: j.stageTimes,
     createdAt: j.createdAt,
   };
@@ -90,6 +95,76 @@ exports.getJob = async (req, res, next) => {
   }
 };
 
+/**
+ * PATCH /api/worker/jobs/:id/accept
+ * The worker confirms they're taking the job. This records `acceptedAt` rather
+ * than introducing an `accepted` stage — the job is still 'assigned', so every
+ * existing guard, admin view and stat keeps working untouched.
+ */
+exports.accept = async (req, res, next) => {
+  try {
+    const job = await loadOwnedJob(req);
+    if (job.stage !== 'assigned') {
+      return next(new AppError('This job can no longer be accepted.', 409));
+    }
+    job.stageTimes = job.stageTimes || {};
+    if (!job.stageTimes.acceptedAt) job.stageTimes.acceptedAt = new Date();
+    await job.save();
+
+    notifyBooking(job, {
+      title: 'EBUTECH',
+      body: 'Your professional has confirmed your booking.',
+      data: { type: 'job_accepted', code: job.trackingCode },
+    }).catch(() => {});
+
+    logger.info(`Job ${job.trackingCode}: ACCEPTED by ${req.worker.workerNumber}`);
+    res.status(200).json({ status: 'success', message: 'Job accepted.', data: jobView(job) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * PATCH /api/worker/jobs/:id/decline   { reason? }
+ * The worker can't take it (sick, off-shift, too far). The job goes back to the
+ * pool for the admin to reassign, and the decline is recorded against both the
+ * job (so it isn't handed straight back to the same person) and the worker (a
+ * ranking signal — repeatedly turning work down should cost you position).
+ */
+exports.decline = async (req, res, next) => {
+  try {
+    const job = await loadOwnedJob(req);
+    if (!['assigned', 'en_route'].includes(job.stage)) {
+      return next(new AppError('You can only decline a job before you arrive.', 409));
+    }
+
+    const reason = String((req.body && req.body.reason) || '').trim().slice(0, 300);
+    const workerName = req.worker.fullName;
+
+    job.declinedBy = job.declinedBy || [];
+    job.declinedBy.push({ workerId: req.worker._id, name: workerName, reason: reason || undefined, at: new Date() });
+
+    // Back to the pool: clear the assignment entirely so the admin's picker
+    // treats it as unassigned again.
+    job.assignedWorker = undefined;
+    job.assignedAt = null;
+    job.stage = 'requested';
+    job.status = statusForStage('requested');
+    job.stageTimes = job.stageTimes || {};
+    job.stageTimes.assignedAt = undefined;
+    job.stageTimes.acceptedAt = undefined;
+    job.stageTimes.enRouteAt = undefined;
+    await job.save();
+
+    Worker.updateOne({ _id: req.worker._id }, { $inc: { jobsDeclined: 1 } }).catch(() => {});
+
+    logger.warn(`Job ${job.trackingCode}: DECLINED by ${req.worker.workerNumber}${reason ? ` — ${reason}` : ''}; returned to pool`);
+    res.status(200).json({ status: 'success', message: 'Job declined. It has been returned to EBUTECH for reassignment.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
 /** PATCH /api/worker/jobs/:id/on-my-way   assigned → en_route */
 exports.onMyWay = async (req, res, next) => {
   try {
@@ -109,6 +184,12 @@ exports.onMyWay = async (req, res, next) => {
         worker: { name: req.worker.fullName, profession: req.worker.profession, phone: req.worker.phone, verificationCode: req.worker.verificationCode },
       }).catch((e) => logger.error(`En-route email failed: ${e.message}`));
     }
+    notifyBooking(job, {
+      title: 'EBUTECH',
+      body: 'Your professional is on the way.',
+      data: { type: 'worker_en_route', code: job.trackingCode },
+    }).catch(() => {});
+
     logger.info(`Job ${job.trackingCode}: worker ${req.worker.workerNumber} EN ROUTE`);
     res.status(200).json({ status: 'success', data: jobView(job) });
   } catch (err) {
@@ -148,6 +229,15 @@ exports.arrived = async (req, res, next) => {
     // SMS the code straight to the client's phone (best channel for arrival).
     sendSms(job.phone, `EBUTECH: Your arrival code is ${code}. Give it to the professional at your location to confirm they are from EBUTECH. Do not share otherwise.`)
       .catch(() => {});
+
+    // Push the client to the app rather than the code itself — the arrival code
+    // must not sit on a lock screen, and the app can now fetch it over
+    // POST /track/:code/arrival-code once the client opens it.
+    notifyBooking(job, {
+      title: 'Your professional has arrived',
+      body: 'Open EBUTECH for the arrival code to confirm their identity.',
+      data: { type: 'worker_arrived', code: job.trackingCode },
+    }).catch(() => {});
 
     logger.info(`Job ${job.trackingCode}: worker ${req.worker.workerNumber} ARRIVED, code sent to client`);
     res.status(200).json({ status: 'success', message: 'Arrival code sent to the client. Ask them for it to validate.', data: jobView(job) });

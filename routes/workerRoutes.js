@@ -8,6 +8,7 @@ const router = express.Router();
 const authController = require('../controllers/workerAuthController');
 const jobController = require('../controllers/workerJobController');
 const payoutController = require('../controllers/payoutController');
+const deviceController = require('../controllers/deviceController');
 const { protectWorker } = require('../middleware/workerAuth');
 
 // Brute-force protection for worker sign-in + PIN setup.
@@ -29,6 +30,8 @@ router.post('/auth/logout', protectWorker, authController.logout);
 // ── Jobs (assigned to the logged-in worker) ──────────────────────────────────
 router.get('/jobs', protectWorker, jobController.getMyJobs);
 router.get('/jobs/:id', protectWorker, jobController.getJob);
+router.patch('/jobs/:id/accept', protectWorker, jobController.accept);
+router.patch('/jobs/:id/decline', protectWorker, jobController.decline);
 router.patch('/jobs/:id/on-my-way', protectWorker, jobController.onMyWay);
 router.patch('/jobs/:id/arrived', protectWorker, jobController.arrived);
 router.post('/jobs/:id/validate', protectWorker, jobController.validateArrival);
@@ -36,5 +39,12 @@ router.post('/jobs/:id/complete', protectWorker, jobController.complete);
 
 // ── Earnings & payout history (worker's own, USD only) ───────────────────────
 router.get('/earnings', protectWorker, payoutController.workerEarnings);
+
+// ── Push devices ─────────────────────────────────────────────────────────────
+// The token may be sent in the body on DELETE too — Expo tokens contain [ ],
+// which are awkward to put in a URL path.
+router.post('/devices', protectWorker, deviceController.registerWorkerDevice);
+router.delete('/devices/:token', protectWorker, deviceController.unregisterWorkerDevice);
+router.delete('/devices', protectWorker, deviceController.unregisterWorkerDevice);
 
 module.exports = router;

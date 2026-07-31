@@ -148,7 +148,7 @@ exports.sendWorkerLogin = async (req, res, next) => {
  */
 exports.updateWorker = async (req, res, next) => {
   try {
-    const { fullName, phone, email, state, profession, notes, isActive } = req.body;
+    const { fullName, phone, email, state, profession, notes, isActive, photoUrl } = req.body;
 
     const updateFields = {};
     if (fullName !== undefined) updateFields.fullName = fullName;
@@ -158,6 +158,16 @@ exports.updateWorker = async (req, res, next) => {
     if (profession !== undefined) updateFields.profession = profession;
     if (notes !== undefined) updateFields.notes = notes;
     if (isActive !== undefined) updateFields.isActive = isActive;
+    // Profile photo the client sees on the tracker. Must be an https URL (we
+    // serve it into the client's page) — reject anything else, including
+    // javascript:/data: which would otherwise ride into the app's <Image>.
+    if (photoUrl !== undefined) {
+      const url = String(photoUrl || '').trim();
+      if (url && !/^https:\/\/[^\s"'<>]+$/i.test(url)) {
+        return next(new AppError('Photo URL must be a valid https:// address.', 400));
+      }
+      updateFields.photoUrl = url || null;
+    }
 
     const worker = await Worker.findByIdAndUpdate(req.params.id, updateFields, {
       new: true,

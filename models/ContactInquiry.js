@@ -124,6 +124,7 @@ const contactInquirySchema = new mongoose.Schema(
     },
     stageTimes: {
       assignedAt: Date,
+      acceptedAt: Date,  // worker confirmed they're taking the job
       enRouteAt: Date,
       arrivedAt: Date,
       startedAt: Date,   // work officially begins when the arrival code validates
@@ -143,6 +144,43 @@ const contactInquirySchema = new mongoose.Schema(
       sentAt: Date,
       validatedAt: Date,
       attempts: { type: Number, default: 0 },
+      // Client-side retrievals of the code (see P0-2). Counted separately from
+      // `attempts` on purpose: a client fetching their code must never be able
+      // to lock the worker out of validating.
+      clientLookups: { type: Number, default: 0 },
+    },
+    // Clients have no accounts, so their push devices hang off the booking.
+    // Hidden by default (privacy-relevant identifier) and capped per booking —
+    // the tracking code is what authorises registration, so this is deliberately
+    // a small, expiring surface. Cleared when the job closes or is cancelled.
+    pushTokens: {
+      type: [
+        {
+          _id: false,
+          token: { type: String, required: true },
+          platform: { type: String, enum: ['ios', 'android', 'web'], default: undefined },
+          lastSeenAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+      select: false,
+    },
+    // Workers who turned this job down, so the admin can see the history and
+    // reassignment doesn't hand it straight back to the same person.
+    declinedBy: [
+      {
+        _id: false,
+        workerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker' },
+        name: { type: String, trim: true },
+        reason: { type: String, trim: true, maxlength: 300 },
+        at: { type: Date, default: Date.now },
+      },
+    ],
+    // Set when the client cancels from the tracker/app (as opposed to an admin).
+    cancellation: {
+      by: { type: String, enum: ['client', 'admin', 'worker'], default: undefined },
+      reason: { type: String, trim: true, maxlength: 300 },
+      at: { type: Date },
     },
     // Amount the worker enters at completion (the agreed price). Payment is
     // collected to EBUTECH via Paystack.

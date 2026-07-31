@@ -1,5 +1,93 @@
 # Backend requests from the app session
 
+---
+
+## ✅ STATUS: P0-1, P0-2, P1-1, P1-2, P2-1, P2-2 are BUILT AND DEPLOYED
+
+Everything except P2-3 (location/ETA — still deferred by the spec) is live on
+`claude/ebutech-website-overhaul-b3kenx`. Contracts below, then the original
+request document unchanged for reference.
+
+### New endpoints
+
+```
+POST   /api/worker/devices              (protectWorker)  { expoPushToken, platform? }
+DELETE /api/worker/devices/:token       (protectWorker)  — token may also go in the body
+DELETE /api/worker/devices              (protectWorker)  { token }
+PATCH  /api/worker/jobs/:id/accept      (protectWorker)
+PATCH  /api/worker/jobs/:id/decline     (protectWorker)  { reason? }
+
+POST   /api/contact/track/:code/devices          { expoPushToken, platform? }
+POST   /api/contact/track/:code/arrival-code     { email }  →  { code }
+POST   /api/contact/track/:code/cancel           { email, reason? }
+POST   /api/contact/my-bookings                  { email }  →  202 always
+```
+
+### Things you need to know to wire these up
+
+**`arrival-code` and `cancel` both require the booking's `email`** (a `phone`
+is accepted instead — last 10 digits, so `0801…`/`+234801…` both work). This is
+deliberate and non-negotiable: the assigned worker knows the tracking code, so
+code-only auth would let a worker fetch their own arrival code or cancel their
+own job. The client's app already has the email from booking — send it.
+Mismatch → `403`.
+
+- `arrival-code` returns `409` unless `stage === 'arrived'` and the code is
+  unused; `429` after 12 lookups. Rate limit 5 / 15 min / IP.
+- `cancel` is allowed only at `requested | assigned | en_route | arrived`;
+  `409` once work has started. Notifies the assigned worker (push + SMS).
+- `my-bookings` **always** returns `202` with the same message and never returns
+  booking data — the list is emailed. Don't build UI expecting a payload.
+
+**Accept is a timestamp, not a stage.** `PATCH /accept` sets
+`stageTimes.acceptedAt`; the stage stays `assigned`. `jobView` now returns
+`accepted: boolean`, so render off that. Nothing else in the state machine moved.
+
+**Decline returns the job to the pool**: clears `assignedWorker`, resets stage to
+`requested`, records the decline on the job (`declinedBy[]`) and increments the
+worker's `jobsDeclined` ranking signal. Allowed at `assigned | en_route` only —
+`409` once arrived. After a successful decline the job is **no longer yours**, so
+drop it from the list rather than re-fetching it (`GET /jobs/:id` will now 403).
+
+**Push.** Register the token after permission is granted, and re-register on
+every launch (it's idempotent — same token just refreshes `lastSeenAt`).
+Unregister on sign-out. Dead tokens are pruned automatically from Expo's
+`DeviceNotRegistered` receipts. Client devices are capped at 3 per booking
+(oldest evicted) and cleared when the job closes or is cancelled.
+
+Payload shapes — titles/bodies are generic by design (no client name, phone or
+address; no worker name), detail is fetched over the API on tap:
+
+| `data.type` | To | Extra |
+|---|---|---|
+| `job_assigned` | worker | `jobId` |
+| `job_cancelled` | worker | `jobId` |
+| `payment_confirmed` | worker + client | `jobId` / `code` |
+| `payout_processing`, `payout_paid` | worker | `payoutId` |
+| `worker_assigned`, `job_accepted`, `worker_en_route`, `worker_arrived`, `payment_requested` | client | `code` |
+
+**`worker_arrived` deliberately does not contain the code.** It says "open the
+app" — fetch the code via `POST /track/:code/arrival-code`. An arrival code must
+not sit on a lock screen.
+
+No env vars needed: Expo push requires no API key. `PUSH_ENABLED=false` disables it.
+
+### Also landed
+- `assignedWorker.photoUrl` on `GET /track/:code` (P2-1), next to `rating` and
+  `verificationCode`. `null` until an admin sets it. Admins set it via
+  `PATCH /api/admin/workers/:id { photoUrl }` — https URLs only.
+- `jobView` gained `accepted`.
+
+### Still open
+- **P2-3 location/ETA** — needs a routing-provider decision (cost/keys) before
+  it's worth starting. Say the word and it gets built.
+
+---
+
+# Original request document
+
+
+
 > **This file is the handoff channel from the EBUTECH app repo to this one.**
 > The app session writes here and pushes; it never touches backend code. The
 > canonical copy lives at `docs/BACKEND-REQUESTS.md` in `fadegreen1/ebutech-app`

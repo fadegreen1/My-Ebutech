@@ -13,8 +13,11 @@ const {
   sendClientAutoReply,
   sendClientAssignmentEmail,
   sendWorkerAssignmentEmail,
+  sendClientBookingsList,
 } = require('../utils/email');
 const { resolveSelection } = require('./serviceCatalogController');
+const { notifyWorker, notifyBooking } = require('../utils/push');
+const { sendSms } = require('../utils/sms');
 
 // Human-friendly tracking code, e.g. "EBU-K7M2QP". Ambiguous characters
 // (0/O, 1/I/L) are omitted so it's easy to read out and type.
@@ -181,13 +184,18 @@ exports.trackInquiry = async (req, res, next) => {
         verificationCode: inquiry.assignedWorker.verificationCode || null,
         // Live reputation, looked up from the worker (not frozen at assignment).
         rating: null,
+        // A face beats initials in a circle: the client can see who is coming.
+        photoUrl: null,
       };
-      // Pull the current rating so the tracker can show ★4.9 etc. Best-effort:
-      // a missing/never-rated worker just shows no rating rather than failing.
+      // Pull the current rating/photo so the tracker can show ★4.9 and a face.
+      // Best-effort: a missing worker just renders without them rather than failing.
       try {
-        const w = await Worker.findById(inquiry.assignedWorker.id).select('rating').lean();
-        if (w && w.rating && w.rating.count > 0) {
-          worker.rating = { avg: w.rating.avg, count: w.rating.count };
+        const w = await Worker.findById(inquiry.assignedWorker.id).select('rating photoUrl').lean();
+        if (w) {
+          if (w.rating && w.rating.count > 0) {
+            worker.rating = { avg: w.rating.avg, count: w.rating.count };
+          }
+          worker.photoUrl = w.photoUrl || null;
         }
       } catch (_) { /* non-fatal: tracker still renders without a rating */ }
     }
@@ -299,6 +307,177 @@ exports.submitRating = async (req, res, next) => {
 
     logger.info(`Job ${inquiry.trackingCode} rated ${stars}★${review.paymentDiversion ? ' [payment-diversion flag]' : ''}`);
     res.status(200).json({ status: 'success', message: 'Thank you for your feedback!' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/contact/track/:code/arrival-code   { email }   →  { code }
+ * Public — hands the client their own 6-digit arrival code so they don't have
+ * to go digging through SMS/email at the worst possible moment (the worker is
+ * standing at the door).
+ *
+ * ⚠️  SECURITY — why this is a separate endpoint and NOT a field on the tracker.
+ * `workerJobController.jobView()` returns `trackingCode` to the assigned worker,
+ * so every worker already knows their job's tracking code. If the arrival code
+ * were exposed on GET /track/:code, a worker could fetch it themselves and
+ * validate their own arrival with no client present — defeating the entire
+ * point of arrival validation and enabling exactly the fraud it exists to stop.
+ * So this route additionally requires the booking's own email/phone: something
+ * the worker is not given. Do not move this onto the tracker.
+ */
+exports.getArrivalCode = async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(code)) {
+      return next(new AppError('Please enter a valid booking code.', 400));
+    }
+
+    const inquiry = await ContactInquiry.findOne({ trackingCode: code }).select('+arrival.code');
+    if (!inquiry) return next(new AppError('No booking found with that code.', 404));
+
+    // Identity check: must match the contact details on the booking itself.
+    const supplied = String((req.body && (req.body.email || req.body.phone)) || '').trim().toLowerCase();
+    if (!supplied) {
+      return next(new AppError('Please confirm the email or phone number on the booking.', 400));
+    }
+    const ownEmail = String(inquiry.email || '').trim().toLowerCase();
+    const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10); // last 10 digits ignores +234 / 0
+    const matches = (supplied === ownEmail) ||
+      (digits(supplied).length === 10 && digits(supplied) === digits(inquiry.phone));
+
+    // Count the attempt whether or not it matched, so this can't be ground down.
+    inquiry.arrival = inquiry.arrival || {};
+    inquiry.arrival.clientLookups = (inquiry.arrival.clientLookups || 0) + 1;
+    await inquiry.save();
+
+    if (inquiry.arrival.clientLookups > 12) {
+      return next(new AppError('Too many attempts. Please contact EBUTECH support.', 429));
+    }
+    if (!matches) {
+      logger.warn(`Arrival-code lookup rejected for ${code} (contact mismatch)`);
+      return next(new AppError('That does not match the details on this booking.', 403));
+    }
+
+    if (inquiry.stage !== 'arrived') {
+      return next(new AppError('Your arrival code becomes available once the professional marks that they have arrived.', 409));
+    }
+    if (inquiry.arrival.validatedAt || !inquiry.arrival.code) {
+      return next(new AppError('This arrival code has already been used.', 409));
+    }
+
+    res.status(200).json({ status: 'success', data: { code: inquiry.arrival.code } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/contact/track/:code/cancel   { email, reason? }
+ * Public — lets a client call off a booking before work has started.
+ *
+ * Requires the booking's email/phone for the same reason as the arrival code:
+ * the assigned worker knows the tracking code, and a worker must not be able to
+ * cancel their own job.
+ */
+exports.cancelBooking = async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(code)) {
+      return next(new AppError('Please enter a valid booking code.', 400));
+    }
+
+    const inquiry = await ContactInquiry.findOne({ trackingCode: code });
+    if (!inquiry) return next(new AppError('No booking found with that code.', 404));
+
+    const supplied = String((req.body && (req.body.email || req.body.phone)) || '').trim().toLowerCase();
+    const ownEmail = String(inquiry.email || '').trim().toLowerCase();
+    const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+    const matches = (supplied && supplied === ownEmail) ||
+      (digits(supplied).length === 10 && digits(supplied) === digits(inquiry.phone));
+    if (!matches) {
+      return next(new AppError('Please confirm the email or phone number on the booking.', 403));
+    }
+
+    if (inquiry.stage === 'cancelled') {
+      return next(new AppError('This booking is already cancelled.', 409));
+    }
+    // Once the worker has started, cancelling is a support conversation.
+    if (!['requested', 'assigned', 'en_route', 'arrived'].includes(inquiry.stage)) {
+      return next(new AppError('Work has already started on this booking. Please contact EBUTECH support.', 409));
+    }
+
+    const reason = String((req.body && req.body.reason) || '').trim().slice(0, 300);
+    const worker = inquiry.assignedWorker && inquiry.assignedWorker.id ? { ...inquiry.assignedWorker } : null;
+
+    inquiry.stage = 'cancelled';
+    inquiry.status = 'cancelled';
+    inquiry.cancellation = { by: 'client', reason: reason || undefined, at: new Date() };
+    await inquiry.save();
+    // Clear the booking's registered devices — nothing further to notify about.
+    // Done as its own update because `pushTokens` is select:false and wasn't
+    // loaded on this document.
+    await ContactInquiry.updateOne({ _id: inquiry._id }, { $set: { pushTokens: [] } }).catch(() => {});
+
+    // Tell the worker their job is off — they may already be travelling.
+    if (worker && worker.id) {
+      notifyWorker(worker.id, {
+        title: 'Job cancelled',
+        body: 'A job assigned to you has been cancelled by the client.',
+        data: { type: 'job_cancelled', jobId: String(inquiry._id) },
+      }).catch(() => {});
+      sendSms(worker.phone, `EBUTECH: Job ${inquiry.trackingCode} has been cancelled by the client. Please do not travel to the address.`)
+        .catch(() => {});
+    }
+
+    logger.info(`Job ${inquiry.trackingCode} CANCELLED by client${reason ? ` — ${reason}` : ''}`);
+    res.status(200).json({ status: 'success', message: 'Your booking has been cancelled.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/contact/my-bookings   { email }   →  202 (always)
+ * Public — clients have no accounts, so a reinstalled app loses the device-local
+ * list of tracking codes. This emails the list to the address on the bookings.
+ *
+ * ⚠️  Deliberately returns the same 202 whether or not the address has bookings,
+ * and never returns booking data in the response body. Returning results here
+ * would let anyone enumerate customers by guessing email addresses.
+ */
+exports.myBookings = async (req, res, next) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const generic = {
+      status: 'success',
+      message: 'If we have bookings for that email address, we have sent them to it.',
+    };
+    // Same response shape regardless — no probing.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return res.status(202).json(generic);
+
+    const bookings = await ContactInquiry.find({ email })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .select('trackingCode stage status serviceCategory specificService state createdAt');
+
+    if (bookings.length && emailEnabled()) {
+      sendClientBookingsList({
+        email,
+        bookings: bookings.map((b) => ({
+          code: b.trackingCode,
+          stage: b.stage,
+          service: (b.specificService && b.specificService.name) ||
+            (b.serviceCategory && b.serviceCategory.name) || 'Service',
+          state: b.state,
+          createdAt: b.createdAt,
+        })),
+        trackUrl: `${baseUrl(req)}/track`,
+      }).catch((e) => logger.error(`Bookings-list email failed: ${e.message}`));
+    }
+
+    res.status(202).json(generic);
   } catch (err) {
     next(err);
   }
@@ -492,6 +671,20 @@ exports.assignWorker = async (req, res, next) => {
         }).catch((err) => logger.error(`Worker assignment email failed: ${err.message}`)),
       ]);
     }
+
+    // Push — the two load-bearing notifications in the whole system. Generic
+    // bodies only: these render on locked screens in public (no client name,
+    // phone or address; no worker name). The app fetches detail once tapped.
+    notifyWorker(worker._id, {
+      title: 'New job assigned',
+      body: `New job in ${inquiry.state || 'your area'} — ${(inquiry.specificService && inquiry.specificService.name) || (inquiry.serviceCategory && inquiry.serviceCategory.name) || 'service'}`,
+      data: { type: 'job_assigned', jobId: String(inquiry._id) },
+    }).catch(() => {});
+    notifyBooking(inquiry, {
+      title: 'EBUTECH',
+      body: 'Your worker has been assigned. Tap to view worker details.',
+      data: { type: 'worker_assigned', code: inquiry.trackingCode },
+    }).catch(() => {});
 
     res.status(200).json({ status: 'success', data: inquiry });
   } catch (err) {

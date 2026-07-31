@@ -16,6 +16,7 @@ const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const { computePayout, usdRate } = require('../utils/payoutEngine');
 const { emailEnabled, sendWorkerPayoutEmail } = require('../utils/email');
+const { notifyWorker } = require('../utils/push');
 
 // Paid, assigned, not-yet-settled jobs in [start, end).
 async function eligibleJobs(start, end) {
@@ -147,6 +148,11 @@ exports.runPayouts = async (req, res, next) => {
           portalUrl: `${baseUrl(req)}/worker-login.html`,
         }).catch((e) => logger.error(`Payout email failed: ${e.message}`));
       }
+      notifyWorker(r.worker._id, {
+        title: 'Payout on the way',
+        body: `$${Number(r.calc.payoutUsd).toFixed(2)} is being processed.`,
+        data: { type: 'payout_processing', payoutId: String(payout._id) },
+      }).catch(() => {});
     }
 
     logger.info(`Payout run by ${req.admin.email}: ${created.length} workers, $${created.reduce((s, p) => s + p.payoutUsd, 0).toFixed(2)}`);
@@ -202,6 +208,13 @@ exports.updatePayout = async (req, res, next) => {
           portalUrl: `${baseUrl(req)}/worker-login.html`,
         }).catch((e) => logger.error(`Payout paid email failed: ${e.message}`));
       }
+    }
+    if (status === 'paid') {
+      notifyWorker(payout.worker.id, {
+        title: 'You have been paid',
+        body: `$${Number(payout.payoutUsd).toFixed(2)} has been sent to your account.`,
+        data: { type: 'payout_paid', payoutId: String(payout._id) },
+      }).catch(() => {});
     }
     logger.info(`Payout ${payout._id} -> ${status} by ${req.admin.email}`);
     res.status(200).json({ status: 'success', data: payout });

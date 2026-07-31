@@ -57,7 +57,35 @@
   email); the worker portal can **scan it with the camera** (native
   BarcodeDetector on Android/Chrome) or type the 6-digit code as before. Keys:
   TERMII_API_KEY / TERMII_SENDER_ID / TERMII_CHANNEL.
-- ⏳ **Next:** Tracking/ETA (Phase 7), then the **native app** on this same API.
+- ✅ **Phase 6b — Push notifications + app-driven actions.** Built to serve the
+  mobile apps (see `docs/BACKEND-REQUESTS.md` for the full contracts):
+  - **Push** via Expo (`utils/push.js`, graceful fallback, no API key needed).
+    Devices register against the worker's account (`POST /api/worker/devices`)
+    or, since clients have no accounts, against the **booking**
+    (`POST /api/contact/track/:code/devices`, capped at 3, cleared on close).
+    Fires on: job assigned, accepted, en route, arrived, payment requested,
+    payment confirmed, payout processing/paid, job cancelled. Dead tokens are
+    pruned from Expo's `DeviceNotRegistered` receipts.
+    **Bodies are generic by design** — no client name/phone/address, no worker
+    name; notifications render on locked screens in public.
+  - **Client arrival code in-app** — `POST /api/contact/track/:code/arrival-code
+    { email }`. Deliberately **not** on the public tracker: the assigned worker
+    is given `trackingCode`, so a tracker field would let a worker fetch the
+    code and validate their own arrival with no client present. This route
+    requires the booking's email/phone, which the worker does not have.
+  - **Worker accept / decline** — `PATCH /api/worker/jobs/:id/accept` (records
+    `stageTimes.acceptedAt`; stage stays `assigned`) and `.../decline`, which
+    clears the assignment, returns the job to `requested`, records `declinedBy[]`
+    on the job and increments the worker's `jobsDeclined` ranking signal.
+  - **Client cancel** — `POST /api/contact/track/:code/cancel`, allowed before
+    work starts, identity-checked for the same reason as the arrival code.
+  - **Worker photo** — `Worker.photoUrl`, surfaced on the tracker's
+    `assignedWorker` next to `rating` and `verificationCode` (https URLs only).
+  - **Booking recovery** — `POST /api/contact/my-bookings { email }` always
+    answers `202` and emails the list; it never returns bookings in the body, so
+    it can't be used to enumerate customers by guessing addresses.
+- ⏳ **Next:** Tracking/ETA (Phase 7 — needs a maps/routing provider decision),
+  then the client-side app screens on this same API.
 
 ### Deferred / documented follow-ups
 - **Payout admin UI** (do later). The payout endpoints are live and working

@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const contactController = require('../controllers/contactController');
+const deviceController = require('../controllers/deviceController');
 const { contactFormRules, validate } = require('../middleware/validators');
 const { uploadAttachments } = require('../middleware/upload');
 const rateLimit = require('express-rate-limit');
@@ -53,5 +54,55 @@ const rateLimiter = rateLimit({
   legacyHeaders: false,
 });
 router.post('/track/:code/rate', rateLimiter, contactController.submitRating);
+
+/**
+ * Hand the client their own arrival code (see the security note on
+ * contactController.getArrivalCode — this must never live on GET /track/:code,
+ * because the assigned worker already knows the tracking code). Tight limit:
+ * this returns a secret, so it gets far less headroom than a status lookup.
+ */
+const arrivalCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.post('/track/:code/arrival-code', arrivalCodeLimiter, contactController.getArrivalCode);
+
+// Client-initiated cancellation (before work starts). Also identity-checked.
+const cancelLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: { status: 'fail', message: 'Too many attempts. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.post('/track/:code/cancel', cancelLimiter, contactController.cancelBooking);
+
+// Register a client device for push against this booking. The tracking code is
+// what authorises this, so it's rate-limited and capped per booking.
+const deviceLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.post('/track/:code/devices', deviceLimiter, deviceController.registerBookingDevice);
+
+/**
+ * Recover bookings by email. Always answers 202 with the same message and never
+ * returns booking data in the body — otherwise this would be an endpoint for
+ * enumerating customers by guessing addresses. The list goes to the inbox.
+ */
+const recoverLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: { status: 'fail', message: 'Too many requests. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.post('/my-bookings', recoverLimiter, contactController.myBookings);
 
 module.exports = router;

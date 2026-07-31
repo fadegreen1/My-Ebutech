@@ -887,7 +887,56 @@ const sendWorkerPayoutEmail = async ({ name, email, amountUsd, status, portalUrl
   logger.info(`Payout email (${status}) sent to ${email}: ${usd}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — "find my bookings" recovery list
+   Clients have no accounts, so a reinstalled app loses their tracking codes.
+   This is the recovery path: the list only ever goes to the address that owns
+   the bookings, never back over the API.
+   ══════════════════════════════════════════════════════════════════════ */
+const STAGE_WORDS = {
+  requested: 'Received', assigned: 'Professional assigned', en_route: 'On the way',
+  arrived: 'Arrived', in_progress: 'In progress', completed: 'Completed',
+  awaiting_payment: 'Awaiting payment', paid: 'Paid', closed: 'Closed', cancelled: 'Cancelled',
+};
+
+const sendClientBookingsList = async ({ email, bookings = [], trackUrl }) => {
+  const rows = bookings.map((b) => {
+    const when = b.createdAt ? new Date(b.createdAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    return `<tr>
+      <td style="padding:12px 0;border-bottom:1px solid ${COLOR.border};font-family:${FONT_STACK};">
+        <p style="margin:0;font-size:15px;font-weight:700;color:${COLOR.text};letter-spacing:1px;">${b.code}</p>
+        <p style="margin:3px 0 0;font-size:13px;color:${COLOR.textSoft};">${b.service || 'Service'}${b.state ? ` · ${b.state}` : ''}${when ? ` · ${when}` : ''}</p>
+      </td>
+      <td style="padding:12px 0;border-bottom:1px solid ${COLOR.border};text-align:right;font-family:${FONT_STACK};">
+        <span style="font-size:12px;font-weight:700;color:${COLOR.gold};">${STAGE_WORDS[b.stage] || b.stage || ''}</span>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Your bookings</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Here are your EBUTECH booking codes</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      You asked us to send the bookings linked to this email address. Use a code below to track a job in the EBUTECH app or on the website.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+    ${trackUrl ? emailButton({ href: trackUrl, label: 'Track a booking' }) : ''}
+    <p style="margin:18px 0 0;font-size:12.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      If you didn't request this, you can ignore this email — nothing has changed on your bookings.
+    </p>`;
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'Your EBUTECH booking codes',
+    html: emailShell({ preheader: `${bookings.length} booking${bookings.length === 1 ? '' : 's'} found`, bodyHtml }),
+    text: `Your EBUTECH bookings:\n\n${bookings.map((b) => `${b.code} — ${b.service || 'Service'} (${STAGE_WORDS[b.stage] || b.stage})`).join('\n')}\n\nTrack a booking: ${trackUrl || ''}\n\nIf you didn't request this, ignore this email.`,
+  });
+  logger.info(`Bookings-list email sent to ${email} (${bookings.length} bookings)`);
+};
+
 module.exports = {
+  sendClientBookingsList,
   sendContactFormEmail,
   sendClientAutoReply,
   sendClientAssignmentEmail,
