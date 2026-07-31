@@ -170,13 +170,27 @@ exports.trackInquiry = async (req, res, next) => {
       return next(new AppError('No booking found with that code. Please check it and try again.', 404));
     }
 
-    const worker = inquiry.assignedWorker && inquiry.assignedWorker.id
-      ? {
-          name: inquiry.assignedWorker.name,
-          profession: inquiry.assignedWorker.profession,
-          phone: inquiry.assignedWorker.phone,
+    let worker = null;
+    if (inquiry.assignedWorker && inquiry.assignedWorker.id) {
+      worker = {
+        name: inquiry.assignedWorker.name,
+        profession: inquiry.assignedWorker.profession,
+        phone: inquiry.assignedWorker.phone,
+        // The client's half of the on-site anti-impostor check: the code the
+        // real worker will state/show on arrival must match this.
+        verificationCode: inquiry.assignedWorker.verificationCode || null,
+        // Live reputation, looked up from the worker (not frozen at assignment).
+        rating: null,
+      };
+      // Pull the current rating so the tracker can show ★4.9 etc. Best-effort:
+      // a missing/never-rated worker just shows no rating rather than failing.
+      try {
+        const w = await Worker.findById(inquiry.assignedWorker.id).select('rating').lean();
+        if (w && w.rating && w.rating.count > 0) {
+          worker.rating = { avg: w.rating.avg, count: w.rating.count };
         }
-      : null;
+      } catch (_) { /* non-fatal: tracker still renders without a rating */ }
+    }
 
     res.status(200).json({
       status: 'success',
