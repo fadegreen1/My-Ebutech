@@ -25,6 +25,7 @@ const serviceRoutes = require('./routes/serviceRoutes');
 const careerRoutes = require('./routes/careerRoutes');
 const newsletterRoutes = require('./routes/newsletterRoutes');
 const workerRoutes = require('./routes/workerRoutes');
+const clientRoutes = require('./routes/clientRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 
 const app = express();
@@ -299,6 +300,11 @@ const PAGES = {
     title: 'Payment Safety | EBUTECH Global Hub Innovation',
     desc: 'Always pay EBUTECH, never an individual. How to spot payment fraud and what to do about it.',
   },
+  receipt: {
+    view: 'pages/receipt',
+    title: 'Payment Receipt | EBUTECH Global Hub Innovation',
+    desc: 'Your EBUTECH payment receipt.',
+  },
   'community-standards': {
     view: 'pages/community-standards',
     title: 'Community Standards | EBUTECH Global Hub Innovation',
@@ -404,6 +410,13 @@ app.get('/terms', renderPage('terms'));
 app.get('/refund-policy', renderPage('refund-policy'));
 app.get('/payment-safety', renderPage('payment-safety'));
 app.get('/community-standards', renderPage('community-standards'));
+// Shareable receipt for a paid job: /receipt?code=EBU-XXXXXX (noindex).
+app.get('/receipt', (req, res) => {
+  res.render('pages/receipt', {
+    title: PAGES.receipt.title, desc: PAGES.receipt.desc,
+    active: 'receipt', mode: 'personal', noindex: true,
+  });
+});
 // Common alternate spellings people (and app stores) try.
 app.get(['/legal', '/legal/privacy'], (req, res) => res.redirect(301, '/privacy'));
 app.get(['/terms-and-conditions', '/legal/terms'], (req, res) => res.redirect(301, '/terms'));
@@ -495,6 +508,7 @@ app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category �
 app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
 app.use('/api/subscribe', newsletterRoutes); // Public footer newsletter signups
 app.use('/api/worker', workerRoutes); // Worker portal: auth + job lifecycle
+app.use('/api/client', clientRoutes); // Client accounts (app): OTP auth, bookings, addresses
 app.use('/api/payments', paymentRoutes); // Paystack: webhook + client pay status
 
 // ── Keep-alive ping ───────────────────────────────────────────────────────────

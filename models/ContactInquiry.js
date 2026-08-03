@@ -206,6 +206,9 @@ const contactInquirySchema = new mongoose.Schema(
       gatewayReference: { type: String },            // Paystack's own reference
       requestedAt: { type: Date },
       paidAt: { type: Date },
+      // Sequential-looking, human-quotable receipt number issued once payment
+      // is confirmed (e.g. EBR-2608-K7M2QP). Stored so it never changes.
+      receiptNumber: { type: String, index: true, sparse: true },
     },
 
     // Once a paid job has been rolled into a worker payout it's marked here so

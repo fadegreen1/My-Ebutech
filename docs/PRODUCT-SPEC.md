@@ -84,6 +84,22 @@
   - **Booking recovery** — `POST /api/contact/my-bookings { email }` always
     answers `202` and emails the list; it never returns bookings in the body, so
     it can't be used to enumerate customers by guessing addresses.
+- ✅ **Phase 6c — Legal, client accounts, receipts.**
+  - **Legal suite** (`/terms`, `/privacy`, `/refund-policy`, `/payment-safety`,
+    `/community-standards`) — a privacy policy URL is a hard store-submission
+    requirement and the NDPA applies to the data we hold. Terms/Privacy now
+    cover the app, device tokens, Paystack, and account deletion.
+    `GET /api/legal` serves the document list so the app never hardcodes URLs.
+  - **Client accounts** (`/api/client/*`) — **optional**: booking still works
+    fully signed-out. Identity is the phone number, verified by a 6-digit SMS
+    code (no passwords). Sign-in **claims existing bookings** by matching the
+    last 10 digits of the verified number, so history survives a reinstall or a
+    new phone. Adds saved addresses and account-wide push (`notifyBooking` now
+    reaches every device of the matching account, not just the booking's).
+    `DELETE /api/client/me` is required by Apple; it soft-deletes so retained
+    job/payment records aren't orphaned.
+  - **Receipts** — `GET /api/payments/:code/receipt` plus a printable
+    `/receipt?code=…` page. `receiptNumber` is issued once at confirmation.
 - ⏳ **Next:** Tracking/ETA (Phase 7 — needs a maps/routing provider decision),
   then the client-side app screens on this same API.
 

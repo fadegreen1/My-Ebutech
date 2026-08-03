@@ -1,0 +1,120 @@
+// models/Client.js
+// A client account for the EBUTECH app.
+//
+// Accounts are OPTIONAL by design. The whole booking flow works without one —
+// you book, you get a tracking code, you track it. An account only adds
+// convenience: your bookings follow you to a new phone, your addresses are
+// saved, and your history survives a reinstall.
+//
+// Identity is the phone number, verified by a one-time code, because that's
+// what every Nigerian user has and what bookings already carry. No password:
+// there is nothing here worth the support burden of password resets, and an
+// OTP is strictly harder to phish reuse out of.
+
+'use strict';
+
+const mongoose = require('mongoose');
+const crypto = require('crypto');
+
+const clientSchema = new mongoose.Schema(
+  {
+    // E.164 without the '+' (2348012345678). Unique — one account per number.
+    phone: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      index: true,
+    },
+    phoneVerifiedAt: { type: Date, default: null },
+
+    fullName: { type: String, trim: true, maxlength: 120 },
+    email: { type: String, trim: true, lowercase: true, maxlength: 200 },
+
+    // Saved addresses so a repeat booking is two taps, not a form.
+    addresses: [
+      {
+        _id: false,
+        id: { type: String, default: () => crypto.randomUUID() },
+        label: { type: String, trim: true, maxlength: 40 },   // Home, Office…
+        address: { type: String, trim: true, required: true, maxlength: 300 },
+        state: { type: String, trim: true, maxlength: 60 },
+        propertyType: { type: String, trim: true, maxlength: 60 },
+        isDefault: { type: Boolean, default: false },
+      },
+    ],
+
+    // ── Login (OTP) ─────────────────────────────────────────────────────────
+    // Only the hash of the code is stored, the same way arrival codes and
+    // worker setup tokens are handled elsewhere in this codebase.
+    otpHash: { type: String, select: false },
+    otpExpires: { type: Date, select: false },
+    otpAttempts: { type: Number, default: 0, select: false },
+    // Rate limits the *sending* of codes, independent of the IP-based limiter,
+    // so one number can't be used to spam SMS from many IPs.
+    otpSentAt: { type: Date, select: false },
+    otpSendCount: { type: Number, default: 0, select: false },
+
+    lastLogin: { type: Date },
+
+    // Push devices for this account. Booking-scoped tokens still exist for
+    // signed-out users; these are the account-wide ones.
+    pushTokens: {
+      type: [
+        {
+          _id: false,
+          token: { type: String, required: true },
+          platform: { type: String, enum: ['ios', 'android', 'web'], default: undefined },
+          lastSeenAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+      select: false,
+    },
+
+    isActive: { type: Boolean, default: true },
+    // Soft delete, so an account deletion doesn't orphan the job/payment
+    // records we're legally required to retain.
+    isDeleted: { type: Boolean, default: false, select: false },
+    deletedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+// Hide deleted accounts from every ordinary query, matching the pattern used
+// by ContactInquiry.
+clientSchema.pre(/^find/, function (next) {
+  if (!this.getOptions().withDeleted) this.where({ isDeleted: { $ne: true } });
+  next();
+});
+
+/** Hash an OTP the same way the rest of the codebase hashes short secrets. */
+clientSchema.statics.hashOtp = function (code) {
+  return crypto.createHash('sha256').update(String(code)).digest('hex');
+};
+
+/** Issue a fresh 6-digit OTP, store its hash, and return the plaintext. */
+clientSchema.methods.setOtp = function (ttlMinutes = 10) {
+  const code = String(crypto.randomInt(100000, 1000000));
+  this.otpHash = this.constructor.hashOtp(code);
+  this.otpExpires = new Date(Date.now() + ttlMinutes * 60 * 1000);
+  this.otpAttempts = 0;
+  return code;
+};
+
+/** Constant-time-ish check of a supplied OTP against the stored hash. */
+clientSchema.methods.checkOtp = function (code) {
+  if (!this.otpHash || !this.otpExpires) return false;
+  if (this.otpExpires.getTime() < Date.now()) return false;
+  const a = Buffer.from(this.constructor.hashOtp(code));
+  const b = Buffer.from(this.otpHash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+clientSchema.methods.clearOtp = function () {
+  this.otpHash = undefined;
+  this.otpExpires = undefined;
+  this.otpAttempts = 0;
+};
+
+module.exports = mongoose.model('Client', clientSchema);

@@ -22,4 +22,7 @@ const statusLimiter = rateLimit({
 });
 router.get('/:code/status', statusLimiter, paymentController.getPaymentStatus);
 
+// Receipt for a paid job (app + shareable web receipt page).
+router.get('/:code/receipt', statusLimiter, paymentController.getReceipt);
+
 module.exports = router;

@@ -142,6 +142,57 @@ exports.getPaymentStatus = async (req, res, next) => {
 };
 
 /**
+ * GET /api/payments/:code/receipt  (public, tracking-code gated)
+ * The receipt for a paid job. Carries only what belongs on a receipt — no
+ * address, no worker phone, no internal references — because the tracking code
+ * is a weak secret and the worker knows it too.
+ */
+exports.getReceipt = async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(code)) return next(new AppError('Invalid booking code.', 400));
+
+    const job = await ContactInquiry.findOne({ trackingCode: code });
+    if (!job) return next(new AppError('No booking found with that code.', 404));
+
+    const p = job.payment || {};
+    if (p.status !== 'paid') {
+      return next(new AppError('No receipt yet — this job has not been paid.', 409));
+    }
+
+    res.status(200).json({
+      status: 'success',
+      data: {
+        receiptNumber: p.receiptNumber || null,
+        bookingCode: job.trackingCode,
+        paidAt: p.paidAt,
+        amount: p.amount,
+        currency: 'NGN',
+        method: p.channel || null,
+        billedTo: job.name || null,
+        service: (job.specificService && job.specificService.name) ||
+          (job.serviceCategory && job.serviceCategory.name) || 'Service',
+        serviceCategory: job.serviceCategory && job.serviceCategory.name,
+        state: job.state || null,
+        professional: job.assignedWorker && job.assignedWorker.name ? {
+          name: job.assignedWorker.name,
+          profession: job.assignedWorker.profession,
+        } : null,
+        completedAt: (job.stageTimes && job.stageTimes.completedAt) || job.completedAt || null,
+        issuer: {
+          name: 'EBUTECH Global Hub Innovation',
+          address: 'Port Harcourt, Rivers State, Nigeria',
+          email: 'ebutechglobalhubinnovation@gmail.com',
+          phone: '+2348160125533',
+        },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
  * POST /api/payments/webhook  (public, signature-verified)
  * Paystack calls this on payment events. We confirm charge.success against our
  * stored reference and move the job to 'paid'.
@@ -189,6 +240,15 @@ exports.handleWebhook = async (req, res) => {
     job.stage = 'paid';
     job.stageTimes = job.stageTimes || {};
     job.stageTimes.paidAt = job.payment.paidAt;
+    // Issue the receipt number once, at the moment payment is confirmed, so it
+    // is stable for the client's records and any later dispute.
+    if (!job.payment.receiptNumber) {
+      const d = job.payment.paidAt;
+      const ym = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0');
+      const tail = String(job.trackingCode || '').replace(/^EBU-/, '') ||
+        String(job._id).slice(-6).toUpperCase();
+      job.payment.receiptNumber = `EBR-${ym}-${tail}`;
+    }
     await job.save();
 
     logger.info(`Payment CONFIRMED for job ${job.trackingCode} (₦${job.payment.amount}, ${job.payment.channel})`);

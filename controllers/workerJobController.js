@@ -158,6 +158,16 @@ exports.decline = async (req, res, next) => {
 
     Worker.updateOne({ _id: req.worker._id }, { $inc: { jobsDeclined: 1 } }).catch(() => {});
 
+    // Tell the client, or the app goes silent at the one moment they'd be most
+    // anxious: they were just told a professional was assigned, and now the
+    // worker has vanished from their tracker with no explanation. Says nothing
+    // about who declined or why — that's between us and the worker.
+    notifyBooking(job, {
+      title: 'EBUTECH',
+      body: "We're assigning you another professional.",
+      data: { type: 'worker_reassigning', code: job.trackingCode },
+    }).catch(() => {});
+
     logger.warn(`Job ${job.trackingCode}: DECLINED by ${req.worker.workerNumber}${reason ? ` — ${reason}` : ''}; returned to pool`);
     res.status(200).json({ status: 'success', message: 'Job declined. It has been returned to EBUTECH for reassignment.' });
   } catch (err) {

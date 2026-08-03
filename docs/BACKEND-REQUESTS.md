@@ -17,7 +17,108 @@
 | P2-1 | Worker photo | ✅ built | ✅ wired |
 | P2-2 | Recover bookings by email | ✅ built | ✅ wired |
 | P2-3 | Location / ETA | ⏳ not started | — |
-| **NEW-1** | **Push the client when a worker declines** | ⏳ open | — |
+| **NEW-1** | **Push the client when a worker declines** | ✅ built | — |
+| **NEW-2** | **Legal documents + `/api/legal`** | ✅ built | — |
+| **NEW-3** | **Client accounts (phone + OTP)** | ✅ built | — |
+| **NEW-4** | **Receipts for paid jobs** | ✅ built | — |
+
+---
+
+## ✅ NEW-1 · Client push on decline — DONE
+
+Good catch, you were right that this was the one silent moment in the journey.
+`PATCH /api/worker/jobs/:id/decline` now also pushes to the client:
+
+```
+{ type: 'worker_reassigning', code }   body: "We're assigning you another professional."
+```
+
+Says nothing about who declined or why — that's between us and the worker.
+
+---
+
+## ✅ NEW-2 · Legal documents — DONE
+
+Both stores reject an app with no privacy policy URL, so this was a submission
+blocker. Five documents now live on the site, and **`GET /api/legal`** returns
+their URLs so the Account screen never hardcodes them:
+
+```
+GET /api/legal →
+{ data: { updatedAt, documents: [{ key, title, url }], support: { email, phone, whatsapp } } }
+```
+
+`key` is one of `terms | privacy | refunds | standards | payment_safety`. Render
+the list from the response — new documents appear without an app release.
+
+Terms previously claimed "EBUTECH does not process payments through the
+website", which stopped being true when Paystack went live; that's fixed, and
+Terms/Privacy now cover the app, device tokens, accounts, and account deletion.
+
+---
+
+## ✅ NEW-3 · Client accounts (phone + OTP) — DONE
+
+Optional accounts. Everything still works signed-out; an account adds a synced
+booking history, saved addresses, and account-wide push.
+
+```
+POST   /api/client/auth/request-otp   { phone }            → 200 (always generic)
+POST   /api/client/auth/verify-otp    { phone, code }      → { token, client, isNewAccount }
+GET    /api/client/auth/me            (protectClient)
+POST   /api/client/auth/logout        (protectClient)      { expoPushToken? }
+PATCH  /api/client/me                 { fullName?, email? }
+DELETE /api/client/me                                       ← Apple requires this
+GET    /api/client/bookings
+POST   /api/client/addresses          { label?, address, state?, propertyType?, isDefault? }
+DELETE /api/client/addresses/:id
+PATCH  /api/client/addresses/:id/default
+POST   /api/client/devices            { expoPushToken, platform? }
+DELETE /api/client/devices/:token
+```
+
+**Auth details for the app:**
+- Token is `kind: 'client'` — a worker token is rejected here (and vice versa).
+  Cookie is `cjwt`; `Authorization: Bearer <token>` also works. Valid 90 days
+  (consumer app — don't make people re-verify constantly).
+- `request-otp` **always** returns the same 200 whether or not the number has an
+  account. Don't build UI that branches on "existing vs new" from this call —
+  `verify-otp` returns `isNewAccount` once identity is proven.
+- Phone is Nigerian, any format (`0801…`, `+234801…`, `234801…`); the server
+  normalizes. Code is 6 digits, expires in 10 min, 5 wrong attempts max.
+- Resend cooldown is **60s per number**, 5/hour, plus an IP limiter. Disable the
+  resend button for 60s rather than letting users hit a 429.
+- **`verify-otp` claims existing bookings automatically** by matching the last 10
+  digits of the verified number, and backfills name/email from the most recent
+  one. A returning customer signs in and their history is just there.
+
+**Account-wide push now works automatically.** `notifyBooking()` sends to the
+booking's registered devices *and* to every device of the account matching that
+booking's phone/email. So a signed-in user gets notifications on all their
+devices without registering per booking. Keep calling
+`POST /api/client/devices` on launch when signed in.
+
+**Deletion** clears profile, addresses and tokens, releases the phone number for
+future signup, and soft-deletes the row so legally-retained job/payment records
+aren't orphaned. Put it behind a confirm step.
+
+---
+
+## ✅ NEW-4 · Receipts — DONE
+
+```
+GET /api/payments/:code/receipt   → 409 until the job is paid
+```
+
+Returns `receiptNumber` (e.g. `EBR-2608-K7M2QP`, issued once at confirmation and
+stable thereafter), `bookingCode`, `paidAt`, `amount`, `currency`, `method`,
+`billedTo`, `service`, `professional {name, profession}`, `completedAt`, and
+`issuer {}`. Deliberately **excludes** the client address, the worker's phone,
+and internal gateway references — the tracking code is a weak secret the worker
+also holds.
+
+There's also a shareable, printable web receipt at **`/receipt?code=EBU-XXXXXX`**
+(noindex) if you'd rather deep-link than render it natively.
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.

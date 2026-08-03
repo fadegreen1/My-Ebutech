@@ -156,26 +156,67 @@ async function notifyBooking(job, message) {
     if (!job || !pushEnabled()) return { sent: 0 };
     const ContactInquiry = require('../models/ContactInquiry');
     const id = job._id || job;
+
+    // Booking-scoped devices (works for signed-out users).
+    let doc = null;
     let tokens = [];
     if (job.pushTokens && Array.isArray(job.pushTokens)) {
       tokens = job.pushTokens.map((t) => t.token);
     } else {
-      const doc = await ContactInquiry.findById(id).select('+pushTokens').lean();
+      doc = await ContactInquiry.findById(id).select('+pushTokens phone email').lean();
       tokens = (doc && doc.pushTokens || []).map((t) => t.token);
     }
-    if (!tokens.length) return { sent: 0 };
 
-    const { sent, invalid } = await sendPush(tokens, message);
+    // Account-scoped devices: if this booking's client has an EBUTECH account,
+    // reach every device they're signed into — not just the one that happened
+    // to register against this booking code.
+    const phone = job.phone || (doc && doc.phone);
+    const email = job.email || (doc && doc.email);
+    const account = await findAccountTokens(phone, email);
+
+    const all = [...new Set([...tokens, ...account.tokens])];
+    if (!all.length) return { sent: 0 };
+
+    const { sent, invalid } = await sendPush(all, message);
     if (invalid.length) {
       await ContactInquiry.updateOne(
         { _id: id },
         { $pull: { pushTokens: { token: { $in: invalid } } } }
       ).catch(() => {});
+      if (account.clientId) {
+        const Client = require('../models/Client');
+        await Client.updateOne(
+          { _id: account.clientId },
+          { $pull: { pushTokens: { token: { $in: invalid } } } }
+        ).catch(() => {});
+      }
     }
     return { sent };
   } catch (e) {
     logger.error(`notifyBooking failed: ${e.message}`);
     return { sent: 0 };
+  }
+}
+
+/**
+ * Find the client account behind a booking, if there is one, and return its
+ * device tokens. Matched on the last 10 digits of the phone (bookings store it
+ * as typed) or the account email. Best-effort — an account is optional.
+ */
+async function findAccountTokens(phone, email) {
+  try {
+    const Client = require('../models/Client');
+    const last10 = String(phone || '').replace(/\D/g, '').slice(-10);
+    const or = [];
+    if (last10.length === 10) or.push({ phone: new RegExp(last10 + '$') });
+    if (email) or.push({ email: String(email).trim().toLowerCase() });
+    if (!or.length) return { tokens: [], clientId: null };
+
+    const c = await Client.findOne({ $or: or, isActive: true }).select('+pushTokens').lean();
+    if (!c) return { tokens: [], clientId: null };
+    return { tokens: (c.pushTokens || []).map((t) => t.token), clientId: c._id };
+  } catch (_) {
+    return { tokens: [], clientId: null };
   }
 }
 

@@ -1,0 +1,175 @@
+// controllers/clientController.js
+// Signed-in client features: your bookings, saved addresses, push devices.
+//
+// The bookings list is the whole point of having an account — it survives a
+// reinstall or a new phone, which the device-local list of tracking codes
+// cannot. Bookings are matched by the phone number the account proved it
+// controls (via OTP), plus the account email where one is set.
+
+'use strict';
+
+const Client = require('../models/Client');
+const ContactInquiry = require('../models/ContactInquiry');
+const AppError = require('../utils/AppError');
+const { isExpoPushToken } = require('../utils/push');
+
+function escapeRegex(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Bookings belonging to this account: phone match, plus email if we have one. */
+function bookingQuery(client) {
+  const last10 = escapeRegex(String(client.phone || '').slice(-10));
+  const or = [];
+  if (last10.length === 10) or.push({ phone: new RegExp(last10 + '$') });
+  if (client.email) or.push({ email: client.email });
+  return or.length ? { $or: or } : { _id: null };  // never match everything
+}
+
+/**
+ * GET /api/client/bookings
+ * The account's booking history. Returns the same safe fields the public
+ * tracker does — no admin notes, no arrival code.
+ */
+exports.myBookings = async (req, res, next) => {
+  try {
+    const bookings = await ContactInquiry.find(bookingQuery(req.client))
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .select('trackingCode stage status serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount payment review');
+
+    res.status(200).json({
+      status: 'success',
+      results: bookings.length,
+      data: bookings.map((b) => ({
+        code: b.trackingCode,
+        stage: b.stage || 'requested',
+        status: b.status,
+        serviceCategory: b.serviceCategory && b.serviceCategory.name,
+        service: b.specificService && b.specificService.name,
+        state: b.state,
+        address: b.address,
+        createdAt: b.createdAt,
+        updatedAt: b.updatedAt,
+        appointmentDate: b.appointmentDate || null,
+        worker: b.assignedWorker && b.assignedWorker.id ? {
+          name: b.assignedWorker.name,
+          profession: b.assignedWorker.profession,
+          phone: b.assignedWorker.phone,
+        } : null,
+        amount: b.quotedAmount || null,
+        paymentStatus: (b.payment && b.payment.status) || 'none',
+        rated: !!(b.review && b.review.ratedAt),
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── Saved addresses ─────────────────────────────────────────────────────────
+
+/** POST /api/client/addresses   { label?, address, state?, propertyType?, isDefault? } */
+exports.addAddress = async (req, res, next) => {
+  try {
+    const { label, address, state, propertyType, isDefault } = req.body || {};
+    const line = String(address || '').trim();
+    if (!line) return next(new AppError('Enter the address.', 400));
+    if (line.length > 300) return next(new AppError('That address is too long.', 400));
+    if ((req.client.addresses || []).length >= 10) {
+      return next(new AppError('You can save up to 10 addresses.', 409));
+    }
+
+    const entry = {
+      label: String(label || '').trim().slice(0, 40) || undefined,
+      address: line,
+      state: String(state || '').trim().slice(0, 60) || undefined,
+      propertyType: String(propertyType || '').trim().slice(0, 60) || undefined,
+      isDefault: !!isDefault,
+    };
+    if (entry.isDefault) (req.client.addresses || []).forEach((a) => { a.isDefault = false; });
+    // First address saved is the default, regardless of what was asked for.
+    if (!req.client.addresses || req.client.addresses.length === 0) entry.isDefault = true;
+
+    req.client.addresses.push(entry);
+    await req.client.save();
+    res.status(201).json({ status: 'success', data: req.client.addresses });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** DELETE /api/client/addresses/:id */
+exports.deleteAddress = async (req, res, next) => {
+  try {
+    const id = String(req.params.id || '');
+    const before = (req.client.addresses || []).length;
+    const wasDefault = (req.client.addresses || []).some((a) => a.id === id && a.isDefault);
+    req.client.addresses = (req.client.addresses || []).filter((a) => a.id !== id);
+    if (req.client.addresses.length === before) {
+      return next(new AppError('Address not found.', 404));
+    }
+    // Never leave the account with no default.
+    if (wasDefault && req.client.addresses.length) req.client.addresses[0].isDefault = true;
+    await req.client.save();
+    res.status(200).json({ status: 'success', data: req.client.addresses });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** PATCH /api/client/addresses/:id/default */
+exports.setDefaultAddress = async (req, res, next) => {
+  try {
+    const id = String(req.params.id || '');
+    const found = (req.client.addresses || []).find((a) => a.id === id);
+    if (!found) return next(new AppError('Address not found.', 404));
+    req.client.addresses.forEach((a) => { a.isDefault = (a.id === id); });
+    await req.client.save();
+    res.status(200).json({ status: 'success', data: req.client.addresses });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── Push devices (account-wide) ─────────────────────────────────────────────
+
+/** POST /api/client/devices   { expoPushToken, platform? } */
+exports.registerDevice = async (req, res, next) => {
+  try {
+    const token = String((req.body && (req.body.expoPushToken || req.body.token)) || '').trim();
+    if (!isExpoPushToken(token)) {
+      return next(new AppError('A valid Expo push token is required.', 400));
+    }
+    const p = String((req.body && req.body.platform) || '').trim().toLowerCase();
+    const platform = ['ios', 'android', 'web'].includes(p) ? p : undefined;
+
+    await Client.updateOne({ _id: req.client._id }, { $pull: { pushTokens: { token } } });
+    await Client.updateOne(
+      { _id: req.client._id },
+      { $push: { pushTokens: { token, platform, lastSeenAt: new Date() } } }
+    );
+    // One device belongs to one account at a time.
+    await Client.updateMany(
+      { _id: { $ne: req.client._id }, 'pushTokens.token': token },
+      { $pull: { pushTokens: { token } } }
+    ).catch(() => {});
+
+    res.status(200).json({ status: 'success', message: 'Device registered for notifications.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** DELETE /api/client/devices/:token */
+exports.unregisterDevice = async (req, res, next) => {
+  try {
+    const token = String(req.params.token || '').trim() ||
+      String((req.body && (req.body.expoPushToken || req.body.token)) || '').trim();
+    if (!token) return next(new AppError('No device token supplied.', 400));
+    await Client.updateOne({ _id: req.client._id }, { $pull: { pushTokens: { token } } });
+    res.status(200).json({ status: 'success', message: 'Device removed.' });
+  } catch (err) {
+    next(err);
+  }
+};
