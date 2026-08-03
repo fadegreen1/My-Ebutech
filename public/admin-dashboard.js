@@ -260,7 +260,7 @@ async function boot() {
     populateCategoryFilter();
     loadApplicationBadge();
   } catch {
-    window.location.href = '/admin-login.html';
+    window.location.href = '/admin';
   }
 }
 
@@ -281,7 +281,7 @@ async function populateCategoryFilter() {
 document.getElementById('logoutBtn').addEventListener('click', async () => {
   try { await api('POST', '/admin/auth/logout'); } catch { /* ok */ }
   sessionStorage.removeItem('ebutech_admin_token');
-  window.location.href = '/admin-login.html';
+  window.location.href = '/admin';
 });
 
 // ═══════════════════════════════════════════════════════════════

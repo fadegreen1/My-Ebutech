@@ -145,7 +145,7 @@ exports.runPayouts = async (req, res, next) => {
         sendWorkerPayoutEmail({
           name: r.worker.fullName, email: r.worker.email,
           amountUsd: r.calc.payoutUsd, status: 'processing',
-          portalUrl: `${baseUrl(req)}/worker-login.html`,
+          portalUrl: `${baseUrl(req)}/worker`,
         }).catch((e) => logger.error(`Payout email failed: ${e.message}`));
       }
       notifyWorker(r.worker._id, {
@@ -205,7 +205,7 @@ exports.updatePayout = async (req, res, next) => {
       if (worker) {
         sendWorkerPayoutEmail({
           name: worker.fullName, email: worker.email, amountUsd: payout.payoutUsd, status: 'paid',
-          portalUrl: `${baseUrl(req)}/worker-login.html`,
+          portalUrl: `${baseUrl(req)}/worker`,
         }).catch((e) => logger.error(`Payout paid email failed: ${e.message}`));
       }
     }

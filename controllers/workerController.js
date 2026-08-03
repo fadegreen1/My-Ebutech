@@ -13,7 +13,7 @@ const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
 // Reused by createWorker and the explicit "resend login" admin action.
 async function provisionAndEmail(worker, req) {
   const { workerNumber, setupToken } = await provisionWorkerLogin(worker);
-  const setupUrl = `${baseUrl(req)}/worker-login.html?setup=${setupToken}`;
+  const setupUrl = `${baseUrl(req)}/worker?setup=${setupToken}`;
   if (emailEnabled()) {
     await sendWorkerLoginSetupEmail({
       name: worker.fullName, email: worker.email, workerNumber, setupUrl,

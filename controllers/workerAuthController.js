@@ -238,7 +238,7 @@ exports.requestSetup = async (req, res, next) => {
     if (!worker) return res.status(200).json(generic);
 
     const { setupToken } = await provisionWorkerLogin(worker);
-    const setupUrl = `${baseUrl(req)}/worker-login.html?setup=${setupToken}`;
+    const setupUrl = `${baseUrl(req)}/worker?setup=${setupToken}`;
     if (emailEnabled()) {
       await sendWorkerLoginSetupEmail({
         name: worker.fullName, email: worker.email, workerNumber: worker.workerNumber, setupUrl,

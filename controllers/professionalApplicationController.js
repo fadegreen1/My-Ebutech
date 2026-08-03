@@ -176,7 +176,7 @@ exports.submitApplication = async (req, res, next) => {
 
     // Fire-and-forget emails
     if (emailEnabled()) {
-      const portalUrl = `${baseUrl(req)}/admin-dashboard.html`;
+      const portalUrl = `${baseUrl(req)}/admin/dashboard`;
       Promise.allSettled([
         sendApplicationReceivedEmail({ name: application.firstName, email: application.email, profession: professionLabel }),
         sendApplicationAdminEmail({

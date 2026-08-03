@@ -251,7 +251,7 @@ exports.forgotPassword = async (req, res, next) => {
     await admin.save({ validateBeforeSave: false });
 
     // Build the full reset URL
-    const resetURL = `${baseUrl(req)}/admin-reset-password.html?token=${resetToken}`;
+    const resetURL = `${baseUrl(req)}/admin/reset-password?token=${resetToken}`;
 
     try {
       if (emailEnabled()) {

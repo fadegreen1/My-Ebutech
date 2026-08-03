@@ -9,7 +9,7 @@
   // Native QR scanning (Chrome/Android). Where unsupported, workers type the code.
   var hasScanner = ('BarcodeDetector' in window);
 
-  function toLogin() { location.href = '/worker-login.html'; }
+  function toLogin() { location.href = '/worker'; }
   if (!token) return toLogin();
 
   function esc(s) {

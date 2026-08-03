@@ -103,7 +103,7 @@ exports.submitContactForm = async (req, res, next) => {
     }
 
     const serviceLabel = `${selection.serviceCategory.name} › ${selection.serviceGroup.name} › ${selection.specificService.name}`;
-    const portalUrl = `${baseUrl(req)}/admin-dashboard.html`;
+    const portalUrl = `${baseUrl(req)}/admin/dashboard`;
     const trackUrl = `${baseUrl(req)}/track?code=${inquiry.trackingCode}`;
 
     // Fire-and-forget emails

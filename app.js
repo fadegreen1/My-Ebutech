@@ -128,9 +128,49 @@ app.use(hpp());           // Prevent HTTP parameter pollution
 // ── Compression ───────────────────────────────────────────────────────────────
 app.use(compression());
 
+/* ── Portal URLs: clean paths, no .html ───────────────────────────────────────
+ * The admin and worker portals are plain static HTML in /public, so their
+ * natural URLs would be /admin-login.html — which looks unfinished and
+ * advertises exactly which files sit on disk. These routes serve the same
+ * files from proper paths instead:
+ *
+ *     /admin                  /worker
+ *     /admin/dashboard        /worker/dashboard
+ *     /admin/reset-password
+ *
+ * This block MUST stay above express.static: the static handler would
+ * otherwise answer /admin-login.html itself and the redirects below would
+ * never run. The old .html paths 301 to the new ones so existing bookmarks,
+ * and the links already sitting in people's inboxes, keep working.
+ *
+ * Note for anyone editing the portal HTML: because /admin/dashboard is nested
+ * one level deep, every asset reference in those files must be root-relative
+ * ("/admin-dashboard.js", not "admin-dashboard.js"). A relative path would
+ * resolve to /admin/admin-dashboard.js and 404.
+ */
+const PORTAL_PAGES = {
+  '/admin': 'admin-login.html',
+  '/admin/dashboard': 'admin-dashboard.html',
+  '/admin/reset-password': 'admin-reset-password.html',
+  '/worker': 'worker-login.html',
+  '/worker/dashboard': 'worker-dashboard.html',
+};
+Object.entries(PORTAL_PAGES).forEach(([urlPath, file]) => {
+  app.get(urlPath, (req, res) => {
+    // Portals must never be indexed, and must not be cached by a shared proxy.
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-cache, private');
+    res.sendFile(path.join(__dirname, 'public', file));
+  });
+});
+// Old .html URLs → the clean equivalents (permanent, so they stop being used).
+Object.entries(PORTAL_PAGES).forEach(([urlPath, file]) => {
+  app.get('/' + file, (req, res) => res.redirect(301, urlPath));
+});
+
 // ── Static Files (serve assets — css, js, images — from /public) ─────────────
-// Admin pages (admin-login.html etc.) also live here as plain static HTML
-// and are unaffected by the page routes below.
+// Portal HTML also lives here, but is served through the clean-URL routes
+// above rather than by its filename.
 //
 // Caching policy so visitors/admins never have to clear their cache to see an
 // update: HTML/JS/CSS are served "no-cache" — the browser keeps a copy but
@@ -374,7 +414,7 @@ app.get('/book-a-service', (req, res) => {
 app.get('/our-professionals', renderPage('our-professionals'));
 
 // Friendly entry point for the worker portal (the static login page).
-app.get('/worker', (req, res) => res.redirect('/worker-login.html'));
+// (/worker and /worker/dashboard are served by the portal routes above.)
 
 // Public booking-status tracker (client enters/opens their reference code).
 app.get('/track', (req, res) => {
@@ -477,11 +517,9 @@ app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send(
     'User-agent: *\n' +
     'Allow: /\n' +
-    'Disallow: /admin-dashboard.html\n' +
-    'Disallow: /admin-login.html\n' +
-    'Disallow: /admin-reset-password.html\n' +
-    'Disallow: /worker-dashboard.html\n' +
-    'Disallow: /worker-login.html\n' +
+    'Disallow: /admin\n' +
+    'Disallow: /worker\n' +
+    'Disallow: /receipt\n' +
     'Disallow: /api/\n' +
     'Disallow: /uploads/\n\n' +
     `Sitemap: ${SITE_ORIGIN}/sitemap.xml\n`

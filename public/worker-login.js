@@ -1,5 +1,5 @@
 /* Worker portal — login + first-time PIN setup.
- * Setup mode is triggered by the emailed link: /worker-login.html?setup=<token> */
+ * Setup mode is triggered by the emailed link: /worker?setup=<token> */
 (function () {
   var TOKEN_KEY = 'ebutech_worker_token';
   var params = new URLSearchParams(location.search);
@@ -14,7 +14,7 @@
     msg.className = 'msg' + (type ? ' ' + type : '');
   }
 
-  function go() { location.href = '/worker-dashboard.html'; }
+  function go() { location.href = '/worker/dashboard'; }
 
   function post(url, payload, btn, label) {
     btn.disabled = true;

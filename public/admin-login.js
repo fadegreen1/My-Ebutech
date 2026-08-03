@@ -109,7 +109,7 @@
       }
 
       if (data.token) sessionStorage.setItem('ebutech_admin_token', data.token);
-      window.location.href = '/admin-dashboard.html';
+      window.location.href = '/admin/dashboard';
     } catch {
       showAlert(loginAlert, 'Could not reach the server. Please check your connection.');
       setLoading(loginBtn, false);
@@ -163,7 +163,7 @@
   (async () => {
     try {
       const res = await fetch('/api/admin/auth/me', { method: 'GET', credentials: 'include' });
-      if (res.ok) window.location.href = '/admin-dashboard.html';
+      if (res.ok) window.location.href = '/admin/dashboard';
     } catch { /* show login form normally */ }
   })();
 
