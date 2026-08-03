@@ -20,6 +20,18 @@ const workerAuthLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// ── Email gate (app only reveals the worker section after this passes) ───────
+// Sending costs an email and reveals nothing, so it gets its own tighter limit.
+const emailGateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 6,
+  message: { status: 'fail', message: 'Too many requests. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.post('/auth/verify-email/request', emailGateLimiter, authController.requestEmailVerification);
+router.post('/auth/verify-email/confirm', workerAuthLimiter, authController.confirmEmailVerification);
+
 // ── Auth ────────────────────────────────────────────────────────────────────
 router.post('/auth/setup-pin', workerAuthLimiter, authController.setupPin);
 router.post('/auth/request-setup', workerAuthLimiter, authController.requestSetup);

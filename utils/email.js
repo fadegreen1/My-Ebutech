@@ -935,7 +935,39 @@ const sendClientBookingsList = async ({ email, bookings = [], trackUrl }) => {
   logger.info(`Bookings-list email sent to ${email} (${bookings.length} bookings)`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   WORKER — email verification code (unlocks the app's worker section)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendWorkerEmailVerification = async ({ name, email, code, minutes = 15 }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Professional access</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Verify your email to unlock the EBUTECH app</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name || 'there'}, enter this code in the EBUTECH app to unlock the professional section. It expires in ${minutes} minutes.
+    </p>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Verification code</p>
+      <p style="margin:0;font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+    </div>
+    <p style="margin:0 0 6px;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      This code only unlocks the professional section of the app. You'll still sign in with your Worker Number and PIN.
+    </p>
+    <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Never share this code, your Worker Number, or your PIN with anyone — including anyone claiming to be from EBUTECH. If you didn't request this, ignore this email and tell us.
+    </p>`;
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `${code} is your EBUTECH verification code`,
+    html: emailShell({ preheader: `Your code is ${code}`, bodyHtml }),
+    text: `Hello ${name || 'there'},\n\nYour EBUTECH verification code is ${code}. It expires in ${minutes} minutes.\n\nThis code only unlocks the professional section of the app — you still sign in with your Worker Number and PIN.\n\nNever share this code, your Worker Number, or your PIN with anyone.`,
+  });
+  logger.info(`Worker email verification sent to ${email}`);
+};
+
 module.exports = {
+  sendWorkerEmailVerification,
   sendClientBookingsList,
   sendContactFormEmail,
   sendClientAutoReply,

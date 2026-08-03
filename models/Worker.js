@@ -98,6 +98,19 @@ const workerSchema = new mongoose.Schema(
     setupTokenExpires: { type: Date, select: false },
     lastLogin: { type: Date },
 
+    // ── Email verification (gates the app's worker section) ─────────────────
+    // The mobile app only reveals worker sign-in to someone who can prove they
+    // control an email address EBUTECH already holds for an active worker.
+    // Set either by confirming a code sent to that address, or implicitly by
+    // completing PIN setup through the emailed link — clicking that link is
+    // itself proof of control.
+    emailVerifiedAt: { type: Date, default: null },
+    emailOtpHash: { type: String, select: false },
+    emailOtpExpires: { type: Date, select: false },
+    emailOtpAttempts: { type: Number, default: 0, select: false },
+    emailOtpSentAt: { type: Date, select: false },
+    emailOtpSendCount: { type: Number, default: 0, select: false },
+
     // ── Reputation (drives smart ranking + payout later) ────────────────────
     rating: {
       avg: { type: Number, default: 0, min: 0, max: 5 },

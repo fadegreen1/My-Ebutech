@@ -38,7 +38,13 @@
   function actionsFor(j) {
     switch (j.stage) {
       case 'assigned':
-        return '<button class="btn" data-action="on-my-way" data-id="' + j.id + '">I\'m on my way →</button>' +
+        // Accepting is a timestamp, not a stage — the job stays 'assigned'
+        // either way, so both buttons remain valid until the worker sets off.
+        return (j.accepted
+                 ? '<p class="hint accepted">✓ You accepted this job.</p>'
+                 : '<button class="btn" data-action="accept" data-id="' + j.id + '">Accept this job</button>') +
+               '<button class="btn" data-action="on-my-way" data-id="' + j.id + '">I\'m on my way →</button>' +
+               '<button class="btn ghost" data-action="decline" data-id="' + j.id + '">Can\'t take this job</button>' +
                '<p class="hint">Tap when you set off. Please do this quickly, or the job may be reassigned.</p>';
       case 'en_route':
         return '<button class="btn" data-action="arrived" data-id="' + j.id + '">I\'ve arrived at the location</button>' +
@@ -111,7 +117,18 @@
     btn.disabled = true;
 
     var req;
-    if (action === 'on-my-way') req = api('/api/worker/jobs/' + id + '/on-my-way', 'PATCH');
+    if (action === 'accept') req = api('/api/worker/jobs/' + id + '/accept', 'PATCH');
+    else if (action === 'decline') {
+      // Declining hands the job back to EBUTECH and can't be undone from here,
+      // so make the worker confirm rather than lose a job to a mis-tap.
+      if (!window.confirm('Decline this job?\n\nIt goes back to EBUTECH to be reassigned, and it will disappear from your list.')) {
+        btn.disabled = false;
+        return;
+      }
+      var why = (window.prompt('Briefly, why can\'t you take it? (optional)') || '').trim();
+      req = api('/api/worker/jobs/' + id + '/decline', 'PATCH', why ? { reason: why } : {});
+    }
+    else if (action === 'on-my-way') req = api('/api/worker/jobs/' + id + '/on-my-way', 'PATCH');
     else if (action === 'arrived') req = api('/api/worker/jobs/' + id + '/arrived', 'PATCH');
     else if (action === 'validate') {
       var codeInput = document.querySelector('[data-code="' + id + '"]');

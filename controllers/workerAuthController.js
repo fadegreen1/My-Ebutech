@@ -9,10 +9,17 @@ const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
+const crypto = require('crypto');
 const { hashToken, provisionWorkerLogin } = require('../utils/workerCredentials');
-const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
+const { emailEnabled, sendWorkerLoginSetupEmail, sendWorkerEmailVerification } = require('../utils/email');
 
 const COOKIE = 'wjwt'; // separate from the admin 'jwt' cookie
+
+// Email-verification gate for the app's worker section.
+const EMAIL_OTP_TTL_MIN = 15;
+const EMAIL_OTP_MAX_ATTEMPTS = 5;
+const EMAIL_OTP_COOLDOWN_MS = 60 * 1000;
+const EMAIL_OTP_MAX_PER_HOUR = 5;
 
 function signToken(id) {
   return jwt.sign({ id, kind: 'worker' }, process.env.JWT_SECRET, {
@@ -47,6 +54,130 @@ const PIN_RE = /^[A-Za-z0-9]{4,12}$/;
  * POST /api/worker/auth/setup-pin   { token, pin, confirmPin }
  * First-time PIN set (or reset) via the emailed link.
  */
+/**
+ * POST /api/worker/auth/verify-email/request   { email }
+ *
+ * Gate for the app's worker section: it stays hidden until someone proves they
+ * control an email address EBUTECH already holds for an active worker.
+ *
+ * ⚠️  Always answers 202 with the same message. Branching the response on
+ * "is this a worker?" would turn this into an oracle for testing whether a
+ * given person works for EBUTECH — which is exactly the reconnaissance an
+ * impersonator wants before showing up at somebody's door.
+ */
+exports.requestEmailVerification = async (req, res, next) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const generic = {
+      status: 'success',
+      message: 'If that email belongs to an EBUTECH professional, we have sent it a 6-digit code.',
+      data: { expiresInMinutes: EMAIL_OTP_TTL_MIN },
+    };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      return next(new AppError('Enter a valid email address.', 400));
+    }
+
+    const worker = await Worker.findOne({ email, isActive: true })
+      .select('+emailOtpHash +emailOtpExpires +emailOtpAttempts +emailOtpSentAt +emailOtpSendCount');
+
+    // No worker: stop here, but return the same body as the success path.
+    if (!worker) {
+      logger.warn(`Worker email verification requested for unknown address: ${email}`);
+      return res.status(202).json(generic);
+    }
+
+    const now = Date.now();
+    const lastSent = worker.emailOtpSentAt ? worker.emailOtpSentAt.getTime() : 0;
+    if (now - lastSent < EMAIL_OTP_COOLDOWN_MS) {
+      return next(new AppError('Please wait a moment before requesting another code.', 429));
+    }
+    if (now - lastSent < 60 * 60 * 1000 && (worker.emailOtpSendCount || 0) >= EMAIL_OTP_MAX_PER_HOUR) {
+      return next(new AppError('Too many codes requested. Please try again later.', 429));
+    }
+    worker.emailOtpSendCount = (now - lastSent < 60 * 60 * 1000) ? (worker.emailOtpSendCount || 0) + 1 : 1;
+    worker.emailOtpSentAt = new Date();
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    worker.emailOtpHash = hashToken(code);
+    worker.emailOtpExpires = new Date(now + EMAIL_OTP_TTL_MIN * 60 * 1000);
+    worker.emailOtpAttempts = 0;
+    await worker.save({ validateBeforeSave: false });
+
+    if (emailEnabled()) {
+      sendWorkerEmailVerification({
+        name: worker.fullName, email: worker.email, code, minutes: EMAIL_OTP_TTL_MIN,
+      }).catch((e) => logger.error(`Worker email verification send failed: ${e.message}`));
+    } else {
+      logger.warn(`Email not configured — worker verification code for ${email} is ${code} (dev only)`);
+    }
+
+    logger.info(`Worker email verification code sent to ${worker.workerNumber || worker.fullName}`);
+    res.status(202).json(generic);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/worker/auth/verify-email/confirm   { email, code }
+ * On success the app may reveal its worker section. Returns `hasPin` so the app
+ * knows whether to show sign-in or first-time PIN setup.
+ *
+ * This does NOT sign anyone in — it only unlocks the section. Actually getting
+ * into a worker account still needs the secret Worker Number plus the PIN.
+ */
+exports.confirmEmailVerification = async (req, res, next) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const code = String((req.body && req.body.code) || '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      return next(new AppError('Enter the 6-digit code we emailed you.', 400));
+    }
+
+    const worker = await Worker.findOne({ email, isActive: true })
+      .select('+emailOtpHash +emailOtpExpires +emailOtpAttempts +pinHash');
+    // Same message whether the address is unknown or the code is wrong.
+    const reject = () => next(new AppError('That code is not valid or has expired.', 400));
+    if (!worker || !worker.emailOtpHash || !worker.emailOtpExpires) return reject();
+
+    if ((worker.emailOtpAttempts || 0) >= EMAIL_OTP_MAX_ATTEMPTS) {
+      return next(new AppError('Too many incorrect attempts. Please request a new code.', 429));
+    }
+    if (worker.emailOtpExpires.getTime() < Date.now() || worker.emailOtpHash !== hashToken(code)) {
+      worker.emailOtpAttempts = (worker.emailOtpAttempts || 0) + 1;
+      await worker.save({ validateBeforeSave: false });
+      return reject();
+    }
+
+    worker.emailVerifiedAt = worker.emailVerifiedAt || new Date();
+    worker.emailOtpHash = undefined;
+    worker.emailOtpExpires = undefined;
+    worker.emailOtpAttempts = 0;
+    await worker.save({ validateBeforeSave: false });
+
+    // Short-lived grant the app stores to keep the worker section unlocked.
+    const accessToken = jwt.sign(
+      { id: worker._id, kind: 'worker_access' },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.WORKER_ACCESS_EXPIRES_IN || '180d' }
+    );
+
+    logger.info(`Worker email verified: ${worker.workerNumber || worker.fullName}`);
+    res.status(200).json({
+      status: 'success',
+      message: 'Email verified.',
+      data: {
+        accessToken,
+        hasPin: !!worker.pinHash,
+        // First name only — enough to personalise, nothing more disclosed.
+        firstName: String(worker.fullName || '').split(' ')[0] || null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.setupPin = async (req, res, next) => {
   try {
     const { token, pin, confirmPin } = req.body;
@@ -74,6 +205,10 @@ exports.setupPin = async (req, res, next) => {
     worker.setupTokenHash = undefined;
     worker.setupTokenExpires = undefined;
     worker.lastLogin = new Date();
+    // Reaching here means they opened a link that was emailed to them, which is
+    // itself proof they control the address — so the app's worker section
+    // unlocks without asking them to verify the same email a second time.
+    worker.emailVerifiedAt = worker.emailVerifiedAt || new Date();
     await worker.save({ validateBeforeSave: false });
 
     logger.info(`Worker PIN set: ${worker.fullName} (${worker.workerNumber})`);

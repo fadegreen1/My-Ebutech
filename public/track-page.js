@@ -78,11 +78,37 @@
     var workerHtml = '';
     if (data.assignedWorker && data.assignedWorker.name) {
       var w = data.assignedWorker;
+      // A face and a rating do more for trust than any amount of copy, so this
+      // leads with them. Falls back to initials when no photo is set.
+      var initials = String(w.name).trim().split(/\s+/).slice(0, 2)
+        .map(function (p) { return p.charAt(0).toUpperCase(); }).join('');
+      var avatar = w.photoUrl
+        ? '<img class="track-worker-photo" src="' + esc(w.photoUrl) + '" alt="" loading="lazy" ' +
+          'onerror="this.outerHTML=\'<span class=&quot;track-worker-initials&quot;>' + esc(initials) + '</span>\'" />'
+        : '<span class="track-worker-initials">' + esc(initials) + '</span>';
+      var ratingHtml = (w.rating && w.rating.count)
+        ? '<span class="track-worker-rating">★ ' + Number(w.rating.avg).toFixed(1) +
+          ' <span>(' + Number(w.rating.count) + ')</span></span>'
+        : '<span class="track-worker-rating is-new">Newly verified</span>';
+
       workerHtml =
         '<div class="track-worker">' +
           '<span class="track-worker-label">Your assigned professional</span>' +
-          '<p class="track-worker-name">' + esc(w.name) + (w.profession ? ' · ' + esc(w.profession) : '') + '</p>' +
-          (w.phone ? '<a class="track-worker-call" href="tel:' + esc(w.phone) + '">' + esc(w.phone) + '</a>' : '') +
+          '<div class="track-worker-row">' +
+            avatar +
+            '<div class="track-worker-meta">' +
+              '<p class="track-worker-name">' + esc(w.name) + '</p>' +
+              '<p class="track-worker-trade">' + esc(w.profession || 'Professional') + '</p>' +
+              ratingHtml +
+            '</div>' +
+          '</div>' +
+          (w.verificationCode
+            ? '<div class="track-worker-verify">' +
+                '<span>Ask them to confirm this ID before they start</span>' +
+                '<strong>' + esc(w.verificationCode) + '</strong>' +
+              '</div>'
+            : '') +
+          (w.phone ? '<a class="track-worker-call" href="tel:' + esc(w.phone) + '">Call ' + esc(w.phone) + '</a>' : '') +
         '</div>';
     }
 
@@ -107,10 +133,134 @@
         (data.appointmentDate ? '<p class="track-appt">Scheduled for <strong>' + esc(fmtDate(data.appointmentDate)) + '</strong></p>' : '') +
         '<p class="track-updated">Submitted ' + esc(fmtDate(data.createdAt)) + '</p>' +
       '</div>' +
+      arrivalSection(data) +
       paymentSection(data) +
-      ratingSection(data);
+      ratingSection(data) +
+      cancelSection(data);
     result.hidden = false;
     wireRating(data);
+    wireArrival(data);
+    wireCancel(data);
+  }
+
+  /* ── Arrival code ────────────────────────────────────────────────────────
+     The worker is at the door and the client needs the 6-digit code. It is
+     NOT part of the tracker payload on purpose: the assigned worker is given
+     the tracking code, so a code on this response would let them validate
+     their own arrival with nobody present. Fetching it requires confirming the
+     email/phone on the booking, which the worker does not have. */
+  function arrivalSection(data) {
+    if (data.stage !== 'arrived') return '';
+    return '<div class="track-card track-arrival" id="arrivalBox">' +
+      '<span class="track-arrival-label">Your professional has arrived</span>' +
+      '<p class="track-arrival-copy">Give them your 6-digit code so they can confirm they are the professional EBUTECH sent. ' +
+      '<strong>Only give it to the person at your door.</strong></p>' +
+      '<div class="track-arrival-form">' +
+        '<input type="email" id="arrivalEmail" placeholder="Email on your booking" autocomplete="email" />' +
+        '<button type="button" class="btn btn-primary" id="arrivalBtn">Show my code</button>' +
+      '</div>' +
+      '<p class="track-arrival-msg" id="arrivalMsg"></p>' +
+      '<div class="track-arrival-code" id="arrivalCode" hidden></div>' +
+    '</div>';
+  }
+
+  function wireArrival(data) {
+    var btn = document.getElementById('arrivalBtn');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var emailEl = document.getElementById('arrivalEmail');
+      var out = document.getElementById('arrivalCode');
+      var m = document.getElementById('arrivalMsg');
+      var email = (emailEl.value || '').trim();
+      if (!email) { m.textContent = 'Enter the email or phone number you booked with.'; m.className = 'track-arrival-msg error'; return; }
+      btn.disabled = true;
+      m.textContent = 'Checking…'; m.className = 'track-arrival-msg';
+
+      fetch('/api/contact/track/' + encodeURIComponent(data.code) + '/arrival-code', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email }),
+      })
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); })
+        .then(function (res) {
+          if (!res.ok) {
+            m.textContent = (res.b && res.b.message) || 'We could not show your code.';
+            m.className = 'track-arrival-msg error';
+            btn.disabled = false;
+            return;
+          }
+          m.textContent = '';
+          out.textContent = res.b.data.code;
+          out.hidden = false;
+          document.querySelector('.track-arrival-form').hidden = true;
+        })
+        .catch(function () {
+          m.textContent = 'Network error. Please try again.';
+          m.className = 'track-arrival-msg error';
+          btn.disabled = false;
+        });
+    });
+  }
+
+  /* ── Cancel ──────────────────────────────────────────────────────────────
+     Identity-checked for the same reason as the arrival code: the assigned
+     worker knows the tracking code and must not be able to cancel their own
+     job. Only offered before work has started. */
+  function cancelSection(data) {
+    var cancellable = ['requested', 'assigned', 'en_route', 'arrived'].indexOf(data.stage) !== -1;
+    if (!cancellable) return '';
+    return '<div class="track-cancel-wrap">' +
+      '<button type="button" class="track-cancel-link" id="cancelToggle">Cancel this booking</button>' +
+      '<div class="track-cancel-box" id="cancelBox" hidden>' +
+        '<p>Cancelling is free before work begins. Confirm the email on your booking:</p>' +
+        '<input type="email" id="cancelEmail" placeholder="Email on your booking" autocomplete="email" />' +
+        '<input type="text" id="cancelReason" placeholder="Reason (optional)" maxlength="200" />' +
+        '<div class="track-cancel-actions">' +
+          '<button type="button" class="btn btn-ghost" id="cancelBack">Keep booking</button>' +
+          '<button type="button" class="btn btn-danger" id="cancelGo">Cancel booking</button>' +
+        '</div>' +
+        '<p class="track-cancel-msg" id="cancelMsg"></p>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function wireCancel(data) {
+    var toggle = document.getElementById('cancelToggle');
+    if (!toggle) return;
+    var box = document.getElementById('cancelBox');
+    toggle.addEventListener('click', function () { box.hidden = false; toggle.hidden = true; });
+    document.getElementById('cancelBack').addEventListener('click', function () { box.hidden = true; toggle.hidden = false; });
+
+    document.getElementById('cancelGo').addEventListener('click', function () {
+      var m = document.getElementById('cancelMsg');
+      var email = (document.getElementById('cancelEmail').value || '').trim();
+      var reason = (document.getElementById('cancelReason').value || '').trim();
+      if (!email) { m.textContent = 'Enter the email or phone number you booked with.'; m.className = 'track-cancel-msg error'; return; }
+      if (!window.confirm('Cancel booking ' + data.code + '?')) return;
+
+      var go = document.getElementById('cancelGo');
+      go.disabled = true;
+      m.textContent = 'Cancelling…'; m.className = 'track-cancel-msg';
+
+      fetch('/api/contact/track/' + encodeURIComponent(data.code) + '/cancel', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, reason: reason }),
+      })
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); })
+        .then(function (res) {
+          if (!res.ok) {
+            m.textContent = (res.b && res.b.message) || 'We could not cancel this booking.';
+            m.className = 'track-cancel-msg error';
+            go.disabled = false;
+            return;
+          }
+          lookup(data.code); // re-render in the cancelled state
+        })
+        .catch(function () {
+          m.textContent = 'Network error. Please try again.';
+          m.className = 'track-cancel-msg error';
+          go.disabled = false;
+        });
+    });
   }
 
   function naira(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
@@ -120,7 +270,9 @@
     if (!p) return '';
     if (p.status === 'paid') {
       return '<div class="track-card track-paid"><span class="track-paid-check">✓</span>' +
-             '<div><strong>Payment received</strong><p>' + naira(p.amount) + ' — thank you for choosing EBUTECH.</p></div></div>';
+             '<div><strong>Payment received</strong><p>' + naira(p.amount) + ' — thank you for choosing EBUTECH.</p>' +
+             '<a class="track-receipt-link" href="/receipt?code=' + encodeURIComponent(data.code) + '">View receipt</a>' +
+             '</div></div>';
     }
     if (p.status !== 'pending') return '';
     var acct = '';

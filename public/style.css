@@ -3613,3 +3613,81 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
   .receipt-card { padding: 26px 20px 22px; }
   .receipt-amount { font-size: 34px; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   TRACKER — worker card, arrival code, cancel
+   ══════════════════════════════════════════════════════════════════════ */
+.track-worker-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.track-worker-photo,
+.track-worker-initials {
+  width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0;
+  object-fit: cover; background: var(--gold); color: #1d1d1f;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 18px; letter-spacing: .5px;
+  border: 2px solid rgba(212,175,55,.35);
+}
+.track-worker-meta { min-width: 0; }
+.track-worker-name { font-weight: 700; font-size: 16px; margin: 0; color: var(--black, #1d1d1f); }
+.track-worker-trade { font-size: 13.5px; color: var(--gray-light); margin: 1px 0 3px; }
+.track-worker-rating { font-size: 13px; font-weight: 700; color: #b8860b; }
+.track-worker-rating span { font-weight: 500; color: var(--gray-light); }
+.track-worker-rating.is-new { color: var(--gray-light); font-weight: 600; }
+.track-worker-verify {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px; padding: 10px 12px; border-radius: 8px;
+  background: #fbf3e3; border: 1px solid rgba(212,175,55,.3);
+}
+.track-worker-verify span { font-size: 12.5px; color: var(--gray); line-height: 1.4; }
+.track-worker-verify strong { font-size: 14px; letter-spacing: 1px; color: var(--black, #1d1d1f); white-space: nowrap; }
+.track-worker-call { display: inline-block; margin-top: 12px; font-weight: 600; font-size: 14px; }
+
+/* Arrival code — the highest-stakes moment on this page */
+.track-arrival { border: 2px solid var(--gold); }
+.track-arrival-label {
+  display: block; font-size: 11.5px; font-weight: 800; letter-spacing: .8px;
+  text-transform: uppercase; color: #b8860b; margin-bottom: 6px;
+}
+.track-arrival-copy { font-size: 14px; color: var(--gray); line-height: 1.6; margin-bottom: 14px; }
+.track-arrival-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.track-arrival-form input,
+.track-cancel-box input {
+  flex: 1 1 200px; min-width: 0; padding: 12px 14px; font-size: 16px;
+  border: 1px solid var(--border, #d2d2d7); border-radius: 8px; font-family: inherit;
+}
+.track-arrival-form .btn { flex: 0 0 auto; }
+.track-arrival-msg { font-size: 13px; margin-top: 10px; color: var(--gray-light); }
+.track-arrival-msg.error { color: #c0392b; }
+.track-arrival-code {
+  margin-top: 14px; padding: 20px; text-align: center;
+  background: #fbf3e3; border-radius: 10px;
+  font-size: 40px; font-weight: 800; letter-spacing: 12px; color: var(--black, #1d1d1f);
+}
+.track-receipt-link { display: inline-block; margin-top: 6px; font-size: 13.5px; font-weight: 600; }
+
+/* Cancel — deliberately understated so it is never a mis-tap */
+.track-cancel-wrap { margin-top: 18px; text-align: center; }
+.track-cancel-link {
+  background: none; border: none; padding: 6px; cursor: pointer;
+  font-family: inherit; font-size: 13.5px; color: var(--gray-light);
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.track-cancel-link:hover { color: #c0392b; }
+.track-cancel-box {
+  max-width: 420px; margin: 0 auto; text-align: left;
+  padding: 18px; border: 1px solid var(--border, #d2d2d7); border-radius: 10px; background: #fff;
+}
+.track-cancel-box p { font-size: 13.5px; color: var(--gray); margin-bottom: 12px; line-height: 1.6; }
+.track-cancel-box input { width: 100%; margin-bottom: 10px; }
+.track-cancel-actions { display: flex; gap: 10px; margin-top: 4px; }
+.track-cancel-actions .btn { flex: 1; }
+.btn-danger { background: #c0392b; color: #fff; border: none; }
+.btn-danger:hover { background: #a93226; }
+.btn-ghost { background: transparent; border: 1px solid var(--border, #d2d2d7); color: var(--gray); }
+.track-cancel-msg { font-size: 13px; margin-top: 10px; color: var(--gray-light); }
+.track-cancel-msg.error { color: #c0392b; }
+
+@media (max-width: 520px) {
+  .track-arrival-code { font-size: 32px; letter-spacing: 8px; }
+  .track-arrival-form .btn { width: 100%; }
+  .track-worker-verify { flex-direction: column; align-items: flex-start; gap: 6px; }
+}

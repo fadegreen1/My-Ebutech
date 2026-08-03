@@ -61,7 +61,14 @@
     }
     .inline input:focus { outline: none; border-color: #F0D060; }
     .inline .btn { width: auto; flex: 0 0 auto; padding: 12px 18px; }
+    /* Declining loses the job, so it must never look like the primary action. */
+    .btn.ghost {
+      background: transparent; color: #9a9aa3;
+      border: 1px solid rgba(255,255,255,0.14); font-weight: 600;
+    }
+    .btn.ghost:hover { color: #ff8a80; border-color: rgba(255,138,128,0.4); }
     .hint { font-size: 12px; color: #9a9aa3; line-height: 1.5; }
+    .hint.accepted { color: #8fe0a4; font-weight: 600; }
     .job-msg { font-size: 12.5px; margin-top: 8px; min-height: 16px; }
     .job-msg.error { color: #ff8a80; }
     .job-msg.success { color: #8fe0a4; }
