@@ -287,7 +287,22 @@ const PAGES = {
   terms: {
     view: 'pages/terms',
     title: 'Terms & Conditions | EBUTECH Global Hub Innovation',
-    desc: 'The terms that govern your use of the EBUTECH website and services.',
+    desc: 'The terms that govern your use of the EBUTECH website, app, and services.',
+  },
+  'refund-policy': {
+    view: 'pages/refund-policy',
+    title: 'Cancellation & Refund Policy | EBUTECH Global Hub Innovation',
+    desc: 'When you can cancel an EBUTECH booking, when a charge applies, and how refunds are handled.',
+  },
+  'payment-safety': {
+    view: 'pages/payment-safety',
+    title: 'Payment Safety | EBUTECH Global Hub Innovation',
+    desc: 'Always pay EBUTECH, never an individual. How to spot payment fraud and what to do about it.',
+  },
+  'community-standards': {
+    view: 'pages/community-standards',
+    title: 'Community Standards | EBUTECH Global Hub Innovation',
+    desc: 'What clients and professionals on EBUTECH can expect from each other, and what is never acceptable.',
   },
 };
 
@@ -386,6 +401,41 @@ app.get('/business/contact', (req, res) => {
 app.get(['/workforce', '/why-us'], (req, res) => res.redirect(301, '/our-professionals'));
 app.get('/privacy', renderPage('privacy'));
 app.get('/terms', renderPage('terms'));
+app.get('/refund-policy', renderPage('refund-policy'));
+app.get('/payment-safety', renderPage('payment-safety'));
+app.get('/community-standards', renderPage('community-standards'));
+// Common alternate spellings people (and app stores) try.
+app.get(['/legal', '/legal/privacy'], (req, res) => res.redirect(301, '/privacy'));
+app.get(['/terms-and-conditions', '/legal/terms'], (req, res) => res.redirect(301, '/terms'));
+app.get(['/privacy-policy', '/privacy-notice'], (req, res) => res.redirect(301, '/privacy'));
+app.get(['/refunds', '/cancellation-policy'], (req, res) => res.redirect(301, '/refund-policy'));
+
+/**
+ * GET /api/legal
+ * The mobile app's Account → Legal section reads this so the links stay correct
+ * without shipping a new app build every time a document is added or renamed.
+ */
+app.get('/api/legal', (req, res) => {
+  const origin = res.locals.siteOrigin || `${req.protocol}://${req.get('host')}`;
+  res.status(200).json({
+    status: 'success',
+    data: {
+      updatedAt: '2026-08-03',
+      documents: [
+        { key: 'terms', title: 'Terms & Conditions', url: `${origin}/terms` },
+        { key: 'privacy', title: 'Privacy Policy', url: `${origin}/privacy` },
+        { key: 'refunds', title: 'Cancellation & Refund Policy', url: `${origin}/refund-policy` },
+        { key: 'standards', title: 'Community Standards', url: `${origin}/community-standards` },
+        { key: 'payment_safety', title: 'Payment Safety', url: `${origin}/payment-safety` },
+      ],
+      support: {
+        email: 'ebutechglobalhubinnovation@gmail.com',
+        phone: '+2348160125533',
+        whatsapp: 'https://wa.me/2348160125533',
+      },
+    },
+  });
+});
 
 // ── SEO: robots.txt + sitemap.xml (generated with the live origin) ────────────
 // Each page carries a priority + change frequency so crawlers spend their
@@ -404,8 +454,11 @@ const SEO_PAGES = [
   { path: '/join-workforce',         priority: '0.7', freq: 'monthly' },
   { path: '/business/partnerships',  priority: '0.6', freq: 'monthly' },
   { path: '/track',                  priority: '0.4', freq: 'monthly' },
+  { path: '/payment-safety',         priority: '0.5', freq: 'monthly' },
+  { path: '/community-standards',    priority: '0.4', freq: 'yearly' },
   { path: '/privacy',                priority: '0.3', freq: 'yearly' },
   { path: '/terms',                  priority: '0.3', freq: 'yearly' },
+  { path: '/refund-policy',          priority: '0.3', freq: 'yearly' },
 ];
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send(

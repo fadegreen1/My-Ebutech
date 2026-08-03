@@ -2129,6 +2129,83 @@ h4 { font-size: 1rem; font-weight: 700; }
   line-height: 1.7;
 }
 
+/* Pulled-out safety notice — used where the point must not be skimmed past
+   (pay EBUTECH only, never an individual). */
+.legal-page .legal-callout {
+  padding: 18px 20px;
+  margin: 0 0 22px;
+  background: #fbf3e3;
+  border-left: 3px solid var(--gold);
+  border-radius: 6px;
+  color: var(--black, #1d1d1f);
+  font-size: 15px;
+  line-height: 1.75;
+}
+.legal-page .legal-callout strong { color: inherit; }
+
+/* Numbered "how it works" / "what to do" sequences. */
+.legal-page ol.legal-steps {
+  margin: 0 0 20px;
+  padding-left: 22px;
+}
+.legal-page ol.legal-steps li {
+  color: var(--gray);
+  font-size: 15px;
+  line-height: 1.8;
+  margin-bottom: 10px;
+}
+.legal-page ol.legal-steps li strong { color: var(--black, #1d1d1f); }
+
+/* Red-flag lists: visually distinct from ordinary bullets so they read as
+   warnings at a glance. */
+.legal-page ul.legal-warnings {
+  list-style: none;
+  padding-left: 0;
+  margin: 0 0 20px;
+}
+.legal-page ul.legal-warnings li {
+  position: relative;
+  padding: 10px 14px 10px 40px;
+  margin-bottom: 8px;
+  background: #fdf2f2;
+  border-left: 3px solid #c0392b;
+  border-radius: 6px;
+  color: var(--black, #1d1d1f);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.legal-page ul.legal-warnings li::before {
+  content: "!";
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #c0392b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.legal-page li.legal-emphasis {
+  background: #fdf2f2;
+  border-left: 3px solid #c0392b;
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin: 10px 0 6px -22px;
+  list-style: none;
+  color: var(--black, #1d1d1f);
+}
+
+@media (max-width: 600px) {
+  .legal-page .legal-callout,
+  .legal-page ul.legal-warnings li { font-size: 14.5px; }
+  .legal-page li.legal-emphasis { margin-left: -22px; }
+}
+
 /* ---------- Footer legal links row ---------- */
 .footer-legal-links {
   display: inline-flex;
