@@ -1,6 +1,137 @@
 # EBUTECH Global Hub Innovation – Backend API
 
-Production-ready Node.js + Express + MongoDB backend for the EBUTECH website. It serves your existing frontend, handles contact form submissions, sends email notifications, and provides an authenticated admin API for managing enquiries and testimonials.
+Node.js + Express + MongoDB backend powering **everything EBUTECH**: the public
+website, the admin dashboard, the worker portal, and the **mobile app** (a
+separate repo, `fadegreen1/ebutech-app`, which is a pure client on top of this
+API).
+
+EBUTECH is a Nigerian verified-workforce services marketplace — "Bolt, but for
+skilled services". A client books, a verified professional is assigned, the
+professional drives a job lifecycle to the client's door, the client pays
+EBUTECH, and the professional is paid out afterwards.
+
+> **Working on the app?** Read `docs/PRODUCT-SPEC.md` (how the whole system
+> works) and `docs/BACKEND-REQUESTS.md` (live API contracts + the handoff
+> channel between the two repos). Then read the rule immediately below.
+
+---
+
+## ⚠️ THE ONE RULE: never hardcode a URL
+
+**Anything that links somewhere must come from `GET /api/app-config`.**
+
+This is not a style preference. An early app build hardcoded a link to
+`<render-subdomain>/careers`. Both the domain and that page are long gone, but
+the app kept sending people there — and only an app-store release could have
+fixed it. Meanwhile the website, the emails and the app each kept their own
+copy of "our URLs", and they drifted apart silently.
+
+So there is now exactly one definition of every URL, in **`utils/siteConfig.js`**:
+
+| Consumer | How it gets URLs |
+|---|---|
+| Mobile app | `GET /api/app-config` at launch (cache it; fall back to the cache offline) |
+| Emails | `baseUrl(req)` → `siteConfig.canonicalOrigin()` |
+| Website / SEO / sitemap | `SITE_ORIGIN` → the same function |
+
+Change a path in `utils/siteConfig.js` and **every client is correct on its next
+launch, with no app release**.
+
+**`GET /api/app-config`** returns:
+
+```jsonc
+{
+  "configVersion": 1,
+  "origin": "https://www.ebutechglobal.com",
+  "apiBaseUrl": "https://www.ebutechglobal.com",
+  "links":   { "joinWorkforce": "…/join-workforce", "track": "…/track", … },  // 20 keys
+  "legal":   [ { "key": "terms", "title": "…", "url": "…" }, … ],
+  "support": { "email", "phone", "whatsapp", "address", "companyName" },
+  "features":{ "clientAccounts", "push", "payments", "sms",
+               "workerEmailGate", "liveTracking" },
+  "app":     { "minSupportedVersion", "latestVersion", "storeUrls" }
+}
+```
+
+- **Read links by KEY** (`links.joinWorkforce`), never by copying the string.
+- `features.*` are server-side switches — a feature can be turned off for every
+  client without a release.
+- `app.minSupportedVersion` is the version below which the app should force an
+  update.
+
+**Legacy URLs still 301** (`/careers`, `/jobs`, `/become-a-professional`,
+`/support`, `/book`, the old `*.html` portal paths…) so links already loose in
+the world never dead-end. Don't remove those redirects.
+
+### The canonical domain
+
+`utils/siteConfig.js` resolves the origin as: `APP_BASE_URL` → else the
+production default (`https://www.ebutechglobal.com`) → else the request host
+(development only).
+
+It deliberately does **not** mirror the incoming `Host` header in production.
+That looked automatic but simply echoed whichever URL you happened to type — so
+signing in through the old Render subdomain produced emails full of Render
+links. Now an admin password-reset or worker set-PIN email always carries the
+real domain, whatever host the request arrived on.
+
+> Set `APP_BASE_URL` on Render to pin it explicitly. Without it, production
+> still resolves to `www.ebutechglobal.com`.
+
+---
+
+## Current state (what actually exists)
+
+**Public site** — home, services (interactive catalogue), book-a-service,
+residential / commercial / institutions, our-professionals, about, contact,
+business + partnerships, join-workforce, apply, **track** (booking tracker),
+**receipt**, and the legal suite (terms, privacy, refund-policy,
+community-standards, payment-safety).
+
+**Portals** — clean URLs, no `.html`:
+
+| | |
+|---|---|
+| `/admin` | admin sign-in |
+| `/admin/dashboard` | admin dashboard |
+| `/admin/reset-password` | password reset |
+| `/worker` | worker sign-in (Worker Number + PIN) |
+| `/worker/dashboard` | worker jobs, lifecycle, earnings |
+
+**Job lifecycle** (`stage` on `ContactInquiry`):
+`requested → assigned → en_route → arrived → in_progress → completed →
+awaiting_payment → paid → closed` (plus `cancelled`).
+
+**Built and live:**
+- Worker auth (secret Worker Number + bcrypt PIN, set via an emailed one-time link)
+- Worker email-verification gate for the app's worker section
+- Accept / decline, on-my-way, arrived, arrival-code validation, complete
+- Arrival validation: one-time 6-digit code (SMS + email + in-app) with a scannable QR
+- Payments via Paystack — always to EBUTECH, never to a worker
+- Confidential payout engine (workers see USD only)
+- Ratings + smart ranking, fraud flags
+- Push notifications (Expo), SMS (Termii), transactional email
+- Client accounts (phone + OTP), saved addresses, account deletion
+- Receipts, booking recovery by email
+- Legal suite + `/api/legal` + `/api/app-config`
+
+**Not built:** live tracking / ETA (Phase 7 — needs a routing-provider decision).
+
+---
+
+## Keeping the docs true
+
+These three files ARE the memory of this project — sessions start cold and read
+them instead of remembering. **Update them in the same commit as the change:**
+
+| File | What belongs in it |
+|---|---|
+| `README.md` | Current state, the URL rule, setup, API overview |
+| `docs/PRODUCT-SPEC.md` | How the system works end to end — the blueprint |
+| `docs/BACKEND-REQUESTS.md` | Live API contracts + the app ↔ backend handoff |
+
+A change that isn't written down here didn't happen, as far as the next session
+is concerned.
 
 ---
 

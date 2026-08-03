@@ -1,22 +1,20 @@
 // utils/baseUrl.js
-// Resolve the public base URL used in email links (admin portal, password reset).
+// The public base URL used in email links (admin portal, password reset,
+// worker set-PIN, payout notices, booking tracker).
 //
-// By default this is derived from the incoming request, so it "just works" in
-// every environment — localhost in dev, your real domain once deployed
-// (req.get('host') is the deployment/custom domain, and req.protocol is https
-// behind a host proxy because app.js sets `trust proxy`).
+// This is now a thin wrapper over utils/siteConfig.js so there is exactly one
+// definition of "our domain" in the codebase.
 //
-// Set APP_BASE_URL in .env to PIN a canonical URL (e.g. https://www.ebutechhub.com)
-// regardless of which host the request arrived on — useful behind multiple
-// domains/CDNs, or for links generated outside a request.
+// It used to mirror the incoming request's Host header, which looked automatic
+// but wasn't: signing in through the old Render subdomain produced emails whose
+// links pointed back at that subdomain. Now production always resolves to the
+// canonical origin (APP_BASE_URL, else the production default), and only
+// development falls back to the request host.
 
 'use strict';
 
+const { canonicalOrigin } = require('./siteConfig');
+
 module.exports = function baseUrl(req) {
-  const pinned = (process.env.APP_BASE_URL || '').trim().replace(/\/+$/, '');
-  if (pinned) return pinned;
-  if (req && typeof req.get === 'function') {
-    return `${req.protocol}://${req.get('host')}`;
-  }
-  return 'http://localhost:' + (process.env.PORT || 5000);
+  return canonicalOrigin(req);
 };

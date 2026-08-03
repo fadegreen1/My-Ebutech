@@ -14,6 +14,7 @@ const path = require('path');
 
 const logger = require('./utils/logger');
 const AppError = require('./utils/AppError');
+const siteConfig = require('./utils/siteConfig');
 const errorHandler = require('./middleware/errorHandler');
 
 // Route modules
@@ -213,7 +214,10 @@ app.use((req, res, next) => {
 // Expose the request path and canonical site origin to every rendered view
 // (via res.locals) so the shared <head> can emit correct canonical/Open-Graph
 // URLs without every route having to pass them in.
-const SITE_ORIGIN = (process.env.APP_BASE_URL || 'https://www.ebutechglobal.com').replace(/\/+$/, '');
+// Canonical origin for SEO tags, robots.txt and sitemap.xml. Resolved through
+// utils/siteConfig.js so the whole codebase agrees on one domain — see the note
+// there about links rotting when each place kept its own copy.
+const SITE_ORIGIN = siteConfig.canonicalOrigin();
 const { assetVersionOf } = require('./utils/assetVersion');
 // One version covering every hero crop/format, so replacing any of them busts
 // the cache (images are served with a long cache — see the static config above).
@@ -445,6 +449,20 @@ app.get('/business/contact', (req, res) => {
 // "Hire Professionals" + "Why EBUTECH" were merged into "Our Professionals";
 // keep the old URLs working by redirecting them.
 app.get(['/workforce', '/why-us'], (req, res) => res.redirect(301, '/our-professionals'));
+
+/* Legacy URLs that are still live in the wild — old app builds, old emails,
+ * anything already indexed. Each 301s to the page that replaced it, so a link
+ * we changed years ago never dead-ends on a 404.
+ *
+ * /careers in particular shipped inside an early mobile build pointing at the
+ * old Render subdomain, and that build cannot be corrected retroactively — so
+ * this redirect is load-bearing, not decorative. Don't remove it. */
+app.get(['/careers', '/career', '/jobs', '/vacancies', '/become-a-professional'],
+  (req, res) => res.redirect(301, '/join-workforce'));
+app.get(['/apply-now', '/application'], (req, res) => res.redirect(301, '/apply'));
+app.get(['/book', '/request-a-service', '/get-a-quote'], (req, res) => res.redirect(301, '/book-a-service'));
+app.get(['/tracking', '/track-booking'], (req, res) => res.redirect(301, '/track'));
+app.get(['/support', '/help'], (req, res) => res.redirect(301, '/contact'));
 app.get('/privacy', renderPage('privacy'));
 app.get('/terms', renderPage('terms'));
 app.get('/refund-policy', renderPage('refund-policy'));
@@ -464,27 +482,88 @@ app.get(['/privacy-policy', '/privacy-notice'], (req, res) => res.redirect(301, 
 app.get(['/refunds', '/cancellation-policy'], (req, res) => res.redirect(301, '/refund-policy'));
 
 /**
+ * GET /api/app-config   ← the mobile app's remote config
+ *
+ * The app must NEVER hardcode a URL. It fetches this once at launch (cache the
+ * result, fall back to the cached copy offline) and uses whatever comes back.
+ *
+ * This exists because hardcoded links rot silently: an early app build pointed
+ * at `<render-subdomain>/careers`, and both the domain and that page are long
+ * gone — but the app kept sending people there, and only a new app-store
+ * release could have fixed it. Now a path changes in utils/siteConfig.js and
+ * every client is correct on their next launch.
+ *
+ * Read links by KEY (`links.joinWorkforce`), never by copying the string.
+ */
+app.get('/api/app-config', (req, res) => {
+  res.status(200).json({
+    status: 'success',
+    data: {
+      // Bump when the shape changes in a way clients must notice.
+      configVersion: 1,
+      updatedAt: '2026-08-03',
+      origin: siteConfig.canonicalOrigin(req),
+      apiBaseUrl: siteConfig.canonicalOrigin(req),
+
+      // Every public destination, absolute and ready to open.
+      links: siteConfig.absoluteLinks(req),
+
+      legal: siteConfig.LEGAL_DOCS.map((d) => ({
+        key: d.key,
+        title: d.title,
+        url: siteConfig.url(siteConfig.LINKS[d.link], req),
+      })),
+
+      support: {
+        email: siteConfig.SUPPORT.email,
+        phone: siteConfig.SUPPORT.phone,
+        whatsapp: siteConfig.SUPPORT.whatsapp,
+        address: siteConfig.SUPPORT.address,
+        companyName: siteConfig.SUPPORT.companyName,
+      },
+
+      // Server-controlled switches, so a feature can be turned off for every
+      // client without an app release.
+      features: {
+        clientAccounts: true,
+        push: String(process.env.PUSH_ENABLED || '').toLowerCase() !== 'false',
+        payments: Boolean(process.env.PAYSTACK_SECRET_KEY),
+        sms: Boolean(process.env.TERMII_API_KEY),
+        workerEmailGate: true,
+        liveTracking: false, // Phase 7, not built yet
+      },
+
+      // Soft/hard upgrade prompts. `minSupportedVersion` is the version below
+      // which the app should block and force an update.
+      app: {
+        minSupportedVersion: '1.0.0',
+        latestVersion: '1.0.0',
+        storeUrls: { ios: null, android: null },
+      },
+    },
+  });
+});
+
+/**
  * GET /api/legal
- * The mobile app's Account → Legal section reads this so the links stay correct
- * without shipping a new app build every time a document is added or renamed.
+ * Kept as-is for the app's Account → Legal section. /api/app-config carries the
+ * same documents plus everything else; this stays so an older build keeps
+ * working.
  */
 app.get('/api/legal', (req, res) => {
-  const origin = res.locals.siteOrigin || `${req.protocol}://${req.get('host')}`;
   res.status(200).json({
     status: 'success',
     data: {
       updatedAt: '2026-08-03',
-      documents: [
-        { key: 'terms', title: 'Terms & Conditions', url: `${origin}/terms` },
-        { key: 'privacy', title: 'Privacy Policy', url: `${origin}/privacy` },
-        { key: 'refunds', title: 'Cancellation & Refund Policy', url: `${origin}/refund-policy` },
-        { key: 'standards', title: 'Community Standards', url: `${origin}/community-standards` },
-        { key: 'payment_safety', title: 'Payment Safety', url: `${origin}/payment-safety` },
-      ],
+      documents: siteConfig.LEGAL_DOCS.map((d) => ({
+        key: d.key,
+        title: d.title,
+        url: siteConfig.url(siteConfig.LINKS[d.link], req),
+      })),
       support: {
-        email: 'ebutechglobalhubinnovation@gmail.com',
-        phone: '+2348160125533',
-        whatsapp: 'https://wa.me/2348160125533',
+        email: siteConfig.SUPPORT.email,
+        phone: siteConfig.SUPPORT.phone,
+        whatsapp: siteConfig.SUPPORT.whatsapp,
       },
     },
   });

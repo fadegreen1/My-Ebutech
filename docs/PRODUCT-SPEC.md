@@ -100,6 +100,19 @@
     job/payment records aren't orphaned.
   - **Receipts** — `GET /api/payments/:code/receipt` plus a printable
     `/receipt?code=…` page. `receiptNumber` is issued once at confirmation.
+- ✅ **Phase 6d — One source of truth for every URL.** `utils/siteConfig.js` now
+  holds the canonical origin plus every public path, and three consumers read
+  from it: emails (`baseUrl`), the website/SEO (`SITE_ORIGIN`), and the mobile
+  app (`GET /api/app-config`). Change a path there and every client is correct
+  on its next launch — no app release.
+  This replaced a real failure: an app build hardcoded a link to
+  `<render-subdomain>/careers`, and both the domain and that page were gone, but
+  only an app-store release could have fixed it. `baseUrl` also stopped
+  mirroring the request Host, which had meant signing in via the old Render
+  subdomain produced emails full of Render links. Legacy paths (`/careers`,
+  `/jobs`, `/support`, `/book`, the old `*.html` portals…) now 301.
+  Portals moved to clean URLs: `/admin`, `/admin/dashboard`,
+  `/admin/reset-password`, `/worker`, `/worker/dashboard`.
 - ⏳ **Next:** Tracking/ETA (Phase 7 — needs a maps/routing provider decision),
   then the client-side app screens on this same API.
 

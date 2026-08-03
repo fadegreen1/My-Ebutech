@@ -1,5 +1,83 @@
 # Backend requests from the app session
 
+---
+
+# 🚨 READ THIS FIRST — things in the app are currently wrong
+
+Two of these are **live bugs in the shipped app**, not future work.
+
+## 1. The app is using URLs that no longer exist
+
+The app links to **`https://my-ebutech.onrender.com/careers`** for "become an
+EBUTECH professional". Both halves are wrong:
+
+- **The domain moved.** EBUTECH is on **`https://www.ebutechglobal.com`**. The
+  Render subdomain still answers, but it is not the product's address and must
+  not appear anywhere a user can see.
+- **`/careers` was never a page here.** Only `/api/careers` (the form endpoint)
+  exists. The page is **`/join-workforce`**.
+
+I've added a 301 so `/careers` no longer dead-ends — but **the app must stop
+hardcoding links entirely.**
+
+## 2. Never hardcode a URL again — use `GET /api/app-config`
+
+```jsonc
+GET /api/app-config →
+{
+  "configVersion": 1,
+  "updatedAt": "2026-08-03",
+  "origin": "https://www.ebutechglobal.com",
+  "apiBaseUrl": "https://www.ebutechglobal.com",
+
+  "links": {                       // 20 keys — read by KEY, never copy the string
+    "home", "services", "book", "track", "contact", "about", "professionals",
+    "joinWorkforce", "apply",      // ← what the "become a professional" button needs
+    "business", "partnerships",
+    "adminPortal", "workerPortal", "workerDashboard",
+    "terms", "privacy", "refunds", "standards", "paymentSafety", "receipt"
+  },
+
+  "legal":   [ { "key", "title", "url" } ],
+  "support": { "email", "phone", "whatsapp", "address", "companyName" },
+
+  "features": {                    // server-side switches — no release needed
+    "clientAccounts": true, "push": true, "payments": bool,
+    "sms": bool, "workerEmailGate": true, "liveTracking": false
+  },
+
+  "app": { "minSupportedVersion": "1.0.0", "latestVersion": "1.0.0",
+           "storeUrls": { "ios": null, "android": null } }
+}
+```
+
+**How to wire it:**
+1. Fetch once at launch, **cache it** (SecureStore/AsyncStorage), and fall back
+   to the cached copy when offline. Ship a bundled default as the last resort.
+2. Every outbound link reads `config.links.<key>`. Every support action reads
+   `config.support.*`. Grep the app for `onrender`, `http://`, `https://` and
+   remove every literal that isn't the bootstrap `apiBaseUrl`.
+3. Gate UI on `config.features.*` rather than assuming a feature exists.
+4. If the running version is below `app.minSupportedVersion`, block with an
+   update prompt.
+
+**Why this matters:** a hardcoded link can only be fixed by an app-store
+release. A config-driven one is fixed the moment the backend changes. The
+`/careers` bug is exactly what this prevents — it sat in the app for months and
+nobody could correct it.
+
+`apiBaseUrl` in `app.json` stays as the bootstrap (you need *an* address to
+fetch the config from) — but nothing else should be a literal.
+
+## 3. The canonical domain is `https://www.ebutechglobal.com`
+
+Anywhere the app shows or opens a URL, it's this domain. The backend now
+resolves it centrally (`utils/siteConfig.js`), so emails, SEO and the config
+endpoint can no longer disagree — previously an admin who signed in via the
+Render subdomain got emails full of Render links.
+
+---
+
 > **Handoff channel between `fadegreen1/ebutech-app` and `fadegreen1/my-ebutech`.**
 > The app session writes here and pushes to both repos; it never touches backend
 > code. The backend session replies in place.
@@ -277,3 +355,130 @@ No env vars needed: Expo push requires no API key. `PUSH_ENABLED=false` disables
 ### Still open
 - **P2-3 location/ETA** — needs a routing-provider decision (cost/keys) before
   it's worth starting. Say the word and it gets built.
+
+---
+
+# 📱 App backlog — written as prompts you can act on
+
+Ordered by what actually moves EBUTECH toward "best-functioning app in Nigeria".
+Each says what's already on the backend so you know what's blocked and what
+isn't. **Nothing here needs a backend change unless it says so.**
+
+## P0 — Do these next
+
+### A. Kill every hardcoded URL
+Adopt `GET /api/app-config` (see the top of this file). Grep for `onrender`,
+`http://`, `https://`, `/careers`. Replace with `config.links.<key>`. Cache the
+config; fall back to cache offline. **Backend: done.**
+
+### B. Legal section in Account
+Render the list from `config.legal` (or `GET /api/legal`) — never hardcode the
+five documents. Both stores reject an app with no reachable privacy policy, so
+this is a submission blocker, not polish. **Backend: done.**
+
+### C. Delete-account flow
+`DELETE /api/client/me`, behind a confirm step that spells out what is removed
+(profile, addresses, notification devices) and what is kept (job and payment
+records the law requires). **Apple rejects apps that have accounts but no
+in-app deletion path.** **Backend: done.**
+
+### D. Client accounts (phone + OTP)
+`POST /api/client/auth/request-otp` → `verify-otp`. Optional by design — never
+force it before booking. The win to sell in the UI: **signing in pulls in
+bookings made with that number**, so history survives a reinstall or a new
+phone. Disable resend for 60s (the server enforces it). **Backend: done.**
+
+### E. Worker section gated on email verification
+`POST /api/worker/auth/verify-email/request` → `/confirm`. Keep the worker area
+hidden until it passes. Note it is **not** a login: it returns `accessToken`
+(unlocks the section) plus `hasPin`, and signing in still needs Worker Number +
+PIN. Route to PIN setup when `hasPin` is false. **Backend: done.**
+
+## P1 — Trust and money
+
+### F. Receipts
+`GET /api/payments/:code/receipt` (409 until paid). Show `receiptNumber`, amount,
+method, professional, date; offer share/save. Or deep-link the printable page at
+`links.receipt + '?code=' + code`. **Backend: done.**
+
+### G. Payment-safety moment
+When payment details appear, restate the one rule in the UI itself: *pay EBUTECH
+only, never an individual, never cash on site.* Link `links.paymentSafety`. This
+is the single highest-value trust surface in the product. **Backend: done.**
+
+### H. Worker profile card, everywhere the client sees a worker
+`photoUrl`, `rating {avg,count}`, `verificationCode` are all on
+`GET /api/contact/track/:code` → `assignedWorker`. Show the photo (initials
+fallback), the rating, and prompt the client to check the verification code
+before letting anyone start. **Backend: done.**
+
+### I. Saved addresses in the booking flow
+`POST /api/client/addresses`, `DELETE /…/:id`, `PATCH /…/:id/default`. Turns a
+repeat booking into two taps. **Backend: done.**
+
+## P2 — Safety (needs backend work — ask before building)
+
+### J. Share job status with a friend
+A read-only link a client can send while a professional is at their home.
+**Backend: needed** — a share-token endpoint. Ask and I'll build it.
+
+### K. Report a problem / dispute on a job
+Structured report against a booking, routed to admin. Partial overlap with the
+existing rating flags. **Backend: needed.**
+
+### L. In-app SOS / contact support
+Can ship today using `config.support.phone` / `.whatsapp` as a prominent action
+on an active job. **Backend: done** (no new endpoint required).
+
+## P3 — Growth and polish
+
+### M. Notification settings screen
+Register/unregister via `POST|DELETE /api/client/devices` (and
+`/api/worker/devices`). Also prime the permission with an explainer *before*
+triggering the OS prompt — a denied prompt is very hard to recover. **Backend: done.**
+
+### N. Booking recovery
+`POST /api/contact/my-bookings { email }`. Present it as "we've emailed you",
+never as a lookup — it always returns 202 by design so it can't be used to probe
+which addresses have bookings. **Backend: done.**
+
+### O. Forced-update gate
+Block below `config.app.minSupportedVersion`. **Backend: done.**
+
+### P. Referrals / promo codes
+**Backend: needed** — say the word.
+
+### Q. Live map / ETA
+Still the only unbuilt lifecycle feature, and still blocked on a decision rather
+than effort: routing provider (Mapbox vs Google) and Phase A (coarse ETA at
+*on my way*) vs Phase B (live pin). Phase A + Mapbox avoids background-location
+permission, which is the most-refused permission on both stores. **Backend: not started.**
+
+---
+
+# 🔄 Recent backend changes the app should know about
+
+Newest first. Anything marked **action** needs work on your side.
+
+### 2026-08-03 — Config, canonical domain, portal URLs
+- **`GET /api/app-config`** added. **action:** adopt it, drop hardcoded links.
+- Canonical domain resolved centrally; everything is `www.ebutechglobal.com`.
+  **action:** remove `onrender` literals.
+- `/careers`, `/jobs`, `/become-a-professional`, `/support`, `/book`,
+  `/tracking`, `/apply-now` now 301 to their real pages.
+- Portals moved to clean URLs: `/admin`, `/admin/dashboard`,
+  `/admin/reset-password`, `/worker`, `/worker/dashboard`. Old `*.html` 301s.
+  **action:** if the app links to a portal, use `config.links.*`.
+- Worker email gate: `POST /api/worker/auth/verify-email/request|confirm`.
+  **action:** gate the worker section on it (P0-E).
+- iOS: fixed login forms that broke when the keyboard opened (portal web pages).
+
+### Earlier
+- Client accounts, saved addresses, account deletion — `/api/client/*`
+- Receipts — `GET /api/payments/:code/receipt` + `/receipt?code=`
+- Legal suite + `GET /api/legal`
+- Client push when a worker declines (`worker_reassigning`)
+- Push, arrival code, accept/decline, cancel, worker photo, booking recovery
+
+> Contracts for all of these are further down this file. If something you need
+> isn't here, add it under a new heading and push — that's what this file is for.
