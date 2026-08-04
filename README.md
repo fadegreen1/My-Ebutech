@@ -111,7 +111,7 @@ awaiting_payment → paid → closed` (plus `cancelled`).
 - Confidential payout engine (workers see USD only)
 - Ratings + smart ranking, fraud flags
 - Push notifications (Expo), SMS (Termii), transactional email
-- Client accounts (phone + OTP), saved addresses, account deletion
+- Client accounts (phone + OTP **or** Google sign-in), saved addresses, account deletion
 - Receipts, booking recovery by email
 - Legal suite + `/api/legal` + `/api/app-config`
 

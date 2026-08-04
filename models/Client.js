@@ -6,10 +6,15 @@
 // convenience: your bookings follow you to a new phone, your addresses are
 // saved, and your history survives a reinstall.
 //
-// Identity is the phone number, verified by a one-time code, because that's
-// what every Nigerian user has and what bookings already carry. No password:
-// there is nothing here worth the support burden of password resets, and an
-// OTP is strictly harder to phish reuse out of.
+// Identity is EITHER a phone number verified by a one-time code (the primary
+// path — every Nigerian user has a phone and bookings already carry one) OR a
+// Google account verified by an ID token from the Google sign-in SDK. No
+// password: there is nothing here worth the support burden of password resets,
+// and both OTP and Google ID tokens are strictly harder to phish reuse out of.
+//
+// A single account can be reached by either identity — if the Google email
+// matches an existing phone-verified client, we link the googleId to that same
+// row rather than creating a duplicate. See clientAuthController.googleSignIn.
 
 'use strict';
 
@@ -18,18 +23,35 @@ const crypto = require('crypto');
 
 const clientSchema = new mongoose.Schema(
   {
-    // E.164 without the '+' (2348012345678). Unique — one account per number.
+    // E.164 without the '+' (2348012345678). Unique when set — one account per
+    // number. Optional so Google-first accounts can exist without a phone until
+    // the user adds one (they'll be prompted at first booking).
     phone: {
       type: String,
-      required: true,
-      unique: true,
       trim: true,
+      unique: true,
+      sparse: true, // don't index the "no phone yet" Google-only accounts
       index: true,
     },
     phoneVerifiedAt: { type: Date, default: null },
 
     fullName: { type: String, trim: true, maxlength: 120 },
     email: { type: String, trim: true, lowercase: true, maxlength: 200 },
+    avatarUrl: { type: String, trim: true, maxlength: 500 },
+
+    // ── Google sign-in ──────────────────────────────────────────────────────
+    // `googleId` is Google's stable `sub` claim from the verified ID token.
+    // Using the sub (not email) as the key means an account survives the user
+    // changing their Google email address. Sparse-unique so most accounts (OTP-
+    // only) can leave it unset without conflicting on a null value.
+    googleId: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
+    googleEmailVerifiedAt: { type: Date, default: null },
 
     // Saved addresses so a repeat booking is two taps, not a form.
     addresses: [

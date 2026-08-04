@@ -20,7 +20,7 @@
 | **NEW-1** | **Push the client when a worker declines** | ⏳ open | — |
 | **NEW-2** | **Gate the worker area on a verified email** | ⏳ open | 🔸 half-built |
 | **NEW-8** | **Accept lat/lng on booking, surface to worker** | ⏳ open | ✅ wired |
-| **NEW-9** | **Google OAuth for client sign-in** | ⏳ open | 🔸 UI ready |
+| **NEW-9** | **Google OAuth for client sign-in** | ✅ built | 🔸 UI ready |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -373,35 +373,80 @@ No env vars needed: Expo push requires no API key. `PUSH_ENABLED=false` disables
 
 ---
 
-## NEW-9 · Google OAuth for client sign-in
+## NEW-9 · Google OAuth for client sign-in — ✅ shipped
 
-The app now gates every user behind mandatory sign-in. The sign-in page shows
-phone-number OTP (working) **and** a "Sign in with Google" button (currently
-disabled, `opacity: 0.45`). To light it up:
-
-**Ask:** a backend OAuth endpoint the app can call after the Google sign-in SDK
-returns an `idToken`.
-
-### Proposed contract
+### The endpoint
 
 ```
 POST /api/client/auth/google
 Content-Type: application/json
 
-{ "idToken": "<Google ID token>" }
-
-→ 200  { "token": "<JWT>", "client": { id, fullName, email, phone?, ... } }
-→ 401  { "error": "invalid_token" }
+{ "idToken": "<Google ID token from the Google sign-in SDK>" }
 ```
 
-- Verify the `idToken` server-side with Google's token-info endpoint or the
-  `google-auth-library` package.
-- Create the client account on first sign-in (upsert by email).
-- Return the same JWT shape the phone-OTP flow returns so the app can store it
-  identically in `clientAuth.tsx`.
-- If the Google account's email matches an existing phone-verified client,
-  merge — don't create a duplicate.
+**Response shape matches `POST /api/client/auth/verify-otp`** so the app can
+store it via the same code path in `clientAuth.tsx` — no branching:
 
-The app side (`expo-auth-session` + Google provider) is ready to wire once the
-endpoint lands. The button will stay disabled until `features.googleSignIn` is
-true in `/api/app-config`.
+```jsonc
+// 200 OK
+{
+  "status": "success",
+  "token": "<JWT, kind:'client', 90-day expiry>",
+  "data": {
+    "client": {
+      "id": "…",
+      "phone": null,                  // Google-only accounts have no phone until first booking
+      "fullName": "Jane Doe",
+      "email": "jane@gmail.com",
+      "avatarUrl": "https://lh…/photo.jpg",   // from Google `picture`, may be null
+      "hasGoogle": true,
+      "hasPhone": false,
+      "addresses": [],
+      "createdAt": "…"
+    },
+    "isNewAccount": true
+  }
+}
+```
+
+The JWT is set in both the `Authorization: Bearer …` body (as `token`) AND a
+`cjwt` httpOnly cookie — identical to `verify-otp`. Existing storage code
+works unchanged.
+
+### Error responses
+
+| Status | Cause | App should… |
+|---|---|---|
+| **400** | `idToken` missing / empty | show generic "Google sign-in failed. Please try again." |
+| **401** | Token verification failed (bad signature, expired, wrong audience) | same message + let the user retry |
+| **401** | `email_verified !== true` on the Google payload | show "Your Google email is not verified. Please verify it with Google and try again." |
+| **429** | Rate-limited (15 attempts / 15 min per IP) | back off |
+| **503** | Server has no `GOOGLE_CLIENT_ID` configured | disable the button; fall back to OTP |
+
+### Account matching (server-side)
+
+1. **Match by `googleId`** first — this is Google's stable `sub` claim, safe
+   across email changes on the Google side. Same account, straight sign-in.
+2. Otherwise, **match by email against a phone-verified client**. If found,
+   the endpoint links the `googleId` into that same row (no duplicate) and
+   signs the user in. `isNewAccount: false`.
+3. Otherwise, **create a fresh Google-only account**. `phone` is `null` until
+   the user completes their first booking (which asks for it) or links it
+   later via the OTP flow. `isNewAccount: true`.
+
+An **unverified-phone** row with a matching email is deliberately **never**
+linked — that would let anyone with an email address take over an unclaimed
+OTP-requested row.
+
+### Feature flag
+
+`GET /api/app-config` returns `features.googleSignIn: true` iff
+`GOOGLE_CLIENT_ID` is set in the server's environment. Keep the button
+disabled until this is true — otherwise it will hit a 503 in production.
+
+### Server env
+
+The backend accepts one or more platform client IDs (iOS / Android / web) as
+a comma-separated list in `GOOGLE_CLIENT_ID`. Any of them is accepted as the
+audience of the incoming token, so the same endpoint handles all three
+platforms without branching.

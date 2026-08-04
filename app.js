@@ -530,6 +530,11 @@ app.get('/api/app-config', (req, res) => {
         payments: Boolean(process.env.PAYSTACK_SECRET_KEY),
         sms: Boolean(process.env.TERMII_API_KEY),
         workerEmailGate: true,
+        // Flips to true once GOOGLE_CLIENT_ID is set in the environment. The
+        // app reads this to enable the "Sign in with Google" button — until
+        // then it stays disabled so users can't hit an endpoint that would
+        // return 503.
+        googleSignIn: require('./controllers/clientAuthController').googleSignInEnabled(),
         liveTracking: false, // Phase 7, not built yet
       },
 

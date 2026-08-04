@@ -31,9 +31,21 @@ const otpVerifyLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Google sign-in verifies the ID token remotely on every call (a network round
+// trip to Google's public keys, cached by the library) and can create an
+// account, so it gets the same window as OTP verify.
+const googleSignInLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // ── Auth ────────────────────────────────────────────────────────────────────
 router.post('/auth/request-otp', otpRequestLimiter, auth.requestOtp);
 router.post('/auth/verify-otp', otpVerifyLimiter, auth.verifyOtp);
+router.post('/auth/google', googleSignInLimiter, auth.googleSignIn);
 router.get('/auth/me', protectClient, auth.getMe);
 router.post('/auth/logout', protectClient, auth.logout);
 

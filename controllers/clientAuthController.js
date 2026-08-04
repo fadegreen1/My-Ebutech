@@ -1,26 +1,45 @@
 // controllers/clientAuthController.js
-// Client accounts for the EBUTECH app: phone + one-time code.
+// Client accounts for the EBUTECH app: phone + one-time code, OR Google ID
+// token from the Google sign-in SDK.
 //
 // Design notes worth knowing before changing anything here:
 //
-//  • Accounts are optional. Nothing in the booking flow requires one — this
-//    only adds a synced history, saved addresses, and account-wide push.
-//  • No passwords. Identity is a phone number verified by OTP.
+//  • Accounts are optional in the booking flow — this only adds a synced
+//    history, saved addresses, and account-wide push.
+//  • No passwords. Identity is either a phone number verified by OTP, or a
+//    Google account verified by a signed ID token, or both (linked).
 //  • `requestOtp` always answers the same way whether or not the number has an
 //    account, so it can't be used to test which numbers are EBUTECH customers.
 //  • Existing bookings are claimed by *phone number match*, which is the same
 //    number we just proved the user controls. This is why the OTP matters: it
 //    is what stops someone typing a stranger's number and inheriting their
 //    booking history.
+//  • The Google sign-in path uses `googleId` (Google's stable `sub` claim) as
+//    the primary key, with a defensive fall-back to a *phone-verified* email
+//    match for linking. It never links to an unverified-phone row — that would
+//    let anyone with a matching email address claim it.
 
 'use strict';
 
 const jwt = require('jsonwebtoken');
+const { OAuth2Client } = require('google-auth-library');
 const Client = require('../models/Client');
 const ContactInquiry = require('../models/ContactInquiry');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const { sendSms, normalizeNgPhone, smsEnabled } = require('../utils/sms');
+
+// A single OAuth2Client is enough — verifyIdToken accepts an array of allowed
+// audiences so we can accept tokens from any of our configured platform client
+// IDs (iOS, Android, web) without needing one instance per platform.
+const GOOGLE_AUDIENCES = String(process.env.GOOGLE_CLIENT_ID || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const googleAuthClient = new OAuth2Client();
+function googleSignInEnabled() {
+  return GOOGLE_AUDIENCES.length > 0;
+}
 
 const COOKIE = 'cjwt';               // separate from admin 'jwt' and worker 'wjwt'
 const OTP_TTL_MIN = 10;
@@ -54,9 +73,12 @@ function sendToken(res, client) {
 function clientView(c) {
   return {
     id: c._id,
-    phone: c.phone,
+    phone: c.phone || null,
     fullName: c.fullName || null,
     email: c.email || null,
+    avatarUrl: c.avatarUrl || null,
+    hasGoogle: Boolean(c.googleId),
+    hasPhone: Boolean(c.phone && c.phoneVerifiedAt),
     addresses: (c.addresses || []).map((a) => ({
       id: a.id, label: a.label, address: a.address,
       state: a.state, propertyType: a.propertyType, isDefault: !!a.isDefault,
@@ -175,6 +197,116 @@ exports.verifyOtp = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /api/client/auth/google   { idToken }
+ *
+ * Sign in (or register) with a Google ID token from the app's Google sign-in
+ * SDK. The token is verified server-side against Google's public keys and one
+ * of our configured platform client IDs — we never trust an unverified token,
+ * and we never sign in a Google account whose email Google has not verified.
+ *
+ * Matching order:
+ *   1. googleId (Google's stable `sub`) → same account, straight sign-in.
+ *   2. Phone-verified client with the same email → link googleId in place.
+ *   3. Otherwise → create a fresh Google-only account (phone can be added later).
+ *
+ * The `phone-verified only` restriction on step 2 exists so an unclaimed OTP
+ * row (someone entered their phone but never verified) can't be silently taken
+ * over by a matching email — real accounts only.
+ */
+exports.googleSignIn = async (req, res, next) => {
+  try {
+    if (!googleSignInEnabled()) {
+      return next(new AppError('Google sign-in is not enabled on this server.', 503));
+    }
+
+    const idToken = String((req.body && req.body.idToken) || '').trim();
+    if (!idToken) {
+      return next(new AppError('Google sign-in failed. Please try again.', 400));
+    }
+
+    let payload;
+    try {
+      const ticket = await googleAuthClient.verifyIdToken({
+        idToken,
+        audience: GOOGLE_AUDIENCES, // library accepts a string OR an array
+      });
+      payload = ticket.getPayload();
+    } catch (err) {
+      logger.warn(`Google token verification failed: ${err.message}`);
+      return next(new AppError('Google sign-in failed. Please try again.', 401));
+    }
+
+    if (!payload || !payload.sub) {
+      return next(new AppError('Google sign-in failed. Please try again.', 401));
+    }
+    // Google can federate other providers whose emails aren't verified.
+    // Signing those in would let an attacker with an unverified email claim an
+    // existing EBUTECH account by matching it — so we reject them outright.
+    if (payload.email_verified !== true) {
+      return next(new AppError('Your Google email is not verified. Please verify it with Google and try again.', 401));
+    }
+
+    const googleId = String(payload.sub);
+    const email = String(payload.email || '').trim().toLowerCase();
+    const name = String(payload.name || '').trim().slice(0, 120);
+    const picture = String(payload.picture || '').trim().slice(0, 500);
+
+    // 1. Match by googleId first — the stable identifier that survives an
+    //    email change on the Google side.
+    let client = await Client.findOne({ googleId });
+    let isNew = false;
+
+    // 2. Fall back to email match against a phone-verified client, and link.
+    if (!client && email) {
+      client = await Client.findOne({ email, phoneVerifiedAt: { $ne: null } });
+      if (client) {
+        client.googleId = googleId;
+        client.googleEmailVerifiedAt = new Date();
+      }
+    }
+
+    // 3. Otherwise, create a new Google-only account. No phone yet — the user
+    //    will supply one at first booking (or link it later via OTP).
+    if (!client) {
+      client = new Client({
+        googleId,
+        email: email || undefined,
+        fullName: name || undefined,
+        avatarUrl: picture || undefined,
+        googleEmailVerifiedAt: new Date(),
+      });
+      isNew = true;
+    }
+
+    // Fill in any blanks Google gave us that we didn't already have. Never
+    // overwrite something the user set themselves — their edited profile wins.
+    if (!client.fullName && name) client.fullName = name;
+    if (!client.email && email) client.email = email;
+    if (!client.avatarUrl && picture) client.avatarUrl = picture;
+    if (!client.googleEmailVerifiedAt) client.googleEmailVerifiedAt = new Date();
+
+    client.lastLogin = new Date();
+    await client.save();
+
+    const token = sendToken(res, client);
+
+    logger.info(`Client ${isNew ? 'created' : 'signed in'} via Google: ${googleId.slice(0, 8)}****`);
+    res.status(200).json({
+      status: 'success',
+      token,
+      data: { client: clientView(client), isNewAccount: isNew },
+    });
+  } catch (err) {
+    // Duplicate-key error from the unique email/phone/googleId indexes.
+    if (err && err.code === 11000) {
+      logger.warn(`Google sign-in duplicate key: ${JSON.stringify(err.keyValue || {})}`);
+      return next(new AppError('An account with these details already exists. Please try signing in a different way.', 409));
+    }
+    next(err);
+  }
+};
+
 /** GET /api/client/auth/me */
 exports.getMe = async (req, res) => {
   res.status(200).json({ status: 'success', data: clientView(req.client) });
@@ -255,3 +387,4 @@ exports.deleteMe = async (req, res, next) => {
 
 module.exports.COOKIE = COOKIE;
 module.exports.clientView = clientView;
+module.exports.googleSignInEnabled = googleSignInEnabled;
