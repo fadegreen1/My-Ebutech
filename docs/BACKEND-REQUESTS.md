@@ -20,6 +20,7 @@
 | **NEW-1** | **Push the client when a worker declines** | ⏳ open | — |
 | **NEW-2** | **Gate the worker area on a verified email** | ⏳ open | 🔸 half-built |
 | **NEW-8** | **Accept lat/lng on booking, surface to worker** | ⏳ open | ✅ wired |
+| **NEW-9** | **Google OAuth for client sign-in** | ⏳ open | 🔸 UI ready |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -369,3 +370,38 @@ No env vars needed: Expo push requires no API key. `PUSH_ENABLED=false` disables
 ### Still open
 - **P2-3 location/ETA** — needs a routing-provider decision (cost/keys) before
   it's worth starting. Say the word and it gets built.
+
+---
+
+## NEW-9 · Google OAuth for client sign-in
+
+The app now gates every user behind mandatory sign-in. The sign-in page shows
+phone-number OTP (working) **and** a "Sign in with Google" button (currently
+disabled, `opacity: 0.45`). To light it up:
+
+**Ask:** a backend OAuth endpoint the app can call after the Google sign-in SDK
+returns an `idToken`.
+
+### Proposed contract
+
+```
+POST /api/client/auth/google
+Content-Type: application/json
+
+{ "idToken": "<Google ID token>" }
+
+→ 200  { "token": "<JWT>", "client": { id, fullName, email, phone?, ... } }
+→ 401  { "error": "invalid_token" }
+```
+
+- Verify the `idToken` server-side with Google's token-info endpoint or the
+  `google-auth-library` package.
+- Create the client account on first sign-in (upsert by email).
+- Return the same JWT shape the phone-OTP flow returns so the app can store it
+  identically in `clientAuth.tsx`.
+- If the Google account's email matches an existing phone-verified client,
+  merge — don't create a duplicate.
+
+The app side (`expo-auth-session` + Google provider) is ready to wire once the
+endpoint lands. The button will stay disabled until `features.googleSignIn` is
+true in `/api/app-config`.
