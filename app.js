@@ -584,6 +584,7 @@ const SEO_PAGES = [
   { path: '/about',                  priority: '0.6', freq: 'monthly' },
   { path: '/contact',                priority: '0.6', freq: 'monthly' },
   { path: '/join-workforce',         priority: '0.7', freq: 'monthly' },
+  { path: '/apply',                  priority: '0.6', freq: 'monthly' },
   { path: '/business/partnerships',  priority: '0.6', freq: 'monthly' },
   { path: '/track',                  priority: '0.4', freq: 'monthly' },
   { path: '/payment-safety',         priority: '0.5', freq: 'monthly' },
