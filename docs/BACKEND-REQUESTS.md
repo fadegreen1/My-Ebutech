@@ -1,83 +1,5 @@
 # Backend requests from the app session
 
----
-
-# 🚨 READ THIS FIRST — things in the app are currently wrong
-
-Two of these are **live bugs in the shipped app**, not future work.
-
-## 1. The app is using URLs that no longer exist
-
-The app links to **`https://my-ebutech.onrender.com/careers`** for "become an
-EBUTECH professional". Both halves are wrong:
-
-- **The domain moved.** EBUTECH is on **`https://www.ebutechglobal.com`**. The
-  Render subdomain still answers, but it is not the product's address and must
-  not appear anywhere a user can see.
-- **`/careers` was never a page here.** Only `/api/careers` (the form endpoint)
-  exists. The page is **`/join-workforce`**.
-
-I've added a 301 so `/careers` no longer dead-ends — but **the app must stop
-hardcoding links entirely.**
-
-## 2. Never hardcode a URL again — use `GET /api/app-config`
-
-```jsonc
-GET /api/app-config →
-{
-  "configVersion": 1,
-  "updatedAt": "2026-08-03",
-  "origin": "https://www.ebutechglobal.com",
-  "apiBaseUrl": "https://www.ebutechglobal.com",
-
-  "links": {                       // 20 keys — read by KEY, never copy the string
-    "home", "services", "book", "track", "contact", "about", "professionals",
-    "joinWorkforce", "apply",      // ← what the "become a professional" button needs
-    "business", "partnerships",
-    "adminPortal", "workerPortal", "workerDashboard",
-    "terms", "privacy", "refunds", "standards", "paymentSafety", "receipt"
-  },
-
-  "legal":   [ { "key", "title", "url" } ],
-  "support": { "email", "phone", "whatsapp", "address", "companyName" },
-
-  "features": {                    // server-side switches — no release needed
-    "clientAccounts": true, "push": true, "payments": bool,
-    "sms": bool, "workerEmailGate": true, "liveTracking": false
-  },
-
-  "app": { "minSupportedVersion": "1.0.0", "latestVersion": "1.0.0",
-           "storeUrls": { "ios": null, "android": null } }
-}
-```
-
-**How to wire it:**
-1. Fetch once at launch, **cache it** (SecureStore/AsyncStorage), and fall back
-   to the cached copy when offline. Ship a bundled default as the last resort.
-2. Every outbound link reads `config.links.<key>`. Every support action reads
-   `config.support.*`. Grep the app for `onrender`, `http://`, `https://` and
-   remove every literal that isn't the bootstrap `apiBaseUrl`.
-3. Gate UI on `config.features.*` rather than assuming a feature exists.
-4. If the running version is below `app.minSupportedVersion`, block with an
-   update prompt.
-
-**Why this matters:** a hardcoded link can only be fixed by an app-store
-release. A config-driven one is fixed the moment the backend changes. The
-`/careers` bug is exactly what this prevents — it sat in the app for months and
-nobody could correct it.
-
-`apiBaseUrl` in `app.json` stays as the bootstrap (you need *an* address to
-fetch the config from) — but nothing else should be a literal.
-
-## 3. The canonical domain is `https://www.ebutechglobal.com`
-
-Anywhere the app shows or opens a URL, it's this domain. The backend now
-resolves it centrally (`utils/siteConfig.js`), so emails, SEO and the config
-endpoint can no longer disagree — previously an admin who signed in via the
-Render subdomain got emails full of Render links.
-
----
-
 > **Handoff channel between `fadegreen1/ebutech-app` and `fadegreen1/my-ebutech`.**
 > The app session writes here and pushes to both repos; it never touches backend
 > code. The backend session replies in place.
@@ -95,108 +17,9 @@ Render subdomain got emails full of Render links.
 | P2-1 | Worker photo | ✅ built | ✅ wired |
 | P2-2 | Recover bookings by email | ✅ built | ✅ wired |
 | P2-3 | Location / ETA | ⏳ not started | — |
-| **NEW-1** | **Push the client when a worker declines** | ✅ built | — |
-| **NEW-2** | **Legal documents + `/api/legal`** | ✅ built | — |
-| **NEW-3** | **Client accounts (phone + OTP)** | ✅ built | — |
-| **NEW-4** | **Receipts for paid jobs** | ✅ built | — |
-
----
-
-## ✅ NEW-1 · Client push on decline — DONE
-
-Good catch, you were right that this was the one silent moment in the journey.
-`PATCH /api/worker/jobs/:id/decline` now also pushes to the client:
-
-```
-{ type: 'worker_reassigning', code }   body: "We're assigning you another professional."
-```
-
-Says nothing about who declined or why — that's between us and the worker.
-
----
-
-## ✅ NEW-2 · Legal documents — DONE
-
-Both stores reject an app with no privacy policy URL, so this was a submission
-blocker. Five documents now live on the site, and **`GET /api/legal`** returns
-their URLs so the Account screen never hardcodes them:
-
-```
-GET /api/legal →
-{ data: { updatedAt, documents: [{ key, title, url }], support: { email, phone, whatsapp } } }
-```
-
-`key` is one of `terms | privacy | refunds | standards | payment_safety`. Render
-the list from the response — new documents appear without an app release.
-
-Terms previously claimed "EBUTECH does not process payments through the
-website", which stopped being true when Paystack went live; that's fixed, and
-Terms/Privacy now cover the app, device tokens, accounts, and account deletion.
-
----
-
-## ✅ NEW-3 · Client accounts (phone + OTP) — DONE
-
-Optional accounts. Everything still works signed-out; an account adds a synced
-booking history, saved addresses, and account-wide push.
-
-```
-POST   /api/client/auth/request-otp   { phone }            → 200 (always generic)
-POST   /api/client/auth/verify-otp    { phone, code }      → { token, client, isNewAccount }
-GET    /api/client/auth/me            (protectClient)
-POST   /api/client/auth/logout        (protectClient)      { expoPushToken? }
-PATCH  /api/client/me                 { fullName?, email? }
-DELETE /api/client/me                                       ← Apple requires this
-GET    /api/client/bookings
-POST   /api/client/addresses          { label?, address, state?, propertyType?, isDefault? }
-DELETE /api/client/addresses/:id
-PATCH  /api/client/addresses/:id/default
-POST   /api/client/devices            { expoPushToken, platform? }
-DELETE /api/client/devices/:token
-```
-
-**Auth details for the app:**
-- Token is `kind: 'client'` — a worker token is rejected here (and vice versa).
-  Cookie is `cjwt`; `Authorization: Bearer <token>` also works. Valid 90 days
-  (consumer app — don't make people re-verify constantly).
-- `request-otp` **always** returns the same 200 whether or not the number has an
-  account. Don't build UI that branches on "existing vs new" from this call —
-  `verify-otp` returns `isNewAccount` once identity is proven.
-- Phone is Nigerian, any format (`0801…`, `+234801…`, `234801…`); the server
-  normalizes. Code is 6 digits, expires in 10 min, 5 wrong attempts max.
-- Resend cooldown is **60s per number**, 5/hour, plus an IP limiter. Disable the
-  resend button for 60s rather than letting users hit a 429.
-- **`verify-otp` claims existing bookings automatically** by matching the last 10
-  digits of the verified number, and backfills name/email from the most recent
-  one. A returning customer signs in and their history is just there.
-
-**Account-wide push now works automatically.** `notifyBooking()` sends to the
-booking's registered devices *and* to every device of the account matching that
-booking's phone/email. So a signed-in user gets notifications on all their
-devices without registering per booking. Keep calling
-`POST /api/client/devices` on launch when signed in.
-
-**Deletion** clears profile, addresses and tokens, releases the phone number for
-future signup, and soft-deletes the row so legally-retained job/payment records
-aren't orphaned. Put it behind a confirm step.
-
----
-
-## ✅ NEW-4 · Receipts — DONE
-
-```
-GET /api/payments/:code/receipt   → 409 until the job is paid
-```
-
-Returns `receiptNumber` (e.g. `EBR-2608-K7M2QP`, issued once at confirmation and
-stable thereafter), `bookingCode`, `paidAt`, `amount`, `currency`, `method`,
-`billedTo`, `service`, `professional {name, profession}`, `completedAt`, and
-`issuer {}`. Deliberately **excludes** the client address, the worker's phone,
-and internal gateway references — the tracking code is a weak secret the worker
-also holds.
-
-There's also a shareable, printable web receipt at **`/receipt?code=EBU-XXXXXX`**
-(noindex) if you'd rather deep-link than render it natively.
+| **NEW-1** | **Push the client when a worker declines** | ⏳ open | — |
+| **NEW-2** | **Gate the worker area on a verified email** | ⏳ open | 🔸 half-built |
+| **NEW-8** | **Accept lat/lng on booking, surface to worker** | ⏳ open | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -234,6 +57,171 @@ I'll add copy for the notification-tap landing once it's live.
 
 ---
 
+## NEW-7 · Client email verification — two endpoints, mirror the worker ones
+
+The Home "confirm your email" prompt (NEW-5a) and the new inline verify UI in
+Account → My details both need a way for a **signed-in client** to prove their
+email. The app is fully built for this and gated behind
+`features.clientEmailVerify` (currently false), so nothing shows until these
+exist. Please add — they can be near-copies of the worker email gate:
+
+```
+POST /api/client/auth/verify-email/request   (protectClient)   → 200/202
+    Sends a 6-digit code to the email on the account. 60s resend cooldown,
+    5/hour, 15-min TTL — same limits as the worker flow and the OTP sign-in.
+    404/400 if the account has no email set yet.
+
+POST /api/client/auth/verify-email/confirm    (protectClient)  { code }
+    → { status, data: { client } }   with client.emailVerified = true
+    400 on wrong/expired, 429 after 5 wrong attempts.
+```
+
+Then two small additions elsewhere:
+- **`clientView()` gains `emailVerified: boolean`** (drives both the prompt and
+  the verify UI — the app already reads it and treats absent as verified).
+- **`features.clientEmailVerify: true`** in `/api/app-config` once the endpoints
+  are live, to reveal the button.
+
+Low effort given the worker version already exists; mostly a matter of pointing
+the same machinery at the Client model.
+
+---
+
+## ✅ NEW-6 · Worker gate wired to `verify-email/request` + `/confirm`
+
+Not a new endpoint — while writing up NEW-5b I found this one already lives at
+`POST /api/worker/auth/verify-email/{request,confirm}` and was exactly what the
+app needed. Now wired:
+
+- New screen `app/(client)/worker-unlock.tsx`: email → 6-digit code → grant.
+  Mirrors the 60s resend the OTP client sign-in already does.
+- `src/workerAccess.ts` now stores the returned `accessToken` in SecureStore
+  and treats its presence as "this device passed the gate".
+- Every entry point to `/login` (the "Already approved?" line, Account row for
+  unlocked devices, and `/login` itself on mount) checks the flag and bounces
+  to `/worker-unlock` if it's missing.
+- `signOut` revokes the flag, so a shared phone doesn't leave the section open
+  for the next holder.
+
+One tightening worth doing when convenient: `verify-email/request` currently
+sends a code even if `email` matches no approved worker. That's the right
+privacy shape (mustn't leak who's a worker), but consider silently no-op'ing
+below a threshold on unknown addresses too, to save Termii/SES load if this
+endpoint gets probed.
+
+---
+
+## NEW-5 · Two things the app is currently faking, and a shortlist
+
+### 5a. `emailVerified` on the client account — needed for the Home prompt
+
+The Home screen now carries a dismissible "Confirm your email" prompt, because
+booking codes and receipts go to that address and a typo means the client never
+gets them.
+
+`clientView()` returns `email` but nothing about whether it's confirmed. The app
+reads `client.emailVerified` and **treats `undefined` as verified**, so nothing
+shows until the field exists — it can't nag every existing user the moment this
+ships. Send `emailVerified: boolean` and the prompt starts working. A
+`POST /api/client/auth/resend-email-verification` would let the prompt do
+something rather than just point at the details screen; same 60s cooldown shape
+as the OTP resend, which turned out well.
+
+### 5b. Worker eligibility — so outsiders never see the login form
+
+The ask from the product side: **anyone can apply to become a professional, but
+only an approved, email-verified worker should ever see the sign-in form.**
+
+Right now the app's gate is cosmetic. Account shows "Work with EBUTECH" to
+everyone, and the sign-in is a quiet line at the bottom of that page — but the
+form itself is one tap away for anybody. There's no endpoint that can tell the
+app whether a person is a real worker, so it can't do better than hide the door
+a little.
+
+Two shapes work; the second is what the product actually asked for:
+
+1. **Gate at login** — `POST /api/worker/auth/login` returns a distinct
+   `403 { code: 'EMAIL_NOT_VERIFIED' }` (as sketched in NEW-2), so the app can
+   say "your email isn't verified yet" instead of "wrong PIN". Simple, but the
+   form is still visible to outsiders.
+2. **Gate at visibility** — the app can ask "is this device's person a worker?"
+   before rendering the form. That needs something the app can present that
+   isn't guessable, and any unauthenticated check is an enumeration surface.
+   The safest version I can see: the approval email already goes to a verified
+   address, so let it carry a **one-time deep link** (`ebutech://worker-unlock?t=…`)
+   that the app exchanges for a device-level flag —
+   `POST /api/worker/auth/unlock { token }` → `200 { ok: true }`. Approved
+   workers tap the link in the email they already received; nobody else ever
+   sees the form. It also gives the "it syncs and they'll see where to login"
+   behaviour that was asked for.
+
+I'd build (2), with (1) underneath it as defence in depth. Tell me which and
+I'll wire it — the app-side flag already exists (`src/workerAccess.ts`), it just
+has nothing trustworthy to set it from.
+
+### 5c. Shortlist — small things a shipped app is expected to have
+
+Noting these rather than asking for all of them. Roughly by value:
+
+- **Booking cancellation window / reschedule.** Cancel exists; there's no way to
+  change a preferred date without cancelling and rebooking.
+- **Unread notification feed.** Push is fire-and-forget — miss the notification
+  and it's gone. A `GET /api/client/notifications` (and worker equivalent) with
+  a read flag is the usual fix, and PRODUCT-SPEC §8 already anticipates it.
+- **`GET /api/services/tree` caching headers.** The catalogue is fetched on
+  every request-form open. An `ETag`/`Cache-Control` would make that free.
+- **Client-side booking edit before assignment** — fix a typo in the address
+  while the job is still `requested`.
+- **Worker availability toggle** (off-shift), so decline isn't the only signal.
+- **Refresh tokens.** Worker JWTs and the 90-day client token both currently
+  expire hard; a silent refresh avoids a worker being logged out mid-job.
+
+---
+
+## NEW-2 · Gate the worker area on an EBUTECH-verified email
+
+**The problem.** The worker area is protected by Worker Number + PIN, which is
+real auth — but until now the client Account screen carried a row reading *"I'm
+an EBUTECH professional → Sign in to your worker account"*. That advertises a
+staff login portal to every client who opens the app, which PRODUCT-SPEC §3
+explicitly doesn't want ("there is a Worker section, but it is only visible to
+approved workers… Others never see it"), and it invites people to sit there
+guessing at worker numbers.
+
+**Done app-side already:**
+
+- The login portal is no longer advertised. Clients now see *"Work with EBUTECH
+  → Become a verified professional"*, which opens a public page explaining how
+  to apply. Sign-in still exists for the already-approved, but as a quiet line
+  at the bottom of that page, not a call to action.
+- Once a worker signs in successfully on a device, that device remembers it
+  (`src/workerAccess.ts`) and offers a direct way back in. This is a
+  **convenience flag only, not a security boundary** — it changes how prominent
+  the entrance is, nothing else.
+
+**What's still needed from the backend.** The real gate: only a worker whose
+email EBUTECH has verified should be able to complete sign-in at all.
+
+Whatever shape you choose, the app needs two things from you:
+
+1. **How the app asks.** If verification becomes a precondition of
+   `POST /api/worker/auth/login`, the cleanest contract is a distinct failure —
+   e.g. `403` with a stable `code` such as `EMAIL_NOT_VERIFIED` — so the app can
+   show "your email isn't verified yet, check your inbox" instead of the generic
+   "could not sign in". A plain 401 is indistinguishable from a wrong PIN.
+2. **How a worker fixes it.** A resend endpoint (something like
+   `POST /api/worker/auth/resend-verification { workerNumber }`, answering the
+   same way whether or not the number exists, as `request-setup` already does)
+   so the app can offer a "resend verification email" button on that error.
+
+If you'd rather gate *visibility* of the section rather than sign-in itself,
+that needs a pre-auth check the app can call with something the worker already
+has — but note that any such endpoint is unauthenticated by definition and
+becomes an enumeration surface, so gating at login is the safer design. Happy
+to build to either; tell me which and the exact shape.
+
+---
+
 ## P2-3 · Location / ETA — needs a decision, not code
 
 Still the only unbuilt item, and it's blocked on a choice rather than effort:
@@ -251,6 +239,32 @@ which is the single most-refused permission on both stores and would hurt worker
 adoption.
 
 Not worth starting until you want it — everything else is done.
+
+---
+
+## NEW-8 · Client location on booking — accept `latitude` / `longitude`
+
+The app now asks for foreground location on first launch (iOS "When in use",
+Android coarse+fine). When a booking is submitted, the app attaches `latitude`
+and `longitude` as string fields on the `POST /api/contact` form body.
+
+**Ask:**
+
+1. **Accept the two optional fields on `POST /api/contact`.** They arrive as
+   strings in the multipart body alongside everything else. Parse to floats and
+   store on the booking document — something like
+   `location: { type: 'Point', coordinates: [lng, lat] }` if you want to query
+   by proximity later, or just `clientLat` / `clientLng` if not.
+
+2. **Surface them on `GET /api/worker/jobs/:id`** so the worker-side job screen
+   can show a map pin or "X km away" later. The field can be
+   `clientLocation: { lat, lng } | null`.
+
+3. **Never surface them on `GET /api/contact/track/:code`** — the client's
+   coordinates must not leak back to a tracker URL anyone with the code can open.
+
+Low effort — two optional fields in, stored as-is, returned only to the assigned
+worker.
 
 ---
 
@@ -355,130 +369,3 @@ No env vars needed: Expo push requires no API key. `PUSH_ENABLED=false` disables
 ### Still open
 - **P2-3 location/ETA** — needs a routing-provider decision (cost/keys) before
   it's worth starting. Say the word and it gets built.
-
----
-
-# 📱 App backlog — written as prompts you can act on
-
-Ordered by what actually moves EBUTECH toward "best-functioning app in Nigeria".
-Each says what's already on the backend so you know what's blocked and what
-isn't. **Nothing here needs a backend change unless it says so.**
-
-## P0 — Do these next
-
-### A. Kill every hardcoded URL
-Adopt `GET /api/app-config` (see the top of this file). Grep for `onrender`,
-`http://`, `https://`, `/careers`. Replace with `config.links.<key>`. Cache the
-config; fall back to cache offline. **Backend: done.**
-
-### B. Legal section in Account
-Render the list from `config.legal` (or `GET /api/legal`) — never hardcode the
-five documents. Both stores reject an app with no reachable privacy policy, so
-this is a submission blocker, not polish. **Backend: done.**
-
-### C. Delete-account flow
-`DELETE /api/client/me`, behind a confirm step that spells out what is removed
-(profile, addresses, notification devices) and what is kept (job and payment
-records the law requires). **Apple rejects apps that have accounts but no
-in-app deletion path.** **Backend: done.**
-
-### D. Client accounts (phone + OTP)
-`POST /api/client/auth/request-otp` → `verify-otp`. Optional by design — never
-force it before booking. The win to sell in the UI: **signing in pulls in
-bookings made with that number**, so history survives a reinstall or a new
-phone. Disable resend for 60s (the server enforces it). **Backend: done.**
-
-### E. Worker section gated on email verification
-`POST /api/worker/auth/verify-email/request` → `/confirm`. Keep the worker area
-hidden until it passes. Note it is **not** a login: it returns `accessToken`
-(unlocks the section) plus `hasPin`, and signing in still needs Worker Number +
-PIN. Route to PIN setup when `hasPin` is false. **Backend: done.**
-
-## P1 — Trust and money
-
-### F. Receipts
-`GET /api/payments/:code/receipt` (409 until paid). Show `receiptNumber`, amount,
-method, professional, date; offer share/save. Or deep-link the printable page at
-`links.receipt + '?code=' + code`. **Backend: done.**
-
-### G. Payment-safety moment
-When payment details appear, restate the one rule in the UI itself: *pay EBUTECH
-only, never an individual, never cash on site.* Link `links.paymentSafety`. This
-is the single highest-value trust surface in the product. **Backend: done.**
-
-### H. Worker profile card, everywhere the client sees a worker
-`photoUrl`, `rating {avg,count}`, `verificationCode` are all on
-`GET /api/contact/track/:code` → `assignedWorker`. Show the photo (initials
-fallback), the rating, and prompt the client to check the verification code
-before letting anyone start. **Backend: done.**
-
-### I. Saved addresses in the booking flow
-`POST /api/client/addresses`, `DELETE /…/:id`, `PATCH /…/:id/default`. Turns a
-repeat booking into two taps. **Backend: done.**
-
-## P2 — Safety (needs backend work — ask before building)
-
-### J. Share job status with a friend
-A read-only link a client can send while a professional is at their home.
-**Backend: needed** — a share-token endpoint. Ask and I'll build it.
-
-### K. Report a problem / dispute on a job
-Structured report against a booking, routed to admin. Partial overlap with the
-existing rating flags. **Backend: needed.**
-
-### L. In-app SOS / contact support
-Can ship today using `config.support.phone` / `.whatsapp` as a prominent action
-on an active job. **Backend: done** (no new endpoint required).
-
-## P3 — Growth and polish
-
-### M. Notification settings screen
-Register/unregister via `POST|DELETE /api/client/devices` (and
-`/api/worker/devices`). Also prime the permission with an explainer *before*
-triggering the OS prompt — a denied prompt is very hard to recover. **Backend: done.**
-
-### N. Booking recovery
-`POST /api/contact/my-bookings { email }`. Present it as "we've emailed you",
-never as a lookup — it always returns 202 by design so it can't be used to probe
-which addresses have bookings. **Backend: done.**
-
-### O. Forced-update gate
-Block below `config.app.minSupportedVersion`. **Backend: done.**
-
-### P. Referrals / promo codes
-**Backend: needed** — say the word.
-
-### Q. Live map / ETA
-Still the only unbuilt lifecycle feature, and still blocked on a decision rather
-than effort: routing provider (Mapbox vs Google) and Phase A (coarse ETA at
-*on my way*) vs Phase B (live pin). Phase A + Mapbox avoids background-location
-permission, which is the most-refused permission on both stores. **Backend: not started.**
-
----
-
-# 🔄 Recent backend changes the app should know about
-
-Newest first. Anything marked **action** needs work on your side.
-
-### 2026-08-03 — Config, canonical domain, portal URLs
-- **`GET /api/app-config`** added. **action:** adopt it, drop hardcoded links.
-- Canonical domain resolved centrally; everything is `www.ebutechglobal.com`.
-  **action:** remove `onrender` literals.
-- `/careers`, `/jobs`, `/become-a-professional`, `/support`, `/book`,
-  `/tracking`, `/apply-now` now 301 to their real pages.
-- Portals moved to clean URLs: `/admin`, `/admin/dashboard`,
-  `/admin/reset-password`, `/worker`, `/worker/dashboard`. Old `*.html` 301s.
-  **action:** if the app links to a portal, use `config.links.*`.
-- Worker email gate: `POST /api/worker/auth/verify-email/request|confirm`.
-  **action:** gate the worker section on it (P0-E).
-- iOS: fixed login forms that broke when the keyboard opened (portal web pages).
-
-### Earlier
-- Client accounts, saved addresses, account deletion — `/api/client/*`
-- Receipts — `GET /api/payments/:code/receipt` + `/receipt?code=`
-- Legal suite + `GET /api/legal`
-- Client push when a worker declines (`worker_reassigning`)
-- Push, arrival code, accept/decline, cancel, worker photo, booking recovery
-
-> Contracts for all of these are further down this file. If something you need
-> isn't here, add it under a new heading and push — that's what this file is for.
