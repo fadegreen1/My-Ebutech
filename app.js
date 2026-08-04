@@ -384,7 +384,7 @@ app.get('/apply', (req, res) => {
 // actually request. It is display-only — no admin management is attached to it.
 app.get('/services', (req, res) => {
   const serviceCatalogue = require('./utils/serviceCatalogueData');
-  const slugify = (s) => String(s).toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const slugify = (s) => String(s).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
   const catalogue = serviceCatalogue.map((cat) => ({
     ...cat,
     slug: slugify(cat.name),
