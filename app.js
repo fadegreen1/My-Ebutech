@@ -504,6 +504,7 @@ app.get('/api/app-config', (req, res) => {
       updatedAt: '2026-08-03',
       origin: siteConfig.canonicalOrigin(req),
       apiBaseUrl: siteConfig.canonicalOrigin(req),
+      googleClientId: process.env.GOOGLE_CLIENT_ID || null,
 
       // Every public destination, absolute and ready to open.
       links: siteConfig.absoluteLinks(req),
