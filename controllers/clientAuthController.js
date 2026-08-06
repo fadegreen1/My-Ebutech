@@ -27,6 +27,7 @@ const Client = require('../models/Client');
 const ContactInquiry = require('../models/ContactInquiry');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const siteConfig = require('../utils/siteConfig');
 const { sendSms, normalizeNgPhone, smsEnabled } = require('../utils/sms');
 
 // A single OAuth2Client is enough — verifyIdToken accepts an array of allowed
@@ -40,6 +41,48 @@ const googleAuthClient = new OAuth2Client();
 function googleSignInEnabled() {
   return GOOGLE_AUDIENCES.length > 0;
 }
+
+// ── Browser-mediated Google OAuth (the flow the app actually uses) ───────────
+// Google rejects the exp:// redirect Expo Go hands out, and the auth.expo.io
+// proxy is deprecated. So the app opens `/auth/google/start` in a browser, the
+// backend runs the whole OAuth code flow against its own stable HTTPS callback,
+// and hands the app back a one-time code to exchange for a session token.
+//
+// This needs a *Web* OAuth client (id + secret), distinct from the native
+// client IDs used only to verify app-side ID tokens. Falls back to the first
+// GOOGLE_CLIENT_ID audience when a dedicated web id isn't set separately.
+const OAUTH_CLIENT_ID = String(process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_AUDIENCES[0] || '').trim();
+const OAUTH_CLIENT_SECRET = String(process.env.GOOGLE_OAUTH_CLIENT_SECRET || '').trim();
+
+function googleOAuthEnabled() {
+  return Boolean(OAUTH_CLIENT_ID && OAUTH_CLIENT_SECRET);
+}
+
+// The redirect URI Google calls back on. It MUST be byte-for-byte identical in
+// the auth request and the token exchange, and match what's registered in the
+// Google console. Built from the canonical origin (never hardcoded), with an
+// env override for the rare case the API is reached on a different host.
+function googleCallbackUrl(req) {
+  const override = String(process.env.GOOGLE_OAUTH_REDIRECT_ORIGIN || '').trim().replace(/\/+$/, '');
+  const origin = override || siteConfig.canonicalOrigin(req);
+  return `${origin}/api/client/auth/google/callback`;
+}
+
+// Only our own app is allowed as a post-sign-in redirect target — never an
+// arbitrary URL, or the callback becomes an open redirect that leaks the
+// one-time code. Expo Go uses exp://, a store build uses the ebutech:// scheme.
+function isAllowedAppRedirect(uri) {
+  return typeof uri === 'string' && /^(exp|exps|ebutech):\/\//i.test(uri.trim());
+}
+
+// Append a query param to a deep link that may already carry one (exp:// URLs
+// often do: exp://host/--/google-auth?foo=bar).
+function appendParam(uri, key, value) {
+  const sep = uri.includes('?') ? '&' : '?';
+  return `${uri}${sep}${key}=${encodeURIComponent(value)}`;
+}
+
+const OAUTH_STATE_TTL = '10m';
 
 const COOKIE = 'cjwt';               // separate from admin 'jwt' and worker 'wjwt'
 const OTP_TTL_MIN = 10;
@@ -198,14 +241,11 @@ exports.verifyOtp = async (req, res, next) => {
 };
 
 /**
- * POST /api/client/auth/google   { idToken }
+ * Find or create the EBUTECH client for a *verified* Google payload, and return
+ * `{ client, isNew }`. The caller is responsible for `client.save()`.
  *
- * Sign in (or register) with a Google ID token from the app's Google sign-in
- * SDK. The token is verified server-side against Google's public keys and one
- * of our configured platform client IDs — we never trust an unverified token,
- * and we never sign in a Google account whose email Google has not verified.
- *
- * Matching order:
+ * Matching order — the security-critical part, shared by every Google path so
+ * it can never drift between them:
  *   1. googleId (Google's stable `sub`) → same account, straight sign-in.
  *   2. Phone-verified client with the same email → link googleId in place.
  *   3. Otherwise → create a fresh Google-only account (phone can be added later).
@@ -213,6 +253,59 @@ exports.verifyOtp = async (req, res, next) => {
  * The `phone-verified only` restriction on step 2 exists so an unclaimed OTP
  * row (someone entered their phone but never verified) can't be silently taken
  * over by a matching email — real accounts only.
+ */
+async function resolveGoogleClient(payload) {
+  const googleId = String(payload.sub);
+  const email = String(payload.email || '').trim().toLowerCase();
+  const name = String(payload.name || '').trim().slice(0, 120);
+  const picture = String(payload.picture || '').trim().slice(0, 500);
+
+  // 1. Match by googleId first — the stable identifier that survives an email
+  //    change on the Google side.
+  let client = await Client.findOne({ googleId });
+  let isNew = false;
+
+  // 2. Fall back to email match against a phone-verified client, and link.
+  if (!client && email) {
+    client = await Client.findOne({ email, phoneVerifiedAt: { $ne: null } });
+    if (client) {
+      client.googleId = googleId;
+      client.googleEmailVerifiedAt = new Date();
+    }
+  }
+
+  // 3. Otherwise, create a new Google-only account. No phone yet — the user
+  //    will supply one at first booking (or link it later via OTP).
+  if (!client) {
+    client = new Client({
+      googleId,
+      email: email || undefined,
+      fullName: name || undefined,
+      avatarUrl: picture || undefined,
+      googleEmailVerifiedAt: new Date(),
+    });
+    isNew = true;
+  }
+
+  // Fill in any blanks Google gave us that we didn't already have. Never
+  // overwrite something the user set themselves — their edited profile wins.
+  if (!client.fullName && name) client.fullName = name;
+  if (!client.email && email) client.email = email;
+  if (!client.avatarUrl && picture) client.avatarUrl = picture;
+  if (!client.googleEmailVerifiedAt) client.googleEmailVerifiedAt = new Date();
+
+  client.lastLogin = new Date();
+  return { client, isNew };
+}
+
+/**
+ * POST /api/client/auth/google   { idToken }
+ *
+ * Legacy path: sign in with a Google ID token obtained *client-side*. Kept for
+ * older app builds and native SDK sign-in; current app builds use the
+ * browser-mediated flow below. The token is verified against Google's public
+ * keys and one of our configured client IDs — we never trust an unverified
+ * token, nor a Google account whose email Google has not verified.
  */
 exports.googleSignIn = async (req, res, next) => {
   try {
@@ -247,51 +340,12 @@ exports.googleSignIn = async (req, res, next) => {
       return next(new AppError('Your Google email is not verified. Please verify it with Google and try again.', 401));
     }
 
-    const googleId = String(payload.sub);
-    const email = String(payload.email || '').trim().toLowerCase();
-    const name = String(payload.name || '').trim().slice(0, 120);
-    const picture = String(payload.picture || '').trim().slice(0, 500);
-
-    // 1. Match by googleId first — the stable identifier that survives an
-    //    email change on the Google side.
-    let client = await Client.findOne({ googleId });
-    let isNew = false;
-
-    // 2. Fall back to email match against a phone-verified client, and link.
-    if (!client && email) {
-      client = await Client.findOne({ email, phoneVerifiedAt: { $ne: null } });
-      if (client) {
-        client.googleId = googleId;
-        client.googleEmailVerifiedAt = new Date();
-      }
-    }
-
-    // 3. Otherwise, create a new Google-only account. No phone yet — the user
-    //    will supply one at first booking (or link it later via OTP).
-    if (!client) {
-      client = new Client({
-        googleId,
-        email: email || undefined,
-        fullName: name || undefined,
-        avatarUrl: picture || undefined,
-        googleEmailVerifiedAt: new Date(),
-      });
-      isNew = true;
-    }
-
-    // Fill in any blanks Google gave us that we didn't already have. Never
-    // overwrite something the user set themselves — their edited profile wins.
-    if (!client.fullName && name) client.fullName = name;
-    if (!client.email && email) client.email = email;
-    if (!client.avatarUrl && picture) client.avatarUrl = picture;
-    if (!client.googleEmailVerifiedAt) client.googleEmailVerifiedAt = new Date();
-
-    client.lastLogin = new Date();
+    const { client, isNew } = await resolveGoogleClient(payload);
     await client.save();
 
     const token = sendToken(res, client);
 
-    logger.info(`Client ${isNew ? 'created' : 'signed in'} via Google: ${googleId.slice(0, 8)}****`);
+    logger.info(`Client ${isNew ? 'created' : 'signed in'} via Google: ${String(payload.sub).slice(0, 8)}****`);
     res.status(200).json({
       status: 'success',
       token,
@@ -303,6 +357,161 @@ exports.googleSignIn = async (req, res, next) => {
       logger.warn(`Google sign-in duplicate key: ${JSON.stringify(err.keyValue || {})}`);
       return next(new AppError('An account with these details already exists. Please try signing in a different way.', 409));
     }
+    next(err);
+  }
+};
+
+/**
+ * GET /api/client/auth/google/start?redirect=<app deep link>
+ *
+ * Entry point for the browser-mediated flow. Validates the app's return URL,
+ * signs a short-lived state token that carries it, and 302-redirects the
+ * browser to Google's consent screen. Everything sensitive rides in `state`
+ * (signed, so Google hands it back untampered) — no server-side session.
+ */
+exports.googleStart = async (req, res, next) => {
+  try {
+    const redirect = String((req.query && req.query.redirect) || '').trim();
+
+    if (!isAllowedAppRedirect(redirect)) {
+      // We won't bounce to an unvalidated URL, so this one has to fail plainly.
+      return next(new AppError('Invalid sign-in request.', 400));
+    }
+    if (!googleOAuthEnabled()) {
+      return res.redirect(appendParam(redirect, 'error', 'Google sign-in is not available right now.'));
+    }
+
+    const state = jwt.sign({ r: redirect, purpose: 'google_oauth_state' }, process.env.JWT_SECRET, {
+      expiresIn: OAUTH_STATE_TTL,
+    });
+
+    const oauth = new OAuth2Client({
+      clientId: OAUTH_CLIENT_ID,
+      clientSecret: OAUTH_CLIENT_SECRET,
+      redirectUri: googleCallbackUrl(req),
+    });
+    const authUrl = oauth.generateAuthUrl({
+      access_type: 'online',
+      scope: ['openid', 'email', 'profile'],
+      state,
+      prompt: 'select_account',
+      include_granted_scopes: true,
+    });
+
+    res.redirect(authUrl);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/client/auth/google/callback?code&state
+ *
+ * Google returns here. We verify the signed state to recover the app's return
+ * URL, exchange the code for an ID token, resolve the account, mint a one-time
+ * handoff code, and bounce back into the app with it. The real session token is
+ * never put in a URL — the app swaps the one-time code for it over HTTPS.
+ */
+exports.googleCallback = async (req, res, next) => {
+  // Recover the app redirect from the signed state first — without a trusted
+  // return URL there's nowhere safe to send errors, so those few cases 400.
+  let redirect = null;
+  try {
+    const state = String((req.query && req.query.state) || '');
+    const decoded = jwt.verify(state, process.env.JWT_SECRET);
+    if (decoded && decoded.purpose === 'google_oauth_state' && isAllowedAppRedirect(decoded.r)) {
+      redirect = decoded.r;
+    }
+  } catch {
+    /* fall through to the 400 below */
+  }
+  if (!redirect) {
+    return next(new AppError('This sign-in link has expired. Please try again.', 400));
+  }
+
+  const fail = (msg) => res.redirect(appendParam(redirect, 'error', msg));
+
+  try {
+    if (!googleOAuthEnabled()) return fail('Google sign-in is not available right now.');
+
+    // The user denied consent, or Google reported an error.
+    if (req.query && req.query.error) {
+      return fail('Google sign-in was cancelled.');
+    }
+
+    const code = String((req.query && req.query.code) || '').trim();
+    if (!code) return fail('Google sign-in did not complete. Please try again.');
+
+    const oauth = new OAuth2Client({
+      clientId: OAUTH_CLIENT_ID,
+      clientSecret: OAUTH_CLIENT_SECRET,
+      redirectUri: googleCallbackUrl(req),
+    });
+
+    let payload;
+    try {
+      const { tokens } = await oauth.getToken(code);
+      if (!tokens || !tokens.id_token) throw new Error('no id_token in token response');
+      const ticket = await oauth.verifyIdToken({ idToken: tokens.id_token, audience: OAUTH_CLIENT_ID });
+      payload = ticket.getPayload();
+    } catch (err) {
+      logger.warn(`Google OAuth token exchange failed: ${err.message}`);
+      return fail('Google sign-in failed. Please try again.');
+    }
+
+    if (!payload || !payload.sub) return fail('Google sign-in failed. Please try again.');
+    if (payload.email_verified !== true) {
+      return fail('Your Google email is not verified. Please verify it with Google and try again.');
+    }
+
+    const { client, isNew } = await resolveGoogleClient(payload);
+    const handoff = client.setOauthExchange(isNew);
+    await client.save();
+
+    logger.info(`Client ${isNew ? 'created' : 'signed in'} via Google (web): ${String(payload.sub).slice(0, 8)}****`);
+    return res.redirect(appendParam(redirect, 'code', handoff));
+  } catch (err) {
+    if (err && err.code === 11000) {
+      logger.warn(`Google OAuth duplicate key: ${JSON.stringify(err.keyValue || {})}`);
+      return fail('An account with these details already exists. Please try signing in a different way.');
+    }
+    logger.error(`Google OAuth callback error: ${err.message}`);
+    return fail('Something went wrong. Please try again.');
+  }
+};
+
+/**
+ * POST /api/client/auth/google/exchange   { code }
+ *
+ * The app swaps the one-time handoff code (from the callback redirect) for a
+ * real session token. Single use: the code is cleared the moment it's redeemed,
+ * so a replay — or an attacker who somehow saw the deep link — gets nothing.
+ */
+exports.googleExchange = async (req, res, next) => {
+  try {
+    const code = String((req.body && req.body.code) || '').trim();
+    if (!code) return next(new AppError('Google sign-in failed. Please try again.', 400));
+
+    const hash = Client.hashOauthCode(code);
+    const client = await Client.findOne({ oauthExchangeHash: hash })
+      .select('+oauthExchangeHash +oauthExchangeExpires +oauthExchangeWasNew');
+
+    if (!client || !client.oauthExchangeExpires || client.oauthExchangeExpires.getTime() < Date.now()) {
+      return next(new AppError('This sign-in has expired. Please try again.', 400));
+    }
+
+    const isNew = !!client.oauthExchangeWasNew;
+    client.clearOauthExchange();     // single use
+    client.lastLogin = new Date();
+    await client.save();
+
+    const token = sendToken(res, client);
+    res.status(200).json({
+      status: 'success',
+      token,
+      data: { client: clientView(client), isNewAccount: isNew },
+    });
+  } catch (err) {
     next(err);
   }
 };
@@ -388,3 +597,4 @@ exports.deleteMe = async (req, res, next) => {
 module.exports.COOKIE = COOKIE;
 module.exports.clientView = clientView;
 module.exports.googleSignInEnabled = googleSignInEnabled;
+module.exports.googleOAuthEnabled = googleOAuthEnabled;

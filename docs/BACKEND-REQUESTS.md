@@ -20,7 +20,8 @@
 | **NEW-1** | **Push the client when a worker declines** | ⏳ open | — |
 | **NEW-2** | **Gate the worker area on a verified email** | ⏳ open | 🔸 half-built |
 | **NEW-8** | **Accept lat/lng on booking, surface to worker** | ⏳ open | ✅ wired |
-| **NEW-9** | **Google OAuth for client sign-in** | ✅ built | 🔸 UI ready |
+| **NEW-9** | **Google OAuth for client sign-in (client-side ID token)** | ✅ built | legacy |
+| **NEW-10** | **Browser-mediated Google sign-in (works in Expo Go)** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -450,3 +451,77 @@ The backend accepts one or more platform client IDs (iOS / Android / web) as
 a comma-separated list in `GOOGLE_CLIENT_ID`. Any of them is accepted as the
 audience of the incoming token, so the same endpoint handles all three
 platforms without branching.
+
+---
+
+## NEW-10 · Browser-mediated Google sign-in (the flow the app uses) — ✅ shipped
+
+**Why this exists.** The client-side flow above (`POST /auth/google` with an
+`idToken`) can't run in **Expo Go**: Google rejects the `exp://…` redirect URI
+Expo Go generates, and the old `auth.expo.io` proxy is deprecated (it fails with
+*"something went wrong finishing signing in"*). This flow moves the whole OAuth
+dance onto the backend, which owns a single **stable HTTPS redirect** Google
+always accepts — so it works identically in Expo Go **and** a store build.
+
+The app never touches Google directly. It opens `/start` in an in-app browser,
+the backend does everything, and the browser is bounced back into the app with a
+**one-time code** the app swaps for a session token.
+
+### The three endpoints
+
+```
+GET  /api/client/auth/google/start?redirect=<app deep link>
+GET  /api/client/auth/google/callback?code=…&state=…        (Google calls this)
+POST /api/client/auth/google/exchange   { "code": "<one-time code>" }
+```
+
+1. **`/start`** — `redirect` must be one of the app's own schemes (`exp://`,
+   `exps://`, `ebutech://`); anything else is a `400` (open-redirect guard). The
+   backend signs a short-lived state token carrying `redirect` and 302-redirects
+   the browser to Google's consent screen.
+2. **`/callback`** — Google returns here. The backend verifies the signed state,
+   exchanges the `code` for an ID token, resolves the account (identical
+   matching to NEW-9, via the shared `resolveGoogleClient`), mints a **one-time,
+   single-use** handoff code (only its hash is stored, 2-min TTL), and
+   302-redirects to `<redirect>?code=<one-time code>` — or `?error=<message>` on
+   any failure (the user simply sees the message and can retry).
+3. **`/exchange`** — the app POSTs the one-time code and gets the **same
+   response shape as `verify-otp` / NEW-9** (`token` + `data.client` +
+   `data.isNewAccount`). The code is cleared the instant it's redeemed, so a
+   replay gets nothing.
+
+The long-lived session JWT is **never** placed in a URL — only the short-lived
+one-time code is, and that's useless after a single exchange.
+
+### App contract
+
+`src/useGoogleAuth.ts` builds `redirect` with `Linking.createURL('google-auth')`,
+opens `/start` via `WebBrowser.openAuthSessionAsync`, reads `code` (or `error`)
+off the returned URL, and calls `POST /auth/google/exchange`. No route/screen is
+needed for `google-auth` — the auth session intercepts the redirect.
+
+### Feature flag change
+
+`GET /api/app-config` → `features.googleSignIn` is now `true` **iff the
+browser-mediated flow is fully configured** — i.e. a web OAuth client id **and
+secret** are set (see env below), not just `GOOGLE_CLIENT_ID`. The app shows
+"Continue with Google" only when this is true, so nobody taps a button that
+would dead-end on an unconfigured `/start`.
+
+### Server env (what must be set for Google to work)
+
+| Var | Purpose |
+|---|---|
+| `GOOGLE_OAUTH_CLIENT_ID` | The **Web** OAuth client id. Falls back to the first entry of `GOOGLE_CLIENT_ID` if unset. |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | The Web client secret. **Required** — the flag stays off without it. |
+| `GOOGLE_OAUTH_REDIRECT_ORIGIN` | *(optional)* Overrides the origin used to build the callback URL. Defaults to the canonical origin. |
+
+**Google Cloud Console:** the Web OAuth client must list this exact
+**Authorized redirect URI**:
+
+```
+https://www.ebutechglobal.com/api/client/auth/google/callback
+```
+
+(replace the origin if `GOOGLE_OAUTH_REDIRECT_ORIGIN` / `APP_BASE_URL` differ).
+No `exp://` or app URLs are ever registered with Google — that's the whole point.

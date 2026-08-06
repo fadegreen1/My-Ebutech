@@ -53,6 +53,16 @@ const clientSchema = new mongoose.Schema(
     },
     googleEmailVerifiedAt: { type: Date, default: null },
 
+    // ── Google OAuth handoff (browser-mediated flow) ─────────────────────────
+    // The app can't complete Google OAuth itself in Expo Go (Google rejects the
+    // exp:// redirect). So the backend runs the whole flow against its own
+    // stable HTTPS callback, then hands the app a *one-time* code to swap for a
+    // real session token. We store only the hash of that code, with a short
+    // expiry, and clear it the instant it's redeemed — single use, like an OTP.
+    oauthExchangeHash: { type: String, select: false },
+    oauthExchangeExpires: { type: Date, select: false },
+    oauthExchangeWasNew: { type: Boolean, select: false },
+
     // Saved addresses so a repeat booking is two taps, not a form.
     addresses: [
       {
@@ -137,6 +147,30 @@ clientSchema.methods.clearOtp = function () {
   this.otpHash = undefined;
   this.otpExpires = undefined;
   this.otpAttempts = 0;
+};
+
+/** Hash for the one-time Google OAuth handoff code — same scheme as the OTP. */
+clientSchema.statics.hashOauthCode = function (code) {
+  return crypto.createHash('sha256').update(String(code)).digest('hex');
+};
+
+/**
+ * Mint a one-time handoff code for the browser-mediated Google flow, store its
+ * hash + a short expiry, remember whether this sign-in created the account, and
+ * return the plaintext (which only ever travels back to *our* app deep link).
+ */
+clientSchema.methods.setOauthExchange = function (isNew, ttlSeconds = 120) {
+  const code = crypto.randomBytes(32).toString('hex');
+  this.oauthExchangeHash = this.constructor.hashOauthCode(code);
+  this.oauthExchangeExpires = new Date(Date.now() + ttlSeconds * 1000);
+  this.oauthExchangeWasNew = !!isNew;
+  return code;
+};
+
+clientSchema.methods.clearOauthExchange = function () {
+  this.oauthExchangeHash = undefined;
+  this.oauthExchangeExpires = undefined;
+  this.oauthExchangeWasNew = undefined;
 };
 
 module.exports = mongoose.model('Client', clientSchema);

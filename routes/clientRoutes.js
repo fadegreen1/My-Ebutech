@@ -46,6 +46,15 @@ const googleSignInLimiter = rateLimit({
 router.post('/auth/request-otp', otpRequestLimiter, auth.requestOtp);
 router.post('/auth/verify-otp', otpVerifyLimiter, auth.verifyOtp);
 router.post('/auth/google', googleSignInLimiter, auth.googleSignIn);
+
+// Browser-mediated Google OAuth (what the app uses). `start` and `callback` are
+// GETs because a browser follows them as redirects; only the final code-for-
+// token swap is a POST from the app. The limiter guards the swap, which is the
+// one that mints a session.
+router.get('/auth/google/start', auth.googleStart);
+router.get('/auth/google/callback', auth.googleCallback);
+router.post('/auth/google/exchange', googleSignInLimiter, auth.googleExchange);
+
 router.get('/auth/me', protectClient, auth.getMe);
 router.post('/auth/logout', protectClient, auth.logout);
 
