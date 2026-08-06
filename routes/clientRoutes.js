@@ -67,6 +67,12 @@ router.post('/auth/login', emailAuthLimiter, auth.login);
 router.post('/auth/forgot-password', emailSendLimiter, auth.forgotPassword);
 router.post('/auth/reset-password', emailAuthLimiter, auth.resetPassword);
 
+// Email verification: request/confirm are for the signed-in client; the magic
+// link is public (it's opened straight from the email in a browser).
+router.post('/auth/verify-email/request', emailSendLimiter, protectClient, auth.requestEmailVerify);
+router.post('/auth/verify-email/confirm', emailAuthLimiter, protectClient, auth.confirmEmailVerify);
+router.get('/auth/verify-email/link', auth.verifyEmailLink);
+
 // Phone + OTP — legacy, kept for older builds; the app no longer uses it.
 router.post('/auth/request-otp', otpRequestLimiter, auth.requestOtp);
 router.post('/auth/verify-otp', otpVerifyLimiter, auth.verifyOtp);

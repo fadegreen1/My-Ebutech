@@ -112,7 +112,8 @@ awaiting_payment → paid → closed` (plus `cancelled`).
 - Ratings + smart ranking, fraud flags
 - Push notifications (Expo), SMS (Termii), transactional email
 - Client accounts identified by **email + password** (or Google — browser-mediated
-  so it works in Expo Go; see BACKEND-REQUESTS NEW-10 & NEW-11). Phone is a
+  so it works in Expo Go; see BACKEND-REQUESTS NEW-10 & NEW-11), with **email
+  verification** (code + magic link) gating booking (NEW-12). Phone is a
   per-booking contact detail, not a login. Saved addresses, account deletion.
 - Receipts, booking recovery by email
 - Legal suite + `/api/legal` + `/api/app-config`

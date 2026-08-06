@@ -1017,8 +1017,38 @@ const sendClientWelcomeEmail = async ({ name, email }) => {
   logger.info(`Client welcome email sent to ${email}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — verify your email (code + magic link)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientEmailVerification = async ({ name, email, code, link, minutes = 30 }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Verify your email</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Confirm your email address</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name || 'there'}, welcome to EBUTECH. Confirm this is your email to start booking. Tap the button below, or enter this code in the app. It expires in ${minutes} minutes.
+    </p>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 6px;text-align:center;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Verification code</p>
+      <p style="margin:0;font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+    </div>
+    ${link ? emailButton({ href: link, label: 'Verify my email' }) : ''}
+    <p style="margin:18px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      If you didn't create an EBUTECH account, you can safely ignore this email. Never share this code with anyone.
+    </p>`;
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `${code} is your EBUTECH verification code`,
+    html: emailShell({ preheader: `Confirm your email — your code is ${code}`, bodyHtml }),
+    text: `Hello ${name || 'there'},\n\nConfirm your EBUTECH email to start booking.\n\nYour verification code is ${code} (expires in ${minutes} minutes).${link ? `\n\nOr verify with this link:\n${link}` : ''}\n\nIf you didn't create an account, ignore this email. Never share this code.`,
+  });
+  logger.info(`Client email verification sent to ${email}`);
+};
+
 module.exports = {
   sendWorkerEmailVerification,
+  sendClientEmailVerification,
   sendClientPasswordResetCode,
   sendClientWelcomeEmail,
   sendClientBookingsList,

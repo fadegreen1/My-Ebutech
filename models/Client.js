@@ -66,6 +66,14 @@ const clientSchema = new mongoose.Schema(
     pwdResetAttempts: { type: Number, default: 0, select: false },
     pwdResetSentAt: { type: Date, select: false },
 
+    // Emailed 6-digit code to confirm the account's email address. The magic
+    // link in the same email carries a signed JWT instead, so it needs no
+    // storage here. Same hash scheme as the OTP / reset code.
+    emailVerifyHash: { type: String, select: false },
+    emailVerifyExpires: { type: Date, select: false },
+    emailVerifyAttempts: { type: Number, default: 0, select: false },
+    emailVerifySentAt: { type: Date, select: false },
+
     // ── Google sign-in ──────────────────────────────────────────────────────
     // `googleId` is Google's stable `sub` claim from the verified ID token.
     // Using the sub (not email) as the key means an account survives the user
@@ -215,6 +223,30 @@ clientSchema.methods.clearPwdReset = function () {
   this.pwdResetHash = undefined;
   this.pwdResetExpires = undefined;
   this.pwdResetAttempts = 0;
+};
+
+// ── Email verification ───────────────────────────────────────────────────────
+/** Issue a 6-digit email-verification code, store its hash + expiry. */
+clientSchema.methods.setEmailVerify = function (ttlMinutes = 30) {
+  const code = String(crypto.randomInt(100000, 1000000));
+  this.emailVerifyHash = this.constructor.hashOtp(code);
+  this.emailVerifyExpires = new Date(Date.now() + ttlMinutes * 60 * 1000);
+  this.emailVerifyAttempts = 0;
+  return code;
+};
+
+clientSchema.methods.checkEmailVerify = function (code) {
+  if (!this.emailVerifyHash || !this.emailVerifyExpires) return false;
+  if (this.emailVerifyExpires.getTime() < Date.now()) return false;
+  const a = Buffer.from(this.constructor.hashOtp(code));
+  const b = Buffer.from(this.emailVerifyHash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+clientSchema.methods.clearEmailVerify = function () {
+  this.emailVerifyHash = undefined;
+  this.emailVerifyExpires = undefined;
+  this.emailVerifyAttempts = 0;
 };
 
 /**

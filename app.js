@@ -529,6 +529,9 @@ app.get('/api/app-config', (req, res) => {
         clientAccounts: true,
         // Email + password is the primary sign-in for app accounts.
         emailAuth: true,
+        // Email verification is built: the app shows the verify banner + screen
+        // and gates booking on it. (NEW-12)
+        clientEmailVerify: true,
         push: String(process.env.PUSH_ENABLED || '').toLowerCase() !== 'false',
         payments: Boolean(process.env.PAYSTACK_SECRET_KEY),
         sms: Boolean(process.env.TERMII_API_KEY),

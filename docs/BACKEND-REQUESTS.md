@@ -23,6 +23,7 @@
 | **NEW-9** | **Google OAuth for client sign-in (client-side ID token)** | ✅ built | legacy |
 | **NEW-10** | **Browser-mediated Google sign-in (works in Expo Go)** | ✅ built | ✅ wired |
 | **NEW-11** | **Email + password is the primary identity (phone → contact only)** | ✅ built | ✅ wired |
+| **NEW-12** | **Email verification (code + magic link); booking gated on it** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -588,3 +589,44 @@ the reset code is logged server-side (dev only), exactly like the OTP path.
 email are unaffected (sparse skips nulls). If any pre-existing rows share a
 non-null email, the unique index will flag them on build — rare, since the
 Google flow already links by email rather than duplicating.
+
+---
+
+## NEW-12 · Email verification (code + magic link) — ✅ shipped
+
+New accounts are signed in immediately with `emailVerified: false`; a
+verification email goes out on register. The app shows a banner and **blocks
+booking** until the email is confirmed. Confirming works two ways from the same
+email: type the **6-digit code** in the app, or tap the **magic link**.
+
+`GET /api/app-config` → `features.clientEmailVerify` is now **true** (this was
+the NEW-7 placeholder; the two endpoints below now exist).
+
+### Endpoints
+
+```
+POST /api/client/auth/verify-email/request           (signed-in; no body)
+POST /api/client/auth/verify-email/confirm  { code } (signed-in)
+GET  /api/client/auth/verify-email/link?token=…      (public; opened from email)
+```
+
+- **request** — (re)sends the code + link to the account's email. Throttled 1/min
+  per account (plus the route limiter). `200` generic. No-op `200` if already
+  verified.
+- **confirm** — checks the 6-digit code (30-min TTL, max 5 attempts), sets
+  `emailVerifiedAt`, returns `{ data: { client } }` (the app already calls this
+  via `clientAuthApi.confirmEmailVerify`).
+- **link** — the magic link from the email. Verifies a signed 2-day token, marks
+  the email verified, and shows a small branded HTML page. Idempotent. The app
+  picks up the change by refreshing `me()` when it next comes to the foreground.
+
+`clientView` already carries `emailVerified`; the app gates booking on it and
+hides the banner once true. No new env — verification emails use the existing
+mailer (dev logs the code when email isn't configured, like the OTP path).
+
+### App behaviour (for reference)
+
+Token persists across app restarts (nothing new — the client JWT is 90 days in
+secure storage). On launch the app restores the token and fetches `me()`; a
+`false` `emailVerified` shows the yellow banner + disables booking, a `true`
+clears it. "Resend" → `request`; "Verify" → enter code → `confirm`.

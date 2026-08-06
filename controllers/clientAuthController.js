@@ -29,11 +29,35 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const siteConfig = require('../utils/siteConfig');
 const { sendSms, normalizeNgPhone, smsEnabled } = require('../utils/sms');
-const { sendClientPasswordResetCode, sendClientWelcomeEmail, emailEnabled } = require('../utils/email');
+const {
+  sendClientPasswordResetCode, sendClientEmailVerification, emailEnabled,
+} = require('../utils/email');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_PASSWORD = 8;
 const PWD_RESET_TTL_MIN = 15;
+const EMAIL_VERIFY_TTL_MIN = 30;
+
+/**
+ * Mint a fresh email-verification code + magic link on `client` and email them.
+ * The link carries a stateless signed token so it works from any device; the
+ * code is for typing into the app. Best-effort delivery — never throws. The
+ * caller is responsible for `client.save()` (this sets fields on the doc).
+ */
+function issueEmailVerification(client, req) {
+  const code = client.setEmailVerify(EMAIL_VERIFY_TTL_MIN);
+  client.emailVerifySentAt = new Date();
+  const token = jwt.sign({ id: String(client._id), purpose: 'email_verify' }, process.env.JWT_SECRET, {
+    expiresIn: '2d',
+  });
+  const link = siteConfig.url(`/api/client/auth/verify-email/link?token=${encodeURIComponent(token)}`, req);
+  if (emailEnabled()) {
+    sendClientEmailVerification({ name: client.fullName, email: client.email, code, link, minutes: EMAIL_VERIFY_TTL_MIN })
+      .catch((e) => logger.warn(`Verification email failed: ${e.message}`));
+  } else {
+    logger.warn(`Email not configured — verification code for ${client.email} is ${code} (dev only)`);
+  }
+}
 
 // A single OAuth2Client is enough — verifyIdToken accepts an array of allowed
 // audiences so we can accept tokens from any of our configured platform client
@@ -278,14 +302,11 @@ exports.register = async (req, res, next) => {
     const client = new Client({ email, fullName: fullName || undefined });
     await client.setPassword(password);
     client.lastLogin = new Date();
+    // Signed in immediately, but emailVerifiedAt stays null until they confirm.
+    issueEmailVerification(client, req);   // sets fields + fires the email
     await client.save();
 
     const token = sendToken(res, client);
-
-    // Best-effort welcome — email delivery must never block or fail sign-up.
-    if (emailEnabled()) {
-      sendClientWelcomeEmail({ name: fullName, email }).catch((e) => logger.warn(`Welcome email failed: ${e.message}`));
-    }
 
     logger.info(`Client registered (email): ${email}`);
     res.status(201).json({
@@ -420,6 +441,138 @@ exports.resetPassword = async (req, res, next) => {
     });
   } catch (err) {
     next(err);
+  }
+};
+
+// ── Email verification ───────────────────────────────────────────────────────
+
+/**
+ * POST /api/client/auth/verify-email/request   (signed-in client)
+ * (Re)sends a verification code + magic link to the account's email. Throttled
+ * to one per minute per account, on top of the route limiter.
+ */
+exports.requestEmailVerify = async (req, res, next) => {
+  try {
+    const client = await Client.findById(req.client._id).select('+emailVerifySentAt');
+    if (!client) return next(new AppError('Session expired. Please sign in again.', 401));
+    if (!client.email) return next(new AppError('Add an email to your account first.', 400));
+    if (client.emailVerifiedAt) {
+      return res.status(200).json({ status: 'success', message: 'Your email is already verified.' });
+    }
+
+    const now = Date.now();
+    const last = client.emailVerifySentAt ? client.emailVerifySentAt.getTime() : 0;
+    if (now - last < 60 * 1000) {
+      return next(new AppError('Please wait a moment before requesting another code.', 429));
+    }
+
+    issueEmailVerification(client, req);
+    await client.save();
+    res.status(200).json({
+      status: 'success',
+      message: 'Verification code sent.',
+      data: { expiresInMinutes: EMAIL_VERIFY_TTL_MIN },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/client/auth/verify-email/confirm   { code }   (signed-in client)
+ * Confirms the emailed code and marks the account's email verified.
+ */
+exports.confirmEmailVerify = async (req, res, next) => {
+  try {
+    const code = String((req.body && req.body.code) || '').trim();
+    if (!/^\d{6}$/.test(code)) return next(new AppError('Enter the 6-digit code we emailed you.', 400));
+
+    const client = await Client.findById(req.client._id)
+      .select('+emailVerifyHash +emailVerifyExpires +emailVerifyAttempts');
+    if (!client) return next(new AppError('Session expired. Please sign in again.', 401));
+    if (client.emailVerifiedAt) {
+      return res.status(200).json({ status: 'success', data: { client: clientView(client) } });
+    }
+    if (!client.emailVerifyHash) {
+      return next(new AppError('That code is not valid. Please request a new one.', 400));
+    }
+    if ((client.emailVerifyAttempts || 0) >= 5) {
+      return next(new AppError('Too many incorrect attempts. Please request a new code.', 429));
+    }
+    if (!client.checkEmailVerify(code)) {
+      client.emailVerifyAttempts = (client.emailVerifyAttempts || 0) + 1;
+      await client.save();
+      return next(new AppError('That code is not valid or has expired.', 400));
+    }
+
+    client.emailVerifiedAt = new Date();
+    client.clearEmailVerify();
+    await client.save();
+
+    logger.info(`Client email verified: ${client.email}`);
+    res.status(200).json({ status: 'success', data: { client: clientView(client) } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** A small branded HTML page for the magic-link result (opened in a browser). */
+function verifyResultPage({ ok, title, message }) {
+  const accent = ok ? '#1FA45C' : '#D64545';
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>${title} — EBUTECH</title></head>
+<body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <div style="max-width:460px;margin:12vh auto;padding:0 20px;">
+    <div style="background:#fff;border-radius:16px;padding:40px 32px;text-align:center;">
+      <div style="display:inline-block;background:#1d1d1f;color:#c8891a;font-weight:800;font-size:14px;letter-spacing:0.5px;padding:8px 14px;border-radius:8px;">EBUTECH</div>
+      <div style="width:64px;height:64px;border-radius:50%;background:${accent}1a;margin:28px auto 20px;line-height:64px;font-size:30px;color:${accent};">${ok ? '&#10003;' : '&#33;'}</div>
+      <h1 style="margin:0 0 10px;font-size:22px;color:#1d1d1f;">${title}</h1>
+      <p style="margin:0;font-size:15px;color:#6e6e73;line-height:1.6;">${message}</p>
+    </div>
+  </div>
+</body></html>`;
+}
+
+/**
+ * GET /api/client/auth/verify-email/link?token=…
+ * The magic link from the verification email. Verifies the signed token and
+ * marks the email verified, then shows a plain confirmation page. Idempotent —
+ * clicking twice is harmless.
+ */
+exports.verifyEmailLink = async (req, res) => {
+  const token = String((req.query && req.query.token) || '');
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!decoded || decoded.purpose !== 'email_verify' || !decoded.id) {
+      return res.status(400).send(verifyResultPage({
+        ok: false, title: 'Link not valid',
+        message: 'This verification link is not valid. Open the EBUTECH app and resend it.',
+      }));
+    }
+    const client = await Client.findById(decoded.id);
+    if (!client) {
+      return res.status(400).send(verifyResultPage({
+        ok: false, title: 'Link not valid',
+        message: 'We could not find this account. Open the EBUTECH app and resend the email.',
+      }));
+    }
+    if (!client.emailVerifiedAt) {
+      client.emailVerifiedAt = new Date();
+      client.clearEmailVerify();
+      await client.save();
+      logger.info(`Client email verified via link: ${client.email}`);
+    }
+    return res.status(200).send(verifyResultPage({
+      ok: true, title: 'Email verified',
+      message: 'Your email is confirmed. You can return to the EBUTECH app and start booking.',
+    }));
+  } catch (err) {
+    return res.status(400).send(verifyResultPage({
+      ok: false, title: 'Link expired',
+      message: 'This verification link has expired. Open the EBUTECH app and resend it.',
+    }));
   }
 };
 
