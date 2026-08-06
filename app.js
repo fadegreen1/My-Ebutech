@@ -527,6 +527,8 @@ app.get('/api/app-config', (req, res) => {
       // client without an app release.
       features: {
         clientAccounts: true,
+        // Email + password is the primary sign-in for app accounts.
+        emailAuth: true,
         push: String(process.env.PUSH_ENABLED || '').toLowerCase() !== 'false',
         payments: Boolean(process.env.PAYSTACK_SECRET_KEY),
         sms: Boolean(process.env.TERMII_API_KEY),

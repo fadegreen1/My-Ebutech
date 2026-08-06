@@ -966,8 +966,61 @@ const sendWorkerEmailVerification = async ({ name, email, code, minutes = 15 }) 
   logger.info(`Worker email verification sent to ${email}`);
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — password reset code (email sign-in)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientPasswordResetCode = async ({ name, email, code, minutes = 15 }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Password reset</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Reset your EBUTECH password</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name || 'there'}, enter this code in the EBUTECH app to set a new password. It expires in ${minutes} minutes.
+    </p>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Reset code</p>
+      <p style="margin:0;font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+    </div>
+    <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      If you didn't request this, you can safely ignore this email — your password will not change. Never share this code with anyone, including anyone claiming to be from EBUTECH.
+    </p>`;
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `${code} is your EBUTECH password reset code`,
+    html: emailShell({ preheader: `Your reset code is ${code}`, bodyHtml }),
+    text: `Hello ${name || 'there'},\n\nYour EBUTECH password reset code is ${code}. It expires in ${minutes} minutes.\n\nIf you didn't request this, ignore this email — your password will not change. Never share this code with anyone.`,
+  });
+  logger.info(`Client password-reset code sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   CLIENT — welcome (sent when an account is created with email)
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientWelcomeEmail = async ({ name, email }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Welcome</p>
+    <h1 style="margin:0 0 16px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Welcome to EBUTECH${name ? `, ${name}` : ''}</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Your account is ready. You can now book verified electricians, plumbers, cleaners and other professionals — and track each one to your door.
+    </p>
+    <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      If you didn't create this account, please ignore this email or contact us.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'Welcome to EBUTECH',
+    html: emailShell({ preheader: 'Your EBUTECH account is ready', bodyHtml }),
+    text: `Welcome to EBUTECH${name ? `, ${name}` : ''}.\n\nYour account is ready. You can now book verified professionals and track each one to your door.\n\nIf you didn't create this account, please ignore this email.`,
+  });
+  logger.info(`Client welcome email sent to ${email}`);
+};
+
 module.exports = {
   sendWorkerEmailVerification,
+  sendClientPasswordResetCode,
+  sendClientWelcomeEmail,
   sendClientBookingsList,
   sendContactFormEmail,
   sendClientAutoReply,

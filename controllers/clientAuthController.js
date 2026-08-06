@@ -29,6 +29,11 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const siteConfig = require('../utils/siteConfig');
 const { sendSms, normalizeNgPhone, smsEnabled } = require('../utils/sms');
+const { sendClientPasswordResetCode, sendClientWelcomeEmail, emailEnabled } = require('../utils/email');
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MIN_PASSWORD = 8;
+const PWD_RESET_TTL_MIN = 15;
 
 // A single OAuth2Client is enough — verifyIdToken accepts an array of allowed
 // audiences so we can accept tokens from any of our configured platform client
@@ -120,6 +125,8 @@ function clientView(c) {
     fullName: c.fullName || null,
     email: c.email || null,
     avatarUrl: c.avatarUrl || null,
+    emailVerified: Boolean(c.emailVerifiedAt),
+    hasPassword: Boolean(c.passwordHash),
     hasGoogle: Boolean(c.googleId),
     hasPhone: Boolean(c.phone && c.phoneVerifiedAt),
     addresses: (c.addresses || []).map((a) => ({
@@ -234,6 +241,182 @@ exports.verifyOtp = async (req, res, next) => {
       status: 'success',
       token,
       data: { client: clientView(client), isNewAccount: isNew },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ── Email + password (the primary identity for app accounts) ─────────────────
+
+/**
+ * POST /api/client/auth/register   { email, password, fullName? }
+ * Creates an email-identified account and signs the user straight in. No email
+ * verification gate — proving inbox control isn't required to start using the
+ * app, and the forgot-password flow provides that proof if a password is ever
+ * lost. Phone is no longer an identity; it's collected per-booking as contact.
+ */
+exports.register = async (req, res, next) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const password = String((req.body && req.body.password) || '');
+    const fullName = String((req.body && req.body.fullName) || '').trim().slice(0, 120);
+
+    if (!EMAIL_RE.test(email)) return next(new AppError('Enter a valid email address.', 400));
+    if (password.length < MIN_PASSWORD) {
+      return next(new AppError(`Your password must be at least ${MIN_PASSWORD} characters.`, 400));
+    }
+
+    // One account per email. Registration can't avoid revealing that an email is
+    // already taken — the user needs to know to sign in instead. That's standard
+    // and distinct from request-otp / forgot-password, which must never leak.
+    const existing = await Client.findOne({ email });
+    if (existing) {
+      return next(new AppError('An account already exists for this email. Please sign in instead.', 409));
+    }
+
+    const client = new Client({ email, fullName: fullName || undefined });
+    await client.setPassword(password);
+    client.lastLogin = new Date();
+    await client.save();
+
+    const token = sendToken(res, client);
+
+    // Best-effort welcome — email delivery must never block or fail sign-up.
+    if (emailEnabled()) {
+      sendClientWelcomeEmail({ name: fullName, email }).catch((e) => logger.warn(`Welcome email failed: ${e.message}`));
+    }
+
+    logger.info(`Client registered (email): ${email}`);
+    res.status(201).json({
+      status: 'success',
+      token,
+      data: { client: clientView(client), isNewAccount: true },
+    });
+  } catch (err) {
+    if (err && err.code === 11000) {
+      return next(new AppError('An account already exists for this email. Please sign in instead.', 409));
+    }
+    next(err);
+  }
+};
+
+/**
+ * POST /api/client/auth/login   { email, password }
+ * One generic error whether the email is unknown or the password is wrong, so
+ * this can't be used to enumerate which emails have accounts.
+ */
+exports.login = async (req, res, next) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const password = String((req.body && req.body.password) || '');
+    if (!EMAIL_RE.test(email) || !password) {
+      return next(new AppError('Enter your email and password.', 400));
+    }
+
+    const client = await Client.findOne({ email }).select('+passwordHash');
+    const ok = client && (await client.checkPassword(password));
+    if (!ok) {
+      return next(new AppError('Email or password is incorrect.', 401));
+    }
+
+    client.lastLogin = new Date();
+    await client.save();
+    const token = sendToken(res, client);
+
+    logger.info(`Client signed in (email): ${email}`);
+    res.status(200).json({
+      status: 'success',
+      token,
+      data: { client: clientView(client), isNewAccount: false },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/client/auth/forgot-password   { email }
+ * Always the same 200, whether or not the email has an account — never an
+ * oracle for who has an EBUTECH account (rule 7). A code is emailed only when a
+ * real account exists, throttled to one per minute per account.
+ */
+exports.forgotPassword = async (req, res, next) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const generic = {
+      status: 'success',
+      message: 'If that email has an account, we have sent a reset code.',
+      data: { expiresInMinutes: PWD_RESET_TTL_MIN },
+    };
+    if (!EMAIL_RE.test(email)) return res.status(200).json(generic);
+
+    const client = await Client.findOne({ email }).select('+pwdResetSentAt');
+    if (client) {
+      const now = Date.now();
+      const last = client.pwdResetSentAt ? client.pwdResetSentAt.getTime() : 0;
+      if (now - last >= 60 * 1000) {
+        const code = client.setPwdReset(PWD_RESET_TTL_MIN);
+        client.pwdResetSentAt = new Date();
+        await client.save();
+        if (emailEnabled()) {
+          sendClientPasswordResetCode({ name: client.fullName, email, code, minutes: PWD_RESET_TTL_MIN })
+            .catch((e) => logger.warn(`Reset email failed: ${e.message}`));
+        } else {
+          logger.warn(`Email not configured — reset code for ${email} is ${code} (dev only)`);
+        }
+      }
+    }
+
+    res.status(200).json(generic);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/client/auth/reset-password   { email, code, password }
+ * Verifies the emailed code, sets the new password, and signs the user in.
+ * Controlling the inbox proves the email, so we mark it verified here too.
+ */
+exports.resetPassword = async (req, res, next) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    const code = String((req.body && req.body.code) || '').trim();
+    const password = String((req.body && req.body.password) || '');
+    if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) {
+      return next(new AppError('Enter the 6-digit code we emailed you.', 400));
+    }
+    if (password.length < MIN_PASSWORD) {
+      return next(new AppError(`Your password must be at least ${MIN_PASSWORD} characters.`, 400));
+    }
+
+    const client = await Client.findOne({ email })
+      .select('+pwdResetHash +pwdResetExpires +pwdResetAttempts');
+    if (!client || !client.pwdResetHash) {
+      return next(new AppError('That code is not valid. Please request a new one.', 400));
+    }
+    if ((client.pwdResetAttempts || 0) >= 5) {
+      return next(new AppError('Too many incorrect attempts. Please request a new code.', 429));
+    }
+    if (!client.checkPwdReset(code)) {
+      client.pwdResetAttempts = (client.pwdResetAttempts || 0) + 1;
+      await client.save();
+      return next(new AppError('That code is not valid or has expired.', 400));
+    }
+
+    await client.setPassword(password);
+    client.clearPwdReset();
+    client.emailVerifiedAt = client.emailVerifiedAt || new Date();
+    client.lastLogin = new Date();
+    await client.save();
+
+    const token = sendToken(res, client);
+    logger.info(`Client password reset (email): ${email}`);
+    res.status(200).json({
+      status: 'success',
+      token,
+      data: { client: clientView(client), isNewAccount: false },
     });
   } catch (err) {
     next(err);

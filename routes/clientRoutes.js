@@ -42,7 +42,32 @@ const googleSignInLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Email + password. Login/reset are brute-forcible (guessing a password or a
+// 6-digit code), so they get the tighter verify-style window; register/forgot
+// each send an email, so they get the tightest request-style window.
+const emailAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const emailSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 6,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // ── Auth ────────────────────────────────────────────────────────────────────
+// Email + password — the primary identity for app accounts.
+router.post('/auth/register', emailSendLimiter, auth.register);
+router.post('/auth/login', emailAuthLimiter, auth.login);
+router.post('/auth/forgot-password', emailSendLimiter, auth.forgotPassword);
+router.post('/auth/reset-password', emailAuthLimiter, auth.resetPassword);
+
+// Phone + OTP — legacy, kept for older builds; the app no longer uses it.
 router.post('/auth/request-otp', otpRequestLimiter, auth.requestOtp);
 router.post('/auth/verify-otp', otpVerifyLimiter, auth.verifyOtp);
 router.post('/auth/google', googleSignInLimiter, auth.googleSignIn);

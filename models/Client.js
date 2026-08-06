@@ -20,6 +20,7 @@
 
 const mongoose = require('mongoose');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 
 const clientSchema = new mongoose.Schema(
   {
@@ -36,8 +37,34 @@ const clientSchema = new mongoose.Schema(
     phoneVerifiedAt: { type: Date, default: null },
 
     fullName: { type: String, trim: true, maxlength: 120 },
-    email: { type: String, trim: true, lowercase: true, maxlength: 200 },
+
+    // Email is now the PRIMARY identity for app accounts (sign up / sign in with
+    // email + password, or Google). Unique when set; sparse so the legacy
+    // phone-only / Google-only rows that never had an email don't collide on
+    // null. (If pre-existing data holds duplicate emails, the unique index will
+    // surface them on build — expected, and rare given Google linking.)
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      maxlength: 200,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
+    emailVerifiedAt: { type: Date, default: null },
     avatarUrl: { type: String, trim: true, maxlength: 500 },
+
+    // ── Password (email sign-in) ─────────────────────────────────────────────
+    // bcrypt hash, never selected by default — same handling as worker PINs and
+    // admin passwords. Optional: Google-only accounts have none until the user
+    // sets one via the reset flow.
+    passwordHash: { type: String, select: false },
+    // Emailed 6-digit reset code (hash only), mirroring the OTP fields below.
+    pwdResetHash: { type: String, select: false },
+    pwdResetExpires: { type: Date, select: false },
+    pwdResetAttempts: { type: Number, default: 0, select: false },
+    pwdResetSentAt: { type: Date, select: false },
 
     // ── Google sign-in ──────────────────────────────────────────────────────
     // `googleId` is Google's stable `sub` claim from the verified ID token.
@@ -152,6 +179,42 @@ clientSchema.methods.clearOtp = function () {
 /** Hash for the one-time Google OAuth handoff code — same scheme as the OTP. */
 clientSchema.statics.hashOauthCode = function (code) {
   return crypto.createHash('sha256').update(String(code)).digest('hex');
+};
+
+// ── Password (email sign-in) ─────────────────────────────────────────────────
+/** Hash and store a new password. Cost 12, matching worker PINs / admins. */
+clientSchema.methods.setPassword = async function (plain) {
+  this.passwordHash = await bcrypt.hash(String(plain), 12);
+};
+
+/** Verify a candidate password. Always false when no password is set. */
+clientSchema.methods.checkPassword = async function (plain) {
+  if (!this.passwordHash) return false;
+  return bcrypt.compare(String(plain), this.passwordHash);
+};
+
+/** Issue a 6-digit password-reset code, store its hash + expiry, return plaintext. */
+clientSchema.methods.setPwdReset = function (ttlMinutes = 15) {
+  const code = String(crypto.randomInt(100000, 1000000));
+  this.pwdResetHash = this.constructor.hashOtp(code);
+  this.pwdResetExpires = new Date(Date.now() + ttlMinutes * 60 * 1000);
+  this.pwdResetAttempts = 0;
+  return code;
+};
+
+/** Constant-time check of a supplied reset code against the stored hash. */
+clientSchema.methods.checkPwdReset = function (code) {
+  if (!this.pwdResetHash || !this.pwdResetExpires) return false;
+  if (this.pwdResetExpires.getTime() < Date.now()) return false;
+  const a = Buffer.from(this.constructor.hashOtp(code));
+  const b = Buffer.from(this.pwdResetHash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+clientSchema.methods.clearPwdReset = function () {
+  this.pwdResetHash = undefined;
+  this.pwdResetExpires = undefined;
+  this.pwdResetAttempts = 0;
 };
 
 /**

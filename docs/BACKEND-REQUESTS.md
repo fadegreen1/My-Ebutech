@@ -22,6 +22,7 @@
 | **NEW-8** | **Accept lat/lng on booking, surface to worker** | ⏳ open | ✅ wired |
 | **NEW-9** | **Google OAuth for client sign-in (client-side ID token)** | ✅ built | legacy |
 | **NEW-10** | **Browser-mediated Google sign-in (works in Expo Go)** | ✅ built | ✅ wired |
+| **NEW-11** | **Email + password is the primary identity (phone → contact only)** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -525,3 +526,65 @@ https://www.ebutechglobal.com/api/client/auth/google/callback
 
 (replace the origin if `GOOGLE_OAUTH_REDIRECT_ORIGIN` / `APP_BASE_URL` differ).
 No `exp://` or app URLs are ever registered with Google — that's the whole point.
+
+---
+
+## NEW-11 · Email + password is now the primary identity — ✅ shipped
+
+**Change of direction.** App accounts are now identified by **email** (with a
+password), not phone. Phone drops to an ordinary per-booking contact detail —
+it's still collected on the booking form so the worker can reach the client, but
+it no longer signs anyone in. Google (already email-based) is unchanged. The
+phone/OTP endpoints stay mounted for older builds but the app no longer calls
+them.
+
+### Endpoints
+
+```
+POST /api/client/auth/register         { email, password, fullName? }
+POST /api/client/auth/login            { email, password }
+POST /api/client/auth/forgot-password  { email }
+POST /api/client/auth/reset-password   { email, code, password }
+```
+
+All success responses use the **same shape as verify-otp / Google**
+(`token` + `data.client` + `data.isNewAccount`), so the app stores them through
+one code path. `data.client` now also carries `emailVerified` and `hasPassword`.
+
+- **register** — `201`. One account per email (`email` is now unique+sparse).
+  Password min **8 chars**. Signs in immediately (no verification gate); sends a
+  best-effort welcome email. `409` if the email is already registered (this is
+  the one endpoint that *must* reveal "already taken" — the user has to know to
+  sign in instead).
+- **login** — `200` on success. One generic `401` *"Email or password is
+  incorrect."* whether the email is unknown or the password wrong — no
+  enumeration.
+- **forgot-password** — **always** `200` with the same generic message, account
+  or not (rule 7). A 6-digit code (15-min TTL, hash stored) is emailed only when
+  a real account exists, throttled to one per minute per account.
+- **reset-password** — verifies the emailed code (max 5 attempts), sets the new
+  password, marks the email verified (inbox control proved it), and signs in.
+  Google-only users can use this to *add* a password.
+
+### Error responses
+
+| Status | Cause | App should… |
+|---|---|---|
+| **400** | bad email / password < 8 / bad code | show the field message |
+| **401** | login: wrong email or password | generic "Email or password is incorrect." |
+| **409** | register: email already exists | offer "Sign in instead" |
+| **429** | rate-limited, or too many reset attempts | back off |
+
+### Server env
+
+No new required env. Password reset + welcome emails go through the existing
+mailer (`utils/email.js`) — set `EMAIL_*` (or `EMAIL_PROVIDER=brevo` +
+`BREVO_API_KEY`) for delivery; without it, register/login/reset still work and
+the reset code is logged server-side (dev only), exactly like the OTP path.
+
+### Migration note
+
+`email` gains a **unique+sparse** index. Legacy phone-only / Google rows with no
+email are unaffected (sparse skips nulls). If any pre-existing rows share a
+non-null email, the unique index will flag them on build — rare, since the
+Google flow already links by email rather than duplicating.
