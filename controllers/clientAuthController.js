@@ -629,6 +629,10 @@ async function resolveGoogleClient(payload) {
   if (!client.email && email) client.email = email;
   if (!client.avatarUrl && picture) client.avatarUrl = picture;
   if (!client.googleEmailVerifiedAt) client.googleEmailVerifiedAt = new Date();
+  // Both Google paths only reach here after email_verified === true, so the
+  // email is confirmed — mark it verified so Google users aren't asked again
+  // (and aren't blocked from booking). Existing Google rows heal on next sign-in.
+  if (!client.emailVerifiedAt) client.emailVerifiedAt = new Date();
 
   client.lastLogin = new Date();
   return { client, isNew };
