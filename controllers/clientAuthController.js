@@ -89,11 +89,25 @@ function googleOAuthEnabled() {
 
 // The redirect URI Google calls back on. It MUST be byte-for-byte identical in
 // the auth request and the token exchange, and match what's registered in the
-// Google console. Built from the canonical origin (never hardcoded), with an
-// env override for the rare case the API is reached on a different host.
+// Google console.
+//
+// It's built from the *origin the app actually called* (the app talks to the
+// API's Render host directly, which differs from the marketing canonical
+// origin), so /start and /callback always agree and the URL is guaranteed
+// reachable. An explicit env override wins when set; canonical origin is the
+// last resort.
 function googleCallbackUrl(req) {
   const override = String(process.env.GOOGLE_OAUTH_REDIRECT_ORIGIN || '').trim().replace(/\/+$/, '');
-  const origin = override || siteConfig.canonicalOrigin(req);
+  let origin = override;
+  if (!origin && req && typeof req.get === 'function') {
+    const host = req.get('host');
+    if (host) {
+      // Render terminates TLS at its proxy, so trust the forwarded protocol.
+      const proto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+      origin = `${proto}://${host}`;
+    }
+  }
+  if (!origin) origin = siteConfig.canonicalOrigin(req);
   return `${origin}/api/client/auth/google/callback`;
 }
 

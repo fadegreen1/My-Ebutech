@@ -518,15 +518,27 @@ would dead-end on an unconfigured `/start`.
 | `GOOGLE_OAUTH_CLIENT_SECRET` | The Web client secret. **Required** — the flag stays off without it. |
 | `GOOGLE_OAUTH_REDIRECT_ORIGIN` | *(optional)* Overrides the origin used to build the callback URL. Defaults to the canonical origin. |
 
-**Google Cloud Console:** the Web OAuth client must list this exact
-**Authorized redirect URI**:
+**Google Cloud Console:** the Web OAuth client must list the **Authorized
+redirect URI** for the origin the app actually calls (the API's own Render host,
+since the app talks to the API directly):
 
 ```
-https://www.ebutechglobal.com/api/client/auth/google/callback
+https://my-ebutech.onrender.com/api/client/auth/google/callback
 ```
 
-(replace the origin if `GOOGLE_OAUTH_REDIRECT_ORIGIN` / `APP_BASE_URL` differ).
-No `exp://` or app URLs are ever registered with Google — that's the whole point.
+The callback origin is derived from the request host, so it always matches
+whatever origin the app hits; set `GOOGLE_OAUTH_REDIRECT_ORIGIN` to pin a
+different one (e.g. a custom API domain), and register that instead. No `exp://`
+or app URLs are ever registered with Google — that's the whole point.
+
+> **Heads-up (why the button can read "coming soon"):** the app only shows
+> "Continue with Google" when `GET /api/app-config` returns
+> `features.googleSignIn: true`, which requires **both** `GOOGLE_OAUTH_CLIENT_ID`
+> **and** `GOOGLE_OAUTH_CLIENT_SECRET` set in the backend env. Registering the
+> redirect URI in Google Console is necessary but **not sufficient** — without
+> the secret, the flag stays false and the button stays hidden. Also make sure
+> the app can actually reach the API origin, or it falls back to the bundled
+> defaults (Google off).
 
 ---
 
