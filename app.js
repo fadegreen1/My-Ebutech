@@ -668,14 +668,31 @@ app.get('/api/qr/arrival/:id', async (req, res) => {
 });
 
 // ── Health Check ──────────────────────────────────────────────────────────────
+// Render polls this as `healthCheckPath` (see render.yaml). A single 5xx from a
+// health probe is enough for the load balancer to stop routing traffic to the
+// container, so this endpoint must NEVER go red just because a downstream
+// dependency wobbled — the app-not-reachable outage the user then sees is far
+// worse than a brief unhandled DB error on the one endpoint that needed Mongo.
+//
+// The rule: 200 whenever this Node process is up and answering. The DB state
+// is reported in the body for anyone (dashboard, ops) who cares — mongoose
+// auto-reconnects on its own, and endpoints that actually query Mongo will
+// error out cleanly through the app's error handler if the connection is
+// down when they run. `dbConnected` in the body preserves the old signal for
+// clients that were reading it.
 app.get('/api/health', (req, res) => {
-  // Report the live database connection state so it can be checked from a
-  // browser (mongoose readyState: 1 = connected, 2 = connecting, 0 = disconnected).
   const mongoose = require('mongoose');
   const states = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
   const readyState = mongoose.connection.readyState;
   const dbOk = readyState === 1;
-  res.status(dbOk ? 200 : 503).json({
+
+  // Health responses must not be cached — a stale 200 from a proxy would mask
+  // a real outage, and a stale 503 from an earlier bug would keep traffic
+  // held after the process recovered.
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.set('Pragma', 'no-cache');
+
+  res.status(200).json({
     status: dbOk ? 'success' : 'degraded',
     message: 'EBUTECH API is running',
     db: states[readyState] || 'unknown',
