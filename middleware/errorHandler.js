@@ -66,7 +66,19 @@ module.exports = (err, req, res, next) => {
   err.statusCode = err.statusCode || 500;
   err.status = err.status || 'error';
 
-  logger.error(`${err.statusCode} – ${err.message} – ${req.originalUrl} – ${req.method} – ${req.ip}`);
+  // A 4xx is a client mistake, not an application fault — most of them are
+  // internet noise (bots probing /.env, /wp-admin, etc). Log 404s at info,
+  // other 4xx at warn, and reserve `error` for genuine server-side breakage
+  // (5xx). This stops routine scanner traffic from painting the Render log
+  // red and drowning out real problems.
+  const line = `${err.statusCode} – ${err.message} – ${req.originalUrl} – ${req.method} – ${req.ip}`;
+  if (err.statusCode >= 500) {
+    logger.error(line);
+  } else if (err.statusCode === 404) {
+    logger.info(line);
+  } else {
+    logger.warn(line);
+  }
 
   if (process.env.NODE_ENV === 'development') {
     return sendErrorDev(err, res);
