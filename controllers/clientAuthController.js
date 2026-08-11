@@ -956,7 +956,7 @@ exports.googleExchange = async (req, res, next) => {
 
 /** GET /api/client/auth/me */
 exports.getMe = async (req, res) => {
-  res.status(200).json({ status: 'success', data: clientView(req.client) });
+  res.status(200).json({ status: 'success', data: { client: clientView(req.client) } });
 };
 
 /** POST /api/client/auth/logout */
@@ -992,7 +992,7 @@ exports.updateMe = async (req, res, next) => {
       req.client.email = v || undefined;
     }
     await req.client.save();
-    res.status(200).json({ status: 'success', data: clientView(req.client) });
+    res.status(200).json({ status: 'success', data: { client: clientView(req.client) } });
   } catch (err) {
     next(err);
   }
