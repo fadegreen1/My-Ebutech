@@ -678,13 +678,36 @@ app.get('/api/qr/arrival/:id', async (req, res) => {
 // is reported in the body for anyone (dashboard, ops) who cares — mongoose
 // auto-reconnects on its own, and endpoints that actually query Mongo will
 // error out cleanly through the app's error handler if the connection is
-// down when they run. `dbConnected` in the body preserves the old signal for
-// clients that were reading it.
-app.get('/api/health', (req, res) => {
+// down when they run.
+//
+// We also actually PING mongo (not just check readyState) so a browser call to
+// this endpoint doubles as a live diagnostic: readyState can lie briefly during
+// SDAM topology changes, but `db.admin().ping()` is the driver's own "am I
+// alive?" and its latency tells us whether Atlas is slow or fine. The ping is
+// wrapped in a short timeout so a truly broken connection can't stall the
+// probe itself.
+app.get('/api/health', async (req, res) => {
   const mongoose = require('mongoose');
   const states = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
   const readyState = mongoose.connection.readyState;
-  const dbOk = readyState === 1;
+
+  let dbPingOk = false;
+  let dbPingMs = null;
+  let dbPingError = null;
+  if (readyState === 1 && mongoose.connection.db) {
+    const started = Date.now();
+    try {
+      await Promise.race([
+        mongoose.connection.db.admin().ping(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('ping timeout after 2000ms')), 2000)),
+      ]);
+      dbPingOk = true;
+      dbPingMs = Date.now() - started;
+    } catch (err) {
+      dbPingError = err.message;
+      dbPingMs = Date.now() - started;
+    }
+  }
 
   // Health responses must not be cached — a stale 200 from a proxy would mask
   // a real outage, and a stale 503 from an earlier bug would keep traffic
@@ -693,10 +716,14 @@ app.get('/api/health', (req, res) => {
   res.set('Pragma', 'no-cache');
 
   res.status(200).json({
-    status: dbOk ? 'success' : 'degraded',
+    status: dbPingOk ? 'success' : 'degraded',
     message: 'EBUTECH API is running',
     db: states[readyState] || 'unknown',
-    dbConnected: dbOk,
+    dbConnected: readyState === 1,
+    dbPingOk,
+    dbPingMs,
+    dbPingError,
+    uptimeSeconds: Math.floor(process.uptime()),
     environment: process.env.NODE_ENV,
     timestamp: new Date().toISOString(),
   });

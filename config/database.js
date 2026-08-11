@@ -96,6 +96,20 @@ function buildOptions() {
     // Forcing IPv4 skips that penalty. Drop this if you specifically need
     // IPv6 connectivity to your cluster.
     family: 4,
+    // If the connection ever really is down, don't hold user requests in
+    // mongoose's internal buffer for the default 10 seconds — the app's own
+    // fetch timeout expires first and the user just sees "server taking too
+    // long", with no useful error either side. 4s is short enough to bounce
+    // through a transient SDAM blip and long enough that a genuine outage
+    // surfaces as a real error instead of a hang.
+    bufferTimeoutMS: 4000,
+    // Auto-retry a failed read/write once, transparently — Atlas replica-set
+    // elections and single dropped sockets are what these were designed for.
+    // They're also the driver's own defaults; making them explicit means a
+    // future contributor who tries `retryWrites=false` in the URI sees the
+    // conflict here.
+    retryWrites: true,
+    retryReads: true,
   };
 }
 
@@ -175,11 +189,29 @@ const disconnectDB = async () => {
 };
 
 // ── Connection lifecycle logging ─────────────────────────────────────────
+// Mongoose 8 emits `'connected'` for both the first connection AND every
+// reconnect — `'reconnected'` was deprecated in mongoose 6 and never fires
+// anymore. Watching only `'reconnected'` (as this code did before) is why the
+// Render logs used to show scary `'MongoDB disconnected'` lines with no
+// recovery message afterwards, even though the connection was in fact fine.
+//
+// We track a boolean so the first `connected` is announced as "connected" and
+// every subsequent one as "reconnected", which is what a reader of the log
+// actually wants to know.
+let hasBeenConnected = false;
+mongoose.connection.on('connected', () => {
+  if (hasBeenConnected) {
+    logger.info('MongoDB reconnected');
+  } else {
+    hasBeenConnected = true;
+    // The initial "connected" log is already printed by attemptConnect() with
+    // the host name, so we don't duplicate it here.
+  }
+});
 mongoose.connection.on('disconnected', () => logger.warn('MongoDB disconnected'));
-mongoose.connection.on('reconnected', () => logger.info('MongoDB reconnected'));
-// Was missing before: without this listener, async errors on an already-open
-// connection (e.g. a mid-session network drop) had no handler and could
-// crash the process with an unhandled 'error' event.
+// Without this listener, async errors on an already-open connection (e.g. a
+// mid-session network drop) would have no handler and could crash the process
+// with an unhandled 'error' event.
 mongoose.connection.on('error', (err) => logger.error(`MongoDB connection error: ${err.message}`));
 
 module.exports = connectDB;
