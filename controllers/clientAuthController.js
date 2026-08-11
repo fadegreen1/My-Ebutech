@@ -317,9 +317,41 @@ exports.register = async (req, res, next) => {
     // One account per email. Registration can't avoid revealing that an email is
     // already taken — the user needs to know to sign in instead. That's standard
     // and distinct from request-otp / forgot-password, which must never leak.
-    const existing = await Client.findOne({ email });
+    const existing = await Client.findOne({ email }).select('+passwordHash');
     if (existing) {
-      return next(new AppError('An account already exists for this email. Please sign in instead.', 409));
+      // An "unclaimed" row: it holds the address but nobody can actually sign
+      // in as it — no password, no Google link, no verified email, no verified
+      // phone. These are left behind by a sign-up that half-failed (the row
+      // saved, the response did not), and they are a dead end: registering
+      // says the email is taken, signing in says the password is wrong, and
+      // resetting mails a code to an inbox with nothing to reset. Let this
+      // registration complete the row instead of refusing it.
+      //
+      // Anything a real person could sign in with disqualifies it, so this can
+      // never take over an account someone is using.
+      const unclaimed =
+        !existing.passwordHash &&
+        !existing.googleId &&
+        !existing.emailVerifiedAt &&
+        !existing.phoneVerifiedAt;
+
+      if (!unclaimed) {
+        return next(new AppError('An account already exists for this email. Please sign in instead.', 409));
+      }
+
+      logger.info(`Claiming unclaimed account row for ${email}`);
+      if (fullName) existing.fullName = fullName;
+      await existing.setPassword(password);
+      existing.lastLogin = new Date();
+      issueEmailVerification(existing, req);
+      await existing.save();
+
+      const claimedToken = sendToken(res, existing);
+      return res.status(201).json({
+        status: 'success',
+        token: claimedToken,
+        data: { client: clientView(existing), isNewAccount: true },
+      });
     }
 
     const client = new Client({ email, fullName: fullName || undefined });
@@ -339,6 +371,17 @@ exports.register = async (req, res, next) => {
     });
   } catch (err) {
     if (err && err.code === 11000) {
+      // Name the index that actually collided. A duplicate on anything other
+      // than `email` means an index is treating an absent optional field as a
+      // value (see utils/repairClientIndexes.js) — which caps sign-ups at one
+      // account and is invisible from the generic message below.
+      const field = Object.keys(err.keyValue || {})[0] || 'unknown';
+      logger.error(`Register duplicate key on "${field}": ${JSON.stringify(err.keyValue || {})}`);
+      if (field !== 'email') {
+        return next(new AppError(
+          'Something went wrong creating your account. Please try again shortly.', 500,
+        ));
+      }
       return next(new AppError('An account already exists for this email. Please sign in instead.', 409));
     }
     next(err);
