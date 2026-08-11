@@ -33,7 +33,11 @@ exports.protectClient = async (req, res, next) => {
       return next(new AppError('Invalid session.', 401));
     }
 
-    const client = await Client.findById(decoded.id);
+    // `passwordHash` is select:false, but clientView reports `hasPassword` from
+    // it. Without this the flag reads false for every account, so the app would
+    // offer "set a password" to people who already have one. The hash is never
+    // serialised — clientView only ever emits the boolean.
+    const client = await Client.findById(decoded.id).select('+passwordHash');
     if (!client || !client.isActive) {
       return next(new AppError('This account is no longer active.', 401));
     }
@@ -57,7 +61,11 @@ exports.attachClient = async (req, res, next) => {
     if (!token) return next();
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     if (decoded && decoded.kind === 'client') {
-      const client = await Client.findById(decoded.id);
+      // `passwordHash` is select:false, but clientView reports `hasPassword` from
+    // it. Without this the flag reads false for every account, so the app would
+    // offer "set a password" to people who already have one. The hash is never
+    // serialised — clientView only ever emits the boolean.
+    const client = await Client.findById(decoded.id).select('+passwordHash');
       if (client && client.isActive) req.client = client;
     }
   } catch (_) { /* anonymous is fine here */ }
