@@ -2,38 +2,42 @@
 
 <%
   // Home-focused service groups, drawn from the master catalogue.
-  // `cat` maps each home-service card to the real catalogue category so the
-  // Book a Service form pre-selects it (?category=<name>#request-form).
+  // `cat` maps each card to the real catalogue category so the Book a Service
+  // form pre-selects it; each item in `ex` is a real catalogue *service* name
+  // so the deep-link (?category=...&service=...) also pre-selects that exact
+  // service inside the form. If a label ever drifts from the catalogue, the
+  // form quietly falls back to category-only — but that's the fallback path,
+  // not the intent. Keep these strings in sync with utils/serviceCatalogueData.js.
   const offerings = [
     { t: 'Electrical & Power', cat: 'Electrical Services', d: 'Sockets, switches, wiring and faults handled by certified electricians.',
-      ex: ['Sockets & switches', 'Fan repairs', 'House wiring', 'Tripping faults', 'Distribution boards', 'Fault tracing', 'Generator changeover', 'Ceiling fittings'],
+      ex: ['Fan repairs', 'Tripping fault repairs', 'Changing switches', 'Changing sockets', 'Ceiling rose replacement', 'Doorbell installation', 'Full wiring / rewiring', 'Generator changeover installation', 'Electrical fault tracing'],
       ic: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M6 8h12v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4Z"/>' },
     { t: 'Air Conditioning', cat: 'Air Conditioning Services', d: 'Installation, servicing and repairs to keep every room cool.',
-      ex: ['Split unit install', 'AC servicing', 'Gas refilling', 'Fault repairs', 'Standing AC'],
+      ex: ['Split unit', 'Standing AC', 'AC servicing', 'Gas refilling', 'Repairs', 'Troubleshooting'],
       ic: '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>' },
     { t: 'Plumbing & Waterworks', cat: 'Plumbing & Water Services', d: 'Leaks, pumps, tanks and bathrooms fixed and installed cleanly.',
-      ex: ['Leak repairs', 'Pump installation', 'Water tanks', 'Bathroom plumbing', 'Boreholes', 'Drainage'],
+      ex: ['Leak repairs', 'Pump installation', 'Water tank installation', 'Bathroom plumbing', 'Pipe installation', 'Drainage maintenance', 'Borehole Technician'],
       ic: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>' },
     { t: 'Cleaning & Housekeeping', cat: 'Cleaning Services', d: 'A spotless home with move-in, deep and routine cleaning.',
-      ex: ['Home cleaning', 'Deep cleaning', 'Move-in / out', 'Post-construction'],
+      ex: ['General cleaning', 'Deep cleaning', 'Move-in / move-out cleaning', 'Post-construction cleaning', 'Upholstery & carpet cleaning', 'Water tank cleaning'],
       ic: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>' },
     { t: 'Interiors & Finishing', cat: 'Interior & Finishing Services', d: 'POP ceilings, painting, wallpaper and tiling with a fine finish.',
-      ex: ['POP ceilings', 'Painting', 'Wallpaper', 'Tiling', 'Wall panels', 'SPC flooring'],
+      ex: ['POP ceiling installation', 'Painting services', 'Wallpaper installation', 'Tile installation', 'Wall panel installation', 'SPC flooring installation', 'Floating shelf installation', 'Decorative lighting'],
       ic: '<rect width="16" height="6" x="2" y="2" rx="2"/><path d="M10 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 0 2-2V7"/><rect width="4" height="6" x="8" y="16" rx="1"/>' },
     { t: 'Furniture & Fittings', cat: 'Furniture & Interior Services', d: 'Custom furniture, wardrobes, shelves and curtains built to fit.',
-      ex: ['Custom furniture', 'Wardrobes', 'TV consoles', 'Floating shelves', 'Curtains'],
+      ex: ['Furniture Maker', 'Wardrobe Installer', 'TV Console Installer', 'Floating Shelf Installer', 'Curtain Installer', 'Cabinet Maker'],
       ic: '<path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 11v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-4 0Z"/><path d="M4 18v2"/><path d="M20 18v2"/>' },
     { t: 'Solar & Power Backup', cat: 'Solar Services', d: 'Stay powered around the clock with solar, inverters and batteries.',
-      ex: ['Solar panels', 'Inverter install', 'Battery banks', 'Solar lighting', 'Maintenance'],
+      ex: ['Solar panel installation', 'Inverter installation', 'Battery installation', 'Solar light installation', 'Solar maintenance', 'Complete solar system setup'],
       ic: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
     { t: 'Appliance Repairs', cat: 'Appliance Repair Services', d: 'Fridges, washers, cookers and more, back to working order.',
-      ex: ['Refrigerators', 'Washing machines', 'Dryers', 'Microwaves', 'Cookers'],
+      ex: ['Refrigerator repairs', 'Washing machine repairs', 'Dryer repairs', 'Microwave repairs', 'Electric cooker repairs', 'Freezer repairs', 'Water dispenser repairs'],
       ic: '<path d="M3 6h3"/><path d="M17 6h.01"/><rect width="18" height="20" x="3" y="2" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M12 18a2.5 2.5 0 0 0 0-5 2.5 2.5 0 0 1 0-5"/>' },
     { t: 'Security & Surveillance', cat: 'CCTV & Security Systems', d: 'Cameras, alarms and access control to keep your home safe.',
-      ex: ['Home CCTV', 'Alarm systems', 'Access control', 'Electric fence', 'Intercoms'],
+      ex: ['CCTV installation', 'Alarm systems', 'Access control systems', 'Electric fence installation', 'Video intercom systems', 'Motion sensors', 'CCTV repair & maintenance'],
       ic: '<path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2"/>' },
     { t: 'Outdoor & Garden', cat: 'Outdoor Services', d: 'Gardening, landscaping and pest control for a fresh exterior.',
-      ex: ['Gardening', 'Landscaping', 'Tree cutting', 'Fumigation', 'Pest control'],
+      ex: ['Gardener', 'Landscaper', 'Tree Cutter', 'Fumigation Expert', 'Pest Control Technician'],
       ic: '<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>' },
   ];
 
@@ -86,16 +90,32 @@
         <h2>Everything your home needs.</h2>
         <p class="section-sub">Verified professionals for every part of your home. Tap any service to book in minutes.</p>
       </div>
-      <div class="aud-grid">
+      <div class="svc-cat-grid">
         <% offerings.forEach(function (o) { %>
-          <article class="aud-card" data-animate>
-            <span class="aud-ic"><%- svg(o.ic) %></span>
-            <h3><%= o.t %></h3>
-            <p><%= o.d %></p>
-            <div class="aud-chips">
-              <% o.ex.forEach(function (e) { %><span class="aud-chip"><%= e %></span><% }); %>
+          <article class="svc-cat-card" data-animate>
+            <header class="svc-cat-head">
+              <span class="svc-cat-ic" aria-hidden="true"><%- svg(o.ic) %></span>
+              <div class="svc-cat-head-text">
+                <span class="svc-cat-tag">Category</span>
+                <h3 class="svc-cat-title"><%= o.t %></h3>
+                <p class="svc-cat-desc"><%= o.d %></p>
+              </div>
+            </header>
+            <div class="svc-tile-scroller" role="list" aria-label="<%= o.t %> services">
+              <% o.ex.forEach(function (e) { %>
+                <a
+                  role="listitem"
+                  href="/book-a-service?category=<%= encodeURIComponent(o.cat) %>&service=<%= encodeURIComponent(e) %>&segment=residential#request-form"
+                  class="svc-tile"
+                  aria-label="Book <%= e %> under <%= o.t %>"
+                >
+                  <span class="svc-tile-name"><%= e %></span>
+                  <span class="svc-tile-arrow" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                  </span>
+                </a>
+              <% }); %>
             </div>
-            <a href="/book-a-service?category=<%= encodeURIComponent(o.cat) %><%= o.grp ? '&group=' + encodeURIComponent(o.grp) : '' %>&segment=residential#request-form" class="aud-card-link">Book this <span aria-hidden="true">→</span></a>
           </article>
         <% }); %>
       </div>

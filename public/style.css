@@ -3191,6 +3191,193 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
 }
 .aud-card:hover .aud-card-link { gap: 10px; }
 
+/* ── Category cards with per-service tiles (residential / commercial /
+ *    institutions pages). One large card per catalogue category, with a
+ *    grid (desktop) or horizontal snap-scroller (mobile) of individual
+ *    service tiles beneath its header — each tile deep-links straight to
+ *    the booking form with the specific service pre-filled.
+ *    Kept in its own namespace (.svc-cat-*) so redesigning it can't touch
+ *    the .aud-card layout still used on business-partnerships, business-
+ *    register and business pages. ────────────────────────────────────── */
+.svc-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  gap: 22px;
+  margin-top: 44px;
+}
+.svc-cat-card {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 26px 26px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  transition: transform .4s cubic-bezier(.16,1,.3,1),
+              box-shadow .4s cubic-bezier(.16,1,.3,1),
+              border-color .3s ease;
+}
+.svc-cat-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 26px 60px -32px rgba(20,20,25,0.30);
+  border-color: rgba(212,175,55,0.35);
+}
+
+.svc-cat-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.svc-cat-ic {
+  flex: 0 0 auto;
+  width: 54px; height: 54px;
+  border-radius: 15px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--gold-dark);
+  background: linear-gradient(145deg, rgba(212,175,55,0.20), rgba(212,175,55,0.05));
+  box-shadow: inset 0 0 0 1px rgba(212,175,55,0.22);
+  transition: background .35s ease, color .35s ease, box-shadow .35s ease, transform .35s ease;
+}
+.svc-cat-ic svg { width: 26px; height: 26px; }
+.svc-cat-card:hover .svc-cat-ic {
+  background: linear-gradient(145deg, var(--gold-light), var(--gold-dark));
+  color: #1c1a12;
+  box-shadow: 0 12px 26px -10px rgba(212,175,55,0.55);
+  transform: translateY(-2px) rotate(-3deg);
+}
+.svc-cat-head-text { min-width: 0; }
+.svc-cat-tag {
+  display: inline-block;
+  font-size: 11px; font-weight: 800; letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: var(--gold-dark);
+  margin-bottom: 8px;
+}
+.svc-cat-title {
+  font-size: 1.42rem;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: var(--dark);
+  margin-bottom: 6px;
+  line-height: 1.2;
+}
+.svc-cat-desc {
+  color: var(--gray);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* Service tiles — horizontal snap-scroller on narrow screens, wrap grid on
+ * wider ones. `flex-wrap:wrap` + `overflow-x:auto` might sound contradictory
+ * but they don't fight: at desktop widths every tile fits per row and there's
+ * nothing to scroll; on mobile the fixed `min-width` on each tile pushes them
+ * past the container width so horizontal scroll kicks in. */
+.svc-tile-scroller {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;                /* Firefox */
+  padding-bottom: 2px;                  /* room for the focus ring on tiles */
+}
+.svc-tile-scroller::-webkit-scrollbar { display: none; } /* Safari/Chrome */
+
+.svc-tile {
+  flex: 1 1 calc((100% - 20px) / 3);
+  min-width: 148px;                     /* forces overflow → snap-scroll on phones */
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 15px;
+  background: var(--gray-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--dark);
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  transition: transform .28s cubic-bezier(.16,1,.3,1),
+              background .28s ease,
+              border-color .28s ease,
+              color .28s ease,
+              box-shadow .28s ease;
+}
+.svc-tile:hover,
+.svc-tile:focus-visible {
+  background: #fff;
+  border-color: rgba(212,175,55,0.55);
+  color: var(--gold-dark);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -14px rgba(212,175,55,0.55);
+  outline: none;
+}
+.svc-tile-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.svc-tile-arrow {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center; justify-content: center;
+  width: 26px; height: 26px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gold-dark);
+  transition: transform .28s cubic-bezier(.16,1,.3,1),
+              background .28s ease;
+}
+.svc-tile:hover .svc-tile-arrow,
+.svc-tile:focus-visible .svc-tile-arrow {
+  transform: translateX(3px);
+  background: rgba(212,175,55,0.14);
+}
+
+/* Two tiles per row on medium-narrow, single column below that but still
+ * horizontally scrolling because min-width keeps them wide enough. */
+@media (max-width: 900px) {
+  .svc-tile { flex-basis: calc((100% - 10px) / 2); }
+}
+@media (max-width: 620px) {
+  .svc-cat-card { padding: 22px 20px 20px; border-radius: 20px; }
+  .svc-cat-title { font-size: 1.28rem; }
+  .svc-tile-scroller {
+    flex-wrap: nowrap;                  /* strict horizontal swipe on phones */
+    margin-inline: -20px;               /* bleed edge-to-edge so the first tile aligns with the card padding start */
+    padding-inline: 20px;
+  }
+  .svc-tile {
+    flex: 0 0 auto;
+    min-width: 62%;                     /* two-and-a-bit tiles visible at a time */
+  }
+}
+@media (max-width: 420px) {
+  .svc-tile { min-width: 72%; }
+}
+
+/* Prefers-reduced-motion: strip transforms/animations, keep colour cues. */
+@media (prefers-reduced-motion: reduce) {
+  .svc-cat-card,
+  .svc-cat-ic,
+  .svc-tile,
+  .svc-tile-arrow {
+    transition: background .2s ease, color .2s ease, border-color .2s ease;
+    transform: none !important;
+  }
+  .svc-tile-scroller { scroll-behavior: auto; }
+}
+
 /* ── Staff tiles (Residential household / Commercial support) ────────────── */
 .home-staff, .staff-section { padding: 18px 0 78px; }
 .staff-grid {
