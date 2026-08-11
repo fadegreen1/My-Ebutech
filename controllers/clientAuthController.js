@@ -361,7 +361,14 @@ exports.login = async (req, res, next) => {
     const client = await Client.findOne({ email }).select('+passwordHash');
     const ok = client && (await client.checkPassword(password));
     if (!ok) {
-      return next(new AppError('Email or password is incorrect.', 401));
+      // Deliberately identical whether the email is unknown, the password is
+      // wrong, or the account has no password because it was created through
+      // Google — branching here would turn this into an account-existence
+      // oracle. The hint covers the Google case without confirming anything.
+      return next(new AppError(
+        'Email or password is incorrect. If you signed up with Google, use the Google button below.',
+        401,
+      ));
     }
 
     client.lastLogin = new Date();
@@ -635,20 +642,23 @@ async function resolveGoogleClient(payload) {
   //    unique email index, and surfaced as "an account already exists" — locking
   //    people out of their own account.
   if (!client && email) {
-    client = await Client.findOne({ email }).select('+passwordHash');
+    client = await Client.findOne({ email });
     if (client) {
       client.googleId = googleId;
       client.googleEmailVerifiedAt = new Date();
-      // A password on an account whose email was never confirmed was set by
-      // someone who never proved they own the address — and registration does
-      // not require that proof up front. Google has just proved it for this
-      // person, so retire that unverified password rather than leave it as a
-      // way into an account they now hold. They can set a fresh one through
-      // forgot-password, which sends a code to this same inbox.
-      if (!client.emailVerifiedAt && client.passwordHash) {
-        client.passwordHash = undefined;
-        logger.info(`Retired unverified password on ${email} while linking Google`);
-      }
+      // The password is deliberately left in place.
+      //
+      // An earlier version cleared it whenever the account's email was still
+      // unverified, on the theory that whoever set it had not proved they owned
+      // the address. In practice the overwhelmingly common case is one person
+      // who signed up with a password, never clicked the verification mail, and
+      // then used the Google button — and silently destroying their password
+      // locks them out of their own account with no explanation. That is a
+      // certain harm traded against a speculative one.
+      //
+      // The pre-registration risk it guarded is already contained: an
+      // unverified account cannot book, and linking here marks the email
+      // verified (below) because Google has just proved ownership.
     }
   }
 
