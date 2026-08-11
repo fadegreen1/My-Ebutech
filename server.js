@@ -21,6 +21,13 @@ const startServer = async () => {
   const ensureAdmins = require('./utils/ensureAdmins');
   await ensureAdmins();
 
+  // Repair unique indexes on clients that were built without a null-skipping
+  // rule. One of those permits only a single document to omit the field, which
+  // silently capped sign-ups at one account (see the file for the full story).
+  // Idempotent, and never fatal.
+  const { repairClientIndexes } = require('./utils/repairClientIndexes');
+  await repairClientIndexes();
+
   // Non-blocking email connectivity check — surfaces a clear log at boot so a
   // blocked SMTP port (connect ETIMEDOUT) or misconfig is obvious before a form
   // is submitted. Provider-aware: true for SMTP *or* Brevo.

@@ -30,9 +30,6 @@ const clientSchema = new mongoose.Schema(
     phone: {
       type: String,
       trim: true,
-      unique: true,
-      sparse: true, // don't index the "no phone yet" Google-only accounts
-      index: true,
     },
     phoneVerifiedAt: { type: Date, default: null },
 
@@ -48,9 +45,6 @@ const clientSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
       maxlength: 200,
-      unique: true,
-      sparse: true,
-      index: true,
     },
     emailVerifiedAt: { type: Date, default: null },
     avatarUrl: { type: String, trim: true, maxlength: 500 },
@@ -82,9 +76,6 @@ const clientSchema = new mongoose.Schema(
     googleId: {
       type: String,
       trim: true,
-      unique: true,
-      sparse: true,
-      index: true,
     },
     googleEmailVerifiedAt: { type: Date, default: null },
 
@@ -147,6 +138,32 @@ const clientSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// ── Unique-but-optional identities ──────────────────────────────────────────
+// phone, email and googleId are each unique *when present*, and most accounts
+// legitimately omit at least one: an email sign-up has no phone and no
+// googleId. Declared here as partial indexes rather than `unique: true` on the
+// field, because a plain unique index treats "absent" as null and then permits
+// only ONE document without the field — the first account saves and every one
+// after it fails with a duplicate-key error.
+//
+// A partial filter is used instead of `sparse` because sparse only skips
+// missing fields; a field explicitly set to null is still indexed. Matching on
+// `$type: 'string'` covers both.
+//
+// Changing these options does not repair an index that already exists —
+// Mongoose issues createIndex, MongoDB answers IndexOptionsConflict, and the
+// old definition survives. utils/repairClientIndexes.js drops the stale one at
+// startup so the definition below can actually take effect.
+const uniqueWhenPresent = (field) =>
+  clientSchema.index(
+    { [field]: 1 },
+    { unique: true, partialFilterExpression: { [field]: { $type: 'string' } } }
+  );
+
+uniqueWhenPresent('phone');
+uniqueWhenPresent('email');
+uniqueWhenPresent('googleId');
 
 // Hide deleted accounts from every ordinary query, matching the pattern used
 // by ContactInquiry.
