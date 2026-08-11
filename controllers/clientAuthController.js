@@ -80,8 +80,17 @@ function googleSignInEnabled() {
 // This needs a *Web* OAuth client (id + secret), distinct from the native
 // client IDs used only to verify app-side ID tokens. Falls back to the first
 // GOOGLE_CLIENT_ID audience when a dedicated web id isn't set separately.
-const OAUTH_CLIENT_ID = String(process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_AUDIENCES[0] || '').trim();
-const OAUTH_CLIENT_SECRET = String(process.env.GOOGLE_OAUTH_CLIENT_SECRET || '').trim();
+// Accept either naming. GOOGLE_OAUTH_* is the documented pair, but the obvious
+// name to reach for alongside an existing GOOGLE_CLIENT_ID is GOOGLE_CLIENT_SECRET
+// — and a secret set under that name being silently ignored is indistinguishable
+// from "Google is broken": the flag stays false and the app hides the button.
+// So read both, and let the explicit GOOGLE_OAUTH_* win when it's set.
+const OAUTH_CLIENT_ID = String(
+  process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_AUDIENCES[0] || ''
+).trim();
+const OAUTH_CLIENT_SECRET = String(
+  process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || ''
+).trim();
 
 function googleOAuthEnabled() {
   return Boolean(OAUTH_CLIENT_ID && OAUTH_CLIENT_SECRET);

@@ -90,9 +90,15 @@ app.use(
 );
 
 // ── Global Rate Limiter ───────────────────────────────────────────────────────
+// NOTE ON THE LIMIT: this is per IP, and Nigerian mobile carriers put huge
+// numbers of subscribers behind carrier-grade NAT — so a single IP here is
+// often many real customers, not one. 100/15min was low enough that a busy
+// period (or one person's app doing its normal launch fetches) could 429
+// genuine traffic. Sensitive endpoints keep their own tighter, purpose-built
+// limiters; this one is only a blunt backstop against runaway clients.
 const globalLimiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || 900000),
-  max: parseInt(process.env.RATE_LIMIT_MAX || 100),
+  max: parseInt(process.env.RATE_LIMIT_MAX || 1000),
   message: {
     status: 'fail',
     message: 'Too many requests from this IP. Please try again later.',
@@ -542,6 +548,20 @@ app.get('/api/app-config', (req, res) => {
         // taps a button that would dead-end on an unconfigured /start.
         googleSignIn: require('./controllers/clientAuthController').googleOAuthEnabled(),
         liveTracking: false, // Phase 7, not built yet
+      },
+
+      // Which Google pieces are configured. Booleans only — never the values.
+      // Exists because "googleSignIn: false" alone is undebuggable: it can't
+      // tell you *which* env var is missing, so a mistyped name looks exactly
+      // like a broken feature. The app's connection test surfaces this.
+      diagnostics: {
+        googleClientIdSet: Boolean(
+          (process.env.GOOGLE_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '').trim()
+        ),
+        googleClientSecretSet: Boolean(
+          (process.env.GOOGLE_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || '').trim()
+        ),
+        emailConfigured: require('./utils/email').emailEnabled(),
       },
 
       // Soft/hard upgrade prompts. `minSupportedVersion` is the version below

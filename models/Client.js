@@ -190,9 +190,20 @@ clientSchema.statics.hashOauthCode = function (code) {
 };
 
 // ── Password (email sign-in) ─────────────────────────────────────────────────
-/** Hash and store a new password. Cost 12, matching worker PINs / admins. */
+/**
+ * Hash and store a new password.
+ *
+ * Cost 10, not 12. `bcryptjs` is a pure-JavaScript implementation (no native
+ * bindings), and this runs on a shared-CPU free tier — each extra cost factor
+ * doubles the work, so 12 can take tens of seconds there and push a sign-up
+ * past the client's request timeout, which reads as "loading forever". 10 is
+ * ~4x faster and still the widely used default for consumer passwords.
+ * Override with BCRYPT_COST once the service has real CPU.
+ */
+const BCRYPT_COST = Math.min(Math.max(parseInt(process.env.BCRYPT_COST, 10) || 10, 8), 14);
+
 clientSchema.methods.setPassword = async function (plain) {
-  this.passwordHash = await bcrypt.hash(String(plain), 12);
+  this.passwordHash = await bcrypt.hash(String(plain), BCRYPT_COST);
 };
 
 /** Verify a candidate password. Always false when no password is set. */

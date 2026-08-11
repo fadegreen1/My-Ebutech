@@ -52,9 +52,15 @@ const emailAuthLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+// Deliberately not tiny. Nigerian mobile networks put large numbers of
+// subscribers behind carrier-grade NAT, so one IP can represent hundreds of
+// real customers — a limit of a handful per window would lock out genuine
+// sign-ups during any busy period. Per-account throttles (one reset email per
+// minute, one verification email per minute) are what actually stop email
+// flooding; this IP limit is only a coarse backstop.
 const emailSendLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 6,
+  max: 40,
   message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
