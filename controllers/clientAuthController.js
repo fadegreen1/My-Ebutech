@@ -681,6 +681,63 @@ async function resolveGoogleClient(payload) {
 }
 
 /**
+ * Resolve the account for a verified Google payload and persist it, recovering
+ * from a duplicate-key collision instead of failing the sign-in.
+ *
+ * Why the recovery is necessary: every ordinary query is filtered by the
+ * `isDeleted` pre-hook, but a soft-deleted row still occupies the unique
+ * indexes on email/googleId. So a lookup can legitimately find nothing and the
+ * insert then collide with a row we are not allowed to see — which reached
+ * users as "an account with these details already exists" on an address that
+ * looked brand new, with no way forward. Deleting an account also left its
+ * googleId in place, so simply signing back in with Google hit the same wall.
+ */
+async function saveGoogleClient(payload) {
+  try {
+    const { client, isNew } = await resolveGoogleClient(payload);
+    await client.save();
+    return { client, isNew };
+  } catch (err) {
+    if (!err || err.code !== 11000) throw err;
+    logger.warn(`Google link collided on ${JSON.stringify(err.keyValue || {})}; recovering`);
+
+    const googleId = String(payload.sub);
+    const email = String(payload.email || '').trim().toLowerCase();
+
+    // Look again, this time including the soft-deleted rows the first lookup
+    // could not see. That row IS the collision.
+    const opts = { withDeleted: true };
+    let client = await Client.findOne({ googleId }).select('+isDeleted').setOptions(opts);
+    if (!client && email) {
+      client = await Client.findOne({ email }).select('+isDeleted').setOptions(opts);
+    }
+    if (!client) throw err; // genuinely unexpected — let the caller report it
+
+    // Signing in with Google reinstates an account the person had deleted;
+    // refusing would strand them behind a row they can neither see nor reuse.
+    if (client.isDeleted) {
+      client.isDeleted = false;
+      client.deletedAt = null;
+      client.isActive = true;
+      // deleteMe parks the number as "deleted:<id>" to free it — clear that so
+      // the reinstated account can hold a real one again.
+      if (typeof client.phone === 'string' && client.phone.startsWith('deleted:')) {
+        client.phone = undefined;
+      }
+      logger.info(`Reinstated deleted account via Google: ${email || googleId.slice(0, 8)}`);
+    }
+
+    client.googleId = googleId;
+    client.googleEmailVerifiedAt = new Date();
+    if (!client.emailVerifiedAt) client.emailVerifiedAt = new Date();
+    if (email && !client.email) client.email = email;
+    client.lastLogin = new Date();
+    await client.save();
+    return { client, isNew: false };
+  }
+}
+
+/**
  * POST /api/client/auth/google   { idToken }
  *
  * Legacy path: sign in with a Google ID token obtained *client-side*. Kept for
@@ -722,8 +779,7 @@ exports.googleSignIn = async (req, res, next) => {
       return next(new AppError('Your Google email is not verified. Please verify it with Google and try again.', 401));
     }
 
-    const { client, isNew } = await resolveGoogleClient(payload);
-    await client.save();
+    const { client, isNew } = await saveGoogleClient(payload);
 
     const token = sendToken(res, client);
 
@@ -846,7 +902,7 @@ exports.googleCallback = async (req, res, next) => {
       return fail('Your Google email is not verified. Please verify it with Google and try again.');
     }
 
-    const { client, isNew } = await resolveGoogleClient(payload);
+    const { client, isNew } = await saveGoogleClient(payload);
     const handoff = client.setOauthExchange(isNew);
     await client.save();
 
@@ -959,6 +1015,11 @@ exports.deleteMe = async (req, res, next) => {
     c.email = undefined;
     c.addresses = [];
     c.pushTokens = [];
+    // Release the Google identity too. A soft-deleted row is invisible to every
+    // lookup but still holds its unique indexes, so leaving googleId behind
+    // meant signing back in with Google collided with a row we could not see.
+    c.googleId = undefined;
+    c.passwordHash = undefined;
     // Free the number so the person can sign up again later, while keeping the
     // row for referential integrity.
     c.phone = `deleted:${c._id}`;
