@@ -624,12 +624,31 @@ async function resolveGoogleClient(payload) {
   let client = await Client.findOne({ googleId });
   let isNew = false;
 
-  // 2. Fall back to email match against a phone-verified client, and link.
+  // 2. Fall back to matching the email address, and link Google into that same
+  //    row. Email is the account identity now, and Google has already told us
+  //    (email_verified) that this person controls this address — so an existing
+  //    account holding it is theirs.
+  //
+  //    This used to require `phoneVerifiedAt != null`, from when phone was the
+  //    identity. Once accounts became email-first that condition matched almost
+  //    nothing, so Google sign-in fell through to "create", collided with the
+  //    unique email index, and surfaced as "an account already exists" — locking
+  //    people out of their own account.
   if (!client && email) {
-    client = await Client.findOne({ email, phoneVerifiedAt: { $ne: null } });
+    client = await Client.findOne({ email }).select('+passwordHash');
     if (client) {
       client.googleId = googleId;
       client.googleEmailVerifiedAt = new Date();
+      // A password on an account whose email was never confirmed was set by
+      // someone who never proved they own the address — and registration does
+      // not require that proof up front. Google has just proved it for this
+      // person, so retire that unverified password rather than leave it as a
+      // way into an account they now hold. They can set a fresh one through
+      // forgot-password, which sends a code to this same inbox.
+      if (!client.emailVerifiedAt && client.passwordHash) {
+        client.passwordHash = undefined;
+        logger.info(`Retired unverified password on ${email} while linking Google`);
+      }
     }
   }
 
