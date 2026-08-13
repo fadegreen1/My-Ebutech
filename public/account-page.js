@@ -257,21 +257,56 @@
   }
 
   // ── Boot ─────────────────────────────────────────────────────────────────────
+  // The server is on a free tier that can cold-start slowly, so the boot request
+  // must never leave the spinner running forever. A real 401 means "not signed
+  // in" → go to sign in. Anything else (timeout, network, 5xx) shows a retry
+  // instead of a silent, endless "Loading…" — and never bounces a possibly
+  // signed-in user to /login on a transient blip.
+  var BOOT_TIMEOUT_MS = 30000;
+
+  function bootError(message) {
+    var el = qs('accountLoading');
+    if (!el) return;
+    el.innerHTML =
+      '<div class="acct-empty" style="max-width:360px">' +
+        '<div class="acct-empty-title">' + esc(message || 'We couldn’t load your account') + '</div>' +
+        '<p>Your connection or our server may be waking up. This can take up to a minute on the first try.</p>' +
+        '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">' +
+          '<button type="button" class="btn btn-primary" id="bootRetry">Try again</button>' +
+          '<a class="btn btn-outline-dark" href="/login?next=/account">Sign in</a>' +
+        '</div>' +
+      '</div>';
+    var r = qs('bootRetry');
+    if (r) r.addEventListener('click', function () { location.reload(); });
+  }
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { reject(new Error('timeout')); }, ms);
+      promise.then(function (v) { clearTimeout(t); resolve(v); },
+                   function (e) { clearTimeout(t); reject(e); });
+    });
+  }
+
+  function boot() {
+    withTimeout(req('GET', AUTH + '/me'), BOOT_TIMEOUT_MS).then(function (res) {
+      if (res.status === 401) { location.replace('/login?next=/account'); return; }
+      if (!res.ok) { bootError(); return; }
+      client = (res.data && res.data.data && res.data.data.client) || (res.data && res.data.data) || null;
+      if (!client) { location.replace('/login?next=/account'); return; }
+
+      qs('accountLoading').hidden = true;
+      qs('accountBody').hidden = false;
+      renderProfile();
+      renderAddresses();
+      wire();
+      loadBookings();
+    }).catch(function () {
+      bootError();
+    });
+  }
+
   wireMenu();
   activate(location.hash.slice(1) || 'bookings');
-
-  req('GET', AUTH + '/me').then(function (res) {
-    if (!res.ok) { location.replace('/login?next=/account'); return; }
-    client = (res.data && res.data.data && res.data.data.client) || (res.data && res.data.data) || null;
-    if (!client) { location.replace('/login?next=/account'); return; }
-
-    qs('accountLoading').hidden = true;
-    qs('accountBody').hidden = false;
-    renderProfile();
-    renderAddresses();
-    wire();
-    loadBookings();
-  }).catch(function () {
-    location.replace('/login?next=/account');
-  });
+  boot();
 })();

@@ -231,18 +231,30 @@
     var loading = qs('verifyLoading');
 
     // Resolve the session first: not signed in -> login; already verified ->
-    // account. Only then reveal the form.
+    // account. Only then reveal the form. A cold-starting free-tier server must
+    // never leave this on "Loading…" forever, so the lookup is bounded: on a
+    // real 401 we go to sign in, but on a timeout or transient error we reveal
+    // the form anyway (the cjwt cookie still authenticates the confirm call).
+    var reveal = function (email) {
+      if (loading) loading.hidden = true;
+      if (card) card.hidden = false;
+      var emailEl = qs('verifyEmail');
+      if (emailEl && email) emailEl.textContent = email;
+    };
+    var timer = setTimeout(reveal, 30000);
     fetch(API + '/me', { credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (r) {
+        if (r.status === 401) { clearTimeout(timer); location.replace('/login?next=/verify-email'); return null; }
+        return r.ok ? r.json() : {};
+      })
       .then(function (body) {
+        if (body === null) return;        // already redirecting
+        clearTimeout(timer);
         var c = (body && body.data && body.data.client) || body.data || {};
         if (c.emailVerified) { location.replace('/account'); return; }
-        if (loading) loading.hidden = true;
-        if (card) card.hidden = false;
-        var emailEl = qs('verifyEmail');
-        if (emailEl && c.email) emailEl.textContent = c.email;
+        reveal(c.email);
       })
-      .catch(function () { location.replace('/login?next=/verify-email'); });
+      .catch(function () { clearTimeout(timer); reveal(); });
 
     verifyForm.addEventListener('submit', function (e) {
       e.preventDefault();
