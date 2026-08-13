@@ -1,0 +1,110 @@
+<%- include('../partials/head-nav', { title, desc, active, mode, noindex }) %>
+
+  <!-- ==================== MY ACCOUNT ==================== -->
+  <!-- Signed-in area. account-page.js fetches /auth/me on load; a missing or
+       expired session bounces to /login?next=/account. Everything below is a
+       shell the script fills. -->
+  <section class="account-section">
+    <div class="container account-container">
+
+      <!-- Resolving the session -->
+      <div class="account-loading" id="accountLoading">
+        <div class="auth-spinner" aria-hidden="true"></div>
+        <p>Loading your account&hellip;</p>
+      </div>
+
+      <div id="accountBody" hidden>
+        <!-- Header -->
+        <header class="account-header">
+          <div class="account-avatar" id="accountAvatar"><span id="accountInitials"></span></div>
+          <div class="account-id">
+            <h1 class="account-name" id="accountName">Your account</h1>
+            <div class="account-email-row">
+              <span class="account-email" id="accountEmail"></span>
+              <span class="account-badge account-badge-verified" id="accountVerified" hidden>Verified</span>
+              <span class="account-badge account-badge-unverified" id="accountUnverified" hidden>Unverified</span>
+            </div>
+          </div>
+        </header>
+
+        <!-- Verify-your-email banner (only when unverified) -->
+        <div class="account-banner" id="verifyBanner" hidden>
+          <div>
+            <strong>Verify your email to book.</strong>
+            <span>Confirm your address so you can request a service.</span>
+          </div>
+          <a href="/verify-email" class="btn btn-primary account-banner-btn">Verify email</a>
+        </div>
+
+        <p class="account-msg" id="accountMsg" role="status" hidden></p>
+
+        <div class="account-grid">
+          <!-- Left column -->
+          <div class="account-col">
+            <!-- Profile details -->
+            <section class="account-card">
+              <h2 class="account-card-title">Profile</h2>
+              <form class="account-inline" id="nameForm" novalidate>
+                <label class="auth-field">
+                  <span class="auth-label">Full name</span>
+                  <input type="text" id="profileName" class="auth-input" autocomplete="name"
+                         placeholder="Add your name" maxlength="120" />
+                </label>
+                <button type="submit" class="btn btn-outline-dark account-save" id="saveNameBtn">Save</button>
+              </form>
+            </section>
+
+            <!-- Security -->
+            <section class="account-card">
+              <h2 class="account-card-title">Security</h2>
+              <div class="account-row" id="passwordRow">
+                <div class="account-row-body">
+                  <span class="account-row-label" id="passwordLabel">Password</span>
+                  <span class="account-row-hint" id="passwordHint"></span>
+                </div>
+                <a href="/forgot-password" class="account-row-action" id="passwordAction">Change</a>
+              </div>
+              <div class="account-row" id="googleRow" hidden>
+                <div class="account-row-body">
+                  <span class="account-row-label">Google</span>
+                  <span class="account-row-hint">Connected</span>
+                </div>
+                <span class="account-row-tag">Linked</span>
+              </div>
+            </section>
+
+            <!-- Saved addresses -->
+            <section class="account-card">
+              <h2 class="account-card-title">Saved addresses</h2>
+              <ul class="account-addresses" id="addressList"></ul>
+              <form class="account-address-form" id="addressForm" novalidate>
+                <input type="text" id="addrLabel" class="auth-input" placeholder="Label (e.g. Home)" maxlength="40" />
+                <input type="text" id="addrLine" class="auth-input" placeholder="Address" maxlength="300" required />
+                <input type="text" id="addrState" class="auth-input" placeholder="State (optional)" maxlength="60" />
+                <button type="submit" class="btn btn-outline-dark account-save" id="addAddrBtn">Add address</button>
+              </form>
+            </section>
+          </div>
+
+          <!-- Right column -->
+          <div class="account-col">
+            <section class="account-card">
+              <div class="account-card-head">
+                <h2 class="account-card-title">Booking history</h2>
+                <a href="/book-a-service" class="account-row-action">Book a service</a>
+              </div>
+              <div class="account-bookings" id="bookingList">
+                <p class="account-empty" id="bookingEmpty" hidden>No bookings yet.</p>
+              </div>
+            </section>
+
+            <button type="button" class="account-signout" id="signOutBtn">Sign out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="/account-page.js"></script>
+
+<%- include('../partials/footer') %>

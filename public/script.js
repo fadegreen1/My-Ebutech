@@ -382,6 +382,25 @@
     const step1Text = ['reqAddress'].map((id) => document.getElementById(id));
     const step2Text = ['reqName', 'reqEmail', 'reqPhone', 'reqMessage'].map((id) => document.getElementById(id));
 
+    // Pre-fill the contact step for a signed-in client, so they don't retype
+    // details we already hold. Same-origin, so the cjwt cookie authenticates it;
+    // signed-out or unauthenticated just leaves the fields blank. Never
+    // overwrites something the person has already typed.
+    fetch('/api/client/auth/me', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        const c = body && body.data && (body.data.client || body.data);
+        if (!c) return;
+        const setIfEmpty = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && !el.value.trim() && val) el.value = val;
+        };
+        setIfEmpty('reqName', c.fullName);
+        setIfEmpty('reqEmail', c.email);
+        setIfEmpty('reqPhone', c.phone);
+      })
+      .catch(() => { /* booking works fine signed-out */ });
+
     function markInvalid(el, invalid) {
       if (!el) return;
       el.style.borderColor = invalid ? '#e53935' : '';

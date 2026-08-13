@@ -235,6 +235,19 @@ app.use((req, res, next) => {
   res.locals.siteOrigin = SITE_ORIGIN;
   res.locals.currentPath = req.path;
   res.locals.heroVer = assetVersionOf(HERO_FILES);
+
+  // Whether a client session cookie is present and valid, so the shared nav can
+  // show "Account" instead of "Sign in". Cheap: verifies the JWT only, no DB
+  // hit — the account page fetches the real details over the API.
+  res.locals.isClientAuthed = false;
+  try {
+    const t = req.cookies && req.cookies.cjwt;
+    if (t) {
+      const d = require('jsonwebtoken').verify(t, process.env.JWT_SECRET);
+      if (d && d.kind === 'client') res.locals.isClientAuthed = true;
+    }
+  } catch { /* not signed in, or an expired/tampered cookie — treat as guest */ }
+
   next();
 });
 
@@ -422,6 +435,31 @@ app.get('/book-a-service', (req, res) => {
   res.render(meta.view, { title: meta.title, desc: meta.desc, active: 'book-a-service', mode: 'personal', segment, allowedCategories, allowedGroups });
 });
 app.get('/our-professionals', renderPage('our-professionals'));
+
+// ── Client account pages (email + password, or Google) ───────────────────────
+// Thin server-rendered shells; the forms talk to the existing /api/client/auth
+// endpoints over the same-origin `cjwt` cookie. noindex — these are personal
+// pages, not marketing surface.
+const clientPage = (view, title, desc, active) => (req, res) =>
+  res.render(view, {
+    title, desc, active, mode: 'personal', noindex: true,
+    // Only offer "Continue with Google" when the web OAuth client is actually
+    // configured — same flag the app reads from /api/app-config. Hiding it beats
+    // showing a button that can only bounce back with an error.
+    googleEnabled: require('./controllers/clientAuthController').googleOAuthEnabled(),
+  });
+
+app.get('/login', clientPage(
+  'pages/login', 'Sign in | EBUTECH', 'Sign in to your EBUTECH account.', 'login'));
+app.get('/create-account', clientPage(
+  'pages/create-account', 'Create your account | EBUTECH',
+  'Create an EBUTECH account to book verified professionals and track your jobs.', 'create-account'));
+app.get('/forgot-password', clientPage(
+  'pages/forgot-password', 'Reset your password | EBUTECH', 'Reset your EBUTECH password.', 'login'));
+app.get('/verify-email', clientPage(
+  'pages/verify-email', 'Verify your email | EBUTECH', 'Confirm your EBUTECH email address.', 'login'));
+app.get('/account', clientPage(
+  'pages/account', 'My account | EBUTECH', 'Your EBUTECH account, bookings and saved addresses.', 'account'));
 
 // Friendly entry point for the worker portal (the static login page).
 // (/worker and /worker/dashboard are served by the portal routes above.)

@@ -1,0 +1,57 @@
+<%- include('../partials/head-nav', { title, desc, active, mode, noindex }) %>
+
+  <!-- ==================== SIGN IN ==================== -->
+  <section class="auth-section">
+    <div class="auth-wrap">
+      <div class="auth-card" id="loginCard">
+        <div class="auth-head">
+          <span class="auth-eyebrow">Welcome back</span>
+          <h1 class="auth-title">Sign in to EBUTECH</h1>
+          <p class="auth-lead">Book verified professionals and keep every job in one place.</p>
+        </div>
+
+        <!-- Filled in by the Google callback when a browser sign-in fails, and by
+             the client script for other errors. -->
+        <p class="auth-alert" id="authAlert" role="alert" hidden></p>
+
+        <form class="auth-form" id="loginForm" novalidate>
+          <label class="auth-field">
+            <span class="auth-label">Email</span>
+            <input type="email" id="loginEmail" class="auth-input" autocomplete="email"
+                   inputmode="email" placeholder="you@example.com" required />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">
+              Password
+              <a href="/forgot-password" class="auth-label-link" id="forgotLink">Forgot password?</a>
+            </span>
+            <span class="auth-pw">
+              <input type="password" id="loginPassword" class="auth-input" autocomplete="current-password"
+                     placeholder="Your password" required />
+              <button type="button" class="auth-pw-toggle" data-toggle="loginPassword" aria-label="Show password">Show</button>
+            </span>
+          </label>
+
+          <button type="submit" class="btn btn-primary auth-submit" id="loginSubmit">Sign in</button>
+        </form>
+
+        <% if (typeof googleEnabled === 'undefined' || googleEnabled) { %>
+        <div class="auth-or"><span>or</span></div>
+
+        <button type="button" class="auth-google" id="googleBtn">
+          <%- include('../partials/google-mark') %>
+          <span>Continue with Google</span>
+        </button>
+        <% } %>
+
+        <p class="auth-switch">
+          New to EBUTECH? <a href="/create-account" id="toCreate">Create an account</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <script src="/client-auth.js"></script>
+
+<%- include('../partials/footer') %>

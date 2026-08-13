@@ -24,6 +24,7 @@
 | **NEW-10** | **Browser-mediated Google sign-in (works in Expo Go)** | ✅ built | ✅ wired |
 | **NEW-11** | **Email + password is the primary identity (phone → contact only)** | ✅ built | ✅ wired |
 | **NEW-12** | **Email verification (code + magic link); booking gated on it** | ✅ built | ✅ wired |
+| **NEW-13** | **Website client auth (same accounts as the app), on the site itself** | ✅ built | n/a — website |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -642,3 +643,42 @@ Token persists across app restarts (nothing new — the client JWT is 90 days in
 secure storage). On launch the app restores the token and fetches `me()`; a
 `false` `emailVerified` shows the yellow banner + disables booking, a `true`
 clears it. "Resend" → `request`; "Verify" → enter code → `confirm`.
+
+---
+
+## NEW-13 · Website now has the same client auth as the app — ✅ shipped
+
+The marketing site gained a client account area so people can sign in, create an
+account, and see their bookings **on the website**, not only in the app. It's the
+**same identity and the same endpoints** — one account works in both places.
+
+**No new API.** The pages call the existing client endpoints:
+
+- `POST /api/client/auth/register` · `/login` · `/forgot-password` ·
+  `/reset-password` · `/verify-email/request|confirm`
+- `GET  /api/client/auth/me`, `POST /api/client/auth/logout`
+- `GET  /api/client/bookings`, `POST/DELETE/PATCH /api/client/addresses…`
+- `PATCH /api/client/me`
+
+Auth on the website rides the **`cjwt` httpOnly cookie** (`sendToken` already set
+it; `protectClient` already reads it). The browser never sees a token. `app.js`
+adds a cookie-only `res.locals.isClientAuthed` (JWT verify, no DB) so the shared
+navbar shows **Sign in** vs **Account**.
+
+**One backend behaviour change** (does not affect the app):
+
+- **`GET /api/client/auth/google/start?redirect=…`** already accepts a
+  *same-origin path* (e.g. `/account`) in addition to the app's `exp://` /
+  `ebutech://` deep links; `state.web` records which. On the web branch the
+  callback sets the `cjwt` cookie and **redirects to the relative path**
+  (previously `canonicalOrigin + path`). Reason: the cookie is set on whichever
+  host served the callback, and `canonicalOrigin` can be a *different* host
+  (`www` vs apex) — sending the browser there dropped the just-set cookie and
+  bounced a "signed-in" user back to `/login`. The path is validated
+  same-origin (leading single slash, never `//host` or `scheme:`), so the
+  relative redirect is safe. App deep-link handoff (one-time code → `exchange`)
+  is unchanged.
+
+**App impact:** none. This is website UI on top of the client API the app
+already uses. Accounts, sessions and verification state are shared, so a customer
+who signed up in the app can sign in on the site and see the same bookings.

@@ -200,8 +200,17 @@
       </nav>
       <% } %>
 
-      <!-- Right actions: Personal/Business toggle + hamburger -->
+      <!-- Right actions: account/sign-in + Personal/Business toggle + hamburger -->
       <div class="nav-actions">
+        <%
+          var _authed = (typeof isClientAuthed !== 'undefined' && isClientAuthed);
+          var _acctHref = _authed ? '/account' : '/login';
+          var _acctLabel = _authed ? 'Account' : 'Sign in';
+        %>
+        <a href="<%= _acctHref %>" class="nav-account<%= active === 'account' ? ' active' : '' %>" aria-label="<%= _authed ? 'Your account' : 'Sign in' %>">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+          <span class="nav-account-text"><%= _acctLabel %></span>
+        </a>
         <div class="mode-toggle" role="tablist" aria-label="Choose experience">
           <a href="/home" class="mode-opt<%= navMode === 'personal' ? ' is-active' : '' %>" role="tab" aria-selected="<%= navMode === 'personal' ? 'true' : 'false' %>">Personal</a>
           <a href="/business" class="mode-opt<%= navMode === 'business' ? ' is-active' : '' %>" role="tab" aria-selected="<%= navMode === 'business' ? 'true' : 'false' %>">Business</a>
@@ -226,6 +235,10 @@
           <a href="/home" class="nav-mode<%= navMode === 'personal' ? ' is-active' : '' %>">Personal</a>
           <span class="nav-mode-sep" aria-hidden="true"></span>
           <a href="/business" class="nav-mode<%= navMode === 'business' ? ' is-active' : '' %>">Business</a>
+        </div>
+
+        <div class="nav-menu-section">
+          <a href="<%= _acctHref %>" class="nav-link nav-link-account<%= active === 'account' ? ' active' : '' %>"><%= _authed ? 'My account' : 'Sign in or create account' %></a>
         </div>
 
         <% if (navMode !== 'business') { %>

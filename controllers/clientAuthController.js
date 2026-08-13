@@ -127,6 +127,14 @@ function isAllowedAppRedirect(uri) {
   return typeof uri === 'string' && /^(exp|exps|ebutech):\/\//i.test(uri.trim());
 }
 
+// The website passes a *path* on our own origin (e.g. "/account") rather than a
+// deep link. Restricting to a leading single slash — not "//host" and not a
+// "scheme:" — keeps this same-origin only, so it can never be turned into an
+// open redirect. The absolute URL is rebuilt from our canonical origin.
+function isAllowedWebRedirect(uri) {
+  return typeof uri === 'string' && /^\/(?!\/)[^\s\\]*$/.test(uri.trim());
+}
+
 // Append a query param to a deep link that may already carry one (exp:// URLs
 // often do: exp://host/--/google-auth?foo=bar).
 function appendParam(uri, key, value) {
@@ -864,15 +872,22 @@ exports.googleStart = async (req, res, next) => {
   try {
     const redirect = String((req.query && req.query.redirect) || '').trim();
 
-    if (!isAllowedAppRedirect(redirect)) {
+    // The app passes a deep link; the website passes a same-origin path. Either
+    // is fine, nothing else is.
+    const web = isAllowedWebRedirect(redirect);
+    if (!isAllowedAppRedirect(redirect) && !web) {
       // We won't bounce to an unvalidated URL, so this one has to fail plainly.
       return next(new AppError('Invalid sign-in request.', 400));
     }
     if (!googleOAuthEnabled()) {
-      return res.redirect(appendParam(redirect, 'error', 'Google sign-in is not available right now.'));
+      // On the web we can't decorate a path with an error and keep it tidy, so
+      // send configuration failures to the login page.
+      return res.redirect(web
+        ? '/login?error=' + encodeURIComponent('Google sign-in is not available right now.')
+        : appendParam(redirect, 'error', 'Google sign-in is not available right now.'));
     }
 
-    const state = jwt.sign({ r: redirect, purpose: 'google_oauth_state' }, process.env.JWT_SECRET, {
+    const state = jwt.sign({ r: redirect, web, purpose: 'google_oauth_state' }, process.env.JWT_SECRET, {
       expiresIn: OAUTH_STATE_TTL,
     });
 
@@ -904,14 +919,17 @@ exports.googleStart = async (req, res, next) => {
  * never put in a URL — the app swaps the one-time code for it over HTTPS.
  */
 exports.googleCallback = async (req, res, next) => {
-  // Recover the app redirect from the signed state first — without a trusted
-  // return URL there's nowhere safe to send errors, so those few cases 400.
+  // Recover the redirect from the signed state first — without a trusted return
+  // URL there's nowhere safe to send errors, so those few cases 400.
   let redirect = null;
+  let web = false;
   try {
     const state = String((req.query && req.query.state) || '');
     const decoded = jwt.verify(state, process.env.JWT_SECRET);
-    if (decoded && decoded.purpose === 'google_oauth_state' && isAllowedAppRedirect(decoded.r)) {
+    if (decoded && decoded.purpose === 'google_oauth_state'
+        && (isAllowedAppRedirect(decoded.r) || isAllowedWebRedirect(decoded.r))) {
       redirect = decoded.r;
+      web = !!decoded.web;
     }
   } catch {
     /* fall through to the 400 below */
@@ -920,7 +938,11 @@ exports.googleCallback = async (req, res, next) => {
     return next(new AppError('This sign-in link has expired. Please try again.', 400));
   }
 
-  const fail = (msg) => res.redirect(appendParam(redirect, 'error', msg));
+  // On the web, a failure goes to the login page carrying the message; in the
+  // app, it decorates the deep link the way the app already parses.
+  const fail = (msg) => res.redirect(web
+    ? '/login?error=' + encodeURIComponent(msg)
+    : appendParam(redirect, 'error', msg));
 
   try {
     if (!googleOAuthEnabled()) return fail('Google sign-in is not available right now.');
@@ -956,10 +978,28 @@ exports.googleCallback = async (req, res, next) => {
     }
 
     const { client, isNew } = await saveGoogleClient(payload);
+
+    // Web: this browser is the one signing in, so set the session cookie and
+    // land them on the page they asked for. No one-time code needed — the
+    // cookie carries the session on the same origin.
+    //
+    // Redirect to the *relative* path, not canonicalOrigin+path: the cookie was
+    // just set on whatever host served this callback, and canonicalOrigin can be
+    // a different host (www vs apex). Sending the browser there would leave the
+    // cookie behind and bounce a "signed-in" user straight back to /login. The
+    // path is validated same-origin (leading single slash), so this is safe.
+    if (web) {
+      await client.save();
+      sendToken(res, client);
+      logger.info(`Client ${isNew ? 'created' : 'signed in'} via Google (web): ${String(payload.sub).slice(0, 8)}****`);
+      return res.redirect(redirect);
+    }
+
+    // App: the browser is a throwaway sheet, so hand a one-time code back to the
+    // app over its deep link and let it exchange that for the real token.
     const handoff = client.setOauthExchange(isNew);
     await client.save();
-
-    logger.info(`Client ${isNew ? 'created' : 'signed in'} via Google (web): ${String(payload.sub).slice(0, 8)}****`);
+    logger.info(`Client ${isNew ? 'created' : 'signed in'} via Google (app): ${String(payload.sub).slice(0, 8)}****`);
     return res.redirect(appendParam(redirect, 'code', handoff));
   } catch (err) {
     if (err && err.code === 11000) {

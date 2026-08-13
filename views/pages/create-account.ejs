@@ -1,0 +1,64 @@
+<%- include('../partials/head-nav', { title, desc, active, mode, noindex }) %>
+
+  <!-- ==================== CREATE ACCOUNT ==================== -->
+  <section class="auth-section">
+    <div class="auth-wrap">
+      <div class="auth-card" id="createCard">
+        <div class="auth-head">
+          <span class="auth-eyebrow">Get started</span>
+          <h1 class="auth-title">Create your account</h1>
+          <p class="auth-lead">One account for booking, tracking and saved addresses, on every device.</p>
+        </div>
+
+        <p class="auth-alert" id="authAlert" role="alert" hidden></p>
+
+        <form class="auth-form" id="createForm" novalidate>
+          <label class="auth-field">
+            <span class="auth-label">Full name <span class="auth-optional">(optional)</span></span>
+            <input type="text" id="createName" class="auth-input" autocomplete="name"
+                   placeholder="e.g. Ada Obi" maxlength="120" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">Email</span>
+            <input type="email" id="createEmail" class="auth-input" autocomplete="email"
+                   inputmode="email" placeholder="you@example.com" required />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">Password</span>
+            <span class="auth-pw">
+              <input type="password" id="createPassword" class="auth-input" autocomplete="new-password"
+                     placeholder="At least 8 characters" required />
+              <button type="button" class="auth-pw-toggle" data-toggle="createPassword" aria-label="Show password">Show</button>
+            </span>
+            <span class="auth-hint">Use 8 or more characters.</span>
+          </label>
+
+          <button type="submit" class="btn btn-primary auth-submit" id="createSubmit">Create account</button>
+        </form>
+
+        <% if (typeof googleEnabled === 'undefined' || googleEnabled) { %>
+        <div class="auth-or"><span>or</span></div>
+
+        <button type="button" class="auth-google" id="googleBtn">
+          <%- include('../partials/google-mark') %>
+          <span>Continue with Google</span>
+        </button>
+        <% } %>
+
+        <p class="auth-fine">
+          By creating an account you agree to our
+          <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+        </p>
+
+        <p class="auth-switch">
+          Already have an account? <a href="/login" id="toLogin">Sign in</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <script src="/client-auth.js"></script>
+
+<%- include('../partials/footer') %>

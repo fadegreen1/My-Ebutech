@@ -484,8 +484,23 @@ The site is a set of separate pages rendered server-side with **EJS**, not one l
 | `/industries` | `views/pages/industries.ejs` | Industries We Serve |
 | `/why-us` | `views/pages/why-us.ejs` | Why EBUTECH, checklist, testimonials |
 | `/contact` | `views/pages/contact.ejs` | Contact form (unchanged) |
+| `/login` | `views/pages/login.ejs` | Client sign in (email + password / Google) |
+| `/create-account` | `views/pages/create-account.ejs` | Client sign up |
+| `/forgot-password` | `views/pages/forgot-password.ejs` | Reset / set a password (emailed code) |
+| `/verify-email` | `views/pages/verify-email.ejs` | Confirm email (signed-in) |
+| `/account` | `views/pages/account.ejs` | Account area: profile, bookings, saved addresses |
 
 Unmatched routes render `views/pages/404.ejs` with a 404 status.
+
+**Client accounts on the website.** `/login`, `/create-account`,
+`/forgot-password`, `/verify-email` and `/account` are the same client identity
+the mobile app uses — they call the existing `POST /api/client/auth/*` endpoints
+over the same-origin `cjwt` httpOnly cookie (no tokens in the browser). The
+front-end lives in `public/client-auth.js` (the four auth pages) and
+`public/account-page.js` (the account area); markup for the Google button is
+shared via `views/partials/google-mark.ejs`. The shared navbar shows **Sign in**
+or **Account** based on `res.locals.isClientAuthed` (a cookie-only JWT check, no
+DB hit). These pages are `noindex`.
 
 **The navbar and footer only exist in one place**, so you never edit them per-page:
 
