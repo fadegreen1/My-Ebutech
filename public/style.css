@@ -4043,9 +4043,14 @@ body.account-app { background: var(--gray-bg); }
   padding: 22px 18px; display: flex; flex-direction: column; gap: 18px;
   position: sticky; top: 0; height: 100vh;
 }
-.acct-brand { display: flex; align-items: center; gap: 9px; }
-.acct-brand img { width: 30px; height: 30px; }
-.acct-brand span { font-size: 18px; font-weight: 800; letter-spacing: 0.3px; color: var(--dark); }
+.acct-brand { display: inline-flex; align-items: center; }
+.acct-brand span {
+  font-size: 19px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase;
+  /* Metallic gold wordmark — the same treatment as the scroll banner that pops
+     up past the hero. No logo icon: the wordmark carries the brand on its own. */
+  background: linear-gradient(180deg, #F0D060 0%, #D4AF37 40%, #C09820 70%, #8B6914 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
 
 .acct-me { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--gray-bg); border-radius: 14px; }
 .acct-avatar {
