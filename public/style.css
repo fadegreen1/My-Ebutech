@@ -4030,6 +4030,18 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
    Security — one at a time, so there is no long scroll through everything. */
 body.account-app { background: var(--gray-bg); }
 
+/* The [hidden] attribute must win over class-level `display`.
+   Elements here are shown/hidden by toggling `hidden` (the loading overlay, the
+   verify banner, the verified/unverified badges, the Google row on the account
+   app; the two step forms on /forgot-password). But several set `display` in
+   their class (.acct-loading and .acct-banner are flex; .auth-form is flex),
+   and a class selector outranks the [hidden] attribute's default display:none —
+   so `el.hidden = true` set the attribute yet the element stayed on screen.
+   That is what left the "Loading your account…" overlay on top of the loaded
+   dashboard, and would show both forgot-password steps at once. Force it. */
+body.account-app [hidden],
+.auth-section [hidden] { display: none !important; }
+
 .acct-loading {
   min-height: 100vh; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 8px; color: var(--gray);
