@@ -1,110 +1,154 @@
-<%- include('../partials/head-nav', { title, desc, active, mode, noindex }) %>
+<%- include('../partials/account-shell-head', { title, desc }) %>
 
-  <!-- ==================== MY ACCOUNT ==================== -->
-  <!-- Signed-in area. account-page.js fetches /auth/me on load; a missing or
-       expired session bounces to /login?next=/account. Everything below is a
-       shell the script fills. -->
-  <section class="account-section">
-    <div class="container account-container">
+<!-- ==================== MY ACCOUNT (self-contained dashboard) ====================
+     Its own chrome — no marketing navbar or footer. A left menu (sidebar on
+     desktop, sticky pill bar on mobile) switches between one panel at a time, so
+     there is no long scroll through every section. account-page.js fetches
+     /auth/me on load; a missing/expired session bounces to /login?next=/account. -->
 
-      <!-- Resolving the session -->
-      <div class="account-loading" id="accountLoading">
-        <div class="auth-spinner" aria-hidden="true"></div>
-        <p>Loading your account&hellip;</p>
+<!-- Resolving the session -->
+<div class="acct-loading" id="accountLoading">
+  <div class="auth-spinner" aria-hidden="true"></div>
+  <p>Loading your account&hellip;</p>
+</div>
+
+<div id="accountBody" hidden>
+  <!-- Mobile-only top bar (brand + sign out) -->
+  <header class="acct-topbar">
+    <a class="acct-brand" href="/home">
+      <img src="/images/logo36.png" alt="EBUTECH" />
+      <span>EBUTECH</span>
+    </a>
+    <button type="button" class="acct-topbar-signout" data-signout>Sign out</button>
+  </header>
+
+  <div class="acct-app">
+    <!-- ── Sidebar / menu ─────────────────────────────────────────────── -->
+    <aside class="acct-sidebar">
+      <a class="acct-brand" href="/home">
+        <img src="/images/logo36.png" alt="EBUTECH" />
+        <span>EBUTECH</span>
+      </a>
+
+      <div class="acct-me">
+        <div class="acct-avatar"><span id="accountInitials"></span></div>
+        <div class="acct-me-text">
+          <span class="acct-me-name" id="accountName">Your account</span>
+          <span class="acct-me-email" id="accountEmail"></span>
+          <span class="acct-badge acct-badge-verified" id="accountVerified" hidden>Verified</span>
+          <span class="acct-badge acct-badge-unverified" id="accountUnverified" hidden>Unverified</span>
+        </div>
       </div>
 
-      <div id="accountBody" hidden>
-        <!-- Header -->
-        <header class="account-header">
-          <div class="account-avatar" id="accountAvatar"><span id="accountInitials"></span></div>
-          <div class="account-id">
-            <h1 class="account-name" id="accountName">Your account</h1>
-            <div class="account-email-row">
-              <span class="account-email" id="accountEmail"></span>
-              <span class="account-badge account-badge-verified" id="accountVerified" hidden>Verified</span>
-              <span class="account-badge account-badge-unverified" id="accountUnverified" hidden>Unverified</span>
+      <nav class="acct-menu" id="acctMenu" aria-label="Account sections">
+        <button type="button" class="acct-menu-item is-active" data-target="bookings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+          <span>Bookings</span>
+          <span class="acct-menu-count" id="bookingCount" hidden>0</span>
+        </button>
+        <button type="button" class="acct-menu-item" data-target="profile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+          <span>Profile</span>
+        </button>
+        <button type="button" class="acct-menu-item" data-target="addresses">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span>Saved addresses</span>
+        </button>
+        <button type="button" class="acct-menu-item" data-target="security">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          <span>Security</span>
+        </button>
+      </nav>
+
+      <div class="acct-side-actions">
+        <a class="acct-cta" href="/book-a-service">Book a service</a>
+        <a class="acct-side-link" href="/home">Back to website</a>
+        <button type="button" class="acct-signout" data-signout>Sign out</button>
+      </div>
+    </aside>
+
+    <!-- ── Main content ───────────────────────────────────────────────── -->
+    <main class="acct-main">
+      <!-- Verify-your-email banner (persists across panels until verified) -->
+      <div class="acct-banner" id="verifyBanner" hidden>
+        <div>
+          <strong>Verify your email to book.</strong>
+          <span>Confirm your address so you can request a service.</span>
+        </div>
+        <a href="/verify-email" class="btn btn-primary">Verify email</a>
+      </div>
+
+      <p class="acct-msg" id="accountMsg" role="status" hidden></p>
+
+      <!-- Bookings -->
+      <section class="acct-panel is-active" data-panel="bookings">
+        <div class="acct-panel-head">
+          <h1 class="acct-panel-title">Bookings</h1>
+          <a href="/book-a-service" class="acct-row-action">New booking</a>
+        </div>
+        <p class="acct-panel-sub">Every service you have requested, newest first.</p>
+        <div class="acct-bookings" id="bookingList"></div>
+      </section>
+
+      <!-- Profile -->
+      <section class="acct-panel" data-panel="profile">
+        <div class="acct-panel-head"><h1 class="acct-panel-title">Profile</h1></div>
+        <p class="acct-panel-sub">Your name and the email you sign in with.</p>
+        <div class="acct-card">
+          <form class="acct-form" id="nameForm" novalidate>
+            <label class="auth-field">
+              <span class="auth-label">Full name</span>
+              <input type="text" id="profileName" class="auth-input" autocomplete="name" placeholder="Add your name" maxlength="120" />
+            </label>
+            <label class="auth-field">
+              <span class="auth-label">Email</span>
+              <input type="email" id="profileEmail" class="auth-input" autocomplete="email" disabled />
+            </label>
+            <button type="submit" class="btn btn-primary acct-save" id="saveNameBtn">Save changes</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Saved addresses -->
+      <section class="acct-panel" data-panel="addresses">
+        <div class="acct-panel-head"><h1 class="acct-panel-title">Saved addresses</h1></div>
+        <p class="acct-panel-sub">Save the places you book for, so it is two taps next time.</p>
+        <div class="acct-card">
+          <ul class="acct-addresses" id="addressList"></ul>
+          <form class="acct-address-form" id="addressForm" novalidate>
+            <input type="text" id="addrLabel" class="auth-input" placeholder="Label (e.g. Home, Office)" maxlength="40" />
+            <input type="text" id="addrLine" class="auth-input" placeholder="Address" maxlength="300" required />
+            <input type="text" id="addrState" class="auth-input" placeholder="State (optional)" maxlength="60" />
+            <button type="submit" class="btn btn-outline-dark acct-save" id="addAddrBtn">Add address</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Security -->
+      <section class="acct-panel" data-panel="security">
+        <div class="acct-panel-head"><h1 class="acct-panel-title">Security</h1></div>
+        <p class="acct-panel-sub">How you sign in to your account.</p>
+        <div class="acct-card">
+          <div class="acct-row" id="passwordRow">
+            <div class="acct-row-body">
+              <span class="acct-row-label" id="passwordLabel">Password</span>
+              <span class="acct-row-hint" id="passwordHint"></span>
             </div>
+            <a href="/forgot-password" class="acct-row-action" id="passwordAction">Change</a>
           </div>
-        </header>
-
-        <!-- Verify-your-email banner (only when unverified) -->
-        <div class="account-banner" id="verifyBanner" hidden>
-          <div>
-            <strong>Verify your email to book.</strong>
-            <span>Confirm your address so you can request a service.</span>
-          </div>
-          <a href="/verify-email" class="btn btn-primary account-banner-btn">Verify email</a>
-        </div>
-
-        <p class="account-msg" id="accountMsg" role="status" hidden></p>
-
-        <div class="account-grid">
-          <!-- Left column -->
-          <div class="account-col">
-            <!-- Profile details -->
-            <section class="account-card">
-              <h2 class="account-card-title">Profile</h2>
-              <form class="account-inline" id="nameForm" novalidate>
-                <label class="auth-field">
-                  <span class="auth-label">Full name</span>
-                  <input type="text" id="profileName" class="auth-input" autocomplete="name"
-                         placeholder="Add your name" maxlength="120" />
-                </label>
-                <button type="submit" class="btn btn-outline-dark account-save" id="saveNameBtn">Save</button>
-              </form>
-            </section>
-
-            <!-- Security -->
-            <section class="account-card">
-              <h2 class="account-card-title">Security</h2>
-              <div class="account-row" id="passwordRow">
-                <div class="account-row-body">
-                  <span class="account-row-label" id="passwordLabel">Password</span>
-                  <span class="account-row-hint" id="passwordHint"></span>
-                </div>
-                <a href="/forgot-password" class="account-row-action" id="passwordAction">Change</a>
-              </div>
-              <div class="account-row" id="googleRow" hidden>
-                <div class="account-row-body">
-                  <span class="account-row-label">Google</span>
-                  <span class="account-row-hint">Connected</span>
-                </div>
-                <span class="account-row-tag">Linked</span>
-              </div>
-            </section>
-
-            <!-- Saved addresses -->
-            <section class="account-card">
-              <h2 class="account-card-title">Saved addresses</h2>
-              <ul class="account-addresses" id="addressList"></ul>
-              <form class="account-address-form" id="addressForm" novalidate>
-                <input type="text" id="addrLabel" class="auth-input" placeholder="Label (e.g. Home)" maxlength="40" />
-                <input type="text" id="addrLine" class="auth-input" placeholder="Address" maxlength="300" required />
-                <input type="text" id="addrState" class="auth-input" placeholder="State (optional)" maxlength="60" />
-                <button type="submit" class="btn btn-outline-dark account-save" id="addAddrBtn">Add address</button>
-              </form>
-            </section>
-          </div>
-
-          <!-- Right column -->
-          <div class="account-col">
-            <section class="account-card">
-              <div class="account-card-head">
-                <h2 class="account-card-title">Booking history</h2>
-                <a href="/book-a-service" class="account-row-action">Book a service</a>
-              </div>
-              <div class="account-bookings" id="bookingList">
-                <p class="account-empty" id="bookingEmpty" hidden>No bookings yet.</p>
-              </div>
-            </section>
-
-            <button type="button" class="account-signout" id="signOutBtn">Sign out</button>
+          <div class="acct-row" id="googleRow" hidden>
+            <div class="acct-row-body">
+              <span class="acct-row-label">Google</span>
+              <span class="acct-row-hint">Connected — you can sign in with Google.</span>
+            </div>
+            <span class="acct-row-tag">Linked</span>
           </div>
         </div>
-      </div>
-    </div>
-  </section>
+      </section>
+    </main>
+  </div>
+</div>
 
-  <script src="/account-page.js"></script>
+<script src="/account-page.js"></script>
 
-<%- include('../partials/footer') %>
+<%- include('../partials/account-shell-foot') %>

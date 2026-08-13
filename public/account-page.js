@@ -1,14 +1,17 @@
-/* account-page.js — the signed-in client account area.
+/* account-page.js — the signed-in client account dashboard.
  *
- * Fetches /auth/me on load (the httpOnly cjwt cookie authenticates the
- * same-origin request); a missing/expired session bounces to /login. Renders
- * the profile, saved addresses and booking history, and wires editing them
- * against the same /api/client endpoints the mobile app uses. */
+ * A self-contained app: fetches /auth/me on load (the httpOnly cjwt cookie
+ * authenticates the same-origin request); a missing/expired session bounces to
+ * /login. A left menu switches panels — Bookings, Profile, Saved addresses,
+ * Security — one at a time (deep-linked via the URL hash), so there is no long
+ * scroll through every section. Editing hits the same /api/client endpoints the
+ * mobile app uses. */
 (function () {
   'use strict';
 
   var AUTH = '/api/client/auth';
   var CLIENT = '/api/client';
+  var PANELS = ['bookings', 'profile', 'addresses', 'security'];
 
   function qs(id) { return document.getElementById(id); }
   function esc(s) {
@@ -22,8 +25,7 @@
     if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     return fetch(url, opts).then(function (r) {
       return r.text().then(function (t) {
-        var data = null;
-        try { data = t ? JSON.parse(t) : null; } catch (e) {}
+        var data = null; try { data = t ? JSON.parse(t) : null; } catch (e) {}
         return { ok: r.ok, status: r.status, data: data };
       });
     });
@@ -44,7 +46,7 @@
   function flash(text, kind) {
     if (!msgEl) return;
     msgEl.textContent = text;
-    msgEl.className = 'account-msg' + (kind ? ' is-' + kind : '');
+    msgEl.className = 'acct-msg' + (kind ? ' is-' + kind : '');
     msgEl.hidden = !text;
     if (msgTimer) clearTimeout(msgTimer);
     if (text) msgTimer = setTimeout(function () { msgEl.hidden = true; }, 4000);
@@ -52,13 +54,35 @@
 
   function initialsOf(name, email) {
     var base = (name || '').trim();
-    if (base) {
-      return base.split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join('');
-    }
+    if (base) return base.split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join('');
     return (email || '?').charAt(0).toUpperCase();
   }
 
-  // ── State ────────────────────────────────────────────────────────────────
+  // ── Menu / panel switching ─────────────────────────────────────────────────
+  function activate(target) {
+    if (PANELS.indexOf(target) === -1) target = 'bookings';
+    document.querySelectorAll('.acct-menu-item').forEach(function (b) {
+      b.classList.toggle('is-active', b.dataset.target === target);
+    });
+    document.querySelectorAll('.acct-panel').forEach(function (p) {
+      p.classList.toggle('is-active', p.dataset.panel === target);
+    });
+    if (('#' + target) !== location.hash) {
+      history.replaceState(null, '', '#' + target);
+    }
+    // Jump back to the top when switching, so a long bookings list doesn't leave
+    // the next panel scrolled halfway down.
+    if (window.scrollY > 0) window.scrollTo({ top: 0 });
+  }
+
+  function wireMenu() {
+    document.querySelectorAll('.acct-menu-item').forEach(function (b) {
+      b.addEventListener('click', function () { activate(b.dataset.target); });
+    });
+    window.addEventListener('hashchange', function () { activate(location.hash.slice(1)); });
+  }
+
+  // ── State ───────────────────────────────────────────────────────────────────
   var client = null;
 
   function renderProfile() {
@@ -66,21 +90,19 @@
     qs('accountName').textContent = client.fullName || 'Your account';
     qs('accountEmail').textContent = client.email || '';
     qs('profileName').value = client.fullName || '';
+    qs('profileEmail').value = client.email || '';
 
     var verified = !!client.emailVerified;
     qs('accountVerified').hidden = !verified;
     qs('accountUnverified').hidden = verified;
     qs('verifyBanner').hidden = verified;
 
-    // Security row: has a password vs Google-only (no password yet).
     var pwEmail = encodeURIComponent(client.email || '');
     if (client.hasPassword) {
-      qs('passwordLabel').textContent = 'Password';
       qs('passwordHint').textContent = 'Change the password you sign in with.';
       qs('passwordAction').textContent = 'Change';
       qs('passwordAction').href = '/forgot-password?email=' + pwEmail;
     } else {
-      qs('passwordLabel').textContent = 'Password';
       qs('passwordHint').textContent = 'Not set. Add one to sign in with your email too.';
       qs('passwordAction').textContent = 'Set';
       qs('passwordAction').href = '/forgot-password?mode=set&email=' + pwEmail;
@@ -92,21 +114,19 @@
     var list = qs('addressList');
     var addrs = client.addresses || [];
     if (!addrs.length) {
-      list.innerHTML = '<li class="account-empty">No saved addresses yet.</li>';
+      list.innerHTML = '<li class="acct-row-hint" style="padding:4px 0 8px">No saved addresses yet. Add one below.</li>';
       return;
     }
     list.innerHTML = addrs.map(function (a) {
-      return '<li class="account-address" data-id="' + esc(a.id) + '">' +
-        '<div class="account-address-body">' +
-          '<span class="account-address-label">' + esc(a.label || 'Address') +
-            (a.isDefault ? '<span class="account-address-default">Default</span>' : '') +
-          '</span>' +
-          '<span class="account-address-line">' + esc(a.address) +
-            (a.state ? ', ' + esc(a.state) : '') + '</span>' +
+      return '<li class="acct-address" data-id="' + esc(a.id) + '">' +
+        '<div class="acct-address-body">' +
+          '<span class="acct-address-label">' + esc(a.label || 'Address') +
+            (a.isDefault ? '<span class="acct-address-default">Default</span>' : '') + '</span>' +
+          '<span class="acct-address-line">' + esc(a.address) + (a.state ? ', ' + esc(a.state) : '') + '</span>' +
         '</div>' +
-        '<div class="account-address-actions">' +
-          (a.isDefault ? '' : '<button type="button" class="account-mini" data-act="default" data-id="' + esc(a.id) + '">Make default</button>') +
-          '<button type="button" class="account-mini account-mini-danger" data-act="delete" data-id="' + esc(a.id) + '">Remove</button>' +
+        '<div class="acct-address-actions">' +
+          (a.isDefault ? '' : '<button type="button" class="acct-mini" data-act="default" data-id="' + esc(a.id) + '">Make default</button>') +
+          '<button type="button" class="acct-mini acct-mini-danger" data-act="delete" data-id="' + esc(a.id) + '">Remove</button>' +
         '</div>' +
       '</li>';
     }).join('');
@@ -134,37 +154,43 @@
 
   function renderBookings(bookings) {
     var wrap = qs('bookingList');
+    var count = qs('bookingCount');
+    if (count) { count.textContent = bookings.length; count.hidden = bookings.length === 0; }
     if (!bookings.length) {
-      wrap.innerHTML = '<p class="account-empty">No bookings yet. When you book a service it will appear here.</p>';
+      wrap.innerHTML =
+        '<div class="acct-empty">' +
+          '<div class="acct-empty-title">No bookings yet</div>' +
+          '<p>When you book a service it will show up here, and you can track it live.</p>' +
+          '<a class="btn btn-primary" href="/book-a-service">Book a service</a>' +
+        '</div>';
       return;
     }
     wrap.innerHTML = bookings.map(function (b) {
       var s = STAGE[b.stage] || STAGE[b.status] || { label: b.status || 'Requested', kind: 'pending' };
       var title = b.service || b.serviceCategory || 'Service request';
-      return '<a class="account-booking" href="/track?code=' + encodeURIComponent(b.code) + '">' +
-        '<div class="account-booking-main">' +
-          '<span class="account-booking-title">' + esc(title) + '</span>' +
-          '<span class="account-booking-meta">' + esc(b.code) +
-            (b.state ? ' · ' + esc(b.state) : '') +
-            (b.createdAt ? ' · ' + esc(fmtDate(b.createdAt)) : '') + '</span>' +
+      return '<a class="acct-booking" href="/track?code=' + encodeURIComponent(b.code) + '">' +
+        '<div class="acct-booking-main">' +
+          '<span class="acct-booking-title">' + esc(title) + '</span>' +
+          '<span class="acct-booking-meta">' + esc(b.code) +
+            (b.state ? ' &middot; ' + esc(b.state) : '') +
+            (b.createdAt ? ' &middot; ' + esc(fmtDate(b.createdAt)) : '') + '</span>' +
         '</div>' +
-        '<span class="account-status account-status-' + s.kind + '">' + esc(s.label) + '</span>' +
+        '<span class="acct-status acct-status-' + s.kind + '">' + esc(s.label) + '</span>' +
       '</a>';
     }).join('');
   }
 
   function loadBookings() {
     req('GET', CLIENT + '/bookings').then(function (res) {
-      if (!res.ok) { qs('bookingList').innerHTML = '<p class="account-empty">Could not load your bookings.</p>'; return; }
+      if (!res.ok) { qs('bookingList').innerHTML = '<div class="acct-empty"><p>Could not load your bookings. Please refresh.</p></div>'; return; }
       renderBookings((res.data && res.data.data) || []);
     }).catch(function () {
-      qs('bookingList').innerHTML = '<p class="account-empty">Could not load your bookings.</p>';
+      qs('bookingList').innerHTML = '<div class="acct-empty"><p>Could not load your bookings. Please refresh.</p></div>';
     });
   }
 
-  // ── Wire up editing ────────────────────────────────────────────────────────
+  // ── Editing ──────────────────────────────────────────────────────────────────
   function wire() {
-    // Save name
     qs('nameForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var name = qs('profileName').value.trim();
@@ -179,7 +205,6 @@
       }).catch(function () { btn.disabled = false; flash(friendlyError({ status: 0 }), 'error'); });
     });
 
-    // Add address
     qs('addressForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var line = qs('addrLine').value.trim();
@@ -201,12 +226,10 @@
       }).catch(function () { btn.disabled = false; flash(friendlyError({ status: 0 }), 'error'); });
     });
 
-    // Address row actions (delete / make default), delegated.
     qs('addressList').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-act]');
       if (!btn) return;
-      var id = btn.dataset.id;
-      var act = btn.dataset.act;
+      var id = btn.dataset.id, act = btn.dataset.act;
       if (act === 'delete') {
         if (!window.confirm('Remove this address?')) return;
         req('DELETE', CLIENT + '/addresses/' + encodeURIComponent(id)).then(function (res) {
@@ -223,16 +246,20 @@
       }
     });
 
-    // Sign out
-    qs('signOutBtn').addEventListener('click', function () {
-      var btn = qs('signOutBtn');
-      btn.disabled = true;
-      req('POST', AUTH + '/logout', {}).then(function () { location.href = '/home'; })
-        .catch(function () { location.href = '/home'; });
+    // Sign out — the sidebar and the mobile top bar both carry a button.
+    document.querySelectorAll('[data-signout]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('[data-signout]').forEach(function (x) { x.disabled = true; });
+        req('POST', AUTH + '/logout', {}).then(function () { location.href = '/home'; })
+          .catch(function () { location.href = '/home'; });
+      });
     });
   }
 
-  // ── Boot ───────────────────────────────────────────────────────────────────
+  // ── Boot ─────────────────────────────────────────────────────────────────────
+  wireMenu();
+  activate(location.hash.slice(1) || 'bookings');
+
   req('GET', AUTH + '/me').then(function (res) {
     if (!res.ok) { location.replace('/login?next=/account'); return; }
     client = (res.data && res.data.data && res.data.data.client) || (res.data && res.data.data) || null;

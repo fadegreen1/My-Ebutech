@@ -488,7 +488,7 @@ The site is a set of separate pages rendered server-side with **EJS**, not one l
 | `/create-account` | `views/pages/create-account.ejs` | Client sign up |
 | `/forgot-password` | `views/pages/forgot-password.ejs` | Reset / set a password (emailed code) |
 | `/verify-email` | `views/pages/verify-email.ejs` | Confirm email (signed-in) |
-| `/account` | `views/pages/account.ejs` | Account area: profile, bookings, saved addresses |
+| `/account` | `views/pages/account.ejs` | Account dashboard: menu → bookings, profile, saved addresses, security |
 
 Unmatched routes render `views/pages/404.ejs` with a 404 status.
 
@@ -497,10 +497,17 @@ Unmatched routes render `views/pages/404.ejs` with a 404 status.
 the mobile app uses — they call the existing `POST /api/client/auth/*` endpoints
 over the same-origin `cjwt` httpOnly cookie (no tokens in the browser). The
 front-end lives in `public/client-auth.js` (the four auth pages) and
-`public/account-page.js` (the account area); markup for the Google button is
+`public/account-page.js` (the account dashboard); markup for the Google button is
 shared via `views/partials/google-mark.ejs`. The shared navbar shows **Sign in**
 or **Account** based on `res.locals.isClientAuthed` (a cookie-only JWT check, no
 DB hit). These pages are `noindex`.
+
+**`/account` is a self-contained dashboard**, not a marketing page: it renders
+its own minimal chrome via `views/partials/account-shell-head.ejs` /
+`account-shell-foot.ejs` (no site navbar or footer), and a left menu switches
+between **Bookings, Profile, Saved addresses and Security** one panel at a time
+(deep-linked via the URL hash, e.g. `/account#addresses`). Sidebar on desktop,
+sticky pill bar on mobile — so there's no long scroll through every section.
 
 **The navbar and footer only exist in one place**, so you never edit them per-page:
 
