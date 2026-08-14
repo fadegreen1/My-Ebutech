@@ -9,6 +9,7 @@
 
 const nodemailer = require('nodemailer');
 const logger = require('./logger');
+const siteConfig = require('./siteConfig');
 
 // ── Email delivery ─────────────────────────────────────────────────────────
 // Every template sends through deliver() below. It supports two transports:
@@ -157,66 +158,95 @@ const FONT_STACK =
   "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 const COLOR = {
-  bg: '#f5f5f7',
+  bg: '#eef0f3',        // page backdrop behind the card
   card: '#ffffff',
   text: '#1d1d1f',
-  textSoft: '#6e6e73',
-  border: '#d2d2d7',
-  gold: '#c8891a',
+  textSoft: '#6b7280',
+  border: '#e6e7eb',
+  gold: '#c8891a',      // warm brand gold — used for accents/links
   goldBg: '#fbf3e3',
   dark: '#1d1d1f',
+  header: '#16171c',    // near-black header band the emblem sits on
 };
 
+// The real EBUTECH emblem (the gold "E" in the ring, as used in the site nav).
+// Emails can only reference absolute URLs, so it's built on the canonical
+// origin — the same single source of truth every link resolves through, so a
+// domain change carries the logo with it. The emblem is chrome + gold on a
+// transparent field, designed to read against dark, which is exactly why the
+// header band it sits on is near-black rather than white.
+function logoSrc() {
+  return siteConfig.canonicalOrigin() + '/images/logo36.png';
+}
+
 /**
- * Shared shell every email is built on: centered 560px card, logo lockup at
- * top, arbitrary body HTML in the middle, small footer at the bottom.
+ * Shared shell every email is built on. One clean, centered 600px card:
+ *   • a dark header band carrying the real EBUTECH emblem
+ *   • a thin gold rule for brand warmth
+ *   • the body HTML, generously spaced
+ *   • a quiet footer with support + legal links, built from siteConfig
  *
- * The <img src=""> below is intentionally left blank — paste a hosted logo
- * URL into it once you have one. Until then the text wordmark next to it
- * renders as the visible logo, so the email never shows a broken-image icon.
+ * Table-based and fully inline-styled for broad email-client support
+ * (Gmail, Apple Mail, Outlook). No external CSS, no web fonts, no gradients
+ * that Outlook would drop.
  */
 function emailShell({ preheader = '', bodyHtml, footerNote = '' }) {
   const year = new Date().getFullYear();
+  const helpUrl = siteConfig.url(siteConfig.LINKS.contact);
+  const termsUrl = siteConfig.url(siteConfig.LINKS.terms);
+  const privacyUrl = siteConfig.url(siteConfig.LINKS.privacy);
+  const footLink = (href, label) =>
+    `<a href="${href}" style="color:${COLOR.textSoft};text-decoration:none;font-family:${FONT_STACK};">${label}</a>`;
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="color-scheme" content="light" />
+<meta name="color-scheme" content="light only" />
+<meta name="supported-color-schemes" content="light" />
 </head>
-<body style="margin:0;padding:0;background:${COLOR.bg};font-family:${FONT_STACK};">
-  <!-- Preheader (hidden preview text in inbox list) -->
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${preheader}</div>
+<body style="margin:0;padding:0;background:${COLOR.bg};font-family:${FONT_STACK};-webkit-font-smoothing:antialiased;">
+  <!-- Preheader (hidden preview text in the inbox list) -->
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${preheader}</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">&#8203;&#8203;&#8203;&#8203;&#8203;&#8203;&#8203;&#8203;&#8203;&#8203;</div>
 
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.bg};padding:32px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLOR.bg};">
     <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${COLOR.card};border-radius:16px;overflow:hidden;">
+      <td align="center" style="padding:40px 16px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:${COLOR.card};border:1px solid ${COLOR.border};border-radius:16px;overflow:hidden;box-shadow:0 1px 4px rgba(20,20,25,0.06);">
 
-          <!-- Logo lockup -->
+          <!-- Header: real emblem on a dark band -->
           <tr>
-            <td style="padding:36px 40px 20px;text-align:center;border-bottom:1px solid ${COLOR.border};">
-              <!-- Replace src="" with a hosted logo URL when ready; the text wordmark below renders in the meantime -->
-              <img src="" alt="EBUTECH Logo" style="display:block;height:0;width:0;margin:0 auto;" />
-              <span style="display:inline-block;background:${COLOR.dark};color:${COLOR.gold};font-weight:800;font-size:15px;letter-spacing:0.5px;padding:8px 14px;border-radius:8px;font-family:${FONT_STACK};">
-                EBUTECH
-              </span>
+            <td bgcolor="${COLOR.header}" style="background:${COLOR.header};padding:30px 40px;text-align:center;">
+              <img src="${logoSrc()}" width="46" height="46" alt="EBUTECH" style="display:inline-block;width:46px;height:46px;border:0;outline:none;text-decoration:none;" />
             </td>
           </tr>
+          <!-- Gold hairline -->
+          <tr><td bgcolor="${COLOR.gold}" style="background:${COLOR.gold};height:3px;line-height:3px;font-size:0;">&nbsp;</td></tr>
 
           <!-- Body -->
           <tr>
-            <td style="padding:40px;">
+            <td style="padding:40px 44px;">
               ${bodyHtml}
             </td>
           </tr>
 
           <!-- Footer -->
           <tr>
-            <td style="padding:24px 40px 32px;border-top:1px solid ${COLOR.border};text-align:center;">
-              ${footerNote ? `<p style="margin:0 0 10px;font-size:12.5px;color:${COLOR.textSoft};line-height:1.6;">${footerNote}</p>` : ''}
-              <p style="margin:0;font-size:12px;color:${COLOR.textSoft};">
-                &copy; ${year} EBUTECH Global Hub Innovation &middot; Port Harcourt, Rivers State, Nigeria
+            <td style="padding:26px 44px 30px;border-top:1px solid ${COLOR.border};text-align:center;">
+              ${footerNote ? `<p style="margin:0 0 14px;font-size:12.5px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">${footerNote}</p>` : ''}
+              <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:${COLOR.text};font-family:${FONT_STACK};">EBUTECH Global Hub Innovation</p>
+              <p style="margin:0 0 14px;font-size:12px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">Port Harcourt, Rivers State, Nigeria</p>
+              <p style="margin:0 0 14px;font-size:12px;color:${COLOR.textSoft};font-family:${FONT_STACK};">
+                ${footLink(helpUrl, 'Help')}
+                <span style="color:${COLOR.border};">&nbsp;&middot;&nbsp;</span>
+                ${footLink(termsUrl, 'Terms')}
+                <span style="color:${COLOR.border};">&nbsp;&middot;&nbsp;</span>
+                ${footLink(privacyUrl, 'Privacy')}
+              </p>
+              <p style="margin:0;font-size:11.5px;color:${COLOR.textSoft};font-family:${FONT_STACK};">
+                &copy; ${year} EBUTECH Global Hub Innovation. All rights reserved.
               </p>
             </td>
           </tr>
@@ -229,13 +259,13 @@ function emailShell({ preheader = '', bodyHtml, footerNote = '' }) {
 </html>`;
 }
 
-/** Apple-style pill button */
+/** Solid, high-contrast pill button (bulletproof across clients). */
 function emailButton({ href, label }) {
   return `
-    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto 4px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px auto 4px;">
       <tr>
-        <td style="border-radius:980px;background:${COLOR.dark};">
-          <a href="${href}" style="display:inline-block;padding:13px 30px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:980px;font-family:${FONT_STACK};">
+        <td align="center" bgcolor="${COLOR.dark}" style="border-radius:980px;background:${COLOR.dark};">
+          <a href="${href}" style="display:inline-block;padding:14px 34px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:980px;font-family:${FONT_STACK};">
             ${label}
           </a>
         </td>
