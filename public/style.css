@@ -4191,7 +4191,11 @@ body.account-app [hidden],
     display: flex; align-items: center; justify-content: space-between;
     position: sticky; top: 0; z-index: 20;
     padding: 12px 16px; background: var(--white); border-bottom: 1px solid var(--border);
+    transition: transform 0.28s ease; will-change: transform;
   }
+  /* Slide the bar out of the way as the user scrolls down (e.g. reaching the
+     bottom of a long bookings list), bring it back when they scroll up. */
+  .acct-topbar.is-hidden { transform: translateY(-100%); }
   .acct-topbar-signout { font-size: 13px; font-weight: 700; color: #c0392b; background: transparent; padding: 8px; }
 
   .acct-sidebar {

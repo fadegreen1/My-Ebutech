@@ -90,6 +90,7 @@
     qs('accountName').textContent = client.fullName || 'Your account';
     qs('accountEmail').textContent = client.email || '';
     qs('profileName').value = client.fullName || '';
+    qs('profilePhone').value = client.phone || '';
     qs('profileEmail').value = client.email || '';
 
     var verified = !!client.emailVerified;
@@ -194,11 +195,12 @@
     qs('nameForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var name = qs('profileName').value.trim();
+      var phone = qs('profilePhone').value.trim();
       var btn = qs('saveNameBtn');
       btn.disabled = true;
-      req('PATCH', CLIENT + '/me', { fullName: name }).then(function (res) {
+      req('PATCH', CLIENT + '/me', { fullName: name, phone: phone }).then(function (res) {
         btn.disabled = false;
-        if (!res.ok) { flash(friendlyError(res, 'Could not save your name.'), 'error'); return; }
+        if (!res.ok) { flash(friendlyError(res, 'Could not save your details.'), 'error'); return; }
         client = (res.data && res.data.data && res.data.data.client) || client;
         renderProfile();
         flash('Saved.', 'ok');
@@ -245,6 +247,26 @@
         }).catch(function () { flash(friendlyError({ status: 0 }), 'error'); });
       }
     });
+
+    // Auto-hide the mobile top bar on scroll down, reveal on scroll up — so a
+    // long bookings list gets the full screen and the bar returns the moment
+    // the user reaches for it. (Desktop has no top bar; this is a no-op there.)
+    var bar = document.querySelector('.acct-topbar');
+    if (bar) {
+      var lastY = window.scrollY || 0, ticking = false;
+      window.addEventListener('scroll', function () {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(function () {
+          var y = window.scrollY || 0;
+          if (y < 40) bar.classList.remove('is-hidden');
+          else if (y > lastY + 6) bar.classList.add('is-hidden');
+          else if (y < lastY - 6) bar.classList.remove('is-hidden');
+          lastY = y;
+          ticking = false;
+        });
+      }, { passive: true });
+    }
 
     // Sign out — the sidebar and the mobile top bar both carry a button.
     document.querySelectorAll('[data-signout]').forEach(function (b) {

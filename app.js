@@ -240,11 +240,19 @@ app.use((req, res, next) => {
   // show "Account" instead of "Sign in". Cheap: verifies the JWT only, no DB
   // hit — the account page fetches the real details over the API.
   res.locals.isClientAuthed = false;
+  res.locals.clientName = '';
   try {
     const t = req.cookies && req.cookies.cjwt;
     if (t) {
       const d = require('jsonwebtoken').verify(t, process.env.JWT_SECRET);
-      if (d && d.kind === 'client') res.locals.isClientAuthed = true;
+      if (d && d.kind === 'client') {
+        res.locals.isClientAuthed = true;
+        // Display-only name from the readable `cname` cookie (set at sign-in),
+        // so the nav can greet by name without a DB hit. Re-sanitised here since
+        // it's rendered — never trust a cookie's contents verbatim.
+        const raw = (req.cookies && req.cookies.cname) || '';
+        res.locals.clientName = String(raw).replace(/[^\p{L}\s'-]/gu, '').trim().slice(0, 40);
+      }
     }
   } catch { /* not signed in, or an expired/tampered cookie — treat as guest */ }
 

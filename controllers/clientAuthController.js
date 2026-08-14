@@ -170,7 +170,34 @@ function sendToken(res, client) {
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
   });
+  // A readable (non-httpOnly) display cookie so the server-rendered navbar can
+  // greet the signed-in user by name without a DB hit on every page. It is for
+  // display only and never trusted for auth — the httpOnly cjwt above is the
+  // session. Sanitised and length-capped; refreshed on every token issue and on
+  // profile edits (see updateMe), cleared on logout.
+  setNameCookie(res, client);
   return token;
+}
+
+// First name for the greeting, from the profile name, else the email local
+// part. Stripped to letters/spaces/hyphen/apostrophe so it is safe to render.
+function displayName(client) {
+  const fromName = String(client.fullName || '').trim().split(/\s+/)[0];
+  const base = fromName || String(client.email || '').split('@')[0] || '';
+  return base.replace(/[^\p{L}\s'-]/gu, '').trim().slice(0, 40);
+}
+
+function setNameCookie(res, client) {
+  res.cookie('cname', displayName(client), {
+    expires: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
+    httpOnly: false,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+  });
+}
+
+function clearNameCookie(res) {
+  res.cookie('cname', '', { expires: new Date(Date.now() + 5000), httpOnly: false });
 }
 
 function clientView(c) {
@@ -1062,16 +1089,22 @@ exports.logout = async (req, res, next) => {
       await Client.updateOne({ _id: req.client._id }, { $pull: { pushTokens: { token } } }).catch(() => {});
     }
     res.cookie(COOKIE, 'loggedout', { expires: new Date(Date.now() + 5000), httpOnly: true });
+    clearNameCookie(res);
     res.status(200).json({ status: 'success', message: 'Signed out.' });
   } catch (err) {
     next(err);
   }
 };
 
-/** PATCH /api/client/me   { fullName?, email? } */
+/** PATCH /api/client/me   { fullName?, email?, phone? }
+ *
+ * Phone is contact detail here, not identity — it is NOT marked verified and
+ * does not become a sign-in method. It is saved so the booking form (app and
+ * website) can pre-fill it. It still lands in the unique phone index, so a
+ * number already tied to another account is refused. */
 exports.updateMe = async (req, res, next) => {
   try {
-    const { fullName, email } = req.body || {};
+    const { fullName, email, phone } = req.body || {};
     if (fullName !== undefined) {
       const v = String(fullName || '').trim();
       if (v && v.length > 120) return next(new AppError('That name is too long.', 400));
@@ -1084,9 +1117,32 @@ exports.updateMe = async (req, res, next) => {
       }
       req.client.email = v || undefined;
     }
+    if (phone !== undefined) {
+      const raw = String(phone || '').trim();
+      if (!raw) {
+        req.client.phone = undefined;
+      } else {
+        const norm = normalizeNgPhone(raw);
+        if (!norm) return next(new AppError('Enter a valid Nigerian phone number.', 400));
+        req.client.phone = norm;
+      }
+    }
     await req.client.save();
+    // Keep the nav greeting in step with a name/email edit.
+    setNameCookie(res, req.client);
     res.status(200).json({ status: 'success', data: { client: clientView(req.client) } });
   } catch (err) {
+    // A phone (or email) already tied to another account trips the unique index.
+    if (err && err.code === 11000) {
+      const field = Object.keys(err.keyValue || {})[0] || '';
+      if (field === 'phone') {
+        return next(new AppError('That phone number is already linked to another account.', 409));
+      }
+      if (field === 'email') {
+        return next(new AppError('That email is already linked to another account.', 409));
+      }
+      return next(new AppError('Could not save those changes. Please try again.', 409));
+    }
     next(err);
   }
 };
@@ -1120,6 +1176,7 @@ exports.deleteMe = async (req, res, next) => {
     await c.save();
 
     res.cookie(COOKIE, 'loggedout', { expires: new Date(Date.now() + 5000), httpOnly: true });
+    clearNameCookie(res);
     logger.info(`Client account deleted: ${c._id}`);
     res.status(200).json({
       status: 'success',

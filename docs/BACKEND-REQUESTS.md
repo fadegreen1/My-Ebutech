@@ -682,3 +682,38 @@ navbar shows **Sign in** vs **Account**.
 **App impact:** none. This is website UI on top of the client API the app
 already uses. Accounts, sessions and verification state are shared, so a customer
 who signed up in the app can sign in on the site and see the same bookings.
+
+---
+
+## NEW-14 · Profile phone + booking pre-fill — ✅ shipped
+
+Two changes so a signed-in client never retypes what we already hold.
+
+**API change the app can use:**
+
+- **`PATCH /api/client/me`** now also accepts **`phone`** (in addition to
+  `fullName`, `email`). It is normalised with `normalizeNgPhone`; an empty
+  string clears it. Phone here is **contact detail, not identity** — it is NOT
+  marked verified, does not become a sign-in method, and `clientView.hasPhone`
+  still means "verified phone" (unchanged). It does land in the unique phone
+  index, so a number already tied to another account returns **409** with a
+  clear message. `clientView` already returns `phone`, so nothing else changes.
+  - Body: `{ fullName?, email?, phone? }` → `{ status:'success', data:{ client } }`
+
+**Website-only UI (no app change needed):**
+
+- Account → **Profile** now shows **name, phone and email** (email read-only;
+  name + phone editable, saved via the endpoint above).
+- **Book a service** pre-fills name, phone, email and the **default saved
+  address** for a signed-in client (same-origin `cjwt`). With two or more saved
+  addresses it inserts a **"Use a saved address" picker** above the address
+  field (each saved address + an "Enter a new address" option) so the client
+  chooses instead of retyping.
+- The navbar greets a signed-in user by **first name** (a readable, display-only
+  `cname` cookie set alongside `cjwt`; never trusted for auth, re-sanitised
+  before render). Cleared on logout/delete, refreshed on profile edits.
+
+**For the app:** the booking form should do the same saved-address pre-fill —
+default address filled in, and a picker (dropdown / action sheet) when the client
+has more than one saved address. Uses the existing `GET /api/client/auth/me`
+(`data.client.addresses`). No backend change required for that.

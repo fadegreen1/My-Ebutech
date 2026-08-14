@@ -382,8 +382,8 @@
     const step1Text = ['reqAddress'].map((id) => document.getElementById(id));
     const step2Text = ['reqName', 'reqEmail', 'reqPhone', 'reqMessage'].map((id) => document.getElementById(id));
 
-    // Pre-fill the contact step for a signed-in client, so they don't retype
-    // details we already hold. Same-origin, so the cjwt cookie authenticates it;
+    // Pre-fill the booking for a signed-in client, so they don't retype details
+    // we already hold. Same-origin, so the cjwt cookie authenticates it;
     // signed-out or unauthenticated just leaves the fields blank. Never
     // overwrites something the person has already typed.
     fetch('/api/client/auth/me', { credentials: 'same-origin' })
@@ -398,8 +398,69 @@
         setIfEmpty('reqName', c.fullName);
         setIfEmpty('reqEmail', c.email);
         setIfEmpty('reqPhone', c.phone);
+        applySavedAddresses(c.addresses || []);
       })
       .catch(() => { /* booking works fine signed-out */ });
+
+    // Saved addresses: pre-fill the default one, and when the client has more
+    // than one, drop a picker above the address field so they just choose which
+    // place this booking is for (with an "Enter a new address" escape hatch)
+    // instead of retyping it.
+    function applySavedAddresses(addresses) {
+      if (!addresses || !addresses.length) return;
+      const addrInput = document.getElementById('reqAddress');
+      if (!addrInput) return;
+
+      const fillFrom = (a) => {
+        if (!a) return;
+        if (a.address) addrInput.value = a.address;
+        if (a.state && stateSelect) {
+          const m = Array.prototype.find.call(stateSelect.options,
+            (o) => o.value === a.state || o.textContent === a.state);
+          if (m) stateSelect.value = m.value;
+        }
+        if (a.propertyType && propertyTypeSelect) {
+          const pm = Array.prototype.find.call(propertyTypeSelect.options,
+            (o) => o.value === a.propertyType || o.textContent === a.propertyType);
+          if (pm) propertyTypeSelect.value = pm.value;
+        }
+      };
+
+      const def = addresses.find((a) => a.isDefault) || addresses[0];
+      if (!addrInput.value.trim()) fillFrom(def);
+
+      // One address: prefill is enough. Two or more: offer the picker (once).
+      if (addresses.length < 2 || document.getElementById('reqSavedAddr')) return;
+
+      const field = document.createElement('div');
+      field.className = 'form-field full-span';
+      const lbl = document.createElement('label');
+      lbl.className = 'form-field-label';
+      lbl.setAttribute('for', 'reqSavedAddr');
+      lbl.textContent = 'Use a saved address';
+      const sel = document.createElement('select');
+      sel.className = 'form-input full-span';
+      sel.id = 'reqSavedAddr';
+      addresses.forEach((a, i) => {
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = ((a.label ? a.label + ' — ' : '') + (a.address || '')).slice(0, 90);
+        if (a === def) o.selected = true;
+        sel.appendChild(o);
+      });
+      const newOpt = document.createElement('option');
+      newOpt.value = '__new';
+      newOpt.textContent = 'Enter a new address';
+      sel.appendChild(newOpt);
+      field.appendChild(lbl);
+      field.appendChild(sel);
+      addrInput.parentNode.insertBefore(field, addrInput);
+
+      sel.addEventListener('change', () => {
+        if (sel.value === '__new') { addrInput.value = ''; addrInput.focus(); }
+        else fillFrom(addresses[Number(sel.value)]);
+      });
+    }
 
     function markInvalid(el, invalid) {
       if (!el) return;

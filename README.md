@@ -507,7 +507,15 @@ its own minimal chrome via `views/partials/account-shell-head.ejs` /
 `account-shell-foot.ejs` (no site navbar or footer), and a left menu switches
 between **Bookings, Profile, Saved addresses and Security** one panel at a time
 (deep-linked via the URL hash, e.g. `/account#addresses`). Sidebar on desktop,
-sticky pill bar on mobile — so there's no long scroll through every section.
+sticky pill bar on mobile (which auto-hides on scroll-down) — so there's no long
+scroll through every section. Profile edits **name, phone and email**
+(`PATCH /api/client/me`, email read-only).
+
+**Signed-in niceties.** The navbar greets a signed-in user by first name (a
+readable display-only `cname` cookie set beside `cjwt`, re-sanitised before
+render, never trusted for auth). **Book a service** pre-fills name, phone, email
+and the default saved address for a signed-in client, and shows a
+*"Use a saved address"* picker when they have more than one.
 
 **The navbar and footer only exist in one place**, so you never edit them per-page:
 
