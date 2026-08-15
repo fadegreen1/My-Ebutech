@@ -717,3 +717,21 @@ Two changes so a signed-in client never retypes what we already hold.
 default address filled in, and a picker (dropdown / action sheet) when the client
 has more than one saved address. Uses the existing `GET /api/client/auth/me`
 (`data.client.addresses`). No backend change required for that.
+
+---
+
+## NEW-15 · Booking history scoped by email, not phone — ✅ fixed
+
+**Cross-account leak, found after NEW-14 shipped the profile phone.** `GET
+/api/client/bookings` matched a booking to the account by **phone** (last-10
+regex) OR email. A person uses the same phone across their several accounts, and
+once profile phone was editable, a *new* account that had that number set started
+matching the *other* account's bookings — its history showed up in the new
+account.
+
+Fix (`controllers/clientController.js` → `bookingQuery`): scope by **email**
+(unique per account, the identity), and only add the phone clause when the phone
+is a **verified** identity (`phoneVerifiedAt`, i.e. legacy phone+OTP accounts).
+An unverified profile phone is contact detail and is no longer used to claim
+bookings, so it can't bleed one account's history into another. No app change
+needed — the app already reads history from this endpoint.

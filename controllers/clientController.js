@@ -17,12 +17,24 @@ function escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Bookings belonging to this account: phone match, plus email if we have one. */
+/**
+ * Bookings belonging to this account.
+ *
+ * Scoped by EMAIL — the account identity for app/website clients. The phone is
+ * only added when it is a *verified* identity (legacy phone+OTP accounts,
+ * `phoneVerifiedAt` set). A profile phone is contact detail, and a person uses
+ * the same number across their several accounts — so matching on an unverified
+ * phone showed one account's bookings inside another (a real cross-account leak,
+ * which the profile-phone field made easy to hit). Email is unique per account,
+ * so it can't bleed across accounts.
+ */
 function bookingQuery(client) {
-  const last10 = escapeRegex(String(client.phone || '').slice(-10));
   const or = [];
-  if (last10.length === 10) or.push({ phone: new RegExp(last10 + '$') });
   if (client.email) or.push({ email: client.email });
+  if (client.phoneVerifiedAt) {
+    const last10 = escapeRegex(String(client.phone || '').slice(-10));
+    if (last10.length === 10) or.push({ phone: new RegExp(last10 + '$') });
+  }
   return or.length ? { $or: or } : { _id: null };  // never match everything
 }
 
