@@ -799,8 +799,9 @@ function renderWorkersTable() {
   }
   const rows = state.workers.map(w => `
     <tr>
-      <td><div class="td-name">${esc(w.fullName)}</div><div class="td-sub">${esc(w.state)}</div></td>
-      <td>${esc(w.phone)}<div class="td-sub">${esc(w.email)}</div></td>
+      <td><div class="td-name">${esc(w.fullName)}</div><div class="td-sub">${esc(w.email)}</div></td>
+      <td><span class="worker-loc-pill">${esc(w.state) || '—'}</span></td>
+      <td>${esc(w.phone)}</td>
       <td>${esc(w.profession)}</td>
       <td><span class="worker-code-pill">${esc(w.verificationCode)}</span></td>
       <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span></td>
@@ -812,7 +813,7 @@ function renderWorkersTable() {
     </tr>`).join('');
   wrap.innerHTML = `
     <table class="data-table">
-      <thead><tr><th>Name</th><th>Contact</th><th>Profession</th><th>Verification Code</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Location</th><th>Phone</th><th>Profession</th><th>Verification Code</th><th>Status</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
 }

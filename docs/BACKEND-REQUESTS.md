@@ -735,3 +735,38 @@ is a **verified** identity (`phoneVerifiedAt`, i.e. legacy phone+OTP accounts).
 An unverified profile phone is contact detail and is no longer used to claim
 bookings, so it can't bleed one account's history into another. No app change
 needed — the app already reads history from this endpoint.
+
+---
+
+## NEW-16 · Region availability: only serve states that have a worker — ✅ built
+
+EBUTECH only operates where it has workers (right now: Rivers / Port Harcourt).
+A state becomes bookable **automatically** the moment an active worker located
+there exists, and closes again if the last worker there is deactivated. No
+separate toggle — it's derived from the worker roster.
+
+**New endpoint (public):**
+```
+GET /api/services/active-states
+  → { status, data: { active: [<states with an active worker>], all: [<37 canonical states>] } }
+```
+Render the full `all` list; enable only those in `active`; grey out / block the
+rest. Fail-open: if the call fails, treat all as available (the server still
+guards on submit).
+
+**Booking guard:** `POST /api/contact` now rejects a booking whose `state` has
+no active worker — `400 "EBUTECH isn't available in <state> yet…"`. It fails open
+when the whole roster has no valid state, so it can never block every booking.
+
+**Shared logic:** `utils/regions.js` (`getActiveStates`, `isStateActive`,
+canonical `NIGERIA_STATES`) backs both the endpoint and the guard, so "what the
+form offers" and "what the server accepts" can't drift.
+
+**Worker location:** unchanged field `Worker.state` (already required, chosen
+from the canonical states in the admin). The admin verified-workers table now
+shows it as a dedicated **Location** column. NOTE: for a state to open, the
+worker's `state` must be the canonical state name (e.g. **Rivers**, not the city
+"Port Harcourt").
+
+**App:** add the same gating to the booking state picker via
+`GET /api/services/active-states` (grey out + "Not available in your region").

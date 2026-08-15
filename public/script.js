@@ -212,6 +212,41 @@
       opt.textContent = state;
       stateSelect.appendChild(opt);
     });
+
+    // Region availability: EBUTECH only serves states that have an active
+    // worker. Grey out (and block) the rest, and note it. Fail-open — if this
+    // fetch fails every state stays selectable and the server still enforces on
+    // submit, so a booking is never blocked by a transient error.
+    fetch('/api/services/active-states')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (body) {
+        var active = body && body.data && body.data.active;
+        if (!active || !active.length) return; // nothing configured yet → leave all on
+        var activeSet = {};
+        active.forEach(function (s) { activeSet[String(s).toLowerCase()] = true; });
+        var anyOff = false;
+        Array.prototype.forEach.call(stateSelect.options, function (opt) {
+          if (!opt.value) return; // the "State" placeholder
+          if (!activeSet[opt.value.toLowerCase()]) {
+            opt.disabled = true;
+            opt.textContent = opt.value + ' — not available yet';
+            anyOff = true;
+          }
+        });
+        // If a saved-address prefill had selected a now-unavailable state, clear
+        // it so the form can't carry an out-of-area region.
+        if (stateSelect.selectedOptions[0] && stateSelect.selectedOptions[0].disabled) {
+          stateSelect.value = '';
+        }
+        if (anyOff && !document.getElementById('regionNote')) {
+          var note = document.createElement('p');
+          note.id = 'regionNote';
+          note.className = 'form-region-note full-span';
+          note.textContent = 'Greyed-out states are not available in your region yet. EBUTECH is expanding fast — check back soon.';
+          stateSelect.parentNode.insertBefore(note, stateSelect.nextSibling);
+        }
+      })
+      .catch(function () { /* fail-open — server still enforces */ });
   }
 
   // ── Fetch the live Service Catalogue and populate Category → Group → Service ──
@@ -417,7 +452,7 @@
         if (a.state && stateSelect) {
           const m = Array.prototype.find.call(stateSelect.options,
             (o) => o.value === a.state || o.textContent === a.state);
-          if (m) stateSelect.value = m.value;
+          if (m && !m.disabled) stateSelect.value = m.value; // don't prefill an unavailable region
         }
         if (a.propertyType && propertyTypeSelect) {
           const pm = Array.prototype.find.call(propertyTypeSelect.options,

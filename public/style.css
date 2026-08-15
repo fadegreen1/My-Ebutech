@@ -1212,6 +1212,10 @@ h4 { font-size: 1rem; font-weight: 700; }
 .form-input::placeholder { color: var(--gray-light); }
 .form-input:disabled { background: #f4f4f4; color: var(--gray-light); cursor: not-allowed; }
 .full-span { grid-column: span 2; }
+/* Region availability: unavailable states are greyed + blocked in the State
+   picker, with a note under it. */
+.form-region-note { font-size: 12.5px; color: var(--gray); margin-top: -6px; line-height: 1.5; }
+.form-input option:disabled { color: #b3b3b3; }
 .form-textarea { min-height: 100px; resize: vertical; }
 .form-field { display: flex; flex-direction: column; gap: 6px; }
 .form-field-label { font-size: 12.5px; font-weight: 600; color: var(--gray); }

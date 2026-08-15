@@ -16,6 +16,7 @@ const {
   sendClientBookingsList,
 } = require('../utils/email');
 const { resolveSelection } = require('./serviceCatalogController');
+const { isStateActive } = require('../utils/regions');
 const { notifyWorker, notifyBooking } = require('../utils/push');
 const { sendSms } = require('../utils/sms');
 
@@ -47,6 +48,22 @@ exports.submitContactForm = async (req, res, next) => {
     if (!propertyType || !String(propertyType).trim()) {
       return next(new AppError('Please select a property type.', 400));
     }
+
+    // Region gate: only accept a booking in a state EBUTECH actually serves
+    // (has an active worker). The form greys out unavailable states, but enforce
+    // it here too so a stale client or a direct API call can't slip one in.
+    // isStateActive fails open when no state has workers yet, so this can never
+    // block every booking on a mis-set roster.
+    if (!state || !String(state).trim()) {
+      return next(new AppError('Please select your state.', 400));
+    }
+    if (!(await isStateActive(state))) {
+      return next(new AppError(
+        `EBUTECH isn't available in ${String(state).trim()} yet. We're expanding fast — please check back soon.`,
+        400,
+      ));
+    }
+
     const allowedSegments = ['residential', 'commercial', 'institutions', 'general'];
     const bookingSegment = allowedSegments.includes(segment) ? segment : 'general';
 

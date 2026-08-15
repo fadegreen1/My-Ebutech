@@ -1061,6 +1061,18 @@ kbd {
   padding: 3px 9px;
   border-radius: 6px;
 }
+/* Worker location (state) chip in the verified-workers table. */
+.worker-loc-pill {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--gray-bg);
+  border: 1px solid var(--border);
+  color: var(--dark);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
 
 .worker-code-box {
   display: flex;
@@ -1262,6 +1274,7 @@ kbd{ background: rgba(255,255,255,0.06); border-color: var(--border); color: var
 
 /* ── Worker management ────────────────────────────────────────────────── */
 .worker-code-pill{ background: rgba(245,166,35,0.12); border-color: rgba(245,166,35,0.30); color: var(--gold-light); }
+.worker-loc-pill{ background: rgba(255,255,255,0.05); border-color: var(--border); color: var(--pd-text-soft); }
 .worker-code-box{ background: rgba(255,255,255,0.04); }
 .worker-code-box span{ color: var(--pd-text-dim); }
 .worker-code-box strong{ color: var(--gold-light); }
