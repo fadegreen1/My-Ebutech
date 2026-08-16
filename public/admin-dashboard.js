@@ -14,7 +14,6 @@ const state = {
   catalogue: [],          // full Service Catalogue tree (admin view — includes disabled items)
   workers: [],            // Worker roster (Worker Management / Assignment picker)
   expandedCats: new Set(),
-  expandedGroups: new Set(),
   pendingDeleteFn: null,
 };
 
@@ -433,7 +432,7 @@ function renderRequestsTable() {
     <tr onclick="window.openRequestModal('${r._id}')">
       <td><div class="td-name">${esc(r.name)}</div><div class="td-sub">${esc(r.email)}</div></td>
       <td>${esc(r.phone)}</td>
-      <td><div class="td-name">${esc(r.specificService?.name || '—')}</div><div class="td-sub">${esc(r.serviceCategory?.name || '')} › ${esc(r.serviceGroup?.name || '')}</div></td>
+      <td><div class="td-name">${esc(r.specificService?.name || '—')}</div><div class="td-sub">${esc(r.serviceCategory?.name || '')}</div></td>
       <td>${badgeHtml(r.status)}</td>
       <td>${fmtDate(r.createdAt)}</td>
     </tr>`).join('');
@@ -520,7 +519,7 @@ window.openRequestModal = async (id) => {
         </div>` : ''}
         <div class="detail-item full">
           <div class="detail-label">Service Requested</div>
-          <div class="detail-value">${esc(r.serviceCategory?.name)} › ${esc(r.serviceGroup?.name)} › <strong>${esc(r.specificService?.name)}</strong></div>
+          <div class="detail-value">${esc(r.serviceCategory?.name)} › <strong>${esc(r.specificService?.name)}</strong></div>
         </div>
         <div class="detail-item"><div class="detail-label">Email</div>
           <div class="detail-value" style="display:flex;align-items:center;gap:6px;">
@@ -1243,56 +1242,29 @@ function renderCatalogue(query = '') {
   }
 
   const html = state.catalogue.map(cat => {
-    // Filter groups/services by search query, but keep the category visible if any descendant matches
+    // Services list straight off the category now (Category → Service).
+    const allServices = Array.isArray(cat.services) ? cat.services : [];
     const catMatches = matchesSearch(cat.name, query);
-    const visibleGroups = cat.groups.filter(grp => {
-      const grpMatches = matchesSearch(grp.name, query);
-      const anySvcMatches = grp.services.some(s => matchesSearch(s.name, query));
-      return catMatches || grpMatches || anySvcMatches;
-    });
-    if (query && !catMatches && !visibleGroups.length) return '';
+    const visibleServices = query
+      ? allServices.filter(s => catMatches || matchesSearch(s.name, query))
+      : allServices;
+    if (query && !catMatches && !visibleServices.length) return '';
 
     const isExpanded = query ? true : state.expandedCats.has(cat._id);
-    const totalServices = cat.groups.reduce((n, g) => n + g.services.length, 0);
+    const totalServices = allServices.length;
 
-    const groupsHtml = visibleGroups.map(grp => {
-      const grpExpanded = query ? true : state.expandedGroups.has(grp._id);
-      const visibleServices = query
-        ? grp.services.filter(s => matchesSearch(s.name, query) || matchesSearch(grp.name, query))
-        : grp.services;
-
-      const servicesHtml = visibleServices.length
-        ? visibleServices.map(svc => `
-            <div class="svc-row ${svc.isActive ? '' : 'is-disabled'}">
-              <span class="svc-name">${esc(svc.name)}</span>
-              ${!svc.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
-              <div class="svc-actions">
-                <button class="icon-btn${offClass()}"${offAttr()} title="${svc.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleServiceActive('${svc._id}', ${!svc.isActive})">${svc.isActive ? icon('power', 14) : icon('check', 14)}</button>
-                <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openServiceModal('${svc._id}')">${icon('pencil', 14)}</button>
-                <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteService('${svc._id}', ${esc(JSON.stringify(svc.name || ''))})">${icon('trash-2', 14)}</button>
-              </div>
-            </div>`).join('')
-        : '<div class="empty-hint">No specific services in this group yet.</div>';
-
-      return `
-        <div class="grp-block ${grpExpanded ? 'expanded' : ''} ${grp.isActive ? '' : 'is-disabled'}" data-group-id="${grp._id}">
-          <div class="grp-header" onclick="toggleGroupExpand('${grp._id}')">
-            <svg class="chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-            <span class="grp-title">${esc(grp.name)}</span>
-            <span class="grp-count">${grp.services.length} service${grp.services.length === 1 ? '' : 's'}</span>
-            ${!grp.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
-            <div class="grp-actions">
-              <button class="icon-btn${offClass()}"${offAttr()} title="${grp.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleGroupActive('${grp._id}', ${!grp.isActive})">${grp.isActive ? icon('power', 14) : icon('check', 14)}</button>
-              <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openGroupModal('${grp._id}')">${icon('pencil', 14)}</button>
-              <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteGroup('${grp._id}', ${esc(JSON.stringify(grp.name || ''))})">${icon('trash-2', 14)}</button>
+    const servicesHtml = visibleServices.length
+      ? visibleServices.map(svc => `
+          <div class="svc-row ${svc.isActive ? '' : 'is-disabled'}">
+            <span class="svc-name">${esc(svc.name)}</span>
+            ${!svc.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
+            <div class="svc-actions">
+              <button class="icon-btn${offClass()}"${offAttr()} title="${svc.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleServiceActive('${svc._id}', ${!svc.isActive})">${svc.isActive ? icon('power', 14) : icon('check', 14)}</button>
+              <button class="icon-btn${offClass()}"${offAttr()} title="Edit" onclick="event.stopPropagation(); openServiceModal('${svc._id}')">${icon('pencil', 14)}</button>
+              <button class="icon-btn danger${offClass()}"${offAttr()} title="Delete" onclick="event.stopPropagation(); deleteService('${svc._id}', ${esc(JSON.stringify(svc.name || ''))})">${icon('trash-2', 14)}</button>
             </div>
-          </div>
-          <div class="grp-body">
-            ${servicesHtml}
-            <button class="add-inline-btn${offClass()}"${offAttr()} onclick="openServiceModal(null, '${cat._id}', '${grp._id}')">＋ Add Specific Service</button>
-          </div>
-        </div>`;
-    }).join('');
+          </div>`).join('')
+      : '<div class="empty-hint">No services in this category yet.</div>';
 
     return `
       <div class="cat-block ${isExpanded ? 'expanded' : ''} ${cat.isActive ? '' : 'is-disabled'}" data-cat-id="${cat._id}">
@@ -1300,7 +1272,7 @@ function renderCatalogue(query = '') {
           <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
           <span class="cat-icon">${categoryIconSvg(cat)}</span>
           <span class="cat-title">${esc(cat.name)}</span>
-          <span class="cat-count">${cat.groups.length} group${cat.groups.length === 1 ? '' : 's'} · ${totalServices} service${totalServices === 1 ? '' : 's'}</span>
+          <span class="cat-count">${totalServices} service${totalServices === 1 ? '' : 's'}</span>
           ${!cat.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
           <div class="cat-actions">
             <button class="icon-btn${offClass()}"${offAttr()} title="${cat.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleCategoryActive('${cat._id}', ${!cat.isActive})">${cat.isActive ? icon('power', 14) : icon('check', 14)}</button>
@@ -1309,8 +1281,8 @@ function renderCatalogue(query = '') {
           </div>
         </div>
         <div class="cat-body">
-          ${groupsHtml || '<div class="empty-hint">No service groups in this category yet.</div>'}
-          <button class="add-inline-btn${offClass()}"${offAttr()} onclick="openGroupModal(null, '${cat._id}')">＋ Add Service Group</button>
+          <div class="svc-list">${servicesHtml}</div>
+          <button class="add-inline-btn${offClass()}"${offAttr()} onclick="openServiceModal(null, '${cat._id}')">＋ Add Service</button>
         </div>
       </div>`;
   }).join('');
@@ -1322,20 +1294,11 @@ window.toggleCatExpand = (id) => {
   state.expandedCats.has(id) ? state.expandedCats.delete(id) : state.expandedCats.add(id);
   renderCatalogue(document.getElementById('catalogueSearch').value.trim().toLowerCase());
 };
-window.toggleGroupExpand = (id) => {
-  state.expandedGroups.has(id) ? state.expandedGroups.delete(id) : state.expandedGroups.add(id);
-  renderCatalogue(document.getElementById('catalogueSearch').value.trim().toLowerCase());
-};
 
 // ─── Toggle enable/disable shortcuts (no modal needed) ─────────────────────
 window.toggleCategoryActive = async (id, nextActive) => {
   if (!requireAdmin()) return;
   try { await api('PATCH', `/admin/services/categories/${id}`, { isActive: nextActive }); toast(nextActive ? 'Category enabled' : 'Category disabled', 'info'); loadCatalogue(); }
-  catch (err) { toast(err.message, 'error'); }
-};
-window.toggleGroupActive = async (id, nextActive) => {
-  if (!requireAdmin()) return;
-  try { await api('PATCH', `/admin/services/groups/${id}`, { isActive: nextActive }); toast(nextActive ? 'Group enabled' : 'Group disabled', 'info'); loadCatalogue(); }
   catch (err) { toast(err.message, 'error'); }
 };
 window.toggleServiceActive = async (id, nextActive) => {
@@ -1347,23 +1310,15 @@ window.toggleServiceActive = async (id, nextActive) => {
 // ─── Delete shortcuts (confirm first — cascades to children) ───────────────
 window.deleteCategory = (id, name) => {
   if (!requireAdmin()) return;
-  openConfirm('Delete Service Category', `This will permanently delete "${name}" and every group and service nested under it. This cannot be undone.`, async () => {
+  openConfirm('Delete Service Category', `This will permanently delete "${name}" and every service under it. This cannot be undone.`, async () => {
     await api('DELETE', `/admin/services/categories/${id}`);
     toast('Category deleted', 'info');
     loadCatalogue();
   });
 };
-window.deleteGroup = (id, name) => {
-  if (!requireAdmin()) return;
-  openConfirm('Delete Service Group', `This will permanently delete "${name}" and every specific service nested under it. This cannot be undone.`, async () => {
-    await api('DELETE', `/admin/services/groups/${id}`);
-    toast('Group deleted', 'info');
-    loadCatalogue();
-  });
-};
 window.deleteService = (id, name) => {
   if (!requireAdmin()) return;
-  openConfirm('Delete Specific Service', `This will permanently delete "${name}". This cannot be undone.`, async () => {
+  openConfirm('Delete Service', `This will permanently delete "${name}". This cannot be undone.`, async () => {
     await api('DELETE', `/admin/services/${id}`);
     toast('Service deleted', 'info');
     loadCatalogue();
@@ -1387,7 +1342,7 @@ document.getElementById('syncCatalogueBtn').addEventListener('click', () => {
       try {
         const res = await api('POST', '/admin/services/sync');
         const c = (res.data && res.data.created) || {};
-        toast(`Catalogue updated · ${c.categories || 0} categories, ${c.groups || 0} groups, ${c.services || 0} services`, 'success', 5000);
+        toast(`Catalogue updated · ${c.categories || 0} categories, ${c.services || 0} services`, 'success', 5000);
         loadCatalogue();
       } catch (err) {
         toast(err.message || 'Could not update the catalogue.', 'error');
@@ -1456,8 +1411,8 @@ document.getElementById('saveCategoryBtn').addEventListener('click', async () =>
 
 closeModalOn('categoryModal', ['closeCategoryModal', 'closeCategoryModalFooter']);
 
-// ─── GROUP modal ─────────────────────────────────────────────────────────
-let editingGroupId = null;
+// ─── SERVICE modal (attaches directly to a category) ─────────────────────
+let editingServiceId = null;
 
 function populateCategorySelect(selectEl, selectedId) {
   selectEl.innerHTML = state.catalogue.map(c =>
@@ -1465,111 +1420,23 @@ function populateCategorySelect(selectEl, selectedId) {
   ).join('');
 }
 
-window.openGroupModal = (id, presetCategoryId) => {
-  if (!requireAdmin()) return;
-  editingGroupId = id;
-  const titleEl = document.getElementById('groupModalTitle');
-  const btnText = document.getElementById('groupBtnText');
-  hideAlert(document.getElementById('groupAlert'));
-  const catSelect = document.getElementById('grpCategory');
-
-  if (id) {
-    let group = null, parentCatId = null;
-    for (const cat of state.catalogue) {
-      const found = cat.groups.find(g => g._id === id);
-      if (found) { group = found; parentCatId = cat._id; break; }
-    }
-    if (!group) return;
-    populateCategorySelect(catSelect, parentCatId);
-    titleEl.textContent = 'Edit Service Group';
-    btnText.textContent = 'Save Changes';
-    document.getElementById('grpName').value = group.name || '';
-    document.getElementById('grpDescription').value = group.description || '';
-    document.getElementById('grpActive').checked = group.isActive !== false;
-  } else {
-    populateCategorySelect(catSelect, presetCategoryId);
-    titleEl.textContent = 'Add Service Group';
-    btnText.textContent = 'Add Group';
-    document.getElementById('grpName').value = '';
-    document.getElementById('grpDescription').value = '';
-    document.getElementById('grpActive').checked = true;
-  }
-  document.getElementById('groupModal').classList.add('open');
-};
-
-document.getElementById('saveGroupBtn').addEventListener('click', async () => {
-  const alertEl = document.getElementById('groupAlert');
-  const btn = document.getElementById('saveGroupBtn');
-  hideAlert(alertEl);
-
-  const payload = {
-    category: document.getElementById('grpCategory').value,
-    name: document.getElementById('grpName').value.trim(),
-    description: document.getElementById('grpDescription').value.trim(),
-    isActive: document.getElementById('grpActive').checked,
-  };
-  if (!payload.category) { showAlert(alertEl, 'Please choose a parent category.'); return; }
-  if (!payload.name) { showAlert(alertEl, 'Group name is required.'); return; }
-
-  btn.classList.add('loading'); btn.disabled = true;
-  try {
-    if (editingGroupId) {
-      await api('PATCH', `/admin/services/groups/${editingGroupId}`, payload);
-      toast('Group updated', 'success');
-    } else {
-      await api('POST', '/admin/services/groups', payload);
-      toast('Group added', 'success');
-    }
-    closeModal('groupModal');
-    loadCatalogue();
-  } catch (err) {
-    showAlert(alertEl, err.message);
-    toast(err.message, 'error');
-  } finally {
-    btn.classList.remove('loading'); btn.disabled = false;
-  }
-});
-
-closeModalOn('groupModal', ['closeGroupModal', 'closeGroupModalFooter']);
-
-// ─── SPECIFIC SERVICE modal ─────────────────────────────────────────────
-let editingServiceId = null;
-
-function populateGroupSelect(selectEl, categoryId, selectedGroupId) {
-  const cat = state.catalogue.find(c => c._id === categoryId);
-  const groups = cat ? cat.groups : [];
-  selectEl.innerHTML = groups.length
-    ? groups.map(g => `<option value="${g._id}" ${g._id === selectedGroupId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')
-    : '<option value="" disabled>No groups in this category — add one first</option>';
-}
-
-window.openServiceModal = (id, presetCategoryId, presetGroupId) => {
+window.openServiceModal = (id, presetCategoryId) => {
   if (!requireAdmin()) return;
   editingServiceId = id;
   const titleEl = document.getElementById('serviceModalTitle');
   const btnText = document.getElementById('serviceBtnText');
   hideAlert(document.getElementById('serviceAlert'));
   const catSelect = document.getElementById('svcCategory');
-  const grpSelect = document.getElementById('svcGroup');
-
-  const wireCascade = () => {
-    catSelect.onchange = () => populateGroupSelect(grpSelect, catSelect.value, null);
-  };
 
   if (id) {
-    let svc = null, parentGroupId = null, parentCatId = null;
+    let svc = null, parentCatId = null;
     for (const cat of state.catalogue) {
-      for (const grp of cat.groups) {
-        const found = grp.services.find(s => s._id === id);
-        if (found) { svc = found; parentGroupId = grp._id; parentCatId = cat._id; break; }
-      }
-      if (svc) break;
+      const found = (cat.services || []).find(s => s._id === id);
+      if (found) { svc = found; parentCatId = cat._id; break; }
     }
     if (!svc) return;
     populateCategorySelect(catSelect, parentCatId);
-    populateGroupSelect(grpSelect, parentCatId, parentGroupId);
-    wireCascade();
-    titleEl.textContent = 'Edit Specific Service';
+    titleEl.textContent = 'Edit Service';
     btnText.textContent = 'Save Changes';
     document.getElementById('svcName').value = svc.name || '';
     document.getElementById('svcDescription').value = svc.description || '';
@@ -1577,9 +1444,7 @@ window.openServiceModal = (id, presetCategoryId, presetGroupId) => {
   } else {
     const defaultCatId = presetCategoryId || (state.catalogue[0] && state.catalogue[0]._id);
     populateCategorySelect(catSelect, defaultCatId);
-    populateGroupSelect(grpSelect, defaultCatId, presetGroupId);
-    wireCascade();
-    titleEl.textContent = 'Add Specific Service';
+    titleEl.textContent = 'Add Service';
     btnText.textContent = 'Add Service';
     document.getElementById('svcName').value = '';
     document.getElementById('svcDescription').value = '';
@@ -1594,12 +1459,12 @@ document.getElementById('saveServiceBtn').addEventListener('click', async () => 
   hideAlert(alertEl);
 
   const payload = {
-    group: document.getElementById('svcGroup').value,
+    category: document.getElementById('svcCategory').value,
     name: document.getElementById('svcName').value.trim(),
     description: document.getElementById('svcDescription').value.trim(),
     isActive: document.getElementById('svcActive').checked,
   };
-  if (!payload.group) { showAlert(alertEl, 'Please choose a parent group.'); return; }
+  if (!payload.category) { showAlert(alertEl, 'Please choose a parent category.'); return; }
   if (!payload.name) { showAlert(alertEl, 'Service name is required.'); return; }
 
   btn.classList.add('loading'); btn.disabled = true;

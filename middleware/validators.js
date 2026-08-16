@@ -49,7 +49,9 @@ exports.contactFormRules = [
 
   body('serviceCategoryId').notEmpty().withMessage('Please select a service category')
     .custom(isObjectId).withMessage('Invalid service category selection'),
-  body('serviceGroupId').notEmpty().withMessage('Please select a service group')
+  // Legacy field — accepted from older clients but no longer required (the
+  // catalogue is Category → Service now). Only validated if present.
+  body('serviceGroupId').optional({ checkFalsy: true })
     .custom(isObjectId).withMessage('Invalid service group selection'),
   body('specificServiceId').notEmpty().withMessage('Please select a specific service')
     .custom(isObjectId).withMessage('Invalid specific service selection'),
@@ -119,21 +121,13 @@ exports.serviceCategoryRules = [  body('name').trim().notEmpty().withMessage('Ca
   body('displayOrder').optional().isInt().withMessage('displayOrder must be a number'),
 ];
 
-exports.serviceGroupRules = [
-  body('name').trim().notEmpty().withMessage('Group name is required')
-    .isLength({ max: 120 }).withMessage('Group name cannot exceed 120 characters'),
-  body('category').notEmpty().withMessage('A parent category is required')
-    .custom(isObjectId).withMessage('Invalid category id'),
-  body('description').optional().trim().isLength({ max: 300 }).escape(),
-  body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
-  body('displayOrder').optional().isInt().withMessage('displayOrder must be a number'),
-];
-
+// A specific service now attaches directly to a category (the middle "group"
+// layer was removed).
 exports.serviceRules = [
   body('name').trim().notEmpty().withMessage('Service name is required')
     .isLength({ max: 150 }).withMessage('Service name cannot exceed 150 characters'),
-  body('group').notEmpty().withMessage('A parent group is required')
-    .custom(isObjectId).withMessage('Invalid group id'),
+  body('category').notEmpty().withMessage('A parent category is required')
+    .custom(isObjectId).withMessage('Invalid category id'),
   body('description').optional().trim().isLength({ max: 300 }).escape(),
   body('isActive').optional().isBoolean().withMessage('isActive must be true or false'),
   body('displayOrder').optional().isInt().withMessage('displayOrder must be a number'),

@@ -33,9 +33,11 @@ const contactInquirySchema = new mongoose.Schema(
       id: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceCategory', required: true },
       name: { type: String, required: true, trim: true },
     },
+    // Legacy middle layer. Optional now that the catalogue is 2-level — retained
+    // so historical bookings keep their snapshot, but new bookings omit it.
     serviceGroup: {
-      id: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceGroup', required: true },
-      name: { type: String, required: true, trim: true },
+      id: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceGroup' },
+      name: { type: String, trim: true },
     },
     specificService: {
       id: { type: mongoose.Schema.Types.ObjectId, ref: 'Service', required: true },

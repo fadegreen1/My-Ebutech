@@ -301,16 +301,16 @@
       const data = raw ? JSON.parse(raw) : null;
       if (!res.ok || !data || !data.data) throw new Error('Could not load services');
 
-      // Scope the whole tree to the audience this form was opened for:
+      // Scope the catalogue to the audience this form was opened for:
       //  1. keep only allowed categories,
-      //  2. within each, keep only allowed groups (Workforce Supply),
-      //  3. within each group, drop services meant for another audience,
-      //  4. drop any group / category left empty.
-      // The generic form leaves the allow-lists empty and shows everything.
+      //  2. within each, drop services meant for another audience,
+      //  3. drop any category left empty.
+      // The generic form leaves the allow-list empty and shows everything.
+      // (The catalogue is Category → Service now; the old group-level scoping is
+      // handled entirely by serviceAllowed() at the service level.)
       const segEl = document.getElementById('reqSegment');
       const segment = (segEl && segEl.value) || 'general';
       const allowedCats = parseSelectJSON('data-allowed');
-      const allowedGroups = parseSelectJSON('data-allowed-groups') || {};
       const catSet = (Array.isArray(allowedCats) && allowedCats.length)
         ? new Set(allowedCats.map((s) => String(s).toLowerCase())) : null;
 
@@ -318,17 +318,14 @@
       if (catSet) list = list.filter((c) => catSet.has(String(c.name || '').toLowerCase()));
 
       list = list.map((cat) => {
-        const gArr = allowedGroups[cat.name];
-        const gSet = (Array.isArray(gArr) && gArr.length)
-          ? new Set(gArr.map((s) => String(s).toLowerCase())) : null;
-        const groups = (cat.groups || [])
-          .filter((g) => !gSet || gSet.has(String(g.name || '').toLowerCase()))
-          .map((g) => Object.assign({}, g, {
-            services: (g.services || []).filter((s) => serviceAllowed(s.name, segment)),
-          }))
-          .filter((g) => g.services.length > 0);
-        return Object.assign({}, cat, { groups });
-      }).filter((cat) => cat.groups.length > 0);
+        // Prefer the flat `services` array; fall back to flattening `groups`
+        // for older API responses that still nest services under a group.
+        const flat = Array.isArray(cat.services) && cat.services.length
+          ? cat.services
+          : (cat.groups || []).reduce((acc, g) => acc.concat(g.services || []), []);
+        const services = flat.filter((s) => serviceAllowed(s.name, segment));
+        return Object.assign({}, cat, { services });
+      }).filter((cat) => cat.services.length > 0);
 
       serviceCatalogue = list;
       categorySelect.innerHTML = '<option value="" disabled selected>Select Service Category</option>';
@@ -347,26 +344,22 @@
     }
   }
 
-  // Populate the (flat) service dropdown for a chosen category. The catalogue's
-  // group level is folded away here — every service across the category's groups
-  // is listed directly, de-duplicated by name, and each option carries its group
-  // id (data-group) so we can still submit category → group → service.
+  // Populate the service dropdown for a chosen category. The catalogue is
+  // Category → Service, so the services list straight off the category,
+  // de-duplicated by name.
   function populateServices(cat) {
     serviceSelect.innerHTML = '<option value="" disabled selected>Select the service you need</option>';
     serviceSelect.disabled = true;
     if (!cat) return;
     const seen = new Set();
-    (cat.groups || []).forEach((grp) => {
-      (grp.services || []).forEach((svc) => {
-        const key = (svc.name || '').toLowerCase();
-        if (seen.has(key)) return;
-        seen.add(key);
-        const opt = document.createElement('option');
-        opt.value = svc._id;
-        opt.textContent = svc.name;
-        opt.dataset.group = grp._id;
-        serviceSelect.appendChild(opt);
-      });
+    (cat.services || []).forEach((svc) => {
+      const key = (svc.name || '').toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const opt = document.createElement('option');
+      opt.value = svc._id;
+      opt.textContent = svc.name;
+      serviceSelect.appendChild(opt);
     });
     serviceSelect.disabled = serviceSelect.options.length <= 1;
   }
@@ -559,13 +552,11 @@
     }
 
     function buildFormData() {
-      const svcOpt = serviceSelect.selectedOptions[0];
       const fd = new FormData();
       fd.append('name', document.getElementById('reqName').value.trim());
       fd.append('email', document.getElementById('reqEmail').value.trim());
       fd.append('phone', document.getElementById('reqPhone').value.trim());
       fd.append('serviceCategoryId', categorySelect.value);
-      fd.append('serviceGroupId', (svcOpt && svcOpt.dataset.group) || '');
       fd.append('specificServiceId', serviceSelect.value);
       fd.append('state', stateSelect.value);
       fd.append('address', document.getElementById('reqAddress').value.trim());

@@ -175,8 +175,7 @@ ebutech-backend/
 │   ├── ContactInquiry.js     # Service Request Form submissions
 │   ├── Testimonial.js        # Website testimonials
 │   ├── ServiceCategory.js    # Level 1 of the Service Catalogue
-│   ├── ServiceGroup.js       # Level 2 — belongs to a ServiceCategory
-│   └── Service.js            # Level 3 (leaf) — belongs to a ServiceGroup
+│   └── Service.js            # Level 2 (leaf) — belongs to a ServiceCategory
 ├── routes/
 │   ├── adminRoutes.js       # /api/admin/* (incl. service catalogue CRUD)
 │   ├── contactRoutes.js     # /api/contact
@@ -313,7 +312,7 @@ Visit: http://localhost:5000
 | GET | `/api/health` | Server health check |
 | POST | `/api/contact` | Submit the Service Request Form (multipart/form-data) |
 | GET | `/api/testimonials` | Get published testimonials |
-| GET | `/api/services/tree` | Active Service Catalogue tree (Category → Group → Specific Service) |
+| GET | `/api/services/tree` | Active Service Catalogue tree (Category → Service) |
 
 #### POST `/api/contact`
 Sent as `multipart/form-data` (so optional photo/document attachments can ride along). Fields:
@@ -406,25 +405,26 @@ or the `jwt` HttpOnly cookie set by the login endpoint.
 | PATCH | `/api/admin/testimonials/:id` | Update |
 | DELETE | `/api/admin/testimonials/:id` | Delete (superadmin) |
 
-#### Service Catalogue (Category → Group → Specific Service)
+#### Service Catalogue (Category → Service)
 
-Lets administrators add/edit/delete/enable/disable services without touching any code —
-managed from the **Services** tab in the Admin Dashboard.
+Two levels — the former middle "Service Group" layer was removed (the booking
+form, the API and the admin all present Category → Service directly). Lets
+administrators add/edit/delete/enable/disable services without touching any code,
+from the **Services** tab in the Admin Dashboard. The public `GET /api/services/tree`
+returns each category with a `services` array (plus a single-entry `groups` shim
+for older mobile-app builds — see `docs/BACKEND-REQUESTS.md`).
 
 | Method | URL | Description |
 |---|---|---|
 | GET | `/api/admin/services/tree` | Full catalogue (active + disabled), nested |
 | POST | `/api/admin/services/categories` | Create a Service Category |
 | PATCH | `/api/admin/services/categories/:id` | Edit / enable / disable a category |
-| DELETE | `/api/admin/services/categories/:id` | Delete a category + everything nested under it (superadmin) |
-| POST | `/api/admin/services/groups` | Create a Service Group (`category` id required) |
-| PATCH | `/api/admin/services/groups/:id` | Edit / enable / disable / re-parent a group |
-| DELETE | `/api/admin/services/groups/:id` | Delete a group + its services (superadmin) |
-| POST | `/api/admin/services` | Create a Specific Service (`group` id required) |
+| DELETE | `/api/admin/services/categories/:id` | Delete a category + all its services (main admin) |
+| POST | `/api/admin/services` | Create a Service (`category` id required) |
 | PATCH | `/api/admin/services/:id` | Edit / enable / disable / re-parent a service |
-| DELETE | `/api/admin/services/:id` | Delete a specific service (superadmin) |
+| DELETE | `/api/admin/services/:id` | Delete a service (main admin) |
 
-Disabling a category or group also hides everything nested beneath it from the public
+Disabling a category also hides its services from the public
 `GET /api/services/tree` endpoint, without deleting any data.
 
 ---

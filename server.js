@@ -21,6 +21,12 @@ const startServer = async () => {
   const ensureAdmins = require('./utils/ensureAdmins');
   await ensureAdmins();
 
+  // Repair Service Catalogue indexes after the 3-level → 2-level flatten
+  // (drops the stale { group, name } unique index so group-less services can
+  // be inserted). Idempotent; touches indexes only.
+  const ensureCatalogueIndexes = require('./utils/ensureCatalogueIndexes');
+  await ensureCatalogueIndexes();
+
   // Repair unique indexes on clients that were built without a null-skipping
   // rule. One of those permits only a single document to omit the field, which
   // silently capped sign-ups at one account (see the file for the full story).

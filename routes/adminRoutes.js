@@ -20,7 +20,6 @@ const {
   updateInquiryStatusRules,
   testimonialRules,
   serviceCategoryRules,
-  serviceGroupRules,
   serviceRules,
   workerRules,
   assignWorkerRules,
@@ -160,15 +159,8 @@ router.delete(
   serviceCatalogController.deleteCategory
 );
 
-router.post('/services/groups', protect, restrictTo('admin'), serviceGroupRules, validate, serviceCatalogController.createGroup);
-router.patch('/services/groups/:id', protect, restrictTo('admin'), serviceCatalogController.updateGroup);
-router.delete(
-  '/services/groups/:id',
-  protect,
-  restrictTo('admin'),
-  serviceCatalogController.deleteGroup
-);
-
+// Services attach directly to a category now (the middle "group" layer was
+// removed). The old /services/groups routes are gone.
 router.post('/services', protect, restrictTo('admin'), serviceRules, validate, serviceCatalogController.createService);
 router.patch('/services/:id', protect, restrictTo('admin'), serviceCatalogController.updateService);
 router.delete('/services/:id', protect, restrictTo('admin'), serviceCatalogController.deleteService);

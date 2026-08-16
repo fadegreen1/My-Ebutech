@@ -25,9 +25,55 @@
 | **NEW-11** | **Email + password is the primary identity (phone → contact only)** | ✅ built | ✅ wired |
 | **NEW-12** | **Email verification (code + magic link); booking gated on it** | ✅ built | ✅ wired |
 | **NEW-13** | **Website client auth (same accounts as the app), on the site itself** | ✅ built | n/a — website |
+| **NEW-14** | **Service Catalogue flattened to 2 levels (Category → Service)** | ✅ built | ⚠️ read this |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
+
+---
+
+## NEW-14 · Service Catalogue is now 2-level (Category → Service)
+
+**The middle "Service Group" layer is gone.** The booking form was already
+2-level in the UI; the data model, the API and the admin now match. Read this
+if the app touches the catalogue or submits bookings.
+
+### `GET /api/services/tree` — new shape
+
+Each category now carries its services directly:
+
+```jsonc
+{
+  "_id": "…", "name": "Electrical Services", "slug": "…", "icon": "⚡",
+  "isActive": true,
+  "services": [ { "_id": "…", "name": "Fan repairs", "slug": "…", "isActive": true }, … ],
+
+  // COMPAT SHIM — a single implicit group wrapping the same services, so older
+  // builds that read category.groups[].services keep working. Prefer `services`.
+  "groups": [ { "_id": "<category id>", "name": "General Services",
+               "services": [ …same list… ] } ]
+}
+```
+
+**Action for the app:** read `category.services`. The `groups` array is a
+temporary shim (always exactly one "General Services" entry) and will be
+removed once every build reads `services`. Don't build new UI around it.
+
+### `POST /api/contact` (booking submit) — `serviceGroupId` no longer required
+
+Send `serviceCategoryId` + `specificServiceId`. `serviceGroupId` is still
+**accepted** (ignored) so existing app builds don't break, but you can stop
+sending it. The service must belong to the chosen category or the submit is
+rejected `422`. Bookings created now have **no `serviceGroup`** in their
+snapshot (the field is optional; historical bookings keep theirs).
+
+### Admin API (website only, not the app)
+
+`/api/admin/services/groups*` routes are removed. Services are created/edited
+directly under a category (`POST /api/admin/services` now takes `category`,
+not `group`). Migration is automatic: every service already carried its
+`category`, so the live tree flips to 2-level on deploy; the admin "Update
+Catalogue" button rebuilds cleanly from the flattened master list.
 
 ---
 

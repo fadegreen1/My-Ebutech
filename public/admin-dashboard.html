@@ -266,8 +266,8 @@
             </div>
           </div>
           <p style="font-size:13px;color:var(--gray-light);padding:0 22px 14px;">
-            Three-level catalogue used to populate the website's Service Request Form: <strong>Service Category → Service Group → Specific Service</strong>.
-            Disabled items are hidden from the form but kept here for re-enabling. Deleting a category or group also removes everything nested under it.
+            The catalogue that populates the website's Service Request Form: <strong>Service Category → Service</strong>.
+            Disabled items are hidden from the form but kept here for re-enabling. Deleting a category also removes every service under it.
           </p>
           <div class="panel-card-body" id="catalogueTreeWrap">
             <div class="loading-overlay"><div class="big-spinner"></div><span>Loading catalogue…</span></div>
@@ -580,46 +580,16 @@
 </div>
 
 <!-- ══ SERVICE GROUP MODAL ══ -->
-<div class="modal-overlay" id="groupModal">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-header">
-      <h3 id="groupModalTitle">Add Service Group</h3>
-      <button class="modal-close" id="closeGroupModal">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="inline-alert" id="groupAlert"></div>
-      <div class="form-group"><label>Parent Category *</label><select id="grpCategory"></select></div>
-      <div class="form-group"><label>Group Name *</label><input type="text" id="grpName" placeholder="e.g. Minor Electrical Repairs" /></div>
-      <div class="form-group"><label>Description (optional)</label><textarea id="grpDescription" rows="2"></textarea></div>
-      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
-        <label class="toggle-switch">
-          <input type="checkbox" id="grpActive" checked />
-          <span class="toggle-track"></span>
-        </label>
-        <span style="font-size:13.5px;font-weight:600;">Active (visible on Service Request Form)</span>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-outline" id="closeGroupModalFooter">Cancel</button>
-      <button class="btn btn-primary" id="saveGroupBtn">
-        <span id="groupBtnText">Add Group</span>
-        <span class="spinner"></span>
-      </button>
-    </div>
-  </div>
-</div>
-
-<!-- ══ SPECIFIC SERVICE MODAL ══ -->
+<!-- ══ SERVICE MODAL ══ -->
 <div class="modal-overlay" id="serviceModal">
   <div class="modal" style="max-width:480px">
     <div class="modal-header">
-      <h3 id="serviceModalTitle">Add Specific Service</h3>
+      <h3 id="serviceModalTitle">Add Service</h3>
       <button class="modal-close" id="closeServiceModal">✕</button>
     </div>
     <div class="modal-body">
       <div class="inline-alert" id="serviceAlert"></div>
       <div class="form-group"><label>Parent Category *</label><select id="svcCategory"></select></div>
-      <div class="form-group"><label>Parent Group *</label><select id="svcGroup"></select></div>
       <div class="form-group"><label>Service Name *</label><input type="text" id="svcName" placeholder="e.g. Changing switches" /></div>
       <div class="form-group"><label>Description (optional)</label><textarea id="svcDescription" rows="2"></textarea></div>
       <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">

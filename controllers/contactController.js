@@ -67,11 +67,13 @@ exports.submitContactForm = async (req, res, next) => {
     const allowedSegments = ['residential', 'commercial', 'institutions', 'general'];
     const bookingSegment = allowedSegments.includes(segment) ? segment : 'general';
 
+    // serviceGroupId is accepted for backward compatibility with older clients
+    // but no longer used — the catalogue is Category → Service now.
+    void serviceGroupId;
     let selection;
     try {
       selection = await resolveSelection({
         categoryId: serviceCategoryId,
-        groupId: serviceGroupId,
         serviceId: specificServiceId,
       });
     } catch (selectionErr) {
@@ -93,7 +95,6 @@ exports.submitContactForm = async (req, res, next) => {
       email,
       phone,
       serviceCategory: selection.serviceCategory,
-      serviceGroup: selection.serviceGroup,
       specificService: selection.specificService,
       state,
       address,
@@ -119,7 +120,7 @@ exports.submitContactForm = async (req, res, next) => {
       }
     }
 
-    const serviceLabel = `${selection.serviceCategory.name} › ${selection.serviceGroup.name} › ${selection.specificService.name}`;
+    const serviceLabel = `${selection.serviceCategory.name} › ${selection.specificService.name}`;
     const portalUrl = `${baseUrl(req)}/admin/dashboard`;
     const trackUrl = `${baseUrl(req)}/track?code=${inquiry.trackingCode}`;
 
