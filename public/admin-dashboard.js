@@ -222,6 +222,7 @@ function switchTab(tab) {
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     loadCatalogue();
   if (tab === 'reports')      initReports();
+  if (tab === 'settings')     populateSettings();
   // Close sidebar on mobile
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebarOverlay').classList.remove('open');
@@ -1899,12 +1900,10 @@ function populateSettings() {
   set('settingsLoginTime', new Date().toLocaleString('en-NG', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }));
 }
 
-// Populate when settings tab opens
-document.querySelectorAll('.nav-item').forEach(btn => {
-  if (btn.dataset.tab === 'settings') {
-    btn.addEventListener('click', () => setTimeout(populateSettings, 50));
-  }
-});
+// Session info is populated by switchTab('settings') — see switchTab() — so it
+// fills in no matter how Settings is reached (nav click, keyboard shortcut, or
+// a programmatic switch). It used to be wired only to the nav button's click,
+// which left the panel blank when Settings was opened via the g→s shortcut.
 
 // Clear all requests (danger zone)
 const clearBtn = document.getElementById('clearAllRequestsBtn');
