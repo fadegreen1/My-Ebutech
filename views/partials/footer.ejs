@@ -64,8 +64,11 @@
         <span aria-hidden="true">·</span>
         <a href="/payment-safety">Payment Safety</a>
         <% } %>
+        <% if (footMode === 'business') { %>
+        <%# Worker-facing: only on the business / become-a-professional side, not the client footer. %>
         <span aria-hidden="true">·</span>
         <a href="/worker-agreement">Worker Agreement</a>
+        <% } %>
       </span>
     </div>
   </footer>
