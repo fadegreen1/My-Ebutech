@@ -735,13 +735,19 @@ const sendWorkerLoginSetupEmail = async ({ name, email, workerNumber, setupUrl }
     ${emailButton({ href: setupUrl, label: 'Set your PIN & log in' })}
     <p style="margin:18px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       Keep your Worker Number and PIN private. You'll use them to sign in to your worker profile. This setup link expires in 7 days.
+    </p>
+    <p style="margin:12px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      By setting up your profile and accepting jobs, you agree to the
+      <a href="${siteConfig.url(siteConfig.LINKS.workerAgreement)}" style="color:${COLOR.gold};text-decoration:none;font-weight:600;">Worker Agreement</a>
+      — please read it. It explains the codes you'll use, how you're paid, and the conduct expected of every EBUTECH professional.
     </p>`;
+  const agreementUrl = siteConfig.url(siteConfig.LINKS.workerAgreement);
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: 'Your EBUTECH worker profile is ready',
     html: emailShell({ preheader: 'Set up your EBUTECH worker profile', bodyHtml, footerNote: 'If you did not apply to EBUTECH, please ignore this email.' }),
-    text: `Welcome to EBUTECH, ${name || ''}\n\nYour application is approved.\nYour Worker Number: ${workerNumber}\nSet your PIN and log in: ${setupUrl}\n\nKeep your Worker Number and PIN private. This link expires in 7 days.`,
+    text: `Welcome to EBUTECH, ${name || ''}\n\nYour application is approved.\nYour Worker Number: ${workerNumber}\nSet your PIN and log in: ${setupUrl}\n\nKeep your Worker Number and PIN private. This link expires in 7 days.\n\nBy setting up your profile and accepting jobs you agree to the Worker Agreement: ${agreementUrl}`,
   });
   logger.info(`Worker setup email sent to ${email}`);
 };

@@ -75,6 +75,7 @@ const LINKS = {
   refunds: '/refund-policy',
   standards: '/community-standards',
   paymentSafety: '/payment-safety',
+  workerAgreement: '/worker-agreement',
 
   receipt: '/receipt',
 };
@@ -93,6 +94,7 @@ const LEGAL_DOCS = [
   { key: 'refunds', title: 'Cancellation & Refund Policy', link: 'refunds' },
   { key: 'standards', title: 'Community Standards', link: 'standards' },
   { key: 'payment_safety', title: 'Payment Safety', link: 'paymentSafety' },
+  { key: 'worker_agreement', title: 'Worker Agreement', link: 'workerAgreement' },
 ];
 
 /** Absolute versions of every link, for clients that want them ready-made. */

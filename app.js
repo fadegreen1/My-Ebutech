@@ -381,6 +381,11 @@ const PAGES = {
     title: 'Community Standards | EBUTECH Global Hub Innovation',
     desc: 'What clients and professionals on EBUTECH can expect from each other, and what is never acceptable.',
   },
+  'worker-agreement': {
+    view: 'pages/worker-agreement',
+    title: 'Worker Agreement | EBUTECH Global Hub Innovation',
+    desc: 'The terms of working as an EBUTECH professional — how the worker system works, conduct rules, payment, safety, and account security.',
+  },
 };
 
 function renderPage(key) {
@@ -520,6 +525,9 @@ app.get('/terms', renderPage('terms'));
 app.get('/refund-policy', renderPage('refund-policy'));
 app.get('/payment-safety', renderPage('payment-safety'));
 app.get('/community-standards', renderPage('community-standards'));
+app.get('/worker-agreement', renderPage('worker-agreement'));
+// Old/alternate paths a link might use → the canonical one.
+app.get(['/worker-terms', '/professional-agreement', '/worker-agreement.html'], (req, res) => res.redirect(301, '/worker-agreement'));
 // Shareable receipt for a paid job: /receipt?code=EBU-XXXXXX (noindex).
 app.get('/receipt', (req, res) => {
   res.render('pages/receipt', {
@@ -666,6 +674,7 @@ const SEO_PAGES = [
   { path: '/track',                  priority: '0.4', freq: 'monthly' },
   { path: '/payment-safety',         priority: '0.5', freq: 'monthly' },
   { path: '/community-standards',    priority: '0.4', freq: 'yearly' },
+  { path: '/worker-agreement',       priority: '0.4', freq: 'yearly' },
   { path: '/privacy',                priority: '0.3', freq: 'yearly' },
   { path: '/terms',                  priority: '0.3', freq: 'yearly' },
   { path: '/refund-policy',          priority: '0.3', freq: 'yearly' },

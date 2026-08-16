@@ -26,9 +26,28 @@
 | **NEW-12** | **Email verification (code + magic link); booking gated on it** | ✅ built | ✅ wired |
 | **NEW-13** | **Website client auth (same accounts as the app), on the site itself** | ✅ built | n/a — website |
 | **NEW-14** | **Service Catalogue flattened to 2 levels (Category → Service)** | ✅ built | ⚠️ read this |
+| **NEW-15** | **New legal doc: Worker Agreement** | ✅ built | ℹ️ auto |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
+
+---
+
+## NEW-15 · New legal doc — Worker Agreement
+
+A new legal page exists at **`/worker-agreement`** — the terms for working as an
+EBUTECH professional (explains the Worker Number / Verification Code / arrival
+code system in plain language, plus conduct, payment, safety and account-security
+rules). It's registered in `siteConfig.LEGAL_DOCS`, so **`GET /api/app-config`
+now returns it automatically** in the `legal` array:
+
+```jsonc
+{ "key": "worker_agreement", "title": "Worker Agreement", "url": "https://www.ebutechglobal.com/worker-agreement" }
+```
+
+No app change required — you already render the `legal` array generically. If the
+app has a **worker/professional** area, that's the natural place to surface this
+one specifically (read `legal` by `key === "worker_agreement"`).
 
 ---
 
