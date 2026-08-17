@@ -446,8 +446,25 @@ Disabling a category also hides its services from the public
 
 ## Deployment (Production Checklist)
 
+> ### ⏳ OUTSTANDING — set `APP_ENCRYPTION_KEY` on Render
+>
+> **Not yet done on the live deploy.** Applicants' government ID numbers are
+> encrypted at rest, but with no `APP_ENCRYPTION_KEY` set the key is *derived
+> from `JWT_SECRET`*. That works — but it means **rotating `JWT_SECRET` would
+> permanently orphan every encrypted ID number** (they'd become undecryptable).
+>
+> Generate a dedicated key and add it in the Render dashboard:
+> ```
+> node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+> ```
+> Set it as `APP_ENCRYPTION_KEY` (64 hex characters). Do this **before**
+> rotating `JWT_SECRET`, and before a large volume of applications builds up.
+> Until it's set, the server logs a warning on every boot.
+
+- [ ] **Set `APP_ENCRYPTION_KEY` (64 hex chars) — see the note above**
 - [ ] Set `NODE_ENV=production` in your environment
-- [ ] Use a strong, unique `JWT_SECRET` (64+ random characters)
+- [ ] Use a strong, unique `JWT_SECRET` (64+ random characters) — the server now
+      refuses to boot in production without one (`utils/validateEnv.js`)
 - [ ] Set `MONGO_URI` to your MongoDB Atlas connection string
 - [ ] Set `ALLOWED_ORIGINS` to your actual domain(s)
 - [ ] Use HTTPS (required for `secure` cookie flag)
