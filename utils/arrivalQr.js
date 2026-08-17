@@ -9,8 +9,17 @@
 const crypto = require('crypto');
 const QRCode = require('qrcode');
 
+// The literal below is a development convenience only. If it were ever used in
+// production, anyone could forge the signed QR URL and pull a client's arrival
+// code — the exact fraud the arrival code exists to prevent. server.js refuses
+// to boot without a real JWT_SECRET (utils/validateEnv.js); this is the
+// belt-and-braces check for any entry point that skips that guard.
 function secret() {
-  return process.env.JWT_SECRET || 'ebutech-insecure-dev-secret';
+  const s = process.env.JWT_SECRET;
+  if (!s && process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to sign arrival QR links with the built-in development secret in production. Set JWT_SECRET.');
+  }
+  return s || 'ebutech-insecure-dev-secret';
 }
 
 function sign(jobId) {

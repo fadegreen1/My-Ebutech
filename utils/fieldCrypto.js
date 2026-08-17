@@ -31,7 +31,20 @@ function resolveKey() {
   }
 
   // Fallback — derive a stable 32-byte key from JWT_SECRET.
+  //
+  // The last-resort literal below exists so a fresh clone works without any env
+  // setup. It must NEVER be reachable in production: this key encrypts
+  // applicants' government ID numbers, and the literal is printed in this repo.
+  // server.js refuses to boot without a real JWT_SECRET (utils/validateEnv.js);
+  // this second check covers entry points that skip that guard, such as the
+  // seed script.
   const secret = process.env.JWT_SECRET || 'ebutech-insecure-dev-secret';
+  if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Refusing to derive the field-encryption key from the built-in development ' +
+      'secret in production. Set JWT_SECRET (and ideally APP_ENCRYPTION_KEY).'
+    );
+  }
   if (!process.env.APP_ENCRYPTION_KEY) {
     logger.warn(
       'APP_ENCRYPTION_KEY not set — deriving the field-encryption key from JWT_SECRET. ' +

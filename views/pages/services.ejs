@@ -114,8 +114,9 @@
       <!-- Category cards -->
       <div class="svc-grid" id="svcGrid">
         <% catalogue.forEach(function (cat, i) {
-             const hideGroupTitles = cat.groups.length === 1 && /general services/i.test(cat.groups[0].name);
-             const searchIndex = (cat.name + ' ' + cat.groups.map(function(g){ return g.name + ' ' + g.services.join(' '); }).join(' ')).toLowerCase();
+             // Catalogue is Category → Service; services list straight off the category.
+             const catServices = cat.services || [];
+             const searchIndex = (cat.name + ' ' + catServices.join(' ')).toLowerCase();
         %>
         <article class="svc-card" id="cat-<%= cat.slug %>" data-slug="<%= cat.slug %>" data-name="<%= cat.name.toLowerCase() %>" data-index="<%= searchIndex.replace(/"/g, '&quot;') %>">
           <button type="button" class="svc-card-head" aria-expanded="false" aria-controls="exp-<%= cat.slug %>">
@@ -145,16 +146,13 @@
           <div class="svc-expand" id="exp-<%= cat.slug %>">
             <div class="svc-expand-inner">
               <div class="svc-groups">
-                <% cat.groups.forEach(function (g) { %>
-                  <div class="svc-group">
-                    <% if (!hideGroupTitles) { %><h4 class="svc-group-title"><%= g.name %></h4><% } %>
-                    <ul class="svc-list">
-                      <% g.services.forEach(function (s) { %>
-                        <li data-svc="<%= s.toLowerCase() %>"><span class="svc-dot"></span><%= s %></li>
-                      <% }); %>
-                    </ul>
-                  </div>
-                <% }); %>
+                <div class="svc-group">
+                  <ul class="svc-list">
+                    <% catServices.forEach(function (s) { %>
+                      <li data-svc="<%= s.toLowerCase() %>"><span class="svc-dot"></span><%= s %></li>
+                    <% }); %>
+                  </ul>
+                </div>
               </div>
 
               <div class="svc-cta">

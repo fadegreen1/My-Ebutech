@@ -306,6 +306,15 @@ contactInquirySchema.index({ email: 1 });
 contactInquirySchema.index({ 'serviceCategory.id': 1 });
 contactInquirySchema.index({ 'specificService.id': 1 });
 
+// The hottest non-admin query in the product: every time a worker opens the app
+// or the portal we run { 'assignedWorker.id': …, stage: { $nin: [...] } }, and
+// the payout engine filters the same field. Without this it is a full
+// collection scan of every booking ever made — fine at a few hundred rows,
+// increasingly expensive on every worker app-open as the table grows.
+// It also serves the worker-earnings query, which filters the same field and
+// then narrows on payment.status — the index prefix does the expensive part.
+contactInquirySchema.index({ 'assignedWorker.id': 1, stage: 1 });
+
 // Exclude soft-deleted docs by default
 contactInquirySchema.pre(/^find/, function (next) {
   this.where({ isDeleted: false });

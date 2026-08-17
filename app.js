@@ -417,10 +417,12 @@ app.get('/apply', (req, res) => {
 app.get('/services', (req, res) => {
   const serviceCatalogue = require('./utils/serviceCatalogueData');
   const slugify = (s) => String(s).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+  // Catalogue is Category → Service (the middle "group" layer was removed).
   const catalogue = serviceCatalogue.map((cat) => ({
     ...cat,
     slug: slugify(cat.name),
-    serviceCount: cat.groups.reduce((n, g) => n + g.services.length, 0),
+    services: cat.services || [],
+    serviceCount: (cat.services || []).length,
   }));
   res.render(PAGES.services.view, {
     title: PAGES.services.title,

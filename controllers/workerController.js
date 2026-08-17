@@ -8,6 +8,7 @@ const baseUrl = require('../utils/baseUrl');
 const { generateUniqueVerificationCode } = require('../utils/generateVerificationCode');
 const { provisionWorkerLogin } = require('../utils/workerCredentials');
 const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
+const escapeRegex = require('../utils/escapeRegex');
 
 // Provision a worker's portal login and email them the set-your-PIN link.
 // Reused by createWorker and the explicit "resend login" admin action.
@@ -36,12 +37,15 @@ exports.getAllWorkers = async (req, res, next) => {
     if (state) filter.state = state;
     if (isActive !== undefined) filter.isActive = isActive === 'true';
 
-    if (search) {
+    // Escaped so a search term is matched literally — raw input in $regex is a
+    // ReDoS vector (see utils/escapeRegex.js).
+    const safeSearch = escapeRegex(search);
+    if (safeSearch) {
       filter.$or = [
-        { fullName: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-        { verificationCode: { $regex: search, $options: 'i' } },
+        { fullName: { $regex: safeSearch, $options: 'i' } },
+        { email: { $regex: safeSearch, $options: 'i' } },
+        { phone: { $regex: safeSearch, $options: 'i' } },
+        { verificationCode: { $regex: safeSearch, $options: 'i' } },
       ];
     }
 

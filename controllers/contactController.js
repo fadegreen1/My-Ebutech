@@ -19,6 +19,7 @@ const { resolveSelection } = require('./serviceCatalogController');
 const { isStateActive } = require('../utils/regions');
 const { notifyWorker, notifyBooking } = require('../utils/push');
 const { sendSms } = require('../utils/sms');
+const escapeRegex = require('../utils/escapeRegex');
 
 // Human-friendly tracking code, e.g. "EBU-K7M2QP". Ambiguous characters
 // (0/O, 1/I/L) are omitted so it's easy to read out and type.
@@ -519,12 +520,15 @@ exports.getAllInquiries = async (req, res, next) => {
     const filter = {};
     if (status)   filter.status = status;
     if (category) filter['serviceCategory.id'] = category;
-    if (search) {
+    // Escaped so a search term is matched literally — raw input in $regex is a
+    // ReDoS vector (see utils/escapeRegex.js).
+    const safeSearch = escapeRegex(search);
+    if (safeSearch) {
       filter.$or = [
-        { name:    { $regex: search, $options: 'i' } },
-        { email:   { $regex: search, $options: 'i' } },
-        { message: { $regex: search, $options: 'i' } },
-        { 'specificService.name': { $regex: search, $options: 'i' } },
+        { name:    { $regex: safeSearch, $options: 'i' } },
+        { email:   { $regex: safeSearch, $options: 'i' } },
+        { message: { $regex: safeSearch, $options: 'i' } },
+        { 'specificService.name': { $regex: safeSearch, $options: 'i' } },
       ];
     }
 

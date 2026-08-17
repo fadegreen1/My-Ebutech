@@ -15,6 +15,7 @@ const { verifyIdentity } = require('../utils/identityVerification');
 const { SECURE_DIR } = require('../middleware/applicationUpload');
 const { signedUrl } = require('../utils/cloudinary');
 const { emailEnabled } = require('../utils/email');
+const escapeRegex = require('../utils/escapeRegex');
 const {
   sendApplicationReceivedEmail,
   sendApplicationAdminEmail,
@@ -210,13 +211,16 @@ exports.getAllApplications = async (req, res, next) => {
     const filter = {};
     if (status) filter.status = status;
     if (profession) filter.profession = profession;
-    if (search) {
+    // Escaped so a search term is matched literally — raw input in $regex is a
+    // ReDoS vector (see utils/escapeRegex.js).
+    const safeSearch = escapeRegex(search);
+    if (safeSearch) {
       filter.$or = [
-        { firstName: { $regex: search, $options: 'i' } },
-        { lastName: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-        { profession: { $regex: search, $options: 'i' } },
+        { firstName: { $regex: safeSearch, $options: 'i' } },
+        { lastName: { $regex: safeSearch, $options: 'i' } },
+        { email: { $regex: safeSearch, $options: 'i' } },
+        { phone: { $regex: safeSearch, $options: 'i' } },
+        { profession: { $regex: safeSearch, $options: 'i' } },
       ];
     }
 

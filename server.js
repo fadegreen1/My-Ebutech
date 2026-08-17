@@ -6,6 +6,12 @@
 // Load environment variables FIRST (before any other imports)
 require('dotenv').config();
 
+// Validate the security-critical environment BEFORE anything else loads or
+// connects. A missing/weak JWT_SECRET would otherwise let the app run with
+// crypto fallbacks that are published in this repo — see utils/validateEnv.js.
+const validateEnv = require('./utils/validateEnv');
+if (!validateEnv()) return; // validateEnv exits the process itself
+
 const app = require('./app');
 const { connectDB, disconnectDB } = require('./config/database');
 const logger = require('./utils/logger');
