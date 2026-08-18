@@ -461,7 +461,33 @@ Disabling a category also hides its services from the public
 > rotating `JWT_SECRET`, and before a large volume of applications builds up.
 > Until it's set, the server logs a warning on every boot.
 
+> ### ⏳ OUTSTANDING — set the Universal / App Link vars on Render
+>
+> **Not yet done on the live deploy.** Payment emails and SMS no longer carry a
+> payment-provider link (see `docs/BACKEND-REQUESTS.md` NEW-17) — they point at
+> our own domain instead, so that customers can be told one checkable rule:
+> *EBUTECH never sends a payment link; pay in the app.* For that link to open
+> the **app** rather than a browser, iOS and Android each fetch an association
+> file from this domain and check it names our app. Those two routes exist and
+> **404 until these are set**, in which case the link simply opens the website:
+>
+> ```
+> IOS_APP_ID          = <AppleTeamID>.com.ebutech.app   # Apple Developer → Membership
+> ANDROID_CERT_SHA256 = <SHA-256 fingerprint>           # Play Console → Release → Setup → App signing
+> ANDROID_PACKAGE     = com.ebutech.app                 # optional, this is the default
+> ```
+>
+> Verify afterwards (both must return JSON, with no redirect):
+> ```
+> https://ebutechglobal.com/.well-known/apple-app-site-association
+> https://ebutechglobal.com/.well-known/assetlinks.json
+> ```
+>
+> Note: Universal Links also require a real dev/production build of the app —
+> they do not work in Expo Go.
+
 - [ ] **Set `APP_ENCRYPTION_KEY` (64 hex chars) — see the note above**
+- [ ] **Set `IOS_APP_ID` + `ANDROID_CERT_SHA256` for Universal / App Links — see the note above**
 - [ ] Set `NODE_ENV=production` in your environment
 - [ ] Use a strong, unique `JWT_SECRET` (64+ random characters) — the server now
       refuses to boot in production without one (`utils/validateEnv.js`)
