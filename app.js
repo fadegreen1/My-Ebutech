@@ -763,6 +763,57 @@ app.get('/api/qr/arrival/:id', async (req, res) => {
 // alive?" and its latency tells us whether Atlas is slow or fine. The ping is
 // wrapped in a short timeout so a truly broken connection can't stall the
 // probe itself.
+// ── Universal Links / App Links ──────────────────────────────────────────────
+// These two files are how iOS and Android decide that ebutechglobal.com links
+// may open the EBUTECH app instead of a browser. That is what lets a payment
+// email link to OUR domain and still land the customer in the app, which is the
+// whole point: the email never carries a payment-provider link, so a spoofed
+// "pay now" mail has nothing legitimate to imitate.
+//
+// Both are served from env so a signing-certificate change never needs a code
+// deploy. Until IOS_APP_ID / ANDROID_CERT_SHA256 are set the routes 404, which
+// simply means the OS falls back to opening the website — nothing breaks.
+app.get('/.well-known/apple-app-site-association', (req, res) => {
+  const appId = String(process.env.IOS_APP_ID || '').trim(); // "<TEAMID>.com.ebutech.app"
+  if (!appId) return res.status(404).json({ status: 'fail', message: 'Not configured.' });
+  // Must be served as JSON, with no .json extension and no redirect.
+  res.type('application/json').json({
+    applinks: {
+      details: [{ appID: appId, paths: ['/track', '/track?*', '/booking/*'] }],
+    },
+  });
+});
+
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  // Comma-separated so a release key and an upload key can both be listed.
+  const fps = String(process.env.ANDROID_CERT_SHA256 || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  if (!fps.length) return res.status(404).json({ status: 'fail', message: 'Not configured.' });
+  res.type('application/json').json([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: process.env.ANDROID_PACKAGE || 'com.ebutech.app',
+      sha256_cert_fingerprints: fps,
+    },
+  }]);
+});
+
+/**
+ * POST /api/health — the app's connectivity probe.
+ *
+ * The in-app diagnostics need to prove that a *POST* (not just a GET) reaches
+ * the API, because the two fail differently: a redirect or a proxy can drop a
+ * POST body while GETs sail through, which is exactly the bug that once made
+ * sign-up hang. It used to probe /api/client/auth/register with a junk email,
+ * which worked but spent the real sign-up rate limit — so a user running
+ * diagnostics a few times could lock themselves out of actually registering.
+ * This endpoint costs nothing, touches no account, and shares no limiter.
+ */
+app.post('/api/health', (req, res) => {
+  res.status(200).json({ status: 'success', method: 'POST', ok: true });
+});
+
 app.get('/api/health', async (req, res) => {
   const mongoose = require('mongoose');
   const states = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };

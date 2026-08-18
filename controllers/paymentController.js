@@ -83,12 +83,14 @@ async function initiatePaymentForJob(job, req) {
   await job.save();
 
   if (emailEnabled()) {
+    // No checkoutUrl here on purpose: the email links to our own tracker, never
+    // to the payment provider. See sendClientPaymentRequestEmail for why.
     sendClientPaymentRequestEmail({
       name: job.name,
       email: job.email,
       amount: job.quotedAmount,
       account: payment.virtualAccount,
-      checkoutUrl: payment.checkoutUrl,
+      code: job.trackingCode,
       trackUrl: callbackUrl,
     }).catch((e) => logger.error(`Payment request email failed: ${e.message}`));
   }
@@ -97,7 +99,10 @@ async function initiatePaymentForJob(job, req) {
   const nairaTxt = '₦' + Number(job.quotedAmount).toLocaleString('en-NG');
   const smsBody = payment.virtualAccount && payment.virtualAccount.accountNumber
     ? `EBUTECH: Pay ${nairaTxt} for your completed job to ${payment.virtualAccount.bank || ''} ${payment.virtualAccount.accountNumber} (${payment.virtualAccount.accountName || 'EBUTECH'}). Pay ONLY to this account. Never pay a worker directly.`
-    : `EBUTECH: Your job is complete. Amount due: ${nairaTxt}. Pay securely here: ${payment.checkoutUrl || ''}. Never pay a worker directly.`;
+    // Same rule as the email: never text a payment link. SMS is the easiest
+    // channel to spoof, and a link in a text is the classic smishing hook — so
+    // point at the app and the booking reference instead.
+    : `EBUTECH: Your job is complete. Amount due: ${nairaTxt}. Open the EBUTECH app to pay (booking ${job.trackingCode}). We never send payment links by SMS. Never pay a worker directly.`;
   sendSms(job.phone, smsBody).catch(() => {});
 
   // Generic body — the amount and account details stay out of the lock screen.

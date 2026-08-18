@@ -835,3 +835,50 @@ worker's `state` must be the canonical state name (e.g. **Rivers**, not the city
 
 **App:** add the same gating to the booking state picker via
 `GET /api/services/active-states` (grey out + "Not available in your region").
+
+---
+
+## NEW-17 · Payment moves into the app; no payment links in email or SMS — ✅ built
+
+**The problem.** The "your job is complete, please pay" email carried the raw
+Paystack checkout URL as a *Pay securely online* button, and the SMS fallback
+carried it too. That works, but it trains customers to tap payment links in
+their inbox — and a spoofed EBUTECH email or text pointing at a lookalike
+checkout page is cheap to send and very hard for a non-technical customer to
+spot. Once that habit exists, warning copy does not undo it.
+
+**The rule now:** EBUTECH never sends a payment link by email or SMS. Payment
+happens in the app (or on our own website). That is a rule a customer can
+actually check, which is what makes it a real defence.
+
+**Changes:**
+- `sendClientPaymentRequestEmail` no longer takes or renders `checkoutUrl`. It
+  takes `code` (the booking reference) and links only to `trackUrl` — our own
+  domain — with the never-email-a-link rule stated in both the HTML and text
+  parts. Bank-transfer details are unchanged (not a link, and safe).
+- The payment SMS points at the app + booking reference instead of a link.
+- `checkoutUrl` is unchanged on the payment record and still served over
+  `GET /api/payments/...` — the app and website get it from the API, which is
+  the only place it belongs.
+
+**Universal / App Links (new):**
+```
+GET /.well-known/apple-app-site-association   ← needs env IOS_APP_ID ("<TEAMID>.com.ebutech.app")
+GET /.well-known/assetlinks.json              ← needs env ANDROID_CERT_SHA256 (comma-separated SHA-256 fingerprints)
+                                                 optional ANDROID_PACKAGE (default com.ebutech.app)
+```
+Both 404 until those env vars are set, in which case links simply open the
+website — nothing breaks. Once set, `https://ebutechglobal.com/track?code=…`
+opens the app directly on that booking.
+
+**New probe endpoint:** `POST /api/health` → `{ status, method, ok }`. The app's
+in-app diagnostics needed to prove a POST reaches the API; it used to probe
+`/api/client/auth/register`, which spent the real sign-up rate limit and could
+lock a user out of registering after a few runs.
+
+**App side (already wired):** `src/deepLinks.ts` resolves
+`ebutech://booking/<code>`, `ebutech://pay/<code>`, `/track?code=` and
+`/booking/<code>` to the booking screen, validating the reference shape and
+deliberately ignoring the Google OAuth callback. Payment itself opens in an
+in-app browser sheet (SFSafariViewController / Chrome Custom Tabs), so the
+customer never leaves the app.

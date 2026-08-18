@@ -835,7 +835,22 @@ const sendClientRatingRequest = async ({ name, email, workerName, rateUrl }) => 
 /* ══════════════════════════════════════════════════════════════════════
    CLIENT — payment request (job completed, pay EBUTECH — never the worker)
    ══════════════════════════════════════════════════════════════════════ */
-const sendClientPaymentRequestEmail = async ({ name, email, amount, account, checkoutUrl, trackUrl }) => {
+/**
+ * "Your job is complete, here's what to pay."
+ *
+ * SECURITY — this email deliberately contains NO payment-provider link.
+ * It used to carry the raw Paystack checkout URL as a "Pay securely online"
+ * button. That works, but it trains customers to tap payment links in their
+ * inbox, and a spoofed EBUTECH email pointing at a lookalike checkout page is
+ * cheap to send and very hard for a non-technical customer to spot. Once that
+ * habit exists, no amount of warning copy undoes it.
+ *
+ * So the only link here is to EBUTECH's own domain (the booking tracker). From
+ * there the app — or the website — hands over the real, server-issued checkout.
+ * That gives customers one simple, checkable rule, stated in the email itself:
+ * EBUTECH never emails a payment link; pay in the app or at our own address.
+ */
+const sendClientPaymentRequestEmail = async ({ name, email, amount, account, code, trackUrl }) => {
   const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
   const acctBlock = account && account.accountNumber ? `
     <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 16px;">
@@ -854,19 +869,20 @@ const sendClientPaymentRequestEmail = async ({ name, email, amount, account, che
       <p style="margin:0;font-size:32px;font-weight:800;color:${COLOR.text};font-family:${FONT_STACK};">${naira}</p>
     </div>
     ${acctBlock}
-    ${checkoutUrl ? emailButton({ href: checkoutUrl, label: 'Pay securely online' }) : ''}
+    ${trackUrl ? emailButton({ href: trackUrl, label: 'Open your booking to pay' }) : ''}
     <div style="background:#fff6f6;border:1px solid #f2caca;border-radius:10px;padding:14px 16px;margin:18px 0 0;">
       <p style="margin:0;font-size:13px;color:#9a2b2b;line-height:1.6;font-family:${FONT_STACK};">
-        <strong>Important:</strong> Pay only the amount above, only to the EBUTECH account shown here or the secure link. Never pay a worker or anyone else directly, and never send money to a personal account.
+        <strong>Important:</strong> Pay only the amount above, and only to the EBUTECH account shown here or through the EBUTECH app.<br /><br />
+        <strong>EBUTECH will never email you a payment link.</strong> If you get an email or SMS with a link asking you to pay, it is not from us — open the EBUTECH app instead. Never pay a worker or a personal account directly.
       </p>
     </div>
-    ${trackUrl ? `<p style="margin:16px 0 0;font-size:13px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Track your booking: <a href="${trackUrl}" style="color:${COLOR.gold};text-decoration:none;">${trackUrl}</a></p>` : ''}`;
+    ${code ? `<p style="margin:16px 0 0;font-size:13px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Your booking reference is <strong style="color:${COLOR.text};">${code}</strong> — you can open it in the EBUTECH app at any time.</p>` : ''}`;
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: `Payment for your EBUTECH job — ${naira}`,
     html: emailShell({ preheader: `Amount to pay: ${naira}`, bodyHtml, footerNote: 'Pay only via the official EBUTECH account or link. Never pay a worker directly.' }),
-    text: `Your job is complete, ${name}.\n\nAmount to pay: ${naira}\n${account && account.accountNumber ? `\nPay by transfer to:\nBank: ${account.bank || '—'}\nAccount Number: ${account.accountNumber}\nAccount Name: ${account.accountName || 'EBUTECH'}\n` : ''}${checkoutUrl ? `\nOr pay securely online: ${checkoutUrl}\n` : ''}\nIMPORTANT: Pay only this amount, only to the EBUTECH account/link above. Never pay a worker or a personal account directly.\n${trackUrl ? `\nTrack your booking: ${trackUrl}` : ''}`,
+    text: `Your job is complete, ${name}.\n\nAmount to pay: ${naira}\n${account && account.accountNumber ? `\nPay by transfer to:\nBank: ${account.bank || '—'}\nAccount Number: ${account.accountNumber}\nAccount Name: ${account.accountName || 'EBUTECH'}\n` : ''}\nOr pay in the EBUTECH app${code ? ` — booking ${code}` : ''}.\n\nIMPORTANT: Pay only this amount, only to the EBUTECH account above or in the app. EBUTECH will NEVER email or text you a payment link — if you receive one, it is not from us. Never pay a worker or a personal account directly.\n${trackUrl ? `\nYour booking: ${trackUrl}` : ''}`,
   });
   logger.info(`Payment request email sent to ${email}`);
 };
