@@ -1,9 +1,12 @@
 // middleware/avatarUpload.js
-// One profile photo, uploaded by the worker themselves.
+// One profile photo, uploaded by the account holder themselves — either a
+// worker or a client. Both go through the same parser; only the Cloudinary
+// folder differs.
 //
-// This image is deliberately PUBLIC: the client sees it on the booking tracker
-// before someone knocks on their door, which is the single biggest trust signal
-// in the whole journey. So it uses the same public delivery as booking
+// This image is deliberately PUBLIC: the client sees the worker's photo on the
+// booking tracker before someone knocks on their door, which is the single
+// biggest trust signal in the whole journey, and the worker sees the client's
+// when they arrive. So it uses the same public delivery as booking
 // attachments — not the private, signed-URL path that identity documents use.
 //
 // Two things are enforced here rather than trusted from the client:
@@ -54,26 +57,34 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
 }).single('photo');
 
-/** Parses the upload and, when Cloudinary is on, streams it up. */
-exports.uploadWorkerAvatar = (req, res, next) => {
-  upload(req, res, async (err) => {
-    if (err) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return next(new AppError('That photo is too large. Please use one under 5MB.', 400));
+/**
+ * Parses the upload and, when Cloudinary is on, streams it up.
+ * @param {string} folder Cloudinary folder to store the image in.
+ */
+function avatarParser(folder) {
+  return (req, res, next) => {
+    upload(req, res, async (err) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return next(new AppError('That photo is too large. Please use one under 5MB.', 400));
+        }
+        return next(new AppError(err.message || 'Could not read that photo.', 400));
       }
-      return next(new AppError(err.message || 'Could not read that photo.', 400));
-    }
-    if (!req.file) return next(new AppError('Please choose a photo to upload.', 400));
+      if (!req.file) return next(new AppError('Please choose a photo to upload.', 400));
 
-    if (cloudinaryEnabled()) {
-      try {
-        await attachUploads([req.file], { folder: 'ebutech/worker-avatars' });
-      } catch (e) {
-        return next(new AppError('Could not store that photo. Please try again.', 502));
+      if (cloudinaryEnabled()) {
+        try {
+          await attachUploads([req.file], { folder });
+        } catch (e) {
+          return next(new AppError('Could not store that photo. Please try again.', 502));
+        }
       }
-    }
-    next();
-  });
-};
+      next();
+    });
+  };
+}
+
+exports.uploadWorkerAvatar = avatarParser('ebutech/worker-avatars');
+exports.uploadClientAvatar = avatarParser('ebutech/client-avatars');
 
 exports.AVATAR_DIR = AVATAR_DIR;

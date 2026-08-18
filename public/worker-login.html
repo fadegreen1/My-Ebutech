@@ -3,103 +3,136 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Worker Portal – EBUTECH</title>
+  <title>Worker sign in – EBUTECH</title>
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="theme-color" content="#0c0c0d" />
-  <style>
-    * { margin: 0; box-sizing: border-box; }
-    :root { color-scheme: dark; }
-    body {
-      /* align-items:center (not justify-content) so the card stays reachable
-         when the iOS keyboard opens: centring along the scroll axis clips the
-         overflowing top edge and hides the fields above the fold. */
-      min-height: 100vh; min-height: 100svh; display: flex; align-items: flex-start; justify-content: center;
-      background: radial-gradient(circle at 15% 15%, rgba(245,166,35,0.14) 0%, transparent 42%),
-                  radial-gradient(circle at 85% 85%, rgba(245,166,35,0.10) 0%, transparent 46%),
-                  linear-gradient(135deg, #151517 0%, #0c0c0d 100%);
-      color: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      padding: 24px;
-    }
-    .card {
-      margin: auto 0; /* vertical centring that still scrolls when space runs out */
-      width: 100%; max-width: 400px; background: rgba(255,255,255,0.04);
-      border: 1px solid rgba(255,255,255,0.10); border-radius: 20px; padding: 32px 26px;
-      box-shadow: 0 30px 80px -40px rgba(0,0,0,0.7);
-    }
-    .brand { text-align: center; margin-bottom: 24px; }
-    .brand img { width: 46px; height: auto; object-fit: contain; margin: 0 auto 12px; display: block; }
-    .brand .wordmark { font-weight: 800; letter-spacing: 0.5px; font-size: 15px; color: #F0D060; }
-    h1 { font-size: 20px; font-weight: 700; text-align: center; margin-bottom: 6px; letter-spacing: -0.3px; }
-    .sub { text-align: center; color: #a9a9b2; font-size: 13.5px; line-height: 1.5; margin-bottom: 24px; }
-    label { display: block; font-size: 12.5px; font-weight: 600; color: #c9c9d0; margin: 0 0 7px 2px; }
-    input {
-      width: 100%; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14);
-      /* 16px minimum: anything smaller makes iOS Safari zoom the page in the
-         moment the field is focused, which throws off the layout every time a
-         worker taps their Worker Number or PIN. */
-      border-radius: 11px; padding: 13px 15px; color: #fff; font-size: 16px; font-family: inherit; margin-bottom: 16px;
-      transition: border-color .2s, background .2s;
-    }
-    input:focus { outline: none; border-color: #F0D060; background: rgba(255,255,255,0.08); }
-    input#workerNumber { text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
-    button {
-      width: 100%; background: linear-gradient(180deg, #F0D060 0%, #C09820 100%); color: #1a1a1a;
-      font-weight: 700; font-size: 15px; padding: 14px; border: none; border-radius: 11px; cursor: pointer;
-      font-family: inherit; transition: transform .15s, box-shadow .2s, opacity .2s;
-    }
-    button:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(212,175,55,0.3); }
-    button:disabled { opacity: .6; cursor: default; transform: none; box-shadow: none; }
-    .msg { min-height: 20px; font-size: 13px; margin: 14px 2px 0; text-align: center; }
-    .msg.error { color: #ff8a80; }
-    .msg.success { color: #8fe0a4; }
-    .foot { text-align: center; margin-top: 20px; font-size: 12px; color: #7d7d86; line-height: 1.6; }
-    .foot a { color: #c9c9d0; text-decoration: none; }
-  </style>
+  <meta name="theme-color" content="#F2F2F4" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0C0C0D" media="(prefers-color-scheme: dark)" />
+
+  <!-- Applied before first paint so a worker who chose dark never sees a white
+       flash. Same key the dashboard uses, so the choice carries across. -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('ebutech_worker_theme');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="/worker-portal.css" />
 </head>
 <body>
-  <div class="card">
-    <div class="brand">
-      <img src="/images/logo36.png" alt="EBUTECH" />
-      <div class="wordmark">EBUTECH</div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="i-sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" /></g>
+      <g id="i-moon"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></g>
+    </defs>
+  </svg>
+
+  <button class="icon-btn auth-theme" id="themeBtn" type="button" aria-label="Switch theme">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-moon" /></svg>
+  </button>
+
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="/images/logo36.png" alt="" />
+        <div class="topbar-word">EBUTECH</div>
+      </div>
+
+      <div class="card" style="padding:24px 20px">
+        <!-- LOGIN MODE -->
+        <form id="loginForm">
+          <h1 class="auth-title">Worker sign in</h1>
+          <p class="auth-sub" style="margin-bottom:20px">Enter your Worker Number and PIN to see your assigned jobs.</p>
+          <div class="auth-fields">
+            <div>
+              <label class="field-label" for="workerNumber">Worker Number</label>
+              <input class="field" type="text" id="workerNumber" placeholder="EBW-XXXXXXXX"
+                     autocomplete="username" autocapitalize="characters" spellcheck="false"
+                     style="text-transform:uppercase;letter-spacing:1px;font-weight:600" />
+            </div>
+            <div>
+              <label class="field-label" for="loginPin">PIN</label>
+              <input class="field" type="password" id="loginPin" placeholder="Your PIN"
+                     autocomplete="current-password" inputmode="numeric" />
+            </div>
+            <button class="btn" type="submit" id="loginBtn">Sign in</button>
+          </div>
+          <p class="auth-foot"><a href="#" id="needPinLink">First time, or forgot your PIN?</a></p>
+        </form>
+
+        <!-- REQUEST-SETUP MODE (worker has a number but no PIN yet) -->
+        <form id="requestForm" style="display:none">
+          <h1 class="auth-title">Set up your PIN</h1>
+          <p class="auth-sub" style="margin-bottom:20px">Enter your Worker Number and we'll email a secure link to the address EBUTECH has on file.</p>
+          <div class="auth-fields">
+            <div>
+              <label class="field-label" for="reqWorkerNumber">Worker Number</label>
+              <input class="field" type="text" id="reqWorkerNumber" placeholder="EBW-XXXXXXXX"
+                     autocomplete="off" autocapitalize="characters" spellcheck="false"
+                     style="text-transform:uppercase;letter-spacing:1px;font-weight:600" />
+            </div>
+            <button class="btn" type="submit" id="requestBtn">Email me a setup link</button>
+          </div>
+          <p class="auth-foot"><a href="#" id="backToLogin">← Back to sign in</a></p>
+        </form>
+
+        <!-- SETUP MODE (from the emailed link) -->
+        <form id="setupForm" style="display:none">
+          <h1 class="auth-title">Set your PIN</h1>
+          <p class="auth-sub" style="margin-bottom:20px">Create a PIN to secure your worker profile. You'll use it with your Worker Number to sign in.</p>
+          <div class="auth-fields">
+            <div>
+              <label class="field-label" for="newPin">Choose a PIN (4–12 characters)</label>
+              <input class="field" type="password" id="newPin" placeholder="New PIN"
+                     autocomplete="new-password" inputmode="numeric" />
+            </div>
+            <div>
+              <label class="field-label" for="confirmPin">Confirm PIN</label>
+              <input class="field" type="password" id="confirmPin" placeholder="Re-enter PIN"
+                     autocomplete="new-password" inputmode="numeric" />
+            </div>
+            <button class="btn" type="submit" id="setupBtn">Set PIN and continue</button>
+          </div>
+        </form>
+
+        <p class="auth-msg" id="msg" role="status" aria-live="polite"></p>
+      </div>
+
+      <p class="auth-foot">
+        Your EBUTECH ID and PIN are personal. Never share your PIN with anyone,
+        including someone claiming to be from EBUTECH.
+      </p>
+      <p class="auth-foot"><a href="/home">← Back to EBUTECH</a></p>
     </div>
-
-    <!-- LOGIN MODE -->
-    <form id="loginForm">
-      <h1>Worker sign in</h1>
-      <p class="sub">Enter your Worker Number and PIN to see your assigned jobs.</p>
-      <label for="workerNumber">Worker Number</label>
-      <input type="text" id="workerNumber" placeholder="EBW-XXXXXXXX" autocomplete="username" autocapitalize="characters" spellcheck="false" />
-      <label for="loginPin">PIN</label>
-      <input type="password" id="loginPin" placeholder="Your PIN" autocomplete="current-password" inputmode="numeric" />
-      <button type="submit" id="loginBtn">Log in</button>
-      <p class="foot" style="margin-top:14px"><a href="#" id="needPinLink">First time, or forgot your PIN?</a></p>
-    </form>
-
-    <!-- REQUEST-SETUP MODE (worker has a number but no PIN yet) -->
-    <form id="requestForm" style="display:none">
-      <h1>Set up your PIN</h1>
-      <p class="sub">Enter your Worker Number and we'll email a secure link to set your PIN to the address EBUTECH has on file.</p>
-      <label for="reqWorkerNumber">Worker Number</label>
-      <input type="text" id="reqWorkerNumber" placeholder="EBW-XXXXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:1px;font-weight:600" />
-      <button type="submit" id="requestBtn">Email me a setup link</button>
-      <p class="foot" style="margin-top:14px"><a href="#" id="backToLogin">← Back to sign in</a></p>
-    </form>
-
-    <!-- SETUP MODE (from the emailed link) -->
-    <form id="setupForm" style="display:none">
-      <h1>Set your PIN</h1>
-      <p class="sub">Create a PIN to secure your worker profile. You'll use it with your Worker Number to sign in.</p>
-      <label for="newPin">Choose a PIN (4–12 characters)</label>
-      <input type="password" id="newPin" placeholder="New PIN" autocomplete="new-password" inputmode="numeric" />
-      <label for="confirmPin">Confirm PIN</label>
-      <input type="password" id="confirmPin" placeholder="Re-enter PIN" autocomplete="new-password" inputmode="numeric" />
-      <button type="submit" id="setupBtn">Set PIN & continue</button>
-    </form>
-
-    <p class="msg" id="msg" role="status" aria-live="polite"></p>
-    <p class="foot"><a href="/home">← Back to EBUTECH</a></p>
   </div>
 
+  <script>
+    // The sign-in page has no app shell, so the toggle is wired inline rather
+    // than pulling in the dashboard bundle.
+    (function () {
+      var KEY = 'ebutech_worker_theme';
+      var btn = document.getElementById('themeBtn');
+      function current() {
+        var t = document.documentElement.getAttribute('data-theme');
+        if (t === 'light' || t === 'dark') return t;
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      function sync() {
+        var dark = current() === 'dark';
+        btn.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+        btn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+      }
+      btn.addEventListener('click', function () {
+        var next = current() === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem(KEY, next); } catch (e) {}
+        sync();
+      });
+      sync();
+    })();
+  </script>
   <script src="/worker-login.js"></script>
 </body>
 </html>

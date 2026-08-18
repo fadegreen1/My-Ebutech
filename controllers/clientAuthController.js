@@ -1148,6 +1148,59 @@ exports.updateMe = async (req, res, next) => {
 };
 
 /**
+ * POST /api/client/me/photo   (multipart, field "photo")
+ * The client's own profile photo. Mirrors the worker's — same parser, same
+ * limits, same public delivery — because the worker sees it when they arrive,
+ * which makes it a two-way trust signal rather than decoration.
+ */
+exports.updatePhoto = async (req, res, next) => {
+  try {
+    const f = req.file;
+    const url = f.provider === 'cloudinary' ? f.url : `/uploads/avatars/${f.filename}`;
+
+    const client = req.client;
+    const previous = client.avatarUrl;
+    // The id of the image being replaced. `avatarPublicId` is select:false and
+    // the auth middleware doesn't ask for it, so it has to be fetched
+    // explicitly — reading it off `client` would always be undefined and the
+    // cleanup below would silently never run. Only meaningful when we uploaded
+    // the image ourselves: a Google `picture` URL has no publicId, so nothing
+    // is ever destroyed on Google's side.
+    let previousPublicId = null;
+    if (previous) {
+      const prev = await Client.findById(client._id).select('+avatarPublicId').lean().catch(() => null);
+      previousPublicId = (prev && prev.avatarPublicId) || null;
+    }
+
+    client.avatarUrl = url;
+    if (f.provider === 'cloudinary' && f.publicId) client.avatarPublicId = f.publicId;
+    await client.save();
+
+    // Best-effort cleanup of the old image so replaced photos don't accumulate
+    // forever. Never allowed to fail the request — the new photo is already
+    // saved and that is what the user asked for.
+    if (previous && previous !== url) {
+      try {
+        if (f.provider === 'cloudinary' && previousPublicId) {
+          const { destroy } = require('../utils/cloudinary');
+          await destroy(previousPublicId).catch(() => {});
+        } else if (previous.startsWith('/uploads/avatars/')) {
+          const fs = require('fs');
+          const path = require('path');
+          const { AVATAR_DIR } = require('../middleware/avatarUpload');
+          // basename only — never let a stored value walk out of the directory.
+          fs.promises.unlink(path.join(AVATAR_DIR, path.basename(previous))).catch(() => {});
+        }
+      } catch { /* cleanup is optional */ }
+    }
+
+    res.status(200).json({ status: 'success', data: { client: clientView(client) } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
  * DELETE /api/client/me
  * Apple requires an in-app account deletion path once accounts exist, and the
  * NDPA gives the right to erasure. Soft-deleted so the job and payment records

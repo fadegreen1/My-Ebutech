@@ -317,6 +317,16 @@ exports.updatePhoto = async (req, res, next) => {
 
     const worker = req.worker;
     const previous = worker.photoUrl;
+    // `photoPublicId` is select:false and protectWorker doesn't ask for it, so
+    // it has to be fetched explicitly — reading it straight off `worker` is
+    // always undefined, which would make the cleanup below a no-op and leave
+    // every replaced image orphaned in Cloudinary.
+    let previousPublicId = null;
+    if (previous) {
+      const prev = await Worker.findById(worker._id).select('+photoPublicId').lean().catch(() => null);
+      previousPublicId = (prev && prev.photoPublicId) || null;
+    }
+
     worker.photoUrl = url;
     await worker.save();
 
@@ -325,9 +335,9 @@ exports.updatePhoto = async (req, res, next) => {
     // saved and that is what the user asked for.
     if (previous && previous !== url) {
       try {
-        if (f.provider === 'cloudinary' && worker.photoPublicId) {
+        if (f.provider === 'cloudinary' && previousPublicId) {
           const { destroy } = require('../utils/cloudinary');
-          await destroy(worker.photoPublicId).catch(() => {});
+          await destroy(previousPublicId).catch(() => {});
         } else if (previous.startsWith('/uploads/avatars/')) {
           const fs = require('fs');
           const path = require('path');

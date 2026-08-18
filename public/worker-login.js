@@ -11,7 +11,7 @@
 
   function setMsg(text, type) {
     msg.textContent = text || '';
-    msg.className = 'msg' + (type ? ' ' + type : '');
+    msg.className = 'auth-msg' + (type ? ' ' + type : '');
   }
 
   function go() { location.href = '/worker/dashboard'; }

@@ -919,3 +919,64 @@ Additive only; nothing was removed, so older builds keep working.
 `requestPayment`. The app validates that payload and routes it to the booking
 screen, where the in-app Pay sheet lives — so a customer taps the notification
 and pays without ever touching a link in an email or SMS.
+
+---
+
+## NEW-19 · Client profile photo — ✅ built
+
+The app's client account gained a profile picture, so it needs the same upload
+path the worker already had.
+
+**New endpoint**
+```
+POST /api/client/me/photo   (protectClient, multipart/form-data, field "photo")
+  → { status, data: { client } }
+  JPG / PNG / WEBP only, 5MB max. 400 on a bad type or oversize file.
+```
+Same parser as the worker's (`middleware/avatarUpload.js` now exports both
+`uploadWorkerAvatar` and `uploadClientAvatar`; only the Cloudinary folder
+differs). SVG stays rejected, and on the disk fallback the extension comes from
+the mime map rather than the uploaded filename.
+
+`avatarUrl` was already on the client and already returned by `clientView` — it
+is set from Google's `picture` at sign-in. This endpoint lets a client set one
+themselves, and an uploaded photo now replaces a Google one.
+
+**Field note:** `avatarPublicId` (new, `select:false`) holds the Cloudinary id so
+replacing a photo can clean up the previous asset. It is never sent to a client.
+
+**Bug fixed at the same time (worker side):** `photoPublicId` / `avatarPublicId`
+are `select:false` and neither `protectWorker` nor `protectClient` asks for
+them, so reading the id straight off the in-memory document always returned
+`undefined` and the "delete the replaced image" cleanup silently never ran —
+every replaced avatar was orphaned in Cloudinary. Both controllers now fetch the
+previous id explicitly before overwriting it.
+
+---
+
+## Worker portal (website) rebuilt to match the app — ✅ built
+
+`/worker` and `/worker/dashboard` were a dark-only, single-page job list. They
+are now a small SPA that mirrors the app's worker section screen for screen:
+Home (what to do right now), Jobs, Earnings, Account, and the EBUTECH ID card.
+
+**No new API surface** — it is a pure client of endpoints that already existed
+(`/api/worker/auth/me`, `/jobs`, `/jobs/:id/*`, `/earnings`, `/me/photo`) plus
+`/api/app-config` for support and legal links, so no URL is hardcoded.
+
+**Files:** `public/worker-portal.css` (design tokens + components, light and
+dark), `public/worker-dashboard.{html,js}`, `public/worker-login.html`.
+
+**Behaviour worth knowing:**
+- Light theme matches the app; a dark theme is available and the portal follows
+  the device by default. An explicit choice is stamped on `<html data-theme>`,
+  persisted in `localStorage.ebutech_worker_theme`, and applied before first
+  paint so there is no flash.
+- Responsive: bottom tab bar on phones, left rail from 900px up.
+- Money shown to a worker stays USD only. `workerEarnings` also returns
+  `totalValueGeneratedNaira*`; those are payout-engine internals and the portal
+  deliberately never renders them.
+- The zero-amount completion bug that was fixed in the app was still live here:
+  the old check was `amount >= 0`, so an empty box (`Number('') === 0`)
+  completed the job at ₦0. It now requires a positive amount and confirms the
+  figure before sending.

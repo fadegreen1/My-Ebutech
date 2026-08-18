@@ -9,6 +9,7 @@ const router = express.Router();
 const auth = require('../controllers/clientAuthController');
 const client = require('../controllers/clientController');
 const { protectClient } = require('../middleware/clientAuth');
+const { uploadClientAvatar } = require('../middleware/avatarUpload');
 
 // Requesting a code sends an SMS, which costs money and lands on someone's
 // phone — so this is the tightest limit in the app. The controller applies a
@@ -97,6 +98,8 @@ router.post('/auth/logout', protectClient, auth.logout);
 
 // ── Profile ─────────────────────────────────────────────────────────────────
 router.patch('/me', protectClient, auth.updateMe);
+// The client's own profile photo (multipart, field "photo").
+router.post('/me/photo', protectClient, uploadClientAvatar, auth.updatePhoto);
 router.delete('/me', protectClient, auth.deleteMe);   // Apple requires this path
 
 // ── Bookings ────────────────────────────────────────────────────────────────

@@ -96,7 +96,18 @@ community-standards, payment-safety).
 | `/admin/dashboard` | admin dashboard |
 | `/admin/reset-password` | password reset |
 | `/worker` | worker sign-in (Worker Number + PIN) |
-| `/worker/dashboard` | worker jobs, lifecycle, earnings |
+| `/worker/dashboard` | worker portal — Home, Jobs, Earnings, Account, EBUTECH ID |
+
+The worker portal mirrors the mobile app's worker section screen for screen. It
+is a dependency-free SPA in `public/worker-dashboard.{html,js}` on the shared
+`public/worker-portal.css` design system, with a light theme matching the app
+and a dark one (follows the device; an explicit choice persists in
+`localStorage.ebutech_worker_theme` and is applied before first paint). Bottom
+tabs on phones, a left rail from 900px up.
+
+Because `/worker/dashboard` sits one level deep, **every asset reference in
+those files must be root-relative** (`/worker-portal.css`, not
+`worker-portal.css`) or it resolves to `/worker/…` and 404s.
 
 **Job lifecycle** (`stage` on `ContactInquiry`):
 `requested → assigned → en_route → arrived → in_progress → completed →

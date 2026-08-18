@@ -47,7 +47,12 @@ const clientSchema = new mongoose.Schema(
       maxlength: 200,
     },
     emailVerifiedAt: { type: Date, default: null },
+    // Profile photo. Either Google's `picture` (set at sign-in) or one the
+    // client uploaded themselves via POST /api/client/me/photo.
     avatarUrl: { type: String, trim: true, maxlength: 500 },
+    // Cloudinary id for a self-uploaded photo, so replacing one can clean up
+    // the last. Never sent to a client — it is an internal storage handle.
+    avatarPublicId: { type: String, trim: true, maxlength: 300, select: false },
 
     // ── Password (email sign-in) ─────────────────────────────────────────────
     // bcrypt hash, never selected by default — same handling as worker PINs and
