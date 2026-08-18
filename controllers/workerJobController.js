@@ -300,8 +300,14 @@ exports.complete = async (req, res, next) => {
     if (job.stage !== 'in_progress') {
       return next(new AppError('You can only complete a job that is in progress.', 409));
     }
+    // Must be POSITIVE, not merely non-negative. Zero used to pass here, and the
+    // app's own check (`n >= 0`) let an EMPTY amount box through as 0 — so a
+    // worker could tap "Job done" with nothing typed, and the client would be
+    // emailed and texted a request to pay ₦0, with a Paystack charge raised for
+    // nothing. A genuinely free callout is an admin decision, not the result of
+    // an empty field.
     const amount = Number((req.body && req.body.amount) != null ? req.body.amount : NaN);
-    if (!Number.isFinite(amount) || amount < 0 || amount > 100000000) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) {
       return next(new AppError('Enter the agreed amount for the job (in Naira).', 400));
     }
 
