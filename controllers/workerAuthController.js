@@ -280,23 +280,73 @@ exports.login = async (req, res, next) => {
 };
 
 /** GET /api/worker/auth/me */
+// One shape for "who am I", used by getMe and after a photo change so the app
+// never has to guess what changed.
+function workerView(w) {
+  return {
+    id: w._id,
+    fullName: w.fullName,
+    workerNumber: w.workerNumber,
+    profession: w.profession,
+    state: w.state,
+    email: w.email,
+    phone: w.phone,
+    verificationCode: w.verificationCode,
+    photoUrl: w.photoUrl || null,
+    rating: w.rating,
+    jobsCompleted: w.jobsCompleted,
+    emailVerified: !!w.emailVerifiedAt,
+    createdAt: w.createdAt,
+  };
+}
+
 exports.getMe = async (req, res) => {
-  const w = req.worker;
-  res.status(200).json({
-    status: 'success',
-    data: {
-      worker: {
-        id: w._id,
-        fullName: w.fullName,
-        workerNumber: w.workerNumber,
-        profession: w.profession,
-        state: w.state,
-        verificationCode: w.verificationCode,
-        rating: w.rating,
-        jobsCompleted: w.jobsCompleted,
-      },
-    },
-  });
+  res.status(200).json({ status: 'success', data: { worker: workerView(req.worker) } });
+};
+
+/**
+ * POST /api/worker/me/photo   (multipart, field "photo")
+ * The worker sets their own profile picture — the face the client sees on the
+ * tracker before they open the door. Admin could already set this; now the
+ * worker can too, which is the difference between a roster and a real profile.
+ */
+exports.updatePhoto = async (req, res, next) => {
+  try {
+    const f = req.file;
+    const url = f.provider === 'cloudinary' ? f.url : `/uploads/avatars/${f.filename}`;
+
+    const worker = req.worker;
+    const previous = worker.photoUrl;
+    worker.photoUrl = url;
+    await worker.save();
+
+    // Best-effort cleanup of the old image so replaced photos don't accumulate
+    // forever. Never allowed to fail the request — the new photo is already
+    // saved and that is what the user asked for.
+    if (previous && previous !== url) {
+      try {
+        if (f.provider === 'cloudinary' && worker.photoPublicId) {
+          const { destroy } = require('../utils/cloudinary');
+          await destroy(worker.photoPublicId).catch(() => {});
+        } else if (previous.startsWith('/uploads/avatars/')) {
+          const fs = require('fs');
+          const path = require('path');
+          const { AVATAR_DIR } = require('../middleware/avatarUpload');
+          // basename only — never let a stored value walk out of the directory.
+          fs.promises.unlink(path.join(AVATAR_DIR, path.basename(previous))).catch(() => {});
+        }
+      } catch { /* cleanup is optional */ }
+    }
+    if (f.provider === 'cloudinary' && f.publicId) {
+      worker.photoPublicId = f.publicId;
+      await worker.save().catch(() => {});
+    }
+
+    logger.info(`Worker ${worker.workerNumber} updated their profile photo`);
+    res.status(200).json({ status: 'success', data: { worker: workerView(worker) } });
+  } catch (err) {
+    next(err);
+  }
 };
 
 /** POST /api/worker/auth/logout */

@@ -123,6 +123,9 @@ const workerSchema = new mongoose.Schema(
     // Profile photo shown to the client on the booking tracker — the single
     // biggest trust upgrade before someone knocks on your door.
     photoUrl: { type: String, trim: true, default: null },
+    // Cloudinary id for photoUrl, so replacing a photo can delete the old asset
+    // instead of leaving it billable forever. Not exposed by any API response.
+    photoPublicId: { type: String, trim: true, default: null, select: false },
     // Registered devices for push. A worker may carry a phone and a tablet.
     // Hidden by default: a device token is a privacy-relevant identifier and
     // must not ride along in admin/API responses.

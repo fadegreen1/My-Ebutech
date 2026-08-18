@@ -882,3 +882,40 @@ lock a user out of registering after a few runs.
 deliberately ignoring the Google OAuth callback. Payment itself opens in an
 in-app browser sheet (SFSafariViewController / Chrome Custom Tabs), so the
 customer never leaves the app.
+
+---
+
+## NEW-18 · Worker profile photo + richer `auth/me` — ✅ built
+
+For the app's rebuilt worker section (profile picture, proper account area).
+
+**New endpoint**
+```
+POST /api/worker/me/photo   (protectWorker, multipart/form-data, field "photo")
+  → { status, data: { worker } }
+  JPG / PNG / WEBP only, 5MB max. 400 on a bad type or oversize file.
+```
+The image is public by design — the client sees it on the tracker before opening
+their door, which is the biggest trust signal in the journey — so it uses the
+same public delivery as booking attachments, not the signed-URL path identity
+documents use. SVG is rejected (it can carry script). On the disk fallback the
+extension comes from the mime map, never from the uploaded filename. Replacing a
+photo deletes the previous asset (Cloudinary id kept in a `select:false` field).
+
+**`GET /api/worker/auth/me` now returns more** — same `worker` shape as above:
+```jsonc
+{ id, fullName, workerNumber, profession, state,
+  email, phone,            // new
+  verificationCode,
+  photoUrl,                // new (null until they upload one)
+  rating, jobsCompleted,
+  emailVerified,           // new
+  createdAt }              // new
+```
+Additive only; nothing was removed, so older builds keep working.
+
+**Already existed, confirmed working:** the client push on payment request
+(`{ type: 'payment_requested', code }`, generic body) fires from
+`requestPayment`. The app validates that payload and routes it to the booking
+screen, where the in-app Pay sheet lives — so a customer taps the notification
+and pays without ever touching a link in an email or SMS.

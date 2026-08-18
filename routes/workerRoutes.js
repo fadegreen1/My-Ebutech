@@ -9,6 +9,7 @@ const authController = require('../controllers/workerAuthController');
 const jobController = require('../controllers/workerJobController');
 const payoutController = require('../controllers/payoutController');
 const deviceController = require('../controllers/deviceController');
+const { uploadWorkerAvatar } = require('../middleware/avatarUpload');
 const { protectWorker } = require('../middleware/workerAuth');
 
 // Brute-force protection for worker sign-in + PIN setup.
@@ -37,6 +38,8 @@ router.post('/auth/setup-pin', workerAuthLimiter, authController.setupPin);
 router.post('/auth/request-setup', workerAuthLimiter, authController.requestSetup);
 router.post('/auth/login', workerAuthLimiter, authController.login);
 router.get('/auth/me', protectWorker, authController.getMe);
+// The worker's own profile photo (multipart, field "photo").
+router.post('/me/photo', protectWorker, uploadWorkerAvatar, authController.updatePhoto);
 router.post('/auth/logout', protectWorker, authController.logout);
 
 // ── Jobs (assigned to the logged-in worker) ──────────────────────────────────

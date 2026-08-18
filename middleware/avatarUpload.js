@@ -1,0 +1,79 @@
+// middleware/avatarUpload.js
+// One profile photo, uploaded by the worker themselves.
+//
+// This image is deliberately PUBLIC: the client sees it on the booking tracker
+// before someone knocks on their door, which is the single biggest trust signal
+// in the whole journey. So it uses the same public delivery as booking
+// attachments — not the private, signed-URL path that identity documents use.
+//
+// Two things are enforced here rather than trusted from the client:
+//   - the mime type must be a real image type we allow, and
+//   - on the disk fallback the extension is derived from that mime map, never
+//     from the uploaded filename. A file claiming to be an image but named
+//     ".html" must never be written somewhere express.static would later serve
+//     it as a script-carrying page.
+
+'use strict';
+
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const AppError = require('../utils/AppError');
+const { cloudinaryEnabled, attachUploads } = require('../utils/cloudinary');
+
+const AVATAR_DIR = path.join(__dirname, '..', 'uploads', 'avatars');
+if (!fs.existsSync(AVATAR_DIR)) fs.mkdirSync(AVATAR_DIR, { recursive: true });
+
+// Canonical extension per allowed type. SVG is excluded on purpose — it can
+// carry script and is rendered as a document by browsers.
+const MIME_EXT = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+const ALLOWED = Object.keys(MIME_EXT);
+
+const storage = cloudinaryEnabled()
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+      destination: (req, file, cb) => cb(null, AVATAR_DIR),
+      filename: (req, file, cb) => {
+        const unique = crypto.randomBytes(8).toString('hex');
+        cb(null, `${Date.now()}-${unique}${MIME_EXT[file.mimetype] || '.bin'}`);
+      },
+    });
+
+const upload = multer({
+  storage,
+  fileFilter: (req, file, cb) =>
+    ALLOWED.includes(file.mimetype)
+      ? cb(null, true)
+      : cb(new Error('Your photo must be a JPG, PNG or WEBP image.')),
+  // A profile photo has no business being large, and phones send big files.
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+}).single('photo');
+
+/** Parses the upload and, when Cloudinary is on, streams it up. */
+exports.uploadWorkerAvatar = (req, res, next) => {
+  upload(req, res, async (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return next(new AppError('That photo is too large. Please use one under 5MB.', 400));
+      }
+      return next(new AppError(err.message || 'Could not read that photo.', 400));
+    }
+    if (!req.file) return next(new AppError('Please choose a photo to upload.', 400));
+
+    if (cloudinaryEnabled()) {
+      try {
+        await attachUploads([req.file], { folder: 'ebutech/worker-avatars' });
+      } catch (e) {
+        return next(new AppError('Could not store that photo. Please try again.', 502));
+      }
+    }
+    next();
+  });
+};
+
+exports.AVATAR_DIR = AVATAR_DIR;
