@@ -268,8 +268,13 @@ app.use((req, res, next) => {
 const PAGES = {
   home: {
     view: 'pages/home',
-    title: 'EBUTECH Global Hub Innovation | Hire Verified Engineers & Technicians in Nigeria',
-    desc: "Nigeria's trusted engineering, facility management, and workforce solutions company. Hire verified engineers, technicians, artisans, and skilled professionals — fast, trusted, professional.",
+    // Titles/descriptions lead with what the visitor can DO, not with what the
+    // company is — this text is the link preview on WhatsApp/Telegram and the
+    // snippet in Google, and "book a verified electrician" earns a tap in a way
+    // that "trusted solutions company" does not. Descriptions are kept near
+    // 155 characters so Google doesn't truncate them mid-sentence.
+    title: 'EBUTECH Global Hub Innovation | Book Verified Professionals in Nigeria',
+    desc: 'Book a verified electrician, plumber, solar or CCTV technician in minutes. Track them to your door and pay securely. For homes and businesses in Nigeria.',
   },
   about: {
     view: 'pages/about',
@@ -294,7 +299,7 @@ const PAGES = {
   services: {
     view: 'pages/services',
     title: 'Services | EBUTECH Global Hub Innovation',
-    desc: 'Browse the full EBUTECH service catalogue — electrical, solar, CCTV & security, air conditioning, plumbing, fabrication, workforce supply, facility management, and more.',
+    desc: 'Electrical, solar, CCTV, plumbing, air conditioning, cleaning and more. Pick what you need and book a verified professional near you in minutes.',
   },
   industries: {
     view: 'pages/industries',
@@ -314,7 +319,7 @@ const PAGES = {
   'book-a-service': {
     view: 'pages/book-a-service',
     title: 'Book a Service | EBUTECH Global Hub Innovation',
-    desc: 'Request a verified professional in minutes. Tell us what you need and we will match you with the right expert, usually within 24 hours.',
+    desc: 'Tell us what you need and we will match you with a verified professional, usually within 24 hours. Track them to your door and pay securely.',
   },
   'our-professionals': {
     view: 'pages/our-professionals',
