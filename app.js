@@ -234,6 +234,9 @@ const HERO_FILES = [
 app.use((req, res, next) => {
   res.locals.siteOrigin = SITE_ORIGIN;
   res.locals.currentPath = req.path;
+  // Official profile URLs for schema.org sameAs — the strongest signal Google
+  // has for telling this brand apart from similarly-spelled ones.
+  res.locals.socialProfiles = siteConfig.SOCIAL_PROFILES;
   res.locals.heroVer = assetVersionOf(HERO_FILES);
 
   // Whether a client session cookie is present and valid, so the shared nav can

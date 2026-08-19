@@ -14,7 +14,11 @@
     var _origin = (typeof siteOrigin !== 'undefined' && siteOrigin) ? siteOrigin : 'https://www.ebutechglobal.com';
     var _path = (typeof currentPath !== 'undefined' && currentPath) ? currentPath : '/';
     var _canonical = _origin + _path;
-    var _ogImage = _origin + '/images/backgroundimage11.png';
+    // Branded social card (EBUTECH emblem + wordmark) at the 1200x630 size every
+    // platform expects. Was a plain background image, which is why shared links
+    // previewed as an almost-empty dark rectangle with no branding on it.
+    var _ogImage = _origin + '/images/og-cover.jpg';
+    var _social = (typeof socialProfiles !== 'undefined' && Array.isArray(socialProfiles)) ? socialProfiles.filter(Boolean) : [];
     var _active = (typeof active !== 'undefined' && active) ? active : '';
     var _noindex = (typeof noindex !== 'undefined' && noindex) ? true : false;
     var _jsonLdEsc = function (s) { return String(s == null ? '' : s).replace(/</g, '\\u003c'); };
@@ -47,7 +51,11 @@
         '@type': ['Organization', 'ProfessionalService'],
         '@id': _orgId,
         name: 'EBUTECH Global Hub Innovation',
-        alternateName: 'EBUTECH',
+        // Every real-world spelling people actually search for. "EBUTECH Global"
+        // is listed explicitly because that exact query currently surfaces the
+        // unrelated, similarly-spelled "Edutech" companies — naming the variants
+        // helps Google bind them to this entity instead.
+        alternateName: ['EBUTECH', 'EBUTECH Global', 'Ebutech Global Hub', 'EBUTECH Nigeria'],
         url: _origin,
         logo: { '@type': 'ImageObject', url: _origin + '/images/logo55.png', width: 1024, height: 1024 },
         image: _ogImage,
@@ -66,15 +74,30 @@
         contactPoint: {
           '@type': 'ContactPoint', telephone: '+2348160125533', contactType: 'customer service',
           areaServed: 'NG', availableLanguage: ['English']
-        }
+        },
+        // What this company is actually about. Reinforces the entity as a
+        // Nigerian engineering/workforce brand rather than an education one.
+        knowsAbout: [
+          'Electrical services', 'Solar installation', 'CCTV and security systems',
+          'Plumbing', 'Air conditioning', 'Facility management',
+          'Verified workforce supply', 'Artisan and technician hiring'
+        ],
+        slogan: 'Innovation before time'
       },
       {
         '@type': 'WebSite',
         '@id': _siteId,
         url: _origin,
         name: 'EBUTECH Global Hub Innovation',
+        alternateName: 'EBUTECH Global',
         publisher: { '@id': _orgId },
-        inLanguage: 'en-NG'
+        inLanguage: 'en-NG',
+        // Lets Google show a search box directly in the result for this site.
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: { '@type': 'EntryPoint', urlTemplate: _origin + '/services?q={search_term_string}' },
+          'query-input': 'required name=search_term_string'
+        }
       },
       {
         '@type': 'BreadcrumbList',
@@ -82,6 +105,9 @@
         itemListElement: _breadcrumbItems
       }
     ];
+    // Only emit sameAs once real profile URLs exist — an empty array is a wasted
+    // signal, and a wrong URL points Google at the wrong company entirely.
+    if (_social.length) _graph[0].sameAs = _social;
     var _ld = { '@context': 'https://schema.org', '@graph': _graph };
   %>
   <link rel="canonical" href="<%= _canonical %>" />
@@ -99,8 +125,10 @@
   <meta property="og:url" content="<%= _canonical %>" />
   <meta property="og:locale" content="en_NG" />
   <meta property="og:image" content="<%= _ogImage %>" />
-  <meta property="og:image:width" content="1717" />
-  <meta property="og:image:height" content="916" />
+  <meta property="og:image:secure_url" content="<%= _ogImage %>" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="EBUTECH Global Hub Innovation" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="<%= title %>" />

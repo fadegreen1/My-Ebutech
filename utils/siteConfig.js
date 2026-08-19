@@ -88,6 +88,27 @@ const SUPPORT = {
   companyName: 'EBUTECH Global Hub Innovation',
 };
 
+// Official profiles, emitted as schema.org `sameAs`.
+//
+// THIS IS THE SINGLE BIGGEST SEO LEVER LEFT. `sameAs` is how Google ties a
+// website to a real-world company and builds a Knowledge Graph entity for it.
+// With it empty, Google has little to distinguish "EBUTECH Global" from the
+// similarly-spelled "Edutech" companies — which is exactly the search result
+// problem we have today.
+//
+// Add the real URLs as each profile goes live (Google Business Profile first —
+// it matters most for a local Nigerian services brand), then redeploy. Only
+// add profiles that genuinely exist and are controlled by EBUTECH; a wrong or
+// dead URL here actively hurts, because it tells Google the wrong entity.
+//
+//   googleBusiness: 'https://www.google.com/maps/place/…'
+//   linkedin:       'https://www.linkedin.com/company/…'
+//   facebook:       'https://www.facebook.com/…'
+//   instagram:      'https://www.instagram.com/…'
+const SOCIAL_PROFILES = [
+  // (empty on purpose — see the note above)
+];
+
 const LEGAL_DOCS = [
   { key: 'terms', title: 'Terms & Conditions', link: 'terms' },
   { key: 'privacy', title: 'Privacy Policy', link: 'privacy' },
@@ -110,6 +131,7 @@ module.exports = {
   url,
   LINKS,
   SUPPORT,
+  SOCIAL_PROFILES,
   LEGAL_DOCS,
   absoluteLinks,
 };
