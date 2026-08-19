@@ -44,6 +44,7 @@
     earnings: null,
     config: null,
     jobsError: null,
+    earningsError: null,
     uploading: false,
   };
 
@@ -174,6 +175,7 @@
   // ── Sheets (confirm / prompt), replacing window.confirm and prompt ───────
   function closeSheet(el) {
     el.remove();
+    sheetOpen = false;
     document.body.style.overflow = '';
   }
 
@@ -182,7 +184,13 @@
    * @returns {Promise<string|null>} the input value ('' when there is no
    *   input) on confirm, or null on cancel.
    */
+  var sheetOpen = false;
+
   function sheet(opts) {
+    // A second sheet stacked on the first leaves the page scroll-locked when
+    // one of them closes, and lets a double-tap confirm the same action twice.
+    if (sheetOpen) return Promise.resolve(null);
+    sheetOpen = true;
     return new Promise(function (resolve) {
       var back = document.createElement('div');
       back.className = 'sheet-backdrop';
@@ -239,10 +247,15 @@
 
   function loadEarnings() {
     // Earnings are secondary: a failure here must not blank a screen whose
-    // primary job is showing the worker their next action.
+    // primary job is showing the worker their next action. But it must not be
+    // swallowed either — silently leaving the Earnings tab on its loading
+    // skeleton forever reads as a broken app, not as a failed request.
     return api('/api/worker/earnings').then(function (d) {
       state.earnings = d.data || null;
-    }).catch(function () {});
+      state.earningsError = null;
+    }).catch(function (err) {
+      state.earningsError = err.message || 'Could not load your earnings.';
+    });
   }
 
   function loadConfig() {
@@ -487,6 +500,14 @@
     var e = state.earnings;
     var h = '<h1 class="screen-title">Earnings</h1>';
     if (!e) {
+      if (state.earningsError) {
+        return h + '<div class="empty">' +
+          '<div class="empty-circle">' + icon('i-wallet') + '</div>' +
+          '<div class="empty-title">Could not load your earnings</div>' +
+          '<p class="empty-text">' + esc(state.earningsError) + '</p>' +
+          '<button class="btn btn-quiet btn-sm" style="margin-top:16px" data-retry-earnings>Try again</button>' +
+        '</div>';
+      }
       return h + '<div class="skeleton skeleton-card"></div>';
     }
 
@@ -579,8 +600,11 @@
     ]);
 
     // Preferences — the theme lives here as well as in the top bar, because
-    // that is where someone looks for it.
+    // that is where someone looks for it. Notification switches sit alongside
+    // it so the portal offers the same control the app does; they are enforced
+    // server-side at send time, so turning one off really does stop the push.
     var dark = currentTheme() === 'dark';
+    var prefs = w.notificationPrefs || {};
     h += group('Preferences', [
       '<button class="row" data-theme-toggle>' +
         '<span class="row-icon row-icon-gold">' + icon(dark ? 'i-moon' : 'i-sun') + '</span>' +
@@ -588,6 +612,10 @@
         '<span class="row-hint">' + (dark ? 'Dark' : 'Light') + ' · tap to switch</span></span>' +
         '<span class="row-chev">' + icon('i-chev') + '</span>' +
       '</button>',
+      prefRow('newJobs', 'New job assignments',
+              'When EBUTECH assigns you a job', prefs.newJobs !== false),
+      prefRow('payouts', 'Payouts',
+              "When a payout is processing and when it's paid", prefs.payouts !== false),
     ]);
 
     // Support.
@@ -621,6 +649,22 @@
       'the company account, and your earnings are paid out to you separately.</p>';
 
     return h;
+  }
+
+  /**
+   * A notification switch. Rendered as a real checkbox so it is keyboard
+   * reachable and announced correctly, with the visual switch drawn in CSS.
+   */
+  function prefRow(key, label, hint, on) {
+    return '<label class="row" style="cursor:pointer">' +
+      '<span class="row-icon">' + icon('i-bell') + '</span>' +
+      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
+      '<span class="row-hint">' + esc(hint) + '</span></span>' +
+      '<span class="switch">' +
+        '<input type="checkbox" data-pref="' + esc(key) + '"' + (on ? ' checked' : '') + ' />' +
+        '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+      '</span>' +
+    '</label>';
   }
 
   function group(title, rows) {
@@ -676,9 +720,49 @@
   // ── Render ───────────────────────────────────────────────────────────────
   var VIEWS = { home: viewHome, jobs: viewJobs, earnings: viewEarnings, account: viewAccount, id: viewId };
 
+  /**
+   * Re-rendering replaces #view wholesale, which throws away anything the
+   * worker has typed but not yet submitted. That is not theoretical: the
+   * screen refreshes on every tab-return, and the field most likely to be
+   * half-filled is the client's 6-digit arrival code — typed while standing at
+   * the door, often after glancing at another app to read it. Losing it there
+   * is the worst possible moment.
+   *
+   * So the in-flight values (and the caret) are carried across the render.
+   */
+  function captureInputs() {
+    var saved = { values: {}, focusKey: null, start: null, end: null };
+    var active = document.activeElement;
+    viewEl.querySelectorAll('input[data-code], input[data-amount]').forEach(function (el) {
+      var key = (el.hasAttribute('data-code') ? 'c:' : 'a:') +
+        (el.getAttribute('data-code') || el.getAttribute('data-amount'));
+      if (el.value) saved.values[key] = el.value;
+      if (el === active) {
+        saved.focusKey = key;
+        try { saved.start = el.selectionStart; saved.end = el.selectionEnd; } catch (e) {}
+      }
+    });
+    return saved;
+  }
+
+  function restoreInputs(saved) {
+    viewEl.querySelectorAll('input[data-code], input[data-amount]').forEach(function (el) {
+      var key = (el.hasAttribute('data-code') ? 'c:' : 'a:') +
+        (el.getAttribute('data-code') || el.getAttribute('data-amount'));
+      if (saved.values[key] !== undefined) el.value = saved.values[key];
+      if (saved.focusKey === key) {
+        el.focus();
+        // A number input rejects setSelectionRange in some browsers.
+        try { if (saved.start != null) el.setSelectionRange(saved.start, saved.end); } catch (e) {}
+      }
+    });
+  }
+
   function render() {
     var fn = VIEWS[state.view] || viewHome;
+    var saved = captureInputs();
     viewEl.innerHTML = fn();
+    restoreInputs(saved);
 
     // The ID card is reached from Account, so keep that tab lit while on it.
     var navView = state.view === 'id' ? 'account' : state.view;
@@ -695,12 +779,15 @@
     }
 
     syncThemeButton();
-    window.scrollTo(0, 0);
   }
 
   function go(view) {
     state.view = view;
     render();
+    // Scroll to the top only when the worker actually moves to another view.
+    // Doing it inside render() yanked the page back up on every background
+    // refresh, including the one that fires on every tab-return.
+    window.scrollTo(0, 0);
   }
 
   document.querySelectorAll('.tab').forEach(function (t) {
@@ -720,9 +807,38 @@
     return String(v).replace(/["\\\]\[]/g, '\\$&');
   }
 
+  // Toggling writes immediately. On failure the switch is put back where it
+  // was and the reason is shown — a settings screen with a Save button invites
+  // people to leave without pressing it.
+  viewEl.addEventListener('change', function (e) {
+    var box = e.target.closest('input[data-pref]');
+    if (!box) return;
+    var key = box.dataset.pref;
+    var next = box.checked;
+    box.disabled = true;
+    var patch = {};
+    patch[key] = next;
+    api('/api/worker/me/notifications', 'PATCH', patch).then(function (d) {
+      if (d.data && d.data.worker) state.worker = d.data.worker;
+      box.disabled = false;
+      toast(next ? 'Notifications on.' : 'Notifications off.', 'ok');
+    }).catch(function (err) {
+      box.checked = !next;                       // put it back
+      box.disabled = false;
+      toast(err.message || 'Could not save that.', 'error');
+    });
+  });
+
   viewEl.addEventListener('click', function (e) {
     var goEl = e.target.closest('[data-go]');
     if (goEl) { go(goEl.dataset.go); return; }
+
+    if (e.target.closest('[data-retry-earnings]')) {
+      state.earningsError = null;
+      render();                                  // show the skeleton again
+      loadEarnings().then(render);
+      return;
+    }
 
     if (e.target.closest('[data-theme-toggle]')) {
       applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');

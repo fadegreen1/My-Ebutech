@@ -1052,3 +1052,33 @@ Anything that fails a check returns null **silently** and the booking proceeds
 normally — the response must not become an oracle, and a bad preference must
 never cost someone their booking. Workers who have left (`isActive: false`) or
 been deleted cannot be requested.
+
+---
+
+## Worker-section audit — fixes
+
+**The profile photo was invisible on the website (root cause: CSP).** The photo
+uploaded from the app was stored correctly, returned correctly by
+`/api/worker/auth/me`, and rendered correctly by the portal — and the browser
+refused to paint it, because `imgSrc` in the Helmet CSP did not include
+Cloudinary. The mobile app has no CSP, which is why it looked like an app/web
+inconsistency rather than a header problem. `imgSrc` now allows
+`https://res.cloudinary.com` (all uploads) and `https://lh3.googleusercontent.com`
+(Google avatars). Nothing else in the policy was loosened — `script-src`,
+`connect-src 'self'`, `frame-ancestors 'none'` and `object-src 'none'` are
+unchanged, and that is asserted in the check script.
+
+**If image hosting ever moves, this list has to move with it**, or photos go
+blank again with no error anywhere in the logs.
+
+**Portal notification switches** now exist on the Account view, matching the
+app, calling `PATCH /api/worker/me/notifications`. A failed save puts the
+switch back rather than lying about the state.
+
+**Other portal fixes:** a background refresh no longer wipes a half-typed
+arrival code or amount (it preserves values, caret and focus across the
+re-render — the code is typed at a client's door, often after switching apps to
+read it); a failed earnings load says so and offers a retry instead of sitting
+on a loading skeleton forever; a double-tap can no longer stack two
+confirmation sheets and leave the page scroll-locked; and the view no longer
+scroll-jumps to the top on every background refresh.

@@ -42,12 +42,21 @@ app.set('trust proxy', 1);
 app.use(
   helmet({
     // Content-Security-Policy tuned to what the site actually loads. Everything
-    // is same-origin except the Lucide icon SVGs (unpkg, loaded as <img>). We
-    // allow 'unsafe-inline' for scripts/handlers/styles because the admin
-    // dashboard uses inline onclick handlers and inline styles — but the real
-    // wins remain: no external script/object can be injected, data can only be
-    // sent back to our own origin (connect-src 'self' blocks exfiltration), and
-    // the app can't be framed (frame-ancestors 'none' → clickjacking defence).
+    // is same-origin except the Lucide icon SVGs (unpkg) and images we store in
+    // Cloudinary, both loaded as <img>. We allow 'unsafe-inline' for
+    // scripts/handlers/styles because the admin dashboard uses inline onclick
+    // handlers and inline styles — but the real wins remain: no external
+    // script/object can be injected, data can only be sent back to our own
+    // origin (connect-src 'self' blocks exfiltration), and the app can't be
+    // framed (frame-ancestors 'none' → clickjacking defence).
+    //
+    // res.cloudinary.com is REQUIRED, not optional. Worker profile photos are
+    // stored there, and leaving it out silently blanked every one of them in
+    // the browser while the mobile app — which has no CSP — showed them fine.
+    // That asymmetry is exactly what makes this kind of bug hard to spot: the
+    // photo is uploaded successfully, stored correctly, and returned by the
+    // API, and only the browser refuses to paint it. If image uploads ever
+    // move to another host, this list has to move with them.
     contentSecurityPolicy: {
       useDefaults: false,
       directives: {
@@ -55,7 +64,12 @@ app.use(
         scriptSrc: ["'self'", "'unsafe-inline'"],
         scriptSrcAttr: ["'unsafe-inline'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:', 'blob:', 'https://unpkg.com'],
+        imgSrc: [
+          "'self'", 'data:', 'blob:',
+          'https://unpkg.com',              // Lucide icon SVGs
+          'https://res.cloudinary.com',     // worker + client profile photos, uploads
+          'https://lh3.googleusercontent.com', // Google avatars on accounts created via Google
+        ],
         fontSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
         mediaSrc: ["'self'", 'blob:'],
