@@ -135,6 +135,20 @@ const clientSchema = new mongoose.Schema(
       select: false,
     },
 
+    // What this client wants to be notified about. Checked in utils/push.js
+    // before a push is sent, so turning one off actually stops the send rather
+    // than merely hiding it in the app.
+    //
+    // Everything defaults to on: an existing account that has never opened the
+    // screen must keep getting the job updates it already relies on. Offers is
+    // the one exception — opting people into marketing by default is not how we
+    // want to treat them, and nothing sends it yet.
+    notificationPrefs: {
+      jobUpdates: { type: Boolean, default: true },
+      payments: { type: Boolean, default: true },
+      offers: { type: Boolean, default: false },
+    },
+
     isActive: { type: Boolean, default: true },
     // Soft delete, so an account deletion doesn't orphan the job/payment
     // records we're legally required to retain.

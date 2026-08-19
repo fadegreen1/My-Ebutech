@@ -547,6 +547,13 @@ window.openRequestModal = async (id) => {
         ${r.assignedWorker && r.assignedWorker.name
           ? `<div class="detail-item"><div class="detail-label">Assigned Worker</div><div class="detail-value">${icon('hard-hat', 16)} ${esc(r.assignedWorker.name)} <span class="worker-code-pill">${esc(r.assignedWorker.verificationCode)}</span></div></div>`
           : (r.technician ? `<div class="detail-item"><div class="detail-label">Assigned Technician (legacy)</div><div class="detail-value">${icon('hard-hat', 16)} ${esc(r.technician)}</div></div>` : '')}
+        ${r.preferredWorker && r.preferredWorker.name
+          ? `<div class="detail-item full"><div class="detail-label">Client requested</div><div class="detail-value" style="font-weight:700;color:#92400e;">${icon('star', 16)} ${esc(r.preferredWorker.name)}${r.preferredWorker.fromCode ? ` <span class="worker-code-pill">worked together on ${esc(r.preferredWorker.fromCode)}</span>` : ''}${
+              r.preferredWorker.honoured === true ? ' <span style="color:#166534;font-weight:700;">— assigned</span>'
+              : r.preferredWorker.honoured === false ? ' <span style="color:#9a3412;font-weight:700;">— someone else was assigned</span>'
+              : ' <span style="color:#6b7280;">— assign them if they are free</span>'
+            }</div></div>`
+          : ''}
         ${r.jobPrice != null ? `<div class="detail-item"><div class="detail-label">Job Price</div><div class="detail-value" style="font-weight:700;color:#166534;">${fmtNaira(r.jobPrice)}</div></div>` : ''}
         <div class="detail-item full">
           <div class="detail-label">Customer Description</div>

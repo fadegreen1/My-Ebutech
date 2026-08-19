@@ -123,12 +123,49 @@ async function sendPush(tokens, { title, body, data } = {}) {
 // the arrays don't grow unboundedly. All best-effort: they resolve rather than
 // reject so callers can fire-and-forget.
 
+/**
+ * Which preference switch governs a given push, by its `data.type`.
+ *
+ * A type that isn't listed is deliberately unconditional. `job_cancelled` is
+ * the one that matters: a worker may already be travelling to an address that
+ * no longer wants them, and a client whose booking falls through has to be
+ * told. Neither is something a preference should be able to swallow.
+ */
+const CLIENT_CATEGORY = {
+  worker_assigned: 'jobUpdates',
+  job_accepted: 'jobUpdates',
+  worker_en_route: 'jobUpdates',
+  worker_arrived: 'jobUpdates',
+  payment_requested: 'payments',
+  payment_confirmed: 'payments',
+  offer: 'offers',
+};
+
+const WORKER_CATEGORY = {
+  job_assigned: 'newJobs',
+  payout_processing: 'payouts',
+  payout_paid: 'payouts',
+};
+
+/**
+ * True when the recipient has switched this category off.
+ * Unknown categories and missing preference objects always allow the send —
+ * an account created before this field existed must not go silent.
+ */
+function optedOut(prefs, map, message) {
+  const type = message && message.data && message.data.type;
+  const key = map[type];
+  if (!key || !prefs) return false;
+  return prefs[key] === false;
+}
+
 /** Notify a worker on every device they've registered. */
 async function notifyWorker(workerId, message) {
   try {
     if (!workerId || !pushEnabled()) return { sent: 0 };
     const Worker = require('../models/Worker');
-    const w = await Worker.findById(workerId).select('+pushTokens').lean();
+    const w = await Worker.findById(workerId).select('+pushTokens notificationPrefs').lean();
+    if (optedOut(w && w.notificationPrefs, WORKER_CATEGORY, message)) return { sent: 0, skipped: true };
     const tokens = (w && w.pushTokens || []).map((t) => t.token);
     if (!tokens.length) return { sent: 0 };
 
@@ -174,7 +211,22 @@ async function notifyBooking(job, message) {
     const email = job.email || (doc && doc.email);
     const account = await findAccountTokens(phone, email);
 
-    const all = [...new Set([...tokens, ...account.tokens])];
+    let accountTokens = account.tokens;
+    if (optedOut(account.prefs, CLIENT_CATEGORY, message)) {
+      // The account has this category off. Dropping only the account-scoped
+      // tokens is not enough: the same phone has usually ALSO registered
+      // against the booking itself, so that copy would still arrive and the
+      // switch would look broken. Suppress those device tokens too.
+      //
+      // Booking tokens that DON'T belong to the account still go out. They are
+      // signed-out devices tracking by code — someone the account holder shared
+      // the booking with — and they have no preference to express.
+      const blocked = new Set(accountTokens);
+      tokens = tokens.filter((t) => !blocked.has(t));
+      accountTokens = [];
+    }
+
+    const all = [...new Set([...tokens, ...accountTokens])];
     if (!all.length) return { sent: 0 };
 
     const { sent, invalid } = await sendPush(all, message);
@@ -210,13 +262,18 @@ async function findAccountTokens(phone, email) {
     const or = [];
     if (last10.length === 10) or.push({ phone: new RegExp(last10 + '$') });
     if (email) or.push({ email: String(email).trim().toLowerCase() });
-    if (!or.length) return { tokens: [], clientId: null };
+    if (!or.length) return { tokens: [], clientId: null, prefs: null };
 
-    const c = await Client.findOne({ $or: or, isActive: true }).select('+pushTokens').lean();
-    if (!c) return { tokens: [], clientId: null };
-    return { tokens: (c.pushTokens || []).map((t) => t.token), clientId: c._id };
+    const c = await Client.findOne({ $or: or, isActive: true })
+      .select('+pushTokens notificationPrefs').lean();
+    if (!c) return { tokens: [], clientId: null, prefs: null };
+    return {
+      tokens: (c.pushTokens || []).map((t) => t.token),
+      clientId: c._id,
+      prefs: c.notificationPrefs || null,
+    };
   } catch (_) {
-    return { tokens: [], clientId: null };
+    return { tokens: [], clientId: null, prefs: null };
   }
 }
 

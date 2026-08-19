@@ -31,6 +31,61 @@ function makeTrackingCode() {
 }
 
 /**
+ * Resolve "send me the same person as last time" into a preferred worker.
+ *
+ * The client sends the tracking code of a previous booking, not a worker id.
+ * That is deliberate and does the security work for us:
+ *
+ *  • No worker id is ever exposed to a client, so none can be guessed at.
+ *  • Ownership is inherent — the code has to belong to a booking made with the
+ *    same phone or email, so nobody can request a professional they have never
+ *    worked with, and this cannot be used to probe which workers exist.
+ *  • It is impossible to express "assign me worker X" for an arbitrary X, which
+ *    is what would turn this into a targeting tool.
+ *
+ * Returns null for anything that doesn't check out — a bad code, someone
+ * else's booking, an unassigned or now-inactive worker. Never throws and never
+ * explains why: a booking must still go through, and the response must not
+ * become an oracle. Worst case the client gets whoever is available, which is
+ * exactly what happens today.
+ */
+async function resolvePreferredWorker(code, { phone, email }) {
+  try {
+    const raw = String(code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(raw)) return null;
+
+    const prior = await ContactInquiry.findOne({ trackingCode: raw })
+      .select('assignedWorker phone email trackingCode')
+      .lean();
+    if (!prior || !prior.assignedWorker || !prior.assignedWorker.id) return null;
+
+    // Ownership: same phone (compared on the last 10 digits, since bookings
+    // store the number as typed) or the same email.
+    const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+    const samePhone = last10(prior.phone).length === 10 && last10(prior.phone) === last10(phone);
+    const sameEmail = !!prior.email && !!email &&
+      String(prior.email).trim().toLowerCase() === String(email).trim().toLowerCase();
+    if (!samePhone && !sameEmail) return null;
+
+    // Still on the roster? A worker who has left cannot be requested.
+    const Worker = require('../models/Worker');
+    const w = await Worker.findById(prior.assignedWorker.id).select('fullName isActive').lean();
+    if (!w || w.isActive === false) return null;
+
+    return {
+      id: prior.assignedWorker.id,
+      name: w.fullName || prior.assignedWorker.name,
+      fromCode: prior.trackingCode,
+      requestedAt: new Date(),
+      honoured: null,
+    };
+  } catch (e) {
+    logger.warn(`Preferred-worker resolution failed: ${e.message}`);
+    return null;
+  }
+}
+
+/**
  * POST /api/contact
  * Public – process Service Request Form submission. Default status: pending (per spec)
  * Cross-checks the chosen Category/Group/Specific Service against the live
@@ -44,6 +99,7 @@ exports.submitContactForm = async (req, res, next) => {
       serviceCategoryId, serviceGroupId, specificServiceId,
       state, address, propertyType, preferredDate,
       message, consent, segment,
+      repeatFromCode,
     } = req.body;
 
     if (!propertyType || !String(propertyType).trim()) {
@@ -108,6 +164,11 @@ exports.submitContactForm = async (req, res, next) => {
       status: 'pending', // Always starts as Pending per workflow spec
       ipAddress: req.ip,
     };
+
+    // "Send me the same person as last time" — resolved from a booking the
+    // client can prove is theirs, never from a worker id they supply.
+    const preferred = await resolvePreferredWorker(repeatFromCode, { phone, email });
+    if (preferred) baseDoc.preferredWorker = preferred;
 
     // Create with a unique tracking code, retrying on the (very rare) collision.
     let inquiry;
@@ -648,6 +709,15 @@ exports.assignWorker = async (req, res, next) => {
       verificationCode: worker.verificationCode,
     };
     inquiry.assignedAt = assignedAt;
+
+    // If the client asked for someone specific, record whether they got them.
+    // Without this there is no way to answer "how often do we actually manage
+    // it", which is the number that says whether the feature is worth keeping.
+    if (inquiry.preferredWorker && inquiry.preferredWorker.id) {
+      inquiry.preferredWorker.honoured =
+        String(inquiry.preferredWorker.id) === String(worker._id);
+    }
+
     // Assigning a worker means the job is underway — but don't reopen a job
     // that's already been marked completed or cancelled by mistake.
     if (inquiry.status === 'pending') inquiry.status = 'in-progress';

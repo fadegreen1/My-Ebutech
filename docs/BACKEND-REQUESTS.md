@@ -980,3 +980,75 @@ dark), `public/worker-dashboard.{html,js}`, `public/worker-login.html`.
   the old check was `amount >= 0`, so an empty box (`Number('') === 0`)
   completed the job at ₦0. It now requires a positive amount and confirms the
   figure before sending.
+
+---
+
+## NEW-20 · Notification preferences — ✅ built
+
+Both sides can now choose what they are notified about, and the choice is
+enforced **at send time in `utils/push.js`**, not merely remembered in the app.
+
+```
+PATCH /api/client/me/notifications   { jobUpdates?, payments?, offers? }
+PATCH /api/worker/me/notifications   { newJobs?, payouts? }
+  → { status, data: { client | worker } }
+```
+Only the keys sent are changed, so one toggle cannot clobber another device's
+change. `notificationPrefs` is now returned by `auth/me` on both sides, with
+defaults spelled out — an account created before the field existed reads as
+"everything on", never as "everything off".
+
+**What each switch covers** (by push `data.type`):
+| Switch | Types |
+|---|---|
+| client `jobUpdates` | `worker_assigned`, `job_accepted`, `worker_en_route`, `worker_arrived` |
+| client `payments` | `payment_requested`, `payment_confirmed` |
+| client `offers` | `offer` (nothing sends this yet; **off by default**) |
+| worker `newJobs` | `job_assigned` |
+| worker `payouts` | `payout_processing`, `payout_paid` |
+
+**Deliberately not suppressible:** `job_cancelled`. A worker may already be
+travelling to an address that no longer wants them. A preference must not be
+able to swallow that.
+
+**Subtlety worth keeping:** a client's phone usually holds *two* registrations
+for the same booking — the account-wide one and the booking-scoped one. Turning
+a category off drops both for that device, or the duplicate still arrives and
+the switch looks broken. Booking tokens that do **not** belong to the account
+still receive it: those are signed-out devices someone shared the booking with,
+and they have no preference to express.
+
+---
+
+## NEW-21 · "Send me the same professional as last time" — ✅ built
+
+The highest-value client feature in this sector, built as a **request, not a
+booking**. EBUTECH assigns every job by hand (there is no auto-assign), and the
+requested person may be busy, off-duty or in another state — so this records
+who the client asked for and surfaces it to whoever assigns.
+
+**How it works, end to end**
+1. On a *finished* booking the app shows "Book <name> again" instead of "Call".
+2. That opens the booking form with `?repeatFrom=<that booking's code>`, and a
+   banner that promises only "we'll try to send them".
+3. The form posts `repeatFromCode` alongside the normal fields.
+4. The server resolves it (`resolvePreferredWorker`) and stores
+   `preferredWorker { id, name, fromCode, requestedAt, honoured }`.
+5. The admin dashboard shows **"Client requested: <name> — assign them if they
+   are free"** on the inquiry, so a human can honour it.
+6. `assignWorker` sets `honoured` true/false, which is what makes "how often do
+   we actually manage it" answerable later.
+
+**Why it takes a booking code and not a worker id** — this is the part to keep
+if the feature is ever rewritten:
+- No worker id is ever exposed to a client, so none can be guessed at.
+- Ownership is inherent: the code must belong to a booking made with the same
+  phone (last 10 digits) or email, so nobody can request a professional they
+  have never worked with, and it cannot be used to probe which workers exist.
+- It is impossible to express "assign me worker X" for an arbitrary X, which is
+  what would turn this into a targeting tool.
+
+Anything that fails a check returns null **silently** and the booking proceeds
+normally — the response must not become an oracle, and a bad preference must
+never cost someone their booking. Workers who have left (`isActive: false`) or
+been deleted cannot be requested.

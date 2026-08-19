@@ -100,6 +100,7 @@ router.post('/auth/logout', protectClient, auth.logout);
 router.patch('/me', protectClient, auth.updateMe);
 // The client's own profile photo (multipart, field "photo").
 router.post('/me/photo', protectClient, uploadClientAvatar, auth.updatePhoto);
+router.patch('/me/notifications', protectClient, auth.updateNotificationPrefs);
 router.delete('/me', protectClient, auth.deleteMe);   // Apple requires this path
 
 // ── Bookings ────────────────────────────────────────────────────────────────

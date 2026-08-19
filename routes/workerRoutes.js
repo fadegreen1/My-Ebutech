@@ -40,6 +40,7 @@ router.post('/auth/login', workerAuthLimiter, authController.login);
 router.get('/auth/me', protectWorker, authController.getMe);
 // The worker's own profile photo (multipart, field "photo").
 router.post('/me/photo', protectWorker, uploadWorkerAvatar, authController.updatePhoto);
+router.patch('/me/notifications', protectWorker, authController.updateNotificationPrefs);
 router.post('/auth/logout', protectWorker, authController.logout);
 
 // ── Jobs (assigned to the logged-in worker) ──────────────────────────────────

@@ -211,6 +211,14 @@ function clientView(c) {
     hasPassword: Boolean(c.passwordHash),
     hasGoogle: Boolean(c.googleId),
     hasPhone: Boolean(c.phone && c.phoneVerifiedAt),
+    // Defaults spelled out rather than passed through: an account created
+    // before this field existed has no subdocument, and the app must not read
+    // that as "everything is off".
+    notificationPrefs: {
+      jobUpdates: (c.notificationPrefs && c.notificationPrefs.jobUpdates) !== false,
+      payments: (c.notificationPrefs && c.notificationPrefs.payments) !== false,
+      offers: Boolean(c.notificationPrefs && c.notificationPrefs.offers),
+    },
     addresses: (c.addresses || []).map((a) => ({
       id: a.id, label: a.label, address: a.address,
       state: a.state, propertyType: a.propertyType, isDefault: !!a.isDefault,
@@ -1143,6 +1151,28 @@ exports.updateMe = async (req, res, next) => {
       }
       return next(new AppError('Could not save those changes. Please try again.', 409));
     }
+    next(err);
+  }
+};
+
+/**
+ * PATCH /api/client/me/notifications   { jobUpdates?, payments?, offers? }
+ * Only the keys sent are changed, so the app can toggle one switch without
+ * having to send the whole object back and risk clobbering another device's
+ * change. Enforced in utils/push.js at send time, not just in the UI.
+ */
+exports.updateNotificationPrefs = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const allowed = ['jobUpdates', 'payments', 'offers'];
+    const prefs = req.client.notificationPrefs || {};
+    allowed.forEach((k) => {
+      if (typeof body[k] === 'boolean') prefs[k] = body[k];
+    });
+    req.client.notificationPrefs = prefs;
+    await req.client.save();
+    res.status(200).json({ status: 'success', data: { client: clientView(req.client) } });
+  } catch (err) {
     next(err);
   }
 };

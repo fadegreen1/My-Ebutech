@@ -141,6 +141,16 @@ const workerSchema = new mongoose.Schema(
       default: [],
       select: false,
     },
+    // What this worker wants to be notified about, checked in utils/push.js
+    // before sending. Defaults on, so an existing worker keeps receiving the
+    // assignment alerts their income depends on.
+    //
+    // `newJobs` is deliberately separate from `payouts`: a worker who silences
+    // payout notices at night must not also silence the job that pays them.
+    notificationPrefs: {
+      newJobs: { type: Boolean, default: true },
+      payouts: { type: Boolean, default: true },
+    },
     // Fraud / quality flags raised by clients in reviews. High flag counts push
     // a worker down the ranking and surface them for admin review.
     flags: {

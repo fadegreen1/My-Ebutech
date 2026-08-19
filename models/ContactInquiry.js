@@ -252,6 +252,26 @@ const contactInquirySchema = new mongoose.Schema(
       profession: { type: String, trim: true },
       verificationCode: { type: String, trim: true },
     },
+    // "Send me the same electrician as last time."
+    //
+    // A REQUEST, never a booking. EBUTECH assigns every job by hand, and the
+    // requested person may be busy, off-duty or working another state — so this
+    // records who the client asked for and surfaces it to whoever assigns. The
+    // client-facing copy promises nothing more than that.
+    //
+    // It is resolved server-side from a previous booking code the client can
+    // prove is theirs, so no worker id is ever exposed to a client and nobody
+    // can request a professional they have never actually worked with.
+    preferredWorker: {
+      id: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker', default: null },
+      name: { type: String, trim: true },
+      // The booking the request came from, for support to trace it back.
+      fromCode: { type: String, trim: true },
+      requestedAt: { type: Date, default: null },
+      // Set when the job is assigned: did the request get honoured? Answering
+      // "how often do we manage it" needs this recorded at assignment time.
+      honoured: { type: Boolean, default: null },
+    },
     assignedAt: {
       type: Date,
       default: null,

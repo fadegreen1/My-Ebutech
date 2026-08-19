@@ -296,6 +296,12 @@ function workerView(w) {
     rating: w.rating,
     jobsCompleted: w.jobsCompleted,
     emailVerified: !!w.emailVerifiedAt,
+    // Defaults spelled out: a worker created before this field existed has no
+    // subdocument, and the app must not read that as "everything is off".
+    notificationPrefs: {
+      newJobs: (w.notificationPrefs && w.notificationPrefs.newJobs) !== false,
+      payouts: (w.notificationPrefs && w.notificationPrefs.payouts) !== false,
+    },
     createdAt: w.createdAt,
   };
 }
@@ -354,6 +360,25 @@ exports.updatePhoto = async (req, res, next) => {
 
     logger.info(`Worker ${worker.workerNumber} updated their profile photo`);
     res.status(200).json({ status: 'success', data: { worker: workerView(worker) } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * PATCH /api/worker/me/notifications   { newJobs?, payouts? }
+ * Only the keys sent are changed. Enforced in utils/push.js at send time.
+ */
+exports.updateNotificationPrefs = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const prefs = req.worker.notificationPrefs || {};
+    ['newJobs', 'payouts'].forEach((k) => {
+      if (typeof body[k] === 'boolean') prefs[k] = body[k];
+    });
+    req.worker.notificationPrefs = prefs;
+    await req.worker.save();
+    res.status(200).json({ status: 'success', data: { worker: workerView(req.worker) } });
   } catch (err) {
     next(err);
   }
