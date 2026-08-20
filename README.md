@@ -169,11 +169,20 @@ from `SEO_PAGES` with the live origin.
   electrician in Nigeria").
 - **Brand disambiguation** (the "EBUTECH vs Edutech" search problem): the
   Organization node carries `alternateName`, `knowsAbout`, a
-  `disambiguatingDescription` (states it's a skilled-trades company, not edtech)
-  and a `makesOffer` service catalogue. **The single biggest remaining lever is
-  `sameAs`** — `SOCIAL_PROFILES` in `utils/siteConfig.js` is still empty. Fill it
-  with real, EBUTECH-owned profile URLs (Google Business Profile first) and
-  redeploy; a wrong URL there hurts, so only add profiles that genuinely exist.
+  `disambiguatingDescription` (states it's a skilled-trades company, not edtech),
+  a `makesOffer` service catalogue, and **`sameAs`** — now wired in
+  `SOCIAL_PROFILES` (`utils/siteConfig.js`) to the Google Business Profile.
+  Add more real, EBUTECH-owned profiles (LinkedIn, Facebook, Instagram) there as
+  they go live; a wrong URL hurts, so only add profiles that genuinely exist.
+- **Company definition** — the sentence Google's AI quotes for "what is EBUTECH"
+  is the about-teaser on `home.ejs` plus the schema `description`. It is now
+  "a Nigerian services company where homes and businesses book and hire verified
+  workers" — NOT the old "engineering, facility management and verified-workforce
+  company" framing. If you change positioning, change it in **both** places (and
+  the `disambiguatingDescription`) or Google will quote the stale one. Facility
+  management still exists as a real bookable **service** in the catalogue
+  (`serviceCatalogueData.js`); that is deliberate and separate from the company
+  definition.
 
 ---
 

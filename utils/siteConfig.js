@@ -106,7 +106,12 @@ const SUPPORT = {
 //   facebook:       'https://www.facebook.com/…'
 //   instagram:      'https://www.instagram.com/…'
 const SOCIAL_PROFILES = [
-  // (empty on purpose — see the note above)
+  // Google Business Profile — the #1 entity signal for a local Nigerian
+  // services brand, and the strongest lever against the "Edutech" confusion.
+  // This is EBUTECH's own share link; Google follows its own short links to the
+  // underlying Business Profile. If a direct Maps place URL is ever captured
+  // (…/maps/place/…), it can replace this — marginally cleaner, not required.
+  'https://share.google/Kpp6Ahdwtfk0KPjWE',
 ];
 
 const LEGAL_DOCS = [

@@ -293,7 +293,7 @@ const PAGES = {
   about: {
     view: 'pages/about',
     title: 'About Us | EBUTECH Global Hub Innovation',
-    desc: 'EBUTECH Global Hub Innovation is a registered Nigerian engineering and workforce solutions company. Learn about our mission, vision, and core values.',
+    desc: 'EBUTECH Global Hub Innovation is a Nigerian services company where homes and businesses book and hire verified professionals — electricians, plumbers, technicians, cleaners and artisans. Learn about our mission, vision and values.',
   },
   workforce: {
     view: 'pages/workforce',
@@ -348,12 +348,12 @@ const PAGES = {
   commercial: {
     view: 'pages/commercial',
     title: 'Commercial Services | EBUTECH Global Hub Innovation',
-    desc: 'Services for shops, offices, hotels, and restaurants — fit-out, cleaning, security, facility management, and hospitality staff.',
+    desc: 'Services for shops, offices, hotels, and restaurants — fit-out, cleaning, security, maintenance, and hospitality staff.',
   },
   institutions: {
     view: 'pages/institutions',
     title: 'Services for Institutions | EBUTECH Global Hub Innovation',
-    desc: 'Reliable service for schools, churches, hospitals, and estates — power, security, water systems, cleaning, and facility management.',
+    desc: 'Reliable service for schools, churches, hospitals, and estates — power, security, water systems, cleaning, and maintenance.',
   },
   business: {
     view: 'pages/business',
