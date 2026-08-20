@@ -255,40 +255,75 @@
   </section>
 
   <!-- ==================== FAQ ==================== -->
+  <%
+    // FAQ — defined once, rendered BOTH as the visible accordion and as
+    // FAQPage structured data below, so the two can never drift apart (Google
+    // requires the schema to match what a visitor can actually see).
+    //
+    // The questions are phrased the way people actually search ("where can I
+    // hire an electrician in Nigeria"), because that exact-match phrasing is
+    // what wins the question-and-answer rich result — and the query the brief
+    // named ("where to hire an engineer or electrician") is the first one here.
+    var _faqs = [
+      {
+        q: 'Where can I hire a verified electrician, plumber or technician in Nigeria?',
+        a: 'You can hire a verified electrician, plumber, solar or CCTV technician, AC engineer, cleaner or other skilled professional on EBUTECH. Tell us what you need, and we match you with a vetted professional near you — usually within 30 minutes to a few hours — tracked to your door and paid for securely.'
+      },
+      {
+        q: 'How do I hire an engineer or artisan near me?',
+        a: 'Open EBUTECH, choose the service you need and share your location. We assign the nearest available verified professional for the job. You can see who is coming, track their arrival, and pay securely through EBUTECH once the work is done.'
+      },
+      {
+        q: 'How quickly will a professional arrive?',
+        a: 'Arrival time depends on your location and the service. In many cases a professional can be assigned within 30 minutes to 2 hours, and scheduled jobs can be booked for a date and time that suits you.'
+      },
+      {
+        q: 'How are EBUTECH professionals verified?',
+        a: 'Every professional goes through identity verification, document checks, skills screening and an ongoing review process before and while they work on EBUTECH. When one is assigned to you, you also get a verification code to confirm it is really them at your door.'
+      },
+      {
+        q: 'Can I hire professionals for my home or my business?',
+        a: 'Yes. EBUTECH serves homes, shops, offices, hotels, schools, churches, estates and industrial clients across Nigeria — whether you need a one-off repair or ongoing facility management.'
+      },
+      {
+        q: 'What services does EBUTECH provide?',
+        a: 'EBUTECH connects you with verified professionals for electrical work, plumbing, air conditioning, solar and inverter installation, CCTV and security, cleaning and fumigation, painting, carpentry, facility management and more — booked in minutes across Nigeria.'
+      },
+      {
+        q: 'Is payment safe on EBUTECH?',
+        a: 'Yes. You pay EBUTECH securely for the job — never the professional directly in cash. EBUTECH will never email or text you a payment link or ask for your password, so you always know a payment request is genuine.'
+      }
+    ];
+    var _chev = '<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>';
+    var _htmlEsc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    var _faqLd = {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: _faqs.map(function (f) {
+        return { '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } };
+      })
+    };
+  %>
   <section class="faq">
     <div class="container faq-narrow">
       <div class="section-header">
         <span class="eyebrow">FAQ</span>
-        <h2>Frequently Asked Questions</h2>
+        <h2>Where to hire a verified professional in Nigeria</h2>
       </div>
       <div class="faq-list" id="faqList">
+        <% _faqs.forEach(function (f) { %>
         <div class="faq-item">
-          <button type="button" class="faq-q">How quickly will a worker arrive?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
-          <div class="faq-a"><div class="faq-a-inner"><p>Arrival time depends on your location and the service you need. In many cases a worker can be assigned within 30 minutes to 2 hours, and scheduled services can be booked for a time that suits you best.</p></div></div>
+          <button type="button" class="faq-q"><%= f.q %><%- _chev %></button>
+          <div class="faq-a"><div class="faq-a-inner"><p><%= f.a %></p></div></div>
         </div>
-        <div class="faq-item">
-          <button type="button" class="faq-q">How are workers verified?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
-          <div class="faq-a"><div class="faq-a-inner"><p>Every worker goes through identity verification, document checks, skills screening, and a review process before joining the EBUTECH platform.</p></div></div>
-        </div>
-        <div class="faq-item">
-          <button type="button" class="faq-q">Can I hire workers for my home?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
-          <div class="faq-a"><div class="faq-a-inner"><p>Absolutely. EBUTECH serves homeowners, businesses, organizations, and industrial clients. Whether you need a plumber, electrician, cleaner, or specialized technician, we have you covered.</p></div></div>
-        </div>
-        <div class="faq-item">
-          <button type="button" class="faq-q">Can I schedule a service in advance?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
-          <div class="faq-a"><div class="faq-a-inner"><p>Yes. You can request immediate assistance or schedule a service for a future date and time that fits your needs.</p></div></div>
-        </div>
-        <div class="faq-item">
-          <button type="button" class="faq-q">What if I am not satisfied with the service?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
-          <div class="faq-a"><div class="faq-a-inner"><p>Our support team is ready to help resolve issues promptly. We work closely with clients and workers to make sure every service meets our quality standards.</p></div></div>
-        </div>
-        <div class="faq-item">
-          <button type="button" class="faq-q">What services does EBUTECH provide?<span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
-          <div class="faq-a"><div class="faq-a-inner"><p>EBUTECH offers a wide range of verified professional services, including electrical, plumbing, HVAC, solar, CCTV, cleaning, carpentry, painting, facility management, industrial services, and many more.</p></div></div>
-        </div>
+        <% }); %>
       </div>
     </div>
   </section>
+
+  <!-- FAQ rich-result data, generated from the same _faqs array as the
+       accordion above so the two are always identical. -->
+  <script type="application/ld+json"><%- JSON.stringify(_faqLd).replace(/</g, '\\u003c') %></script>
 
   <script src="/hero-slider.js"></script>
   <script src="/home-page.js"></script>

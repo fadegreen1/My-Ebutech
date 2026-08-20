@@ -82,6 +82,23 @@
           'Plumbing', 'Air conditioning', 'Facility management',
           'Verified workforce supply', 'Artisan and technician hiring'
         ],
+        // Direct disambiguation. The search problem is that "EBUTECH Global"
+        // gets confused with the similarly-spelled "Edutech" education
+        // companies. This one line states, in Google's own entity field, what
+        // kind of company this is — a skilled-trades marketplace, not an
+        // education/edtech provider — without naming the competitor and
+        // reinforcing the wrong association.
+        disambiguatingDescription: 'EBUTECH is a Nigerian on-demand marketplace for hiring verified electricians, plumbers, solar and CCTV technicians, AC engineers, cleaners and skilled artisans. It is a skilled-trades and engineering services company, not an education or edtech provider.',
+        // What you can actually hire, as a service catalogue. This is the
+        // signal that ties the entity to "hire an electrician / plumber /
+        // technician" queries rather than only to the brand name.
+        makesOffer: [
+          'Electrician hire', 'Plumber hire', 'Solar and inverter installation',
+          'CCTV and security system installation', 'Air conditioning service and repair',
+          'Cleaning and fumigation', 'Painting', 'Carpentry', 'Facility management'
+        ].map(function (svc) {
+          return { '@type': 'Offer', itemOffered: { '@type': 'Service', name: svc, areaServed: { '@type': 'Country', name: 'Nigeria' }, provider: { '@id': _orgId } } };
+        }),
         slogan: 'Innovation before time'
       },
       {

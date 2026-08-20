@@ -151,6 +151,30 @@ awaiting_payment → paid → closed` (plus `cancelled`).
 
 **Not built:** live tracking / ETA (Phase 7 — needs a routing-provider decision).
 
+### SEO
+
+Meta and structured data live in **`views/partials/head-nav.ejs`** (shared
+`<head>` for every marketing page) and the per-page `title`/`desc` in the
+`PAGES` map in `app.js`. `robots.txt` + `sitemap.xml` are generated in `app.js`
+from `SEO_PAGES` with the live origin.
+
+- **Titles lead with search intent, not the brand** — "Hire a Verified
+  Electrician, Plumber or Technician in Nigeria | EBUTECH", not "EBUTECH | …".
+  Google gives ~60 chars; spend them on what people search.
+- **Structured data** is one linked `@graph` (Organization + ProfessionalService
+  + WebSite + BreadcrumbList) plus a **FAQPage** on the home page. The home FAQ
+  is generated from one `_faqs` array rendered as BOTH the visible accordion and
+  the JSON-LD, so they can never drift (Google requires the schema to match
+  visible content). Questions are phrased as real queries ("where can I hire an
+  electrician in Nigeria").
+- **Brand disambiguation** (the "EBUTECH vs Edutech" search problem): the
+  Organization node carries `alternateName`, `knowsAbout`, a
+  `disambiguatingDescription` (states it's a skilled-trades company, not edtech)
+  and a `makesOffer` service catalogue. **The single biggest remaining lever is
+  `sameAs`** — `SOCIAL_PROFILES` in `utils/siteConfig.js` is still empty. Fill it
+  with real, EBUTECH-owned profile URLs (Google Business Profile first) and
+  redeploy; a wrong URL there hurts, so only add profiles that genuinely exist.
+
 ---
 
 ## Keeping the docs true

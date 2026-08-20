@@ -287,8 +287,8 @@ const PAGES = {
     // snippet in Google, and "book a verified electrician" earns a tap in a way
     // that "trusted solutions company" does not. Descriptions are kept near
     // 155 characters so Google doesn't truncate them mid-sentence.
-    title: 'EBUTECH Global Hub Innovation | Book Verified Professionals in Nigeria',
-    desc: 'Book a verified electrician, plumber, solar or CCTV technician in minutes. Track them to your door and pay securely. For homes and businesses in Nigeria.',
+    title: 'EBUTECH | Hire a Verified Electrician, Plumber or Technician in Nigeria',
+    desc: 'Need to hire an electrician, plumber, solar or CCTV technician in Nigeria? EBUTECH matches you with a verified professional in minutes — tracked to your door and paid securely. For homes and businesses.',
   },
   about: {
     view: 'pages/about',
@@ -312,8 +312,8 @@ const PAGES = {
   },
   services: {
     view: 'pages/services',
-    title: 'Services | EBUTECH Global Hub Innovation',
-    desc: 'Electrical, solar, CCTV, plumbing, air conditioning, cleaning and more. Pick what you need and book a verified professional near you in minutes.',
+    title: 'Hire an Electrician, Plumber, Solar or CCTV Technician | EBUTECH',
+    desc: 'Book a verified electrician, plumber, AC, solar, CCTV, painter or cleaner near you in Nigeria. Pick the service you need and get matched with a trusted professional in minutes.',
   },
   industries: {
     view: 'pages/industries',
@@ -332,18 +332,18 @@ const PAGES = {
   },
   'book-a-service': {
     view: 'pages/book-a-service',
-    title: 'Book a Service | EBUTECH Global Hub Innovation',
-    desc: 'Tell us what you need and we will match you with a verified professional, usually within 24 hours. Track them to your door and pay securely.',
+    title: 'Book a Verified Professional Near You | EBUTECH Nigeria',
+    desc: 'Tell us what you need — electrical, plumbing, solar, CCTV, AC or cleaning — and we match you with a verified professional near you, usually within 24 hours. Track them to your door and pay securely.',
   },
   'our-professionals': {
     view: 'pages/our-professionals',
-    title: 'Our Professionals | EBUTECH Global Hub Innovation',
-    desc: 'Every EBUTECH professional is verified, skilled, and backed by our support. See how we vet the people you hire.',
+    title: 'Hire Verified Engineers, Technicians & Artisans | EBUTECH',
+    desc: 'Every EBUTECH professional is identity-checked, skills-screened and reviewed before they work for you. See how we verify the engineers, technicians and artisans you hire in Nigeria.',
   },
   residential: {
     view: 'pages/residential',
-    title: 'Home Services | EBUTECH Global Hub Innovation',
-    desc: 'Hire verified professionals for your home — repairs, cleaning, AC, plumbing, solar, security, and household staff like personal chefs and drivers.',
+    title: 'Hire Home Service Professionals in Nigeria | EBUTECH',
+    desc: 'Hire verified professionals for your home in Nigeria — electricians, plumbers, AC and solar technicians, cleaners, security, and household staff like personal chefs and drivers.',
   },
   commercial: {
     view: 'pages/commercial',
