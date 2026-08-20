@@ -4249,3 +4249,15 @@ body.account-app [hidden],
   .acct-panel-title { font-size: 1.2rem; }
   .acct-address-actions { flex-direction: row; align-items: center; }
 }
+
+/* Requesting a specific professional again, from the account's "Book X again".
+   Deliberately understated: it is a request, not a confirmed booking. */
+.repeat-banner {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 16px; margin-bottom: 18px;
+  background: rgba(223, 168, 40, 0.12);
+  border: 1px solid rgba(223, 168, 40, 0.28);
+  border-radius: 14px;
+}
+.repeat-banner strong { font-size: 14.5px; font-weight: 700; color: #33333B; }
+.repeat-banner span { font-size: 13px; line-height: 1.5; color: #6B6B72; }

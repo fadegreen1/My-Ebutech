@@ -551,6 +551,34 @@
       if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    // Set once from the URL: the account's "Book <name> again" link.
+    const repeatFromCode = (function () {
+      try {
+        const v = String(new URLSearchParams(location.search).get('repeatFrom') || '')
+          .trim().toUpperCase();
+        return /^EBU-[A-Z0-9]{6}$/.test(v) ? v : '';
+      } catch (e) { return ''; }
+    })();
+
+    // Say who is being requested, and promise no more than we can deliver:
+    // EBUTECH assigns by hand and the person may simply not be free.
+    (function showRepeatBanner() {
+      if (!repeatFromCode) return;
+      let who = '';
+      try {
+        who = String(new URLSearchParams(location.search).get('repeatName') || '')
+          .replace(/[<>&"']/g, '').slice(0, 60).trim();
+      } catch (e) {}
+      const host = document.getElementById('request-form');
+      if (!host) return;
+      const el = document.createElement('div');
+      el.className = 'repeat-banner';
+      el.innerHTML = '<strong>' + (who ? 'Requesting ' + who : 'Requesting your previous professional') +
+        '</strong><span>We will try to send them. If they are not available we will ' +
+        'assign another verified professional and tell you who is coming.</span>';
+      host.insertBefore(el, host.firstChild);
+    })();
+
     function buildFormData() {
       const fd = new FormData();
       fd.append('name', document.getElementById('reqName').value.trim());
@@ -567,6 +595,13 @@
       if (preferredDate) fd.append('preferredDate', preferredDate);
       fd.append('message', document.getElementById('reqMessage').value.trim());
       fd.append('consent', consentCheckbox.checked ? 'true' : 'false');
+
+      // "Book <name> again" arrives from the account as ?repeatFrom=<code>.
+      // It is the tracking code of a PREVIOUS booking, never a worker id: the
+      // server resolves the professional from it after checking that booking
+      // really belongs to this phone or email. Validated here too so a
+      // hand-edited URL cannot put junk into the request.
+      if (repeatFromCode) fd.append('repeatFromCode', repeatFromCode);
 
       const fileInput = document.getElementById('reqAttachments');
       if (fileInput && fileInput.files) {

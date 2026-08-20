@@ -1,9 +1,14 @@
-/* worker-portal.css — the EBUTECH worker portal design system.
+/* portal.css — the EBUTECH portal design system.
  *
- * This is the web half of the worker experience. It deliberately mirrors the
- * mobile app screen for screen (Home, Jobs, Earnings, Account, EBUTECH ID) and
- * borrows the app's tokens verbatim, so a worker who uses both does not feel
- * like they have moved between two products.
+ * Shared by BOTH signed-in areas of the website: the worker portal
+ * (/worker/dashboard) and the customer account (/account). It deliberately
+ * mirrors the mobile app screen for screen and borrows the app's tokens
+ * verbatim, so someone who uses the app and the site does not feel like they
+ * have moved between two products.
+ *
+ * One system, two portals: a change here lands on both, which is the point.
+ * Anything genuinely specific to one of them belongs in its own file, not
+ * here.
  *
  * Theming
  * -------
@@ -210,7 +215,7 @@ a { color: var(--gold-deep); }
   -webkit-backdrop-filter: saturate(180%) blur(14px);
   border-bottom: 1px solid var(--border);
 }
-.topbar-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.topbar-brand { display: flex; align-items: center; gap: 9px; min-width: 0; text-decoration: none; }
 .topbar-brand img { width: 26px; height: 26px; object-fit: contain; }
 .topbar-word {
   font-size: 12.5px; font-weight: 800; letter-spacing: 1.6px;
@@ -367,8 +372,9 @@ a { color: var(--gold-deep); }
 .row-icon svg { width: 18px; height: 18px; }
 .row-icon-gold { background: var(--gold-soft); color: var(--gold-deep); }
 .row-body { flex: 1; min-width: 0; }
-.row-label { font-size: 15px; font-weight: 600; }
+.row-label { display: block; font-size: 15px; font-weight: 600; }
 .row-hint {
+  display: block;
   font-size: 12.5px; color: var(--text-dim); margin-top: 1px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -662,3 +668,83 @@ a { color: var(--gold-deep); }
   .sheet-backdrop { align-items: center; }
   .sheet { border-radius: var(--radius-xl); max-height: 84vh; }
 }
+
+/* ── Customer account ─────────────────────────────────────────────────────── */
+/* Used by /account. Everything above is shared with the worker portal; these
+   are the pieces only the customer side needs. */
+
+/* Hide the topbar's inline CTA where there is no room for it. */
+@media (max-width: 480px) { .hide-sm { display: none; } }
+
+/* Detail views push over a list, so they carry their own back button. */
+.detail-head {
+  display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
+}
+
+/* Segmented control: Active / Past. */
+.seg {
+  display: flex; gap: 4px; padding: 4px; margin-bottom: 14px;
+  background: var(--surface-strong); border-radius: var(--radius-md);
+}
+.seg-btn {
+  flex: 1; padding: 9px 10px; border: none; border-radius: var(--radius-sm);
+  background: none; color: var(--text-dim);
+  font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.seg-btn.is-on { background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-card); }
+.seg-count {
+  display: inline-block; margin-left: 4px; padding: 0 6px;
+  border-radius: var(--radius-pill); background: var(--gold-soft);
+  color: var(--gold-deep); font-size: 12px; font-weight: 800;
+}
+
+/* Booking list card — a button, so the whole row is one tap target. */
+.booking-card {
+  display: block; width: 100%; text-align: left;
+  font-family: inherit; color: inherit; cursor: pointer;
+}
+.booking-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-top: 12px; padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* Journey timeline on a booking. */
+.tl-row { display: flex; gap: 12px; align-items: flex-start; }
+.tl-rail { display: flex; flex-direction: column; align-items: center; flex: 0 0 auto; width: 14px; }
+.tl-dot {
+  width: 11px; height: 11px; border-radius: 50%; margin-top: 4px;
+  background: var(--surface-strong); border: 2px solid var(--border-strong);
+}
+.tl-line { flex: 1; width: 2px; min-height: 22px; background: var(--border); }
+.tl-label { font-size: 14px; color: var(--text-faint); padding-bottom: 14px; }
+.tl-row.is-done .tl-dot { background: var(--success); border-color: var(--success); }
+.tl-row.is-done .tl-line { background: var(--success); }
+.tl-row.is-done .tl-label { color: var(--text-dim); }
+.tl-row.is-now .tl-dot {
+  background: var(--gold); border-color: var(--gold);
+  box-shadow: 0 0 0 4px var(--gold-soft);
+}
+.tl-row.is-now .tl-label { color: var(--text); font-weight: 700; }
+
+/* The assigned professional. */
+.worker-row { display: flex; align-items: center; gap: 14px; }
+.worker-photo { width: 62px; height: 62px; font-size: 21px; }
+.verify-box {
+  margin-top: 14px; padding: 14px; text-align: center;
+  background: var(--gold-soft); border: 1px solid var(--gold-line);
+  border-radius: var(--radius-md);
+}
+.verify-code {
+  font-size: 26px; font-weight: 800; letter-spacing: 3px; margin: 4px 0 6px;
+  word-break: break-all;
+}
+
+.pay-amount { font-size: 30px; font-weight: 800; letter-spacing: -.6px; }
+
+/* Inline icon sitting in a line of text. */
+.inline-ic { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* Forms inside cards stack rather than sit on one line. */
+#profileForm .field, #addrForm .field { width: 100%; }

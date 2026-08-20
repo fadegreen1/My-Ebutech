@@ -964,7 +964,7 @@ Home (what to do right now), Jobs, Earnings, Account, and the EBUTECH ID card.
 (`/api/worker/auth/me`, `/jobs`, `/jobs/:id/*`, `/earnings`, `/me/photo`) plus
 `/api/app-config` for support and legal links, so no URL is hardcoded.
 
-**Files:** `public/worker-portal.css` (design tokens + components, light and
+**Files:** `public/portal.css` (design tokens + components, light and
 dark), `public/worker-dashboard.{html,js}`, `public/worker-login.html`.
 
 **Behaviour worth knowing:**
@@ -1082,3 +1082,33 @@ read it); a failed earnings load says so and offers a retry instead of sitting
 on a loading skeleton forever; a double-tap can no longer stack two
 confirmation sheets and leave the page scroll-locked; and the view no longer
 scroll-jumps to the top on every background refresh.
+
+---
+
+## Customer account (website) rebuilt — ✅ built
+
+`/account` was four plain panels (bookings, profile, addresses, security) on the
+marketing stylesheet. It is now a small SPA on the **shared** `public/portal.css`
+— the same design system as the worker portal — so both signed-in areas of the
+site match the app.
+
+**No new API surface.** It is a pure client of endpoints that already existed:
+`/api/client/auth/me`, `/api/client/bookings`, `/api/client/me` (+ `/photo`,
+`/notifications`), `/api/client/addresses/*`, `/api/contact/track/:code`, and
+`/api/app-config` for support/legal so no URL is hardcoded.
+
+**What it gained over the old page:** a Home view leading with the live booking;
+a real booking detail (journey timeline, the professional's photo, rating and
+EBUTECH ID, payment state and receipt); profile photo upload; notification
+switches; account deletion behind a type-DELETE confirmation; "Book <name>
+again"; invite; dark/light theme; and addressable views so back and refresh land
+where the customer was.
+
+**`?repeatFrom=` now works on the website too.** The account's "Book X again"
+link carries a previous booking code into `/book-a-service`, and `script.js`
+validates it and forwards it as `repeatFromCode`. Without that the button would
+have been a dead end on the web while working in the app.
+
+**Note for the next session:** `worker-portal.css` was renamed to `portal.css`
+and is now shared. If you add a component used by both areas, put it there; if
+it is specific to one, keep it out.

@@ -1,334 +1,1215 @@
-/* account-page.js — the signed-in client account dashboard.
+/* account-page.js — the customer's signed-in account.
  *
- * A self-contained app: fetches /auth/me on load (the httpOnly cjwt cookie
- * authenticates the same-origin request); a missing/expired session bounces to
- * /login. A left menu switches panels — Bookings, Profile, Saved addresses,
- * Security — one at a time (deep-linked via the URL hash), so there is no long
- * scroll through every section. Editing hits the same /api/client endpoints the
- * mobile app uses. */
+ * Rebuilt as a small single-page app on the shared portal design system, so the
+ * website account matches the mobile app rather than the marketing site:
+ *
+ *   Home       what is happening right now — the live booking, and the two
+ *              things people come here to do
+ *   Bookings   active and past, with a real detail view behind each
+ *   Account    a hub: profile (with photo), addresses, notifications,
+ *              security, support, legal, sign out
+ *
+ * Constraints that shaped it:
+ *
+ *  • No framework, no build step — served straight off disk like the worker
+ *    portal, and sharing its stylesheet.
+ *  • The httpOnly `cjwt` cookie authenticates every same-origin request; there
+ *    is no token in JS to steal. A 401 bounces to /login?next=/account.
+ *  • Every interpolated value goes through esc(). Booking fields carry
+ *    free text the customer typed and names the worker supplied.
+ *  • No URL is hardcoded: support, legal and site destinations come from
+ *    /api/app-config, the same source the app reads.
+ *  • Views are addressable (#/bookings, #/booking/EBU-XXXXXX) so the back
+ *    button and a refresh both land where the customer was.
+ */
 (function () {
   'use strict';
 
   var AUTH = '/api/client/auth';
   var CLIENT = '/api/client';
-  var PANELS = ['bookings', 'profile', 'addresses', 'security'];
+  var THEME_KEY = 'ebutech_account_theme';
 
-  function qs(id) { return document.getElementById(id); }
+  var viewEl = document.getElementById('view');
+  var toastHost = document.getElementById('toastHost');
+  var photoInput = document.getElementById('photoInput');
+
+  var state = {
+    view: 'home',
+    param: null,          // booking code, when the view is a detail
+    client: null,
+    bookings: null,       // null = not loaded, [] = loaded and empty
+    bookingsError: null,
+    detail: {},           // code -> tracker payload
+    detailError: null,
+    config: null,
+    uploading: false,
+    bookingTab: 'active',
+  };
+
+  // ── Helpers ──────────────────────────────────────────────────────────────
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
 
-  function req(method, url, body) {
-    var opts = { method: method, credentials: 'same-origin', headers: {} };
-    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-    return fetch(url, opts).then(function (r) {
-      return r.text().then(function (t) {
-        var data = null; try { data = t ? JSON.parse(t) : null; } catch (e) {}
-        return { ok: r.ok, status: r.status, data: data };
-      });
-    });
+  function naira(n) {
+    if (n == null || n === '') return '';
+    return '₦' + Number(n || 0).toLocaleString('en-NG');
   }
-
-  function friendlyError(res, fallback) {
-    var msg = res && res.data && res.data.message;
-    if (msg && !/^request failed/i.test(msg)) return msg;
-    var s = res && res.status;
-    if (s === 0 || s == null) return 'No connection. Check your internet and try again.';
-    if (s === 429) return 'Too many attempts. Please wait a moment and try again.';
-    if (s >= 500) return 'Something went wrong on our end. Please try again shortly.';
-    return fallback || 'Something went wrong. Please try again.';
-  }
-
-  var msgEl = qs('accountMsg');
-  var msgTimer = null;
-  function flash(text, kind) {
-    if (!msgEl) return;
-    msgEl.textContent = text;
-    msgEl.className = 'acct-msg' + (kind ? ' is-' + kind : '');
-    msgEl.hidden = !text;
-    if (msgTimer) clearTimeout(msgTimer);
-    if (text) msgTimer = setTimeout(function () { msgEl.hidden = true; }, 4000);
-  }
-
-  function initialsOf(name, email) {
-    var base = (name || '').trim();
-    if (base) return base.split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join('');
-    return (email || '?').charAt(0).toUpperCase();
-  }
-
-  // ── Menu / panel switching ─────────────────────────────────────────────────
-  function activate(target) {
-    if (PANELS.indexOf(target) === -1) target = 'bookings';
-    document.querySelectorAll('.acct-menu-item').forEach(function (b) {
-      b.classList.toggle('is-active', b.dataset.target === target);
-    });
-    document.querySelectorAll('.acct-panel').forEach(function (p) {
-      p.classList.toggle('is-active', p.dataset.panel === target);
-    });
-    if (('#' + target) !== location.hash) {
-      history.replaceState(null, '', '#' + target);
-    }
-    // Jump back to the top when switching, so a long bookings list doesn't leave
-    // the next panel scrolled halfway down.
-    if (window.scrollY > 0) window.scrollTo({ top: 0 });
-  }
-
-  function wireMenu() {
-    document.querySelectorAll('.acct-menu-item').forEach(function (b) {
-      b.addEventListener('click', function () { activate(b.dataset.target); });
-    });
-    window.addEventListener('hashchange', function () { activate(location.hash.slice(1)); });
-  }
-
-  // ── State ───────────────────────────────────────────────────────────────────
-  var client = null;
-
-  function renderProfile() {
-    qs('accountInitials').textContent = initialsOf(client.fullName, client.email);
-    qs('accountName').textContent = client.fullName || 'Your account';
-    qs('accountEmail').textContent = client.email || '';
-    qs('profileName').value = client.fullName || '';
-    qs('profilePhone').value = client.phone || '';
-    qs('profileEmail').value = client.email || '';
-
-    var verified = !!client.emailVerified;
-    qs('accountVerified').hidden = !verified;
-    qs('accountUnverified').hidden = verified;
-    qs('verifyBanner').hidden = verified;
-
-    var pwEmail = encodeURIComponent(client.email || '');
-    if (client.hasPassword) {
-      qs('passwordHint').textContent = 'Change the password you sign in with.';
-      qs('passwordAction').textContent = 'Change';
-      qs('passwordAction').href = '/forgot-password?email=' + pwEmail;
-    } else {
-      qs('passwordHint').textContent = 'Not set. Add one to sign in with your email too.';
-      qs('passwordAction').textContent = 'Set';
-      qs('passwordAction').href = '/forgot-password?mode=set&email=' + pwEmail;
-    }
-    qs('googleRow').hidden = !client.hasGoogle;
-  }
-
-  function renderAddresses() {
-    var list = qs('addressList');
-    var addrs = client.addresses || [];
-    if (!addrs.length) {
-      list.innerHTML = '<li class="acct-row-hint" style="padding:4px 0 8px">No saved addresses yet. Add one below.</li>';
-      return;
-    }
-    list.innerHTML = addrs.map(function (a) {
-      return '<li class="acct-address" data-id="' + esc(a.id) + '">' +
-        '<div class="acct-address-body">' +
-          '<span class="acct-address-label">' + esc(a.label || 'Address') +
-            (a.isDefault ? '<span class="acct-address-default">Default</span>' : '') + '</span>' +
-          '<span class="acct-address-line">' + esc(a.address) + (a.state ? ', ' + esc(a.state) : '') + '</span>' +
-        '</div>' +
-        '<div class="acct-address-actions">' +
-          (a.isDefault ? '' : '<button type="button" class="acct-mini" data-act="default" data-id="' + esc(a.id) + '">Make default</button>') +
-          '<button type="button" class="acct-mini acct-mini-danger" data-act="delete" data-id="' + esc(a.id) + '">Remove</button>' +
-        '</div>' +
-      '</li>';
-    }).join('');
-  }
-
-  var STAGE = {
-    requested: { label: 'Requested', kind: 'pending' },
-    pending: { label: 'Requested', kind: 'pending' },
-    assigned: { label: 'Professional assigned', kind: 'active' },
-    en_route: { label: 'On the way', kind: 'active' },
-    arrived: { label: 'Arrived', kind: 'active' },
-    in_progress: { label: 'In progress', kind: 'active' },
-    completed: { label: 'Completed', kind: 'done' },
-    awaiting_payment: { label: 'Awaiting payment', kind: 'active' },
-    paid: { label: 'Paid', kind: 'done' },
-    closed: { label: 'Completed', kind: 'done' },
-    cancelled: { label: 'Cancelled', kind: 'cancelled' },
-  };
 
   function fmtDate(iso) {
     if (!iso) return '';
-    try { return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }); }
-    catch (e) { return ''; }
+    try {
+      return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) { return ''; }
   }
 
-  function renderBookings(bookings) {
-    var wrap = qs('bookingList');
-    var count = qs('bookingCount');
-    if (count) { count.textContent = bookings.length; count.hidden = bookings.length === 0; }
-    if (!bookings.length) {
-      wrap.innerHTML =
-        '<div class="acct-empty">' +
-          '<div class="acct-empty-title">No bookings yet</div>' +
-          '<p>When you book a service it will show up here, and you can track it live.</p>' +
-          '<a class="btn btn-primary" href="/book-a-service">Book a service</a>' +
-        '</div>';
-      return;
+  function fmtMonthYear(iso) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' });
+    } catch (e) { return ''; }
+  }
+
+  function greeting() {
+    var h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  function firstName(c) {
+    var n = String((c && c.fullName) || '').trim().split(/\s+/)[0];
+    return n || 'there';
+  }
+
+  function initials(c) {
+    var n = String((c && c.fullName) || '').trim();
+    if (n) {
+      return n.split(/\s+/).slice(0, 2).map(function (p) { return (p[0] || '').toUpperCase(); }).join('');
     }
-    wrap.innerHTML = bookings.map(function (b) {
-      var s = STAGE[b.stage] || STAGE[b.status] || { label: b.status || 'Requested', kind: 'pending' };
-      var title = b.service || b.serviceCategory || 'Service request';
-      return '<a class="acct-booking" href="/track?code=' + encodeURIComponent(b.code) + '">' +
-        '<div class="acct-booking-main">' +
-          '<span class="acct-booking-title">' + esc(title) + '</span>' +
-          '<span class="acct-booking-meta">' + esc(b.code) +
-            (b.state ? ' &middot; ' + esc(b.state) : '') +
-            (b.createdAt ? ' &middot; ' + esc(fmtDate(b.createdAt)) : '') + '</span>' +
-        '</div>' +
-        '<span class="acct-status acct-status-' + s.kind + '">' + esc(s.label) + '</span>' +
-      '</a>';
-    }).join('');
+    var e = String((c && c.email) || '').trim();
+    return e ? e[0].toUpperCase() : '·';
   }
 
-  function loadBookings() {
-    req('GET', CLIENT + '/bookings').then(function (res) {
-      if (!res.ok) { qs('bookingList').innerHTML = '<div class="acct-empty"><p>Could not load your bookings. Please refresh.</p></div>'; return; }
-      renderBookings((res.data && res.data.data) || []);
-    }).catch(function () {
-      qs('bookingList').innerHTML = '<div class="acct-empty"><p>Could not load your bookings. Please refresh.</p></div>';
-    });
+  function icon(id, cls) {
+    return '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<use href="#' + id + '" /></svg>';
   }
 
-  // ── Editing ──────────────────────────────────────────────────────────────────
-  function wire() {
-    qs('nameForm').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var name = qs('profileName').value.trim();
-      var phone = qs('profilePhone').value.trim();
-      var btn = qs('saveNameBtn');
-      btn.disabled = true;
-      req('PATCH', CLIENT + '/me', { fullName: name, phone: phone }).then(function (res) {
-        btn.disabled = false;
-        if (!res.ok) { flash(friendlyError(res, 'Could not save your details.'), 'error'); return; }
-        client = (res.data && res.data.data && res.data.data.client) || client;
-        renderProfile();
-        flash('Saved.', 'ok');
-      }).catch(function () { btn.disabled = false; flash(friendlyError({ status: 0 }), 'error'); });
-    });
+  function avatarHtml(c, cls) {
+    var k = 'avatar ' + (cls || 'avatar-sm');
+    var url = c && c.avatarUrl;
+    return url
+      ? '<span class="' + k + '"><img src="' + esc(url) + '" alt="" /></span>'
+      : '<span class="' + k + '">' + esc(initials(c)) + '</span>';
+  }
 
-    qs('addressForm').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var line = qs('addrLine').value.trim();
-      if (!line) { flash('Enter the address.', 'error'); return; }
-      var body = {
-        label: qs('addrLabel').value.trim() || undefined,
-        address: line,
-        state: qs('addrState').value.trim() || undefined,
-      };
-      var btn = qs('addAddrBtn');
-      btn.disabled = true;
-      req('POST', CLIENT + '/addresses', body).then(function (res) {
-        btn.disabled = false;
-        if (!res.ok) { flash(friendlyError(res, 'Could not save the address.'), 'error'); return; }
-        client.addresses = (res.data && res.data.data) || client.addresses;
-        renderAddresses();
-        qs('addrLabel').value = ''; qs('addrLine').value = ''; qs('addrState').value = '';
-        flash('Address saved.', 'ok');
-      }).catch(function () { btn.disabled = false; flash(friendlyError({ status: 0 }), 'error'); });
-    });
+  function toast(msg, kind) {
+    var el = document.createElement('div');
+    el.className = 'toast' + (kind ? ' toast-' + kind : '');
+    el.textContent = msg;
+    toastHost.appendChild(el);
+    setTimeout(function () {
+      el.style.transition = 'opacity .25s ease';
+      el.style.opacity = '0';
+      setTimeout(function () { el.remove(); }, 260);
+    }, 3200);
+  }
 
-    qs('addressList').addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-act]');
-      if (!btn) return;
-      var id = btn.dataset.id, act = btn.dataset.act;
-      if (act === 'delete') {
-        if (!window.confirm('Remove this address?')) return;
-        req('DELETE', CLIENT + '/addresses/' + encodeURIComponent(id)).then(function (res) {
-          if (!res.ok) { flash(friendlyError(res, 'Could not remove the address.'), 'error'); return; }
-          client.addresses = (res.data && res.data.data) || [];
-          renderAddresses();
-        }).catch(function () { flash(friendlyError({ status: 0 }), 'error'); });
-      } else if (act === 'default') {
-        req('PATCH', CLIENT + '/addresses/' + encodeURIComponent(id) + '/default').then(function (res) {
-          if (!res.ok) { flash(friendlyError(res, 'Could not update the address.'), 'error'); return; }
-          client.addresses = (res.data && res.data.data) || client.addresses;
-          renderAddresses();
-        }).catch(function () { flash(friendlyError({ status: 0 }), 'error'); });
-      }
-    });
-
-    // Auto-hide the mobile top bar on scroll down, reveal on scroll up — so a
-    // long bookings list gets the full screen and the bar returns the moment
-    // the user reaches for it. (Desktop has no top bar; this is a no-op there.)
-    var bar = document.querySelector('.acct-topbar');
-    if (bar) {
-      var lastY = window.scrollY || 0, ticking = false;
-      window.addEventListener('scroll', function () {
-        if (ticking) return;
-        ticking = true;
-        window.requestAnimationFrame(function () {
-          var y = window.scrollY || 0;
-          if (y < 40) bar.classList.remove('is-hidden');
-          else if (y > lastY + 6) bar.classList.add('is-hidden');
-          else if (y < lastY - 6) bar.classList.remove('is-hidden');
-          lastY = y;
-          ticking = false;
-        });
-      }, { passive: true });
+  // ── API ──────────────────────────────────────────────────────────────────
+  function api(method, url, body) {
+    var opts = { method: method, credentials: 'same-origin', headers: {} };
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
     }
-
-    // Sign out — the sidebar and the mobile top bar both carry a button.
-    document.querySelectorAll('[data-signout]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        document.querySelectorAll('[data-signout]').forEach(function (x) { x.disabled = true; });
-        req('POST', AUTH + '/logout', {}).then(function () { location.href = '/home'; })
-          .catch(function () { location.href = '/home'; });
+    return fetch(url, opts).then(function (r) {
+      return r.text().then(function (t) {
+        var data = null;
+        try { data = t ? JSON.parse(t) : null; } catch (e) {}
+        if (r.status === 401) { toLogin(); throw new Error('Your session has expired.'); }
+        if (!r.ok) throw new Error(friendly(data, r.status));
+        return data;
       });
     });
   }
 
-  // ── Boot ─────────────────────────────────────────────────────────────────────
-  // The server is on a free tier that can cold-start slowly, so the boot request
-  // must never leave the spinner running forever. A real 401 means "not signed
-  // in" → go to sign in. Anything else (timeout, network, 5xx) shows a retry
-  // instead of a silent, endless "Loading…" — and never bounces a possibly
-  // signed-in user to /login on a transient blip.
-  var BOOT_TIMEOUT_MS = 30000;
+  function friendly(data, status) {
+    var msg = data && data.message;
+    if (msg && !/^request failed/i.test(msg)) return msg;
+    if (status === 429) return 'Too many attempts. Please wait a moment and try again.';
+    if (status >= 500) return 'Something went wrong on our end. Please try again shortly.';
+    return 'Something went wrong. Please try again.';
+  }
 
-  function bootError(message) {
-    var el = qs('accountLoading');
-    if (!el) return;
-    el.innerHTML =
-      '<div class="acct-empty" style="max-width:360px">' +
-        '<div class="acct-empty-title">' + esc(message || 'We couldn’t load your account') + '</div>' +
-        '<p>Your connection or our server may be waking up. This can take up to a minute on the first try.</p>' +
-        '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">' +
-          '<button type="button" class="btn btn-primary" id="bootRetry">Try again</button>' +
-          '<a class="btn btn-outline-dark" href="/login?next=/account">Sign in</a>' +
-        '</div>' +
+  function toLogin() {
+    location.href = '/login?next=' + encodeURIComponent('/account');
+  }
+
+  // ── Theme ────────────────────────────────────────────────────────────────
+  function currentTheme() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'light' || t === 'dark') return t;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    syncThemeButton();
+  }
+
+  function syncThemeButton() {
+    var dark = currentTheme() === 'dark';
+    var use = document.querySelector('#themeBtn use');
+    if (use) use.setAttribute('href', dark ? '#i-sun' : '#i-moon');
+    var b = document.getElementById('themeBtn');
+    if (b) b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+  }
+
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+    render();
+  });
+
+  // ── Sheets ───────────────────────────────────────────────────────────────
+  var sheetOpen = false;
+
+  function closeSheet(el) {
+    el.remove();
+    sheetOpen = false;
+    document.body.style.overflow = '';
+  }
+
+  function sheet(opts) {
+    if (sheetOpen) return Promise.resolve(null);
+    sheetOpen = true;
+    return new Promise(function (resolve) {
+      var back = document.createElement('div');
+      back.className = 'sheet-backdrop';
+      back.innerHTML =
+        '<div class="sheet" role="dialog" aria-modal="true">' +
+          '<div class="sheet-head">' +
+            '<span class="sheet-title">' + esc(opts.title) + '</span>' +
+            '<button class="icon-btn" data-x aria-label="Close">' + icon('i-close') + '</button>' +
+          '</div>' +
+          (opts.text ? '<p class="hint">' + esc(opts.text) + '</p>' : '') +
+          (opts.input
+            ? '<div style="margin-top:14px"><input class="field" data-in placeholder="' +
+              esc(opts.placeholder || '') + '" maxlength="200" /></div>'
+            : '') +
+          '<div class="sheet-actions">' +
+            '<button class="btn' + (opts.danger ? ' btn-ghost' : '') + '" data-ok>' +
+              esc(opts.confirm || 'Confirm') + '</button>' +
+            '<button class="btn btn-quiet" data-x>' + esc(opts.cancel || 'Cancel') + '</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(back);
+      document.body.style.overflow = 'hidden';
+
+      var input = back.querySelector('[data-in]');
+      if (input) setTimeout(function () { input.focus(); }, 60);
+
+      function done(v) { closeSheet(back); resolve(v); }
+      back.querySelectorAll('[data-x]').forEach(function (b) {
+        b.addEventListener('click', function () { done(null); });
+      });
+      back.querySelector('[data-ok]').addEventListener('click', function () {
+        done(input ? String(input.value || '').trim() : '');
+      });
+      back.addEventListener('click', function (e) { if (e.target === back) done(null); });
+    });
+  }
+
+  // ── Loading ──────────────────────────────────────────────────────────────
+  function loadClient() {
+    return api('GET', AUTH + '/me').then(function (d) {
+      state.client = (d && d.data && d.data.client) || null;
+    });
+  }
+
+  function loadBookings() {
+    return api('GET', CLIENT + '/bookings').then(function (d) {
+      state.bookings = (d && d.data) || [];
+      state.bookingsError = null;
+    }).catch(function (err) {
+      // Keep whatever we already had — an empty list would read as "you have
+      // never booked with us", which is a very different message from "we
+      // could not reach the server".
+      state.bookings = state.bookings || null;
+      state.bookingsError = err.message;
+    });
+  }
+
+  function loadDetail(code) {
+    state.detailError = null;
+    return api('GET', '/api/contact/track/' + encodeURIComponent(code))
+      .then(function (d) { state.detail[code] = (d && d.data) || null; })
+      .catch(function (err) { state.detailError = err.message; });
+  }
+
+  function loadConfig() {
+    return fetch('/api/app-config', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { state.config = (d && d.data) || null; })
+      .catch(function () {});
+  }
+
+  // ── Booking helpers ──────────────────────────────────────────────────────
+  var ACTIVE_STAGES = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress',
+                       'completed', 'awaiting_payment'];
+
+  // Customer-facing wording. The worker portal says "New"/"On the way" from the
+  // worker's point of view; the customer needs the same events described from
+  // theirs.
+  var STAGE_LABEL = {
+    requested: 'Booking received',
+    assigned: 'Professional assigned',
+    en_route: 'On the way to you',
+    arrived: 'At your door',
+    in_progress: 'Work in progress',
+    completed: 'Work complete',
+    awaiting_payment: 'Payment due',
+    paid: 'Paid',
+    closed: 'Closed',
+    cancelled: 'Cancelled',
+  };
+
+  // The journey as the customer experiences it, for the detail timeline.
+  var JOURNEY = [
+    { key: 'requested', label: 'Booking received' },
+    { key: 'assigned', label: 'Professional assigned' },
+    { key: 'en_route', label: 'On the way to you' },
+    { key: 'arrived', label: 'At your door' },
+    { key: 'in_progress', label: 'Work in progress' },
+    { key: 'completed', label: 'Work complete' },
+    { key: 'paid', label: 'Paid' },
+  ];
+
+  function journeyIndex(stage) {
+    if (stage === 'awaiting_payment') return JOURNEY.length - 2;
+    if (stage === 'closed') return JOURNEY.length - 1;
+    for (var i = 0; i < JOURNEY.length; i++) if (JOURNEY[i].key === stage) return i;
+    return 0;
+  }
+
+  function isActive(b) { return ACTIVE_STAGES.indexOf(b.stage) !== -1; }
+
+  function stagePill(stage) {
+    return '<span class="pill pill-stage" style="--stage-c: var(--stage-' + esc(stage) +
+      ', var(--text-dim))">' + esc(STAGE_LABEL[stage] || stage) + '</span>';
+  }
+
+  function serviceName(b) {
+    return b.service || b.serviceCategory || 'Service request';
+  }
+
+  // ── Views ────────────────────────────────────────────────────────────────
+  function viewHome() {
+    var c = state.client || {};
+    var all = state.bookings || [];
+    var live = all.filter(isActive)[0] || null;
+    var past = all.filter(function (b) { return !isActive(b); });
+    var h = '';
+
+    h += '<div class="row row-static" style="padding:0 0 18px;gap:12px">' +
+      '<div class="row-body">' +
+        '<div class="small dim">' + esc(greeting()) + ',</div>' +
+        '<div class="display">' + esc(firstName(c)) + '</div>' +
+      '</div>' +
+      '<button class="icon-btn" style="width:46px;height:46px;padding:0;border:none;background:none" ' +
+        'data-go="account" aria-label="Your account">' + avatarHtml(c) + '</button>' +
+    '</div>';
+
+    h += verifyBanner();
+
+    if (state.bookingsError) {
+      h += '<div class="card" style="border-color:var(--danger)">' +
+        '<div class="row-label" style="color:var(--danger)">Could not load your bookings</div>' +
+        '<p class="hint" style="margin-top:4px">' + esc(state.bookingsError) + '</p>' +
+        '<button class="btn btn-quiet btn-sm" style="margin-top:12px" data-retry-bookings>Try again</button>' +
       '</div>';
-    var r = qs('bootRetry');
-    if (r) r.addEventListener('click', function () { location.reload(); });
+    }
+
+    // The live booking is the whole reason someone opens this page mid-job.
+    if (live) {
+      h += '<div class="card card-gold" style="cursor:pointer" data-booking="' + esc(live.code) + '">' +
+        '<div class="job-head">' + stagePill(live.stage) + '</div>' +
+        '<div class="job-service">' + esc(serviceName(live)) + '</div>' +
+        '<div class="job-meta">' + esc(live.address || '') +
+          (live.state ? ', ' + esc(live.state) : '') + '</div>' +
+        (live.worker && live.worker.name
+          ? '<div class="job-meta" style="margin-top:6px">' + icon('i-person', 'inline-ic') + ' ' +
+            esc(live.worker.name) + (live.worker.profession ? ' · ' + esc(live.worker.profession) : '') + '</div>'
+          : '') +
+        '<button class="btn" style="margin-top:14px" data-booking="' + esc(live.code) + '">' +
+          'Track this booking ' + icon('i-arrow') + '</button>' +
+      '</div>';
+    } else if (!state.bookingsError) {
+      h += '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-check') + '</div>' +
+        '<div class="empty-title">Nothing in progress</div>' +
+        '<p class="empty-text">When you book a service, you can follow it here from ' +
+          'the moment a professional is assigned to the moment they are done.</p>' +
+        '<a class="btn" style="margin-top:18px;display:inline-flex;width:auto" href="/book-a-service">' +
+          'Book a service ' + icon('i-arrow') + '</a>' +
+      '</div>';
+    }
+
+    h += '<div class="tiles">' +
+      tile('i-jobs', String(all.length), all.length === 1 ? 'Booking' : 'Bookings') +
+      tile('i-pin', String((c.addresses || []).length), 'Saved addresses') +
+    '</div>';
+
+    // Rebooking the professional who last did a good job is the single most
+    // asked-for thing in this sector, so it gets a place on the home screen
+    // rather than being buried in history.
+    var lastWithWorker = past.filter(function (b) { return b.worker && b.worker.name; })[0];
+    if (lastWithWorker) {
+      h += '<button class="card" data-rebook="' + esc(lastWithWorker.code) + '" ' +
+        'data-rebook-name="' + esc(lastWithWorker.worker.name) + '" ' +
+        'style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;font-family:inherit;color:inherit">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-repeat') + '</span>' +
+        '<span style="flex:1">' +
+          '<span class="row-label" style="display:block">Book ' +
+            esc(lastWithWorker.worker.name.split(' ')[0]) + ' again</span>' +
+          '<span class="row-hint" style="display:block">They handled your ' +
+            esc(serviceName(lastWithWorker).toLowerCase()) + '</span>' +
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }
+
+    h += '<div class="group" style="margin-top:4px"><div class="group-body">' +
+      rowLink('i-plus', 'Book a service', 'Tell us what you need', '/book-a-service') +
+      rowLink('i-shield', 'Safety', 'How we verify every professional', '/community-standards') +
+    '</div></div>';
+
+    return h;
   }
 
-  function withTimeout(promise, ms) {
-    return new Promise(function (resolve, reject) {
-      var t = setTimeout(function () { reject(new Error('timeout')); }, ms);
-      promise.then(function (v) { clearTimeout(t); resolve(v); },
-                   function (e) { clearTimeout(t); reject(e); });
+  function tile(ic, value, label) {
+    return '<div class="tile">' +
+      '<span class="tile-icon">' + icon(ic) + '</span>' +
+      '<span class="tile-value">' + esc(value) + '</span>' +
+      '<span class="tile-label">' + esc(label) + '</span>' +
+    '</div>';
+  }
+
+  function verifyBanner() {
+    var c = state.client || {};
+    if (c.emailVerified !== false) return '';
+    return '<div class="card card-gold" style="display:flex;gap:12px;align-items:flex-start">' +
+      '<span style="color:var(--gold-deep);flex:0 0 auto">' + icon('i-mail') + '</span>' +
+      '<span style="flex:1">' +
+        '<span class="row-label" style="display:block">Verify your email to book</span>' +
+        '<span class="row-hint" style="display:block;white-space:normal">' +
+          'Confirm ' + esc(c.email || 'your address') + ' so you can request a service.</span>' +
+        '<button class="btn btn-sm" style="margin-top:12px" data-verify-email>Send me the link</button>' +
+      '</span>' +
+    '</div>';
+  }
+
+  function viewBookings() {
+    var all = state.bookings;
+    var h = '<h1 class="screen-title">Bookings</h1>';
+
+    if (state.bookingsError && !all) {
+      return h + errorBlock(state.bookingsError, 'data-retry-bookings');
+    }
+    if (!all) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+
+    var active = all.filter(isActive);
+    var past = all.filter(function (b) { return !isActive(b); });
+    var list = state.bookingTab === 'active' ? active : past;
+
+    h += '<div class="seg">' +
+      segBtn('active', 'Active', active.length) +
+      segBtn('past', 'Past', past.length) +
+    '</div>';
+
+    if (!list.length) {
+      h += '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-jobs') + '</div>' +
+        '<div class="empty-title">' +
+          (state.bookingTab === 'active' ? 'No bookings in progress' : 'No past bookings yet') + '</div>' +
+        '<p class="empty-text">' +
+          (state.bookingTab === 'active'
+            ? 'Anything you book will appear here while it is being handled.'
+            : 'Finished bookings are kept here so you can look one up later.') + '</p>' +
+        '<a class="btn" style="margin-top:18px;display:inline-flex;width:auto" href="/book-a-service">Book a service</a>' +
+      '</div>';
+      return h;
+    }
+
+    h += list.map(bookingCard).join('');
+    return h;
+  }
+
+  function segBtn(key, label, count) {
+    var on = state.bookingTab === key;
+    return '<button class="seg-btn' + (on ? ' is-on' : '') + '" data-seg="' + key + '">' +
+      esc(label) + (count ? ' <span class="seg-count">' + count + '</span>' : '') + '</button>';
+  }
+
+  function bookingCard(b) {
+    return '<button class="card booking-card" data-booking="' + esc(b.code) + '">' +
+      '<div class="job-head">' +
+        '<div style="min-width:0;text-align:left">' +
+          '<div class="job-service">' + esc(serviceName(b)) + '</div>' +
+          '<div class="job-meta">' + esc(b.code) +
+            (b.createdAt ? ' · ' + esc(fmtDate(b.createdAt)) : '') + '</div>' +
+        '</div>' +
+        stagePill(b.stage) +
+      '</div>' +
+      '<div class="booking-foot">' +
+        '<span class="row-hint" style="white-space:normal">' +
+          (b.worker && b.worker.name ? esc(b.worker.name) : esc(b.address || '')) +
+        '</span>' +
+        (b.amount ? '<span class="payout-amt">' + esc(naira(b.amount)) + '</span>' : '') +
+      '</div>' +
+    '</button>';
+  }
+
+  function viewBooking() {
+    var code = state.param;
+    var d = state.detail[code];
+    var h = '<div class="detail-head">' +
+      '<button class="icon-btn" data-go="bookings" aria-label="Back to bookings">' + icon('i-back') + '</button>' +
+      '<div><div class="h1">Booking</div><div class="small faint">' + esc(code || '') + '</div></div>' +
+    '</div>';
+
+    if (state.detailError) return h + errorBlock(state.detailError, 'data-retry-detail');
+    if (!d) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+
+    var cancelled = d.stage === 'cancelled';
+    var idx = journeyIndex(d.stage);
+
+    h += '<div class="card">' +
+      '<div class="job-head">' +
+        '<div style="min-width:0">' +
+          '<div class="job-service">' + esc(d.service || d.serviceCategory || 'Service request') + '</div>' +
+          '<div class="job-meta">' + esc(d.serviceCategory || '') +
+            (d.state ? ' · ' + esc(d.state) : '') + '</div>' +
+        '</div>' +
+        stagePill(d.stage) +
+      '</div>' +
+      (d.appointmentDate
+        ? '<div class="job-rows"><div class="job-row"><span class="lbl">Scheduled</span>' +
+          '<span class="val">' + esc(fmtDate(d.appointmentDate)) + '</span></div></div>'
+        : '') +
+    '</div>';
+
+    // The journey. A cancelled booking gets a plain statement instead — walking
+    // someone through steps that will never happen is worse than saying so.
+    if (cancelled) {
+      h += '<div class="card"><div class="row-label" style="color:var(--danger)">This booking was cancelled</div>' +
+        '<p class="hint" style="margin-top:4px">Nothing further will happen on it. ' +
+        'You can book again whenever you are ready.</p></div>';
+    } else {
+      h += '<div class="card"><div class="group-title" style="margin:0 0 12px 0">Progress</div>';
+      h += JOURNEY.map(function (step, i) {
+        var done = i < idx, now = i === idx;
+        return '<div class="tl-row' + (done ? ' is-done' : '') + (now ? ' is-now' : '') + '">' +
+          '<span class="tl-rail"><span class="tl-dot"></span>' +
+            (i < JOURNEY.length - 1 ? '<span class="tl-line"></span>' : '') + '</span>' +
+          '<span class="tl-label">' + esc(step.label) + '</span>' +
+        '</div>';
+      }).join('');
+      h += '</div>';
+    }
+
+    // The professional — the face and the code the customer checks at the door.
+    if (d.assignedWorker && d.assignedWorker.name) {
+      var w = d.assignedWorker;
+      h += '<div class="card">' +
+        '<div class="group-title" style="margin:0 0 12px 0">Your professional</div>' +
+        '<div class="worker-row">' +
+          avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-lg worker-photo') +
+          '<div style="flex:1;min-width:0">' +
+            '<div class="row-label">' + esc(w.name) + '</div>' +
+            (w.profession ? '<div class="row-hint">' + esc(w.profession) + '</div>' : '') +
+            (w.rating && w.rating.count
+              ? '<div class="row-hint">' + icon('i-star', 'inline-ic') + ' ' +
+                esc(Number(w.rating.avg).toFixed(1)) + ' (' + esc(w.rating.count) + ')</div>'
+              : '') +
+          '</div>' +
+        '</div>' +
+        (w.verificationCode
+          ? '<div class="verify-box">' +
+              '<div class="small faint">Their EBUTECH ID</div>' +
+              '<div class="verify-code">' + esc(w.verificationCode) + '</div>' +
+              '<p class="hint">Ask to see this before you let anyone in. It must match.</p>' +
+            '</div>'
+          : '') +
+        (w.phone && isActive({ stage: d.stage })
+          ? '<a class="btn btn-quiet" style="margin-top:12px" href="tel:' + esc(w.phone) + '">' +
+            icon('i-phone') + ' Call ' + esc(w.name.split(' ')[0]) + '</a>'
+          : '') +
+      '</div>';
+    }
+
+    // Payment.
+    if (d.payment && d.payment.status && d.payment.status !== 'none') {
+      var paid = d.payment.status === 'paid';
+      h += '<div class="card">' +
+        '<div class="group-title" style="margin:0 0 8px 0">Payment</div>' +
+        '<div class="pay-amount">' + esc(naira(d.payment.amount)) + '</div>' +
+        '<div class="small ' + (paid ? '' : 'dim') + '" style="' + (paid ? 'color:var(--success)' : '') + '">' +
+          (paid ? 'Paid — thank you.' : 'Payment requested.') + '</div>' +
+        (!paid
+          ? '<a class="btn" style="margin-top:14px" href="/track?code=' + encodeURIComponent(code) + '">' +
+            'Pay securely ' + icon('i-arrow') + '</a>' +
+            '<p class="hint" style="margin-top:10px">EBUTECH collects every payment. ' +
+            'Never pay a professional directly, and never send money to anyone who ' +
+            'contacts you claiming to be from EBUTECH.</p>'
+          : '<a class="btn btn-quiet" style="margin-top:14px" href="/receipt?code=' +
+            encodeURIComponent(code) + '">' + icon('i-receipt') + ' View receipt</a>') +
+      '</div>';
+    }
+
+    // Rate, and rebook.
+    if (d.rateable && !d.rated) {
+      h += '<a class="btn btn-quiet" style="margin-bottom:12px" href="/track?code=' +
+        encodeURIComponent(code) + '">' + icon('i-star') + ' Rate this job</a>';
+    }
+    if (d.assignedWorker && d.assignedWorker.name && !isActive({ stage: d.stage }) && !cancelled) {
+      h += '<button class="btn btn-quiet" data-rebook="' + esc(code) + '" ' +
+        'data-rebook-name="' + esc(d.assignedWorker.name) + '">' +
+        icon('i-repeat') + ' Book ' + esc(d.assignedWorker.name.split(' ')[0]) + ' again</button>';
+    }
+
+    return h;
+  }
+
+  function errorBlock(msg, retryAttr) {
+    return '<div class="empty">' +
+      '<div class="empty-circle">' + icon('i-globe') + '</div>' +
+      '<div class="empty-title">Could not load this</div>' +
+      '<p class="empty-text">' + esc(msg) + '</p>' +
+      '<button class="btn btn-quiet btn-sm" style="margin-top:16px" ' + retryAttr + '>Try again</button>' +
+    '</div>';
+  }
+
+  // ── Account hub ──────────────────────────────────────────────────────────
+  function viewAccount() {
+    var c = state.client || {};
+    var cfg = state.config || {};
+    var support = cfg.support || {};
+    var links = cfg.links || {};
+    var h = '<h1 class="screen-title">Account</h1>';
+
+    h += '<div style="text-align:center;padding:6px 0 20px">' +
+      '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
+        'style="border:none;background:none;padding:0;cursor:pointer">' +
+        avatarHtml(c, 'avatar-lg') +
+        '<span class="avatar-edit-badge">' +
+          (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
+      '</button>' +
+      '<div class="h1" style="margin-top:14px">' + esc(c.fullName || 'Your account') + '</div>' +
+      (c.email ? '<div class="small dim" style="margin-top:2px">' + esc(c.email) +
+        (c.emailVerified ? ' · <span style="color:var(--success)">Verified</span>' : '') + '</div>' : '') +
+      (c.createdAt ? '<div class="small faint" style="margin-top:4px">EBUTECH member since ' +
+        esc(fmtMonthYear(c.createdAt)) + '</div>' : '') +
+    '</div>';
+
+    h += group('Your account', [
+      rowBtn('i-person', 'Personal details', 'Name, email, phone', 'data-go="profile"'),
+      rowBtn('i-pin', 'Saved addresses',
+             (c.addresses || []).length ? (c.addresses.length + ' saved') : 'Save a place for faster booking',
+             'data-go="addresses"'),
+      rowBtn('i-jobs', 'Booking history', 'Everything you have booked', 'data-go="bookings"'),
+      rowBtn('i-bell', 'Notifications', 'Choose what we tell you about', 'data-go="notifications"'),
+      rowBtn('i-key', 'Sign-in and security', 'Password and connected accounts', 'data-go="security"'),
+    ]);
+
+    var appearance = currentTheme() === 'dark' ? 'Dark' : 'Light';
+    h += group('Preferences', [
+      '<button class="row" data-theme-toggle>' +
+        '<span class="row-icon row-icon-gold">' + icon(currentTheme() === 'dark' ? 'i-moon' : 'i-sun') + '</span>' +
+        '<span class="row-body"><span class="row-label">Appearance</span>' +
+        '<span class="row-hint">' + appearance + ' · tap to switch</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>',
+    ]);
+
+    var supportRows = [];
+    supportRows.push(rowBtn('i-gift', 'Invite a friend',
+      'Send them a verified professional, not a guess', 'data-invite'));
+    if (support.whatsapp) {
+      supportRows.push(rowExt('i-chat', 'Chat on WhatsApp', support.phone || '', support.whatsapp));
+    }
+    if (support.email) {
+      supportRows.push(rowExt('i-mail', 'Email support', support.email,
+        'mailto:' + String(support.email).replace(/[^A-Za-z0-9@._+-]/g, '')));
+    }
+    supportRows.push(rowLink('i-shield', 'Safety', 'How we verify every professional',
+      links.standards || '/community-standards'));
+    h += group('Help and safety', supportRows);
+
+    var legalRows = (cfg.legal || []).map(function (d) {
+      return rowLink('i-doc', d.title, '', d.url);
+    });
+    if (legalRows.length) h += group('Legal', legalRows);
+
+    h += '<div class="group"><div class="group-body">' +
+      rowLink('i-globe', 'Back to the website', '', '/home') +
+      '<button class="row row-danger" data-signout>' +
+        '<span class="row-icon" style="color:var(--danger)">' + icon('i-logout') + '</span>' +
+        '<span class="row-body"><span class="row-label">Sign out</span></span>' +
+      '</button>' +
+    '</div></div>';
+
+    h += '<p class="hint" style="text-align:center;padding:0 10px">' +
+      'EBUTECH will never email or text you a payment link, and will never ask ' +
+      'for your password. Every payment happens here or in the app.</p>';
+
+    return h;
+  }
+
+  function group(title, rows) {
+    var body = rows.filter(Boolean).join('');
+    if (!body) return '';
+    return '<div class="group"><div class="group-title">' + esc(title) + '</div>' +
+      '<div class="group-body">' + body + '</div></div>';
+  }
+
+  function rowBtn(ic, label, hint, attrs) {
+    return '<button class="row" ' + (attrs || '') + '>' +
+      '<span class="row-icon">' + icon(ic) + '</span>' +
+      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
+      (hint ? '<span class="row-hint">' + esc(hint) + '</span>' : '') + '</span>' +
+      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+    '</button>';
+  }
+
+  function rowLink(ic, label, hint, href) {
+    return '<a class="row" href="' + esc(href) + '">' +
+      '<span class="row-icon">' + icon(ic) + '</span>' +
+      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
+      (hint ? '<span class="row-hint">' + esc(hint) + '</span>' : '') + '</span>' +
+      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+    '</a>';
+  }
+
+  function rowExt(ic, label, hint, href) {
+    return '<a class="row" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' +
+      '<span class="row-icon">' + icon(ic) + '</span>' +
+      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
+      (hint ? '<span class="row-hint">' + esc(hint) + '</span>' : '') + '</span>' +
+      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+    '</a>';
+  }
+
+  function subHead(title, sub) {
+    return '<div class="detail-head">' +
+      '<button class="icon-btn" data-go="account" aria-label="Back to account">' + icon('i-back') + '</button>' +
+      '<div><div class="h1">' + esc(title) + '</div>' +
+      (sub ? '<div class="small faint">' + esc(sub) + '</div>' : '') + '</div>' +
+    '</div>';
+  }
+
+  // ── Profile ──────────────────────────────────────────────────────────────
+  function viewProfile() {
+    var c = state.client || {};
+    return subHead('Personal details', 'What we call you, and how we reach you') +
+      '<div style="text-align:center;padding:4px 0 20px">' +
+        '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
+          'style="border:none;background:none;padding:0;cursor:pointer">' +
+          avatarHtml(c, 'avatar-lg') +
+          '<span class="avatar-edit-badge">' +
+            (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
+        '</button>' +
+        '<p class="hint" style="margin-top:10px">Your professional sees this when they arrive.</p>' +
+      '</div>' +
+      '<form class="card" id="profileForm">' +
+        '<label class="field-label" for="pName">Full name</label>' +
+        '<input class="field" id="pName" maxlength="120" autocomplete="name" ' +
+          'value="' + esc(c.fullName || '') + '" placeholder="Add your name" />' +
+        '<label class="field-label" for="pPhone" style="margin-top:14px">Phone number</label>' +
+        '<input class="field" id="pPhone" maxlength="20" inputmode="tel" autocomplete="tel" ' +
+          'value="' + esc(c.phone || '') + '" placeholder="080..." />' +
+        '<label class="field-label" for="pEmail" style="margin-top:14px">Email</label>' +
+        '<input class="field" id="pEmail" type="email" maxlength="200" autocomplete="email" ' +
+          'value="' + esc(c.email || '') + '" />' +
+        (c.emailVerified === false
+          ? '<p class="hint" style="margin-top:8px;color:var(--gold-deep)">This address is not verified yet.</p>'
+          : '') +
+        '<button class="btn" style="margin-top:18px" type="submit">Save changes</button>' +
+      '</form>' +
+      (c.createdAt
+        ? '<p class="hint" style="text-align:center">EBUTECH member since ' +
+          esc(fmtMonthYear(c.createdAt)) + '</p>'
+        : '');
+  }
+
+  // ── Addresses ────────────────────────────────────────────────────────────
+  function viewAddresses() {
+    var list = (state.client && state.client.addresses) || [];
+    var h = subHead('Saved addresses', 'So booking is two taps next time');
+
+    if (list.length) {
+      h += '<div class="group"><div class="group-body">' + list.map(function (a) {
+        return '<div class="row row-static">' +
+          '<span class="row-icon' + (a.isDefault ? ' row-icon-gold' : '') + '">' + icon('i-pin') + '</span>' +
+          '<span class="row-body">' +
+            '<span class="row-label">' + esc(a.label || 'Address') +
+              (a.isDefault ? ' <span class="pill pill-gold" style="margin-left:6px">Default</span>' : '') + '</span>' +
+            '<span class="row-hint" style="white-space:normal">' + esc(a.address) +
+              (a.state ? ', ' + esc(a.state) : '') + '</span>' +
+          '</span>' +
+          '<span style="display:flex;gap:6px;flex:0 0 auto">' +
+            (a.isDefault ? '' : '<button class="icon-btn" data-addr-default="' + esc(a.id) +
+              '" aria-label="Make default" title="Make default">' + icon('i-check') + '</button>') +
+            '<button class="icon-btn" data-addr-del="' + esc(a.id) +
+              '" aria-label="Delete address" title="Delete">' + icon('i-trash') + '</button>' +
+          '</span>' +
+        '</div>';
+      }).join('') + '</div></div>';
+    } else {
+      h += '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-pin') + '</div>' +
+        '<div class="empty-title">No saved addresses</div>' +
+        '<p class="empty-text">Save the places you book for and they will be one tap away.</p>' +
+      '</div>';
+    }
+
+    h += '<form class="card" id="addrForm">' +
+      '<div class="group-title" style="margin:0 0 10px 0">Add an address</div>' +
+      '<input class="field" id="aLabel" maxlength="40" placeholder="Label (Home, Office…)" />' +
+      '<input class="field" id="aLine" maxlength="300" placeholder="Address" required style="margin-top:10px" />' +
+      '<input class="field" id="aState" maxlength="60" placeholder="State (optional)" style="margin-top:10px" />' +
+      '<button class="btn" type="submit" style="margin-top:14px">' + icon('i-plus') + ' Add address</button>' +
+    '</form>';
+
+    return h;
+  }
+
+  // ── Notifications ────────────────────────────────────────────────────────
+  function viewNotifications() {
+    var p = (state.client && state.client.notificationPrefs) || {};
+    return subHead('Notifications', 'Choose what EBUTECH tells you about') +
+      '<div class="group"><div class="group-body">' +
+        prefRow('jobUpdates', 'Booking updates',
+                'When your professional is assigned, on the way and at your door',
+                p.jobUpdates !== false) +
+        prefRow('payments', 'Payments',
+                'When payment is requested and when it has been confirmed',
+                p.payments !== false) +
+        prefRow('offers', 'Offers and news',
+                'Occasional news from EBUTECH. Off unless you turn it on.',
+                !!p.offers) +
+      '</div></div>' +
+      '<p class="hint" style="text-align:center;padding:0 10px">' +
+        'Some messages always reach you: a cancelled booking, and anything about ' +
+        'the safety of a job. Email and SMS are not affected by these switches.</p>';
+  }
+
+  function prefRow(key, label, hint, on) {
+    return '<label class="row" style="cursor:pointer">' +
+      '<span class="row-icon">' + icon('i-bell') + '</span>' +
+      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
+      '<span class="row-hint" style="white-space:normal">' + esc(hint) + '</span></span>' +
+      '<span class="switch">' +
+        '<input type="checkbox" data-pref="' + esc(key) + '"' + (on ? ' checked' : '') + ' />' +
+        '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+      '</span>' +
+    '</label>';
+  }
+
+  // ── Security ─────────────────────────────────────────────────────────────
+  function viewSecurity() {
+    var c = state.client || {};
+    var h = subHead('Sign-in and security', 'How you get into your account');
+
+    var rows = [];
+    rows.push('<a class="row" href="/forgot-password">' +
+      '<span class="row-icon">' + icon('i-key') + '</span>' +
+      '<span class="row-body"><span class="row-label">' +
+        (c.hasPassword ? 'Change your password' : 'Set a password') + '</span>' +
+      '<span class="row-hint" style="white-space:normal">' +
+        (c.hasPassword
+          ? 'We will email you a secure link.'
+          : 'Your account was created with Google. Set a password to also sign in with your email.') +
+      '</span></span>' +
+      '<span class="row-chev">' + icon('i-chev') + '</span></a>');
+
+    if (c.hasGoogle) {
+      rows.push('<div class="row row-static">' +
+        '<span class="row-icon">' + icon('i-globe') + '</span>' +
+        '<span class="row-body"><span class="row-label">Google</span>' +
+        '<span class="row-hint">Connected</span></span>' +
+        '<span class="pill pill-stage" style="--stage-c: var(--success)">Linked</span>' +
+      '</div>');
+    }
+
+    rows.push('<div class="row row-static">' +
+      '<span class="row-icon">' + icon('i-mail') + '</span>' +
+      '<span class="row-body"><span class="row-label">Email</span>' +
+      '<span class="row-hint">' + esc(c.email || '') + '</span></span>' +
+      (c.emailVerified
+        ? '<span class="pill pill-stage" style="--stage-c: var(--success)">Verified</span>'
+        : '<button class="btn btn-sm" data-verify-email>Verify</button>') +
+    '</div>');
+
+    h += group('Sign in', rows);
+
+    // Deletion is a legal right (NDPA) and the app offers it, so the website
+    // must too. Quiet, two-step, and explicit about what survives.
+    h += '<div class="group"><div class="group-title">Danger zone</div><div class="group-body">' +
+      '<button class="row row-danger" data-delete-account>' +
+        '<span class="row-icon" style="color:var(--danger)">' + icon('i-trash') + '</span>' +
+        '<span class="row-body"><span class="row-label">Delete my account</span>' +
+        '<span class="row-hint" style="white-space:normal">Removes your profile, addresses and ' +
+        'notification settings.</span></span>' +
+      '</button>' +
+    '</div></div>';
+
+    return h;
+  }
+
+  // ── Render / routing ─────────────────────────────────────────────────────
+  var VIEWS = {
+    home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
+    profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
+    security: viewSecurity,
+  };
+
+  // Which tab lights up for a given view — detail views keep their parent lit.
+  var TAB_FOR = {
+    home: 'home', bookings: 'bookings', booking: 'bookings',
+    account: 'account', profile: 'account', addresses: 'account',
+    notifications: 'account', security: 'account',
+  };
+
+  function captureInputs() {
+    var saved = { values: {}, focusId: null };
+    var active = document.activeElement;
+    viewEl.querySelectorAll('input[id]').forEach(function (el) {
+      if (el.value) saved.values[el.id] = el.value;
+      if (el === active) saved.focusId = el.id;
+    });
+    return saved;
+  }
+
+  function restoreInputs(saved) {
+    viewEl.querySelectorAll('input[id]').forEach(function (el) {
+      if (saved.values[el.id] !== undefined) el.value = saved.values[el.id];
+      if (saved.focusId === el.id) el.focus();
     });
   }
 
-  function boot() {
-    withTimeout(req('GET', AUTH + '/me'), BOOT_TIMEOUT_MS).then(function (res) {
-      if (res.status === 401) { location.replace('/login?next=/account'); return; }
-      if (!res.ok) { bootError(); return; }
-      client = (res.data && res.data.data && res.data.data.client) || (res.data && res.data.data) || null;
-      if (!client) { location.replace('/login?next=/account'); return; }
+  function render() {
+    var fn = VIEWS[state.view] || viewHome;
+    var saved = captureInputs();
+    viewEl.innerHTML = fn();
+    restoreInputs(saved);
 
-      qs('accountLoading').hidden = true;
-      qs('accountBody').hidden = false;
-      renderProfile();
-      renderAddresses();
-      wire();
-      loadBookings();
-    }).catch(function () {
-      bootError();
+    var tab = TAB_FOR[state.view] || 'home';
+    document.querySelectorAll('.tab').forEach(function (t) {
+      t.setAttribute('aria-selected', String(t.dataset.view === tab));
+    });
+
+    var badge = document.getElementById('bookingsBadge');
+    if (badge) {
+      var n = (state.bookings || []).filter(isActive).length;
+      badge.hidden = !n;
+      badge.textContent = n > 9 ? '9+' : String(n);
+    }
+    syncThemeButton();
+  }
+
+  function go(view, param, opts) {
+    state.view = view;
+    state.param = param || null;
+    if (!(opts && opts.fromHash)) writeHash();
+    render();
+    window.scrollTo(0, 0);
+    if (view === 'booking' && param && !state.detail[param]) {
+      loadDetail(param).then(render);
+    }
+  }
+
+  function writeHash() {
+    var h = '#/' + state.view + (state.param ? '/' + encodeURIComponent(state.param) : '');
+    if (location.hash !== h) history.pushState(null, '', h);
+  }
+
+  function readHash() {
+    var parts = String(location.hash || '').replace(/^#\/?/, '').split('/');
+    var v = parts[0] || 'home';
+    if (!VIEWS[v]) v = 'home';
+    var p = parts[1] ? decodeURIComponent(parts[1]) : null;
+    // A booking code is the only parameter this app takes, so anything that is
+    // not one is dropped rather than passed into a request.
+    if (v === 'booking' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }
+    return { view: v, param: p ? String(p).toUpperCase() : null };
+  }
+
+  window.addEventListener('popstate', function () {
+    var r = readHash();
+    go(r.view, r.param, { fromHash: true });
+  });
+
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.addEventListener('click', function () { go(t.dataset.view); });
+  });
+
+  // ── Interactions ─────────────────────────────────────────────────────────
+  viewEl.addEventListener('change', function (e) {
+    var box = e.target.closest('input[data-pref]');
+    if (!box) return;
+    var key = box.dataset.pref;
+    var next = box.checked;
+    box.disabled = true;
+    var patch = {};
+    patch[key] = next;
+    api('PATCH', CLIENT + '/me/notifications', patch).then(function (d) {
+      if (d && d.data && d.data.client) state.client = d.data.client;
+      box.disabled = false;
+      toast(next ? 'Notifications on.' : 'Notifications off.', 'ok');
+    }).catch(function (err) {
+      box.checked = !next;
+      box.disabled = false;
+      toast(err.message, 'error');
+    });
+  });
+
+  viewEl.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (e.target.id === 'profileForm') return saveProfile(e.target);
+    if (e.target.id === 'addrForm') return addAddress(e.target);
+  });
+
+  viewEl.addEventListener('click', function (e) {
+    var t = e.target;
+
+    var goEl = t.closest('[data-go]');
+    if (goEl) { go(goEl.dataset.go); return; }
+
+    var bk = t.closest('[data-booking]');
+    if (bk) { go('booking', bk.dataset.booking); return; }
+
+    var seg = t.closest('[data-seg]');
+    if (seg) { state.bookingTab = seg.dataset.seg; render(); return; }
+
+    if (t.closest('[data-theme-toggle]')) {
+      applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+      render();
+      return;
+    }
+
+    if (t.closest('#photoBtn')) { photoInput.click(); return; }
+
+    if (t.closest('[data-retry-bookings]')) {
+      state.bookingsError = null; render();
+      loadBookings().then(render);
+      return;
+    }
+    if (t.closest('[data-retry-detail]')) {
+      state.detailError = null; render();
+      loadDetail(state.param).then(render);
+      return;
+    }
+
+    var rebook = t.closest('[data-rebook]');
+    if (rebook) {
+      location.href = '/book-a-service?repeatFrom=' + encodeURIComponent(rebook.dataset.rebook) +
+        '&repeatName=' + encodeURIComponent(rebook.dataset.rebookName || '');
+      return;
+    }
+
+    if (t.closest('[data-verify-email]')) { requestVerify(t.closest('[data-verify-email]')); return; }
+    if (t.closest('[data-invite]')) { invite(); return; }
+    if (t.closest('[data-signout]')) { signOut(); return; }
+    if (t.closest('[data-delete-account]')) { deleteAccount(); return; }
+
+    var mk = t.closest('[data-addr-default]');
+    if (mk) { setDefaultAddress(mk.dataset.addrDefault); return; }
+    var del = t.closest('[data-addr-del]');
+    if (del) { deleteAddress(del.dataset.addrDel); return; }
+  });
+
+  // ── Actions ──────────────────────────────────────────────────────────────
+  function saveProfile(form) {
+    var btn = form.querySelector('button[type="submit"]');
+    var name = form.querySelector('#pName').value.trim();
+    var phone = form.querySelector('#pPhone').value.trim();
+    var email = form.querySelector('#pEmail').value.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      toast('That email address does not look right.', 'error');
+      return;
+    }
+    btn.disabled = true;
+    api('PATCH', CLIENT + '/me', { fullName: name, phone: phone, email: email })
+      .then(function (d) {
+        if (d && d.data && d.data.client) state.client = d.data.client;
+        toast('Saved.', 'ok');
+        go('account');
+      })
+      .catch(function (err) { toast(err.message, 'error'); btn.disabled = false; });
+  }
+
+  function addAddress(form) {
+    var btn = form.querySelector('button[type="submit"]');
+    var address = form.querySelector('#aLine').value.trim();
+    if (!address) { toast('Enter the address.', 'error'); return; }
+    btn.disabled = true;
+    api('POST', CLIENT + '/addresses', {
+      label: form.querySelector('#aLabel').value.trim(),
+      address: address,
+      state: form.querySelector('#aState').value.trim(),
+    }).then(function (d) {
+      if (d && d.data) state.client.addresses = d.data;
+      toast('Address saved.', 'ok');
+      render();
+    }).catch(function (err) { toast(err.message, 'error'); btn.disabled = false; });
+  }
+
+  function setDefaultAddress(id) {
+    api('PATCH', CLIENT + '/addresses/' + encodeURIComponent(id) + '/default')
+      .then(function (d) {
+        if (d && d.data) state.client.addresses = d.data;
+        render();
+      })
+      .catch(function (err) { toast(err.message, 'error'); });
+  }
+
+  function deleteAddress(id) {
+    sheet({
+      title: 'Remove this address?',
+      text: 'It will no longer be offered when you book.',
+      confirm: 'Remove', danger: true,
+    }).then(function (okd) {
+      if (okd === null) return;
+      api('DELETE', CLIENT + '/addresses/' + encodeURIComponent(id))
+        .then(function (d) {
+          if (d && d.data) state.client.addresses = d.data;
+          toast('Address removed.', 'ok');
+          render();
+        })
+        .catch(function (err) { toast(err.message, 'error'); });
     });
   }
 
-  wireMenu();
-  activate(location.hash.slice(1) || 'bookings');
-  boot();
+  function requestVerify(btn) {
+    if (btn) btn.disabled = true;
+    api('POST', AUTH + '/verify-email/request')
+      .then(function () { toast('Check your email for the link.', 'ok'); })
+      .catch(function (err) { toast(err.message, 'error'); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function invite() {
+    var origin = (state.config && state.config.origin) || location.origin;
+    var text = 'I use EBUTECH to book verified electricians, plumbers, cleaners and ' +
+      'technicians. Every professional is checked before they turn up. ' + origin;
+    if (navigator.share) {
+      navigator.share({ text: text }).catch(function () {});
+      return;
+    }
+    // No share sheet (most desktop browsers): copy instead, which is the next
+    // most useful thing rather than a dead button.
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(function () { toast('Invite copied to your clipboard.', 'ok'); })
+        .catch(function () { toast(origin, 'ok'); });
+    } else {
+      toast(origin, 'ok');
+    }
+  }
+
+  function signOut() {
+    sheet({
+      title: 'Sign out?',
+      text: 'You will need your email and password to sign back in.',
+      confirm: 'Sign out', danger: true,
+    }).then(function (okd) {
+      if (okd === null) return;
+      api('POST', AUTH + '/logout').catch(function () {}).then(function () {
+        location.href = '/home';
+      }, function () { location.href = '/home'; });
+    });
+  }
+
+  function deleteAccount() {
+    sheet({
+      title: 'Delete your account?',
+      text: 'This removes your profile, saved addresses and notification settings.',
+      confirm: 'Continue', danger: true,
+    }).then(function (first) {
+      if (first === null) return;
+      sheet({
+        title: 'This cannot be undone',
+        text: 'Your bookings and payment records are kept where the law requires it, ' +
+          'but your account and personal details are deleted and your phone number ' +
+          'is released. Type DELETE to confirm.',
+        input: true, placeholder: 'DELETE',
+        confirm: 'Delete my account', danger: true,
+      }).then(function (typed) {
+        if (typed === null) return;
+        if (String(typed).trim().toUpperCase() !== 'DELETE') {
+          toast('Account not deleted.', 'error');
+          return;
+        }
+        api('DELETE', CLIENT + '/me')
+          .then(function () { location.href = '/home'; })
+          .catch(function (err) { toast(err.message, 'error'); });
+      });
+    });
+  }
+
+  // ── Photo upload ─────────────────────────────────────────────────────────
+  photoInput.addEventListener('change', function () {
+    var file = photoInput.files && photoInput.files[0];
+    photoInput.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { toast('That photo is too large. Use one under 5MB.', 'error'); return; }
+
+    state.uploading = true;
+    render();
+
+    var fd = new FormData();
+    fd.append('photo', file);
+    // No Content-Type header — the browser must set the multipart boundary.
+    fetch(CLIENT + '/me/photo', { method: 'POST', credentials: 'same-origin', body: fd })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {}
+          if (!r.ok) throw new Error(friendly(d, r.status));
+          return d;
+        });
+      })
+      .then(function (d) {
+        if (d && d.data && d.data.client) state.client = d.data.client;
+        toast('Photo updated.', 'ok');
+      })
+      .catch(function (err) { toast(err.message || 'Could not update your photo.', 'error'); })
+      .then(function () { state.uploading = false; render(); });
+  });
+
+  // ── Boot ─────────────────────────────────────────────────────────────────
+  var start = readHash();
+  loadClient()
+    .then(function () {
+      state.view = start.view;
+      state.param = start.param;
+      render();
+      return Promise.all([
+        loadBookings(),
+        loadConfig(),
+        start.view === 'booking' && start.param ? loadDetail(start.param) : Promise.resolve(),
+      ]);
+    })
+    .then(render)
+    .catch(function () { /* a 401 has already redirected */ });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && state.client) {
+      Promise.all([loadClient().catch(function () {}), loadBookings()]).then(render);
+    }
+  });
 })();

@@ -1,155 +1,94 @@
 <%- include('../partials/account-shell-head', { title, desc }) %>
 
-<!-- ==================== MY ACCOUNT (self-contained dashboard) ====================
-     Its own chrome — no marketing navbar or footer. A left menu (sidebar on
-     desktop, sticky pill bar on mobile) switches between one panel at a time, so
-     there is no long scroll through every section. account-page.js fetches
-     /auth/me on load; a missing/expired session bounces to /login?next=/account. -->
+<!-- ==================== MY ACCOUNT ============================================
+     The customer's signed-in area, built on the shared portal design system so
+     it matches the mobile app and the worker portal rather than the marketing
+     site. Three tabs — Home, Bookings, Account — with detail views pushed on
+     top, exactly like the app.
 
-<!-- Resolving the session -->
-<div class="acct-loading" id="accountLoading">
-  <div class="auth-spinner" aria-hidden="true"></div>
-  <p>Loading your account&hellip;</p>
-</div>
+     This file is only the shell: every view is rendered by account-page.js from
+     the same /api/client endpoints the app uses. The httpOnly cjwt cookie
+     authenticates the same-origin requests; a missing or expired session
+     bounces to /login?next=/account. -->
 
-<div id="accountBody" hidden>
-  <!-- Mobile-only top bar (brand + sign out) -->
-  <header class="acct-topbar">
-    <a class="acct-brand" href="/home">
-      <span>EBUTECH</span>
-    </a>
-    <button type="button" class="acct-topbar-signout" data-signout>Sign out</button>
-  </header>
+<!-- Icon sprite, referenced with <use> from markup and JS. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="i-home"><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9.5" /></g>
+    <g id="i-jobs"><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /><path d="M3 12h18" /></g>
+    <g id="i-person"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" /></g>
+    <g id="i-sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" /></g>
+    <g id="i-moon"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></g>
+    <g id="i-camera"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5Z" /><circle cx="12" cy="13" r="3.5" /></g>
+    <g id="i-chev"><path d="m9 5 7 7-7 7" /></g>
+    <g id="i-back"><path d="M20 12H5M11 6l-6 6 6 6" /></g>
+    <g id="i-arrow"><path d="M4 12h15M13 6l6 6-6 6" /></g>
+    <g id="i-star"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8Z" /></g>
+    <g id="i-check"><path d="m3 13 4 4 7-7" /><path d="m13 15 2 2 6-6" /></g>
+    <g id="i-calendar"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></g>
+    <g id="i-mail"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 7 8.5 6 8.5-6" /></g>
+    <g id="i-phone"><path d="M6.5 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2L21 14.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4 5.2 2 2 0 0 1 6 3Z" /></g>
+    <g id="i-chat"><path d="M21 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.9-5.4A7.5 7.5 0 1 1 21 11.5Z" /></g>
+    <g id="i-doc"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></g>
+    <g id="i-logout"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 8 6 12l4 4M6 12h10" /></g>
+    <g id="i-shield"><path d="M12 3 5 6v6c0 4.2 2.9 7.9 7 9 4.1-1.1 7-4.8 7-9V6Z" /><path d="m9 12 2 2 4-4" /></g>
+    <g id="i-close"><path d="M6 6l12 12M18 6 6 18" /></g>
+    <g id="i-bell"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6.5-2 6.5h16S18 14 18 9Z" /><path d="M13.7 20a2 2 0 0 1-3.4 0" /></g>
+    <g id="i-pin"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z" /><circle cx="12" cy="10" r="2.6" /></g>
+    <g id="i-key"><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 8-8M17 6l2 2M14.5 8.5l2 2" /></g>
+    <g id="i-plus"><path d="M12 5v14M5 12h14" /></g>
+    <g id="i-trash"><path d="M4 7h16M10 11v6M14 11v6" /><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3" /></g>
+    <g id="i-gift"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13" /><path d="M12 8S10.5 3.5 8 4.5 9.5 8 12 8Zm0 0s1.5-4.5 4-3.5S14.5 8 12 8Z" /></g>
+    <g id="i-receipt"><path d="M5 3v18l2.5-1.5L10 21l2-1.5L14 21l2.5-1.5L19 21V3Z" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></g>
+    <g id="i-repeat"><path d="M4 10V8a3 3 0 0 1 3-3h10l-2.5-2.5M20 14v2a3 3 0 0 1-3 3H7l2.5 2.5" /></g>
+    <g id="i-globe"><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z" /></g>
+  </defs>
+</svg>
 
-  <div class="acct-app">
-    <!-- ── Sidebar / menu ─────────────────────────────────────────────── -->
-    <aside class="acct-sidebar">
-      <a class="acct-brand" href="/home">
-        <span>EBUTECH</span>
+<div class="app">
+  <nav class="tabs" role="tablist" aria-label="Account sections">
+    <button class="tab" role="tab" data-view="home" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-home" /></svg>
+      <span>Home</span>
+    </button>
+    <button class="tab" role="tab" data-view="bookings" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-jobs" /></svg>
+      <span>Bookings</span>
+      <span class="tab-badge" id="bookingsBadge" hidden></span>
+    </button>
+    <button class="tab" role="tab" data-view="account" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-person" /></svg>
+      <span>Account</span>
+    </button>
+  </nav>
+
+  <div class="shell">
+    <header class="topbar">
+      <a class="topbar-brand" href="/home" aria-label="EBUTECH home">
+        <img src="/images/logo36.png" alt="" />
+        <span class="topbar-word">EBUTECH</span>
       </a>
-
-      <div class="acct-me">
-        <div class="acct-avatar"><span id="accountInitials"></span></div>
-        <div class="acct-me-text">
-          <span class="acct-me-name" id="accountName">Your account</span>
-          <span class="acct-me-email" id="accountEmail"></span>
-          <span class="acct-badge acct-badge-verified" id="accountVerified" hidden>Verified</span>
-          <span class="acct-badge acct-badge-unverified" id="accountUnverified" hidden>Unverified</span>
-        </div>
+      <div class="topbar-actions">
+        <a class="btn btn-quiet btn-sm hide-sm" href="/book-a-service">Book a service</a>
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-moon" /></svg>
+        </button>
       </div>
+    </header>
 
-      <nav class="acct-menu" id="acctMenu" aria-label="Account sections">
-        <button type="button" class="acct-menu-item is-active" data-target="bookings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
-          <span>Bookings</span>
-          <span class="acct-menu-count" id="bookingCount" hidden>0</span>
-        </button>
-        <button type="button" class="acct-menu-item" data-target="profile">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-          <span>Profile</span>
-        </button>
-        <button type="button" class="acct-menu-item" data-target="addresses">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
-          <span>Saved addresses</span>
-        </button>
-        <button type="button" class="acct-menu-item" data-target="security">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-          <span>Security</span>
-        </button>
-      </nav>
-
-      <div class="acct-side-actions">
-        <a class="acct-cta" href="/book-a-service">Book a service</a>
-        <a class="acct-side-link" href="/home">Back to website</a>
-        <button type="button" class="acct-signout" data-signout>Sign out</button>
+    <main class="main">
+      <div class="wrap" id="view" role="tabpanel" aria-live="polite">
+        <div class="skeleton skeleton-card"></div>
+        <div class="skeleton skeleton-card"></div>
       </div>
-    </aside>
-
-    <!-- ── Main content ───────────────────────────────────────────────── -->
-    <main class="acct-main">
-      <!-- Verify-your-email banner (persists across panels until verified) -->
-      <div class="acct-banner" id="verifyBanner" hidden>
-        <div>
-          <strong>Verify your email to book.</strong>
-          <span>Confirm your address so you can request a service.</span>
-        </div>
-        <a href="/verify-email" class="btn btn-primary">Verify email</a>
-      </div>
-
-      <p class="acct-msg" id="accountMsg" role="status" hidden></p>
-
-      <!-- Bookings -->
-      <section class="acct-panel is-active" data-panel="bookings">
-        <div class="acct-panel-head">
-          <h1 class="acct-panel-title">Bookings</h1>
-          <a href="/book-a-service" class="acct-row-action">New booking</a>
-        </div>
-        <p class="acct-panel-sub">Every service you have requested, newest first.</p>
-        <div class="acct-bookings" id="bookingList"></div>
-      </section>
-
-      <!-- Profile -->
-      <section class="acct-panel" data-panel="profile">
-        <div class="acct-panel-head"><h1 class="acct-panel-title">Profile</h1></div>
-        <p class="acct-panel-sub">Your name and the email you sign in with.</p>
-        <div class="acct-card">
-          <form class="acct-form" id="nameForm" novalidate>
-            <label class="auth-field">
-              <span class="auth-label">Full name</span>
-              <input type="text" id="profileName" class="auth-input" autocomplete="name" placeholder="Add your name" maxlength="120" />
-            </label>
-            <label class="auth-field">
-              <span class="auth-label">Phone number</span>
-              <input type="tel" id="profilePhone" class="auth-input" autocomplete="tel" inputmode="tel" maxlength="20" />
-            </label>
-            <label class="auth-field">
-              <span class="auth-label">Email</span>
-              <input type="email" id="profileEmail" class="auth-input" autocomplete="email" disabled />
-            </label>
-            <button type="submit" class="btn btn-primary acct-save" id="saveNameBtn">Save changes</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- Saved addresses -->
-      <section class="acct-panel" data-panel="addresses">
-        <div class="acct-panel-head"><h1 class="acct-panel-title">Saved addresses</h1></div>
-        <p class="acct-panel-sub">Save the places you book for, so it is two taps next time.</p>
-        <div class="acct-card">
-          <ul class="acct-addresses" id="addressList"></ul>
-          <form class="acct-address-form" id="addressForm" novalidate>
-            <input type="text" id="addrLabel" class="auth-input" placeholder="Label (e.g. Home, Office)" maxlength="40" />
-            <input type="text" id="addrLine" class="auth-input" placeholder="Address" maxlength="300" required />
-            <input type="text" id="addrState" class="auth-input" placeholder="State (optional)" maxlength="60" />
-            <button type="submit" class="btn btn-outline-dark acct-save" id="addAddrBtn">Add address</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- Security -->
-      <section class="acct-panel" data-panel="security">
-        <div class="acct-panel-head"><h1 class="acct-panel-title">Security</h1></div>
-        <p class="acct-panel-sub">How you sign in to your account.</p>
-        <div class="acct-card">
-          <div class="acct-row" id="passwordRow">
-            <div class="acct-row-body">
-              <span class="acct-row-label" id="passwordLabel">Password</span>
-              <span class="acct-row-hint" id="passwordHint"></span>
-            </div>
-            <a href="/forgot-password" class="acct-row-action" id="passwordAction">Change</a>
-          </div>
-          <div class="acct-row" id="googleRow" hidden>
-            <div class="acct-row-body">
-              <span class="acct-row-label">Google</span>
-              <span class="acct-row-hint">Connected — you can sign in with Google.</span>
-            </div>
-            <span class="acct-row-tag">Linked</span>
-          </div>
-        </div>
-      </section>
     </main>
   </div>
 </div>
+
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<!-- Drives the profile-photo picker from the Profile view. -->
+<input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden />
 
 <script src="/account-page.js"></script>
 
