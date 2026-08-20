@@ -78,6 +78,22 @@
 
   --nav-h: 62px;
   --wrap: 620px;
+
+  /* Type weight scale.
+   *
+   * Deliberately one notch lighter than a typical bold scale — the same move
+   * the app made in src/theme.ts. At these sizes 700/800 everywhere reads as
+   * shouting: the page looks heavy and nothing stands out, because when every
+   * line is bold none of them is. Dropping a notch restores the hierarchy and
+   * the surfaces read as premium rather than loud.
+   *
+   * Tune here, not at the call sites. */
+  --fw-display: 600;   /* big screen-opening headings */
+  --fw-heading: 600;   /* card titles, service names */
+  --fw-label:   500;   /* row labels, tabs, segmented controls */
+  --fw-medium:  600;   /* buttons, values, the emphasised line */
+  --fw-caps:    600;   /* small uppercase eyebrows and group titles */
+  --fw-figure:  700;   /* big numbers, codes and pills — these still need presence */
 }
 
 /* Dark, when the device asks for it and the worker has not forced light. */
@@ -218,7 +234,7 @@ a { color: var(--gold-deep); }
 .topbar-brand { display: flex; align-items: center; gap: 9px; min-width: 0; text-decoration: none; }
 .topbar-brand img { width: 26px; height: 26px; object-fit: contain; }
 .topbar-word {
-  font-size: 12.5px; font-weight: 800; letter-spacing: 1.6px;
+  font-size: 12.5px; font-weight: var(--fw-figure); letter-spacing: 1.6px;
   color: var(--gold-deep); text-transform: uppercase;
 }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
@@ -257,7 +273,7 @@ a { color: var(--gold-deep); }
 .tab {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 3px; border: none; background: none; cursor: pointer;
-  color: var(--text-faint); font-family: inherit; font-size: 10.5px; font-weight: 600;
+  color: var(--text-faint); font-family: inherit; font-size: 10.5px; font-weight: var(--fw-label);
   letter-spacing: .2px; padding: 0; position: relative;
   transition: color .15s ease;
 }
@@ -267,21 +283,21 @@ a { color: var(--gold-deep); }
   position: absolute; top: 8px; left: 50%; margin-left: 5px;
   min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: var(--radius-pill); background: var(--danger); color: #fff;
-  font-size: 10px; font-weight: 800; line-height: 16px; text-align: center;
+  font-size: 10px; font-weight: var(--fw-figure); line-height: 16px; text-align: center;
 }
 
 /* ── Typography ───────────────────────────────────────────────────────────── */
-.display { font-size: 29px; font-weight: 700; letter-spacing: -.7px; line-height: 1.16; }
-.h1 { font-size: 24px; font-weight: 700; letter-spacing: -.4px; }
+.display { font-size: 29px; font-weight: var(--fw-display); letter-spacing: -.7px; line-height: 1.16; }
+.h1 { font-size: 24px; font-weight: var(--fw-heading); letter-spacing: -.4px; }
 .h2 { font-size: 19px; font-weight: 600; letter-spacing: -.25px; }
 .small { font-size: 13px; }
 .dim { color: var(--text-dim); }
 .faint { color: var(--text-faint); }
 .eyebrow {
-  font-size: 11.5px; font-weight: 700; letter-spacing: .5px;
+  font-size: 11.5px; font-weight: var(--fw-caps); letter-spacing: .5px;
   text-transform: uppercase; color: var(--text-faint);
 }
-.screen-title { font-size: 29px; font-weight: 700; letter-spacing: -.7px; margin-bottom: 14px; }
+.screen-title { font-size: 29px; font-weight: var(--fw-display); letter-spacing: -.7px; margin-bottom: 14px; }
 
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 .card {
@@ -300,7 +316,7 @@ a { color: var(--gold-deep); }
   width: 100%; padding: 13px 18px;
   border: 1px solid transparent; border-radius: var(--radius-md);
   background: var(--gold); color: var(--on-gold);
-  font-family: inherit; font-size: 15px; font-weight: 700;
+  font-family: inherit; font-size: 15px; font-weight: var(--fw-medium);
   cursor: pointer; text-decoration: none;
   transition: filter .15s ease, transform .08s ease, background-color .15s ease;
 }
@@ -317,7 +333,7 @@ a { color: var(--gold-deep); }
 /* Declining loses the job, so it must never look like the primary action. */
 .btn-ghost {
   background: transparent; color: var(--text-dim);
-  border-color: var(--border-strong); font-weight: 600;
+  border-color: var(--border-strong); font-weight: var(--fw-label);
 }
 .btn-ghost:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
 
@@ -335,7 +351,7 @@ a { color: var(--gold-deep); }
 .field::placeholder { color: var(--text-faint); }
 .field:focus { outline: none; border-color: var(--gold); background: var(--surface); }
 .field-label {
-  display: block; font-size: 12.5px; font-weight: 700;
+  display: block; font-size: 12.5px; font-weight: var(--fw-caps);
   color: var(--text-dim); margin-bottom: 7px;
 }
 .inline-form { display: flex; gap: 8px; align-items: stretch; }
@@ -345,7 +361,7 @@ a { color: var(--gold-deep); }
 /* ── Rows / grouped lists (the app's settings pattern) ────────────────────── */
 .group { margin-bottom: 18px; }
 .group-title {
-  font-size: 11.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+  font-size: 11.5px; font-weight: var(--fw-caps); letter-spacing: .5px; text-transform: uppercase;
   color: var(--text-faint); margin: 0 0 7px 4px;
 }
 .group-body {
@@ -372,14 +388,14 @@ a { color: var(--gold-deep); }
 .row-icon svg { width: 18px; height: 18px; }
 .row-icon-gold { background: var(--gold-soft); color: var(--gold-deep); }
 .row-body { flex: 1; min-width: 0; }
-.row-label { display: block; font-size: 15px; font-weight: 600; }
+.row-label { display: block; font-size: 15px; font-weight: var(--fw-label); }
 .row-hint {
   display: block;
   font-size: 12.5px; color: var(--text-dim); margin-top: 1px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .row-value {
-  font-size: 13px; font-weight: 700; color: var(--text-dim);
+  font-size: 13px; font-weight: var(--fw-medium); color: var(--text-dim);
   max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .row-chev { flex: 0 0 auto; color: var(--text-faint); }
@@ -415,7 +431,7 @@ a { color: var(--gold-deep); }
   border-radius: var(--radius-pill); background: var(--surface-strong);
   object-fit: cover; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
-  color: var(--gold-deep); font-weight: 800;
+  color: var(--gold-deep); font-weight: var(--fw-figure);
   border: 1px solid var(--border);
   overflow: hidden;
 }
@@ -437,7 +453,7 @@ a { color: var(--gold-deep); }
 .pill {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 10px; border-radius: var(--radius-pill);
-  font-size: 11px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase;
+  font-size: 11px; font-weight: var(--fw-figure); letter-spacing: .3px; text-transform: uppercase;
   white-space: nowrap;
 }
 .pill-gold { background: var(--gold); color: var(--on-gold); }
@@ -460,12 +476,12 @@ a { color: var(--gold-deep); }
 }
 .tile-icon { color: var(--gold); }
 .tile-icon svg { width: 17px; height: 17px; }
-.tile-value { font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
+.tile-value { font-size: 19px; font-weight: var(--fw-medium); letter-spacing: -.3px; }
 .tile-label { font-size: 12.5px; color: var(--text-faint); }
 
 /* ── Job card ─────────────────────────────────────────────────────────────── */
 .job-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
-.job-service { font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
+.job-service { font-size: 17px; font-weight: var(--fw-heading); letter-spacing: -.2px; }
 .job-meta { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
 .job-rows { border-top: 1px solid var(--border); padding-top: 11px; margin: 12px 0; }
 .job-row { display: flex; gap: 10px; font-size: 13.5px; padding: 4px 0; color: var(--text); }
@@ -551,16 +567,16 @@ a { color: var(--gold-deep); }
   display: flex; align-items: center; justify-content: center;
 }
 .idcard-logo img { width: 38px; height: 38px; object-fit: contain; }
-.idcard-word { font-size: 12.5px; font-weight: 800; letter-spacing: 1.6px; color: var(--gold-deep); }
+.idcard-word { font-size: 12.5px; font-weight: var(--fw-figure); letter-spacing: 1.6px; color: var(--gold-deep); }
 .idcard-photo { margin: 20px auto 0; width: 88px; height: 88px; font-size: 30px; }
 .idcard-name { font-size: 19px; font-weight: 600; margin-top: 12px; }
 .idcard-role { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
 .idcard-code-label {
-  font-size: 11.5px; font-weight: 700; letter-spacing: .5px;
+  font-size: 11.5px; font-weight: var(--fw-caps); letter-spacing: .5px;
   text-transform: uppercase; color: var(--gold-deep); margin-top: 22px;
 }
 .idcard-code {
-  font-size: 38px; font-weight: 800; letter-spacing: 4px;
+  font-size: 38px; font-weight: var(--fw-figure); letter-spacing: 4px;
   margin-top: 8px; word-break: break-all;
 }
 .idcard-hint { font-size: 13px; color: var(--text-dim); margin-top: 16px; line-height: 1.5; }
@@ -582,19 +598,19 @@ a { color: var(--gold-deep); }
   border: 1px solid var(--gold-line); border-radius: var(--radius-lg);
   padding: 22px; margin-bottom: 14px;
 }
-.earn-amount { font-size: 36px; font-weight: 800; letter-spacing: -1px; margin: 4px 0 2px; }
+.earn-amount { font-size: 36px; font-weight: var(--fw-figure); letter-spacing: -1px; margin: 4px 0 2px; }
 .earn-sub { font-size: 13px; color: var(--text-dim); }
 .earn-processing {
   display: inline-block; margin-top: 12px; padding: 6px 13px;
   border-radius: var(--radius-pill); background: var(--gold); color: var(--on-gold);
-  font-size: 12.5px; font-weight: 700;
+  font-size: 12.5px; font-weight: var(--fw-medium);
 }
 .payout-row {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
   padding: 12px 0; border-top: 1px solid var(--border); font-size: 13.5px;
 }
 .payout-row:first-child { border-top: none; }
-.payout-amt { font-weight: 700; }
+.payout-amt { font-weight: var(--fw-medium); }
 
 /* ── Scanner overlay ──────────────────────────────────────────────────────── */
 .scan-overlay {
@@ -614,7 +630,7 @@ a { color: var(--gold-deep); }
 .scan-close {
   position: absolute; bottom: 46px;
   background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .3);
-  color: #fff; font-family: inherit; font-size: 15px; font-weight: 700;
+  color: #fff; font-family: inherit; font-size: 15px; font-weight: var(--fw-medium);
   padding: 12px 28px; border-radius: var(--radius-pill); cursor: pointer;
 }
 
@@ -627,7 +643,7 @@ a { color: var(--gold-deep); }
 .auth-card { width: 100%; max-width: 400px; }
 .auth-brand { text-align: center; margin-bottom: 26px; }
 .auth-brand img { width: 56px; height: 56px; margin: 0 auto 12px; object-fit: contain; }
-.auth-title { font-size: 26px; font-weight: 700; letter-spacing: -.5px; }
+.auth-title { font-size: 26px; font-weight: var(--fw-heading); letter-spacing: -.5px; }
 .auth-sub { font-size: 14px; color: var(--text-dim); margin-top: 5px; }
 .auth-fields { display: flex; flex-direction: column; gap: 14px; }
 .auth-msg { font-size: 13.5px; margin-top: 14px; min-height: 18px; text-align: center; }
@@ -689,14 +705,14 @@ a { color: var(--gold-deep); }
 .seg-btn {
   flex: 1; padding: 9px 10px; border: none; border-radius: var(--radius-sm);
   background: none; color: var(--text-dim);
-  font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  font-family: inherit; font-size: 14px; font-weight: var(--fw-label); cursor: pointer;
   transition: background-color .15s ease, color .15s ease;
 }
 .seg-btn.is-on { background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-card); }
 .seg-count {
   display: inline-block; margin-left: 4px; padding: 0 6px;
   border-radius: var(--radius-pill); background: var(--gold-soft);
-  color: var(--gold-deep); font-size: 12px; font-weight: 800;
+  color: var(--gold-deep); font-size: 12px; font-weight: var(--fw-figure);
 }
 
 /* Booking list card — a button, so the whole row is one tap target. */
@@ -726,7 +742,7 @@ a { color: var(--gold-deep); }
   background: var(--gold); border-color: var(--gold);
   box-shadow: 0 0 0 4px var(--gold-soft);
 }
-.tl-row.is-now .tl-label { color: var(--text); font-weight: 700; }
+.tl-row.is-now .tl-label { color: var(--text); font-weight: var(--fw-medium); }
 
 /* The assigned professional. */
 .worker-row { display: flex; align-items: center; gap: 14px; }
@@ -737,11 +753,11 @@ a { color: var(--gold-deep); }
   border-radius: var(--radius-md);
 }
 .verify-code {
-  font-size: 26px; font-weight: 800; letter-spacing: 3px; margin: 4px 0 6px;
+  font-size: 26px; font-weight: var(--fw-figure); letter-spacing: 3px; margin: 4px 0 6px;
   word-break: break-all;
 }
 
-.pay-amount { font-size: 30px; font-weight: 800; letter-spacing: -.6px; }
+.pay-amount { font-size: 30px; font-weight: var(--fw-figure); letter-spacing: -.6px; }
 
 /* Inline icon sitting in a line of text. */
 .inline-ic { width: 14px; height: 14px; vertical-align: -2px; }

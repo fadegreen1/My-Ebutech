@@ -118,6 +118,13 @@ addressable (`#/bookings`, `#/booking/EBU-XXXXXX`) so back and refresh work.
 A change to `portal.css` lands on both areas — that is the point. Anything
 specific to one belongs in its own file.
 
+**Type weight is a token scale**, deliberately one notch lighter than a typical
+bold scale (the same move the app made in `src/theme.ts`): `--fw-display`,
+`--fw-heading`, `--fw-label`, `--fw-medium`, `--fw-caps`, `--fw-figure` on
+`:root`. At these sizes 700/800 everywhere reads as shouting — when every line
+is bold, none of them is. Tune the tokens, not the call sites; a check script
+asserts nothing renders heavier than the scale allows.
+
 Because `/worker/dashboard` sits one level deep, **every asset reference in
 those files must be root-relative** (`/portal.css`, not `portal.css`) or it
 resolves to `/worker/…` and 404s.

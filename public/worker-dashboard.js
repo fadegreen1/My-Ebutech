@@ -370,7 +370,7 @@
     h += '<button class="card" data-go="earnings" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;font-family:inherit;color:inherit">' +
       '<span style="flex:1">' +
         '<span class="eyebrow" style="display:block">Next payout (estimated)</span>' +
-        '<span style="display:block;font-size:27px;font-weight:800;color:var(--gold-deep);margin-top:2px">' +
+        '<span style="display:block;font-size:27px;font-weight:var(--fw-figure);color:var(--gold-deep);margin-top:2px">' +
           usd(e.estimatedNextPayoutUsd) + '</span>' +
         '<span class="small dim" style="display:block;margin-top:2px">' +
           (e.estimatedFromJobs
