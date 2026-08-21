@@ -33,6 +33,13 @@ const startServer = async () => {
   const ensureCatalogueIndexes = require('./utils/ensureCatalogueIndexes');
   await ensureCatalogueIndexes();
 
+  // Move the per-audience category scoping out of code (utils/segmentRules.js)
+  // and onto the categories themselves, so an admin controls it and a newly
+  // added category shows up instead of silently appearing nowhere. Writes only
+  // to categories that have never been scoped; idempotent, and never fatal.
+  const ensureCatalogueSegments = require('./utils/ensureCatalogueSegments');
+  await ensureCatalogueSegments();
+
   // Repair unique indexes on clients that were built without a null-skipping
   // rule. One of those permits only a single document to omit the field, which
   // silently capped sign-ups at one account (see the file for the full story).

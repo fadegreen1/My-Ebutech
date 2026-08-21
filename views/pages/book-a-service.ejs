@@ -79,9 +79,7 @@
         <!-- STEP 1 — what & where -->
         <div class="book-step" id="bookStep1">
           <div class="contact-form-grid">
-            <select class="form-input full-span" id="reqCategory"
-              data-allowed='<%= (typeof allowedCategories !== "undefined" && allowedCategories) ? JSON.stringify(allowedCategories) : "" %>'
-              data-allowed-groups='<%= (typeof allowedGroups !== "undefined" && allowedGroups) ? JSON.stringify(allowedGroups) : "" %>'>
+            <select class="form-input full-span" id="reqCategory">
               <option value="" disabled selected>Loading service categories…</option>
             </select>
             <select class="form-input full-span" id="reqService" disabled>

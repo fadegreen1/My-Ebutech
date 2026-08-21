@@ -249,85 +249,40 @@
       .catch(function () { /* fail-open — server still enforces */ });
   }
 
-  // ── Fetch the live Service Catalogue and populate Category → Group → Service ──
-  /* ---------------------------------------------------------
-     AUDIENCE SERVICE FILTER (mirrors utils/serviceFilter.js)
-     Hides services that name a different audience (e.g. "Church CCTV"
-     on the Commercial form) and heavy/industrial roles from homes and
-     institutions. Generic services show everywhere.
-     --------------------------------------------------------- */
-  const AUDIENCE_KEYWORDS = {
-    residential: ['home', 'house', 'apartment', 'flat', 'duplex', 'bungalow'],
-    commercial: ['office', 'shop', 'store', 'supermarket', 'restaurant', 'lounge', 'hotel', 'warehouse', 'bar'],
-    institutions: ['church', 'mosque', 'school', 'hospital', 'clinic', 'estate', 'government', 'campus', 'hostel'],
-  };
-  const HEAVY_KEYWORDS = ['industrial', 'factory', 'refinery', 'marine', 'rig', 'vessel', 'bulldozer', 'excavator', 'forklift', 'caterpillar', 'crane', 'truck'];
-  function hasWord(text, word) {
-    const esc = word.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
-    return new RegExp('\\b' + esc + '\\b', 'i').test(text);
-  }
-  function serviceAudiences(name) {
-    const n = String(name || '');
-    const tags = [];
-    Object.keys(AUDIENCE_KEYWORDS).forEach((a) => {
-      if (AUDIENCE_KEYWORDS[a].some((w) => hasWord(n, w))) tags.push(a);
-    });
-    return tags;
-  }
-  function isHeavyIndustrial(name) {
-    const n = String(name || '');
-    return HEAVY_KEYWORDS.some((w) => hasWord(n, w));
-  }
-  function serviceAllowed(name, segment) {
-    if (segment === 'general' || !segment) return true;
-    const tags = serviceAudiences(name);
-    if (tags.length) return tags.indexOf(segment) !== -1;
-    if (isHeavyIndustrial(name)) return segment === 'commercial';
-    return true;
-  }
-
-  function parseSelectJSON(attr) {
-    try {
-      const raw = (categorySelect.getAttribute(attr) || '').trim();
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) { return null; }
-  }
+  // ── Fetch the live Service Catalogue and populate Category → Service ──────
+  //
+  // The audience filtering that used to live here — a hand-copy of
+  // utils/serviceFilter.js, kept in the browser because it cannot require a
+  // Node module, plus a category allow-list rendered into a data- attribute —
+  // is gone. Both now happen on the server behind ?segment=, so there is one
+  // rule instead of two copies drifting apart, and a category added in the
+  // admin panel reaches this form without anyone editing this file.
 
   async function loadServiceCatalogue() {
     if (!categorySelect) return;
     try {
-      const res = await fetch(`${API_BASE}/api/services/tree`);
+      // The audience goes to the server and the server decides what belongs on
+      // this form. It used to be decided twice — a category allow-list rendered
+      // into the page, plus a copy of the service keyword rules living here in
+      // the browser because it cannot require a Node module. Two copies of one
+      // rule is two things to keep in step, and a category added in the admin
+      // panel was in neither of them, so it appeared on no audience page at all.
+      const segEl = document.getElementById('reqSegment');
+      const segment = (segEl && segEl.value) || 'general';
+      const qs = segment && segment !== 'general' ? `?segment=${encodeURIComponent(segment)}` : '';
+      const res = await fetch(`${API_BASE}/api/services/tree${qs}`);
       const raw = await res.text();
       const data = raw ? JSON.parse(raw) : null;
       if (!res.ok || !data || !data.data) throw new Error('Could not load services');
 
-      // Scope the catalogue to the audience this form was opened for:
-      //  1. keep only allowed categories,
-      //  2. within each, drop services meant for another audience,
-      //  3. drop any category left empty.
-      // The generic form leaves the allow-list empty and shows everything.
-      // (The catalogue is Category → Service now; the old group-level scoping is
-      // handled entirely by serviceAllowed() at the service level.)
-      const segEl = document.getElementById('reqSegment');
-      const segment = (segEl && segEl.value) || 'general';
-      const allowedCats = parseSelectJSON('data-allowed');
-      const catSet = (Array.isArray(allowedCats) && allowedCats.length)
-        ? new Set(allowedCats.map((s) => String(s).toLowerCase())) : null;
-
-      let list = data.data || [];
-      if (catSet) list = list.filter((c) => catSet.has(String(c.name || '').toLowerCase()));
-
-      list = list.map((cat) => {
-        // Prefer the flat `services` array; fall back to flattening `groups`
-        // for older API responses that still nest services under a group.
+      // Prefer the flat `services` array; fall back to flattening `groups` for
+      // older API responses that still nest services under a group.
+      serviceCatalogue = (data.data || []).map((cat) => {
         const flat = Array.isArray(cat.services) && cat.services.length
           ? cat.services
           : (cat.groups || []).reduce((acc, g) => acc.concat(g.services || []), []);
-        const services = flat.filter((s) => serviceAllowed(s.name, segment));
-        return Object.assign({}, cat, { services });
+        return Object.assign({}, cat, { services: flat });
       }).filter((cat) => cat.services.length > 0);
-
-      serviceCatalogue = list;
       categorySelect.innerHTML = '<option value="" disabled selected>Select Service Category</option>';
       serviceCatalogue.forEach((cat) => {
         const opt = document.createElement('option');

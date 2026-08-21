@@ -462,14 +462,12 @@ app.get('/commercial', renderPage('commercial'));
 app.get('/institutions', renderPage('institutions'));
 app.get('/book-a-service', (req, res) => {
   const meta = PAGES['book-a-service'];
-  const segmentRules = require('./utils/segmentRules');
   const allowed = ['residential', 'commercial', 'institutions', 'general'];
   const segment = allowed.includes(req.query.segment) ? req.query.segment : 'general';
-  // Scope the form to the audience; the generic form shows everything.
-  const rule = segmentRules[segment] || null;
-  const allowedCategories = rule ? rule.categories : null;
-  const allowedGroups = rule ? rule.groups : null;
-  res.render(meta.view, { title: meta.title, desc: meta.desc, active: 'book-a-service', mode: 'personal', segment, allowedCategories, allowedGroups });
+  // The audience is all the page needs to know. Which categories that audience
+  // sees is decided by the catalogue itself — GET /api/services/tree?segment=…
+  // — because it is data an admin edits, not a list baked into a deploy.
+  res.render(meta.view, { title: meta.title, desc: meta.desc, active: 'book-a-service', mode: 'personal', segment });
 });
 app.get('/our-professionals', renderPage('our-professionals'));
 

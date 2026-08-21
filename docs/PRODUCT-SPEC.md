@@ -165,6 +165,36 @@ job duration.
 | 9 | `closed` | Client submits rating (or auto-closes) | Client | Worker: "congratulations, your pay will be processed" (§7). |
 | — | `cancelled` | Client/admin cancels, or worker fails to respond in time | any | Reassign or close. |
 
+### 2a. Remote jobs — the same lifecycle, minus the journey
+
+Not everything EBUTECH sells needs someone at a door. Web development, app
+development, design and consulting are delivered online, and asking a developer
+to tap **I've arrived** before writing code tells a user the software was not
+built for them.
+
+A booking is stamped `isRemote` when it is created, resolved from the
+catalogue (§10a). Remote jobs skip states 3 and 4 entirely:
+
+```
+on site   assigned → en_route → arrived → in_progress → completed → …
+remote    assigned →                      in_progress → completed → …
+```
+
+| # | State | Trigger | Notifications |
+|---|-------|---------|---------------|
+| 2 | `assigned` | Admin assigns a worker | As on site. |
+| — | *(accepted)* | Worker taps **Accept job** | The client is sent their **start code** here — there is no arrival step to hang it off. Client: "your professional is ready to start". |
+| 5 | `in_progress` | Worker enters the client's start code | Client: "work has started". Remotely they can see nothing, so this is the one moment worth telling them about. |
+| 6 | `completed` | Worker taps **Job completed** + amount | Identical to on site. |
+
+`en_route` and `arrived` are **refused server-side** on a remote job (409), not
+merely hidden in the UI — an older app build must not be able to push a job into
+a state its client is never shown a tracker for.
+
+The client and the worker talk through the **job thread** (§8a) and the client
+can call the worker directly; the worker's phone is on the tracker as soon as
+they are assigned.
+
 ---
 
 ## 3. Worker onboarding & authentication
@@ -204,6 +234,24 @@ is a **mutually confirmed** event (client + worker both present, identity
 proven). Starting the clock there gives an accurate, tamper-resistant job
 duration and cleanly ties "work started" to proof of a legitimate on-site
 worker. So: arrival is a claim; **validation is the start.**
+
+### 4a. The same code, on a job with no door
+
+A remote job has no arrival to prove, so it is worth being precise about what
+the code was ever actually protecting. It was never the travel — it was
+**consent**: the worker holds the booking's tracking code, but never the
+client's code, so they cannot start (and therefore cannot bill for) a job the
+client has not agreed to begin.
+
+That property is unchanged remotely. The code is issued when the worker
+**accepts** instead of when they arrive, is delivered by the same SMS, email and
+push, and gates the same transition into `in_progress`. It is called a **start
+code** rather than an arrival code, carries no QR (there is nobody to scan it),
+and the client fetches it through the same identity-checked endpoint.
+
+Rule 4 in `CLAUDE.md` therefore holds verbatim for remote jobs: the code must
+never appear on `GET /api/contact/track/:code`, because the assigned worker can
+already read that.
 
 ---
 

@@ -114,9 +114,27 @@ const contactInquirySchema = new mongoose.Schema(
       default: 'pending',
     },
 
+    // ── Does anyone travel for this job? ────────────────────────────────────
+    // Stamped at creation from the catalogue (utils/deliveryMode.js) and never
+    // recomputed, so an admin re-classifying a category later cannot change the
+    // rules of a job already in flight. A worker halfway through an on-site job
+    // must not find the arrival step gone, and a client expecting someone at
+    // their door must not be told nobody is coming.
+    //
+    // Remote jobs (web and app development, design, consulting) run a shorter
+    // lifecycle: requested → assigned → in_progress → completed → … with no
+    // en_route and no arrived. See controllers/workerJobController.js.
+    isRemote: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+
     // ── Granular job lifecycle (worker-driven, Bolt-style) ──────────────────
-    //   requested → assigned → en_route → arrived → in_progress →
-    //   completed → awaiting_payment → paid → closed   (or cancelled)
+    //   on site: requested → assigned → en_route → arrived → in_progress →
+    //            completed → awaiting_payment → paid → closed   (or cancelled)
+    //   remote:  requested → assigned →                in_progress →
+    //            completed → awaiting_payment → paid → closed   (or cancelled)
     // `status` above is derived from this so existing admin views keep working.
     stage: {
       type: String,
@@ -134,9 +152,17 @@ const contactInquirySchema = new mongoose.Schema(
       paidAt: Date,
       closedAt: Date,
     },
-    // On-site arrival validation. The client receives a one-time code; the
-    // worker must enter it (proving they're the dispatched EBUTECH worker)
-    // before work is marked started. Only the hash is stored.
+    // Start-of-work validation. The client receives a one-time code; the worker
+    // must enter it before work is marked started. Only the hash is stored.
+    //
+    // On an on-site job this proves the worker is standing at the client's
+    // door. On a remote job there is no door, and the same code proves the
+    // thing that actually matters in both cases: that the CLIENT agreed work
+    // could begin. The worker holds the tracking code but never this one, so
+    // they cannot start — and therefore cannot bill for — a job the client
+    // hasn't started. Same mechanism, same guarantee, one less journey.
+    // The field keeps the name `arrival` because renaming it would rewrite
+    // every stored booking for a change of vocabulary.
     arrival: {
       codeHash: { type: String, select: false },
       // Plaintext code kept only while arrival is pending, so the client's QR

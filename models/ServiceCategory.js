@@ -44,6 +44,33 @@ const serviceCategorySchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+
+    // ── Which audience forms this category appears on ───────────────────────
+    // An empty array means "every audience", and that default is deliberate.
+    // This replaces a hardcoded allowlist of category names in
+    // utils/segmentRules.js, under which a category added in the admin panel
+    // appeared on NO audience page — it wasn't in any list, and only a code
+    // edit and a redeploy could add it. Hiding by default is how a new
+    // category becomes invisible; showing by default is how it becomes
+    // findable. An admin narrows it afterwards if they want to.
+    segments: {
+      type: [{ type: String, enum: ['residential', 'commercial', 'institutions'] }],
+      default: [],
+    },
+
+    // ── On-site or delivered remotely ───────────────────────────────────────
+    // 'remote' covers work with nothing to travel to — web and app
+    // development, design, consulting. Those jobs skip the travel half of the
+    // lifecycle entirely (no en_route, no arrived); see utils/deliveryMode.js
+    // for how it resolves and controllers/workerJobController.js for what it
+    // changes. A single service can differ from its category — see
+    // Service.deliveryMode — so a mostly-onsite category can hold one remote
+    // service without needing a category of its own.
+    deliveryMode: {
+      type: String,
+      enum: ['onsite', 'remote'],
+      default: 'onsite',
+    },
   },
   { timestamps: true }
 );

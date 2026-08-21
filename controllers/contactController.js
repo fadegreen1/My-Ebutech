@@ -153,6 +153,10 @@ exports.submitContactForm = async (req, res, next) => {
       phone,
       serviceCategory: selection.serviceCategory,
       specificService: selection.specificService,
+      // Stamped once, from the catalogue as it stands right now, and never
+      // recomputed. An admin flipping a category to remote next month must not
+      // rewrite the rules for a job already under way — see utils/deliveryMode.js.
+      isRemote: selection.isRemote,
       state,
       address,
       segment: bookingSegment,
@@ -286,6 +290,10 @@ exports.trackInquiry = async (req, res, next) => {
         code: inquiry.trackingCode,
         status: inquiry.status,
         stage: inquiry.stage || 'requested',
+        // Which tracker to draw. A remote job has no travel steps, so a client
+        // must never be shown "on the way" for one — and the app must not have
+        // to guess from the category name.
+        isRemote: !!inquiry.isRemote,
         serviceCategory: inquiry.serviceCategory && inquiry.serviceCategory.name,
         service: inquiry.specificService && inquiry.specificService.name,
         state: inquiry.state,
@@ -440,8 +448,20 @@ exports.getArrivalCode = async (req, res, next) => {
       return next(new AppError('That does not match the details on this booking.', 403));
     }
 
-    if (inquiry.stage !== 'arrived') {
-      return next(new AppError('Your arrival code becomes available once the professional marks that they have arrived.', 409));
+    // On site the code is available once the worker marks arrival. Remotely
+    // there is no arrival, so it is available once they accept — which is when
+    // it is issued. The identity check above is unchanged and is what keeps
+    // this out of a worker's reach; see the security note on this endpoint.
+    const codeAvailable = inquiry.isRemote
+      ? (!!(inquiry.arrival && inquiry.arrival.sentAt))
+      : inquiry.stage === 'arrived';
+    if (!codeAvailable) {
+      return next(new AppError(
+        inquiry.isRemote
+          ? 'Your start code becomes available once your professional accepts the job.'
+          : 'Your arrival code becomes available once the professional marks that they have arrived.',
+        409,
+      ));
     }
     if (inquiry.arrival.validatedAt || !inquiry.arrival.code) {
       return next(new AppError('This arrival code has already been used.', 409));

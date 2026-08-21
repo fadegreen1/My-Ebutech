@@ -782,17 +782,27 @@ const sendClientWorkerEnRouteEmail = async ({ name, email, worker }) => {
 /* ══════════════════════════════════════════════════════════════════════
    CLIENT — one-time arrival code (anti-fraud validation)
    ══════════════════════════════════════════════════════════════════════ */
-const sendClientArrivalCodeEmail = async ({ name, email, code, qrUrl, worker }) => {
+// Start-of-work code. The same email covers both kinds of job, because it is
+// the same code doing the same job: proving the CLIENT agreed work could begin.
+// Only the framing differs — on site someone is standing at the door, remotely
+// nobody is coming and the QR (which exists so a worker can scan rather than
+// type at your gate) has nothing to be scanned by.
+const sendClientArrivalCodeEmail = async ({ name, email, code, qrUrl, worker, remote }) => {
+  const who = worker && worker.name ? `<strong>${worker.name}</strong> (${worker.profession})` : 'your professional';
+  const showQr = qrUrl && !remote;
+  const label = remote ? 'Start code' : 'Arrival code';
   const bodyHtml = `
-    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Arrival check</p>
-    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Confirm your professional has arrived</h1>
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">${remote ? 'Ready to start' : 'Arrival check'}</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">${remote ? 'Your professional is ready to start' : 'Confirm your professional has arrived'}</h1>
     <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Hello ${name}, ${worker && worker.name ? `<strong>${worker.name}</strong> (${worker.profession})` : 'your professional'} has arrived. Give them this code (or let them scan the QR) to confirm they are the real EBUTECH professional. Only share it with the person at your location.
+      ${remote
+    ? `Hello ${name}, ${who} has accepted your job and is ready to begin. Give them this code when you are happy for work to start — it is what starts the job on your booking. Only share it with them.`
+    : `Hello ${name}, ${who} has arrived. Give them this code (or let them scan the QR) to confirm they are the real EBUTECH professional. Only share it with the person at your location.`}
     </p>
     <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
-      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Arrival code</p>
-      <p style="margin:0 0 ${qrUrl ? '16px' : '0'};font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
-      ${qrUrl ? `<img src="${qrUrl}" width="180" height="180" alt="Arrival QR code" style="display:block;margin:0 auto;border-radius:10px;background:#fff;padding:8px;" />
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">${label}</p>
+      <p style="margin:0 0 ${showQr ? '16px' : '0'};font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+      ${showQr ? `<img src="${qrUrl}" width="180" height="180" alt="Arrival QR code" style="display:block;margin:0 auto;border-radius:10px;background:#fff;padding:8px;" />
       <p style="margin:10px 0 0;font-size:11.5px;color:${COLOR.textSoft};font-family:${FONT_STACK};">The professional can scan this instead of typing the code.</p>` : ''}
     </div>
     <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
@@ -801,11 +811,19 @@ const sendClientArrivalCodeEmail = async ({ name, email, code, qrUrl, worker }) 
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: `Your EBUTECH arrival code: ${code}`,
-    html: emailShell({ preheader: `Arrival code: ${code}`, bodyHtml, footerNote: 'Only share this code with the professional at your location.' }),
-    text: `Hello ${name},\n\nYour professional has arrived. Give them this arrival code to confirm they are the real EBUTECH professional:\n\nArrival code: ${code}\n\nOnly share it with the person at your location. Never pay anyone directly — EBUTECH will send an official payment link when the job is done.`,
+    subject: `Your EBUTECH ${remote ? 'start' : 'arrival'} code: ${code}`,
+    html: emailShell({
+      preheader: `${label}: ${code}`,
+      bodyHtml,
+      footerNote: remote
+        ? 'Only share this code with your assigned professional.'
+        : 'Only share this code with the professional at your location.',
+    }),
+    text: remote
+      ? `Hello ${name},\n\nYour professional has accepted your job and is ready to begin. Give them this start code when you are happy for work to start:\n\nStart code: ${code}\n\nOnly share it with your assigned professional. Never pay anyone directly — EBUTECH will send an official payment link when the job is done.`
+      : `Hello ${name},\n\nYour professional has arrived. Give them this arrival code to confirm they are the real EBUTECH professional:\n\nArrival code: ${code}\n\nOnly share it with the person at your location. Never pay anyone directly — EBUTECH will send an official payment link when the job is done.`,
   });
-  logger.info(`Arrival-code email sent to ${email}`);
+  logger.info(`${remote ? 'Start' : 'Arrival'}-code email sent to ${email}`);
 };
 
 /* ══════════════════════════════════════════════════════════════════════

@@ -1,8 +1,26 @@
 // controllers/workerJobController.js
-// Worker-side job lifecycle actions (Bolt-style):
-//   assigned → en_route → arrived → in_progress → completed
-// Each action is guarded: only the assigned worker may act, and only from the
-// correct preceding stage. Timestamps are recorded at every step.
+// Worker-side job lifecycle actions (Bolt-style). Each action is guarded: only
+// the assigned worker may act, and only from the correct preceding stage.
+// Timestamps are recorded at every step.
+//
+// There are two shapes of job, and which one applies is decided when the
+// booking is created and stamped on it as `isRemote` (see utils/deliveryMode.js):
+//
+//   on site   assigned → en_route → arrived → in_progress → completed
+//   remote    assigned →                      in_progress → completed
+//
+// A remote job — web or app development, design, consulting — has nowhere to
+// travel to, so "on my way" and "I've arrived" are not steps, they are
+// nonsense. Asking a developer to tap "I've arrived" before writing code is the
+// kind of detail that tells a user the software was not built for them.
+//
+// What does NOT change is the code. On an on-site job the client's one-time
+// code proves the worker is standing at their door. On a remote job it proves
+// the same thing that mattered all along: that the client agreed work could
+// begin. The worker holds the tracking code but never the client's code, so
+// they cannot start — and so cannot bill for — a job the client has not
+// started. Remote jobs get the code at ACCEPT rather than at ARRIVED, because
+// that is the moment the equivalent thing becomes true.
 
 'use strict';
 
@@ -51,7 +69,13 @@ function jobView(j) {
     message: j.message,
     preferredDate: j.preferredDate,
     quotedAmount: j.quotedAmount,
+    // Which lifecycle this job runs. The client apps branch on this rather
+    // than guessing from the category name.
+    isRemote: !!j.isRemote,
     arrivalValidated: !!(j.arrival && j.arrival.validatedAt),
+    // Whether the client's start code has been issued yet. On a remote job the
+    // worker needs to know the client has something to read out to them.
+    startCodeSent: !!(j.arrival && j.arrival.sentAt),
     // Has this worker confirmed they're taking the job? The stage stays
     // 'assigned' either way — accepting is a timestamp, not a new stage, so
     // nothing downstream had to change.
@@ -109,16 +133,57 @@ exports.accept = async (req, res, next) => {
     }
     job.stageTimes = job.stageTimes || {};
     if (!job.stageTimes.acceptedAt) job.stageTimes.acceptedAt = new Date();
+
+    // A remote job has no arrival step to hang the code off, so accepting is
+    // where the client gets it. Issued once: accepting twice must not invalidate
+    // a code the client has already been given and may be about to read out.
+    const issueCode = job.isRemote && !(job.arrival && job.arrival.codeHash);
+    let code = null;
+    if (issueCode) {
+      code = String(crypto.randomInt(100000, 1000000));
+      job.arrival = { codeHash: hashToken(code), code, sentAt: new Date(), attempts: 0 };
+    }
     await job.save();
 
-    notifyBooking(job, {
-      title: 'EBUTECH',
-      body: 'Your professional has confirmed your booking.',
-      data: { type: 'job_accepted', code: job.trackingCode },
-    }).catch(() => {});
+    if (code) {
+      // Same delivery as an arrival code, different words: nobody is coming.
+      sendSms(
+        job.phone,
+        `EBUTECH: Your start code is ${code}. Give it to your professional when you are ready for work to begin. Do not share otherwise.`,
+      ).catch(() => {});
+      if (emailEnabled()) {
+        sendClientArrivalCodeEmail({
+          name: job.name, email: job.email, code, remote: true,
+          worker: {
+            name: req.worker.fullName,
+            profession: req.worker.profession,
+            verificationCode: req.worker.verificationCode,
+          },
+        }).catch((e) => logger.error(`Start-code email failed: ${e.message}`));
+      }
+    }
 
-    logger.info(`Job ${job.trackingCode}: ACCEPTED by ${req.worker.workerNumber}`);
-    res.status(200).json({ status: 'success', message: 'Job accepted.', data: jobView(job) });
+    notifyBooking(job, job.isRemote
+      ? {
+        // No code in the body — it renders on a lock screen. Same rule as arrival.
+        title: 'Your professional is ready to start',
+        body: 'Open EBUTECH for your start code and to message them.',
+        data: { type: 'job_accepted', code: job.trackingCode },
+      }
+      : {
+        title: 'EBUTECH',
+        body: 'Your professional has confirmed your booking.',
+        data: { type: 'job_accepted', code: job.trackingCode },
+      }).catch(() => {});
+
+    logger.info(`Job ${job.trackingCode}: ACCEPTED by ${req.worker.workerNumber}${code ? ' (remote — start code sent)' : ''}`);
+    res.status(200).json({
+      status: 'success',
+      message: job.isRemote
+        ? 'Job accepted. The client has been sent a start code — ask them for it when you are ready to begin.'
+        : 'Job accepted.',
+      data: jobView(job),
+    });
   } catch (err) {
     next(err);
   }
@@ -179,6 +244,12 @@ exports.decline = async (req, res, next) => {
 exports.onMyWay = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
+    // Refused here, not merely hidden in the UI. An older app build that still
+    // shows the travel buttons must not be able to push a remote job into a
+    // stage its client is never shown a tracker for.
+    if (job.isRemote) {
+      return next(new AppError('This job is done remotely — there is nowhere to travel to.', 409));
+    }
     if (job.stage !== 'assigned') {
       return next(new AppError('You can only start heading out for a newly assigned job.', 409));
     }
@@ -211,6 +282,9 @@ exports.onMyWay = async (req, res, next) => {
 exports.arrived = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
+    if (job.isRemote) {
+      return next(new AppError('This job is done remotely — there is nowhere to arrive at. Ask the client for their start code instead.', 409));
+    }
     if (!['en_route', 'assigned'].includes(job.stage)) {
       return next(new AppError('You can only mark arrival for a job you are heading to.', 409));
     }
@@ -260,8 +334,19 @@ exports.arrived = async (req, res, next) => {
 exports.validateArrival = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
-    if (job.stage !== 'arrived') {
-      return next(new AppError('You can only validate right after marking that you have arrived.', 409));
+    // On site the code follows arrival. Remotely there is no arrival, so it
+    // follows acceptance — the job is still 'assigned' at that point, and the
+    // code having been issued is what says the worker is ready to begin.
+    const validStage = job.isRemote
+      ? (job.stage === 'assigned' && !!(job.arrival && job.arrival.codeHash))
+      : job.stage === 'arrived';
+    if (!validStage) {
+      return next(new AppError(
+        job.isRemote
+          ? 'Accept the job first — the client is sent their start code when you do.'
+          : 'You can only validate right after marking that you have arrived.',
+        409,
+      ));
     }
     const code = String((req.body && req.body.code) || '').trim();
     if (!/^\d{6}$/.test(code)) {
@@ -286,8 +371,22 @@ exports.validateArrival = async (req, res, next) => {
     job.arrival.code = undefined; // clear the plaintext code + disable the QR
     await job.save();
 
-    logger.info(`Job ${job.trackingCode}: arrival VALIDATED, work started`);
-    res.status(200).json({ status: 'success', message: 'Validated. You can start the job now.', data: jobView(job) });
+    // On site, the client can see work start. Remotely they cannot see
+    // anything at all, so the one moment worth telling them about is this one.
+    if (job.isRemote) {
+      notifyBooking(job, {
+        title: 'Work has started',
+        body: 'Your professional has started on your job.',
+        data: { type: 'job_started', code: job.trackingCode },
+      }).catch(() => {});
+    }
+
+    logger.info(`Job ${job.trackingCode}: ${job.isRemote ? 'start code' : 'arrival'} VALIDATED, work started`);
+    res.status(200).json({
+      status: 'success',
+      message: job.isRemote ? 'Validated. You can start work now.' : 'Validated. You can start the job now.',
+      data: jobView(job),
+    });
   } catch (err) {
     next(err);
   }

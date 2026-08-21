@@ -55,6 +55,18 @@ const serviceSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+
+    // ── On-site or delivered remotely ───────────────────────────────────────
+    // 'inherit' (the default) takes the category's setting, which is what an
+    // admin means almost every time. The two explicit values exist for the
+    // exceptions in both directions: a remote category with one service that
+    // does need a site visit, or an onsite category with one that doesn't.
+    // Without them, every exception would need a category of its own.
+    deliveryMode: {
+      type: String,
+      enum: ['inherit', 'onsite', 'remote'],
+      default: 'inherit',
+    },
   },
   { timestamps: true }
 );

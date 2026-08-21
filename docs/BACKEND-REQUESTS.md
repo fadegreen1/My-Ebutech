@@ -1112,3 +1112,124 @@ have been a dead end on the web while working in the app.
 **Note for the next session:** `worker-portal.css` was renamed to `portal.css`
 and is now shared. If you add a component used by both areas, put it there; if
 it is specific to one, keep it out.
+
+---
+
+## Service catalogue: audience scoping is now DATA, and services can be remote
+
+Two changes to the catalogue, both driven by the same problem: things that
+should have been admin-editable were baked into code, so adding a category in
+the admin panel did not do what an admin reasonably expects.
+
+### What was broken
+
+A category added in the admin panel appeared on **no** audience page. Which
+categories showed on `/residential`, `/commercial` and `/institutions` came from
+a hardcoded list of category **names** in `utils/segmentRules.js`, rendered into
+the page as a `data-allowed` attribute. A new category was in none of the three
+lists, so it was filtered out of all three forms. "Web Development" was added
+and simply never appeared.
+
+The rule also existed twice: `utils/serviceFilter.js` on the server, and a
+hand-copy of it in `public/script.js` (the browser cannot `require` a Node
+module). Two copies of one rule is two things to keep in step.
+
+### What it is now
+
+`ServiceCategory.segments: string[]` — any of `residential`, `commercial`,
+`institutions`. **An empty array means every audience**, and that default is the
+fix: a new category is visible by default rather than invisible by default.
+
+```
+GET /api/services/tree                      → everything (unchanged)
+GET /api/services/tree?segment=residential  → scoped to that audience
+```
+
+The server now applies **both** filters — the admin's category scoping and the
+service-name keyword rules — and drops categories left empty. `public/script.js`
+no longer contains a copy of anything. An unknown or missing `segment` returns
+the full tree: a form showing too much is a bad form, a form showing nothing is
+a broken one.
+
+A boot migration (`utils/ensureCatalogueSegments.js`) copies the old hardcoded
+lists onto the existing categories so nothing moves on the live site, and only
+writes to categories that have never been scoped — it cannot overrule an admin
+later. `utils/segmentRules.js` is kept **only** as the migration's input; it is
+no longer consulted at request time.
+
+### Onsite vs remote
+
+```
+ServiceCategory.deliveryMode   'onsite' | 'remote'              default 'onsite'
+Service.deliveryMode           'inherit' | 'onsite' | 'remote'  default 'inherit'
+```
+
+A service resolves to its own mode if it sets one, otherwise its category's.
+So an admin marks *Web Development* remote and every service under it follows,
+and a single service can break ranks in either direction without needing a
+category of its own. One helper owns the rule: `utils/deliveryMode.js`.
+
+**The catalogue tree now carries the resolved answer**, so no client re-derives
+it:
+
+```jsonc
+{
+  "_id": "...", "name": "Web Development",
+  "segments": [],                 // [] = every audience
+  "deliveryMode": "remote",
+  "isRemote": true,
+  "services": [
+    { "_id": "...", "name": "Website build",
+      "deliveryMode": "inherit",  // raw setting, for the admin panel
+      "isRemote": true }          // resolved answer, for everyone else
+  ]
+}
+```
+
+## Remote jobs: what the app must do differently
+
+`POST /api/contact` stamps **`isRemote`** onto the booking at creation and it is
+**never recomputed**. An admin re-classifying a category next month must not
+rewrite the rules of a job already in flight — a worker halfway through an
+on-site job must not find the arrival step gone, and a client expecting someone
+at their door must not suddenly be told nobody is coming.
+
+Both sides are told which kind of job they are looking at:
+
+- `GET /api/worker/jobs` / `jobView` → `isRemote`, `startCodeSent`
+- `GET /api/contact/track/:code`     → `isRemote`
+
+### The lifecycle
+
+```
+on site   assigned → en_route → arrived → in_progress → completed → …
+remote    assigned →                      in_progress → completed → …
+```
+
+| Endpoint | On a remote job |
+|---|---|
+| `PATCH /api/worker/jobs/:id/accept` | **Also issues the client's start code** and sends it by SMS + email + push. Idempotent: accepting twice does not invalidate a code the client is already holding. |
+| `PATCH /api/worker/jobs/:id/on-my-way` | **409** — "there is nowhere to travel to". |
+| `PATCH /api/worker/jobs/:id/arrived` | **409** — "ask the client for their start code instead". |
+| `POST /api/worker/jobs/:id/validate` | Allowed from stage `assigned` once the code has been issued (rather than from `arrived`). Same 6-digit body, same 5-attempt cap, same clearing of the plaintext on success. |
+| `POST /api/contact/track/:code/arrival-code` | Available once the worker **accepts** rather than once they arrive. Identity check (email/phone on the booking) is unchanged. |
+
+So the worker's flow is exactly what you'd expect on a job with no journey:
+**Accept → enter the client's code → Job done.**
+
+### Security note — unchanged, and load-bearing
+
+The start code is the arrival code doing the job it was always really doing:
+proving the **client** agreed work could begin. The worker holds the tracking
+code but never the client's code, so they cannot start (and so cannot bill for)
+a job the client has not started. `CLAUDE.md` rule 4 applies verbatim — the code
+must never appear on `GET /api/contact/track/:code`.
+
+Push copy for remote jobs carries no code, no client detail and no worker name,
+same as everywhere else (rule 5). Verified by the check script.
+
+### Calling the worker
+
+No new endpoint needed: `GET /api/contact/track/:code` already returns
+`assignedWorker.phone` alongside name, profession, rating and photo. Remote
+clients need it surfaced prominently rather than fetched differently.

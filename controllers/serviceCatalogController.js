@@ -22,6 +22,64 @@ const mongoose = require('mongoose');
 const ServiceCategory = require('../models/ServiceCategory');
 const Service = require('../models/Service');
 const AppError = require('../utils/AppError');
+const { resolveDeliveryMode, isRemoteSelection } = require('../utils/deliveryMode');
+const { serviceAllowed } = require('../utils/serviceFilter');
+
+/** The audience forms a category can be scoped to. */
+const SEGMENTS = ['residential', 'commercial', 'institutions'];
+
+/** Normalise whatever the admin panel sent into a clean segment array. */
+function cleanSegments(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return [];
+  const out = value.map((s) => String(s || '').trim().toLowerCase()).filter((s) => SEGMENTS.includes(s));
+  // De-duped, and "all three ticked" is stored as [] — the same meaning as
+  // "none ticked", and the form's own default. Storing it as [] means a
+  // segment added later automatically includes these categories too.
+  const unique = [...new Set(out)];
+  return unique.length === SEGMENTS.length ? [] : unique;
+}
+
+/** A service's own mode; anything unrecognised means "follow the category". */
+function cleanServiceMode(value) {
+  const v = String(value || '').trim().toLowerCase();
+  return v === 'onsite' || v === 'remote' ? v : 'inherit';
+}
+
+/**
+ * Narrow a full catalogue tree to one audience.
+ *
+ * Exported and pure so it can be checked directly against fixtures — the bug
+ * this replaces was a rule that existed in two places and drifted, so a rule
+ * nothing can verify is not an improvement on it.
+ *
+ * An unknown or absent segment returns the tree untouched. A form showing too
+ * much is a bad form; a form showing nothing is a broken one, and that is the
+ * failure that brought us here.
+ *
+ * @param {Array} tree     output of buildTree()
+ * @param {string} segment 'residential' | 'commercial' | 'institutions'
+ */
+function scopeTreeToSegment(tree, segment) {
+  const seg = String(segment || '').trim().toLowerCase();
+  if (!SEGMENTS.includes(seg)) return tree;
+  return tree
+    // 1. Categories an admin scoped to this audience. [] means every audience.
+    .filter((cat) => !(cat.segments || []).length || cat.segments.includes(seg))
+    // 2. Services whose own name marks them for a different audience — "Church
+    //    CCTV" off the residential form. A name with no audience word in it is
+    //    generic and shows everywhere, so this can never hide a new service.
+    .map((cat) => ({ ...cat, services: (cat.services || []).filter((s) => serviceAllowed(s.name, seg)) }))
+    // 3. Anything left with nothing in it.
+    .filter((cat) => cat.services.length > 0)
+    // 4. Keep the legacy `groups` shim consistent with the filtered services,
+    //    or an older app build would still show what we just removed.
+    .map((cat) => ({ ...cat, groups: (cat.groups || []).map((g) => ({ ...g, services: cat.services })) }));
+}
+
+exports.scopeTreeToSegment = scopeTreeToSegment;
+exports.cleanSegments = cleanSegments;
+exports.SEGMENTS = SEGMENTS;
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -59,11 +117,18 @@ async function buildTree(activeOnly) {
       slug: s.slug,
       isActive: s.isActive,
       displayOrder: s.displayOrder,
+      // Raw setting (for the admin panel) and the resolved answer (for every
+      // client), so nothing downstream has to re-implement the inherit rule.
+      deliveryMode: s.deliveryMode || 'inherit',
+      // `isRemote` is added below, where the category is in hand to inherit from.
     });
   });
 
   return categories.map((cat) => {
-    const svcs = servicesByCategory.get(String(cat._id)) || [];
+    const svcs = (servicesByCategory.get(String(cat._id)) || []).map((s) => ({
+      ...s,
+      isRemote: resolveDeliveryMode(cat, s) === 'remote',
+    }));
     return {
       _id: cat._id,
       name: cat.name,
@@ -72,6 +137,10 @@ async function buildTree(activeOnly) {
       description: cat.description,
       isActive: cat.isActive,
       displayOrder: cat.displayOrder,
+      // [] means every audience. See the note on the model.
+      segments: Array.isArray(cat.segments) ? cat.segments : [],
+      deliveryMode: cat.deliveryMode || 'onsite',
+      isRemote: (cat.deliveryMode || 'onsite') === 'remote',
       services: svcs,
       // Compatibility shim for older app builds — a single implicit group.
       groups: [
@@ -90,10 +159,23 @@ async function buildTree(activeOnly) {
 
 /**
  * GET /api/services/tree — public (active only).
+ * GET /api/services/tree?segment=residential — scoped to one audience.
+ *
+ * The scoping used to live in two places at once: a hardcoded list of category
+ * names in utils/segmentRules.js, injected into the page, and a copy of the
+ * service-name keyword rules in public/script.js because the browser cannot
+ * require a Node module. A category added in the admin panel was in neither,
+ * so it appeared on no audience page at all — which is exactly what happened
+ * to Web Development.
+ *
+ * It is one question now, answered here, by data an admin controls. An unknown
+ * or absent segment returns everything rather than nothing: a form that shows
+ * too much is a bad form, a form that shows nothing is a broken one.
  */
 exports.getPublicTree = async (req, res, next) => {
   try {
-    const tree = await buildTree(true);
+    const full = await buildTree(true);
+    const tree = scopeTreeToSegment(full, req.query.segment);
     res.status(200).json({ status: 'success', results: tree.length, data: tree });
   } catch (err) {
     next(err);
@@ -140,6 +222,10 @@ exports.resolveSelection = async ({ categoryId, serviceId }) => {
   return {
     serviceCategory: { id: category._id, name: category.name },
     specificService: { id: service._id, name: service.name },
+    // Resolved once, here, and stamped onto the booking by the caller. Never
+    // recomputed afterwards — see the note in utils/deliveryMode.js about why a
+    // catalogue change must not rewrite a job already under way.
+    isRemote: isRemoteSelection(category, service),
   };
 };
 
@@ -149,8 +235,12 @@ exports.resolveSelection = async ({ categoryId, serviceId }) => {
 
 exports.createCategory = async (req, res, next) => {
   try {
-    const { name, icon, description, isActive, displayOrder } = req.body;
-    const category = await ServiceCategory.create({ name, icon, description, isActive, displayOrder });
+    const { name, icon, description, isActive, displayOrder, segments, deliveryMode } = req.body;
+    const category = await ServiceCategory.create({
+      name, icon, description, isActive, displayOrder,
+      segments: cleanSegments(segments) || [],
+      deliveryMode: deliveryMode === 'remote' ? 'remote' : 'onsite',
+    });
     res.status(201).json({ status: 'success', data: category });
   } catch (err) {
     if (err.code === 11000) return next(new AppError('A category with this name already exists.', 409));
@@ -160,10 +250,18 @@ exports.createCategory = async (req, res, next) => {
 
 exports.updateCategory = async (req, res, next) => {
   try {
-    const { name, icon, description, isActive, displayOrder } = req.body;
+    const { name, icon, description, isActive, displayOrder, segments, deliveryMode } = req.body;
+    const patch = { name, icon, description, isActive, displayOrder };
+    // `segments` is only touched when the request actually carried it —
+    // omitUndefined would otherwise be the only thing standing between a
+    // partial PATCH (say, the enable/disable toggle) and silently wiping the
+    // audience scoping. cleanSegments returns undefined for an absent key.
+    const segs = cleanSegments(segments);
+    if (segs !== undefined) patch.segments = segs;
+    if (deliveryMode !== undefined) patch.deliveryMode = deliveryMode === 'remote' ? 'remote' : 'onsite';
     const category = await ServiceCategory.findByIdAndUpdate(
       req.params.id,
-      { name, icon, description, isActive, displayOrder },
+      patch,
       { new: true, runValidators: true, omitUndefined: true }
     );
     if (!category) return next(new AppError('Service category not found.', 404));
@@ -199,13 +297,16 @@ exports.deleteCategory = async (req, res, next) => {
 
 exports.createService = async (req, res, next) => {
   try {
-    const { name, category, description, isActive, displayOrder } = req.body;
+    const { name, category, description, isActive, displayOrder, deliveryMode } = req.body;
     if (!category || !isValidId(category)) return next(new AppError('A valid category is required.', 422));
 
     const parentCategory = await ServiceCategory.findById(category);
     if (!parentCategory) return next(new AppError('Parent category not found.', 404));
 
-    const service = await Service.create({ name, category, description, isActive, displayOrder });
+    const service = await Service.create({
+      name, category, description, isActive, displayOrder,
+      deliveryMode: cleanServiceMode(deliveryMode),
+    });
     res.status(201).json({ status: 'success', data: service });
   } catch (err) {
     if (err.code === 11000) return next(new AppError('A service with this name already exists in this category.', 409));
@@ -215,9 +316,10 @@ exports.createService = async (req, res, next) => {
 
 exports.updateService = async (req, res, next) => {
   try {
-    const { name, category, description, isActive, displayOrder } = req.body;
+    const { name, category, description, isActive, displayOrder, deliveryMode } = req.body;
 
     const update = { name, description, isActive, displayOrder };
+    if (deliveryMode !== undefined) update.deliveryMode = cleanServiceMode(deliveryMode);
     if (category) {
       if (!isValidId(category)) return next(new AppError('Invalid category id.', 422));
       const parentCategory = await ServiceCategory.findById(category);
