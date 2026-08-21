@@ -1375,3 +1375,78 @@ by both, so the two people reading one conversation are reading the same thing.
 2. The worker portal's `placeLine` fix: a remote job rendered a bare ", Imo" on
    the home screen, because the address line concatenated around a comma
    instead of joining what exists.
+
+---
+
+## Professions: admin-managed, and they adapt to the job booked
+
+### What was broken
+
+Professions were hardcoded in **four** places, in three different vocabularies:
+
+| Where | Vocabulary | Example |
+|---|---|---|
+| `models/Worker.js` | plural | "Plumbers" |
+| `models/ProfessionalApplication.js` | singular | "Plumber" |
+| `public/admin-dashboard.js` (workers filter) | plural | "Plumbers" |
+| `public/admin-dashboard.js` (applications filter) | singular | "Plumber" |
+
+An applicant chose "Plumber", was approved, and had to be written into a worker
+record whose enum only accepted "Plumbers" — two lists that could never
+validate the same string. And none of them had anything for software work,
+which is why adding Web Development to the catalogue left applicants with no
+profession to apply under.
+
+### What it is now
+
+One `Profession` collection, each linked to the service categories it covers.
+
+```
+GET /api/professions                    active roles
+GET /api/professions?forApplication=1   roles currently open to new applicants
+GET /api/professions?category=<id>      roles covering that category
+```
+
+```jsonc
+{ "_id": "...", "name": "Frontend Developer",
+  "categories": ["<serviceCategoryId>"],   // what it covers
+  "showOnApplication": true,               // offered to new applicants
+  "isActive": true }
+```
+
+Seeded on boot from all three old lists, with the plurals recorded as aliases
+so existing worker records still resolve. **The enums are gone** — a list
+compiled at deploy time would reject a role an admin added this morning.
+
+`showOnApplication` is separate from `isActive` on purpose: "we have enough
+drivers" closes the role to new applicants without orphaning the drivers
+already on the books. Deleting a profession any worker still holds is refused
+for the same reason.
+
+### Workers hold more than one
+
+```
+Worker.profession    string   the primary  (unchanged)
+Worker.professions   string[] every other trade they cover  (NEW)
+```
+
+`GET /api/worker/auth/me` now returns `professions` too.
+
+### The client sees the profession that fits the job
+
+At assignment, `utils/professionForJob.js` picks the profession the worker
+holds that covers the booking's category, and stamps it on
+`assignedWorker.profession`. **The app needs no change for this** — it already
+reads that field. An electrician who also does solar, assigned to a solar job,
+reaches the client as a Solar Engineer.
+
+**The limit is deliberate and load-bearing.** The label is only ever drawn from
+what the worker actually holds — never derived from the category. Deriving it
+would read better and would present anyone as qualified in whatever was booked,
+on a platform whose promise is verified workers doing electrical work in
+people's homes. An electrician sent to a solar job is shown to the client as an
+electrician. The upgrade path is in the data: give them the Solar Engineer
+profession when they earn it and the label follows.
+
+Stamping (rather than resolving on read) also keeps history honest: it records
+how someone was presented on *that* job, even if their professions change later.
