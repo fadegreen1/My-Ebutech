@@ -1323,3 +1323,27 @@ query per row, and degrading to no badge rather than failing the list:
 GET /api/worker/jobs      → each job has `unreadMessages`
 GET /api/client/bookings  → each booking has `unreadMessages` and `isRemote`
 ```
+
+### POST /api/contact — address and property type are now conditional
+
+A remote job has no address for anyone to attend and no property to have a
+type, so demanding them would be asking a client to describe a house nobody is
+going to visit.
+
+The service is now resolved **before** the rest of the form is validated, and:
+
+| Field | On-site | Remote |
+|---|---|---|
+| `address` | required, 5–300 chars | optional, omitted if blank |
+| `propertyType` | required, from the allowed list | optional |
+| `state` | required + region-gated | required, **not** region-gated |
+
+The region gate is skipped for remote work because "do we have someone in Yobe"
+is the wrong question to refuse a website build over. Format validation in
+`middleware/validators.js` is unchanged for values that ARE sent; presence is
+enforced in the controller, which is the only place that knows what was booked.
+
+`ContactInquiry.address` / `.propertyType` are `required` functions keyed on
+`isRemote` to match. Anything rendering a booking should expect them absent on
+remote jobs — the admin dashboard and the new-request email show
+"Remote — delivered online" rather than a blank.

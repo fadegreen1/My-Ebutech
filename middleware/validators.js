@@ -58,9 +58,16 @@ exports.contactFormRules = [
 
   body('state').trim().notEmpty().withMessage('State is required')
     .isLength({ max: 100 }).withMessage('State name cannot exceed 100 characters').escape(),
-  body('address').trim().notEmpty().withMessage('Address is required')
+  // Address and property type are checked for FORMAT here and for PRESENCE in
+  // the controller, because whether they are required depends on the service:
+  // a remote job (web development, design) has no address to attend and no
+  // property to have a type. That answer lives in the catalogue, which this
+  // middleware cannot read, so the controller resolves the service first and
+  // then insists on them for on-site work. Optional here is not optional
+  // overall — see submitContactForm.
+  body('address').optional({ checkFalsy: true }).trim()
     .isLength({ min: 5, max: 300 }).withMessage('Address must be 5–300 characters').escape(),
-  body('propertyType').trim().notEmpty().withMessage('Please select a property type')
+  body('propertyType').optional({ checkFalsy: true }).trim()
     .isIn(ALLOWED_PROPERTY_TYPES)
     .withMessage('Invalid property type selection'),
   body('preferredDate').optional({ checkFalsy: true })

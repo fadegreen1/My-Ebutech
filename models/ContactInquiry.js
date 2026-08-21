@@ -53,7 +53,11 @@ const contactInquirySchema = new mongoose.Schema(
     },
     address: {
       type: String,
-      required: [true, 'Address is required'],
+      // Required for on-site work only. A remote job — web development,
+      // design, consulting — has no address for anyone to attend, and asking
+      // a client to describe a house nobody is visiting is how a form starts
+      // feeling like paperwork. See isRemote below.
+      required: [function () { return !this.isRemote; }, 'Address is required'],
       trim: true,
       minlength: [5, 'Address must be at least 5 characters'],
       maxlength: [300, 'Address cannot exceed 300 characters'],
@@ -69,7 +73,8 @@ const contactInquirySchema = new mongoose.Schema(
     // form), so it isn't tied to a fixed enum. Required per business rule.
     propertyType: {
       type: String,
-      required: [true, 'Property type is required'],
+      // Same rule as `address`: a website has no property type.
+      required: [function () { return !this.isRemote; }, 'Property type is required'],
       trim: true,
       maxlength: [60, 'Property type cannot exceed 60 characters'],
     },

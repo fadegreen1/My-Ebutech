@@ -313,7 +313,7 @@ const sendContactFormEmail = async ({
     infoRow('Booked From', SEGMENT_LABEL[segment] || 'General'),
     infoRow('Phone Number', `<a href="tel:${phone}" style="color:${COLOR.gold};text-decoration:none;">${phone}</a>`),
     infoRow('Email', `<a href="mailto:${email}" style="color:${COLOR.gold};text-decoration:none;">${email}</a>`),
-    infoRow('Address', address),
+    infoRow('Address', address || 'Remote — delivered online'),
     infoRow('State', state),
     infoRow('Service Category', serviceCategoryName || serviceLabel),
     infoRow('Selected Service', specificServiceName || serviceLabel),
@@ -355,7 +355,7 @@ const sendContactFormEmail = async ({
     replyTo: email,
     subject: `New Service Request — ${serviceLabel} — ${name}`,
     html,
-    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\nSelected Service: ${specificServiceName || serviceLabel}\nProperty Type: ${propertyType || '—'}\nPreferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
+    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address || 'Remote — delivered online'}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\nSelected Service: ${specificServiceName || serviceLabel}\nProperty Type: ${propertyType || '—'}\nPreferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
   });
   logger.info(`Admin notification email sent for ${name} (${email})`);
 };

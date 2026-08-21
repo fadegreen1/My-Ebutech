@@ -44,6 +44,15 @@
     config: null,
     uploading: false,
     bookingTab: 'active',
+    // Book-a-service, held in state rather than read off the DOM: this view
+    // re-renders whenever the catalogue or the state list arrives, and a form
+    // that reads itself from the DOM loses half of what was typed each time.
+    catalogue: null,       // null = not loaded
+    catalogueError: null,
+    states: null,          // { active: [...], all: [...] }
+    book: { category: '', service: '', state: '', address: '', propertyType: '',
+            preferredDate: '', message: '', consent: false },
+    booking: false,        // a submission is in flight
   };
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -251,12 +260,43 @@
       .catch(function (err) { state.detailError = err.message; });
   }
 
+  // The whole catalogue, unscoped: someone signed in and booking from their
+  // account is not on a residential or commercial page, so there is no audience
+  // to narrow to. Anything an admin has made active is bookable here.
+  function loadCatalogue() {
+    state.catalogueError = null;
+    return api('GET', '/api/services/tree')
+      .then(function (d) { state.catalogue = (d && d.data) || []; })
+      .catch(function (err) { state.catalogue = null; state.catalogueError = err.message; });
+  }
+
+  function loadStates() {
+    return api('GET', '/api/services/active-states')
+      .then(function (d) { state.states = (d && d.data) || null; })
+      // Not fatal: without this every state simply renders selectable and the
+      // server does the gating, which it does anyway.
+      .catch(function () { state.states = null; });
+  }
+
   function loadConfig() {
     return fetch('/api/app-config', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (d) { state.config = (d && d.data) || null; })
       .catch(function () {});
   }
+
+  // Mirrors ALLOWED_PROPERTY_TYPES in middleware/validators.js, minus the
+  // legacy short labels ("Home", "Shop") that are accepted from older clients
+  // but should not be offered to anyone new. Anything not on the server's list
+  // is rejected there, so this staying in step matters.
+  var PROPERTY_TYPES = [
+    'Home / House', 'Apartment / Flat', 'Duplex', 'Bungalow', 'Self-Contained', 'Estate Home',
+    'Office', 'Shop / Store', 'Supermarket', 'Restaurant / Lounge', 'Hotel / Guest House',
+    'Warehouse', 'Filling Station',
+    'School', 'Church', 'Mosque', 'Hospital / Clinic', 'Estate / Facility',
+    'Government Building', 'Hall / Event Centre',
+    'Other',
+  ];
 
   // ── Booking helpers ──────────────────────────────────────────────────────
   var ACTIVE_STAGES = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress',
@@ -354,8 +394,8 @@
         '<div class="empty-title">Nothing in progress</div>' +
         '<p class="empty-text">When you book a service, you can follow it here from ' +
           'the moment a professional is assigned to the moment they are done.</p>' +
-        '<a class="btn" style="margin-top:18px;display:inline-flex;width:auto" href="/book-a-service">' +
-          'Book a service ' + icon('i-arrow') + '</a>' +
+        '<button class="btn" style="margin-top:18px;display:inline-flex;width:auto" data-go="book">' +
+          'Book a service ' + icon('i-arrow') + '</button>' +
       '</div>';
     }
 
@@ -384,7 +424,7 @@
     }
 
     h += '<div class="group" style="margin-top:4px"><div class="group-body">' +
-      rowLink('i-plus', 'Book a service', 'Tell us what you need', '/book-a-service') +
+      rowBtn('i-plus', 'Book a service', 'Tell us what you need', 'data-go="book"') +
       rowLink('i-shield', 'Safety', 'How we verify every professional', '/community-standards') +
     '</div></div>';
 
@@ -713,6 +753,186 @@
   }
 
   // ── Profile ──────────────────────────────────────────────────────────────
+  // ── Book a service ───────────────────────────────────────────────────────
+  // The form lives inside the account rather than sending people out to
+  // /book-a-service, because everything it needs is already here: who you are,
+  // where you are, and who you booked last time. Filling in your own name and
+  // phone on a page you are signed into is the kind of small insult that makes
+  // an app feel like a website.
+
+  function bookCategory() {
+    return (state.catalogue || []).filter(function (c) {
+      return String(c._id) === String(state.book.category);
+    })[0] || null;
+  }
+
+  function bookService() {
+    var c = bookCategory();
+    if (!c) return null;
+    return (c.services || []).filter(function (s) {
+      return String(s._id) === String(state.book.service);
+    })[0] || null;
+  }
+
+  // Resolved the same way the server resolves it: the service wins if it has
+  // an opinion, otherwise the category's.
+  function bookIsRemote() {
+    var svc = bookService();
+    if (svc && typeof svc.isRemote === 'boolean') return svc.isRemote;
+    var cat = bookCategory();
+    return !!(cat && cat.isRemote);
+  }
+
+  function viewBook() {
+    var c = state.client || {};
+    var b = state.book;
+    var h = subHead('Book a service', 'Tell us what you need');
+
+    if (state.catalogueError) {
+      return h + errorBlock(state.catalogueError, 'data-retry-catalogue');
+    }
+    if (!state.catalogue) {
+      return h + '<div class="card"><p class="hint">Loading services…</p></div>';
+    }
+
+    // Who this is booked as. Read, not retyped — and the one thing that might
+    // actually be missing (a phone number) is called out rather than silently
+    // failing on submit.
+    var missing = [];
+    if (!String(c.fullName || '').trim()) missing.push('name');
+    if (!String(c.phone || '').trim()) missing.push('phone number');
+    h += '<div class="card" style="display:flex;align-items:center;gap:12px">' +
+      '<span class="row-icon row-icon-gold">' + icon('i-person') + '</span>' +
+      '<span style="flex:1;min-width:0">' +
+        '<span class="row-label" style="display:block">' + esc(c.fullName || 'Your details') + '</span>' +
+        '<span class="row-hint" style="display:block">' +
+          esc([c.phone, c.email].filter(Boolean).join(' · ') || 'No contact details yet') + '</span>' +
+      '</span>' +
+      '<button class="btn btn-quiet btn-sm" data-go="profile" style="width:auto;flex:0 0 auto">Edit</button>' +
+    '</div>';
+    if (missing.length) {
+      h += '<p class="hint" style="color:var(--danger);margin:-4px 0 14px">' +
+        'Add your ' + esc(missing.join(' and ')) + ' before booking — your professional needs it.</p>';
+    }
+
+    if (b.repeatFrom) {
+      h += '<div class="card card-gold" style="display:flex;align-items:center;gap:12px">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-repeat') + '</span>' +
+        '<span style="flex:1;min-width:0">' +
+          '<span class="row-label" style="display:block">Asking for ' +
+            esc(b.repeatName || 'your previous professional') + '</span>' +
+          '<span class="row-hint" style="display:block;white-space:normal">We will try. ' +
+            'If they are not free, we will send someone else who is.</span>' +
+        '</span>' +
+        '<button class="icon-btn" type="button" data-book-clear-repeat aria-label="Cancel this request">' +
+          icon('i-close') + '</button>' +
+      '</div>';
+    }
+
+    h += '<form class="card" id="bookForm">';
+
+    // ── What ──
+    h += '<label class="field-label" for="bkCategory">What do you need?</label>';
+    h += '<select class="field" id="bkCategory" data-book="category">' +
+      '<option value="">Choose a service category</option>' +
+      (state.catalogue || []).map(function (cat) {
+        return '<option value="' + esc(cat._id) + '"' +
+          (String(cat._id) === String(b.category) ? ' selected' : '') + '>' +
+          esc(cat.name) + '</option>';
+      }).join('') + '</select>';
+
+    var cat = bookCategory();
+    h += '<label class="field-label" for="bkService" style="margin-top:14px">Which service?</label>';
+    h += '<select class="field" id="bkService" data-book="service"' + (cat ? '' : ' disabled') + '>' +
+      '<option value="">' + (cat ? 'Choose the service you need' : 'Pick a category first') + '</option>' +
+      (cat ? (cat.services || []).map(function (svc) {
+        return '<option value="' + esc(svc._id) + '"' +
+          (String(svc._id) === String(b.service) ? ' selected' : '') + '>' +
+          esc(svc.name) + '</option>';
+      }).join('') : '') + '</select>';
+
+    var remote = bookIsRemote();
+    if (remote && b.service) {
+      // Said before the address question disappears, so its absence reads as
+      // deliberate rather than as a form that failed to load.
+      h += '<div class="card card-gold" style="margin:14px 0 0;padding:14px">' +
+        '<div class="row-label">Delivered online</div>' +
+        '<p class="hint" style="margin-top:4px">Nobody travels to you. Your professional ' +
+        'accepts the job, you get a start code, and you can message or call them ' +
+        'from your booking.</p>' +
+      '</div>';
+    }
+
+    // ── Where — on-site work only ──
+    if (!remote) {
+      var saved = (c.addresses || []);
+      if (saved.length) {
+        h += '<div style="margin-top:16px"><span class="field-label">Saved addresses</span>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+          saved.map(function (a) {
+            var on = b.address === a.address;
+            return '<button type="button" class="pill' + (on ? ' pill-gold' : '') +
+              '" data-book-addr="' + esc(a.id) + '" style="cursor:pointer;border:none;font-family:inherit">' +
+              esc(a.label || 'Address') + '</button>';
+          }).join('') + '</div></div>';
+      }
+      h += '<label class="field-label" for="bkAddress" style="margin-top:14px">Address</label>';
+      h += '<input class="field" id="bkAddress" data-book="address" maxlength="300" ' +
+        'placeholder="Plot 23, Mbaise Road, New Owerri" value="' + esc(b.address) + '" />';
+
+      h += '<label class="field-label" for="bkProperty" style="margin-top:14px">Property type</label>';
+      h += '<select class="field" id="bkProperty" data-book="propertyType">' +
+        '<option value="">Choose one</option>' +
+        PROPERTY_TYPES.map(function (p) {
+          return '<option value="' + esc(p) + '"' + (b.propertyType === p ? ' selected' : '') +
+            '>' + esc(p) + '</option>';
+        }).join('') + '</select>';
+    }
+
+    // ── State — asked either way; it is on every receipt ──
+    var actives = (state.states && state.states.active) || null;
+    var allStates = (state.states && state.states.all) || [];
+    h += '<label class="field-label" for="bkState" style="margin-top:14px">State</label>';
+    h += '<select class="field" id="bkState" data-book="state">' +
+      '<option value="">Choose your state</option>' +
+      allStates.map(function (st) {
+        // Greyed out where EBUTECH has nobody — but only for on-site work,
+        // since a remote professional can serve any state.
+        var off = !remote && actives && actives.indexOf(st) === -1;
+        return '<option value="' + esc(st) + '"' + (off ? ' disabled' : '') +
+          (b.state === st ? ' selected' : '') + '>' + esc(st) +
+          (off ? ' — not available yet' : '') + '</option>';
+      }).join('') + '</select>';
+
+    // ── When + what exactly ──
+    h += '<label class="field-label" for="bkDate" style="margin-top:14px">Preferred date (optional)</label>';
+    h += '<input class="field" id="bkDate" type="date" data-book="preferredDate" value="' +
+      esc(b.preferredDate) + '" min="' + esc(new Date().toISOString().slice(0, 10)) + '" />';
+
+    h += '<label class="field-label" for="bkMessage" style="margin-top:14px">Describe the job</label>';
+    h += '<textarea class="field" id="bkMessage" data-book="message" rows="4" maxlength="2000" ' +
+      'style="resize:vertical;min-height:96px" placeholder="' +
+      esc(remote
+        ? 'What are you looking to build, and what does it need to do?'
+        : 'What needs doing? Anything the professional should know before arriving?') +
+      '">' + esc(b.message) + '</textarea>';
+    h += '<p class="hint" style="margin-top:6px">' +
+      esc(String(b.message || '').trim().length) + ' / 2000 · at least 10 characters</p>';
+
+    h += '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:16px;cursor:pointer">' +
+      '<input type="checkbox" id="bkConsent" data-book="consent" style="margin-top:3px;width:18px;height:18px;accent-color:var(--gold)"' +
+      (b.consent ? ' checked' : '') + ' />' +
+      '<span class="row-hint" style="white-space:normal">I agree to be contacted by EBUTECH about this request.</span>' +
+    '</label>';
+
+    h += '<button class="btn" type="submit" style="margin-top:18px"' +
+      (state.booking ? ' disabled' : '') + '>' +
+      (state.booking ? 'Sending…' : 'Request this service ' + icon('i-arrow')) + '</button>';
+    h += '</form>';
+
+    return h;
+  }
+
   function viewProfile() {
     var c = state.client || {};
     return subHead('Personal details', 'What we call you, and how we reach you') +
@@ -875,12 +1095,14 @@
   var VIEWS = {
     home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
-    security: viewSecurity,
+    security: viewSecurity, book: viewBook,
   };
 
   // Which tab lights up for a given view — detail views keep their parent lit.
   var TAB_FOR = {
     home: 'home', bookings: 'bookings', booking: 'bookings',
+    // Booking is started from Home, so Home stays lit while you fill it in.
+    book: 'home',
     account: 'account', profile: 'account', addresses: 'account',
     notifications: 'account', security: 'account',
   };
@@ -888,16 +1110,28 @@
   function captureInputs() {
     var saved = { values: {}, focusId: null };
     var active = document.activeElement;
-    viewEl.querySelectorAll('input[id]').forEach(function (el) {
-      if (el.value) saved.values[el.id] = el.value;
+    // Selects and textareas as well as inputs. This used to be inputs only,
+    // which was invisible while every form here was one line of text — the
+    // booking form has both, and losing a half-typed job description to a
+    // background refresh is exactly the kind of thing nobody reports, they
+    // just stop using it.
+    viewEl.querySelectorAll('input[id], select[id], textarea[id]').forEach(function (el) {
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        saved.values[el.id] = el.checked ? '1' : '';
+      } else if (el.value) {
+        saved.values[el.id] = el.value;
+      }
       if (el === active) saved.focusId = el.id;
     });
     return saved;
   }
 
   function restoreInputs(saved) {
-    viewEl.querySelectorAll('input[id]').forEach(function (el) {
-      if (saved.values[el.id] !== undefined) el.value = saved.values[el.id];
+    viewEl.querySelectorAll('input[id], select[id], textarea[id]').forEach(function (el) {
+      if (saved.values[el.id] !== undefined) {
+        if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!saved.values[el.id];
+        else el.value = saved.values[el.id];
+      }
       if (saved.focusId === el.id) el.focus();
     });
   }
@@ -930,6 +1164,9 @@
     window.scrollTo(0, 0);
     if (view === 'booking' && param && !state.detail[param]) {
       loadDetail(param).then(render);
+    }
+    if (view === 'book' && !state.catalogue) {
+      Promise.all([loadCatalogue(), loadStates()]).then(render);
     }
   }
 
@@ -982,6 +1219,35 @@
     e.preventDefault();
     if (e.target.id === 'profileForm') return saveProfile(e.target);
     if (e.target.id === 'addrForm') return addAddress(e.target);
+    if (e.target.id === 'bookForm') return submitBooking(e.target);
+  });
+
+  // Every field on the booking form writes straight into state.book. The view
+  // re-renders whenever the catalogue arrives or the service changes shape, and
+  // reading values off the DOM at submit time would mean whatever a re-render
+  // dropped is simply gone.
+  viewEl.addEventListener('input', function (e) {
+    var f = e.target.closest('[data-book]');
+    if (!f) return;
+    var key = f.dataset.book;
+    state.book[key] = f.type === 'checkbox' ? f.checked : f.value;
+    // The character counter is the only thing that needs redrawing as you
+    // type, and re-rendering the whole view for it would fight the cursor.
+    if (key === 'message') {
+      var counter = document.querySelector('#bookForm .hint');
+      if (counter) counter.textContent = String(f.value).trim().length + ' / 2000 · at least 10 characters';
+    }
+  });
+
+  viewEl.addEventListener('change', function (e) {
+    var f = e.target.closest('[data-book]');
+    if (!f) return;
+    var key = f.dataset.book;
+    state.book[key] = f.type === 'checkbox' ? f.checked : f.value;
+    // Changing the category invalidates the service under it, and changing
+    // either can flip the form between on-site and remote — so both redraw.
+    if (key === 'category') { state.book.service = ''; render(); return; }
+    if (key === 'service') { render(); }
   });
 
   viewEl.addEventListener('click', function (e) {
@@ -1017,8 +1283,11 @@
 
     var rebook = t.closest('[data-rebook]');
     if (rebook) {
-      location.href = '/book-a-service?repeatFrom=' + encodeURIComponent(rebook.dataset.rebook) +
-        '&repeatName=' + encodeURIComponent(rebook.dataset.rebookName || '');
+      // Carried into the form rather than sent out to /book-a-service: the
+      // whole appeal of asking for the same person is that it is quick.
+      state.book.repeatFrom = rebook.dataset.rebook;
+      state.book.repeatName = rebook.dataset.rebookName || '';
+      go('book');
       return;
     }
 
@@ -1027,6 +1296,34 @@
     if (t.closest('[data-signout]')) { signOut(); return; }
     if (t.closest('[data-delete-account]')) { deleteAccount(); return; }
 
+    var pick = t.closest('[data-book-addr]');
+    if (pick) {
+      var a = ((state.client && state.client.addresses) || []).filter(function (x) {
+        return String(x.id) === String(pick.dataset.bookAddr);
+      })[0];
+      if (a) {
+        state.book.address = a.address || '';
+        // A saved address carries its state and property type; taking them too
+        // is the difference between a saved address being a shortcut and being
+        // one line of a form you still have to finish.
+        if (a.state) state.book.state = a.state;
+        if (a.propertyType) state.book.propertyType = a.propertyType;
+        render();
+      }
+      return;
+    }
+
+    if (t.closest('[data-book-clear-repeat]')) {
+      state.book.repeatFrom = null; state.book.repeatName = null; render();
+      return;
+    }
+
+    if (t.closest('[data-retry-catalogue]')) {
+      state.catalogueError = null; render();
+      Promise.all([loadCatalogue(), loadStates()]).then(render);
+      return;
+    }
+
     var mk = t.closest('[data-addr-default]');
     if (mk) { setDefaultAddress(mk.dataset.addrDefault); return; }
     var del = t.closest('[data-addr-del]');
@@ -1034,6 +1331,71 @@
   });
 
   // ── Actions ──────────────────────────────────────────────────────────────
+
+  function submitBooking(form) {
+    var c = state.client || {};
+    var b = state.book;
+    var remote = bookIsRemote();
+
+    // Checked here so the message names the field, rather than letting the
+    // server answer with whichever rule it happened to hit first.
+    if (!b.category) { toast('Choose a service category.', 'error'); return; }
+    if (!b.service) { toast('Choose the service you need.', 'error'); return; }
+    if (!String(c.fullName || '').trim()) { toast('Add your name in your profile first.', 'error'); return; }
+    if (!String(c.phone || '').trim()) { toast('Add your phone number in your profile first.', 'error'); return; }
+    if (!String(c.email || '').trim()) { toast('Add your email in your profile first.', 'error'); return; }
+    if (!b.state) { toast('Choose your state.', 'error'); return; }
+    if (!remote && String(b.address || '').trim().length < 5) {
+      toast('Enter the address for this job.', 'error'); return;
+    }
+    if (!remote && !b.propertyType) { toast('Choose a property type.', 'error'); return; }
+    if (String(b.message || '').trim().length < 10) {
+      toast('Describe the job in at least 10 characters.', 'error'); return;
+    }
+    if (!b.consent) { toast('Please agree to be contacted about this request.', 'error'); return; }
+
+    state.booking = true;
+    render();
+
+    api('POST', '/api/contact', {
+      name: c.fullName,
+      email: c.email,
+      phone: c.phone,
+      serviceCategoryId: b.category,
+      specificServiceId: b.service,
+      state: b.state,
+      // Sent empty on a remote job rather than omitted, so the server sees the
+      // same absence it would from any other client.
+      address: remote ? '' : b.address.trim(),
+      propertyType: remote ? '' : b.propertyType,
+      preferredDate: b.preferredDate || undefined,
+      message: b.message.trim(),
+      consent: true,
+      // Booked from inside an account, not from an audience page.
+      segment: 'general',
+      // "Send me the same person as last time". A booking code, never a worker
+      // id — the server proves the booking is this client's before honouring it.
+      repeatFromCode: b.repeatFrom || undefined,
+    }).then(function (d) {
+      var code = (d && d.data && (d.data.trackingCode || d.data.code)) || null;
+      state.booking = false;
+      state.book = { category: '', service: '', state: '', address: '', propertyType: '',
+                     preferredDate: '', message: '', consent: false,
+                     repeatFrom: null, repeatName: null };
+      toast('Booking received.', 'ok');
+      // Straight to the new booking — the thing they now want to look at is
+      // its progress, not an empty form they have just finished with.
+      loadBookings().then(function () {
+        if (code) go('booking', String(code).toUpperCase());
+        else go('bookings');
+      });
+    }).catch(function (err) {
+      state.booking = false;
+      render();
+      toast(err.message, 'error');
+    });
+  }
+
   function saveProfile(form) {
     var btn = form.querySelector('button[type="submit"]');
     var name = form.querySelector('#pName').value.trim();

@@ -102,28 +102,12 @@ exports.submitContactForm = async (req, res, next) => {
       repeatFromCode,
     } = req.body;
 
-    if (!propertyType || !String(propertyType).trim()) {
-      return next(new AppError('Please select a property type.', 400));
-    }
-
-    // Region gate: only accept a booking in a state EBUTECH actually serves
-    // (has an active worker). The form greys out unavailable states, but enforce
-    // it here too so a stale client or a direct API call can't slip one in.
-    // isStateActive fails open when no state has workers yet, so this can never
-    // block every booking on a mis-set roster.
-    if (!state || !String(state).trim()) {
-      return next(new AppError('Please select your state.', 400));
-    }
-    if (!(await isStateActive(state))) {
-      return next(new AppError(
-        `EBUTECH isn't available in ${String(state).trim()} yet. We're expanding fast — please check back soon.`,
-        400,
-      ));
-    }
-
-    const allowedSegments = ['residential', 'commercial', 'institutions', 'general'];
-    const bookingSegment = allowedSegments.includes(segment) ? segment : 'general';
-
+    // The service is resolved FIRST, because whether the rest of this form is
+    // required depends on what was booked. A remote job — web development,
+    // design, consulting — has no address for anyone to attend and no property
+    // to have a type, and demanding them would be asking a client to describe
+    // a house nobody is going to visit.
+    //
     // serviceGroupId is accepted for backward compatibility with older clients
     // but no longer used — the catalogue is Category → Service now.
     void serviceGroupId;
@@ -136,6 +120,37 @@ exports.submitContactForm = async (req, res, next) => {
     } catch (selectionErr) {
       return next(selectionErr);
     }
+    const remote = !!selection.isRemote;
+
+    if (!remote && (!propertyType || !String(propertyType).trim())) {
+      return next(new AppError('Please select a property type.', 400));
+    }
+    if (!remote && (!address || String(address).trim().length < 5)) {
+      return next(new AppError('Please enter the address for this job.', 400));
+    }
+
+    // The state is asked for either way — it tells us where the client is, and
+    // it is on every receipt.
+    if (!state || !String(state).trim()) {
+      return next(new AppError('Please select your state.', 400));
+    }
+    // Region gate: only accept a booking in a state EBUTECH actually serves
+    // (has an active worker). The form greys out unavailable states, but enforce
+    // it here too so a stale client or a direct API call can't slip one in.
+    // isStateActive fails open when no state has workers yet, so this can never
+    // block every booking on a mis-set roster.
+    //
+    // Skipped for remote work: nobody is travelling, so "do we have someone in
+    // Yobe" is the wrong question to refuse a website build over.
+    if (!remote && !(await isStateActive(state))) {
+      return next(new AppError(
+        `EBUTECH isn't available in ${String(state).trim()} yet. We're expanding fast — please check back soon.`,
+        400,
+      ));
+    }
+
+    const allowedSegments = ['residential', 'commercial', 'institutions', 'general'];
+    const bookingSegment = allowedSegments.includes(segment) ? segment : 'general';
 
     const attachments = (req.files || []).map((f) => ({
       filename: f.originalname,
@@ -158,9 +173,12 @@ exports.submitContactForm = async (req, res, next) => {
       // rewrite the rules for a job already under way — see utils/deliveryMode.js.
       isRemote: selection.isRemote,
       state,
-      address,
+      // Left unset rather than filled with a placeholder on a remote job:
+      // "N/A" in an address field is a value that has to be special-cased in
+      // every place that reads it, forever.
+      address: remote ? (String(address || '').trim() || undefined) : address,
       segment: bookingSegment,
-      propertyType: String(propertyType).trim(),
+      propertyType: String(propertyType || '').trim() || undefined,
       preferredDate: preferredDate || undefined,
       message,
       attachments,

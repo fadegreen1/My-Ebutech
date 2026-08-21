@@ -568,7 +568,7 @@ window.openRequestModal = async (id) => {
         <div class="detail-item"><div class="detail-label">State</div><div class="detail-value">${esc(r.state)}</div></div>
         <div class="detail-item"><div class="detail-label">Booked From</div><div class="detail-value">${segmentBadge(r.segment)}</div></div>
         <div class="detail-item"><div class="detail-label">Property Type</div><div class="detail-value">${esc(r.propertyType || '—')}</div></div>
-        <div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(r.address)}</div></div>
+        <div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(r.address || (r.isRemote ? 'Remote — delivered online' : '—'))}</div></div>
         <div class="detail-item"><div class="detail-label">Preferred Date</div><div class="detail-value">${r.preferredDate ? fmtDate(r.preferredDate) : '—'}</div></div>
         <div class="detail-item"><div class="detail-label">Submitted</div><div class="detail-value">${fmtTime(r.createdAt)}</div></div>
         <div class="detail-item"><div class="detail-label">Current Status</div><div class="detail-value">${badgeHtml(r.status)}</div></div>
