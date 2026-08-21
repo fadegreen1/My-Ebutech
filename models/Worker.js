@@ -150,6 +150,10 @@ const workerSchema = new mongoose.Schema(
     notificationPrefs: {
       newJobs: { type: Boolean, default: true },
       payouts: { type: Boolean, default: true },
+      // Messages from a client on a job this worker is already doing. Kept
+      // apart from newJobs on purpose — turning down new work is not the same
+      // as ignoring the client you are currently working for.
+      messages: { type: Boolean, default: true },
     },
     // Fraud / quality flags raised by clients in reviews. High flag counts push
     // a worker down the ranking and surface them for admin review.

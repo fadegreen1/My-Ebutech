@@ -8,6 +8,7 @@ const router = express.Router();
 
 const auth = require('../controllers/clientAuthController');
 const client = require('../controllers/clientController');
+const jobMessages = require('../controllers/jobMessageController');
 const { protectClient } = require('../middleware/clientAuth');
 const { uploadClientAvatar } = require('../middleware/avatarUpload');
 
@@ -105,6 +106,12 @@ router.delete('/me', protectClient, auth.deleteMe);   // Apple requires this pat
 
 // ── Bookings ────────────────────────────────────────────────────────────────
 router.get('/bookings', protectClient, client.myBookings);
+
+// The job thread with the assigned professional. Signed-in only, and matched to
+// the account by the same rule the bookings list uses — the booking's tracking
+// code is not enough, because the assigned worker is given that code too.
+router.get('/bookings/:code/messages', protectClient, jobMessages.clientList);
+router.post('/bookings/:code/messages', protectClient, jobMessages.clientSend);
 
 // ── Saved addresses ─────────────────────────────────────────────────────────
 router.post('/addresses', protectClient, client.addAddress);

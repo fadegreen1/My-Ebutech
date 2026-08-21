@@ -146,6 +146,11 @@ const clientSchema = new mongoose.Schema(
     notificationPrefs: {
       jobUpdates: { type: Boolean, default: true },
       payments: { type: Boolean, default: true },
+      // Messages from the assigned professional on the job thread. Its own
+      // switch rather than folded into jobUpdates: someone who has muted
+      // progress pings still wants to hear that the person doing their job
+      // asked them a question.
+      messages: { type: Boolean, default: true },
       offers: { type: Boolean, default: false },
     },
 

@@ -217,6 +217,7 @@ function clientView(c) {
     notificationPrefs: {
       jobUpdates: (c.notificationPrefs && c.notificationPrefs.jobUpdates) !== false,
       payments: (c.notificationPrefs && c.notificationPrefs.payments) !== false,
+      messages: (c.notificationPrefs && c.notificationPrefs.messages) !== false,
       offers: Boolean(c.notificationPrefs && c.notificationPrefs.offers),
     },
     addresses: (c.addresses || []).map((a) => ({
@@ -1156,7 +1157,7 @@ exports.updateMe = async (req, res, next) => {
 };
 
 /**
- * PATCH /api/client/me/notifications   { jobUpdates?, payments?, offers? }
+ * PATCH /api/client/me/notifications   { jobUpdates?, payments?, messages?, offers? }
  * Only the keys sent are changed, so the app can toggle one switch without
  * having to send the whole object back and risk clobbering another device's
  * change. Enforced in utils/push.js at send time, not just in the UI.
@@ -1164,7 +1165,7 @@ exports.updateMe = async (req, res, next) => {
 exports.updateNotificationPrefs = async (req, res, next) => {
   try {
     const body = req.body || {};
-    const allowed = ['jobUpdates', 'payments', 'offers'];
+    const allowed = ['jobUpdates', 'payments', 'messages', 'offers'];
     const prefs = req.client.notificationPrefs || {};
     allowed.forEach((k) => {
       if (typeof body[k] === 'boolean') prefs[k] = body[k];

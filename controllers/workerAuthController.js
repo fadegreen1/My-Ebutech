@@ -301,6 +301,7 @@ function workerView(w) {
     notificationPrefs: {
       newJobs: (w.notificationPrefs && w.notificationPrefs.newJobs) !== false,
       payouts: (w.notificationPrefs && w.notificationPrefs.payouts) !== false,
+      messages: (w.notificationPrefs && w.notificationPrefs.messages) !== false,
     },
     createdAt: w.createdAt,
   };
@@ -366,14 +367,14 @@ exports.updatePhoto = async (req, res, next) => {
 };
 
 /**
- * PATCH /api/worker/me/notifications   { newJobs?, payouts? }
+ * PATCH /api/worker/me/notifications   { newJobs?, payouts?, messages? }
  * Only the keys sent are changed. Enforced in utils/push.js at send time.
  */
 exports.updateNotificationPrefs = async (req, res, next) => {
   try {
     const body = req.body || {};
     const prefs = req.worker.notificationPrefs || {};
-    ['newJobs', 'payouts'].forEach((k) => {
+    ['newJobs', 'payouts', 'messages'].forEach((k) => {
       if (typeof body[k] === 'boolean') prefs[k] = body[k];
     });
     req.worker.notificationPrefs = prefs;

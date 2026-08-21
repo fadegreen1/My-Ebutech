@@ -136,6 +136,8 @@ const CLIENT_CATEGORY = {
   job_accepted: 'jobUpdates',
   worker_en_route: 'jobUpdates',
   worker_arrived: 'jobUpdates',
+  job_started: 'jobUpdates',
+  job_message: 'messages',
   payment_requested: 'payments',
   payment_confirmed: 'payments',
   offer: 'offers',
@@ -143,6 +145,7 @@ const CLIENT_CATEGORY = {
 
 const WORKER_CATEGORY = {
   job_assigned: 'newJobs',
+  job_message: 'messages',
   payout_processing: 'payouts',
   payout_paid: 'payouts',
 };

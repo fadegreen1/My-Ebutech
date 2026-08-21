@@ -38,6 +38,7 @@ const { initiatePaymentForJob } = require('./paymentController');
 const { sendSms } = require('../utils/sms');
 const { notifyBooking } = require('../utils/push');
 const arrivalQr = require('../utils/arrivalQr');
+const { unreadByBooking } = require('./jobMessageController');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -103,7 +104,15 @@ exports.getMyJobs = async (req, res, next) => {
       'assignedWorker.id': req.worker._id,
       stage: { $nin: ['cancelled'] },
     }).sort({ 'stageTimes.assignedAt': -1, createdAt: -1 });
-    res.status(200).json({ status: 'success', results: jobs.length, data: jobs.map(jobView) });
+
+    // Unread message counts for the badges, in one aggregate rather than a
+    // query per row. Degrades to no badges rather than failing the list.
+    const unread = await unreadByBooking(jobs.map((j) => j._id), 'worker');
+    res.status(200).json({
+      status: 'success',
+      results: jobs.length,
+      data: jobs.map((j) => ({ ...jobView(j), unreadMessages: unread[String(j._id)] || 0 })),
+    });
   } catch (err) {
     next(err);
   }

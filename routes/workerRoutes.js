@@ -7,6 +7,7 @@ const router = express.Router();
 
 const authController = require('../controllers/workerAuthController');
 const jobController = require('../controllers/workerJobController');
+const jobMessages = require('../controllers/jobMessageController');
 const payoutController = require('../controllers/payoutController');
 const deviceController = require('../controllers/deviceController');
 const { uploadWorkerAvatar } = require('../middleware/avatarUpload');
@@ -52,6 +53,12 @@ router.patch('/jobs/:id/on-my-way', protectWorker, jobController.onMyWay);
 router.patch('/jobs/:id/arrived', protectWorker, jobController.arrived);
 router.post('/jobs/:id/validate', protectWorker, jobController.validateArrival);
 router.post('/jobs/:id/complete', protectWorker, jobController.complete);
+
+// The job thread. Matters most on remote jobs, where the worker and client
+// never meet — but available on every job, because "what does the gate code
+// look like" is a question worth having a record of on any of them.
+router.get('/jobs/:id/messages', protectWorker, jobMessages.workerList);
+router.post('/jobs/:id/messages', protectWorker, jobMessages.workerSend);
 
 // ── Earnings & payout history (worker's own, USD only) ───────────────────────
 router.get('/earnings', protectWorker, payoutController.workerEarnings);

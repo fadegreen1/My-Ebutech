@@ -10,6 +10,7 @@
 
 const Client = require('../models/Client');
 const ContactInquiry = require('../models/ContactInquiry');
+const { unreadByBooking } = require('./jobMessageController');
 const AppError = require('../utils/AppError');
 const { isExpoPushToken } = require('../utils/push');
 
@@ -48,7 +49,11 @@ exports.myBookings = async (req, res, next) => {
     const bookings = await ContactInquiry.find(bookingQuery(req.client))
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage status serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount payment review');
+      .select('trackingCode stage status isRemote serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount payment review');
+
+    // Unread message counts for the badges, in one aggregate rather than one
+    // query per booking. Degrades to no badges rather than failing the list.
+    const unread = await unreadByBooking(bookings.map((b) => b._id), 'client');
 
     res.status(200).json({
       status: 'success',
@@ -57,6 +62,9 @@ exports.myBookings = async (req, res, next) => {
         code: b.trackingCode,
         stage: b.stage || 'requested',
         status: b.status,
+        // A remote job draws a different tracker and has no address to show.
+        isRemote: !!b.isRemote,
+        unreadMessages: unread[String(b._id)] || 0,
         serviceCategory: b.serviceCategory && b.serviceCategory.name,
         service: b.specificService && b.specificService.name,
         state: b.state,

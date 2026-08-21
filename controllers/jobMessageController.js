@@ -1,0 +1,264 @@
+// controllers/jobMessageController.js
+// The job thread: a client and their assigned professional, talking about one
+// booking. Both sides live here so the two halves cannot drift apart — the
+// shape of a message, the length limit and the unread rule are stated once.
+//
+// See models/JobMessage.js for why this is async REST rather than a live
+// messenger, and why the tracking code is deliberately not what authorises it.
+//
+// Authorisation, in one sentence each:
+//   worker — a valid worker session AND the job is assigned to them.
+//   client — a valid client session AND the booking matches their account by
+//            the same rule GET /api/client/bookings uses.
+//
+// Neither side can read a thread by knowing a booking code, because the worker
+// is given the booking code and a thread they can write both sides of is not
+// evidence of anything.
+
+'use strict';
+
+const mongoose = require('mongoose');
+const JobMessage = require('../models/JobMessage');
+const ContactInquiry = require('../models/ContactInquiry');
+const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
+const { notifyBooking, notifyWorker } = require('../utils/push');
+
+const MAX_BODY = 2000;
+const PAGE_LIMIT = 200;
+
+/** Messages stop when the job does. A closed job is a record, not a channel. */
+const CLOSED_STAGES = ['closed', 'cancelled'];
+
+/**
+ * The booking-ownership rule for a signed-in client. Deliberately identical to
+ * clientController.bookingQuery — if the two ever disagree, a client can see a
+ * booking in one place and not the other, which reads as data loss.
+ */
+function clientOwns(booking, client) {
+  if (!booking || !client) return false;
+  if (client.email && String(booking.email || '').toLowerCase() === String(client.email).toLowerCase()) {
+    return true;
+  }
+  // An unverified phone proves nothing — anyone can type a number into a
+  // booking form. Same bar as the bookings list.
+  if (client.phoneVerifiedAt) {
+    const mine = String(client.phone || '').replace(/\D/g, '').slice(-10);
+    const theirs = String(booking.phone || '').replace(/\D/g, '').slice(-10);
+    if (mine.length === 10 && mine === theirs) return true;
+  }
+  return false;
+}
+
+/** Shape a message for either side. Identical both ways — there is nothing to hide. */
+const view = (m) => ({
+  id: m._id,
+  from: m.from,
+  body: m.body,
+  authorName: m.authorName || null,
+  createdAt: m.createdAt,
+});
+
+/** Validate and normalise an incoming message body. */
+function readBody(req) {
+  const body = String((req.body && req.body.body) || '').trim();
+  if (!body) throw new AppError('Type a message first.', 400);
+  if (body.length > MAX_BODY) throw new AppError(`Keep it under ${MAX_BODY} characters.`, 400);
+  return body;
+}
+
+/**
+ * Load the thread and mark the other side's messages read.
+ * `side` is who is asking, so we mark what THEY have now seen.
+ */
+async function loadThread(bookingId, side, afterId) {
+  const filter = { booking: bookingId };
+  if (afterId && mongoose.Types.ObjectId.isValid(afterId)) {
+    filter._id = { $gt: new mongoose.Types.ObjectId(afterId) };
+  }
+  const messages = await JobMessage.find(filter).sort({ createdAt: 1 }).limit(PAGE_LIMIT).lean();
+
+  // Reading the thread is what marks it read. Fire-and-forget: a failed
+  // bookkeeping write must never stop someone seeing their messages.
+  JobMessage.updateMany(
+    { booking: bookingId, from: side === 'client' ? 'worker' : 'client', readAt: null },
+    { $set: { readAt: new Date() } },
+  ).catch(() => {});
+
+  return messages.map(view);
+}
+
+/** How many messages the given side has not read yet. */
+function unreadFor(bookingId, side) {
+  return JobMessage.countDocuments({
+    booking: bookingId,
+    from: side === 'client' ? 'worker' : 'client',
+    readAt: null,
+  });
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   WORKER SIDE  —  /api/worker/jobs/:id/messages
+   ════════════════════════════════════════════════════════════════════════ */
+
+async function loadOwnedJob(req) {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) throw new AppError('Job not found.', 404);
+  const job = await ContactInquiry.findById(req.params.id);
+  if (!job) throw new AppError('Job not found.', 404);
+  const assigned = job.assignedWorker && job.assignedWorker.id;
+  if (!assigned || String(assigned) !== String(req.worker._id)) {
+    throw new AppError('This job is not assigned to you.', 403);
+  }
+  return job;
+}
+
+/** GET /api/worker/jobs/:id/messages?after=<messageId> */
+exports.workerList = async (req, res, next) => {
+  try {
+    const job = await loadOwnedJob(req);
+    const messages = await loadThread(job._id, 'worker', req.query.after);
+    res.status(200).json({ status: 'success', results: messages.length, data: { messages, unread: 0 } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** POST /api/worker/jobs/:id/messages   { body } */
+exports.workerSend = async (req, res, next) => {
+  try {
+    const job = await loadOwnedJob(req);
+    if (CLOSED_STAGES.includes(job.stage)) {
+      return next(new AppError('This job is closed, so the thread is read-only now.', 409));
+    }
+    const body = readBody(req);
+
+    const msg = await JobMessage.create({
+      booking: job._id,
+      from: 'worker',
+      body,
+      authorName: req.worker.fullName || null,
+    });
+
+    // No message text and no worker name in the push — it renders on a lock
+    // screen in public. The app fetches the thread once the user taps in.
+    notifyBooking(job, {
+      title: 'New message',
+      body: 'Your professional sent you a message.',
+      data: { type: 'job_message', code: job.trackingCode },
+    }).catch(() => {});
+
+    logger.info(`Job ${job.trackingCode}: message from worker ${req.worker.workerNumber}`);
+    res.status(201).json({ status: 'success', data: view(msg) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/* ════════════════════════════════════════════════════════════════════════
+   CLIENT SIDE  —  /api/client/bookings/:code/messages
+   ════════════════════════════════════════════════════════════════════════ */
+
+async function loadOwnBooking(req) {
+  const code = String(req.params.code || '').trim().toUpperCase();
+  if (!/^EBU-[A-Z0-9]{6}$/.test(code)) throw new AppError('Please enter a valid booking code.', 400);
+  const booking = await ContactInquiry.findOne({ trackingCode: code });
+  // Same answer for "doesn't exist" and "not yours", so this can't be used to
+  // find out which booking codes are real.
+  if (!booking || !clientOwns(booking, req.client)) {
+    throw new AppError('No booking found with that code on your account.', 404);
+  }
+  return booking;
+}
+
+/** GET /api/client/bookings/:code/messages?after=<messageId> */
+exports.clientList = async (req, res, next) => {
+  try {
+    const booking = await loadOwnBooking(req);
+    const messages = await loadThread(booking._id, 'client', req.query.after);
+    res.status(200).json({
+      status: 'success',
+      results: messages.length,
+      data: {
+        messages,
+        unread: 0,
+        // The thread needs someone on the other end of it.
+        canSend: !!(booking.assignedWorker && booking.assignedWorker.id)
+          && !CLOSED_STAGES.includes(booking.stage),
+        worker: booking.assignedWorker && booking.assignedWorker.id ? {
+          name: booking.assignedWorker.name,
+          profession: booking.assignedWorker.profession,
+          phone: booking.assignedWorker.phone,
+        } : null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** POST /api/client/bookings/:code/messages   { body } */
+exports.clientSend = async (req, res, next) => {
+  try {
+    const booking = await loadOwnBooking(req);
+    if (CLOSED_STAGES.includes(booking.stage)) {
+      return next(new AppError('This job is closed, so the thread is read-only now.', 409));
+    }
+    if (!booking.assignedWorker || !booking.assignedWorker.id) {
+      return next(new AppError('You can message your professional once one is assigned.', 409));
+    }
+    const body = readBody(req);
+
+    const msg = await JobMessage.create({
+      booking: booking._id,
+      from: 'client',
+      body,
+      authorName: req.client.fullName || null,
+    });
+
+    // No message text and no client name — same rule, other direction.
+    notifyWorker(booking.assignedWorker.id, {
+      title: 'New message',
+      body: 'A client sent you a message about a job.',
+      data: { type: 'job_message', jobId: String(booking._id) },
+    }).catch(() => {});
+
+    logger.info(`Job ${booking.trackingCode}: message from client`);
+    res.status(201).json({ status: 'success', data: view(msg) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/* ════════════════════════════════════════════════════════════════════════
+   UNREAD COUNTS — for the badges on a list of jobs/bookings
+   ════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Unread counts for many bookings at once, keyed by booking id.
+ * One aggregate rather than a query per row: a worker with fifteen jobs should
+ * not cost fifteen round trips to draw fifteen badges.
+ */
+exports.unreadByBooking = async (bookingIds, side) => {
+  if (!bookingIds || !bookingIds.length) return {};
+  try {
+    const rows = await JobMessage.aggregate([
+      {
+        $match: {
+          booking: { $in: bookingIds.map((id) => new mongoose.Types.ObjectId(String(id))) },
+          from: side === 'client' ? 'worker' : 'client',
+          readAt: null,
+        },
+      },
+      { $group: { _id: '$booking', n: { $sum: 1 } } },
+    ]);
+    return rows.reduce((acc, r) => { acc[String(r._id)] = r.n; return acc; }, {});
+  } catch (err) {
+    // A badge is a nicety. Never fail a job list over one.
+    logger.warn(`Unread-count aggregate failed: ${err.message}`);
+    return {};
+  }
+};
+
+exports.unreadFor = unreadFor;
+exports.clientOwns = clientOwns;
+exports.MAX_BODY = MAX_BODY;

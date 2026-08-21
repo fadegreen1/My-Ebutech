@@ -1233,3 +1233,93 @@ same as everywhere else (rule 5). Verified by the check script.
 No new endpoint needed: `GET /api/contact/track/:code` already returns
 `assignedWorker.phone` alongside name, profession, rating and photo. Remote
 clients need it surfaced prominently rather than fetched differently.
+
+---
+
+## The job thread (client ↔ assigned professional)
+
+Async messaging attached to one booking. Built for remote jobs — a web build is
+mostly conversation — but available on every job, because "what does the gate
+code look like" is worth having a record of on any of them.
+
+**Why async REST and not a live messenger.** Plain documents, polled. A two-week
+web build is asynchronous by nature; nobody is waiting on a typing indicator.
+This way one set of endpoints serves the app and the website with no websocket
+infrastructure to run on Render. Real-time can be layered in front later without
+changing the data.
+
+**Why it exists at all, commercially.** Give remote work only a phone number and
+the relationship moves to WhatsApp on day one. EBUTECH then has no record of
+what was agreed when a client disputes it, and does not see the next job.
+
+### Endpoints
+
+```
+worker  GET  /api/worker/jobs/:id/messages?after=<messageId>
+        POST /api/worker/jobs/:id/messages          { body }
+
+client  GET  /api/client/bookings/:code/messages?after=<messageId>
+        POST /api/client/bookings/:code/messages    { body }
+```
+
+`after` takes the last message id you hold, for cheap polling. Reading a thread
+marks the other side's messages read. Bodies are trimmed, required, and capped
+at 2000 characters.
+
+The client `GET` also returns what the UI needs around the thread:
+
+```jsonc
+{ "data": {
+    "messages": [ { "id": "...", "from": "worker", "body": "...",
+                    "authorName": "Chidi O.", "createdAt": "..." } ],
+    "canSend": true,                       // false before assignment / once closed
+    "worker": { "name": "...", "profession": "...", "phone": "..." }
+} }
+```
+
+### Authorisation — the part that matters
+
+- **worker**: worker session AND the job is assigned to them.
+- **client**: client session AND the booking matches their account by the same
+  rule `GET /api/client/bookings` uses (account email, or a *verified* phone).
+
+Deliberately **not** the booking's tracking code. The assigned worker is given
+that code, so a thread gated on it is a thread the worker can write both sides
+of — which is not evidence of anything. A booking that is not on your account
+returns **404, not 403**, so this cannot be used to discover real booking codes.
+
+**Guests have no thread.** Someone who booked without an account still gets the
+worker's phone number on the tracker, and the UI invites them to create an
+account. Same line Bolt and Uber draw, for the same reason: there is nobody to
+attribute an anonymous message to.
+
+Threads are read-only once a job is `closed` or `cancelled` — a finished job is
+a record, not a channel. The history stays readable.
+
+### Notifications
+
+New type `job_message`, mapped to a new **`messages`** preference on both sides:
+
+```
+client.notificationPrefs  { jobUpdates, payments, messages, offers }
+worker.notificationPrefs  { newJobs, payouts, messages }
+```
+
+Its own switch rather than folded into `jobUpdates`/`newJobs`: someone who muted
+progress pings still wants to know the person doing their job asked a question,
+and turning down *new work* is not the same as ignoring the client you are
+already working for. Both default to true and are enforced at send time in
+`utils/push.js`, so the app needs a toggle for them.
+
+Push copy carries no message text, no client name and no worker name — only
+`{ type: 'job_message', code | jobId }`, per rule 5. Verified by the check script.
+
+### Unread badges
+
+Both list endpoints now carry a count, computed in one aggregate rather than a
+query per row, and degrading to no badge rather than failing the list:
+
+```
+GET /api/worker/jobs      → each job has `unreadMessages`
+GET /api/client/bookings  → each booking has `unreadMessages` and `isRemote`
+```
