@@ -115,6 +115,34 @@ const CATEGORY_ICON_SVGS = {
   '🎓': '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/>',
 };
 const DEFAULT_CATEGORY_ICON_SVG = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>';
+// Badges on the catalogue list, so the two settings that change how a job
+// actually behaves are visible without opening anything. An admin should not
+// have to click into three modals to find out which of their categories is
+// remote.
+function catBadges(cat) {
+  let out = '';
+  if (cat.deliveryMode === 'remote') out += '<span class="cat-tag cat-tag-remote">Remote</span>';
+  const segs = Array.isArray(cat.segments) ? cat.segments : [];
+  // [] means everywhere, which is the norm and not worth a badge.
+  if (segs.length) {
+    const label = segs.map(s => s.charAt(0).toUpperCase() + s.slice(1, 4)).join(' · ');
+    out += `<span class="cat-tag cat-tag-scoped" title="Only on: ${esc(segs.join(', '))}">${esc(label)}</span>`;
+  }
+  return out;
+}
+
+// Only flagged when the service disagrees with its category — agreeing is the
+// default and labelling it would just be noise on every row.
+function svcOverrideBadge(cat, svc) {
+  const mode = svc.deliveryMode;
+  if (mode !== 'onsite' && mode !== 'remote') return '';
+  const catMode = cat.deliveryMode === 'remote' ? 'remote' : 'onsite';
+  if (mode === catMode) return '';
+  return mode === 'remote'
+    ? '<span class="cat-tag cat-tag-remote">Remote</span>'
+    : '<span class="cat-tag cat-tag-scoped">On site</span>';
+}
+
 function categoryIconSvg(cat) {
   const inner = CATEGORY_ICON_SVGS[cat && cat.icon] || DEFAULT_CATEGORY_ICON_SVG;
   return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
@@ -1264,6 +1292,7 @@ function renderCatalogue(query = '') {
       ? visibleServices.map(svc => `
           <div class="svc-row ${svc.isActive ? '' : 'is-disabled'}">
             <span class="svc-name">${esc(svc.name)}</span>
+            ${svcOverrideBadge(cat, svc)}
             ${!svc.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
             <div class="svc-actions">
               <button class="icon-btn${offClass()}"${offAttr()} title="${svc.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleServiceActive('${svc._id}', ${!svc.isActive})">${svc.isActive ? icon('power', 14) : icon('check', 14)}</button>
@@ -1280,6 +1309,7 @@ function renderCatalogue(query = '') {
           <span class="cat-icon">${categoryIconSvg(cat)}</span>
           <span class="cat-title">${esc(cat.name)}</span>
           <span class="cat-count">${totalServices} service${totalServices === 1 ? '' : 's'}</span>
+          ${catBadges(cat)}
           ${!cat.isActive ? '<span class="svc-disabled-tag">Disabled</span>' : ''}
           <div class="cat-actions">
             <button class="icon-btn${offClass()}"${offAttr()} title="${cat.isActive ? 'Disable' : 'Enable'}" onclick="event.stopPropagation(); toggleCategoryActive('${cat._id}', ${!cat.isActive})">${cat.isActive ? icon('power', 14) : icon('check', 14)}</button>
@@ -1375,15 +1405,51 @@ window.openCategoryModal = (id) => {
     document.getElementById('catName').value = cat.name || '';
     document.getElementById('catDescription').value = cat.description || '';
     document.getElementById('catActive').checked = cat.isActive !== false;
+    setCatSegments(cat.segments);
+    document.getElementById('catDelivery').value = cat.deliveryMode === 'remote' ? 'remote' : 'onsite';
   } else {
     titleEl.textContent = 'Add Service Category';
     btnText.textContent = 'Add Category';
     document.getElementById('catName').value = '';
     document.getElementById('catDescription').value = '';
     document.getElementById('catActive').checked = true;
+    // A new category shows everywhere by default. Anything else and an admin
+    // adds a category, cannot find it on any form, and concludes it is broken.
+    setCatSegments([]);
+    document.getElementById('catDelivery').value = 'onsite';
   }
+  updateCatSegmentHint();
   document.getElementById('categoryModal').classList.add('open');
 };
+
+// ─── Audience scoping helpers ────────────────────────────────────────────
+// An empty `segments` array on the server means "every audience", which is
+// also what all three boxes ticked means here. Keeping those two the same
+// thing matters: it is what makes a category added tomorrow visible on a
+// booking form added next year, instead of quietly missing from it.
+function catSegmentBoxes() {
+  return Array.prototype.slice.call(document.querySelectorAll('.catSegment'));
+}
+function allCatSegmentsTicked() {
+  return catSegmentBoxes().every(b => b.checked);
+}
+function readCatSegments() {
+  return allCatSegmentsTicked() ? [] : catSegmentBoxes().filter(b => b.checked).map(b => b.value);
+}
+function setCatSegments(segments) {
+  const list = Array.isArray(segments) ? segments : [];
+  // [] from the server = everywhere = every box ticked.
+  catSegmentBoxes().forEach(b => { b.checked = !list.length || list.indexOf(b.value) !== -1; });
+}
+function updateCatSegmentHint() {
+  const hint = document.getElementById('catSegmentHint');
+  if (!hint) return;
+  const on = catSegmentBoxes().filter(b => b.checked);
+  if (!on.length) hint.textContent = 'Pick at least one, or tick all three to show it everywhere.';
+  else if (on.length === catSegmentBoxes().length) hint.textContent = 'Shown on every booking form, including any added later.';
+  else hint.textContent = 'Shown only on: ' + on.map(b => b.parentNode.textContent.trim()).join(', ') + '.';
+}
+catSegmentBoxes().forEach(b => b.addEventListener('change', updateCatSegmentHint));
 
 document.getElementById('saveCategoryBtn').addEventListener('click', async () => {
   const alertEl = document.getElementById('categoryAlert');
@@ -1394,8 +1460,14 @@ document.getElementById('saveCategoryBtn').addEventListener('click', async () =>
     name: document.getElementById('catName').value.trim(),
     description: document.getElementById('catDescription').value.trim(),
     isActive: document.getElementById('catActive').checked,
+    segments: readCatSegments(),
+    deliveryMode: document.getElementById('catDelivery').value,
   };
   if (!payload.name) { showAlert(alertEl, 'Category name is required.'); return; }
+  if (!payload.segments.length && !allCatSegmentsTicked()) {
+    showAlert(alertEl, 'Pick at least one booking form, or tick all three to show it everywhere.');
+    return;
+  }
 
   btn.classList.add('loading'); btn.disabled = true;
   try {
@@ -1448,6 +1520,7 @@ window.openServiceModal = (id, presetCategoryId) => {
     document.getElementById('svcName').value = svc.name || '';
     document.getElementById('svcDescription').value = svc.description || '';
     document.getElementById('svcActive').checked = svc.isActive !== false;
+    document.getElementById('svcDelivery').value = svc.deliveryMode || 'inherit';
   } else {
     const defaultCatId = presetCategoryId || (state.catalogue[0] && state.catalogue[0]._id);
     populateCategorySelect(catSelect, defaultCatId);
@@ -1456,9 +1529,36 @@ window.openServiceModal = (id, presetCategoryId) => {
     document.getElementById('svcName').value = '';
     document.getElementById('svcDescription').value = '';
     document.getElementById('svcActive').checked = true;
+    document.getElementById('svcDelivery').value = 'inherit';
   }
+  updateSvcDeliveryHint();
   document.getElementById('serviceModal').classList.add('open');
 };
+
+// Spell out what "Same as category" actually resolves to right now, so an
+// admin marking one service remote can see whether they needed to at all.
+function updateSvcDeliveryHint() {
+  const hint = document.getElementById('svcDeliveryHint');
+  const sel = document.getElementById('svcDelivery');
+  if (!hint || !sel) return;
+  if (sel.value === 'remote') {
+    hint.textContent = 'Remote: no travel steps. The worker accepts, the client gets a start code, work begins when it is entered.';
+    return;
+  }
+  if (sel.value === 'onsite') {
+    hint.textContent = 'On site: the full journey — On my way, I have arrived, then the arrival code.';
+    return;
+  }
+  const cat = state.catalogue.find(c => c._id === document.getElementById('svcCategory').value);
+  const mode = cat && cat.deliveryMode === 'remote' ? 'remote' : 'on site';
+  hint.textContent = cat
+    ? `Follows ${cat.name}, which is currently ${mode}.`
+    : 'Follows the parent category.';
+}
+['svcDelivery', 'svcCategory'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', updateSvcDeliveryHint);
+});
 
 document.getElementById('saveServiceBtn').addEventListener('click', async () => {
   const alertEl = document.getElementById('serviceAlert');
@@ -1470,6 +1570,7 @@ document.getElementById('saveServiceBtn').addEventListener('click', async () => 
     name: document.getElementById('svcName').value.trim(),
     description: document.getElementById('svcDescription').value.trim(),
     isActive: document.getElementById('svcActive').checked,
+    deliveryMode: document.getElementById('svcDelivery').value,
   };
   if (!payload.category) { showAlert(alertEl, 'Please choose a parent category.'); return; }
   if (!payload.name) { showAlert(alertEl, 'Service name is required.'); return; }

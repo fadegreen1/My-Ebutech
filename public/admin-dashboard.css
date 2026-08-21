@@ -4,6 +4,8 @@
   --gold:       #F5A623;
   --gold-dark:  #D4891C;
   --gold-light: #FFC04D;
+  /* Tinted gold ground, to match --error-bg / --success-bg above. */
+  --gold-bg:    #fdf4e3;
   --black:      #111111;
   --dark:       #1a1a1a;
   --dark-2:     #222222;
@@ -1355,3 +1357,41 @@ body.role-subadmin .subadmin-note {
   color: var(--gold-dark, #b8860b);
   font-weight: 700;
 }
+
+/* ── Catalogue: delivery mode + audience scoping ─────────────────────────────
+   Two settings that change how a job actually behaves, so they are visible on
+   the list rather than hidden inside a modal. Matches .svc-disabled-tag's
+   shape deliberately — same kind of information, same weight on the page. */
+.cat-tag {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+  padding: 2px 7px; border-radius: 10px; flex-shrink: 0;
+}
+.cat-tag-remote { color: var(--gold-dark); background: var(--gold-bg); }
+.cat-tag-scoped { color: var(--gray-light); background: var(--gray-bg); }
+
+/* Audience checkboxes in the category modal. Wraps rather than scrolls — three
+   items today, and a fourth audience should not push one off the edge. */
+.seg-check-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg-check {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer; user-select: none; background: var(--white);
+  /* 16px so iOS doesn't zoom the modal when the control takes focus. */
+  font-size: 16px; font-weight: 600;
+  transition: border-color 0.15s, background 0.15s;
+}
+.seg-check span { font-size: 13.5px; }
+.seg-check:hover { border-color: var(--gold-dark); }
+.seg-check input { width: 16px; height: 16px; accent-color: var(--gold-dark); cursor: pointer; margin: 0; }
+.seg-check:has(input:checked) { border-color: var(--gold-dark); background: var(--gold-bg); }
+
+.form-hint {
+  display: block; margin-top: 6px;
+  font-size: 12px; line-height: 1.5; color: var(--gray-light);
+}
+
+/* The Active toggle is a bare row, not a .form-group, so it carries no bottom
+   margin of its own — which ran it into whatever label came next once these
+   modals grew past a single toggle. */
+.form-group + .form-group { margin-top: 4px; }
+.modal-body > .form-group[style*="flex-direction:row"] { margin-bottom: 16px; }

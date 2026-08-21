@@ -561,12 +561,40 @@
       <div class="inline-alert" id="categoryAlert"></div>
       <div class="form-group"><label>Category Name *</label><input type="text" id="catName" placeholder="e.g. Electrical Services" /></div>
       <div class="form-group"><label>Description (optional)</label><textarea id="catDescription" rows="2" placeholder="Short description shown to admins"></textarea></div>
-      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
+      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;">
         <label class="toggle-switch">
           <input type="checkbox" id="catActive" checked />
           <span class="toggle-track"></span>
         </label>
         <span style="font-size:13.5px;font-weight:600;">Active (visible on Service Request Form)</span>
+      </div>
+
+      <!-- Which audience booking forms this category appears on. All three
+           ticked is the default and means "everywhere", including any audience
+           added in future. -->
+      <div class="form-group">
+        <label>Show on which booking forms</label>
+        <div class="seg-check-row">
+          <label class="seg-check"><input type="checkbox" class="catSegment" value="residential" checked /><span>Residential</span></label>
+          <label class="seg-check"><input type="checkbox" class="catSegment" value="commercial" checked /><span>Commercial</span></label>
+          <label class="seg-check"><input type="checkbox" class="catSegment" value="institutions" checked /><span>Institutions</span></label>
+        </div>
+        <small class="form-hint" id="catSegmentHint">Shown on every booking form.</small>
+      </div>
+
+      <!-- On-site vs remote. This is the switch that decides whether the job
+           has travel steps at all — see docs/PRODUCT-SPEC.md §2a. -->
+      <div class="form-group">
+        <label>How is this delivered?</label>
+        <select id="catDelivery">
+          <option value="onsite">On site — someone travels</option>
+          <option value="remote">Remote — delivered online</option>
+        </select>
+        <small class="form-hint">
+          Remote jobs skip "On my way" and "I've arrived". The worker accepts, the
+          client is sent a start code, and work begins when the worker enters it.
+          Use this for web and app development, design and consulting.
+        </small>
       </div>
     </div>
     <div class="modal-footer">
@@ -592,12 +620,24 @@
       <div class="form-group"><label>Parent Category *</label><select id="svcCategory"></select></div>
       <div class="form-group"><label>Service Name *</label><input type="text" id="svcName" placeholder="e.g. Changing switches" /></div>
       <div class="form-group"><label>Description (optional)</label><textarea id="svcDescription" rows="2"></textarea></div>
-      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;">
+      <div class="form-group" style="flex-direction:row;align-items:center;gap:10px;">
         <label class="toggle-switch">
           <input type="checkbox" id="svcActive" checked />
           <span class="toggle-track"></span>
         </label>
         <span style="font-size:13.5px;font-weight:600;">Active (visible on Service Request Form)</span>
+      </div>
+
+      <!-- Almost always left on "Same as category". The overrides exist so one
+           exception doesn't need a category of its own. -->
+      <div class="form-group" style="margin-bottom:0;">
+        <label>How is this delivered?</label>
+        <select id="svcDelivery">
+          <option value="inherit">Same as category</option>
+          <option value="onsite">On site — someone travels</option>
+          <option value="remote">Remote — delivered online</option>
+        </select>
+        <small class="form-hint" id="svcDeliveryHint">Follows the parent category.</small>
       </div>
     </div>
     <div class="modal-footer">
