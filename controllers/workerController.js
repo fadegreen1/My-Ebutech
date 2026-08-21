@@ -75,13 +75,35 @@ exports.getWorker = async (req, res, next) => {
   }
 };
 
+
+/**
+ * Normalise the extra professions a worker holds beyond their primary.
+ *
+ * The primary is stripped out — it is already stored in `profession`, and
+ * keeping it in both places means every reader has to de-duplicate. Compared
+ * case-insensitively so "Plumber" and "plumber" cannot both be recorded.
+ */
+function cleanProfessions(value, primary) {
+  if (value === undefined) return undefined;
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const seen = new Set([norm(primary)]);
+  const out = [];
+  (Array.isArray(value) ? value : []).forEach((v) => {
+    const t = String(v || '').trim().slice(0, 80);
+    if (!t || seen.has(norm(t))) return;
+    seen.add(norm(t));
+    out.push(t);
+  });
+  return out.slice(0, 12);
+}
+
 /**
  * POST /api/admin/workers
  * Admin – add a new worker. Verification code is always generated server-side.
  */
 exports.createWorker = async (req, res, next) => {
   try {
-    const { fullName, phone, email, state, profession, notes } = req.body;
+    const { fullName, phone, email, state, profession, professions, notes } = req.body;
 
     const verificationCode = await generateUniqueVerificationCode();
 
@@ -91,6 +113,11 @@ exports.createWorker = async (req, res, next) => {
       email,
       state,
       profession,
+      // Extra trades this person covers. EBUTECH is short-staffed and one
+      // worker often does two — recording it is what lets a client booking
+      // solar be shown "Solar Engineer" rather than whichever label happens to
+      // be primary, and lets the admin see who can actually cover a job.
+      professions: cleanProfessions(professions, profession) || [],
       notes,
       verificationCode,
     });
@@ -152,7 +179,7 @@ exports.sendWorkerLogin = async (req, res, next) => {
  */
 exports.updateWorker = async (req, res, next) => {
   try {
-    const { fullName, phone, email, state, profession, notes, isActive, photoUrl } = req.body;
+    const { fullName, phone, email, state, profession, professions, notes, isActive, photoUrl } = req.body;
 
     const updateFields = {};
     if (fullName !== undefined) updateFields.fullName = fullName;
@@ -160,6 +187,20 @@ exports.updateWorker = async (req, res, next) => {
     if (email !== undefined) updateFields.email = email;
     if (state !== undefined) updateFields.state = state;
     if (profession !== undefined) updateFields.profession = profession;
+    // Only touched when the request carried it, so a partial PATCH — the
+    // activate/deactivate toggle, say — cannot silently wipe a worker's
+    // secondary trades.
+    if (professions !== undefined) {
+      // The primary has to be known to strip it from the list, and a PATCH
+      // that changes only the secondary trades does not carry it — so read the
+      // stored one rather than leaving the primary duplicated in both fields.
+      let primary = profession;
+      if (primary === undefined) {
+        const current = await Worker.findById(req.params.id).select('profession').lean();
+        primary = current && current.profession;
+      }
+      updateFields.professions = cleanProfessions(professions, primary) || [];
+    }
     if (notes !== undefined) updateFields.notes = notes;
     if (isActive !== undefined) updateFields.isActive = isActive;
     // Profile photo the client sees on the tracker. Must be an https URL (we

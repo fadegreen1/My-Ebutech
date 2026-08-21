@@ -17,6 +17,7 @@ const {
 } = require('../utils/email');
 const { resolveSelection } = require('./serviceCatalogController');
 const { isStateActive } = require('../utils/regions');
+const { professionForJob } = require('../utils/professionForJob');
 const { notifyWorker, notifyBooking } = require('../utils/push');
 const { sendSms } = require('../utils/sms');
 const escapeRegex = require('../utils/escapeRegex');
@@ -738,12 +739,25 @@ exports.assignWorker = async (req, res, next) => {
 
     const assignedAt = new Date();
 
+    // Which of this worker's professions to present for THIS job. An
+    // electrician who also does solar, assigned to a solar install, should
+    // reach the client as a Solar Engineer — the answer to the question they
+    // actually asked. Resolved from what the worker genuinely holds, never
+    // invented from the category, so this can never claim a qualification they
+    // do not have. See utils/professionForJob.js.
+    //
+    // Stamped here rather than resolved on every read: one write, and the app,
+    // the website tracker, the emails and the admin all become correct at
+    // once. It also keeps the record honest — how they were presented on this
+    // job, even if their professions change later.
+    const shownProfession = await professionForJob(worker, inquiry.serviceCategory);
+
     inquiry.assignedWorker = {
       id: worker._id,
       name: worker.fullName,
       phone: worker.phone,
       email: worker.email,
-      profession: worker.profession,
+      profession: shownProfession || worker.profession,
       verificationCode: worker.verificationCode,
     };
     inquiry.assignedAt = assignedAt;

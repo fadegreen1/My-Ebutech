@@ -23,6 +23,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const testimonialRoutes = require('./routes/testimonialRoutes');
 const siteContentRoutes = require('./routes/siteContentRoutes');
 const serviceRoutes = require('./routes/serviceRoutes');
+const professionRoutes = require('./routes/professionRoutes');
 const careerRoutes = require('./routes/careerRoutes');
 const newsletterRoutes = require('./routes/newsletterRoutes');
 const workerRoutes = require('./routes/workerRoutes');
@@ -731,6 +732,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/testimonials', testimonialRoutes);
 app.use('/api/site-content', siteContentRoutes); // Public CMS content for the main website
 app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category → Group → Specific Service)
+app.use('/api/professions', professionRoutes); // Public profession list (worker application form, app)
 app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
 app.use('/api/subscribe', newsletterRoutes); // Public footer newsletter signups
 app.use('/api/worker', workerRoutes); // Worker portal: auth + job lifecycle

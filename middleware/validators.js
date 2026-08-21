@@ -152,8 +152,16 @@ exports.workerRules = [
     .isEmail().withMessage('Please provide a valid email address').normalizeEmail(),
   body('state').trim().notEmpty().withMessage('State is required')
     .isLength({ max: 100 }).withMessage('State name cannot exceed 100 characters').escape(),
+  // Presence and length only. The `isIn(Worker.PROFESSIONS)` check that used to
+  // be here was the bug: professions now live in a collection an admin edits,
+  // so a role added this morning would have been rejected by a list compiled at
+  // deploy time — which is precisely the thing this change removes. Whether the
+  // name is one EBUTECH recognises is checked in the controller, where the
+  // collection can actually be read.
   body('profession').trim().notEmpty().withMessage('Profession/sector is required')
-    .isIn(Worker.PROFESSIONS).withMessage('Please select a valid profession/sector'),
+    .isLength({ max: 80 }).withMessage('Profession cannot exceed 80 characters'),
+  body('professions').optional().isArray({ max: 12 })
+    .withMessage('A worker can hold up to 12 professions'),
   body('notes').optional({ checkFalsy: true }).trim()
     .isLength({ max: 500 }).withMessage('Notes cannot exceed 500 characters').escape(),
 ];

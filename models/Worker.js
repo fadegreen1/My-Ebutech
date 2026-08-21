@@ -7,9 +7,15 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
-// Kept in sync with the "Available Professionals" list shown on the public
-// Workforce page (views/pages/workforce.ejs) so the profession a worker is
-// tagged with always matches something a client can actually request.
+// LEGACY. The real list now lives in the Profession collection, which an admin
+// edits — see models/Profession.js. This array is kept only so existing worker
+// records validate and so the workforce page has something to render before
+// the seed runs; it is no longer the source of truth and must not be extended.
+//
+// Note the plurals. The application form offered singulars ("Plumber") from a
+// DIFFERENT hardcoded list, so an approved applicant could not be written into
+// a worker record whose enum only accepted "Plumbers". That is the bug this
+// whole change removes; utils/ensureProfessions.js maps the two together.
 const PROFESSIONS = [
   'Electrical Engineers', 'Solar Engineers', 'Mechanical Engineers', 'Civil Engineers',
   'Industrial Technicians', 'Electricians', 'Plumbers', 'AC Technicians',
@@ -48,11 +54,29 @@ const workerSchema = new mongoose.Schema(
       trim: true,
       maxlength: [100, 'State name cannot exceed 100 characters'],
     },
+    // Every profession this worker holds beyond their primary one. EBUTECH is
+    // short-staffed and one person often covers two trades — an electrician who
+    // also does solar. Recording that is what lets a client booking solar be
+    // shown "Solar Engineer" rather than the label that happens to be first on
+    // the record, and lets the admin see who can actually cover a job.
+    //
+    // Free-form against the Profession collection rather than an enum: the
+    // whole point is that an admin can add a profession without a deploy.
+    professions: {
+      type: [{ type: String, trim: true, maxlength: 80 }],
+      default: [],
+    },
+
     profession: {
       type: String,
       required: [true, 'Profession / sector is required'],
       trim: true,
-      enum: { values: PROFESSIONS, message: 'Please select a valid profession/sector' },
+      // No enum. It used to be one, and it is what made the application form
+      // and the worker record incompatible — two hardcoded lists, two
+      // vocabularies, one of them always wrong. Validity is now "exists in the
+      // Profession collection", checked in the controller where the collection
+      // can actually be read.
+      maxlength: [80, 'Profession cannot exceed 80 characters'],
     },
 
     // Bolt-style unique verification code — clients verify this against the

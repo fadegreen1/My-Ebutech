@@ -40,6 +40,12 @@ const startServer = async () => {
   const ensureCatalogueSegments = require('./utils/ensureCatalogueSegments');
   await ensureCatalogueSegments();
 
+  // Seed the profession list from what used to be three hardcoded arrays that
+  // disagreed with each other, and link each role to the service categories it
+  // covers. Runs once, only into an empty collection, and never fatal.
+  const ensureProfessions = require('./utils/ensureProfessions');
+  await ensureProfessions();
+
   // Repair unique indexes on clients that were built without a null-skipping
   // rule. One of those permits only a single document to omit the field, which
   // silently capped sign-ups at one account (see the file for the full story).

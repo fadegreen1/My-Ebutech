@@ -288,6 +288,10 @@ function workerView(w) {
     fullName: w.fullName,
     workerNumber: w.workerNumber,
     profession: w.profession,
+    // Every trade this worker covers. Shown on their own profile so they can
+    // see what EBUTECH has them down for — and it is what decides which of
+    // these a client is shown on a given job.
+    professions: Array.isArray(w.professions) ? w.professions : [],
     state: w.state,
     email: w.email,
     phone: w.phone,

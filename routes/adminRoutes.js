@@ -10,6 +10,7 @@ const contactController = require('../controllers/contactController');
 const testimonialController = require('../controllers/testimonialController');
 const siteContentController = require('../controllers/siteContentController');
 const serviceCatalogController = require('../controllers/serviceCatalogController');
+const professionController = require('../controllers/professionController');
 const workerController = require('../controllers/workerController');
 const applicationController = require('../controllers/professionalApplicationController');
 const paymentController = require('../controllers/paymentController');
@@ -139,6 +140,14 @@ router.patch('/site-content', protect, restrictTo('admin'), siteContentControlle
 // Reading the tree is open to any admin, but creating/editing/deleting the
 // catalogue is main-admin only — sub-admins cannot edit the Service Catalogue.
 router.get('/services/tree', protect, serviceCatalogController.getAdminTree);
+
+// ── Professions ─────────────────────────────────────────────────────────────
+// What a worker does, as data rather than three hardcoded lists that disagreed.
+// Adding one here puts it on the public application form without a deploy.
+router.get('/professions', protect, professionController.adminList);
+router.post('/professions', protect, restrictTo('admin'), professionController.create);
+router.patch('/professions/:id', protect, restrictTo('admin'), professionController.update);
+router.delete('/professions/:id', protect, restrictTo('admin'), professionController.remove);
 
 // Sync the live catalogue to the built-in master list (main-admin only).
 router.post('/services/sync', protect, restrictTo('admin'), serviceCatalogController.syncCatalogueFromMaster);

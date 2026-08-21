@@ -29,4 +29,11 @@ router.get('/active-states', async (req, res, next) => {
   }
 });
 
+/**
+ * GET /api/professions is mounted separately (see app.js), but the catalogue
+ * and the professions are read together often enough that it is worth saying
+ * here: a profession's `categories` is what links the two, and it is what lets
+ * a client be shown the profession that fits the job they booked.
+ */
+
 module.exports = router;
