@@ -53,6 +53,10 @@
     book: { category: '', service: '', state: '', address: '', propertyType: '',
             preferredDate: '', message: '', consent: false },
     booking: false,        // a submission is in flight
+    thread: {},            // code -> { messages, canSend, worker }
+    threadError: null,
+    sending: false,
+    threadTimer: null,
   };
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -278,6 +282,39 @@
       .catch(function () { state.states = null; });
   }
 
+  // The job thread. Polled while a booking is open rather than pushed: a job
+  // that runs for two weeks is not a conversation anyone is staring at, and a
+  // websocket to hold open for it would be infrastructure bought for nothing.
+  function loadThread(code) {
+    return api('GET', CLIENT + '/bookings/' + encodeURIComponent(code) + '/messages')
+      .then(function (d) {
+        state.thread[code] = (d && d.data) || null;
+        state.threadError = null;
+      })
+      .catch(function (err) {
+        // Keep whatever is already on screen. A blank thread would read as
+        // "your messages are gone", which is a much worse thing to say than
+        // "we could not reach the server".
+        state.threadError = err.message;
+      });
+  }
+
+  function stopThreadPoll() {
+    if (state.threadTimer) { clearInterval(state.threadTimer); state.threadTimer = null; }
+  }
+
+  function startThreadPoll(code) {
+    stopThreadPoll();
+    state.threadTimer = setInterval(function () {
+      // Only while this booking is still the thing on screen, and never on top
+      // of a message being typed — a re-render mid-sentence loses it.
+      if (state.view !== 'booking' || state.param !== code) { stopThreadPoll(); return; }
+      var box = document.getElementById('msgBox');
+      if (box && box.value.trim()) return;
+      loadThread(code).then(render);
+    }, 20000);
+  }
+
   function loadConfig() {
     return fetch('/api/app-config', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
@@ -329,10 +366,23 @@
     { key: 'paid', label: 'Paid' },
   ];
 
-  function journeyIndex(stage) {
-    if (stage === 'awaiting_payment') return JOURNEY.length - 2;
-    if (stage === 'closed') return JOURNEY.length - 1;
-    for (var i = 0; i < JOURNEY.length; i++) if (JOURNEY[i].key === stage) return i;
+  // A remote job has no journey to it, so the tracker must not draw one. Two
+  // steps a client will watch never happen is worse than a shorter tracker.
+  var JOURNEY_REMOTE = [
+    { key: 'requested', label: 'Booking received' },
+    { key: 'assigned', label: 'Professional assigned' },
+    { key: 'in_progress', label: 'Work in progress' },
+    { key: 'completed', label: 'Work complete' },
+    { key: 'paid', label: 'Paid' },
+  ];
+
+  function journeyFor(remote) { return remote ? JOURNEY_REMOTE : JOURNEY; }
+
+  function journeyIndex(stage, remote) {
+    var j = journeyFor(remote);
+    if (stage === 'awaiting_payment') return j.length - 2;
+    if (stage === 'closed') return j.length - 1;
+    for (var i = 0; i < j.length; i++) if (j[i].key === stage) return i;
     return 0;
   }
 
@@ -526,7 +576,9 @@
     if (!d) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
 
     var cancelled = d.stage === 'cancelled';
-    var idx = journeyIndex(d.stage);
+    var remote = !!d.isRemote;
+    var journey = journeyFor(remote);
+    var idx = journeyIndex(d.stage, remote);
 
     h += '<div class="card">' +
       '<div class="job-head">' +
@@ -551,14 +603,19 @@
         'You can book again whenever you are ready.</p></div>';
     } else {
       h += '<div class="card"><div class="group-title" style="margin:0 0 12px 0">Progress</div>';
-      h += JOURNEY.map(function (step, i) {
+      h += journey.map(function (step, i) {
         var done = i < idx, now = i === idx;
         return '<div class="tl-row' + (done ? ' is-done' : '') + (now ? ' is-now' : '') + '">' +
           '<span class="tl-rail"><span class="tl-dot"></span>' +
-            (i < JOURNEY.length - 1 ? '<span class="tl-line"></span>' : '') + '</span>' +
+            (i < journey.length - 1 ? '<span class="tl-line"></span>' : '') + '</span>' +
           '<span class="tl-label">' + esc(step.label) + '</span>' +
         '</div>';
       }).join('');
+      if (remote) {
+        h += '<p class="hint" style="margin-top:10px">This job is delivered online, ' +
+          'so there are no travel steps. Work starts when you give your professional ' +
+          'your start code.</p>';
+      }
       h += '</div>';
     }
 
@@ -582,7 +639,11 @@
           ? '<div class="verify-box">' +
               '<div class="small faint">Their EBUTECH ID</div>' +
               '<div class="verify-code">' + esc(w.verificationCode) + '</div>' +
-              '<p class="hint">Ask to see this before you let anyone in. It must match.</p>' +
+              // Nobody is coming to the door on a remote job, so the warning
+              // that belongs on one would just be noise.
+              '<p class="hint">' + (remote
+                ? 'Their EBUTECH identity, if you want to check who you are dealing with.'
+                : 'Ask to see this before you let anyone in. It must match.') + '</p>' +
             '</div>'
           : '') +
         (w.phone && isActive({ stage: d.stage })
@@ -591,6 +652,8 @@
           : '') +
       '</div>';
     }
+
+    h += threadCard(code, d);
 
     // Payment.
     if (d.payment && d.payment.status && d.payment.status !== 'none') {
@@ -623,6 +686,92 @@
     }
 
     return h;
+  }
+
+
+  // ── The job thread ───────────────────────────────────────────────────────
+  // Shown on every booking, not only remote ones: "what does the gate code
+  // look like" is worth having a record of on any job. It just matters far
+  // more when nobody is ever going to meet.
+  function threadCard(code, d) {
+    var t = state.thread[code];
+    if (!t) return '';
+
+    // Before a professional is assigned there is nobody to talk to, and saying
+    // so beats an empty box that silently refuses to send.
+    if (!t.worker) {
+      if (['cancelled', 'closed'].indexOf(d.stage) !== -1) return '';
+      return '<div class="card">' +
+        '<div class="group-title" style="margin:0 0 8px 0">Messages</div>' +
+        '<p class="hint">You can message your professional as soon as one is assigned.</p>' +
+      '</div>';
+    }
+
+    var msgs = t.messages || [];
+    var h = '<div class="card">' +
+      '<div class="group-title" style="margin:0 0 12px 0">Messages</div>';
+
+    if (state.threadError) {
+      h += '<p class="hint" style="color:var(--danger);margin-bottom:10px">' +
+        esc(state.threadError) + '</p>';
+    }
+
+    if (!msgs.length) {
+      h += '<p class="hint" style="margin-bottom:12px">' +
+        (t.canSend
+          ? 'Nothing here yet. Anything you agree with ' + esc(t.worker.name.split(' ')[0]) +
+            ' is worth putting in writing here.'
+          : 'No messages were sent on this booking.') + '</p>';
+    } else {
+      h += '<div class="thread">' + msgs.map(function (m) {
+        var mine = m.from === 'client';
+        return '<div class="msg' + (mine ? ' msg-mine' : '') + '">' +
+          '<div class="msg-body">' + esc(m.body) + '</div>' +
+          '<div class="msg-meta">' +
+            esc(mine ? 'You' : (m.authorName || t.worker.name || 'Your professional')) +
+            ' · ' + esc(fmtDate(m.createdAt)) +
+          '</div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    if (t.canSend) {
+      h += '<form id="msgForm" style="margin-top:14px">' +
+        '<textarea class="field" id="msgBox" rows="2" maxlength="2000" ' +
+          'style="resize:vertical;min-height:52px" placeholder="Write a message…"></textarea>' +
+        '<button class="btn btn-quiet" type="submit" style="margin-top:10px"' +
+          (state.sending ? ' disabled' : '') + '>' +
+          (state.sending ? 'Sending…' : 'Send') + '</button>' +
+      '</form>';
+    } else if (msgs.length) {
+      h += '<p class="hint" style="margin-top:12px">This job is finished, so the ' +
+        'thread is kept as a record but closed to new messages.</p>';
+    }
+
+    return h + '</div>';
+  }
+
+  function sendMessage(form) {
+    var box = form.querySelector('#msgBox');
+    var body = String(box.value || '').trim();
+    if (!body) { toast('Type a message first.', 'error'); return; }
+    var code = state.param;
+    state.sending = true;
+    // The box is not cleared until the send succeeds — losing what someone
+    // wrote because the network blinked is unforgivable on a message.
+    form.querySelector('button[type="submit"]').disabled = true;
+
+    api('POST', CLIENT + '/bookings/' + encodeURIComponent(code) + '/messages', { body: body })
+      .then(function () {
+        box.value = '';
+        return loadThread(code);
+      })
+      .then(function () { state.sending = false; render(); })
+      .catch(function (err) {
+        state.sending = false;
+        render();
+        toast(err.message, 'error');
+      });
   }
 
   function errorBlock(msg, retryAttr) {
@@ -1162,8 +1311,24 @@
     if (!(opts && opts.fromHash)) writeHash();
     render();
     window.scrollTo(0, 0);
-    if (view === 'booking' && param && !state.detail[param]) {
-      loadDetail(param).then(render);
+    enterView(view, param);
+  }
+
+  /**
+   * Whatever a view needs fetching when it becomes the visible one.
+   *
+   * Extracted because this used to live inside go(), and boot does not call
+   * go() — it sets state and renders directly. So a booking opened from a link,
+   * a bookmark or a refresh got none of it, and the thread simply never
+   * appeared. Anything that loads on arrival belongs here, where both paths
+   * can reach it.
+   */
+  function enterView(view, param) {
+    stopThreadPoll();
+    if (view === 'booking' && param) {
+      if (!state.detail[param]) loadDetail(param).then(render);
+      loadThread(param).then(render);
+      startThreadPoll(param);
     }
     if (view === 'book' && !state.catalogue) {
       Promise.all([loadCatalogue(), loadStates()]).then(render);
@@ -1220,6 +1385,7 @@
     if (e.target.id === 'profileForm') return saveProfile(e.target);
     if (e.target.id === 'addrForm') return addAddress(e.target);
     if (e.target.id === 'bookForm') return submitBooking(e.target);
+    if (e.target.id === 'msgForm') return sendMessage(e.target);
   });
 
   // Every field on the booking form writes straight into state.book. The view
@@ -1560,6 +1726,8 @@
       state.view = start.view;
       state.param = start.param;
       render();
+      // The same arrival work go() does, because this path never calls it.
+      enterView(start.view, start.param);
       return Promise.all([
         loadBookings(),
         loadConfig(),

@@ -1347,3 +1347,31 @@ enforced in the controller, which is the only place that knows what was booked.
 `isRemote` to match. Anything rendering a booking should expect them absent on
 remote jobs — the admin dashboard and the new-request email show
 "Remote — delivered online" rather than a blank.
+
+### Website UI for remote jobs and the thread
+
+**Client account** (`public/account-page.js`): the progress tracker drops the
+two travel steps on a remote booking (five steps, not seven) and says why; the
+worker's ID box drops the "ask to see this before you let anyone in" warning,
+which is nonsense when nobody is coming; and every booking gained a message
+thread under the professional's card, polled every 20s while the booking is
+open and never over a message being typed.
+
+**Worker portal** (`public/worker-dashboard.js`): a remote job shows
+**Accept → 6-digit start code → Job done**, with no travel buttons and no QR
+scan (a QR exists so a worker can scan rather than type at a client's gate).
+The address rows become "Remote — delivered online · client in <state>". Each
+job card carries a collapsed Messages button with the unread count.
+
+Thread styling lives in `public/portal.css` (`.thread`, `.msg`) and is shared
+by both, so the two people reading one conversation are reading the same thing.
+
+**Two bugs found while building this, both worth knowing about:**
+
+1. `account-page.js` boot set `state.view`/`state.param` and rendered directly
+   instead of going through `go()`, so a booking opened from a link, a bookmark
+   or a refresh skipped everything `go()` loads on arrival. Arrival work now
+   lives in `enterView()`, which both paths call.
+2. The worker portal's `placeLine` fix: a remote job rendered a bare ", Imo" on
+   the home screen, because the address line concatenated around a comma
+   instead of joining what exists.

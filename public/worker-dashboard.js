@@ -46,7 +46,28 @@
     jobsError: null,
     earningsError: null,
     uploading: false,
+    // Job threads, keyed by job id. Opened on demand rather than fetched for
+    // every job in the list: a worker with eight jobs does not want eight
+    // conversations loaded to look at one of them.
+    threads: {},       // id -> { messages: [...] }
+    threadOpen: null,  // id of the thread showing its full history
+    threadError: null,
+    sending: false,
   };
+
+  function loadThread(id) {
+    return api('/api/worker/jobs/' + encodeURIComponent(id) + '/messages', 'GET')
+      .then(function (d) {
+        state.threads[id] = (d && d.data) || { messages: [] };
+        state.threadError = null;
+      })
+      .catch(function (err) {
+        // Keep whatever is on screen. An emptied thread reads as lost
+        // messages, which is a far worse thing to tell someone than that the
+        // network is unhappy.
+        state.threadError = err.message;
+      });
+  }
 
   function toLogin() { location.href = '/worker'; }
   if (!token) return toLogin();
@@ -65,6 +86,17 @@
   }
 
   function naira(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
+
+  // "23 Mbaise Road, Imo" — or just "Imo", or "Remote — delivered online".
+  // Built by joining what exists rather than concatenating around a comma,
+  // because a remote job has no address and the old form of this rendered a
+  // bare ", Imo" on the worker's home screen.
+  function placeLine(j) {
+    if (j && j.isRemote) {
+      return 'Remote — delivered online' + (j.state ? ' · client in ' + j.state : '');
+    }
+    return [j && j.address, j && j.state].filter(Boolean).join(', ');
+  }
 
   function fmtDate(iso) {
     try {
@@ -331,7 +363,7 @@
           '<span class="pill pill-gold"><span class="pill-dot"></span>New assignment</span>' +
         '</div>' +
         '<div class="job-service">' + esc(n.service && (n.service.specific || n.service.category) || 'Service request') + '</div>' +
-        '<div class="job-meta">' + esc(n.address || '') + (n.state ? ', ' + esc(n.state) : '') + '</div>' +
+        '<div class="job-meta">' + esc(placeLine(n)) + '</div>' +
         '<button class="btn" style="margin-top:14px" data-open="' + esc(n.id) + '">' +
           'Accept or decline ' + icon('i-arrow') + '</button>' +
       '</div>';
@@ -437,8 +469,14 @@
     }
     rows += row('Client', j.client && j.client.name);
     rows += row('Phone', j.client && j.client.phone, j.client && j.client.phone ? 'tel:' + j.client.phone : null);
-    rows += row('Address', (j.address || '') + (j.state ? ', ' + j.state : ''));
-    rows += row('Property', j.propertyType);
+    if (j.isRemote) {
+      // Said, not left blank. A missing address row on a job reads as data
+      // that failed to load; this reads as the fact it is.
+      rows += row('Where', placeLine(j));
+    } else {
+      rows += row('Address', placeLine(j));
+      rows += row('Property', j.propertyType);
+    }
     rows += row('Details', j.message);
 
     return '<div class="card" data-job="' + esc(j.id) + '">' +
@@ -452,12 +490,82 @@
       '</div>' +
       '<div class="job-rows">' + rows + '</div>' +
       '<div class="job-actions">' + jobActions(j) + '</div>' +
+      threadBlock(j) +
       '<p class="job-msg" data-msg="' + esc(j.id) + '"></p>' +
     '</div>';
   }
 
+
+  // ── The job thread, from the worker's side ───────────────────────────────
+  // Collapsed to a single line until opened, because a job card is a thing you
+  // scan on a phone between other jobs, not a place to read a conversation by
+  // accident. The unread count is what makes it worth a glance.
+  function threadBlock(j) {
+    var id = esc(j.id);
+    var open = state.threadOpen === j.id;
+    var t = state.threads[j.id];
+    var unread = j.unreadMessages || 0;
+
+    // Nothing to say to anyone once the job is closed and nothing was said.
+    if (['closed', 'cancelled'].indexOf(j.stage) !== -1 && !unread && !(t && t.messages && t.messages.length)) {
+      return '';
+    }
+
+    if (!open) {
+      return '<button class="btn btn-quiet" data-action="thread" data-id="' + id + '" ' +
+        'style="margin-top:10px">' + icon('i-chat') + ' Messages' +
+        (unread ? ' <span class="seg-count">' + esc(String(unread)) + '</span>' : '') +
+      '</button>';
+    }
+
+    var h = '<div style="margin-top:12px">';
+    h += '<div class="group-title" style="margin:0 0 10px 0">Messages</div>';
+
+    if (state.threadError) {
+      h += '<p class="hint hint-error">' + esc(state.threadError) + '</p>';
+    }
+    if (!t) {
+      h += '<p class="hint">Loading…</p>';
+    } else if (!(t.messages || []).length) {
+      h += '<p class="hint">Nothing here yet. Anything you agree with the client is ' +
+        'worth putting in writing — this thread is the record if it is ever queried.</p>';
+    } else {
+      h += '<div class="thread">' + t.messages.map(function (m) {
+        var mine = m.from === 'worker';
+        return '<div class="msg' + (mine ? ' msg-mine' : '') + '">' +
+          '<div class="msg-body">' + esc(m.body) + '</div>' +
+          '<div class="msg-meta">' + esc(mine ? 'You' : (m.authorName || 'Client')) +
+            ' · ' + esc(fmtDate(m.createdAt)) + '</div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    if (['closed', 'cancelled'].indexOf(j.stage) === -1) {
+      h += '<div class="inline-form" style="margin-top:12px">' +
+        '<input class="field" type="text" maxlength="2000" placeholder="Write a message…" ' +
+          'data-thread-input="' + id + '" aria-label="Message to the client" />' +
+        '<button class="btn" data-action="send-message" data-id="' + id + '"' +
+          (state.sending ? ' disabled' : '') + '>Send</button>' +
+      '</div>';
+    } else {
+      h += '<p class="hint" style="margin-top:10px">This job is finished, so the thread ' +
+        'is kept as a record but closed to new messages.</p>';
+    }
+
+    h += '<button class="btn btn-ghost" data-action="thread-close" data-id="' + id + '" ' +
+      'style="margin-top:8px">Hide messages</button>';
+    return h + '</div>';
+  }
+
   function jobActions(j) {
     var id = esc(j.id);
+
+    // A remote job has nowhere to travel to, so it has no travel buttons.
+    // Accept, take the client's start code, do the work, done. The server
+    // refuses the travel steps on these jobs anyway; this is the half that
+    // stops a worker being shown a button that cannot work.
+    if (j.isRemote) return remoteJobActions(j, id);
+
     switch (j.stage) {
       case 'assigned':
         return (j.accepted
@@ -489,6 +597,42 @@
                  '<button class="btn" data-action="complete" data-id="' + id + '">Job done</button>' +
                '</div>' +
                '<p class="hint">Enter the agreed amount. EBUTECH collects the payment from the client — never take cash into your own account.</p>';
+      default:
+        return '<p class="hint hint-ok">✓ Completed' +
+                 (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>' +
+               '<p class="hint">Payment is handled by EBUTECH. Your earnings appear under Earnings.</p>';
+    }
+  }
+
+  // Remote jobs: accept → the client is sent a start code → enter it → done.
+  // No QR either: a QR exists so a worker can scan rather than type at a
+  // client's gate, and there is no gate.
+  function remoteJobActions(j, id) {
+    switch (j.stage) {
+      case 'assigned':
+        if (!j.accepted) {
+          return '<button class="btn" data-action="accept" data-id="' + id + '">Accept this job</button>' +
+                 '<button class="btn btn-ghost" data-action="decline" data-id="' + id + '">Can\'t take this job</button>' +
+                 '<p class="hint">This job is done remotely — nobody travels. When you accept, ' +
+                 'the client is sent a start code. Ask them for it when you are ready to begin.</p>';
+        }
+        return '<p class="hint hint-ok">✓ You accepted this job.</p>' +
+               '<div class="inline-form">' +
+                 '<input class="field" type="text" inputmode="numeric" maxlength="6" ' +
+                   'placeholder="6-digit code" data-code="' + id + '" aria-label="Client\'s 6-digit start code" />' +
+                 '<button class="btn" data-action="validate" data-id="' + id + '">Start work</button>' +
+               '</div>' +
+               '<p class="hint">Message or call the client, agree what you are doing, then ask ' +
+               'for their start code. Entering it starts the job.</p>';
+      case 'in_progress':
+        return '<p class="hint hint-ok">✓ Start code validated — work started</p>' +
+               '<div class="inline-form">' +
+                 '<input class="field" type="number" min="1" step="1" inputmode="numeric" ' +
+                   'placeholder="Agreed amount (₦)" data-amount="' + id + '" aria-label="Agreed amount in naira" />' +
+                 '<button class="btn" data-action="complete" data-id="' + id + '">Job done</button>' +
+               '</div>' +
+               '<p class="hint">Enter the agreed amount. EBUTECH collects the payment from the ' +
+               'client — never take money into your own account.</p>';
       default:
         return '<p class="hint hint-ok">✓ Completed' +
                  (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>' +
@@ -730,12 +874,25 @@
    *
    * So the in-flight values (and the caret) are carried across the render.
    */
+  // Fields whose contents must survive a re-render. The list and the key
+  // function are stated once, because capture and restore disagreeing about
+  // which fields count is a bug that only shows up as "it lost what I typed".
+  //
+  // The background refresh runs on a timer, so anything a worker is halfway
+  // through typing — an arrival code, an amount, a message to the client — is
+  // in the path of it.
+  var KEEP_INPUTS = 'input[data-code], input[data-amount], input[data-thread-input]';
+  function inputKey(el) {
+    if (el.hasAttribute('data-code')) return 'c:' + el.getAttribute('data-code');
+    if (el.hasAttribute('data-amount')) return 'a:' + el.getAttribute('data-amount');
+    return 'm:' + el.getAttribute('data-thread-input');
+  }
+
   function captureInputs() {
     var saved = { values: {}, focusKey: null, start: null, end: null };
     var active = document.activeElement;
-    viewEl.querySelectorAll('input[data-code], input[data-amount]').forEach(function (el) {
-      var key = (el.hasAttribute('data-code') ? 'c:' : 'a:') +
-        (el.getAttribute('data-code') || el.getAttribute('data-amount'));
+    viewEl.querySelectorAll(KEEP_INPUTS).forEach(function (el) {
+      var key = inputKey(el);
       if (el.value) saved.values[key] = el.value;
       if (el === active) {
         saved.focusKey = key;
@@ -746,9 +903,8 @@
   }
 
   function restoreInputs(saved) {
-    viewEl.querySelectorAll('input[data-code], input[data-amount]').forEach(function (el) {
-      var key = (el.hasAttribute('data-code') ? 'c:' : 'a:') +
-        (el.getAttribute('data-code') || el.getAttribute('data-amount'));
+    viewEl.querySelectorAll(KEEP_INPUTS).forEach(function (el) {
+      var key = inputKey(el);
       if (saved.values[key] !== undefined) el.value = saved.values[key];
       if (saved.focusKey === key) {
         el.focus();
@@ -874,6 +1030,38 @@
     var action = btn.dataset.action;
 
     if (action === 'scan') { scanQr(id); return; }
+
+    if (action === 'thread') {
+      state.threadOpen = id;
+      render();
+      // Fetched on open, and re-fetched each time: the point of opening it is
+      // to see what is there now.
+      loadThread(id).then(render);
+      return;
+    }
+    if (action === 'thread-close') { state.threadOpen = null; render(); return; }
+
+    if (action === 'send-message') {
+      var box = viewEl.querySelector('[data-thread-input="' + cssEscape(id) + '"]');
+      var body = String((box && box.value) || '').trim();
+      if (!body) { setJobMsg(id, 'Type a message first.', 'error'); return; }
+      state.sending = true;
+      btn.disabled = true;
+      api('/api/worker/jobs/' + encodeURIComponent(id) + '/messages', 'POST', { body: body })
+        .then(function () {
+          // Cleared only on success — losing what someone typed because the
+          // network blinked is unforgivable on a message.
+          if (box) box.value = '';
+          return loadThread(id);
+        })
+        .then(function () { state.sending = false; render(); })
+        .catch(function (err) {
+          state.sending = false;
+          render();
+          setJobMsg(id, err.message, 'error');
+        });
+      return;
+    }
 
     if (action === 'decline') {
       sheet({

@@ -764,3 +764,43 @@ a { color: var(--gold-deep); }
 
 /* Forms inside cards stack rather than sit on one line. */
 #profileForm .field, #addrForm .field { width: 100%; }
+
+/* ── Job thread ──────────────────────────────────────────────────────────────
+   A client and their professional talking about one booking. Shared by the
+   account and the worker portal, because two people reading the same
+   conversation should be reading the same conversation.
+
+   Deliberately not styled as a chat app: no tails, no avatars, no timestamps
+   floating inside bubbles. This is an async thread on a job that may run for
+   weeks, and dressing it as a live messenger sets an expectation of instant
+   replies that nobody on either side has agreed to. */
+.thread {
+  display: flex; flex-direction: column; gap: 10px;
+  /* Long threads scroll inside the card rather than pushing the payment
+     section off the bottom of a phone. */
+  max-height: 340px; overflow-y: auto;
+  padding-right: 2px;
+}
+.msg {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  align-self: flex-start;
+}
+.msg-mine {
+  align-self: flex-end;
+  background: var(--gold-soft);
+  border-color: transparent;
+}
+.msg-body {
+  font-size: 14.5px; line-height: 1.55; color: var(--text);
+  /* A pasted URL or a long token must wrap, not widen the card. */
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.msg-meta {
+  margin-top: 5px;
+  font-size: 11.5px; color: var(--text-faint);
+}
+.hint-error { color: var(--danger); font-weight: 600; }
