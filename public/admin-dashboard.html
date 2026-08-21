@@ -473,9 +473,25 @@
           <select id="wState"><option value="">Select state…</option></select>
         </div>
         <div class="form-group">
-          <label>Profession / Sector *</label>
+          <label>Main profession *</label>
           <select id="wProfession"><option value="">Select profession…</option></select>
         </div>
+      </div>
+      <!-- Every other trade this worker covers. EBUTECH is short-staffed and one
+           person often does two; recording it is what lets a client booking solar
+           see "Solar Engineer" rather than whichever label happens to be main. -->
+      <div class="form-group">
+        <label>Also qualified as</label>
+        <div class="tag-input" id="wProfWrap">
+          <span class="tag-list" id="wProfList"></span>
+          <input type="text" id="wProfInput" placeholder="Add another profession…" list="professionDatalist" />
+        </div>
+        <datalist id="professionDatalist"></datalist>
+        <small class="form-hint">
+          A client booking one of these sees that profession instead of the main
+          one, and you can see who covers a job when assigning. Only add what this
+          worker is genuinely qualified for.
+        </small>
       </div>
       <div class="form-group"><label>Notes (optional)</label><textarea id="wNotes" rows="2" placeholder="Internal notes about this worker"></textarea></div>
       <div class="form-group" id="wActiveRow" style="flex-direction:row;align-items:center;gap:10px;margin-bottom:0;display:none;">
@@ -594,6 +610,23 @@
           Remote jobs skip "On my way" and "I've arrived". The worker accepts, the
           client is sent a start code, and work begins when the worker enters it.
           Use this for web and app development, design and consulting.
+        </small>
+      </div>
+
+      <!-- Professions that can do this work. Creating them here means adding a
+           category and giving people something to apply as is one step, not
+           two screens. -->
+      <div class="form-group" style="margin-bottom:0;">
+        <label>Who does this work?</label>
+        <div class="tag-input" id="catProfWrap">
+          <span class="tag-list" id="catProfList"></span>
+          <input type="text" id="catProfInput" placeholder="Type a profession and press Enter…" />
+        </div>
+        <small class="form-hint">
+          Professions that cover this category — e.g. Frontend Developer, Backend
+          Developer. Anything new is created and added to the worker application
+          form. This is also what lets a client see the right profession for the
+          job they booked.
         </small>
       </div>
     </div>

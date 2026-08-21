@@ -748,62 +748,128 @@ window.deleteRequest = (id) => {
 // WORKERS (Worker Management System + Assignment Workflow)
 // ═══════════════════════════════════════════════════════════════
 
-// Kept in sync with models/Worker.js PROFESSIONS and the public
-// Workforce page's "Available Professionals" list.
-const PROFESSIONS = [
-  'Electrical Engineers', 'Solar Engineers', 'Mechanical Engineers', 'Civil Engineers',
-  'Industrial Technicians', 'Electricians', 'Plumbers', 'AC Technicians',
-  'CCTV Installers', 'Generator Engineers', 'Painters', 'Carpenters',
-  'Furniture Installers', 'POP Installers', 'Tile Installers', 'Welders',
-  'Fabricators', 'Facility Managers', 'Cleaners', 'Security Personnel',
-  'Drivers', 'Heavy Equipment Operators', 'Industrial Safety Officers',
-  'Maintenance Technicians', 'Construction Workers', 'General Labour',
-];
+// Professions used to live here as TWO hardcoded arrays plus a category→
+// profession map — a third vocabulary on top of the two in the models, none of
+// which agreed. They are gone. state.professions is loaded from
+// GET /api/admin/professions, and each profession carries the categories it
+// covers, which is what both the assign picker and the client-facing label now
+// read. Adding a role is an admin action, not a deploy.
 
-const NIGERIA_STATES = [
-  'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
-  'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT - Abuja', 'Gombe',
-  'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos',
-  'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto',
-  'Taraba', 'Yobe', 'Zamfara',
-];
+// ─── Professions ─────────────────────────────────────────────────────────────
+// One list, loaded from the server, replacing the three hardcoded arrays that
+// used to disagree with each other. Everything that offers a profession — this
+// panel, the public application form, the app — now reads the same rows.
+state.professions = [];
 
-// Best-effort default suggestion for the "Assign Worker" profession filter,
-// based on the request's Service Category name. Admin can always override
-// the dropdown manually — this just saves a click in the common case
-// (e.g. a CCTV request pre-filters to CCTV Installers).
-const CATEGORY_PROFESSION_MAP = {
-  'electrical services': 'Electricians',
-  'solar services': 'Solar Engineers',
-  'cctv & security systems': 'CCTV Installers',
-  'air conditioning services': 'AC Technicians',
-  'plumbing & water services': 'Plumbers',
-  'fabrication & construction support': 'Fabricators',
-  'industrial services': 'Industrial Technicians',
-  'oil & gas services': 'Industrial Safety Officers',
-  'mechanical & hydraulic services': 'Mechanical Engineers',
-  'interior & finishing services': 'POP Installers',
-  'furniture & interior services': 'Furniture Installers',
-  'appliance repair services': 'Maintenance Technicians',
-};
-function suggestProfession(categoryName) {
-  return CATEGORY_PROFESSION_MAP[String(categoryName || '').trim().toLowerCase()] || '';
+async function loadProfessions() {
+  try {
+    const res = await api('GET', '/admin/professions');
+    state.professions = (res && res.data) || [];
+  } catch (err) {
+    // Not fatal: the selects fall back to whatever they already hold, and the
+    // tag inputs still accept free text, which is how a new profession gets
+    // created anyway.
+    state.professions = state.professions || [];
+  }
+  refreshProfessionSelects();
 }
 
+function refreshProfessionSelects() {
+  const names = state.professions.filter(p => p.isActive !== false).map(p => p.name);
+  const opts = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+
+  const filter = document.getElementById('workerProfessionFilter');
+  if (filter) {
+    const keep = filter.value;
+    filter.innerHTML = '<option value="">All Professions</option>' + opts;
+    filter.value = keep;
+  }
+  const main = document.getElementById('wProfession');
+  if (main) {
+    const keep = main.value;
+    main.innerHTML = '<option value="">Select profession…</option>' + opts;
+    // A worker created before this profession list existed may hold a label
+    // that is no longer offered. Keep it selectable rather than silently
+    // blanking their record the next time someone opens the modal.
+    if (keep && names.indexOf(keep) === -1) {
+      main.innerHTML += `<option value="${esc(keep)}" selected>${esc(keep)}</option>`;
+    }
+    main.value = keep;
+  }
+  const dl = document.getElementById('professionDatalist');
+  if (dl) dl.innerHTML = opts;
+
+  const appFilter = document.getElementById('appProfessionFilter');
+  if (appFilter) {
+    const keep = appFilter.value;
+    appFilter.innerHTML = '<option value="">All Professions</option>' + opts;
+    appFilter.value = keep;
+  }
+}
+
+/**
+ * A free-typing tag list. Deliberately not a fixed multi-select: the point of
+ * moving professions into the database is that an admin can add one that did
+ * not exist a moment ago, and a picker of existing values cannot express that.
+ */
+function tagInput(wrapId, listId, inputId) {
+  const wrap = document.getElementById(wrapId);
+  const list = document.getElementById(listId);
+  const input = document.getElementById(inputId);
+  if (!wrap || !list || !input) return null;
+
+  let values = [];
+  const norm = (v) => String(v || '').trim().toLowerCase();
+
+  function paint() {
+    list.innerHTML = values.map((v, i) =>
+      `<span class="tag">${esc(v)}<button type="button" data-tag-rm="${i}" aria-label="Remove ${esc(v)}">×</button></span>`
+    ).join('');
+  }
+  function add(raw) {
+    const v = String(raw || '').trim().slice(0, 80);
+    if (!v || values.some(x => norm(x) === norm(v))) { input.value = ''; return; }
+    values.push(v);
+    input.value = '';
+    paint();
+  }
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input.value); return; }
+    // Backspace on an empty box removes the last tag — the behaviour every
+    // tag input has, and its absence is immediately annoying.
+    if (e.key === 'Backspace' && !input.value && values.length) { values.pop(); paint(); }
+  });
+  // Typed but never confirmed: committing on blur stops a value being silently
+  // dropped because someone tabbed to Save instead of pressing Enter.
+  input.addEventListener('blur', () => add(input.value));
+  wrap.addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-tag-rm]');
+    if (rm) { values.splice(Number(rm.dataset.tagRm), 1); paint(); return; }
+    input.focus();
+  });
+
+  return {
+    get: () => values.slice(),
+    set: (next) => { values = (next || []).map(String).filter(Boolean); paint(); },
+    clear: () => { values = []; input.value = ''; paint(); },
+    flush: () => add(input.value),
+  };
+}
+
+const catProfTags = tagInput('catProfWrap', 'catProfList', 'catProfInput');
+const workerProfTags = tagInput('wProfWrap', 'wProfList', 'wProfInput');
+
 function populateWorkerStaticSelects() {
-  const professionOptions = PROFESSIONS.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  // Professions are no longer static — they come from the database via
+  // loadProfessions(), so a role added this morning is selectable this
+  // morning. Only the states are genuinely fixed.
   const stateOptions = NIGERIA_STATES.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
-
-  const profFilter = document.getElementById('workerProfessionFilter');
-  if (profFilter) profFilter.innerHTML = '<option value="">All Professions</option>' + professionOptions;
-
-  const wProfession = document.getElementById('wProfession');
-  if (wProfession) wProfession.innerHTML = '<option value="">Select profession…</option>' + professionOptions;
-
   const wState = document.getElementById('wState');
   if (wState) wState.innerHTML = '<option value="">Select state…</option>' + stateOptions;
 }
 populateWorkerStaticSelects();
+loadProfessions();
 
 async function loadWorkers() {
   const wrap = document.getElementById('workersTableWrap');
@@ -837,7 +903,9 @@ function renderWorkersTable() {
       <td><div class="td-name">${esc(w.fullName)}</div><div class="td-sub">${esc(w.email)}</div></td>
       <td><span class="worker-loc-pill">${esc(w.state) || '—'}</span></td>
       <td>${esc(w.phone)}</td>
-      <td>${esc(w.profession)}</td>
+      <td>${esc(w.profession)}${(w.professions || []).length
+        ? `<span class="prof-extra" title="Also: ${esc((w.professions || []).join(', '))}">+${(w.professions || []).length}</span>`
+        : ''}</td>
       <td><span class="worker-code-pill">${esc(w.verificationCode)}</span></td>
       <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span></td>
       <td style="white-space:nowrap;">
@@ -872,6 +940,7 @@ document.getElementById('addWorkerBtn').addEventListener('click', () => {
   ['wFullName', 'wPhone', 'wEmail', 'wNotes'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('wState').value = '';
   document.getElementById('wProfession').value = '';
+  if (workerProfTags) workerProfTags.clear();
   document.getElementById('wActive').checked = true;
   hideAlert(document.getElementById('workerAlert'));
   document.getElementById('workerModal').classList.add('open');
@@ -924,6 +993,7 @@ window.openWorkerModal = (id) => {
   document.getElementById('wEmail').value = w.email || '';
   document.getElementById('wState').value = w.state || '';
   document.getElementById('wProfession').value = w.profession || '';
+  if (workerProfTags) workerProfTags.set(w.professions || []);
   document.getElementById('wNotes').value = w.notes || '';
   document.getElementById('wActive').checked = w.isActive !== false;
   hideAlert(document.getElementById('workerAlert'));
@@ -941,6 +1011,9 @@ document.getElementById('saveWorkerBtn').addEventListener('click', async () => {
     email: document.getElementById('wEmail').value.trim(),
     state: document.getElementById('wState').value,
     profession: document.getElementById('wProfession').value,
+    // Every other trade this worker covers. Sent on create and on edit, so a
+    // secondary qualification can be added or removed like any other field.
+    professions: workerProfTags ? (workerProfTags.flush(), workerProfTags.get()) : [],
     notes: document.getElementById('wNotes').value.trim(),
   };
   if (editingWorkerId) payload.isActive = document.getElementById('wActive').checked;
@@ -992,7 +1065,9 @@ document.getElementById('printWorkersBtn').addEventListener('click', () => {
       <td>${esc(w.fullName)}</td>
       <td>${esc(w.email)}</td>
       <td>${esc(w.phone)}</td>
-      <td>${esc(w.profession)}</td>
+      <td>${esc(w.profession)}${(w.professions || []).length
+        ? `<span class="prof-extra" title="Also: ${esc((w.professions || []).join(', '))}">+${(w.professions || []).length}</span>`
+        : ''}</td>
       <td>${esc(w.state)}</td>
       <td>${esc(w.verificationCode)}</td>
     </tr>`).join('');
@@ -1070,12 +1145,23 @@ async function initAssignWorkerPicker(r) {
   const assignBtn = document.getElementById('assignWorkerBtn');
   if (!profSelect || !workerSelect || !assignBtn) return; // nothing to wire
 
-  profSelect.innerHTML = '<option value="">All professions</option>' +
-    PROFESSIONS.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  // Professions that cover the booked category. This is the answer to "who can
+  // actually do this job", and it comes from the same links that decide which
+  // profession the client is shown.
+  const categoryId = String((r.serviceCategory && (r.serviceCategory.id || r.serviceCategory._id)) || '');
+  const covering = (state.professions || [])
+    .filter(p => p.isActive !== false && (p.categories || []).indexOf(categoryId) !== -1)
+    .map(p => p.name);
+  const coveringSet = new Set(covering.map(n => String(n).toLowerCase()));
 
-  const suggested = suggestProfession(r.serviceCategory?.name);
-  if (suggested) profSelect.value = suggested;
+  profSelect.innerHTML = '<option value="">All professions</option>'
+    + (state.professions || []).filter(p => p.isActive !== false)
+        .map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
 
+  // Left on "All professions" on purpose. Pre-filtering to one hides everyone
+  // else, and EBUTECH is short-staffed — the person who can take the job is
+  // often not the one whose MAIN profession matches. So show everybody, and
+  // mark who covers it.
   async function refreshWorkerOptions() {
     workerSelect.innerHTML = '<option value="">Loading workers…</option>';
     try {
@@ -1087,8 +1173,29 @@ async function initAssignWorkerPicker(r) {
         workerSelect.innerHTML = '<option value="">No active workers for this profession</option>';
         return;
       }
+
+      // Does this worker hold ANY profession covering the booked category —
+      // main or secondary? That is the whole point of recording more than one.
+      const holds = (w) => [w.profession].concat(w.professions || [])
+        .filter(Boolean).map(x => String(x).toLowerCase());
+      const canDoIt = (w) => holds(w).some(x => coveringSet.has(x));
+
+      // Qualified first. An admin scanning a long list should not have to read
+      // all of it to find the two people who can take the job.
+      const ranked = workers.slice().sort((a, b) => (canDoIt(b) ? 1 : 0) - (canDoIt(a) ? 1 : 0));
+
       workerSelect.innerHTML = '<option value="">Select a worker…</option>' +
-        workers.map(w => `<option value="${w._id}">${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})</option>`).join('');
+        ranked.map(w => {
+          // The profession this worker would be presented to the CLIENT as, so
+          // the admin can see it before assigning rather than after.
+          const shown = holds(w).findIndex(x => coveringSet.has(x));
+          const label = shown >= 0
+            ? [w.profession].concat(w.professions || []).filter(Boolean)[shown]
+            : w.profession;
+          const mark = canDoIt(w) ? '✓ ' : '';
+          const extra = shown > 0 ? ` — client sees "${label}"` : '';
+          return `<option value="${w._id}">${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}</option>`;
+        }).join('');
     } catch (err) {
       workerSelect.innerHTML = '<option value="">Failed to load workers</option>';
     }
@@ -1407,6 +1514,13 @@ window.openCategoryModal = (id) => {
     document.getElementById('catActive').checked = cat.isActive !== false;
     setCatSegments(cat.segments);
     document.getElementById('catDelivery').value = cat.deliveryMode === 'remote' ? 'remote' : 'onsite';
+    // Professions already covering this category, so an admin can see what is
+    // there before adding to it.
+    if (catProfTags) {
+      catProfTags.set((state.professions || [])
+        .filter(p => (p.categories || []).indexOf(String(cat._id)) !== -1)
+        .map(p => p.name));
+    }
   } else {
     titleEl.textContent = 'Add Service Category';
     btnText.textContent = 'Add Category';
@@ -1417,6 +1531,7 @@ window.openCategoryModal = (id) => {
     // adds a category, cannot find it on any form, and concludes it is broken.
     setCatSegments([]);
     document.getElementById('catDelivery').value = 'onsite';
+    if (catProfTags) catProfTags.clear();
   }
   updateCatSegmentHint();
   document.getElementById('categoryModal').classList.add('open');
@@ -1462,6 +1577,9 @@ document.getElementById('saveCategoryBtn').addEventListener('click', async () =>
     isActive: document.getElementById('catActive').checked,
     segments: readCatSegments(),
     deliveryMode: document.getElementById('catDelivery').value,
+    // Created and linked server-side if they do not exist yet, so adding a
+    // category and giving people something to apply as is one step.
+    professions: catProfTags ? (catProfTags.flush(), catProfTags.get()) : [],
   };
   if (!payload.name) { showAlert(alertEl, 'Category name is required.'); return; }
   if (!payload.segments.length && !allCatSegmentsTicked()) {
@@ -1480,6 +1598,9 @@ document.getElementById('saveCategoryBtn').addEventListener('click', async () =>
     }
     closeModal('categoryModal');
     loadCatalogue();
+    // New professions may have just been created — refresh so they appear in
+    // the worker selects and the datalist without a page reload.
+    loadProfessions();
   } catch (err) {
     showAlert(alertEl, err.message);
     toast(err.message, 'error');
@@ -1927,14 +2048,9 @@ document.addEventListener('keydown', (e) => {
 // ═══════════════════════════════════════════════════════════════
 state.applications = { page: 1, pages: 1, total: 0, data: [], filters: { status: '', profession: '', search: '' } };
 
-const APP_PROFESSIONS = [
-  'Electrical Engineer','Solar Engineer','CCTV Technician','Network Engineer','Mechanical Engineer',
-  'Civil Engineer','Plumber','HVAC Technician','Air Conditioning Technician','Carpenter','Welder',
-  'Fabricator','Generator Technician','Painter','POP Installer','Tiler','Mason','Borehole Technician',
-  'Furniture Installer','Facility Manager','Industrial Technician','Instrumentation Technician',
-  'Automation Technician','Heavy Equipment Operator','Marine Technician','Safety Officer (HSE)',
-  'Cleaner','Security Personnel','Driver','General Technician','Other',
-];
+// The applications filter reads the same profession list as everything else —
+// it used to carry its own copy, in the singular vocabulary, while the workers
+// filter three hundred lines up carried a different one in the plural.
 
 function appBadge(status) {
   const map = {
@@ -1951,8 +2067,7 @@ function appBadge(status) {
 
 (function initApplicationFilters() {
   const profSel = document.getElementById('appProfessionFilter');
-  if (profSel) profSel.innerHTML = '<option value="">All Professions</option>' +
-    APP_PROFESSIONS.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  if (profSel) profSel.innerHTML = '<option value="">All Professions</option>';
 
   let t;
   const search = document.getElementById('appSearchInput');

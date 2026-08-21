@@ -41,9 +41,42 @@
     ageEl.value = (age >= 0 && age < 120) ? age + ' years' : '';
   });
 
-  // ── Conditional fields ─────────────────────────────────────
+  // ── Professions ────────────────────────────────────────────
+  // Loaded from the server rather than baked into the page. The list used to
+  // be thirty hardcoded <option>s, which meant EBUTECH could add a whole
+  // service category and still have nobody able to apply to work on it until
+  // someone edited this file and redeployed.
+  //
+  // "Other" is always kept last and always present: if the fetch fails, an
+  // applicant can still tell us what they do rather than being stuck on a form
+  // that will not let them past.
   var prof = document.getElementById('jwProfession');
   var otherWrap = document.getElementById('jwOtherWrap');
+
+  function fillProfessions(names) {
+    var opts = ['<option value="" disabled selected>Select your profession</option>'];
+    names.forEach(function (n) {
+      if (String(n).toLowerCase() === 'other') return; // added last, once
+      opts.push('<option>' + String(n).replace(/[&<>"]/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+      }) + '</option>');
+    });
+    opts.push('<option>Other</option>');
+    prof.innerHTML = opts.join('');
+  }
+
+  fetch('/api/professions?forApplication=1', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      var rows = (d && d.data) || [];
+      if (!rows.length) throw new Error('empty');
+      fillProfessions(rows.map(function (p) { return p.name; }));
+    })
+    .catch(function () {
+      // Never leave the applicant staring at "Loading professions…".
+      fillProfessions([]);
+    });
+
   prof.addEventListener('change', function () { otherWrap.classList.toggle('jw-hidden', prof.value !== 'Other'); updateHeight(); refreshNav(); });
   var owns = document.getElementById('jwOwnsTools');
   var toolsWrap = document.getElementById('jwToolsWrap');

@@ -57,17 +57,13 @@
                 <div class="jw-grid">
                   <div class="form-field"><label>Profession <span class="req-star">*</span></label>
                     <select class="form-input" name="profession" id="jwProfession" required>
-                      <option value="" disabled selected>Select your profession</option>
-                      <option>Electrical Engineer</option><option>Solar Engineer</option><option>CCTV Technician</option>
-                      <option>Network Engineer</option><option>Mechanical Engineer</option><option>Civil Engineer</option>
-                      <option>Plumber</option><option>HVAC Technician</option><option>Air Conditioning Technician</option>
-                      <option>Carpenter</option><option>Welder</option><option>Fabricator</option><option>Generator Technician</option>
-                      <option>Painter</option><option>POP Installer</option><option>Tiler</option><option>Mason</option>
-                      <option>Borehole Technician</option><option>Furniture Installer</option><option>Facility Manager</option>
-                      <option>Industrial Technician</option><option>Instrumentation Technician</option><option>Automation Technician</option>
-                      <option>Heavy Equipment Operator</option><option>Marine Technician</option><option>Safety Officer (HSE)</option>
-                      <option>Cleaner</option><option>Security Personnel</option><option>Driver</option><option>General Technician</option>
-                      <option>Other</option>
+                      <!-- Filled from GET /api/professions?forApplication=1.
+                           This used to be thirty hardcoded <option>s that had to
+                           be edited and redeployed every time EBUTECH started
+                           hiring for something new — which is why adding Web
+                           Development to the catalogue left nobody able to apply
+                           to build it. The list is admin-managed now. -->
+                      <option value="" disabled selected>Loading professions…</option>
                     </select>
                   </div>
                   <div class="form-field jw-hidden" id="jwOtherWrap"><label>Please specify your profession <span class="req-star">*</span></label><input class="form-input" name="otherProfession" maxlength="100" /></div>

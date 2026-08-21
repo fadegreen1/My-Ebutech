@@ -24,6 +24,7 @@ const Service = require('../models/Service');
 const AppError = require('../utils/AppError');
 const { resolveDeliveryMode, isRemoteSelection } = require('../utils/deliveryMode');
 const { serviceAllowed } = require('../utils/serviceFilter');
+const { attachToCategory } = require('./professionController');
 
 /** The audience forms a category can be scoped to. */
 const SEGMENTS = ['residential', 'commercial', 'institutions'];
@@ -241,7 +242,14 @@ exports.createCategory = async (req, res, next) => {
       segments: cleanSegments(segments) || [],
       deliveryMode: deliveryMode === 'remote' ? 'remote' : 'onsite',
     });
-    res.status(201).json({ status: 'success', data: category });
+
+    // Create and link the professions this category needs, in the same step.
+    // Adding "Web Development" and then discovering nobody can apply to work
+    // on it — because no profession covers it — is the shape of problem this
+    // avoids. Best-effort: a category must not fail to save over a job title.
+    const linkedProfessions = await attachToCategory(req.body.professions, category._id);
+
+    res.status(201).json({ status: 'success', data: { ...category.toObject(), linkedProfessions } });
   } catch (err) {
     if (err.code === 11000) return next(new AppError('A category with this name already exists.', 409));
     next(err);
@@ -265,7 +273,10 @@ exports.updateCategory = async (req, res, next) => {
       { new: true, runValidators: true, omitUndefined: true }
     );
     if (!category) return next(new AppError('Service category not found.', 404));
-    res.status(200).json({ status: 'success', data: category });
+
+    const linkedProfessions = await attachToCategory(req.body.professions, category._id);
+
+    res.status(200).json({ status: 'success', data: { ...category.toObject(), linkedProfessions } });
   } catch (err) {
     if (err.code === 11000) return next(new AppError('A category with this name already exists.', 409));
     next(err);

@@ -1395,3 +1395,47 @@ body.role-subadmin .subadmin-note {
    modals grew past a single toggle. */
 .form-group + .form-group { margin-top: 4px; }
 .modal-body > .form-group[style*="flex-direction:row"] { margin-bottom: 16px; }
+
+/* ── Tag input (professions) ─────────────────────────────────────────────────
+   A free-typing list, not a fixed multi-select, because the whole point is
+   that an admin can add a profession that did not exist five seconds ago. */
+.tag-input {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 7px 9px; min-height: 44px;
+  border: 1.5px solid var(--border); border-radius: 8px;
+  background: var(--white);
+  cursor: text;
+  transition: border-color 0.15s;
+}
+.tag-input:focus-within { border-color: var(--gold-dark); }
+.tag-input input {
+  flex: 1; min-width: 160px;
+  border: none; outline: none; background: none;
+  /* 16px so iOS does not zoom the modal when this takes focus. */
+  font-size: 16px; font-family: var(--font); color: var(--dark);
+  padding: 4px 2px;
+}
+.tag-list { display: contents; }
+.tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 8px; border-radius: 6px;
+  background: var(--gold-bg); color: var(--gold-dark);
+  font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+.tag button {
+  border: none; background: none; cursor: pointer; padding: 0;
+  color: inherit; opacity: 0.7; font-size: 14px; line-height: 1;
+}
+.tag button:hover { opacity: 1; }
+
+/* A worker's extra trades, on the workers table. */
+.prof-extra {
+  display: inline-block; margin-left: 6px;
+  font-size: 11px; font-weight: 700; color: var(--gray-light);
+}
+/* Marks a worker who actually covers the job being assigned. */
+.covers-badge {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+  color: var(--success); background: var(--success-bg);
+  padding: 2px 7px; border-radius: 10px; margin-left: 6px;
+}
