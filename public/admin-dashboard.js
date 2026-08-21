@@ -860,6 +860,16 @@ function tagInput(wrapId, listId, inputId) {
 const catProfTags = tagInput('catProfWrap', 'catProfList', 'catProfInput');
 const workerProfTags = tagInput('wProfWrap', 'wProfList', 'wProfInput');
 
+// The 36 states plus the FCT. Genuinely static — unlike the professions above,
+// this list does not change because an admin adds something.
+const NIGERIA_STATES = [
+  'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
+  'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT - Abuja', 'Gombe',
+  'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos',
+  'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto',
+  'Taraba', 'Yobe', 'Zamfara',
+];
+
 function populateWorkerStaticSelects() {
   // Professions are no longer static — they come from the database via
   // loadProfessions(), so a role added this morning is selectable this
