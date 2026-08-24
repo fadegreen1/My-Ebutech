@@ -21,7 +21,28 @@ it. Anything that changes a browser bundle needs the bundle **executed**.
 node scripts/boot-check.js          # boots the public pages, fails on any page error
 node scripts/admin-stub.js &        # serves the admin panel against stub data
 node scripts/admin-boot-check.js    # boots it, walks every tab, opens the modals
+
+node scripts/account-stub.js &      # the customer account against stub data
+node scripts/check-chat-account.js  # EBUCHAT: phone and desktop, client side
+node scripts/worker-stub.js &       # the worker portal against stub data
+node scripts/check-chat-worker.js   # EBUCHAT: phone and desktop, worker side
+
+node scripts/check-payments.js      # the payment flow, against stubbed models
 ```
+
+### A second lesson, from the same family
+
+The first EBUCHAT check passed while the send button was **an empty gold
+circle**. It asserted `.chat-send` existed — and it did; what was missing was a
+CSS rule giving its `<svg>` a size, so the icon collapsed to nothing. Existence
+is not the property that matters for an icon.
+
+So the chat checks measure what a person would see rather than what is in the
+DOM: the icon has real width and height, the conversation's height matches the
+viewport, the newest message is not clipped behind the composer, the composer
+moves when the visible area shrinks (a stand-in for the keyboard, which a
+headless browser does not have), and the desktop panes are actually beside each
+other and wide enough to read in.
 
 Both need Chromium. In this environment it is at `/opt/pw-browsers/chromium`;
 elsewhere set `CHROMIUM_PATH`.

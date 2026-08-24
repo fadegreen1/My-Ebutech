@@ -25,9 +25,14 @@
 (function () {
   'use strict';
 
+  // Shell behaviour shared with the worker portal — the rail, the keyboard
+  // plumbing, and the pieces a conversation is drawn from. See portal-chrome.js.
+  var P = window.EbuPortal;
+
   var AUTH = '/api/client/auth';
   var CLIENT = '/api/client';
   var THEME_KEY = 'ebutech_account_theme';
+  var RAIL_KEY = 'ebutech_account_rail';
 
   var viewEl = document.getElementById('view');
   var toastHost = document.getElementById('toastHost');
@@ -334,7 +339,7 @@
       if (state.view !== 'chat' || state.param !== code) { stopThreadPoll(); return; }
       var box = document.getElementById('chatBox');
       if (box && box.value.trim()) return;
-      loadThread(code).then(function () { render(); scrollChatToEnd(); });
+      loadThread(code).then(function () { render(); P.scrollToEnd(); });
     }, 12000);
   }
 
@@ -497,7 +502,9 @@
     }
 
     h += '<div class="group" style="margin-top:4px"><div class="group-body">' +
-      rowBtn('i-chat', 'EBUCHAT', 'Message your professional', 'data-go="chats"') +
+      // Kept here as well as under Bookings: people look for messages in both
+      // places, and a dead end in one of them is worse than a duplicate row.
+      rowBtn('i-chat', 'EBUCHAT', chatRowHint(), 'data-go="chats"') +
       rowBtn('i-plus', 'Book a service', 'Tell us what you need', 'data-go="book"') +
       rowLink('i-shield', 'Safety', 'How we verify every professional', '/community-standards') +
     '</div></div>';
@@ -527,6 +534,12 @@
     '</div>';
   }
 
+  /** "3 unread messages", or what EBUCHAT is for when nothing is waiting. */
+  function chatRowHint() {
+    var n = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
+    return n ? n + ' unread message' + (n === 1 ? '' : 's') : 'Message your professional';
+  }
+
   function viewBookings() {
     var all = state.bookings;
     var h = '<h1 class="screen-title">Bookings</h1>';
@@ -535,6 +548,21 @@
       return h + errorBlock(state.bookingsError, 'data-retry-bookings');
     }
     if (!all) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+
+    // EBUCHAT sits with the bookings it is about, above the list, where an
+    // unread count is visible without opening anything.
+    var unread = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
+    if ((state.conversations || []).length) {
+      h += '<button class="row row-chat" data-go="chats" style="margin-bottom:14px">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">EBUCHAT</span>' +
+          '<span class="row-hint">' + esc(chatRowHint()) + '</span>' +
+        '</span>' +
+        (unread ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }
 
     var active = all.filter(isActive);
     var past = all.filter(function (b) { return !isActive(b); });
@@ -737,17 +765,37 @@
   // A chat list answers three questions at a glance, in this order: who is
   // this, what did they last say, and is there anything I have not read.
   // Everything else is context and sits smaller.
-  function viewChats() {
-    var h = subHead('EBUCHAT', 'Your conversations');
+  //
+  // The list and the conversation are ONE view. On a phone you see whichever
+  // one you are in; on a desktop you see both. That is a CSS decision, not a
+  // JS one — see EbuPortal.chatShell.
+  function viewChats() { return chatArea(null); }
+  function viewChat() { return chatArea(state.param); }
 
+  function chatArea(openCode) {
+    var thread = openCode ? threadPane(openCode) : null;
+    // Only the phone gets a screen title; the desktop pane has its own header.
+    var head = openCode ? '' : subHead('EBUCHAT', 'Your conversations');
+    return head + P.chatShell({
+      list: chatList(openCode),
+      thread: thread,
+      blankIcon: icon('i-chat'),
+      blankTitle: 'Your conversations',
+      blankText: 'Pick a booking on the left to read it, or start a new message '
+        + 'to the professional working on it.',
+    });
+  }
+
+  function chatList(openCode) {
     if (state.convError && !(state.conversations || []).length) {
-      return h + errorBlock(state.convError, 'data-retry-chats');
+      return errorBlock(state.convError, 'data-retry-chats');
     }
     if (!state.conversations) {
-      return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+      return '<div class="chat-list"><div class="skeleton skeleton-card"></div>' +
+        '<div class="skeleton skeleton-card"></div></div>';
     }
     if (!state.conversations.length) {
-      return h + '<div class="empty">' +
+      return '<div class="empty">' +
         '<div class="empty-circle">' + icon('i-chat') + '</div>' +
         '<div class="empty-title">No conversations yet</div>' +
         '<p class="empty-text">Once a professional is assigned to a booking, ' +
@@ -755,18 +803,19 @@
       '</div>';
     }
 
-    h += '<div class="chat-list">' + state.conversations.map(function (c) {
+    return '<div class="chat-list">' + state.conversations.map(function (c) {
       var last = c.lastMessage;
       var mine = last && last.from === 'client';
       var unread = c.unread > 0;
-      var who = (c.counterpart && c.counterpart.name) || 'Your professional';
-      return '<button class="chat-row" data-chat="' + esc(c.id) + '">' +
-        '<span class="chat-avatar">' + esc(initialsOf(who)) +
-          (unread ? '<span class="chat-dot"></span>' : '') + '</span>' +
+      var cp = c.counterpart || {};
+      var who = cp.name || 'Your professional';
+      return '<button class="chat-row' + (c.id === openCode ? ' is-open' : '') +
+        '" data-chat="' + esc(c.id) + '">' +
+        P.avatar(who, cp.photoUrl, { dot: unread }) +
         '<span class="chat-main">' +
           '<span class="chat-top">' +
             '<span class="chat-name' + (unread ? ' is-unread' : '') + '">' + esc(who) + '</span>' +
-            (last ? '<span class="chat-when">' + esc(shortWhen(last.createdAt)) + '</span>' : '') +
+            (last ? '<span class="chat-when">' + esc(P.shortWhen(last.createdAt)) + '</span>' : '') +
           '</span>' +
           '<span class="chat-preview' + (unread ? ' is-unread' : '') + '">' +
             (last ? (mine ? 'You: ' : '') + esc(last.body) : 'No messages yet') +
@@ -779,43 +828,41 @@
         '</span>' +
       '</button>';
     }).join('') + '</div>';
-
-    return h;
   }
 
-  // ── EBUCHAT: one conversation, full screen ───────────────────────────────
-  function viewChat() {
-    var code = state.param;
+  // ── EBUCHAT: one conversation ────────────────────────────────────────────
+  function threadPane(code) {
     var t = state.thread[code];
     var conv = (state.conversations || []).filter(function (c) { return c.id === code; })[0];
-    var who = (t && t.worker && t.worker.name)
-      || (conv && conv.counterpart && conv.counterpart.name) || 'Conversation';
-    var role = (t && t.worker && t.worker.profession)
-      || (conv && conv.counterpart && conv.counterpart.profession) || '';
-    var phone = (t && t.worker && t.worker.phone)
-      || (conv && conv.counterpart && conv.counterpart.phone) || '';
+    var cp = (conv && conv.counterpart) || {};
+    var w = (t && t.worker) || {};
+    var who = w.name || cp.name || 'Conversation';
+    var role = w.profession || cp.profession || '';
+    var phone = w.phone || cp.phone || '';
+    var photo = w.photoUrl || cp.photoUrl || null;
 
-    var h = '<div class="chat-screen">' +
+    var h = '<section class="chat-thread">' +
       '<div class="chat-head">' +
-      '<button class="icon-btn" data-go="chats" aria-label="Back to conversations">' + icon('i-back') + '</button>' +
-      '<span class="chat-avatar chat-avatar-sm">' + esc(initialsOf(who)) + '</span>' +
-      '<span class="chat-head-body">' +
-        '<span class="chat-head-name">' + esc(who) + '</span>' +
-        (role ? '<span class="chat-head-role">' + esc(role) + '</span>' : '') +
-      '</span>' +
-      (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
-        icon('i-phone') + '</a>' : '') +
-    '</div>';
+        '<button class="icon-btn chat-back" data-go="chats" aria-label="Back to conversations">' +
+          icon('i-back') + '</button>' +
+        P.avatar(who, photo, { small: true }) +
+        '<span class="chat-head-body">' +
+          '<span class="chat-head-name">' + esc(who) + '</span>' +
+          (role ? '<span class="chat-head-role">' + esc(role) + '</span>' : '') +
+        '</span>' +
+        (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
+          icon('i-phone') + '</a>' : '') +
+      '</div>';
 
     if (state.threadError && !t) {
-      return h + errorBlock(state.threadError, 'data-retry-chat') + '</div>';
+      return h + errorBlock(state.threadError, 'data-retry-chat') + '</section>';
     }
     if (!t) {
-      return h + '<div class="chat-body"><div class="skeleton skeleton-card"></div></div></div>';
+      return h + '<div class="chat-body"><div class="skeleton skeleton-card"></div></div></section>';
     }
 
     var msgs = t.messages || [];
-    h += '<div class="chat-body" id="chatBody">';
+    h += '<div class="chat-body" id="chatBody" role="log" aria-live="polite" aria-label="Messages">';
     if (!msgs.length) {
       h += '<div class="empty">' +
         '<div class="empty-circle">' + icon('i-chat') + '</div>' +
@@ -827,25 +874,7 @@
             : 'No messages were sent on this job.') +
         '</p></div>';
     } else {
-      var lastDay = '';
-      var lastFrom = '';
-      msgs.forEach(function (m) {
-        var day = dayKeyOf(m.createdAt);
-        if (day !== lastDay) {
-          h += '<div class="chat-day"><span>' + esc(dayLabelOf(m.createdAt)) + '</span></div>';
-          lastDay = day;
-          lastFrom = '';
-        }
-        var mine = m.from === 'client';
-        // A run from one side sits tighter, so it reads as one turn rather
-        // than a stack of identical cards.
-        h += '<div class="msg' + (mine ? ' msg-mine' : '') +
-          (m.from === lastFrom ? ' msg-run' : '') + '">' +
-          '<div class="msg-body">' + esc(m.body) + '</div>' +
-          '<div class="msg-meta">' + esc(clockOf(m.createdAt)) + '</div>' +
-        '</div>';
-        lastFrom = m.from;
-      });
+      h += P.messages(msgs, 'client');
     }
     h += '</div>';
 
@@ -861,56 +890,7 @@
         'This job is finished. The conversation is kept as a record.</div>';
     }
 
-    return h + '</div>';
-  }
-
-  function initialsOf(name) {
-    return String(name || '').trim().split(/\s+/).slice(0, 2)
-      .map(function (p) { return (p[0] || '').toUpperCase(); }).join('') || '?';
-  }
-
-  function dayKeyOf(iso) {
-    try { return new Date(iso).toDateString(); } catch (e) { return ''; }
-  }
-
-  /** "Today", "Yesterday", or a date — the three answers anyone wants. */
-  function dayLabelOf(iso) {
-    try {
-      var d = new Date(iso), now = new Date();
-      var y = new Date(now.getTime() - 86400000);
-      if (d.toDateString() === now.toDateString()) return 'Today';
-      if (d.toDateString() === y.toDateString()) return 'Yesterday';
-      var opts = { day: 'numeric', month: 'long' };
-      if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
-      return d.toLocaleDateString('en-NG', opts);
-    } catch (e) { return ''; }
-  }
-
-  function clockOf(iso) {
-    try {
-      return new Date(iso).toLocaleTimeString('en-NG',
-        { hour: '2-digit', minute: '2-digit', hour12: false });
-    } catch (e) { return ''; }
-  }
-
-  /** "09:14" today, "Yesterday", "Mon", or a date. What a chat list shows. */
-  function shortWhen(iso) {
-    try {
-      var d = new Date(iso), now = new Date();
-      if (d.toDateString() === now.toDateString()) return clockOf(iso);
-      var y = new Date(now.getTime() - 86400000);
-      if (d.toDateString() === y.toDateString()) return 'Yesterday';
-      if (now.getTime() - d.getTime() < 7 * 86400000) {
-        return d.toLocaleDateString('en-NG', { weekday: 'short' });
-      }
-      return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
-    } catch (e) { return ''; }
-  }
-
-  /** Stick to the newest message. Called after every render of a thread. */
-  function scrollChatToEnd() {
-    var body = document.getElementById('chatBody');
-    if (body) body.scrollTop = body.scrollHeight;
+    return h + '</section>';
   }
 
   function sendChat(form) {
@@ -931,7 +911,7 @@
       .then(function () {
         state.sending = false;
         render();
-        scrollChatToEnd();
+        P.scrollToEnd();
         var next = document.getElementById('chatBox');
         if (next) next.focus();
       })
@@ -1424,9 +1404,10 @@
     home: 'home', bookings: 'bookings', booking: 'bookings',
     // Booking is started from Home, so Home stays lit while you fill it in.
     book: 'home',
-    // EBUCHAT is reached from the account hub and from a booking, so it keeps
-    // the account tab lit rather than inventing a fifth tab for it.
-    chats: 'account', chat: 'account',
+    // A conversation is *about* a booking, so Bookings stays lit inside
+    // EBUCHAT. It sat under Account first, which put messages about a live job
+    // in the same place as changing your password.
+    chats: 'bookings', chat: 'bookings',
     account: 'account', profile: 'account', addresses: 'account',
     notifications: 'account', security: 'account',
   };
@@ -1471,12 +1452,28 @@
       t.setAttribute('aria-selected', String(t.dataset.view === tab));
     });
 
+    // A badge should mean "something needs you". It used to count live
+    // bookings, which is ambient — you find that out by opening the tab, and a
+    // permanent "1" trains people to ignore the badge. Unread messages are the
+    // thing that is actually waiting on a reply.
     var badge = document.getElementById('bookingsBadge');
     if (badge) {
-      var n = (state.bookings || []).filter(isActive).length;
+      var n = (state.conversations || []).reduce(function (t, c) {
+        return t + (c.unread || 0);
+      }, 0);
       badge.hidden = !n;
       badge.textContent = n > 9 ? '9+' : String(n);
+      badge.setAttribute('aria-label', n === 1 ? '1 unread message' : n + ' unread messages');
     }
+
+    // A conversation owns the screen on a phone: no top bar, no tab bar.
+    // Only when one is actually open — the inbox is a normal page.
+    P.chatMode(['chats', 'chat'].indexOf(state.view) !== -1,
+              state.view === 'chat' && !!state.param);
+    P.bindAvatars(viewEl);
+    var form = document.getElementById('chatForm');
+    if (form) P.composer(form, function () { sendChat(form); });
+
     syncThemeButton();
   }
 
@@ -1516,7 +1513,7 @@
       // The conversations may not be loaded if this was opened straight from a
       // booking, and the header reads the counterpart from them.
       if (!state.conversations) loadConversations().then(render);
-      loadThread(param).then(function () { render(); scrollChatToEnd(); });
+      loadThread(param).then(function () { render(); P.scrollToEnd(); });
       startThreadPoll(param);
     }
   }
@@ -1621,7 +1618,7 @@
     }
     if (t.closest('[data-retry-chat]')) {
       state.threadError = null; render();
-      loadThread(state.param).then(function () { render(); scrollChatToEnd(); });
+      loadThread(state.param).then(function () { render(); P.scrollToEnd(); });
       return;
     }
 
@@ -1923,6 +1920,9 @@
   });
 
   // ── Boot ─────────────────────────────────────────────────────────────────
+  P.rail(RAIL_KEY);
+  P.viewport();
+
   var start = readHash();
   loadClient()
     .then(function () {
@@ -1934,6 +1934,9 @@
       return Promise.all([
         loadBookings(),
         loadConfig(),
+        // The inbox drives the unread badge, which has to be right before
+        // anyone opens EBUCHAT — that is the whole point of a badge.
+        loadConversations().catch(function () {}),
         start.view === 'booking' && start.param ? loadDetail(start.param) : Promise.resolve(),
       ]);
     })

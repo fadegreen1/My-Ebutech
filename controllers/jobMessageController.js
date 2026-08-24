@@ -20,6 +20,8 @@
 const mongoose = require('mongoose');
 const JobMessage = require('../models/JobMessage');
 const ContactInquiry = require('../models/ContactInquiry');
+const Worker = require('../models/Worker');
+const Client = require('../models/Client');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const { notifyBooking, notifyWorker } = require('../utils/push');
@@ -88,6 +90,46 @@ async function loadThread(bookingId, side, afterId) {
   return messages.map(view);
 }
 
+/* ── Faces ───────────────────────────────────────────────────────────────────
+   A chat list of grey initials is the tell that a product is a form with
+   bubbles drawn on it. The photo is not stamped onto the booking — a worker who
+   changes their photo should change it everywhere — so it is looked up.
+
+   Both lookups are batched and both are best-effort: a face is a nicety, and
+   nobody should lose their messages because a photo query failed. The two
+   sources have different field names (`Worker.photoUrl`, `Client.avatarUrl`)
+   and are normalised to one `photoUrl` here, so no client has to know which
+   side it is rendering. */
+
+async function workerPhotos(ids) {
+  const unique = [...new Set(ids.map(String).filter(Boolean))];
+  if (!unique.length) return new Map();
+  try {
+    const rows = await Worker.find({ _id: { $in: unique } }).select('photoUrl').lean();
+    return new Map(rows.map((w) => [String(w._id), w.photoUrl || null]));
+  } catch (err) {
+    logger.warn(`EBUCHAT: worker photo lookup failed: ${err.message}`);
+    return new Map();
+  }
+}
+
+/**
+ * Clients are matched by email, which is what identifies an account. A booking
+ * placed by someone with no account simply has no photo, which is correct — it
+ * is initials because there is no profile behind it.
+ */
+async function clientPhotos(emails) {
+  const unique = [...new Set(emails.map((e) => String(e || '').toLowerCase()).filter(Boolean))];
+  if (!unique.length) return new Map();
+  try {
+    const rows = await Client.find({ email: { $in: unique } }).select('email avatarUrl').lean();
+    return new Map(rows.map((c) => [String(c.email || '').toLowerCase(), c.avatarUrl || null]));
+  } catch (err) {
+    logger.warn(`EBUCHAT: client photo lookup failed: ${err.message}`);
+    return new Map();
+  }
+}
+
 /** How many messages the given side has not read yet. */
 function unreadFor(bookingId, side) {
   return JobMessage.countDocuments({
@@ -117,7 +159,25 @@ exports.workerList = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
     const messages = await loadThread(job._id, 'worker', req.query.after);
-    res.status(200).json({ status: 'success', results: messages.length, data: { messages, unread: 0 } });
+    // The worker's counterpart travels with the thread, mirroring what the
+    // client side already returns. It used to be read out of the inbox, so a
+    // conversation opened straight from a job card had a header with no name
+    // in it until a second request happened to land.
+    const photos = await clientPhotos([job.email]);
+    res.status(200).json({
+      status: 'success',
+      results: messages.length,
+      data: {
+        messages,
+        unread: 0,
+        canSend: !CLOSED_STAGES.includes(job.stage),
+        client: {
+          name: job.name || null,
+          phone: job.phone || null,
+          photoUrl: photos.get(String(job.email || '').toLowerCase()) || null,
+        },
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -175,6 +235,8 @@ exports.clientList = async (req, res, next) => {
   try {
     const booking = await loadOwnBooking(req);
     const messages = await loadThread(booking._id, 'client', req.query.after);
+    const assigned = booking.assignedWorker && booking.assignedWorker.id;
+    const photos = assigned ? await workerPhotos([booking.assignedWorker.id]) : new Map();
     res.status(200).json({
       status: 'success',
       results: messages.length,
@@ -182,12 +244,13 @@ exports.clientList = async (req, res, next) => {
         messages,
         unread: 0,
         // The thread needs someone on the other end of it.
-        canSend: !!(booking.assignedWorker && booking.assignedWorker.id)
-          && !CLOSED_STAGES.includes(booking.stage),
-        worker: booking.assignedWorker && booking.assignedWorker.id ? {
+        canSend: !!assigned && !CLOSED_STAGES.includes(booking.stage),
+        worker: assigned ? {
           name: booking.assignedWorker.name,
+          // The profession stamped on THIS booking — see utils/professionForJob.
           profession: booking.assignedWorker.profession,
           phone: booking.assignedWorker.phone,
+          photoUrl: photos.get(String(booking.assignedWorker.id)) || null,
         } : null,
       },
     });
@@ -248,6 +311,10 @@ async function buildInbox(bookings, side) {
   if (!withWorker.length) return [];
 
   const ids = withWorker.map((b) => b._id);
+  // One photo query for the whole inbox, alongside the two it already runs.
+  const photos = side === 'client'
+    ? await workerPhotos(withWorker.map((b) => b.assignedWorker.id))
+    : await clientPhotos(withWorker.map((b) => b.email));
   const [lastRows, unreadRows] = await Promise.all([
     JobMessage.aggregate([
       { $match: { booking: { $in: ids } } },
@@ -283,14 +350,21 @@ async function buildInbox(bookings, side) {
         category: b.serviceCategory && b.serviceCategory.name,
         stage: b.stage || 'requested',
         isRemote: !!b.isRemote,
-        // Who the other side is. A chat list is unusable without a name.
+        // Who the other side is. A chat list is unusable without a name, and
+        // reads as a form without a face. `photoUrl` is the same key both ways
+        // so no client has to know which side it is drawing.
         counterpart: side === 'client'
           ? {
             name: b.assignedWorker.name,
             profession: b.assignedWorker.profession,
             phone: b.assignedWorker.phone,
+            photoUrl: photos.get(String(b.assignedWorker.id)) || null,
           }
-          : { name: b.name, phone: b.phone },
+          : {
+            name: b.name,
+            phone: b.phone,
+            photoUrl: photos.get(String(b.email || '').toLowerCase()) || null,
+          },
         lastMessage: last
           ? { body: last.body, from: last.from, createdAt: last.createdAt }
           : null,
@@ -322,7 +396,7 @@ exports.clientConversations = async (req, res, next) => {
     const bookings = await ContactInquiry.find({ $or: or })
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone createdAt updatedAt')
+      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'client');
@@ -338,7 +412,7 @@ exports.workerConversations = async (req, res, next) => {
     const bookings = await ContactInquiry.find({ 'assignedWorker.id': req.worker._id })
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone createdAt updatedAt')
+      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'worker');

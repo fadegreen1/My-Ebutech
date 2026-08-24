@@ -1568,3 +1568,115 @@ marker, the header showing the client (not the worker), client messages not
 rendered as the worker's own, the call button, the composer clearing the bottom
 tab bar, send appending and clearing, and the old collapsed-thread markup being
 gone from job cards. No horizontal overflow.
+
+---
+
+## EBUCHAT round two: what a chat actually has to do
+
+The first build worked and looked like a form with bubbles drawn on it. This
+round fixes what was wrong and adds what was missing.
+
+### The send button had no icon
+
+`.chat-send` had no `svg` size rule, so the arrow — an inline `<svg>` with a
+viewBox and no dimensions, which has no intrinsic size and collapses to nothing
+as a flex item — rendered as an empty gold circle. Every other icon on the site
+is sized by its own component rule and this one was simply missing.
+
+Worth stating because the browser check *passed*: it asserted the button
+existed. Existence is not the property that matters for an icon. The chat checks
+now measure rendered geometry.
+
+### Photos on both sides
+
+`counterpart.photoUrl` on both conversation lists, and on both threads
+(`worker.photoUrl` for the client, a new `client` object for the worker). One
+key name whichever side you are on — the server normalises `Worker.photoUrl`
+and `Client.avatarUrl` into it, so no client has to know which side it is
+drawing. Batched (one query per inbox) and best-effort: a face is a nicety and
+nobody should lose their messages because a photo query failed.
+
+A booking placed by someone with no account has no photo, which is correct —
+initials, because there is no profile behind it.
+
+**The photo sits over the initials rather than replacing them**, on all four
+clients, so a broken or slow image degrades to initials instead of an empty
+circle.
+
+### The worker thread is now self-sufficient
+
+`GET /api/worker/jobs/:id/messages` returns `canSend` and a `client`
+object alongside the messages, mirroring what the client side already returned.
+It used to be read out of the inbox, so a conversation opened straight from a
+job card had a header with no name in it until a second request happened to
+land. The app's `workerApi.messages` type changed with it (`WorkerThread`).
+
+### A conversation takes the whole screen
+
+On a phone the top bar and the tab bar go while a conversation is open. It is a
+place you are *in*, not a page you are reading, and every app that does this
+well gets out of the way. The back button in the chat header is the way out.
+
+### The keyboard
+
+**This is the one worth copying carefully.** On iOS the layout viewport does not
+shrink when the keyboard opens — the visual viewport scrolls underneath it. So
+`100dvh`, or `position: fixed; bottom: 0`, describes an area that is no longer
+visible, and the composer ends up under the keys.
+
+The conversation is now fixed to the **visual** viewport: JS writes
+`--vv-h` (height) and `--vv-top` (offsetTop) from `window.visualViewport` and
+the stylesheet sizes against those. `--vv-top` matters as much as `--vv-h` —
+without it the chat stays pinned to the top of the document while the visible
+area has scrolled down it. A `kb-open` class drops the home-indicator padding
+the keys are already covering.
+
+The app had the same bug in a different shape: `keyboardVerticalOffset={88}`, a
+hardcoded guess at one phone's notch plus header. On a taller notch the composer
+sits under the keys; on an older phone it floats above them. The
+`KeyboardAvoidingView` is now the outermost element of the screen, where the
+offset is genuinely zero on every device.
+
+### Desktop is two panes
+
+The list and the conversation side by side, and EBUCHAT is the one view that
+escapes the portal's 620px reading column — two panes inside it wrapped messages
+after three words. Both panes are always in the markup and **CSS decides which
+are on screen**: asking JS which layout it is in means a resize across the
+breakpoint renders the wrong thing until something happens to re-render, and a
+phone turned to landscape is exactly that resize.
+
+### EBUCHAT moved to Bookings/Jobs
+
+A conversation is about a booking, so that tab stays lit inside EBUCHAT rather
+than Account, on all four clients. Account keeps a row too — people look in both
+places, and a dead end in one is worse than a duplicate row.
+
+**The tab badge now counts unread messages, not live bookings.** A badge should
+mean "something needs you"; a count of bookings you already know about is
+ambient, and a permanent "1" trains people to ignore the badge.
+
+### Smaller things
+
+- The composer grows with the message and sends on Enter where there is a real
+  keyboard (Shift+Enter for a newline). Never on a touch keyboard — there,
+  Enter is how people write a second line.
+- The thread scrolls to the newest message across two animation frames. Called
+  straight after a render the element is written but not laid out, so
+  `scrollHeight` is stale and the newest message — the one you opened the
+  conversation to read — sits half-hidden behind the composer.
+- `role="log" aria-live="polite"` on the message list, and the `aria-live` that
+  wrapped the *entire page* is gone: it re-announced everything on every
+  background refresh.
+- The desktop rail collapses to icons and remembers the choice, per portal.
+
+### Where the shared code lives
+
+`public/portal-chrome.js` is the JavaScript half of what `portal.css` already
+did — the rail, the viewport plumbing, the composer, and the pieces a
+conversation is drawn from, shared by both portals. It deliberately knows
+nothing about clients, workers, jobs or bookings; anything that reads an API
+response stays in the page that owns it.
+
+Verified by `scripts/check-chat-account.js` and `scripts/check-chat-worker.js`
+against the two stubs — phone and desktop, both portals.

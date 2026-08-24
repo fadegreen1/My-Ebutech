@@ -1,0 +1,89 @@
+const express = require('express');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const app = express();
+app.use(express.json());
+app.use(express.static(path.join(ROOT, 'public')));
+
+const WORKER = { id: 'w1', fullName: 'Chidi Obi', workerNumber: 'EBW-0012', profession: 'Software Developer',
+  verificationCode: 'EBU-VC-4471', photoUrl: null, rating: { avg: 4.9, count: 37 }, jobsCompleted: 41,
+  email: 'chidi@example.com', emailVerified: true,
+  notificationPrefs: { newJobs: true, payouts: true, messages: true }, createdAt: '2026-01-01T00:00:00Z' };
+
+let JOBS = [
+  { id: 'j-remote', trackingCode: 'EBU-REMOTE', stage: 'assigned', status: 'in-progress',
+    isRemote: true, accepted: false, startCodeSent: false, unreadMessages: 2,
+    client: { name: 'Ada Okafor', phone: '2348012345678' },
+    service: { category: 'Web Development', specific: 'Website build' },
+    state: 'Imo', address: null, propertyType: null,
+    message: 'Five-page company site with a contact form and a blog.',
+    stageTimes: {}, createdAt: '2026-08-20T08:00:00Z' },
+  { id: 'j-onsite', trackingCode: 'EBU-ONSITE', stage: 'assigned', status: 'in-progress',
+    isRemote: false, accepted: false, unreadMessages: 0,
+    client: { name: 'Uche Nwosu', phone: '2348023456789' },
+    service: { category: 'Electrical Services', specific: 'Fan repairs' },
+    state: 'Imo', address: '23 Mbaise Road, New Owerri', propertyType: 'Duplex',
+    message: 'Two ceiling fans not working.',
+    stageTimes: {}, createdAt: '2026-08-21T08:00:00Z' },
+];
+const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">'
+  + '<rect width="96" height="96" fill="#1FA45C"/></svg>');
+// A URL that will never load, to prove a broken photo falls back to initials.
+const BROKEN = '/__no-such-photo.jpg';
+
+let THREAD = [
+  { id: 'm1', from: 'client', body: 'Hello, when can you start? I have the logo ready.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:00:00Z' },
+  { id: 'm2', from: 'client', body: 'Also the domain is ebutechglobal.com.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:05:00Z' },
+];
+
+app.get('/api/worker/auth/me', (q, r) => r.json({ status: 'success', data: { worker: WORKER } }));
+app.get('/api/worker/jobs', (q, r) => r.json({ status: 'success', data: JOBS }));
+app.get('/api/worker/earnings', (q, r) => r.json({ status: 'success', data: { totalUsd: 0, paidJobs: 0, payouts: [] } }));
+app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: { support: {}, links: {}, features: {} } }));
+
+app.patch('/api/worker/jobs/:id/accept', (q, r) => {
+  const j = JOBS.find(x => x.id === q.params.id);
+  j.accepted = true;
+  if (j.isRemote) j.startCodeSent = true;
+  r.json({ status: 'success', data: j });
+});
+app.patch('/api/worker/jobs/:id/on-my-way', (q, r) => {
+  const j = JOBS.find(x => x.id === q.params.id);
+  if (j.isRemote) return r.status(409).json({ message: 'This job is done remotely — there is nowhere to travel to.' });
+  j.stage = 'en_route'; r.json({ status: 'success', data: j });
+});
+app.post('/api/worker/jobs/:id/validate', (q, r) => {
+  const j = JOBS.find(x => x.id === q.params.id);
+  j.stage = 'in_progress'; j.arrivalValidated = true; r.json({ status: 'success', data: j });
+});
+app.get('/api/worker/conversations', (q, r) => r.json({ status: 'success', data: [
+  { id: 'j-remote', code: 'EBU-REMOTE', jobId: 'j-remote', service: 'Website build',
+    category: 'Web Development', stage: 'assigned', isRemote: true,
+    counterpart: { name: 'Ada Okafor', phone: '2348012345678', photoUrl: PHOTO },
+    lastMessage: { body: 'Also the domain is ebutechglobal.com.', from: 'client', createdAt: '2026-08-24T09:05:00Z' },
+    unread: 2, canSend: true, updatedAt: '2026-08-24T09:05:00Z' },
+  { id: 'j-onsite', code: 'EBU-ONSITE', jobId: 'j-onsite', service: 'Fan repairs',
+    category: 'Electrical Services', stage: 'closed', isRemote: false,
+    counterpart: { name: 'Uche Nwosu', phone: '2348023456789', photoUrl: BROKEN },
+    lastMessage: { body: 'Thanks, all working.', from: 'client', createdAt: '2026-08-11T12:00:00Z' },
+    unread: 0, canSend: false, updatedAt: '2026-08-11T12:00:00Z' },
+] }));
+
+app.get('/api/worker/jobs/:id/messages', (q, r) => {
+  const j = JOBS.find(x => x.id === q.params.id);
+  if (j) j.unreadMessages = 0;
+  r.json({ status: 'success', data: {
+    messages: q.params.id === 'j-remote' ? THREAD : [], unread: 0,
+    canSend: q.params.id !== 'j-onsite',
+    client: q.params.id === 'j-remote'
+      ? { name: 'Ada Okafor', phone: '2348012345678', photoUrl: PHOTO }
+      : { name: 'Uche Nwosu', phone: '2348023456789', photoUrl: BROKEN },
+  } });
+});
+app.post('/api/worker/jobs/:id/messages', (q, r) => {
+  const m = { id: 'm' + (THREAD.length + 1), from: 'worker', body: q.body.body, authorName: 'Chidi Obi', createdAt: new Date().toISOString() };
+  THREAD.push(m); r.status(201).json({ status: 'success', data: m });
+});
+app.get('/worker/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'worker-dashboard.html')));
+app.listen(4602, () => console.log('worker stub on 4602'));

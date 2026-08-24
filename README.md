@@ -115,15 +115,36 @@ and an Account hub covering profile photo, personal details, saved addresses,
 notification switches, sign-in and security, and account deletion. Views are
 addressable (`#/bookings`, `#/booking/EBU-XXXXXX`) so back and refresh work.
 
-**EBUCHAT** — the client ↔ worker conversation — is a full-height inbox and
-thread reached from Account on both sides. It is one surface across four
+**EBUCHAT** — the client ↔ worker conversation — is one surface across four
 clients (website account, website worker portal, and both sides of the app),
-sharing the `/messages` and `/conversations` endpoints and, on the website, the
-same `portal.css` rules (`.chat-list`, `.chat-screen`, `.msg`,
-`.chat-composer`). If you change how a message looks, change it there once.
-`docs/BACKEND-REQUESTS.md` carries the behaviours the app is expected to match
+sharing the `/messages` and `/conversations` endpoints. It lives with
+Bookings/Jobs, because a conversation is about a booking.
+
+On a **phone** a conversation takes the whole screen: the top bar and tab bar
+go while you are in one. On a **desktop** the list and the conversation sit side
+by side, and EBUCHAT is the one view that escapes the 620px reading column.
+Both panes are always in the markup — CSS decides which are on screen, so a
+resize across the breakpoint cannot render the wrong layout.
+
+The website's shared pieces:
+
+| | |
+|---|---|
+| `public/portal.css` | the look — `.chat-list`, `.chat-pane`, `.msg`, `.chat-composer` |
+| `public/portal-chrome.js` | the behaviour — collapsing rail, visual-viewport plumbing, composer, avatars, date helpers |
+
+`portal-chrome.js` knows nothing about clients, workers, jobs or bookings;
+anything that reads an API response stays in the page that owns it.
+
+**The keyboard rule.** A conversation is sized against `window.visualViewport`
+(`--vv-h`, `--vv-top`), never `100dvh` or `position: fixed; bottom: 0`. On iOS
+the layout viewport does not shrink when the keyboard opens, so anything
+positioned against it ends up under the keys. Do not "simplify" this back.
+
+`docs/BACKEND-REQUESTS.md` carries the rest of the behaviours the app matches
 (inbox loaded up front for the unread badge, 12s polling paused while the
-composer holds text, the composer cleared only after a message is stored).
+composer holds text, the composer cleared only after a message is stored, the
+tab badge counting unread messages rather than live bookings).
 
 A change to `portal.css` lands on both areas — that is the point. Anything
 specific to one belongs in its own file.

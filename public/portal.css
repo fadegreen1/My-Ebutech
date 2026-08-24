@@ -682,12 +682,41 @@ a { color: var(--gold-deep); }
   }
   .main { padding-top: 64px; }
   .wrap { padding-bottom: 48px; }
-  /* No bottom tab bar on desktop — the rail is on the left — so a conversation
-     gets that height back. */
-  .chat-screen {
-    height: calc(100dvh - 64px - 18px - 48px);
-  }
   .toast-host { bottom: 24px; left: auto; right: 24px; transform: none; }
+
+  /* ── The rail collapses ──
+     A left rail is the right shape for a desktop, but 232px of it is a lot to
+     hold open for three destinations you already know the icons of. Collapsing
+     is one click and the choice is remembered, so it is a preference rather
+     than something to redo every visit. */
+  .rail-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 38px; height: 38px; margin: 0 0 10px auto; flex: 0 0 auto;
+    border-radius: var(--radius-md);
+    background: none; border: 1px solid transparent;
+    color: var(--text-faint); cursor: pointer;
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .rail-toggle:hover { background: var(--surface-strong); color: var(--text); }
+  .rail-toggle svg { width: 18px; height: 18px; }
+
+  .tabs { transition: width .18s ease, flex-basis .18s ease; }
+
+  :root[data-rail="mini"] .tabs {
+    width: 74px; flex: 0 0 74px; padding-left: 12px; padding-right: 12px;
+  }
+  :root[data-rail="mini"] .rail-toggle { margin-right: auto; margin-left: auto; }
+  :root[data-rail="mini"] .tab { justify-content: center; padding: 12px 0; gap: 0; }
+  /* The label goes, the icon stays put. `title` carries the name for anyone
+     who needs it, and the tab keeps its accessible name from the span. */
+  :root[data-rail="mini"] .tab > span:not(.tab-badge) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  :root[data-rail="mini"] .tab-badge {
+    position: absolute; top: 4px; right: 12px; margin: 0;
+  }
+
 
   .sheet-backdrop { align-items: center; }
   .sheet { border-radius: var(--radius-xl); max-height: 84vh; }
@@ -793,19 +822,29 @@ a { color: var(--gold-deep); }
 }
 .chat-row:last-child { border-bottom: none; }
 .chat-row:hover { background: var(--surface); }
+/* Which conversation is open. Only meaningful beside the thread, so only
+   desktop paints it — on a phone the list is not on screen at the time. */
+.chat-row.is-open { background: transparent; }
 
 .chat-avatar {
-  position: relative; flex: 0 0 auto;
+  position: relative; flex: 0 0 auto; overflow: hidden;
   width: 46px; height: 46px; border-radius: 50%;
-  background: var(--gold-soft); color: var(--gold);
+  background: var(--gold-soft); color: var(--gold-deep);
   display: inline-flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: var(--fw-medium);
+}
+/* The photo sits over the initials rather than replacing them, so a broken or
+   slow image degrades to initials instead of an empty circle. JS removes the
+   img on error; until then the initials are what shows through. */
+.chat-avatar img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; object-fit: cover;
 }
 .chat-avatar-sm { width: 38px; height: 38px; font-size: 13px; }
 /* A dot as well as the count, so an unread row reads as unread to someone who
    scans left to right and stops. */
 .chat-dot {
-  position: absolute; top: 0; right: 0;
+  position: absolute; top: 0; right: 0; z-index: 2;
   width: 12px; height: 12px; border-radius: 50%;
   background: var(--gold); border: 2px solid var(--bg);
 }
@@ -839,11 +878,22 @@ a { color: var(--gold-deep); }
   font-size: 11px; font-weight: var(--fw-figure);
 }
 
-/* ── One conversation, full height ──
-   The header and composer are fixed; only the messages scroll. Without this
-   the composer walks off the bottom of a phone as a thread grows. */
+/* ── The shell: one pane on a phone, two on a desktop ────────────────────────
+   Both panes are always in the markup and CSS decides which are on screen.
+   The alternative — asking JS which layout we are in — means a resize across
+   the breakpoint renders the wrong thing until something re-renders, and a
+   phone rotated to landscape is exactly that resize. */
+.chat-pane { display: block; }
+.chat-pane.has-thread .chat-side { display: none; }
+.chat-pane:not(.has-thread) .chat-thread { display: none; }
+.chat-side-head { display: none; }   /* the phone has a screen title instead */
+.chat-blank { display: none; }       /* only a two-pane layout has a blank side */
+
+/* ── One conversation ── */
+.chat-thread { display: flex; flex-direction: column; min-width: 0; }
+
 .chat-head {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 10px; flex: 0 0 auto;
   padding: 8px 0 12px; border-bottom: 1px solid var(--border);
 }
 .chat-head-body { flex: 1; min-width: 0; }
@@ -853,27 +903,14 @@ a { color: var(--gold-deep); }
 }
 .chat-head-role { display: block; font-size: 12.5px; color: var(--text-dim); margin-top: 1px; }
 
-/* A conversation fills the space between the top bar and the tab bar, and only
-   the messages inside it scroll. The composer has to stay put: a chat where the
-   input walks off the bottom as the thread grows is unusable on a phone.
-
-   Height is computed from what is actually on the page rather than guessed —
-   the first attempt used a flat `100dvh - 250px` and the composer ended up
-   underneath the tab bar. */
-.chat-screen {
-  display: flex; flex-direction: column;
-  height: calc(
-    100dvh
-    - var(--topbar-h) - env(safe-area-inset-top)   /* sticky top bar */
-    - 18px                                          /* .wrap top padding */
-    - var(--nav-h) - 28px - env(safe-area-inset-bottom)  /* .wrap bottom padding */
-  );
-  min-height: 320px;
-}
 .chat-body {
   /* min-height:0 is what lets a flex child actually scroll rather than grow. */
   flex: 1; min-height: 0;
   overflow-y: auto;
+  /* A flick at the top of the thread must not start dragging the page behind
+     it — on a phone that reads as the chat falling apart. */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 14px 2px;
   display: flex; flex-direction: column;
 }
@@ -906,8 +943,20 @@ a { color: var(--gold-deep); }
 .msg-meta { margin-top: 4px; font-size: 10.5px; color: var(--text-faint); text-align: right; }
 .msg-mine .msg-meta { color: var(--on-gold); opacity: 0.7; }
 
+/* A message that has left the composer but not yet reached the server. It is
+   on screen immediately because the alternative — a message that vanishes for
+   400ms — makes people send it twice. */
+.msg-pending { opacity: 0.62; }
+.msg-failed { background: var(--danger-bg); border-color: var(--danger); }
+.msg-failed .msg-body { color: var(--text); }
+.msg-retry {
+  margin-top: 6px; background: none; border: none; padding: 0; cursor: pointer;
+  font-family: inherit; font-size: 11.5px; font-weight: var(--fw-medium);
+  color: var(--danger); text-decoration: underline;
+}
+
 .chat-composer {
-  display: flex; align-items: flex-end; gap: 8px;
+  display: flex; align-items: flex-end; gap: 8px; flex: 0 0 auto;
   padding-top: 12px; border-top: 1px solid var(--border);
 }
 .chat-input {
@@ -924,11 +973,117 @@ a { color: var(--gold-deep); }
   background: var(--gold); color: var(--on-gold); border: none; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
 }
+/* Without this the button is an empty gold circle: an inline <svg> with a
+   viewBox and no dimensions has no intrinsic size, and as a flex item it
+   collapses to nothing. Every other icon on the site is sized by its own
+   component rule, and this one was simply missing. */
+.chat-send svg { width: 20px; height: 20px; }
 .chat-send:disabled { opacity: 0.45; cursor: default; }
 
 .chat-closed-bar {
+  flex: 0 0 auto;
   margin-top: 12px; padding: 14px; border-top: 1px solid var(--border);
   text-align: center; font-size: 12.5px; color: var(--text-faint);
+}
+
+/* ── Full-bleed on a phone ───────────────────────────────────────────────────
+   A conversation takes the whole screen. The site's top bar and tab bar are
+   navigation for a page you are reading; a chat is a place you are *in*, and
+   every app that does this well gets out of the way while you are in it. The
+   back button in the chat header is the way out.
+
+   Fixed to the VISUAL viewport rather than the layout one. That is the whole
+   trick for the keyboard: on iOS the layout viewport does not shrink when the
+   keyboard opens, so anything positioned against it ends up underneath the
+   keys. --vv-h and --vv-top are written by JS from window.visualViewport and
+   fall back to dvh where the API is missing. */
+/* Phones only. On a desktop the rail is the navigation and there is nothing
+   to get out of the way of — the conversation sits beside the list instead. */
+@media (max-width: 899px) {
+  body.chat-open { overflow: hidden; }
+  body.chat-open .topbar,
+  body.chat-open .tabs { display: none; }
+  body.chat-open .main { padding-top: 0; }
+  body.chat-open .wrap { padding: 0; max-width: none; }
+
+  body.chat-open .chat-thread {
+    position: fixed; z-index: 60;
+    top: var(--vv-top, 0px); left: 0; right: 0;
+    height: var(--vv-h, 100dvh);
+    background: var(--bg);
+    padding: 0 14px;
+  }
+  /* The top bar is gone, so the header takes over clearing the notch. */
+  body.chat-open .chat-head { padding-top: calc(8px + env(safe-area-inset-top)); }
+  /* And the tab bar is gone, so the composer clears the home indicator —
+     except while the keyboard is up, where the keys already fill that space. */
+  body.chat-open .chat-composer { padding-bottom: max(env(safe-area-inset-bottom), 10px); }
+  body.chat-open.kb-open .chat-composer { padding-bottom: 8px; }
+}
+
+
+/* ── EBUCHAT on a desktop ────────────────────────────────────────────────────
+   Placed after the phone rules on purpose: these are overrides, and letting
+   source order do that work is what keeps !important out of the file. */
+@media (min-width: 900px) {
+  /* ── EBUCHAT: the list and the conversation, side by side ──
+     One pane is right on a phone and wasteful here: the inbox is the thing you
+     move between conversations with, and hiding it to read one of them means
+     a round trip through a back button for every switch. */
+
+  /* The portal is a 620px reading column, which is right for a settings screen
+     and absurd for two panes — messages wrapped after three words. EBUCHAT is
+     the one view that wants the desk. */
+  body.chat-view .wrap { max-width: 1180px; }
+
+  .chat-pane {
+    display: flex; align-items: stretch;
+    height: calc(100dvh - 64px - 18px - 48px);
+    min-height: 420px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+  /* The list stays on screen with a conversation open, unlike the phone. */
+  .chat-pane.has-thread .chat-side { display: flex; }
+
+  .chat-side {
+    flex: 0 0 320px; min-width: 0;
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+  .chat-side-head {
+    display: block; flex: 0 0 auto;
+    padding: 16px 16px 12px; border-bottom: 1px solid var(--border);
+  }
+  .chat-side-title { font-size: 16px; font-weight: var(--fw-heading); letter-spacing: -.2px; }
+  .chat-side-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
+  .chat-side .chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 10px; }
+  .chat-side .chat-row { padding: 11px 8px; border-radius: var(--radius-md); border-bottom: none; }
+  .chat-side .chat-row.is-open { background: var(--gold-soft); }
+
+  .chat-thread { flex: 1; min-width: 0; padding: 0 18px; }
+  /* The list is right there, so there is nothing to go back to. */
+  .chat-thread .chat-back { display: none; }
+  .chat-head { padding-top: 14px; }
+  .chat-composer { padding-bottom: 16px; }
+
+  /* Nothing open yet. An empty right-hand pane with no explanation reads as a
+     page that failed to load. */
+  .chat-blank {
+    display: flex; flex: 1; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    padding: 40px 24px; color: var(--text-dim);
+  }
+  .chat-blank .empty-circle { margin-bottom: 14px; }
+  .chat-blank-title { font-size: 16px; font-weight: var(--fw-heading); color: var(--text); }
+  .chat-blank-text { font-size: 13.5px; margin-top: 6px; max-width: 34ch; }
+
+  /* Wide enough to read, capped so a long message does not run past a
+     comfortable measure across a large screen. */
+  .msg { max-width: min(68%, 58ch); }
 }
 
 /* A link into EBUCHAT from a booking. */
