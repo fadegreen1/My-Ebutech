@@ -1490,3 +1490,35 @@ so it would be a row you cannot open. Closed jobs stay listed but come back
 
 Scoped by the same rule as the bookings list. An account with no email and no
 *verified* phone matches nothing rather than everything.
+
+---
+
+## Payment system audit
+
+Traced complete → invoice → Paystack → webhook → paid. The flow is sound; one
+gap found and closed.
+
+**What was already right.** The webhook verifies an HMAC-SHA512 signature over
+the raw body with a timing-safe compare, and the raw body is preserved for it
+(`app.js` skips the JSON parser for that path only). It is idempotent — a job
+already `paid` returns immediately, so a replay cannot move the timestamp or
+reissue the receipt number. The charged amount comes from `job.quotedAmount`,
+set by the worker on completion and never from anything a client sends.
+Completion requires a positive amount under ₦100,000,000, and the stage guard
+prevents completing twice. A gateway failure does not roll back a job that
+really was done — the worker is told an admin will follow up.
+
+**The gap.** The webhook matched a job by reference and marked it paid without
+comparing the amount that actually arrived to the amount invoiced. The
+virtual-account path already matches on exact amount, and Paystack fixes the
+total on a checkout link — but "should never happen" is not a control, and this
+is the one place in the product where being wrong loses EBUTECH money directly.
+A shortfall is now refused and logged at error level for an admin to reconcile;
+an overpayment still settles the job, so a client who paid too much is not left
+stuck. An unmatched reference now logs the amount and customer code, so an
+unreconcilable payment leaves a trace instead of a bare warning.
+
+Verified by `scripts/check-payments.js` — 20 checks covering forged and
+unsigned webhooks, replays, irrelevant event types, under/exact/overpayment,
+invalid amounts at completion, double completion, gateway failure, and that no
+worker identity reaches the payment request (rule 3: money goes to EBUTECH).

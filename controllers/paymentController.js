@@ -235,8 +235,33 @@ exports.handleWebhook = async (req, res) => {
       }).sort({ 'payment.requestedAt': 1 });
     }
 
-    if (!job) { logger.warn(`Webhook: no matching job for reference ${reference}`); return; }
+    if (!job) {
+      // Path 2 matches on the exact amount, so a short transfer to a virtual
+      // account lands here rather than under-paying a job. Log what arrived so
+      // an admin can reconcile it instead of it vanishing into a warning.
+      logger.warn(
+        `Webhook: no matching job for reference ${reference}`
+        + ` (₦${Math.round((event.data.amount || 0) / 100)},`
+        + ` customer ${event.data.customer && event.data.customer.customer_code})`,
+      );
+      return;
+    }
     if (job.payment && job.payment.status === 'paid') return; // idempotent
+
+    // Defence in depth on the amount. Paystack fixes the total on a checkout
+    // link, so path 1 should never see less than was invoiced — but "should
+    // never" is not a control, and this is the one place in the product where
+    // being wrong costs EBUTECH real money. An overpayment still settles the
+    // job; only a shortfall is refused.
+    const paidNaira = Math.round((event.data.amount || 0) / 100);
+    const expectedNaira = Math.round(Number(job.payment && job.payment.amount) || 0);
+    if (expectedNaira > 0 && paidNaira < expectedNaira) {
+      logger.error(
+        `Webhook: UNDERPAYMENT on ${job.trackingCode} — invoiced ₦${expectedNaira}, `
+        + `received ₦${paidNaira} (ref ${reference}). Left unpaid for an admin to resolve.`,
+      );
+      return;
+    }
 
     job.payment.status = 'paid';
     job.payment.paidAt = new Date();
