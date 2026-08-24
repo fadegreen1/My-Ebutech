@@ -54,9 +54,14 @@ router.patch('/jobs/:id/arrived', protectWorker, jobController.arrived);
 router.post('/jobs/:id/validate', protectWorker, jobController.validateArrival);
 router.post('/jobs/:id/complete', protectWorker, jobController.complete);
 
-// The job thread. Matters most on remote jobs, where the worker and client
-// never meet — but available on every job, because "what does the gate code
-// look like" is a question worth having a record of on any of them.
+// ── EBUCHAT ─────────────────────────────────────────────────────────────────
+// The inbox. Declared before the :id route below so it cannot be captured as
+// a job id.
+router.get('/conversations', protectWorker, jobMessages.workerConversations);
+
+// One thread. Matters most on remote jobs, where the worker and client never
+// meet — but available on every job, because "what does the gate code look
+// like" is a question worth having a record of on any of them.
 router.get('/jobs/:id/messages', protectWorker, jobMessages.workerList);
 router.post('/jobs/:id/messages', protectWorker, jobMessages.workerSend);
 

@@ -230,6 +230,125 @@ exports.clientSend = async (req, res, next) => {
 };
 
 /* ════════════════════════════════════════════════════════════════════════
+   CONVERSATION LISTS — the EBUCHAT inbox
+   ════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * Build an inbox from a set of bookings.
+ *
+ * One aggregate for the last message and one for the unread counts, rather
+ * than a query per row: an inbox is drawn on every open, and a worker with
+ * fifteen jobs should not cost thirty round trips to render fifteen lines.
+ *
+ * Bookings with no worker assigned are excluded — there is nobody on the other
+ * end, so a conversation would be a row you cannot open.
+ */
+async function buildInbox(bookings, side) {
+  const withWorker = bookings.filter((b) => b.assignedWorker && b.assignedWorker.id);
+  if (!withWorker.length) return [];
+
+  const ids = withWorker.map((b) => b._id);
+  const [lastRows, unreadRows] = await Promise.all([
+    JobMessage.aggregate([
+      { $match: { booking: { $in: ids } } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: '$booking', last: { $first: '$$ROOT' } } },
+    ]),
+    JobMessage.aggregate([
+      {
+        $match: {
+          booking: { $in: ids },
+          from: side === 'client' ? 'worker' : 'client',
+          readAt: null,
+        },
+      },
+      { $group: { _id: '$booking', n: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const lastBy = new Map(lastRows.map((r) => [String(r._id), r.last]));
+  const unreadBy = new Map(unreadRows.map((r) => [String(r._id), r.n]));
+
+  return withWorker
+    .map((b) => {
+      const last = lastBy.get(String(b._id));
+      return {
+        // The client addresses a thread by booking code, the worker by job id —
+        // each uses what its own endpoints already take.
+        id: side === 'client' ? b.trackingCode : String(b._id),
+        code: b.trackingCode,
+        jobId: String(b._id),
+        service: (b.specificService && b.specificService.name)
+          || (b.serviceCategory && b.serviceCategory.name) || 'Service request',
+        category: b.serviceCategory && b.serviceCategory.name,
+        stage: b.stage || 'requested',
+        isRemote: !!b.isRemote,
+        // Who the other side is. A chat list is unusable without a name.
+        counterpart: side === 'client'
+          ? {
+            name: b.assignedWorker.name,
+            profession: b.assignedWorker.profession,
+            phone: b.assignedWorker.phone,
+          }
+          : { name: b.name, phone: b.phone },
+        lastMessage: last
+          ? { body: last.body, from: last.from, createdAt: last.createdAt }
+          : null,
+        unread: unreadBy.get(String(b._id)) || 0,
+        // Read-only once the job is done, so the UI can say so up front rather
+        // than after someone has typed a message.
+        canSend: !CLOSED_STAGES.includes(b.stage),
+        // Sorting key: a thread with no messages yet still belongs in the list,
+        // ordered by when the job started.
+        updatedAt: (last && last.createdAt) || b.updatedAt || b.createdAt,
+      };
+    })
+    // Most recent activity first — the only ordering an inbox can sensibly have.
+    .sort((a, z) => new Date(z.updatedAt) - new Date(a.updatedAt));
+}
+
+/** GET /api/client/conversations */
+exports.clientConversations = async (req, res, next) => {
+  try {
+    const or = [];
+    if (req.client.email) or.push({ email: req.client.email });
+    if (req.client.phoneVerifiedAt) {
+      const last10 = String(req.client.phone || '').replace(/\D/g, '').slice(-10);
+      if (last10.length === 10) or.push({ phone: new RegExp(last10 + '$') });
+    }
+    // Never match everything. Same guard as the bookings list.
+    if (!or.length) return res.status(200).json({ status: 'success', results: 0, data: [] });
+
+    const bookings = await ContactInquiry.find({ $or: or })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone createdAt updatedAt')
+      .lean();
+
+    const data = await buildInbox(bookings, 'client');
+    res.status(200).json({ status: 'success', results: data.length, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** GET /api/worker/conversations */
+exports.workerConversations = async (req, res, next) => {
+  try {
+    const bookings = await ContactInquiry.find({ 'assignedWorker.id': req.worker._id })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone createdAt updatedAt')
+      .lean();
+
+    const data = await buildInbox(bookings, 'worker');
+    res.status(200).json({ status: 'success', results: data.length, data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/* ════════════════════════════════════════════════════════════════════════
    UNREAD COUNTS — for the badges on a list of jobs/bookings
    ════════════════════════════════════════════════════════════════════════ */
 

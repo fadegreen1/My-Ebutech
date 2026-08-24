@@ -107,9 +107,15 @@ router.delete('/me', protectClient, auth.deleteMe);   // Apple requires this pat
 // ── Bookings ────────────────────────────────────────────────────────────────
 router.get('/bookings', protectClient, client.myBookings);
 
-// The job thread with the assigned professional. Signed-in only, and matched to
-// the account by the same rule the bookings list uses — the booking's tracking
-// code is not enough, because the assigned worker is given that code too.
+// ── EBUCHAT ─────────────────────────────────────────────────────────────────
+// The inbox: every conversation with its last message and unread count.
+// Declared before the :code route below so 'conversations' can never be read
+// as a booking code.
+router.get('/conversations', protectClient, jobMessages.clientConversations);
+
+// One thread. Signed-in only, and matched to the account by the same rule the
+// bookings list uses — the booking's tracking code is not enough, because the
+// assigned worker is given that code too.
 router.get('/bookings/:code/messages', protectClient, jobMessages.clientList);
 router.post('/bookings/:code/messages', protectClient, jobMessages.clientSend);
 

@@ -1450,3 +1450,43 @@ profession when they earn it and the label follows.
 
 Stamping (rather than resolving on read) also keeps history honest: it records
 how someone was presented on *that* job, even if their professions change later.
+
+---
+
+## EBUCHAT: conversation list endpoints
+
+An inbox needs one call, not one call per booking.
+
+```
+GET /api/client/conversations
+GET /api/worker/conversations
+```
+
+```jsonc
+{ "data": [{
+    "id": "EBU-AAA111",        // client: booking code. worker: job id.
+    "code": "EBU-AAA111",
+    "jobId": "…",
+    "service": "Website build",
+    "category": "Web Development",
+    "stage": "in_progress",
+    "isRemote": true,
+    "counterpart": { "name": "Chidi Obi", "profession": "Frontend Developer", "phone": "…" },
+    "lastMessage": { "body": "…", "from": "worker", "createdAt": "…" },
+    "unread": 1,
+    "canSend": true,           // false once closed/cancelled
+    "updatedAt": "…"           // sort key
+}] }
+```
+
+`id` is deliberately whichever key that side's thread endpoints already take —
+the client addresses a thread by booking code, the worker by job id — so a row
+can be opened without a second lookup.
+
+Two aggregates total (last message, unread counts), not a query per row.
+Bookings with no assigned worker are excluded: there is nobody on the other end,
+so it would be a row you cannot open. Closed jobs stay listed but come back
+`canSend: false`, so the UI can say so before someone types.
+
+Scoped by the same rule as the bookings list. An account with no email and no
+*verified* phone matches nothing rather than everything.
