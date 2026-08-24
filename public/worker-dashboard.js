@@ -49,11 +49,49 @@
     // Job threads, keyed by job id. Opened on demand rather than fetched for
     // every job in the list: a worker with eight jobs does not want eight
     // conversations loaded to look at one of them.
-    threads: {},       // id -> { messages: [...] }
-    threadOpen: null,  // id of the thread showing its full history
+    // ── EBUCHAT ──
+    param: null,           // job id, when the view is one conversation
+    conversations: null,   // null = not loaded
+    convError: null,
+    unreadById: {},        // job id -> unread, for badges outside the inbox
+    threads: {},           // id -> { messages: [...] }
     threadError: null,
     sending: false,
+    threadTimer: null,
   };
+
+  // The inbox. One call for every conversation, so a list does not cost a
+  // request per row.
+  function loadConversations() {
+    return api('/api/worker/conversations', 'GET')
+      .then(function (d) {
+        state.conversations = (d && d.data) || [];
+        state.convError = null;
+        state.unreadById = {};
+        state.conversations.forEach(function (c) { state.unreadById[c.id] = c.unread || 0; });
+      })
+      .catch(function (err) {
+        // Keep whatever is listed. An emptied inbox reads as "your
+        // conversations are gone", which is worse than saying the network failed.
+        state.convError = err.message;
+      });
+  }
+
+  function stopThreadPoll() {
+    if (state.threadTimer) { clearInterval(state.threadTimer); state.threadTimer = null; }
+  }
+
+  function startThreadPoll(id) {
+    stopThreadPoll();
+    state.threadTimer = setInterval(function () {
+      // Only while this conversation is on screen, and never on top of a
+      // message being typed — a re-render mid-sentence would lose it.
+      if (state.view !== 'chat' || state.param !== id) { stopThreadPoll(); return; }
+      var box = document.getElementById('chatBox');
+      if (box && box.value.trim()) return;
+      loadThread(id).then(function () { render(); scrollChatToEnd(); });
+    }, 12000);
+  }
 
   function loadThread(id) {
     return api('/api/worker/jobs/' + encodeURIComponent(id) + '/messages', 'GET')
@@ -490,71 +528,24 @@
       '</div>' +
       '<div class="job-rows">' + rows + '</div>' +
       '<div class="job-actions">' + jobActions(j) + '</div>' +
-      threadBlock(j) +
+      chatLink(j) +
       '<p class="job-msg" data-msg="' + esc(j.id) + '"></p>' +
     '</div>';
   }
 
 
-  // ── The job thread, from the worker's side ───────────────────────────────
-  // Collapsed to a single line until opened, because a job card is a thing you
-  // scan on a phone between other jobs, not a place to read a conversation by
-  // accident. The unread count is what makes it worth a glance.
-  function threadBlock(j) {
+  // ── EBUCHAT link ─────────────────────────────────────────────────────────
+  // A link into the conversation rather than the conversation itself. On a job
+  // card the thread competed with the stage actions, which are what a worker
+  // opens this screen for, and a long one pushed them off the bottom.
+  function chatLink(j) {
     var id = esc(j.id);
-    var open = state.threadOpen === j.id;
-    var t = state.threads[j.id];
-    var unread = j.unreadMessages || 0;
-
-    // Nothing to say to anyone once the job is closed and nothing was said.
-    if (['closed', 'cancelled'].indexOf(j.stage) !== -1 && !unread && !(t && t.messages && t.messages.length)) {
-      return '';
-    }
-
-    if (!open) {
-      return '<button class="btn btn-quiet" data-action="thread" data-id="' + id + '" ' +
-        'style="margin-top:10px">' + icon('i-chat') + ' Messages' +
-        (unread ? ' <span class="seg-count">' + esc(String(unread)) + '</span>' : '') +
-      '</button>';
-    }
-
-    var h = '<div style="margin-top:12px">';
-    h += '<div class="group-title" style="margin:0 0 10px 0">Messages</div>';
-
-    if (state.threadError) {
-      h += '<p class="hint hint-error">' + esc(state.threadError) + '</p>';
-    }
-    if (!t) {
-      h += '<p class="hint">Loading…</p>';
-    } else if (!(t.messages || []).length) {
-      h += '<p class="hint">Nothing here yet. Anything you agree with the client is ' +
-        'worth putting in writing — this thread is the record if it is ever queried.</p>';
-    } else {
-      h += '<div class="thread">' + t.messages.map(function (m) {
-        var mine = m.from === 'worker';
-        return '<div class="msg' + (mine ? ' msg-mine' : '') + '">' +
-          '<div class="msg-body">' + esc(m.body) + '</div>' +
-          '<div class="msg-meta">' + esc(mine ? 'You' : (m.authorName || 'Client')) +
-            ' · ' + esc(fmtDate(m.createdAt)) + '</div>' +
-        '</div>';
-      }).join('') + '</div>';
-    }
-
-    if (['closed', 'cancelled'].indexOf(j.stage) === -1) {
-      h += '<div class="inline-form" style="margin-top:12px">' +
-        '<input class="field" type="text" maxlength="2000" placeholder="Write a message…" ' +
-          'data-thread-input="' + id + '" aria-label="Message to the client" />' +
-        '<button class="btn" data-action="send-message" data-id="' + id + '"' +
-          (state.sending ? ' disabled' : '') + '>Send</button>' +
-      '</div>';
-    } else {
-      h += '<p class="hint" style="margin-top:10px">This job is finished, so the thread ' +
-        'is kept as a record but closed to new messages.</p>';
-    }
-
-    h += '<button class="btn btn-ghost" data-action="thread-close" data-id="' + id + '" ' +
-      'style="margin-top:8px">Hide messages</button>';
-    return h + '</div>';
+    var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
+    return '<button class="btn btn-quiet" data-action="chat" data-id="' + id + '" ' +
+      'style="margin-top:10px">' + icon('i-chat') + ' Message ' +
+      esc(String((j.client && j.client.name) || 'the client').split(' ')[0]) +
+      (unread ? ' <span class="seg-count">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
+    '</button>';
   }
 
   function jobActions(j) {
@@ -640,6 +631,191 @@
     }
   }
 
+
+  // ── EBUCHAT: the inbox ───────────────────────────────────────────────────
+  // The same surface the client account and both app sides use. A worker
+  // talking to their client and a client talking to their professional are one
+  // conversation, so they are rendered by one set of rules (portal.css).
+  function viewChats() {
+    var h = '<h1 class="h1">EBUCHAT</h1><p class="sub">Your conversations</p>';
+
+    if (state.convError && !(state.conversations || []).length) {
+      return h + '<div class="card"><p class="hint hint-error">' + esc(state.convError) + '</p>' +
+        '<button class="btn btn-quiet" data-action="retry-chats" style="margin-top:12px">Try again</button></div>';
+    }
+    if (!state.conversations) {
+      return h + '<div class="card"><p class="hint">Loading…</p></div>';
+    }
+    if (!state.conversations.length) {
+      return h + '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
+        '<div class="empty-title">No conversations yet</div>' +
+        '<p class="empty-text">When you are assigned a job, you can message the ' +
+          'client here.</p>' +
+      '</div>';
+    }
+
+    h += '<div class="chat-list">' + state.conversations.map(function (c) {
+      var last = c.lastMessage;
+      var mine = last && last.from === 'worker';
+      var unread = c.unread > 0;
+      var who = (c.counterpart && c.counterpart.name) || 'Client';
+      return '<button class="chat-row" data-chat="' + esc(c.id) + '">' +
+        '<span class="chat-avatar">' + esc(initialsOf(who)) +
+          (unread ? '<span class="chat-dot"></span>' : '') + '</span>' +
+        '<span class="chat-main">' +
+          '<span class="chat-top">' +
+            '<span class="chat-name' + (unread ? ' is-unread' : '') + '">' + esc(who) + '</span>' +
+            (last ? '<span class="chat-when">' + esc(shortWhen(last.createdAt)) + '</span>' : '') +
+          '</span>' +
+          '<span class="chat-preview' + (unread ? ' is-unread' : '') + '">' +
+            (last ? (mine ? 'You: ' : '') + esc(last.body) : 'No messages yet') +
+          '</span>' +
+          '<span class="chat-bottom">' +
+            '<span class="chat-service">' + (c.isRemote ? '🌐 ' : '') + esc(c.service) + '</span>' +
+            (!c.canSend ? '<span class="chat-closed">Closed</span>' : '') +
+            (unread ? '<span class="chat-badge">' + esc(String(c.unread > 9 ? '9+' : c.unread)) + '</span>' : '') +
+          '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('') + '</div>';
+
+    return h;
+  }
+
+  // ── EBUCHAT: one conversation, full height ───────────────────────────────
+  function viewChat() {
+    var id = state.param;
+    var t = state.threads[id];
+    var conv = (state.conversations || []).filter(function (c) { return c.id === id; })[0];
+    // The worker's counterpart is the client, whose details are not on the
+    // thread endpoint — so they come from the inbox row, or from the job.
+    var job = (state.jobs || []).filter(function (j) { return String(j.id) === String(id); })[0];
+    var who = (conv && conv.counterpart && conv.counterpart.name)
+      || (job && job.client && job.client.name) || 'Client';
+    var phone = (conv && conv.counterpart && conv.counterpart.phone)
+      || (job && job.client && job.client.phone) || '';
+    var service = (conv && conv.service) || (job && job.service && (job.service.specific || job.service.category)) || '';
+    var canSend = conv ? conv.canSend : !(job && ['closed', 'cancelled'].indexOf(job.stage) !== -1);
+
+    var h = '<div class="chat-screen">' +
+      '<div class="chat-head">' +
+        '<button class="icon-btn" data-action="chats" aria-label="Back to conversations">' + icon('i-back') + '</button>' +
+        '<span class="chat-avatar chat-avatar-sm">' + esc(initialsOf(who)) + '</span>' +
+        '<span class="chat-head-body">' +
+          '<span class="chat-head-name">' + esc(who) + '</span>' +
+          (service ? '<span class="chat-head-role">' + esc(service) + '</span>' : '') +
+        '</span>' +
+        (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
+          icon('i-phone') + '</a>' : '') +
+      '</div>';
+
+    if (state.threadError && !t) {
+      return h + '<div class="card"><p class="hint hint-error">' + esc(state.threadError) + '</p>' +
+        '<button class="btn btn-quiet" data-action="retry-chat" style="margin-top:12px">Try again</button>' +
+        '</div></div>';
+    }
+    if (!t) {
+      return h + '<div class="chat-body"><p class="hint">Loading…</p></div></div>';
+    }
+
+    var msgs = t.messages || [];
+    h += '<div class="chat-body" id="chatBody">';
+    if (!msgs.length) {
+      h += '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
+        '<div class="empty-title">No messages yet</div>' +
+        '<p class="empty-text">' +
+          (canSend
+            ? 'Anything you agree with ' + esc(String(who).split(' ')[0]) +
+              ' is worth putting in writing — this thread is the record if the ' +
+              'job is ever queried.'
+            : 'No messages were sent on this job.') +
+        '</p></div>';
+    } else {
+      var lastDay = '';
+      var lastFrom = '';
+      msgs.forEach(function (m) {
+        var day = dayKeyOf(m.createdAt);
+        if (day !== lastDay) {
+          h += '<div class="chat-day"><span>' + esc(dayLabelOf(m.createdAt)) + '</span></div>';
+          lastDay = day;
+          lastFrom = '';
+        }
+        var mine = m.from === 'worker';
+        h += '<div class="msg' + (mine ? ' msg-mine' : '') +
+          (m.from === lastFrom ? ' msg-run' : '') + '">' +
+          '<div class="msg-body">' + esc(m.body) + '</div>' +
+          '<div class="msg-meta">' + esc(clockOf(m.createdAt)) + '</div>' +
+        '</div>';
+        lastFrom = m.from;
+      });
+    }
+    h += '</div>';
+
+    if (canSend) {
+      h += '<form class="chat-composer" id="chatForm">' +
+        '<textarea class="chat-input" id="chatBox" rows="1" maxlength="2000" ' +
+          'placeholder="Message" aria-label="Message"></textarea>' +
+        '<button class="chat-send" type="submit" aria-label="Send"' +
+          (state.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button>' +
+      '</form>';
+    } else {
+      h += '<div class="chat-closed-bar">' +
+        'This job is finished. The conversation is kept as a record.</div>';
+    }
+
+    return h + '</div>';
+  }
+
+  function initialsOf(name) {
+    return String(name || '').trim().split(/\s+/).slice(0, 2)
+      .map(function (p) { return (p[0] || '').toUpperCase(); }).join('') || '?';
+  }
+
+  function dayKeyOf(iso) {
+    try { return new Date(iso).toDateString(); } catch (e) { return ''; }
+  }
+
+  /** "Today", "Yesterday", or a date — the three answers anyone wants. */
+  function dayLabelOf(iso) {
+    try {
+      var d = new Date(iso), now = new Date();
+      var y = new Date(now.getTime() - 86400000);
+      if (d.toDateString() === now.toDateString()) return 'Today';
+      if (d.toDateString() === y.toDateString()) return 'Yesterday';
+      var opts = { day: 'numeric', month: 'long' };
+      if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+      return d.toLocaleDateString('en-NG', opts);
+    } catch (e) { return ''; }
+  }
+
+  function clockOf(iso) {
+    try {
+      return new Date(iso).toLocaleTimeString('en-NG',
+        { hour: '2-digit', minute: '2-digit', hour12: false });
+    } catch (e) { return ''; }
+  }
+
+  /** "09:14" today, "Yesterday", "Mon", or a date. What a chat list shows. */
+  function shortWhen(iso) {
+    try {
+      var d = new Date(iso), now = new Date();
+      if (d.toDateString() === now.toDateString()) return clockOf(iso);
+      var y = new Date(now.getTime() - 86400000);
+      if (d.toDateString() === y.toDateString()) return 'Yesterday';
+      if (now.getTime() - d.getTime() < 7 * 86400000) {
+        return d.toLocaleDateString('en-NG', { weekday: 'short' });
+      }
+      return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
+    } catch (e) { return ''; }
+  }
+
+  function scrollChatToEnd() {
+    var body = document.getElementById('chatBody');
+    if (body) body.scrollTop = body.scrollHeight;
+  }
+
   function viewEarnings() {
     var e = state.earnings;
     var h = '<h1 class="screen-title">Earnings</h1>';
@@ -696,6 +872,12 @@
     return h;
   }
 
+  /** "3 unread messages", or what EBUCHAT is for when there is nothing waiting. */
+  function chatRowHint() {
+    var n = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
+    return n ? n + ' unread message' + (n === 1 ? '' : 's') : 'Message your clients';
+  }
+
   function viewAccount() {
     var w = state.worker || {};
     var hasRating = !!(w.rating && w.rating.count);
@@ -731,6 +913,7 @@
     // Work.
     h += group('Work', [
       rowBtn('i-jobs', 'My jobs', 'Assigned, active and finished', 'data-go="jobs"'),
+      rowBtn('i-chat', 'EBUCHAT', chatRowHint(), 'data-go="chats"'),
       rowBtn('i-wallet', 'Earnings and payouts', "What you've earned and been paid", 'data-go="earnings"'),
       rowBtn('i-id', 'My EBUTECH ID', 'The code your client checks', 'data-go="id"'),
     ]);
@@ -862,7 +1045,10 @@
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
-  var VIEWS = { home: viewHome, jobs: viewJobs, earnings: viewEarnings, account: viewAccount, id: viewId };
+  var VIEWS = {
+    home: viewHome, jobs: viewJobs, earnings: viewEarnings, account: viewAccount,
+    id: viewId, chats: viewChats, chat: viewChat,
+  };
 
   /**
    * Re-rendering replaces #view wholesale, which throws away anything the
@@ -881,11 +1067,13 @@
   // The background refresh runs on a timer, so anything a worker is halfway
   // through typing — an arrival code, an amount, a message to the client — is
   // in the path of it.
-  var KEEP_INPUTS = 'input[data-code], input[data-amount], input[data-thread-input]';
+  var KEEP_INPUTS = 'input[data-code], input[data-amount], #chatBox';
   function inputKey(el) {
     if (el.hasAttribute('data-code')) return 'c:' + el.getAttribute('data-code');
     if (el.hasAttribute('data-amount')) return 'a:' + el.getAttribute('data-amount');
-    return 'm:' + el.getAttribute('data-thread-input');
+    // The EBUCHAT composer. There is only ever one on screen, and a half-typed
+    // message is exactly what the background refresh would otherwise eat.
+    return 'chat';
   }
 
   function captureInputs() {
@@ -920,8 +1108,9 @@
     viewEl.innerHTML = fn();
     restoreInputs(saved);
 
-    // The ID card is reached from Account, so keep that tab lit while on it.
-    var navView = state.view === 'id' ? 'account' : state.view;
+    // Views reached from inside another tab keep that tab lit rather than
+    // leaving nothing selected: the ID card and EBUCHAT both hang off Account.
+    var navView = ['id', 'chats', 'chat'].indexOf(state.view) !== -1 ? 'account' : state.view;
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(t.dataset.view === navView));
     });
@@ -937,8 +1126,20 @@
     syncThemeButton();
   }
 
-  function go(view) {
+  function go(view, param) {
     state.view = view;
+    state.param = param || null;
+    stopThreadPoll();
+    if (view === 'chats') {
+      loadConversations().then(render);
+    }
+    if (view === 'chat' && param) {
+      // The conversations may not be loaded if this was opened from a job card,
+      // and the header reads the client's details from them.
+      if (!state.conversations) loadConversations().then(render);
+      loadThread(param).then(function () { render(); scrollChatToEnd(); });
+      startThreadPoll(param);
+    }
     render();
     // Scroll to the top only when the worker actually moves to another view.
     // Doing it inside render() yanked the page back up on every background
@@ -949,6 +1150,43 @@
   document.querySelectorAll('.tab').forEach(function (t) {
     t.addEventListener('click', function () { go(t.dataset.view); });
   });
+
+  viewEl.addEventListener('submit', function (e) {
+    if (e.target.id !== 'chatForm') return;
+    e.preventDefault();
+    sendChat(e.target);
+  });
+
+  function sendChat(form) {
+    var box = form.querySelector('#chatBox');
+    var body = String(box.value || '').trim();
+    if (!body || state.sending) return;
+    var id = state.param;
+    state.sending = true;
+    form.querySelector('.chat-send').disabled = true;
+
+    api('/api/worker/jobs/' + encodeURIComponent(id) + '/messages', 'POST', { body: body })
+      .then(function () {
+        // Cleared only once it is stored. Losing what someone wrote because the
+        // network blinked is the one thing a chat must never do.
+        box.value = '';
+        return loadThread(id);
+      })
+      .then(function () {
+        state.sending = false;
+        render();
+        scrollChatToEnd();
+        var next = document.getElementById('chatBox');
+        if (next) next.focus();
+      })
+      .catch(function (err) {
+        state.sending = false;
+        render();
+        var restored = document.getElementById('chatBox');
+        if (restored) { restored.value = body; restored.focus(); }
+        toast(err.message, 'error');
+      });
+  }
 
   // ── Job actions ──────────────────────────────────────────────────────────
   function setJobMsg(id, text, kind) {
@@ -1020,6 +1258,9 @@
     var open = e.target.closest('[data-open]');
     if (open && !e.target.closest('[data-action]')) { go('jobs'); return; }
 
+    var row = e.target.closest('[data-chat]');
+    if (row) { go('chat', row.dataset.chat); return; }
+
     var btn = e.target.closest('button[data-action]');
     if (!btn) return;
     handleAction(btn);
@@ -1031,35 +1272,17 @@
 
     if (action === 'scan') { scanQr(id); return; }
 
-    if (action === 'thread') {
-      state.threadOpen = id;
-      render();
-      // Fetched on open, and re-fetched each time: the point of opening it is
-      // to see what is there now.
-      loadThread(id).then(render);
+    // ── EBUCHAT ──
+    if (action === 'chat') { go('chat', id); return; }
+    if (action === 'chats') { go('chats'); return; }
+    if (action === 'retry-chats') {
+      state.convError = null; render();
+      loadConversations().then(render);
       return;
     }
-    if (action === 'thread-close') { state.threadOpen = null; render(); return; }
-
-    if (action === 'send-message') {
-      var box = viewEl.querySelector('[data-thread-input="' + cssEscape(id) + '"]');
-      var body = String((box && box.value) || '').trim();
-      if (!body) { setJobMsg(id, 'Type a message first.', 'error'); return; }
-      state.sending = true;
-      btn.disabled = true;
-      api('/api/worker/jobs/' + encodeURIComponent(id) + '/messages', 'POST', { body: body })
-        .then(function () {
-          // Cleared only on success — losing what someone typed because the
-          // network blinked is unforgivable on a message.
-          if (box) box.value = '';
-          return loadThread(id);
-        })
-        .then(function () { state.sending = false; render(); })
-        .catch(function (err) {
-          state.sending = false;
-          render();
-          setJobMsg(id, err.message, 'error');
-        });
+    if (action === 'retry-chat') {
+      state.threadError = null; render();
+      loadThread(state.param).then(function () { render(); scrollChatToEnd(); });
       return;
     }
 
@@ -1129,7 +1352,11 @@
   }
 
   function refresh() {
-    return Promise.all([loadJobs(), loadEarnings(), loadWorker().catch(function () {})])
+    return Promise.all([
+      loadJobs(), loadEarnings(),
+      loadConversations().catch(function () {}),
+      loadWorker().catch(function () {}),
+    ])
       .then(render);
   }
 
@@ -1223,7 +1450,10 @@
   loadWorker()
     .then(function () {
       render();                               // paint as soon as we know who they are
-      return Promise.all([loadJobs(), loadEarnings(), loadConfig()]);
+      return Promise.all([
+        loadJobs(), loadEarnings(), loadConfig(),
+        loadConversations().catch(function () {}),
+      ]);
     })
     .then(render)
     .catch(function () { signOutLocal(); });

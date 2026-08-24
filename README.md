@@ -96,7 +96,7 @@ community-standards, payment-safety).
 | `/admin/dashboard` | admin dashboard |
 | `/admin/reset-password` | password reset |
 | `/worker` | worker sign-in (Worker Number + PIN) |
-| `/worker/dashboard` | worker portal — Home, Jobs, Earnings, Account, EBUTECH ID |
+| `/worker/dashboard` | worker portal — Home, Jobs, EBUCHAT, Earnings, Account, EBUTECH ID |
 
 Both signed-in areas — the worker portal and the customer account — are
 dependency-free SPAs sharing one design system, **`public/portal.css`**, which
@@ -114,6 +114,16 @@ with the journey timeline, the professional's photo/ID, payment and receipt),
 and an Account hub covering profile photo, personal details, saved addresses,
 notification switches, sign-in and security, and account deletion. Views are
 addressable (`#/bookings`, `#/booking/EBU-XXXXXX`) so back and refresh work.
+
+**EBUCHAT** — the client ↔ worker conversation — is a full-height inbox and
+thread reached from Account on both sides. It is one surface across four
+clients (website account, website worker portal, and both sides of the app),
+sharing the `/messages` and `/conversations` endpoints and, on the website, the
+same `portal.css` rules (`.chat-list`, `.chat-screen`, `.msg`,
+`.chat-composer`). If you change how a message looks, change it there once.
+`docs/BACKEND-REQUESTS.md` carries the behaviours the app is expected to match
+(inbox loaded up front for the unread badge, 12s polling paused while the
+composer holds text, the composer cleared only after a message is stored).
 
 A change to `portal.css` lands on both areas — that is the point. Anything
 specific to one belongs in its own file.

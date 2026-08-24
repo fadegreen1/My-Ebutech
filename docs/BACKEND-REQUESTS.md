@@ -1522,3 +1522,49 @@ Verified by `scripts/check-payments.js` — 20 checks covering forged and
 unsigned webhooks, replays, irrelevant event types, under/exact/overpayment,
 invalid amounts at completion, double completion, gateway failure, and that no
 worker identity reaches the payment request (rule 3: money goes to EBUTECH).
+
+---
+
+## EBUCHAT is now the same surface on all four clients
+
+One conversation, four places it can be read: the app's client side, the app's
+worker side, the website account, and the website worker portal. All four now
+call the same two endpoints (`/messages` for a thread, `/conversations` for the
+inbox) and, on the website, are laid out by the same `portal.css` rules —
+`.chat-list` / `.chat-row` for the inbox, `.chat-screen` / `.chat-body` /
+`.msg` / `.chat-composer` for a conversation.
+
+**What changed in the worker portal.** It was the last surface still using the
+older thread collapsed inside each job card. That thread worked, but it lost the
+argument for space: a job card is what a worker opens between jobs to hit the
+stage buttons, and a long conversation pushed those buttons off the bottom of
+the phone. The card now carries a link — *Message Ada*, with an unread badge —
+and the conversation itself is a full-height view reached from it or from
+**Account → EBUCHAT**.
+
+Behaviours worth knowing, because the app should match them:
+
+- **The inbox loads with the dashboard**, not when EBUCHAT is opened, so the
+  Account row can say "3 unread messages" before anyone taps in. It is one
+  request either way.
+- **The counterpart is the client**, and the client's name and phone are not on
+  the thread endpoint — they come from the inbox row, falling back to the job.
+  So a conversation opened straight from a job card fetches the inbox too.
+- **Polling is 12s, and only while the conversation is on screen.** It is
+  skipped outright while the composer holds text: re-rendering underneath
+  someone mid-sentence would lose what they wrote. The background dashboard
+  refresh preserves the composer for the same reason (`KEEP_INPUTS`).
+- **The composer clears only after the message is stored.** On failure the text
+  is put back and focus returns to it. A chat that eats a message on a bad
+  connection is worse than one that fails loudly.
+- **A closed job keeps its conversation** as a record and says so, rather than
+  hiding it — `canSend: false` from the inbox drives that.
+- **Views that hang off a tab keep that tab lit.** EBUCHAT and the ID card are
+  both reached from Account, so Account stays selected inside them.
+
+Verified in a browser at 420px against a worker stub: the unread count on the
+Account row without opening EBUCHAT, inbox ordering and badges, the closed
+marker, the header showing the client (not the worker), client messages not
+rendered as the worker's own, the call button, the composer clearing the bottom
+tab bar, send appending and clearing, and the old collapsed-thread markup being
+gone from job cards. No horizontal overflow.

@@ -328,6 +328,43 @@ chef" style nudges to the newsletter list (the `Subscriber` model already exists
 
 ---
 
+## 8b. EBUCHAT — client ↔ worker messaging
+
+A booking is a conversation before it is a visit: what the fault actually is,
+which gate to use, whether Monday works. EBUCHAT is where that happens, and on
+a remote job (web development and anything else marked remote) it is most of
+the job.
+
+**Scope.** One thread per booking, between the client and the worker assigned
+to it. Not a support channel, not a group, not a place to reach EBUTECH — those
+are different products and should not be bolted onto this one.
+
+**Shape.** An inbox (one row per booking, most recent first, unread badged) and
+a full-height conversation. It is deliberately *not* a widget tucked inside a
+job card: a conversation you read on a phone needs the screen, and it was
+crowding out the stage buttons the worker actually opens that card for.
+
+**One surface, four clients.** Website account, website worker portal, and both
+sides of the app render the same conversation from the same two endpoints
+(`/messages`, `/conversations`). On the website they share one set of CSS rules.
+Adding a client must not mean inventing a fifth way to draw a message.
+
+**Rules that come from the rest of the product:**
+- The thread is a **record**. A closed job keeps its conversation, read-only,
+  and says so — it is what settles a dispute about what was agreed.
+- A message is stored before the composer is cleared. Losing what someone wrote
+  because the network blinked is the one failure a chat cannot have.
+- Polling, not sockets, for now: 12s while the conversation is open, paused
+  while someone is typing. Realtime belongs with Phase B live tracking, on the
+  same channel, rather than as a second piece of infrastructure now.
+- Notifications about a message follow §8 and rule 5 — a generic line plus
+  `{ type, jobId | code }`, never the message body or a person's name, because
+  it renders on a locked screen in public.
+- Phone contact stays available alongside it. Chat is the record; a call is
+  still faster when someone is standing at the wrong gate.
+
+---
+
 ## 9. Live tracking / ETA (SAVED FOR LATER — as requested)
 
 Goal: reassure the client where the worker is / when they'll arrive.
