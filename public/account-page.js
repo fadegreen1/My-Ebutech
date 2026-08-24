@@ -53,10 +53,15 @@
     book: { category: '', service: '', state: '', address: '', propertyType: '',
             preferredDate: '', message: '', consent: false },
     booking: false,        // a submission is in flight
+    // ── EBUCHAT ──
+    conversations: null,   // null = not loaded
+    convError: null,
+    unreadByCode: {},      // code -> unread, for badges outside the inbox
     thread: {},            // code -> { messages, canSend, worker }
     threadError: null,
     sending: false,
     threadTimer: null,
+    chatDraft: '',
   };
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -299,6 +304,24 @@
       });
   }
 
+  // The inbox. One call for every conversation, so a list does not cost a
+  // request per row.
+  function loadConversations() {
+    return api('GET', CLIENT + '/conversations')
+      .then(function (d) {
+        state.conversations = (d && d.data) || [];
+        state.convError = null;
+        // Kept so a badge can be drawn anywhere without re-fetching.
+        state.unreadByCode = {};
+        state.conversations.forEach(function (c) { state.unreadByCode[c.code] = c.unread || 0; });
+      })
+      .catch(function (err) {
+        // Keep whatever is listed. An emptied inbox reads as "your
+        // conversations are gone", which is worse than saying the network failed.
+        state.convError = err.message;
+      });
+  }
+
   function stopThreadPoll() {
     if (state.threadTimer) { clearInterval(state.threadTimer); state.threadTimer = null; }
   }
@@ -306,13 +329,13 @@
   function startThreadPoll(code) {
     stopThreadPoll();
     state.threadTimer = setInterval(function () {
-      // Only while this booking is still the thing on screen, and never on top
-      // of a message being typed — a re-render mid-sentence loses it.
-      if (state.view !== 'booking' || state.param !== code) { stopThreadPoll(); return; }
-      var box = document.getElementById('msgBox');
+      // Only while this conversation is still on screen, and never on top of a
+      // message being typed — a re-render mid-sentence would lose it.
+      if (state.view !== 'chat' || state.param !== code) { stopThreadPoll(); return; }
+      var box = document.getElementById('chatBox');
       if (box && box.value.trim()) return;
-      loadThread(code).then(render);
-    }, 20000);
+      loadThread(code).then(function () { render(); scrollChatToEnd(); });
+    }, 12000);
   }
 
   function loadConfig() {
@@ -474,6 +497,7 @@
     }
 
     h += '<div class="group" style="margin-top:4px"><div class="group-body">' +
+      rowBtn('i-chat', 'EBUCHAT', 'Message your professional', 'data-go="chats"') +
       rowBtn('i-plus', 'Book a service', 'Tell us what you need', 'data-go="book"') +
       rowLink('i-shield', 'Safety', 'How we verify every professional', '/community-standards') +
     '</div></div>';
@@ -653,7 +677,7 @@
       '</div>';
     }
 
-    h += threadCard(code, d);
+    h += chatLink(code, d);
 
     // Payment.
     if (d.payment && d.payment.status && d.payment.status !== 'none') {
@@ -689,87 +713,234 @@
   }
 
 
-  // ── The job thread ───────────────────────────────────────────────────────
-  // Shown on every booking, not only remote ones: "what does the gate code
-  // look like" is worth having a record of on any job. It just matters far
-  // more when nobody is ever going to meet.
-  function threadCard(code, d) {
-    var t = state.thread[code];
-    if (!t) return '';
+  // ── EBUCHAT ──────────────────────────────────────────────────────────────
+  // The booking page links into the conversation rather than embedding it. A
+  // thread wedged into a tracker fights for the same scroll as the progress
+  // and the payment, and a long one buries both.
+  function chatLink(code, d) {
+    if (!d.assignedWorker) return '';
+    var unread = (state.unreadByCode && state.unreadByCode[code]) || 0;
+    return '<button class="row row-chat" data-chat="' + esc(code) + '">' +
+      '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
+      '<span class="row-body">' +
+        '<span class="row-label">Message ' +
+          esc(String(d.assignedWorker.name || '').split(' ')[0] || 'your professional') + '</span>' +
+        '<span class="row-hint">Anything you agree is kept as the record for this job</span>' +
+      '</span>' +
+      (unread ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
+      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+    '</button>';
+  }
 
-    // Before a professional is assigned there is nobody to talk to, and saying
-    // so beats an empty box that silently refuses to send.
-    if (!t.worker) {
-      if (['cancelled', 'closed'].indexOf(d.stage) !== -1) return '';
-      return '<div class="card">' +
-        '<div class="group-title" style="margin:0 0 8px 0">Messages</div>' +
-        '<p class="hint">You can message your professional as soon as one is assigned.</p>' +
+
+  // ── EBUCHAT: the inbox ───────────────────────────────────────────────────
+  // A chat list answers three questions at a glance, in this order: who is
+  // this, what did they last say, and is there anything I have not read.
+  // Everything else is context and sits smaller.
+  function viewChats() {
+    var h = subHead('EBUCHAT', 'Your conversations');
+
+    if (state.convError && !(state.conversations || []).length) {
+      return h + errorBlock(state.convError, 'data-retry-chats');
+    }
+    if (!state.conversations) {
+      return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+    }
+    if (!state.conversations.length) {
+      return h + '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
+        '<div class="empty-title">No conversations yet</div>' +
+        '<p class="empty-text">Once a professional is assigned to a booking, ' +
+          'you can message them here.</p>' +
       '</div>';
     }
 
+    h += '<div class="chat-list">' + state.conversations.map(function (c) {
+      var last = c.lastMessage;
+      var mine = last && last.from === 'client';
+      var unread = c.unread > 0;
+      var who = (c.counterpart && c.counterpart.name) || 'Your professional';
+      return '<button class="chat-row" data-chat="' + esc(c.id) + '">' +
+        '<span class="chat-avatar">' + esc(initialsOf(who)) +
+          (unread ? '<span class="chat-dot"></span>' : '') + '</span>' +
+        '<span class="chat-main">' +
+          '<span class="chat-top">' +
+            '<span class="chat-name' + (unread ? ' is-unread' : '') + '">' + esc(who) + '</span>' +
+            (last ? '<span class="chat-when">' + esc(shortWhen(last.createdAt)) + '</span>' : '') +
+          '</span>' +
+          '<span class="chat-preview' + (unread ? ' is-unread' : '') + '">' +
+            (last ? (mine ? 'You: ' : '') + esc(last.body) : 'No messages yet') +
+          '</span>' +
+          '<span class="chat-bottom">' +
+            '<span class="chat-service">' + (c.isRemote ? '🌐 ' : '') + esc(c.service) + '</span>' +
+            (!c.canSend ? '<span class="chat-closed">Closed</span>' : '') +
+            (unread ? '<span class="chat-badge">' + esc(String(c.unread > 9 ? '9+' : c.unread)) + '</span>' : '') +
+          '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('') + '</div>';
+
+    return h;
+  }
+
+  // ── EBUCHAT: one conversation, full screen ───────────────────────────────
+  function viewChat() {
+    var code = state.param;
+    var t = state.thread[code];
+    var conv = (state.conversations || []).filter(function (c) { return c.id === code; })[0];
+    var who = (t && t.worker && t.worker.name)
+      || (conv && conv.counterpart && conv.counterpart.name) || 'Conversation';
+    var role = (t && t.worker && t.worker.profession)
+      || (conv && conv.counterpart && conv.counterpart.profession) || '';
+    var phone = (t && t.worker && t.worker.phone)
+      || (conv && conv.counterpart && conv.counterpart.phone) || '';
+
+    var h = '<div class="chat-screen">' +
+      '<div class="chat-head">' +
+      '<button class="icon-btn" data-go="chats" aria-label="Back to conversations">' + icon('i-back') + '</button>' +
+      '<span class="chat-avatar chat-avatar-sm">' + esc(initialsOf(who)) + '</span>' +
+      '<span class="chat-head-body">' +
+        '<span class="chat-head-name">' + esc(who) + '</span>' +
+        (role ? '<span class="chat-head-role">' + esc(role) + '</span>' : '') +
+      '</span>' +
+      (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
+        icon('i-phone') + '</a>' : '') +
+    '</div>';
+
+    if (state.threadError && !t) {
+      return h + errorBlock(state.threadError, 'data-retry-chat') + '</div>';
+    }
+    if (!t) {
+      return h + '<div class="chat-body"><div class="skeleton skeleton-card"></div></div></div>';
+    }
+
     var msgs = t.messages || [];
-    var h = '<div class="card">' +
-      '<div class="group-title" style="margin:0 0 12px 0">Messages</div>';
-
-    if (state.threadError) {
-      h += '<p class="hint" style="color:var(--danger);margin-bottom:10px">' +
-        esc(state.threadError) + '</p>';
-    }
-
+    h += '<div class="chat-body" id="chatBody">';
     if (!msgs.length) {
-      h += '<p class="hint" style="margin-bottom:12px">' +
-        (t.canSend
-          ? 'Nothing here yet. Anything you agree with ' + esc(t.worker.name.split(' ')[0]) +
-            ' is worth putting in writing here.'
-          : 'No messages were sent on this booking.') + '</p>';
+      h += '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
+        '<div class="empty-title">No messages yet</div>' +
+        '<p class="empty-text">' +
+          (t.canSend
+            ? 'Anything you agree with ' + esc(String(who).split(' ')[0]) +
+              ' is worth putting in writing — this thread is the record if it is ever queried.'
+            : 'No messages were sent on this job.') +
+        '</p></div>';
     } else {
-      h += '<div class="thread">' + msgs.map(function (m) {
+      var lastDay = '';
+      var lastFrom = '';
+      msgs.forEach(function (m) {
+        var day = dayKeyOf(m.createdAt);
+        if (day !== lastDay) {
+          h += '<div class="chat-day"><span>' + esc(dayLabelOf(m.createdAt)) + '</span></div>';
+          lastDay = day;
+          lastFrom = '';
+        }
         var mine = m.from === 'client';
-        return '<div class="msg' + (mine ? ' msg-mine' : '') + '">' +
+        // A run from one side sits tighter, so it reads as one turn rather
+        // than a stack of identical cards.
+        h += '<div class="msg' + (mine ? ' msg-mine' : '') +
+          (m.from === lastFrom ? ' msg-run' : '') + '">' +
           '<div class="msg-body">' + esc(m.body) + '</div>' +
-          '<div class="msg-meta">' +
-            esc(mine ? 'You' : (m.authorName || t.worker.name || 'Your professional')) +
-            ' · ' + esc(fmtDate(m.createdAt)) +
-          '</div>' +
+          '<div class="msg-meta">' + esc(clockOf(m.createdAt)) + '</div>' +
         '</div>';
-      }).join('') + '</div>';
+        lastFrom = m.from;
+      });
     }
+    h += '</div>';
 
     if (t.canSend) {
-      h += '<form id="msgForm" style="margin-top:14px">' +
-        '<textarea class="field" id="msgBox" rows="2" maxlength="2000" ' +
-          'style="resize:vertical;min-height:52px" placeholder="Write a message…"></textarea>' +
-        '<button class="btn btn-quiet" type="submit" style="margin-top:10px"' +
-          (state.sending ? ' disabled' : '') + '>' +
-          (state.sending ? 'Sending…' : 'Send') + '</button>' +
+      h += '<form class="chat-composer" id="chatForm">' +
+        '<textarea class="chat-input" id="chatBox" rows="1" maxlength="2000" ' +
+          'placeholder="Message" aria-label="Message"></textarea>' +
+        '<button class="chat-send" type="submit" aria-label="Send"' +
+          (state.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button>' +
       '</form>';
-    } else if (msgs.length) {
-      h += '<p class="hint" style="margin-top:12px">This job is finished, so the ' +
-        'thread is kept as a record but closed to new messages.</p>';
+    } else {
+      h += '<div class="chat-closed-bar">' +
+        'This job is finished. The conversation is kept as a record.</div>';
     }
 
     return h + '</div>';
   }
 
-  function sendMessage(form) {
-    var box = form.querySelector('#msgBox');
+  function initialsOf(name) {
+    return String(name || '').trim().split(/\s+/).slice(0, 2)
+      .map(function (p) { return (p[0] || '').toUpperCase(); }).join('') || '?';
+  }
+
+  function dayKeyOf(iso) {
+    try { return new Date(iso).toDateString(); } catch (e) { return ''; }
+  }
+
+  /** "Today", "Yesterday", or a date — the three answers anyone wants. */
+  function dayLabelOf(iso) {
+    try {
+      var d = new Date(iso), now = new Date();
+      var y = new Date(now.getTime() - 86400000);
+      if (d.toDateString() === now.toDateString()) return 'Today';
+      if (d.toDateString() === y.toDateString()) return 'Yesterday';
+      var opts = { day: 'numeric', month: 'long' };
+      if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+      return d.toLocaleDateString('en-NG', opts);
+    } catch (e) { return ''; }
+  }
+
+  function clockOf(iso) {
+    try {
+      return new Date(iso).toLocaleTimeString('en-NG',
+        { hour: '2-digit', minute: '2-digit', hour12: false });
+    } catch (e) { return ''; }
+  }
+
+  /** "09:14" today, "Yesterday", "Mon", or a date. What a chat list shows. */
+  function shortWhen(iso) {
+    try {
+      var d = new Date(iso), now = new Date();
+      if (d.toDateString() === now.toDateString()) return clockOf(iso);
+      var y = new Date(now.getTime() - 86400000);
+      if (d.toDateString() === y.toDateString()) return 'Yesterday';
+      if (now.getTime() - d.getTime() < 7 * 86400000) {
+        return d.toLocaleDateString('en-NG', { weekday: 'short' });
+      }
+      return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
+    } catch (e) { return ''; }
+  }
+
+  /** Stick to the newest message. Called after every render of a thread. */
+  function scrollChatToEnd() {
+    var body = document.getElementById('chatBody');
+    if (body) body.scrollTop = body.scrollHeight;
+  }
+
+  function sendChat(form) {
+    var box = form.querySelector('#chatBox');
     var body = String(box.value || '').trim();
-    if (!body) { toast('Type a message first.', 'error'); return; }
+    if (!body || state.sending) return;
     var code = state.param;
     state.sending = true;
-    // The box is not cleared until the send succeeds — losing what someone
-    // wrote because the network blinked is unforgivable on a message.
-    form.querySelector('button[type="submit"]').disabled = true;
+    form.querySelector('.chat-send').disabled = true;
 
     api('POST', CLIENT + '/bookings/' + encodeURIComponent(code) + '/messages', { body: body })
       .then(function () {
+        // Cleared only once it is stored. Losing what someone wrote because
+        // the network blinked is the one thing a chat must never do.
         box.value = '';
         return loadThread(code);
       })
-      .then(function () { state.sending = false; render(); })
+      .then(function () {
+        state.sending = false;
+        render();
+        scrollChatToEnd();
+        var next = document.getElementById('chatBox');
+        if (next) next.focus();
+      })
       .catch(function (err) {
         state.sending = false;
         render();
+        // Put the text back so it can be sent again.
+        var restored = document.getElementById('chatBox');
+        if (restored) { restored.value = body; restored.focus(); }
         toast(err.message, 'error');
       });
   }
@@ -1245,6 +1416,7 @@
     home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
+    chats: viewChats, chat: viewChat,
   };
 
   // Which tab lights up for a given view — detail views keep their parent lit.
@@ -1252,6 +1424,9 @@
     home: 'home', bookings: 'bookings', booking: 'bookings',
     // Booking is started from Home, so Home stays lit while you fill it in.
     book: 'home',
+    // EBUCHAT is reached from the account hub and from a booking, so it keeps
+    // the account tab lit rather than inventing a fifth tab for it.
+    chats: 'account', chat: 'account',
     account: 'account', profile: 'account', addresses: 'account',
     notifications: 'account', security: 'account',
   };
@@ -1327,11 +1502,22 @@
     stopThreadPoll();
     if (view === 'booking' && param) {
       if (!state.detail[param]) loadDetail(param).then(render);
-      loadThread(param).then(render);
-      startThreadPoll(param);
+      // Only the unread badge is needed here now; the conversation itself
+      // lives in EBUCHAT.
+      if (!state.conversations) loadConversations().then(render);
     }
     if (view === 'book' && !state.catalogue) {
       Promise.all([loadCatalogue(), loadStates()]).then(render);
+    }
+    if (view === 'chats') {
+      loadConversations().then(render);
+    }
+    if (view === 'chat' && param) {
+      // The conversations may not be loaded if this was opened straight from a
+      // booking, and the header reads the counterpart from them.
+      if (!state.conversations) loadConversations().then(render);
+      loadThread(param).then(function () { render(); scrollChatToEnd(); });
+      startThreadPoll(param);
     }
   }
 
@@ -1348,6 +1534,9 @@
     // A booking code is the only parameter this app takes, so anything that is
     // not one is dropped rather than passed into a request.
     if (v === 'booking' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }
+    // A conversation is addressed by booking code too, so anything else is
+    // dropped rather than passed into a request.
+    if (v === 'chat' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
     return { view: v, param: p ? String(p).toUpperCase() : null };
   }
 
@@ -1385,7 +1574,7 @@
     if (e.target.id === 'profileForm') return saveProfile(e.target);
     if (e.target.id === 'addrForm') return addAddress(e.target);
     if (e.target.id === 'bookForm') return submitBooking(e.target);
-    if (e.target.id === 'msgForm') return sendMessage(e.target);
+    if (e.target.id === 'chatForm') return sendChat(e.target);
   });
 
   // Every field on the booking form writes straight into state.book. The view
@@ -1421,6 +1610,20 @@
 
     var goEl = t.closest('[data-go]');
     if (goEl) { go(goEl.dataset.go); return; }
+
+    var chat = t.closest('[data-chat]');
+    if (chat) { go('chat', chat.dataset.chat); return; }
+
+    if (t.closest('[data-retry-chats]')) {
+      state.convError = null; render();
+      loadConversations().then(render);
+      return;
+    }
+    if (t.closest('[data-retry-chat]')) {
+      state.threadError = null; render();
+      loadThread(state.param).then(function () { render(); scrollChatToEnd(); });
+      return;
+    }
 
     var bk = t.closest('[data-booking]');
     if (bk) { go('booking', bk.dataset.booking); return; }
