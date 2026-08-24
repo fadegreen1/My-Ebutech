@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Dashboard – EBUTECH</title>
+  <!-- The tab icon. The marketing pages and the customer account had one; the
+       two portals and the admin login did not, so those tabs showed the
+       browser's blank default. Same asset as everywhere else. Root-relative,
+       because /worker/dashboard and /admin/dashboard sit a level deep. -->
+  <link rel="icon" type="image/png" href="/images/logo55.png" />
+  <link rel="apple-touch-icon" href="/images/logo55.png" />
+
   <meta name="robots" content="noindex, nofollow" />
   <link rel="stylesheet" href="/admin-dashboard.css" />
 </head>
@@ -271,6 +278,38 @@
           </p>
           <div class="panel-card-body" id="catalogueTreeWrap">
             <div class="loading-overlay"><div class="big-spinner"></div><span>Loading catalogue…</span></div>
+          </div>
+        </div>
+
+        <!-- ══ PROFESSIONS ══
+             Deliberately on the same screen as the catalogue. A profession is
+             defined by the categories it covers, so adding "Web Development" and
+             then adding "Frontend Developer" to cover it is one job, not two
+             screens apart. -->
+        <div class="panel-card" style="margin-top:22px;">
+          <div class="panel-card-header">
+            <h2>Professions</h2>
+            <div class="toolbar">
+              <div class="toolbar-search">
+                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="professionSearch" placeholder="Search professions…" />
+              </div>
+              <button class="btn btn-primary btn-sm" id="addProfessionBtn" data-admin-only>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Profession
+              </button>
+            </div>
+          </div>
+          <p style="font-size:13px;color:var(--gray-light);padding:0 22px 14px;">
+            What a worker does. One list, read by the <strong>worker application form</strong>,
+            the assign picker and the app &mdash; add one here and it appears in all of them
+            straight away, with no new release.
+            The categories you tick are what let a client see the profession that
+            matches <em>the job they booked</em>: a worker who covers electrical and
+            solar is shown as a Solar Engineer on a solar job.
+          </p>
+          <div class="panel-card-body" id="professionsWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading professions…</span></div>
           </div>
         </div>
       </div>
@@ -713,6 +752,57 @@
      list is unaffected by whichever dashboard tab happens to be open. -->
 <div id="workerPrintArea"></div>
 
-<script src="/admin-dashboard.js"></script>
+
+<!-- ══ PROFESSION MODAL ══ -->
+<div class="modal-overlay" id="professionModal">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-header">
+      <h3 id="professionModalTitle">Add Profession</h3>
+      <button class="modal-close" data-close="professionModal" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="inline-alert" id="professionAlert"></div>
+      <input type="hidden" id="pfId" />
+      <div class="form-group">
+        <label for="pfName">Name</label>
+        <input type="text" id="pfName" maxlength="80" placeholder="e.g. Frontend Developer" />
+        <small style="color:var(--gray-light);font-size:12px;">
+          What a client reads on the screen that says who is coming. Singular, capitalised:
+          &ldquo;Plumber&rdquo;, not &ldquo;Plumbers&rdquo;.
+        </small>
+      </div>
+      <div class="form-group">
+        <label>Covers these service categories</label>
+        <div id="pfCategories" class="pf-cats"></div>
+        <small style="color:var(--gray-light);font-size:12px;">
+          Tick every category this profession can do the work for. A worker holding it
+          will be shown to the client under this name when they are assigned a job in
+          one of these. Leave all unticked and it never wins that match &mdash; the
+          worker's main profession is shown instead.
+        </small>
+      </div>
+      <div class="form-group">
+        <label class="check-row">
+          <input type="checkbox" id="pfShowOnApplication" checked />
+          <span>Offer it on the worker application form</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="pfIsActive" checked />
+          <span>Active</span>
+        </label>
+        <small style="color:var(--gray-light);font-size:12px;">
+          Turning a profession off leaves every worker who holds it alone &mdash; it
+          only stops it being offered to new applicants and in the pickers.
+        </small>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" data-close="professionModal">Cancel</button>
+      <button class="btn btn-primary" id="saveProfessionBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+  <script src="/admin-dashboard.js"></script>
 </body>
 </html>

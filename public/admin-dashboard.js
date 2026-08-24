@@ -81,10 +81,49 @@ window.copyText = (text, label) => {
   catch (_) { /* clipboard unavailable */ }
 };
 
-// ─── Lucide icon helper (replaces emoji glyphs with clean SVG icons) ───────
-const ICON_CDN = 'https://unpkg.com/lucide-static/icons/';
+// ─── Icons ────────────────────────────────────────────────────────────────
+// Inline, not fetched. These used to be <img src="https://unpkg.com/..."> —
+// one request per icon, to a US CDN, on a panel used over Nigerian mobile data.
+// When unpkg is slow the panel shows broken-image glyphs where its stat icons
+// should be, and when it is unreachable it shows them permanently. There is no
+// reason for a handful of 200-byte paths to be a third-party runtime
+// dependency.
+//
+// Lucide geometry, drawn locally. `currentColor` means they inherit whatever
+// colour their surroundings use, which the <img> version could never do.
+const ICON_PATHS = {
+  'check': '<path d="M20 6 9 17l-5-5"/>',
+  'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  'clipboard-list': '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+  'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  'folder-tree': '<path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/>',
+  'hard-hat': '<path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1z"/><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><path d="M14 6a6 6 0 0 1 6 6v3"/>',
+  'inbox': '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  'list-checks': '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8M13 12h8M13 18h8"/>',
+  'message-square': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  'paperclip': '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  'pencil': '<path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/><path d="m15 5 4 4"/>',
+  'power': '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+  'search-x': '<path d="m13.5 8.5-5 5M8.5 8.5l5 5"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  'settings': '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  'star': '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26"/>',
+  'trash-2': '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
+  'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  'user-check': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/>',
+  'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  'wrench': '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/>',
+  'x': '<path d="M18 6 6 18M6 6l12 12"/>',
+};
+
 function icon(name, size = 18, extraStyle = '') {
-  return `<img src="${ICON_CDN}${name}.svg" alt="" width="${size}" height="${size}" style="vertical-align:middle;${extraStyle}">`;
+  const body = ICON_PATHS[name];
+  // An unknown name draws nothing rather than a broken image. Loud in dev
+  // (the icon is simply missing) and harmless in front of an admin.
+  if (!body) return '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" `
+    + `stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" `
+    + `aria-hidden="true" style="vertical-align:middle;${extraStyle}">${body}</svg>`;
 }
 const STAR_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="vertical-align:middle"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
 const stars   = (n) => STAR_SVG.repeat(Number(n) || 0);
@@ -247,14 +286,51 @@ function switchTab(tab) {
   if (tab === 'workers')      loadWorkers();
   if (tab === 'applications') loadApplications();
   if (tab === 'testimonials') loadTestimonials();
-  if (tab === 'services')     loadCatalogue();
+  if (tab === 'services')     { loadCatalogue(); loadProfessions(); }
   if (tab === 'reports')      initReports();
   if (tab === 'settings')     populateSettings();
   // Close sidebar on mobile
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebarOverlay').classList.remove('open');
+  wrapTables();
 }
 window.switchTab = switchTab;
+
+/**
+ * Put every data table in its own horizontal scroller.
+ *
+ * A wide table used to push the whole PAGE sideways — the sidebar and the
+ * header moved with it, so on a tablet the panel never sat still and the
+ * "Add Worker" button was off the right edge. Now the table scrolls and
+ * everything around it stays where it is.
+ *
+ * Done here rather than at each of the dozen render sites: the tables are
+ * built as HTML strings all over this file, and one pass over the DOM cannot
+ * be forgotten by the next person who adds a table.
+ */
+function wrapTables() {
+  document.querySelectorAll('.data-table').forEach((t) => {
+    if (t.parentElement && t.parentElement.classList.contains('table-scroll')) return;
+    const box = document.createElement('div');
+    box.className = 'table-scroll';
+    t.parentNode.insertBefore(box, t);
+    box.appendChild(t);
+  });
+}
+window.wrapTables = wrapTables;
+
+// Tables are re-rendered by loadWorkers(), loadRequests() and friends long
+// after switchTab has finished, so watch for new ones rather than trying to
+// call wrapTables at the end of every loader.
+if (window.MutationObserver) {
+  const mo = new MutationObserver((records) => {
+    if (records.some((r) => [...r.addedNodes].some((n) =>
+      n.nodeType === 1 && (n.matches?.('.data-table') || n.querySelector?.('.data-table'))))) {
+      wrapTables();
+    }
+  });
+  mo.observe(document.body, { childList: true, subtree: true });
+}
 
 document.querySelectorAll('.nav-item').forEach(btn => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -352,28 +428,28 @@ function renderStats(data) {
       <div class="stat-label">Total Requests</div>
       <div class="stat-value" id="sv-total">${total}</div>
       <div class="stat-icon">
-        <img src="https://unpkg.com/lucide-static/icons/clipboard-list.svg" alt="Total Requests" width="24" height="24">
+        ${icon('clipboard-list', 24)}
       </div>
     </div>
     <div class="stat-card stat-pending">
       <div class="stat-label">Pending</div>
       <div class="stat-value" id="sv-pending">${pending}</div>
       <div class="stat-icon">
-        <img src="https://unpkg.com/lucide-static/icons/clock.svg" alt="Pending" width="24" height="24">
+        ${icon('clock', 24)}
       </div>
     </div>
     <div class="stat-card stat-progress">
       <div class="stat-label">In Progress</div>
       <div class="stat-value" id="sv-progress">${progress}</div>
       <div class="stat-icon">
-        <img src="https://unpkg.com/lucide-static/icons/wrench.svg" alt="In Progress" width="24" height="24">
+        ${icon('wrench', 24)}
       </div>
     </div>
     <div class="stat-card stat-completed">
       <div class="stat-label">Completed</div>
       <div class="stat-value" id="sv-completed">${completed}</div>
       <div class="stat-icon">
-        <img src="https://unpkg.com/lucide-static/icons/circle-check.svg" alt="Completed" width="24" height="24">
+        ${icon('circle-check', 24)}
       </div>
     </div>`;
 
@@ -592,7 +668,7 @@ window.openRequestModal = async (id) => {
 
       <div class="modal-divider"></div>
       <h4 style="font-size:14px;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px;">
-        <img src="https://unpkg.com/lucide-static/icons/settings.svg" alt="" width="18" height="18">
+        ${icon('settings', 18)}
         Update Request
       </h4>
 
@@ -772,6 +848,12 @@ async function loadProfessions() {
     state.professions = state.professions || [];
   }
   refreshProfessionSelects();
+  // The Professions panel, if it is the one on screen. Guarded rather than
+  // called unconditionally because every other caller of this only wants the
+  // selects refilled.
+  if (typeof renderProfessions === 'function' && document.getElementById('professionsWrap')) {
+    renderProfessions();
+  }
 }
 
 function refreshProfessionSelects() {
@@ -915,6 +997,7 @@ function renderWorkersTable() {
       <td>${esc(w.phone)}</td>
       <td>${esc(w.profession)}${(w.professions || []).length
         ? `<span class="prof-extra" title="Also: ${esc((w.professions || []).join(', '))}">+${(w.professions || []).length}</span>`
+        + `<div class="prof-also">${esc((w.professions || []).join(' · '))}</div>`
         : ''}</td>
       <td><span class="worker-code-pill">${esc(w.verificationCode)}</span></td>
       <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span></td>
@@ -1077,6 +1160,7 @@ document.getElementById('printWorkersBtn').addEventListener('click', () => {
       <td>${esc(w.phone)}</td>
       <td>${esc(w.profession)}${(w.professions || []).length
         ? `<span class="prof-extra" title="Also: ${esc((w.professions || []).join(', '))}">+${(w.professions || []).length}</span>`
+        + `<div class="prof-also">${esc((w.professions || []).join(' · '))}</div>`
         : ''}</td>
       <td>${esc(w.state)}</td>
       <td>${esc(w.verificationCode)}</td>
@@ -2029,6 +2113,155 @@ if (clearBtn) {
   });
 }
 
+
+// ═══════════════════════════════════════════════════════════════
+// PROFESSIONS
+// ═══════════════════════════════════════════════════════════════
+// The endpoints existed with no screen behind them: a profession could only be
+// created as a SIDE EFFECT of typing a new name into a worker's or a category's
+// tag box. That works, but nothing could be renamed, retired or re-pointed at a
+// different set of categories, and there was nowhere to see the list at all.
+//
+// The categories a profession covers are the interesting field. They are what
+// let a client see the profession that matches the job they booked — a worker
+// who holds Electrician and Solar Engineer is shown as a Solar Engineer on a
+// solar job. See utils/professionForJob.js, and note the deliberate limit
+// there: a worker is never presented under a profession they do not hold.
+
+function renderProfessions() {
+  const wrap = document.getElementById('professionsWrap');
+  if (!wrap) return;
+
+  const q = (document.getElementById('professionSearch')?.value || '').trim().toLowerCase();
+  const catName = {};
+  (state.catalogue || []).forEach(c => { catName[String(c._id)] = c.name; });
+
+  const rows = (state.professions || []).filter(p =>
+    !q || String(p.name || '').toLowerCase().includes(q)
+    || (p.categories || []).some(id => String(catName[String(id)] || '').toLowerCase().includes(q))
+  );
+
+  if (!rows.length) {
+    wrap.innerHTML = `<div class="empty-state" style="padding:36px 20px;text-align:center;">
+      ${icon(q ? 'search-x' : 'hard-hat', 30)}
+      <p style="margin-top:10px;color:var(--gray-light);font-size:14px;">
+        ${q ? 'No profession matches that.' : 'No professions yet. Add the first one.'}
+      </p></div>`;
+    return;
+  }
+
+  wrap.innerHTML = `<table class="data-table">
+    <thead><tr>
+      <th>Profession</th><th>Covers</th><th>Application form</th><th>Status</th><th></th>
+    </tr></thead>
+    <tbody>${rows.map(p => {
+      const covers = (p.categories || []).map(id => catName[String(id)]).filter(Boolean);
+      return `<tr>
+        <td><strong>${esc(p.name)}</strong></td>
+        <td>${covers.length
+          ? covers.map(n => `<span class="pf-chip">${esc(n)}</span>`).join(' ')
+          : '<span style="color:var(--gray-light);font-size:12.5px;">No category — never matched to a job</span>'}</td>
+        <td>${p.showOnApplication !== false
+          ? '<span class="badge badge-success">Offered</span>'
+          : '<span class="badge badge-muted">Hidden</span>'}</td>
+        <td>${p.isActive !== false
+          ? '<span class="badge badge-success">Active</span>'
+          : '<span class="badge badge-muted">Off</span>'}</td>
+        <td style="text-align:right;white-space:nowrap;">
+          <button class="btn btn-secondary btn-sm" data-prof-edit="${esc(p._id)}" data-admin-only>Edit</button>
+          <button class="btn btn-secondary btn-sm" data-prof-del="${esc(p._id)}" data-admin-only>Delete</button>
+        </td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+
+  wrapTables();
+  applyRoleRestrictions();
+}
+
+function openProfessionModal(id) {
+  const p = (state.professions || []).find(x => String(x._id) === String(id)) || null;
+  document.getElementById('professionModalTitle').textContent = p ? 'Edit Profession' : 'Add Profession';
+  document.getElementById('pfId').value = p ? p._id : '';
+  document.getElementById('pfName').value = p ? p.name : '';
+  document.getElementById('pfShowOnApplication').checked = p ? p.showOnApplication !== false : true;
+  document.getElementById('pfIsActive').checked = p ? p.isActive !== false : true;
+  hideAlert(document.getElementById('professionAlert'));
+
+  // The categories come from the catalogue, so a category added a moment ago is
+  // already here — that is the whole point of both living on one screen.
+  const picked = new Set((p && p.categories || []).map(String));
+  const box = document.getElementById('pfCategories');
+  const cats = state.catalogue || [];
+  box.innerHTML = cats.length
+    ? cats.map(c => `<label class="check-row">
+        <input type="checkbox" value="${esc(c._id)}" ${picked.has(String(c._id)) ? 'checked' : ''} />
+        <span>${esc(c.name)}</span>
+      </label>`).join('')
+    : '<p style="color:var(--gray-light);font-size:13px;">Add a service category first.</p>';
+
+  document.getElementById('professionModal').classList.add('open');
+  setTimeout(() => document.getElementById('pfName').focus(), 60);
+}
+
+async function saveProfession() {
+  const alertEl = document.getElementById('professionAlert');
+  const id = document.getElementById('pfId').value;
+  const name = document.getElementById('pfName').value.trim();
+  if (!name) { showAlert(alertEl, 'Give the profession a name.'); return; }
+
+  const payload = {
+    name,
+    categories: [...document.querySelectorAll('#pfCategories input:checked')].map(i => i.value),
+    showOnApplication: document.getElementById('pfShowOnApplication').checked,
+    isActive: document.getElementById('pfIsActive').checked,
+  };
+
+  const btn = document.getElementById('saveProfessionBtn');
+  btn.disabled = true;
+  try {
+    if (id) await api('PATCH', '/admin/professions/' + id, payload);
+    else await api('POST', '/admin/professions', payload);
+    closeModal('professionModal');
+    toast(id ? 'Profession updated.' : `“${name}” added. It is on the application form now.`, 'success');
+    await loadProfessions();
+  } catch (e) {
+    showAlert(alertEl, e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteProfession(id) {
+  const p = (state.professions || []).find(x => String(x._id) === String(id));
+  if (!p) return;
+  openConfirm(
+    'Delete this profession?',
+    `“${p.name}” will stop being offered on the application form and in the pickers. `
+    + 'Workers who already hold it keep it — this does not change anyone\'s record. '
+    + 'If you only want to stop offering it, Edit and turn it off instead.',
+    async () => {
+      try {
+        await api('DELETE', '/admin/professions/' + id);
+        toast('Profession deleted.', 'success');
+        await loadProfessions();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+  );
+}
+
+document.getElementById('addProfessionBtn')?.addEventListener('click', () => openProfessionModal(null));
+document.getElementById('saveProfessionBtn')?.addEventListener('click', saveProfession);
+document.getElementById('professionSearch')?.addEventListener('input', renderProfessions);
+document.getElementById('professionsWrap')?.addEventListener('click', (e) => {
+  const ed = e.target.closest('[data-prof-edit]');
+  if (ed) { openProfessionModal(ed.dataset.profEdit); return; }
+  const del = e.target.closest('[data-prof-del]');
+  if (del) { deleteProfession(del.dataset.profDel); }
+});
+closeModalOn('professionModal', []);
+document.querySelectorAll('[data-close="professionModal"]').forEach(b =>
+  b.addEventListener('click', () => closeModal('professionModal')));
+
 // ═══════════════════════════════════════════════════════════════
 // MODAL UTILS
 // ═══════════════════════════════════════════════════════════════
@@ -2048,7 +2281,7 @@ function closeModalOn(modalId, btnIds) {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const wasOpen = document.getElementById('requestModal').classList.contains('open');
-    ['requestModal','workerModal','testimonialModal','categoryModal','groupModal','serviceModal','confirmModal','applicationModal'].forEach(id => closeModal(id));
+    ['requestModal','workerModal','testimonialModal','categoryModal','groupModal','serviceModal','confirmModal','applicationModal','professionModal'].forEach(id => closeModal(id));
     if (wasOpen) loadOverview();
   }
 });

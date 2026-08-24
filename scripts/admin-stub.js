@@ -14,15 +14,39 @@ const CAT_ELEC = '507f1f77bcf86cd799439012';
 const ok = (data, extra) => Object.assign({ status: 'success', data }, extra || {});
 
 app.get('/api/admin/auth/me', (q, r) => r.json(ok({ admin: { name: 'Ada', email: 'a@b.c', role: 'admin' } })));
-app.get('/api/admin/professions', (q, r) => r.json(ok([
+// Held in memory so a profession added through the admin screen is really
+// there on the next read — the whole point of the chain being checked.
+let PROFESSIONS = [
   { _id: 'p1', name: 'Electrical Engineer', categories: [CAT_ELEC], showOnApplication: true, isActive: true },
-  { _id: 'p2', name: 'Solar Engineer', categories: [], showOnApplication: true, isActive: true },
+  { _id: 'p2', name: 'Solar Engineer', categories: [CAT_ELEC], showOnApplication: true, isActive: true },
   { _id: 'p3', name: 'Frontend Developer', categories: [CAT_WEB], showOnApplication: true, isActive: true },
-  { _id: 'p4', name: 'Backend Developer', categories: [CAT_WEB], showOnApplication: true, isActive: true },
-])));
-app.get('/api/professions', (q, r) => r.json(ok([
-  { _id: 'p1', name: 'Electrical Engineer' }, { _id: 'p3', name: 'Frontend Developer' },
-])));
+  { _id: 'p4', name: 'Backend Developer', categories: [CAT_WEB], showOnApplication: false, isActive: true },
+];
+let nextProf = 5;
+
+app.get('/api/admin/professions', (q, r) => r.json(ok(PROFESSIONS)));
+app.post('/api/admin/professions', (q, r) => {
+  const p = Object.assign({ _id: 'p' + (nextProf++), showOnApplication: true, isActive: true }, q.body);
+  PROFESSIONS.push(p);
+  r.status(201).json(ok(p));
+});
+app.patch('/api/admin/professions/:id', (q, r) => {
+  const p = PROFESSIONS.find(x => x._id === q.params.id);
+  if (!p) return r.status(404).json({ message: 'Not found' });
+  Object.assign(p, q.body);
+  r.json(ok(p));
+});
+app.delete('/api/admin/professions/:id', (q, r) => {
+  PROFESSIONS = PROFESSIONS.filter(x => x._id !== q.params.id);
+  r.json(ok({}));
+});
+// The public list the application form reads — same filters as the real one.
+app.get('/api/professions', (q, r) => {
+  let rows = PROFESSIONS.filter(p => p.isActive !== false);
+  if (q.query.forApplication === '1') rows = rows.filter(p => p.showOnApplication !== false);
+  if (q.query.category) rows = rows.filter(p => (p.categories || []).includes(q.query.category));
+  r.json(ok(rows));
+});
 app.get('/api/admin/services/tree', (q, r) => r.json(ok([
   { _id: CAT_WEB, name: 'Web Development', segments: [], deliveryMode: 'remote', isActive: true,
     services: [{ _id: 's1', name: 'Website build', deliveryMode: 'inherit', isActive: true }] },

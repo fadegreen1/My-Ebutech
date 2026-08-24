@@ -28,7 +28,19 @@ node scripts/worker-stub.js &       # the worker portal against stub data
 node scripts/check-chat-worker.js   # EBUCHAT: phone and desktop, worker side
 
 node scripts/check-payments.js      # the payment flow, against stubbed models
+
+node scripts/admin-stub.js &        # (also needed by the two below)
+node scripts/check-professions-chain.js  # admin → application form → the label a client sees
+node scripts/check-responsive.js    # every surface at 360/390/768/1024/1280/1600
+node scripts/check-responsive.js admin   # …or just the surfaces whose label matches
 ```
+
+`check-responsive.js` needs all three stubs up (4601/4602/4603) and takes a few
+minutes — it is thirteen surfaces at six widths. It replaces "it looks fine on
+my screen", which is not a claim anyone can make about a product used on a cheap
+Android phone, a shop tablet and an office laptop. It found the admin panel
+running 130px off the right edge at 1024, a 4px sliver wedged into the phone tab
+bar, and a row of tap targets under 40px.
 
 ### A second lesson, from the same family
 

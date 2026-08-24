@@ -316,7 +316,7 @@ html, body {
   padding: 8px 12px 8px 34px;
   border: 1.5px solid var(--border);
   border-radius: 8px;
-  font-size: 13.5px;
+  font-size: 15px;
   font-family: var(--font);
   outline: none;
   background: var(--gray-bg);
@@ -395,6 +395,8 @@ html, body {
 .badge-cancelled { background: #fee2e2; color: #991b1b; }
 .badge-published { background: #d1fae5; color: #065f46; }
 .badge-draft    { background: #f3f4f6; color: #6b7280; }
+.badge-success  { background: #d1fae5; color: #065f46; }
+.badge-muted    { background: #f3f4f6; color: #6b7280; }
 
 /* ── Pagination ───────────────────────────────────────────────────────── */
 .pagination {
@@ -754,8 +756,13 @@ html, body {
 .toggle-switch input:checked + .toggle-track { background: #10b981; }
 .toggle-switch input:checked + .toggle-track::before { transform: translateX(16px); }
 
-/* ── Responsive ───────────────────────────────────────────────────────── */
-@media (max-width: 768px) {
+/* ── Responsive ───────────────────────────────────────────────────────────
+   The drawer starts at 1024, not 768. Between those two the sidebar was a
+   permanent 240px and the worker table ran 130px off the right edge — which is
+   a tablet in landscape, the way this panel is actually used away from a desk.
+   Below 1024 the sidebar is a drawer behind the hamburger, which is what the
+   phone layout already did well. */
+@media (max-width: 1024px) {
   .sidebar {
     transform: translateX(-100%);
   }
@@ -767,8 +774,56 @@ html, body {
   .form-row { flex-direction: column; }
   .hamburger-btn { display: flex; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Columns only start dropping on a phone. A tablet has the room for all of
+   them, and hiding data an admin came to read is worse than a scroll. */
+@media (max-width: 768px) {
   .data-table th:nth-child(3),
   .data-table td:nth-child(3) { display: none; }
+}
+
+/* ── Tables scroll inside their own box ──
+   A wide table used to push the whole page sideways, so the sidebar and the
+   header moved too and the page never sat still. Now the table scrolls and
+   everything around it stays put. Applied by wrapTables() after each render. */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  /* Room for the scrollbar so the last row is not sitting under it. */
+  padding-bottom: 2px;
+}
+.table-scroll > .data-table { min-width: max-content; }
+
+/* ── Touch targets ──
+   Under 40px is a control adults miss. Only below 1024, where the panel is
+   being used with a finger; a mouse is precise and these are fine at a desk. */
+@media (max-width: 1024px) {
+  .nav-item { padding-top: 11px; padding-bottom: 11px; }
+  .btn-sm, .table-action { min-height: 40px; }
+  /* 16px or iOS zooms the page the moment the field takes focus, which leaves
+     the toolbar half off-screen and the admin hunting for it. */
+  .toolbar-search input,
+  .toolbar select,
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .filter-select { font-size: 16px; }
+
+  /* 38px after the padding bump. The nav is the one thing every screen here
+     is reached through, so it gets the full 44. */
+  .nav-item { min-height: 44px; }
+
+  /* The hamburger is 22x22 — the icon, with nothing around it. It is the ONLY
+     way to reach the nav below 1024, so it is the last control on the panel
+     that should be hard to hit. */
+  .hamburger-btn {
+    min-width: 44px; min-height: 44px;
+    align-items: center; justify-content: center;
+  }
+  .btn-logout { min-height: 44px; }
+  .quick-action-btn { min-height: 44px; }
 }
 @media (max-width: 480px) {
   .stats-grid { grid-template-columns: 1fr 1fr; }
@@ -1047,7 +1102,7 @@ kbd {
 @media (max-width: 768px) {
   .settings-grid { grid-template-columns: 1fr; }
   .quick-actions { gap: 8px; }
-  .quick-action-btn { font-size: 12px; padding: 8px 12px; }
+  .quick-action-btn { font-size: 12px; padding: 8px 12px; min-height: 44px; }
 }
 
 /* ── Worker Management + Assignment Workflow ─────────────────────────────── */
@@ -1222,6 +1277,8 @@ html, body { background: var(--pd-bg); color: var(--pd-text); }
 .badge-pending   { background: rgba(245,158,11,0.16); color:#f6bd52; }
 .badge-progress  { background: rgba(59,130,246,0.16); color:#83b4ff; }
 .badge-completed { background: rgba(16,185,129,0.16); color:#48d8a4; }
+  .badge-success  { background: rgba(16,185,129,0.16); color:#48d8a4; }
+  .badge-muted    { background: rgba(255,255,255,0.08); color:#9aa0a6; }
 .badge-cancelled { background: rgba(239,68,68,0.16);  color:#ff8f8f; }
 .badge-published { background: rgba(16,185,129,0.16); color:#48d8a4; }
 .badge-draft     { background: rgba(255,255,255,0.08); color:#adadb7; }
@@ -1438,4 +1495,47 @@ body.role-subadmin .subadmin-note {
   font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
   color: var(--success); background: var(--success-bg);
   padding: 2px 7px; border-radius: 10px; margin-left: 6px;
+}
+
+/* ── Professions panel ────────────────────────────────────────────────────
+   Lives beside the catalogue on the Services tab: a profession is defined by
+   the categories it covers, so the two belong on one screen. */
+.pf-chip {
+  display: inline-block;
+  margin: 2px 3px 2px 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--gold-soft, rgba(223,168,40,.12));
+  color: var(--gold-dark);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pf-cats {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  /* 40px so it is a real target on a tablet, where this panel gets used. */
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.check-row input { width: 17px; height: 17px; accent-color: var(--gold); flex: 0 0 auto; }
+
+/* The other trades a worker covers.
+   This used to live only in a title="" tooltip, which does not exist on a
+   touch screen — so on the tablet the admin actually uses, "+2" was a number
+   with no way to find out what it stood for. */
+.prof-also {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--gray-light);
+  line-height: 1.35;
 }

@@ -1680,3 +1680,87 @@ response stays in the page that owns it.
 
 Verified by `scripts/check-chat-account.js` and `scripts/check-chat-worker.js`
 against the two stubs — phone and desktop, both portals.
+
+---
+
+## Professions: the admin screen that was missing, and what was already there
+
+### What already worked
+
+Worth stating plainly, because it is easy to assume none of this existed:
+
+- **One profession list.** `models/Profession.js` replaced three disagreeing
+  hardcoded lists. `GET /api/professions` is what the worker application form
+  reads, so adding one puts it on that form with no deploy.
+- **The contextual label.** `utils/professionForJob.js` runs once at assignment
+  and stamps `assignedWorker.profession`. A worker holding four professions who
+  is assigned a solar job reaches the client as a Solar Engineer, not as
+  whatever is first on their record.
+- **The deliberate limit.** The label is only ever drawn from what the worker
+  actually holds. An electrician sent to a solar job is shown as an
+  electrician. Deriving the label from the category would read better and would
+  present anyone as qualified in whatever was booked — on a platform whose
+  promise is verified workers doing electrical and gas work in people's homes.
+  The upgrade path is in the data: give them the profession when they earn it.
+
+### What was actually missing
+
+**A screen.** `POST/PATCH/DELETE /api/admin/professions` existed with no UI
+behind them. A profession could only be created as a *side effect* of typing a
+new name into a worker's or a category's tag box — nothing could be renamed,
+retired, or re-pointed at a different set of categories, and there was nowhere
+to see the list at all.
+
+It now lives on the **Services tab**, under the catalogue. Deliberately the same
+screen: a profession is defined by the categories it covers, so adding "Web
+Development" and then adding "Frontend Developer" to cover it is one job.
+
+The screen offers name, the categories it covers, whether it is offered on the
+worker application form, and active/inactive. Deleting warns that workers who
+hold it keep it, and points at the off switch as the softer option.
+
+Verified end to end by `scripts/check-professions-chain.js`: a profession added
+through the real UI reaches `GET /api/professions?forApplication=1` and the
+per-category filter, hiding it removes it from the application form, and the
+four-profession contextual cases resolve correctly — including that an
+electrician is never relabelled a solar engineer, and that workers stored under
+the old plural labels ("Plumbers") still match.
+
+---
+
+## Responsive: what the measurements found
+
+`scripts/check-responsive.js` walks the public site, both portals and the admin
+panel at 360 / 390 / 768 / 1024 / 1280 / 1600, checking horizontal overflow,
+elements escaping the viewport, tap-target size at touch widths, and input font
+size. It replaces "it looks fine on my screen", which is not a claim anyone can
+make about a product used on a cheap Android phone, a shop tablet and an office
+laptop.
+
+**The admin panel was broken between 769 and 1024** — a tablet in landscape.
+The sidebar stayed a permanent 240px and the worker table ran 130px off the
+right edge, taking "Add Worker" with it. The drawer breakpoint moved from 768 to
+1024, and tables now scroll inside their own box rather than pushing the page
+sideways (`wrapTables()`, applied by a MutationObserver so a table added later
+cannot be forgotten). Admin inputs were 13.5px, which makes iOS zoom the page on
+focus and leaves the toolbar off-screen; they are 16px below 1024.
+
+**A 4px sliver in the tab bar on every phone.** The desktop rail toggle added
+last round had no `display` rule at small widths, so it became a flex item
+wedged to the left of Home. `.rail-toggle { display: none }` by default, shown
+only in the desktop media query.
+
+**Tap targets** under 40px: the segmented control (34px), the icon buttons
+(38px) and the topbar brand link (26px) are all 40px+ now.
+
+**The admin panel fetched its icons from unpkg.com at runtime** — one request
+per icon, to a US CDN, on a panel used over Nigerian mobile data, showing
+broken-image glyphs when it is slow and permanently when it is blocked. They are
+inline SVG now and `https://unpkg.com` is gone from the CSP's `imgSrc`.
+`scripts/admin-boot-check.js` gained a static check that every `icon('name')`
+has a drawing behind it, because a missing name now renders as *nothing* rather
+than a broken image — which is harder to notice, and already happened once.
+
+**No favicon** on the worker portal, the admin dashboard or the admin login, so
+those tabs showed the browser's blank default. The marketing pages and the
+customer account already had one; those three now use the same asset.

@@ -93,7 +93,7 @@ community-standards, payment-safety).
 | | |
 |---|---|
 | `/admin` | admin sign-in |
-| `/admin/dashboard` | admin dashboard |
+| `/admin/dashboard` | admin dashboard — Services tab owns the catalogue **and** professions |
 | `/admin/reset-password` | password reset |
 | `/worker` | worker sign-in (Worker Number + PIN) |
 | `/worker/dashboard` | worker portal — Home, Jobs, EBUCHAT, Earnings, Account, EBUTECH ID |
@@ -215,6 +215,37 @@ from `SEO_PAGES` with the live origin.
   (`serviceCatalogueData.js`); that is deliberate and separate from the company
   definition.
 
+### One list, everywhere
+
+Two things an admin edits are read by every other surface, so neither is ever
+hardcoded in a client:
+
+| Edited in admin | Read by |
+|---|---|
+| **Service catalogue** (`ServiceCategory` → `Service`) | the booking form on the site, inside the account, and in the app — filtered by `segments` so a new category appears on residential/commercial/institutions without a release |
+| **Professions** (`Profession`) | the worker application form, the admin assign picker, and the label a client is shown for the worker on their job |
+
+A profession carries the **categories it covers**, and that is what makes the
+client-facing label follow the job: a worker who holds Electrician and Solar
+Engineer is shown as a Solar Engineer on a solar job.
+`utils/professionForJob.js` resolves it once at assignment and stamps
+`assignedWorker.profession`, so everything downstream — app, tracker, emails,
+portal, admin — reads one field.
+
+**The limit is load-bearing and must not be "improved".** The label is only ever
+drawn from what the worker actually holds. An electrician sent to a solar job is
+shown as an electrician. Deriving it from the category would read better and
+would present anyone as qualified in whatever was booked. The upgrade path is in
+the data: give them the profession when they earn it.
+
+### Responsive
+
+`scripts/check-responsive.js` measures every surface at 360 / 390 / 768 / 1024 /
+1280 / 1600. The admin panel's drawer breakpoint is **1024, not 768** — between
+those two the sidebar used to stay a permanent 240px and the tables ran off the
+right edge, which is a tablet in landscape. Tables scroll inside their own box
+(`.table-scroll`, applied by `wrapTables()`), never by pushing the page.
+
 ---
 
 ## Keeping the docs true
@@ -299,7 +330,7 @@ ebutech-backend/
 │   ├── style.css
 │   ├── script.js             # Loads catalogue & submits multipart requests
 │   ├── images/
-│   ├── admin-dashboard.html  # Includes the Services management tab
+│   ├── admin-dashboard.html  # Services tab: catalogue + professions
 │   ├── admin-dashboard.js
 │   ├── admin-dashboard.css
 │   ├── admin-login.html

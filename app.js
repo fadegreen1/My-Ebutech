@@ -67,7 +67,6 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: [
           "'self'", 'data:', 'blob:',
-          'https://unpkg.com',              // Lucide icon SVGs
           'https://res.cloudinary.com',     // worker + client profile photos, uploads
           'https://lh3.googleusercontent.com', // Google avatars on accounts created via Google
         ],
