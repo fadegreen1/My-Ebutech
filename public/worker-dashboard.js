@@ -732,6 +732,7 @@
     var photo = cl.photoUrl || cp.photoUrl || null;
     var service = (conv && conv.service)
       || (job && job.service && (job.service.specific || job.service.category)) || '';
+    var code = (conv && conv.code) || (job && job.code) || '';
     var canSend = t && t.canSend !== undefined
       ? t.canSend
       : (conv ? conv.canSend : !(job && ['closed', 'cancelled'].indexOf(job.stage) !== -1));
@@ -743,7 +744,16 @@
         P.avatar(who, photo, { small: true }) +
         '<span class="chat-head-body">' +
           '<span class="chat-head-name">' + esc(who) + '</span>' +
-          (service ? '<span class="chat-head-role">' + esc(service) + '</span>' : '') +
+          // NOT .chat-head-role. The client's side puts the worker's PROFESSION
+          // there, and reusing the slot here put the service under the client's
+          // name — so "Backend developer" read as the client's job title.
+          // This is the job the conversation is about, and the icon and the
+          // booking code are what make it read that way.
+          (service
+            ? '<span class="chat-head-job">' + icon('i-jobs') +
+                '<span>' + esc(service) + (code ? ' · ' + esc(code) : '') + '</span>' +
+              '</span>'
+            : '') +
         '</span>' +
         (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
           icon('i-phone') + '</a>' : '') +

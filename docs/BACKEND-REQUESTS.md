@@ -1764,3 +1764,60 @@ than a broken image — which is harder to notice, and already happened once.
 **No favicon** on the worker portal, the admin dashboard or the admin login, so
 those tabs showed the browser's blank default. The marketing pages and the
 customer account already had one; those three now use the same asset.
+
+---
+
+## The chat header: a role is not a job
+
+**The bug.** The conversation header has one subtitle slot, and the two sides
+were putting different kinds of thing in it. The client's side puts the worker's
+**profession** there — a role, which belongs under a name. The worker's side put
+the **service booked** in the same slot, so under the client's name it read
+"Backend developer", as if that were the client's job title.
+
+They are different kinds of fact and now render differently:
+
+| Side | Under the name | Shape |
+|---|---|---|
+| Client | the worker's profession | plain text, `.chat-head-role` |
+| Worker | the service + booking code | briefcase icon + faint text, `.chat-head-job` |
+
+The icon and the code are what make the worker's line read as *what this
+conversation is about* rather than *who you are talking to*.
+
+The app had the opposite of the same problem: its worker side passed no subtitle
+at all, because `counterpart.profession` is undefined for a client — so the
+header carried no job context. `ChatScreen` now takes a separate `job` prop
+(distinct from `subtitle`, which stays a role), rendered with a briefcase.
+`app/(worker)/chat/index.tsx` passes `service · code` through.
+
+---
+
+## Type scale: down a notch, everywhere
+
+It read as a product designed for someone holding the phone at arm's length.
+The website portals (`portal.css`) and the app (`src/theme.ts`) moved together,
+because they are meant to feel like one product:
+
+| | was | now |
+|---|---|---|
+| display / screen title | 29 | 25 |
+| h1 | 24 | 21 |
+| h2, empty title, tile value | 19 | 17 |
+| body | 15 | 14.5 |
+| row label | 15 | 14.5 |
+| message body | 14.5 | 14 |
+
+**Figures came down less than headings** — an ID code 38→33, an earnings total
+36→31, a payment amount 30→26, an arrival code 26→23. They are what someone
+squints at across a room or reads out over a phone, so they keep their presence.
+
+**Two floors did not move, and must not:**
+
+- **Form inputs and the chat composer stay at 16px.** Below that iOS zooms the
+  page the moment the field takes focus, which leaves the form half off-screen.
+- **Interactive things stay 40px tall.** That is a separate axis from type —
+  shrinking the text inside a button must not shrink the button.
+
+`scripts/check-responsive.js` enforces both, and is clean at every width after
+the change.
