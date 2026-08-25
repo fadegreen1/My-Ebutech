@@ -37,6 +37,7 @@ node scripts/check-responsive.js admin   # …or just the surfaces whose label m
 node scripts/check-eta.js           # the travel estimate: pure functions, no server
 node scripts/check-eta-ui.js        # the ETA on screen (needs 4601 + 4602)
 
+node scripts/check-tab-autohide.js  # the bottom tabs hide on scroll, and come back
 node scripts/check-type-floors.js   # the type scale's three floors still hold
 node scripts/measure-type.js        # every class, with the size it renders at
 node scripts/shots.js after         # before/after screenshots of both portals
@@ -95,6 +96,39 @@ the phone. So the check now reads every `/api/` **response**, not the DOM.
 The general form of this, and the reason it keeps recurring here: *a check that
 has never failed proves nothing.* Break the rule on purpose, watch the check
 catch it, then put it back. Both ETA checks have been through that.
+
+### A fourth: an assertion can be true for the wrong reason
+
+`check-tab-autohide.js` passed on its first run, and two of its assertions were
+worthless. Deleting the rule each was meant to protect changed nothing:
+
+- The "a twitch must not hide the bar" test nudged 6px **from the top of the
+  page** — inside the always-show top zone. The bar stayed for a reason that
+  had nothing to do with the threshold, and the test passed with the threshold
+  set to zero.
+- The "desktop rail never hides" test dragged 500px, but a desktop screen only
+  scrolls ~220 — so it landed at the bottom, where the always-show-at-the-end
+  rule keeps the bar visible. It passed with the desktop guard deleted.
+
+Both were green, both proved nothing. The fix is to check *where the test
+actually ended up*, not just what it asserted at the end — so both now assert
+they finished outside the always-show zones before trusting the result.
+
+The lesson generalises past this file: when several rules can produce the same
+observable, a passing assertion tells you only that *one* of them held.
+
+The same investigation found something worth saying out loud rather than
+quietly leaving as apparent coverage. `autoHideTabs()` resets on `hashchange`,
+and **that reset cannot be observed doing anything** — every view change
+re-renders at the top of an unscrollable screen, so the top-zone rule and the
+short-page rule each already show the bar. Deleting the reset changes no test
+and no behaviour.
+
+It is kept as a backstop for the day a screen restores its scroll position, and
+both the code comment and the check say so. What neither does is *imply it was
+verified*: a green assertion that can never go red is worse than no assertion,
+because it reads as coverage. Where a test checks a property that several
+mechanisms happen to guarantee, say which it is.
 
 Chromium is needed for all of these except `check-eta.js`. In this environment
 it is at `/opt/pw-browsers/chromium`; elsewhere set `CHROMIUM_PATH`.

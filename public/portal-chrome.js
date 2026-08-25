@@ -92,6 +92,128 @@
     sync();
   }
 
+  /* ── The tab bar gets out of the way ──────────────────────────────────────
+   *
+   * Scroll down and the bottom tabs slide away; scroll up and they come
+   * straight back. The pattern people know from X, and it is worth having for
+   * the same reason: on a 667px phone the bar is 56px of permanent chrome —
+   * nearly a tenth of the screen — spent on navigation you are not using while
+   * you are reading.
+   *
+   * FOUR RULES, and each exists because breaking it makes the bar feel broken
+   * rather than clever:
+   *
+   *   · A THRESHOLD before it moves. Reacting to every pixel means a thumb
+   *     resting on the glass, or iOS momentum wobbling by 2px, flickers it in
+   *     and out. Movement has to accumulate in one direction first, and a
+   *     reversal resets the count — so a deliberate flick flips it and a
+   *     twitch does not.
+   *   · ALWAYS VISIBLE AT THE TOP. The top of a screen is where you arrive
+   *     and where you decide where to go next.
+   *   · ALWAYS VISIBLE AT THE BOTTOM. You have run out of page; there is
+   *     nothing further to scroll for, and hiding navigation from someone who
+   *     has reached the end of a screen leaves them at a dead end.
+   *   · NEVER ON DESKTOP. Past 900px the same element is a persistent left
+   *     rail, and a rail that slid away on scroll would just be a bug.
+   *
+   * It moves with `transform`, never `height` or `bottom`: a transform
+   * composites on the GPU and moves nothing else on the page, so the content
+   * underneath cannot reflow or jump while somebody is reading it. The bottom
+   * padding on `.wrap` stays reserved either way — the gap the bar leaves
+   * behind is deliberate, and the alternative is text sliding under a bar that
+   * is about to come back.
+   */
+  function autoHideTabs() {
+    var tabs = document.querySelector('.tabs');
+    if (!tabs) return;
+
+    /** Consistent movement in one direction before the bar reacts, in px. */
+    var THRESHOLD = 12;
+    /** Treat this much of the top as "the top" — it survives a rubber-band. */
+    var TOP_ZONE = 24;
+    /** How close to the end counts as the end. */
+    var END_ZONE = 8;
+    /** Below this width the element is the bottom bar; above it, the rail. */
+    var PHONE_MAX = 899;
+
+    var lastY = window.scrollY || 0;
+    var acc = 0;
+    var hidden = false;
+    var frame = null;
+
+    function show() {
+      if (!hidden) return;
+      hidden = false;
+      document.body.classList.remove('tabs-hidden');
+    }
+    function hide() {
+      if (hidden) return;
+      hidden = true;
+      document.body.classList.add('tabs-hidden');
+    }
+
+    function measure() {
+      frame = null;
+
+      // A conversation already hides the whole shell, and a rail is not a
+      // thing that slides. Both must leave the bar in its resting state rather
+      // than merely stop updating it — otherwise rotating a tablet from
+      // portrait to landscape strands a translated rail off the left edge.
+      if (window.innerWidth > PHONE_MAX || document.body.classList.contains('chat-open')) {
+        acc = 0;
+        show();
+        return;
+      }
+
+      var max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      // iOS rubber-banding reports past both ends; clamping keeps the deltas
+      // honest so a bounce does not read as a deliberate flick.
+      var y = Math.min(Math.max(window.scrollY || 0, 0), max);
+      var delta = y - lastY;
+      lastY = y;
+
+      // Nothing to scroll away from.
+      if (max <= TOP_ZONE + END_ZONE) { acc = 0; show(); return; }
+      if (y <= TOP_ZONE) { acc = 0; show(); return; }
+      if (y >= max - END_ZONE) { acc = 0; show(); return; }
+
+      // Accumulate in one direction; a change of direction starts again.
+      if (delta > 0) acc = acc > 0 ? acc + delta : delta;
+      else if (delta < 0) acc = acc < 0 ? acc + delta : delta;
+
+      if (acc >= THRESHOLD) { acc = 0; hide(); }
+      else if (acc <= -THRESHOLD) { acc = 0; show(); }
+    }
+
+    function onScroll() {
+      if (frame) return;                        // one measure per frame, no more
+      frame = requestAnimationFrame(measure);
+    }
+
+    // Passive: this never calls preventDefault, and saying so lets the browser
+    // scroll without waiting to find out.
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('orientationchange', onScroll);
+
+    // Changing screen resets it. A BACKSTOP, not the mechanism: today every
+    // view change re-renders at the top, so the top-zone rule already shows
+    // the bar and this cannot be observed doing anything. It earns its place
+    // the day a screen restores its scroll position instead — arriving
+    // somewhere with the navigation already hidden, from a scroll you did on
+    // the previous screen, would be a small mystery every time.
+    window.addEventListener('hashchange', function () {
+      acc = 0;
+      // Read where we ACTUALLY are rather than assuming zero: if a screen ever
+      // does land mid-page, a hardcoded 0 makes the next scroll event look
+      // like a hundreds-of-pixels flick and hides the bar instantly.
+      lastY = Math.max(0, window.scrollY || 0);
+      show();
+    });
+
+    measure();
+  }
+
   /**
    * Two separate facts, because they drive different things.
    *
@@ -106,6 +228,10 @@
     document.body.classList.toggle('chat-view', !!inChat);
     document.body.classList.toggle('chat-open', !!inThread);
     if (!inThread) document.body.classList.remove('kb-open');
+    // Leaving a conversation puts the tab bar back on screen. Without this you
+    // would return from a chat to a screen whose navigation is still hidden
+    // from a scroll you did before you opened it.
+    if (!inThread) document.body.classList.remove('tabs-hidden');
   }
 
   /* ── Small pieces a conversation is drawn from ────────────────────────── */
@@ -282,6 +408,7 @@
   window.EbuPortal = {
     rail: rail,
     viewport: viewport,
+    autoHideTabs: autoHideTabs,
     chatMode: chatMode,
     avatar: avatar,
     bindAvatars: bindAvatars,

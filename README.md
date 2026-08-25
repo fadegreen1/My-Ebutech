@@ -149,6 +149,34 @@ tab badge counting unread messages rather than live bookings).
 A change to `portal.css` lands on both areas — that is the point. Anything
 specific to one belongs in its own file.
 
+### The bottom tabs get out of the way
+
+Scroll down and the tab bar slides away; scroll up and it comes straight back —
+the pattern people know from X. On a 667px phone the bar is 56px of permanent
+chrome, nearly a tenth of the screen, spent on navigation you are not using
+while you read. `autoHideTabs()` in `portal-chrome.js`, one call from each
+portal.
+
+Four rules, each of which makes the bar feel *broken* rather than clever if you
+drop it:
+
+- **A threshold before it moves** (12px accumulated in one direction, reset on
+  reversal). React to every pixel and a thumb resting on the glass — or iOS
+  momentum wobbling by two — flickers it in and out.
+- **Always visible at the top.** That is where you arrive and where you decide
+  where to go next.
+- **Always visible at the bottom.** You have run out of page; hiding navigation
+  from someone who reached the end leaves them at a dead end.
+- **Never on desktop.** Past 900px the same element is a persistent left rail.
+
+It moves by `transform`, never `height` or `bottom`: a transform composites on
+the GPU and moves nothing else, so the text being read cannot reflow or jump.
+The bottom padding on `.wrap` stays reserved either way — the alternative is
+content sliding under a bar that is about to come back. `prefers-reduced-motion`
+still gets the space back, it just arrives instead of sliding.
+
+Verify with `node scripts/check-tab-autohide.js`.
+
 **Type weight is a token scale**, deliberately one notch lighter than a typical
 bold scale (the same move the app made in `src/theme.ts`): `--fw-display`,
 `--fw-heading`, `--fw-label`, `--fw-medium`, `--fw-caps`, `--fw-figure` on

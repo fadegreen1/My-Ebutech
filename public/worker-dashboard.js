@@ -1751,6 +1751,7 @@
   // ── Boot ─────────────────────────────────────────────────────────────────
   P.rail(RAIL_KEY);
   P.viewport();
+  P.autoHideTabs();
 
   var start = readHash();
   loadWorker()

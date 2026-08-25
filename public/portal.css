@@ -338,6 +338,23 @@ a { color: var(--gold-deep); }
   backdrop-filter: saturate(180%) blur(16px);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   border-top: 1px solid var(--border);
+
+  /* Slides out of the way while you read — autoHideTabs() in
+     portal-chrome.js decides when. The easing is deliberately asymmetric to
+     the eye: 260ms is long enough to read as a movement rather than a flicker,
+     and the curve leaves quickly and arrives softly, which is what makes the
+     thing feel like it got out of your way rather than fell off the screen. */
+  transition: transform .26s cubic-bezier(.4, 0, .2, 1);
+}
+/* Off the bottom, not shrunk. `transform` composites on the GPU and moves
+   nothing else on the page, so nothing under it reflows while it goes. */
+body.tabs-hidden .tabs { transform: translateY(100%); }
+
+/* Someone who has asked for less motion still gets the space back — it just
+   arrives instead of sliding. Vestibular sensitivity is not a reason to keep
+   56px of chrome they did not want. */
+@media (prefers-reduced-motion: reduce) {
+  .tabs { transition: none; }
 }
 .tab {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -811,6 +828,10 @@ button.pill { min-height: var(--tap); cursor: pointer; }
   .rail-toggle:hover { background: var(--surface-strong); color: var(--text); }
   .rail-toggle svg { width: 18px; height: 18px; }
 
+  /* The rail is persistent navigation and never hides — belt and braces
+     against a tablet rotated from portrait, where the bar may already be
+     translated off-screen when the layout becomes a rail. */
+  body.tabs-hidden .tabs { transform: none; }
   .tabs { transition: width .18s ease, flex-basis .18s ease; }
 
   :root[data-rail="mini"] .tabs {
