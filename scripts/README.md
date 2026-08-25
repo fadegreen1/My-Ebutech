@@ -36,7 +36,28 @@ node scripts/check-responsive.js admin   # …or just the surfaces whose label m
 
 node scripts/check-eta.js           # the travel estimate: pure functions, no server
 node scripts/check-eta-ui.js        # the ETA on screen (needs 4601 + 4602)
+
+node scripts/check-type-floors.js   # the type scale's three floors still hold
+node scripts/measure-type.js        # every class, with the size it renders at
+node scripts/shots.js after         # before/after screenshots of both portals
 ```
+
+### The type scale, and why it has a check
+
+The portals were asked to shrink twice. The first pass moved some sizes and
+missed others, because there was no scale — 87 literal `px` values across 23
+magic numbers, one of them inside a JS template string where no stylesheet pass
+would ever see it. That one stayed the largest thing on any screen.
+
+So sizes are tokens on `:root` now, and `check-type-floors.js` holds two lines:
+statically, that no `font-size:NNpx` is written in the portal JS; and in a real
+browser at 360px and 390px, that the three floors hold — 16px on form inputs
+(under it iOS zooms the page on focus), 40px on anything you touch, 9.5px on any
+text at all. It prints the measured scale too, so "is it smaller?" is answerable
+with numbers rather than an opinion.
+
+Both halves were verified by breaking them on purpose. Re-adding the inline
+`font-size:27px` makes it fail, naming the file and line.
 
 `check-responsive.js` needs all three stubs up (4601/4602/4603) and takes a few
 minutes — it is thirteen surfaces at six widths. It replaces "it looks fine on

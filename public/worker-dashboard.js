@@ -456,8 +456,11 @@
     h += '<button class="card" data-go="earnings" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;font-family:inherit;color:inherit">' +
       '<span style="flex:1">' +
         '<span class="eyebrow" style="display:block">Next payout (estimated)</span>' +
-        '<span style="display:block;font-size:27px;font-weight:var(--fw-figure);color:var(--gold-deep);margin-top:2px">' +
-          usd(e.estimatedNextPayoutUsd) + '</span>' +
+        // Class, not an inline font-size. The literal 27px here was the single
+        // largest thing in either portal and it survived the type-scale pass
+        // untouched, because a size written in a JS string is invisible to
+        // anything that reads the stylesheet. Sizes live in portal.css.
+        '<span class="payout-figure">' + usd(e.estimatedNextPayoutUsd) + '</span>' +
         '<span class="small dim" style="display:block;margin-top:2px">' +
           (e.estimatedFromJobs
             ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'

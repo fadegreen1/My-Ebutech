@@ -76,10 +76,14 @@
   --radius-xl: 24px;
   --radius-pill: 999px;
 
-  --nav-h: 62px;
-  /* 12px padding + 26px brand + 12px padding + 1px border. Used by EBUCHAT to
-     size a conversation against the viewport. */
-  --topbar-h: 51px;
+  --nav-h: 56px;
+  /* The top bar's real height, used by EBUCHAT to size a conversation against
+     the viewport. `.topbar` sets `min-height` from this token and everything is
+     border-box, so the number cannot drift from the thing it measures — which
+     it previously had: the old comment added up 12+26+12+1=51 and forgot that
+     .topbar-brand carries min-height:40 to stay a tap target, so the bar was
+     really 65px and every conversation was sized 14px too tall. */
+  --topbar-h: 56px;
   --wrap: 620px;
 
   /* Type weight scale.
@@ -98,15 +102,62 @@
   --fw-caps:    600;   /* small uppercase eyebrows and group titles */
   --fw-figure:  700;   /* big numbers, codes and pills — these still need presence */
 
-  /* Sizes are literal rather than tokens, but they move as a set. The scale
-     came down a notch in August 2026 — it read as an app designed for someone
-     holding the phone at arm's length. Two floors are NOT negotiable:
-       • form inputs and the chat composer stay at 16px, or iOS zooms the page
-         the moment one takes focus;
-       • interactive things stay 40px tall, which is a separate axis from type.
-     Figures — an ID code, an amount, an arrival code — came down less than the
-     headings did, because they are what someone squints at across a room or
-     reads out over a phone. */
+  /* ── Type scale ─────────────────────────────────────────────────────────
+   *
+   * TUNE THE SIZE OF THE WHOLE PORTAL HERE. Nothing below this block should
+   * write a literal px font-size.
+   *
+   * This used to be 87 literal sizes across 23 magic numbers, which is how the
+   * portal got asked to shrink twice: a pass would catch some call sites and
+   * miss the rest, so the result was uneven rather than smaller. Tokens mean
+   * one edit moves the set and nothing is left behind.
+   *
+   * Three floors are NOT negotiable, and they are expressed as their own
+   * tokens so a future shrink cannot quietly cross them:
+   *
+   *   --fs-input  16px   less and iOS zooms the page the instant an input
+   *                      takes focus, which throws the layout sideways
+   *   --tap       40px   the height of anything you touch. A separate axis
+   *                      from type: text can shrink, thumbs cannot.
+   *   --fs-badge  9.5px  the smallest legible size on a cheap LCD outdoors
+   *
+   * Figures come down LESS than headings on purpose. An ID code, a payout
+   * amount or an arrival code is what somebody squints at across a room or
+   * reads out over a phone — those earn their size, a screen title does not. */
+  --fs-display:  20px;   /* screen titles, auth headings */
+  --fs-h1:       17px;   /* card + section headings */
+  --fs-h2:       15px;   /* service names, tile values, empty states */
+  --fs-h3:       16px;   /* sheet titles, ID-card name */
+  --fs-body:     14px;   /* buttons, list rows */
+  --fs-label:    13.5px; /* row labels, the emphasised line */
+  --fs-sub:      13px;   /* timeline labels, key/value pairs */
+  --fs-meta:     12.5px; /* secondary text, job meta, amounts in lists */
+  --fs-small:    12px;   /* hints, field labels, tile labels */
+  --fs-caps:     11px;   /* uppercase eyebrows and group titles */
+  --fs-tiny:     10.5px; /* pills, counts */
+  --fs-nav:      10px;   /* tab-bar labels */
+  --fs-badge:    9.5px;  /* unread counts — the floor */
+
+  /* Figures. */
+  --fs-figure-xl: 26px;  /* the payout total */
+  --fs-figure-lg: 22px;  /* amount due */
+  --fs-figure:    20px;  /* arrival / ID codes */
+
+  /* Floors. */
+  --fs-input: 16px;
+  --tap: 40px;
+
+  /* ── Spacing ────────────────────────────────────────────────────────────
+   * The other half of "it feels too big". Type was shrunk once on its own and
+   * the screens still read as oversized, because the padding around every card
+   * and row had not moved. Same rule: tune here, not at the call sites. */
+  --sp-wrap-y: 14px;   /* screen padding, top/bottom */
+  --sp-wrap-x: 13px;   /* screen padding, sides */
+  --sp-card:   13px;   /* inside a card */
+  --sp-gap:    10px;   /* between cards */
+  --sp-group:  14px;   /* between grouped-list sections */
+  --sp-row-y:  11px;   /* inside a list row */
+  --sp-row-x:  13px;
 }
 
 /* Dark, when the device asks for it and the worker has not forced light. */
@@ -204,8 +255,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 14.5px;
-  line-height: 1.45;
+  font-size: var(--fs-label);
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   transition: background-color .2s ease, color .2s ease;
 }
@@ -236,9 +287,10 @@ a { color: var(--gold-deep); }
 
 .topbar {
   position: sticky; top: 0; z-index: 30;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 12px 16px;
-  padding-top: calc(12px + env(safe-area-inset-top));
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: var(--topbar-h);
+  padding: 7px var(--sp-wrap-x);
+  padding-top: calc(7px + env(safe-area-inset-top));
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: saturate(180%) blur(14px);
   -webkit-backdrop-filter: saturate(180%) blur(14px);
@@ -247,11 +299,11 @@ a { color: var(--gold-deep); }
 .topbar-brand {
   display: flex; align-items: center; gap: 9px; min-width: 0; text-decoration: none;
   /* The logo is 26px; without this the link is 26px tall to aim at. */
-  min-height: 40px;
+  min-height: var(--tap);
 }
-.topbar-brand img { width: 26px; height: 26px; object-fit: contain; }
+.topbar-brand img { width: 24px; height: 24px; object-fit: contain; }
 .topbar-word {
-  font-size: 12.5px; font-weight: var(--fw-figure); letter-spacing: 1.6px;
+  font-size: var(--fs-small); font-weight: var(--fw-figure); letter-spacing: 1.6px;
   color: var(--gold-deep); text-transform: uppercase;
 }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
@@ -262,7 +314,7 @@ a { color: var(--gold-deep); }
   border-radius: var(--radius-pill);
   background: var(--surface); border: 1px solid var(--border);
   color: var(--text-dim); cursor: pointer;
-  font-size: 16px; line-height: 1;
+  font-size: var(--fs-h3); line-height: 1;
   transition: background-color .15s ease, color .15s ease, transform .1s ease;
 }
 .icon-btn:hover { color: var(--text); background: var(--surface-strong); }
@@ -273,7 +325,7 @@ a { color: var(--gold-deep); }
 .wrap {
   width: 100%; max-width: var(--wrap);
   margin: 0 auto;
-  padding: 18px 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+  padding: var(--sp-wrap-y) var(--sp-wrap-x) calc(var(--nav-h) + 24px + env(safe-area-inset-bottom));
 }
 
 /* ── Bottom tabs (mobile) → left rail (desktop) ───────────────────────────── */
@@ -290,11 +342,11 @@ a { color: var(--gold-deep); }
 .tab {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 3px; border: none; background: none; cursor: pointer;
-  color: var(--text-faint); font-family: inherit; font-size: 10.5px; font-weight: var(--fw-label);
+  color: var(--text-faint); font-family: inherit; font-size: var(--fs-nav); font-weight: var(--fw-label);
   letter-spacing: .2px; padding: 0; position: relative;
   transition: color .15s ease;
 }
-.tab svg { width: 21px; height: 21px; }
+.tab svg { width: 19px; height: 19px; }
 
 /* The rail toggle is a desktop control — the phone has a tab bar and there is
    nothing to collapse. Without this it has no display rule at small widths, so
@@ -306,29 +358,29 @@ a { color: var(--gold-deep); }
   position: absolute; top: 8px; left: 50%; margin-left: 5px;
   min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: var(--radius-pill); background: var(--danger); color: #fff;
-  font-size: 10px; font-weight: var(--fw-figure); line-height: 16px; text-align: center;
+  font-size: var(--fs-badge); font-weight: var(--fw-figure); line-height: 16px; text-align: center;
 }
 
 /* ── Typography ───────────────────────────────────────────────────────────── */
-.display { font-size: 25px; font-weight: var(--fw-display); letter-spacing: -.7px; line-height: 1.16; }
-.h1 { font-size: 21px; font-weight: var(--fw-heading); letter-spacing: -.4px; }
-.h2 { font-size: 17px; font-weight: 600; letter-spacing: -.25px; }
-.small { font-size: 13px; }
+.display { font-size: var(--fs-display); font-weight: var(--fw-display); letter-spacing: -.5px; line-height: 1.2; }
+.h1 { font-size: var(--fs-h1); font-weight: var(--fw-heading); letter-spacing: -.4px; }
+.h2 { font-size: var(--fs-h2); font-weight: 600; letter-spacing: -.25px; }
+.small { font-size: var(--fs-meta); }
 .dim { color: var(--text-dim); }
 .faint { color: var(--text-faint); }
 .eyebrow {
-  font-size: 11.5px; font-weight: var(--fw-caps); letter-spacing: .5px;
+  font-size: var(--fs-caps); font-weight: var(--fw-caps); letter-spacing: .5px;
   text-transform: uppercase; color: var(--text-faint);
 }
-.screen-title { font-size: 25px; font-weight: var(--fw-display); letter-spacing: -.7px; margin-bottom: 14px; }
+.screen-title { font-size: var(--fs-display); font-weight: var(--fw-display); letter-spacing: -.5px; margin-bottom: 11px; }
 
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 .card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 16px;
-  margin-bottom: 12px;
+  padding: var(--sp-card);
+  margin-bottom: var(--sp-gap);
   box-shadow: var(--shadow-card);
 }
 .card-gold { background: var(--gold-soft); border-color: var(--gold-line); }
@@ -336,17 +388,17 @@ a { color: var(--gold-deep); }
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  width: 100%; padding: 13px 18px;
+  width: 100%; min-height: var(--tap); padding: 10px 16px;
   border: 1px solid transparent; border-radius: var(--radius-md);
   background: var(--gold); color: var(--on-gold);
-  font-family: inherit; font-size: 15px; font-weight: var(--fw-medium);
+  font-family: inherit; font-size: var(--fs-body); font-weight: var(--fw-medium);
   cursor: pointer; text-decoration: none;
   transition: filter .15s ease, transform .08s ease, background-color .15s ease;
 }
 .btn:hover { filter: brightness(1.04); }
 .btn:active { transform: scale(.985); }
 .btn:disabled { opacity: .55; cursor: default; transform: none; filter: none; }
-.btn svg { width: 17px; height: 17px; }
+.btn svg { width: 16px; height: 16px; }
 
 .btn-quiet {
   background: var(--surface); color: var(--text); border-color: var(--border-strong);
@@ -360,31 +412,62 @@ a { color: var(--gold-deep); }
 }
 .btn-ghost:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
 
-.btn-sm { width: auto; min-height: 40px; padding: 10px 16px; font-size: 14px; }
+.btn-sm { width: auto; min-height: var(--tap); padding: 8px 14px; font-size: var(--fs-meta); }
 
 /* ── Forms ────────────────────────────────────────────────────────────────── */
 /* 16px minimum: anything smaller makes iOS zoom the page on focus. */
 .field {
-  width: 100%; padding: 13px 14px;
+  width: 100%; min-height: var(--tap); padding: 10px 13px;
   background: var(--surface-strong);
   border: 1px solid var(--border-strong); border-radius: var(--radius-md);
-  color: var(--text); font-family: inherit; font-size: 16px;
+  color: var(--text); font-family: inherit; font-size: var(--fs-input);
   transition: border-color .15s ease, background-color .15s ease;
 }
 .field::placeholder { color: var(--text-faint); }
 .field:focus { outline: none; border-color: var(--gold); background: var(--surface); }
 .field-label {
-  display: block; font-size: 12.5px; font-weight: var(--fw-caps);
+  display: block; font-size: var(--fs-small); font-weight: var(--fw-caps);
   color: var(--text-dim); margin-bottom: 7px;
 }
+/* A consent tick. The whole row is the target, not the box: an 18px square is
+   a thing you miss, and "I did not agree to that" is an expensive thing for a
+   user to be wrong about. */
+.consent {
+  display: flex; gap: 10px; align-items: flex-start;
+  min-height: var(--tap); margin-top: 13px; padding: 9px 0;
+  cursor: pointer;
+}
+.consent input[type="checkbox"] {
+  flex: 0 0 auto; width: 20px; height: 20px; margin-top: 1px;
+  accent-color: var(--gold); cursor: pointer;
+}
+.consent-text {
+  font-size: var(--fs-small); color: var(--text-dim);
+  line-height: 1.45; white-space: normal;
+}
+
+/* An inline link inside a sentence cannot be 40px tall without shoving the
+   line apart. So the HIT AREA grows and the layout does not: padding pushes
+   the touchable box out, an equal negative margin pulls the flow back. A
+   worker tapping a client's number on a bumpy road gets a real target, and
+   the row stays the height it looks. */
+.val a[href^="tel:"], .row-value a[href^="tel:"], a.tel-link {
+  display: inline-block;
+  padding: 13px 4px; margin: -13px -4px;
+  text-decoration: none; color: var(--gold-deep); font-weight: var(--fw-medium);
+}
+.val a[href^="tel:"]:hover, .row-value a[href^="tel:"]:hover, a.tel-link:hover {
+  text-decoration: underline;
+}
+
 .inline-form { display: flex; gap: 8px; align-items: stretch; }
 .inline-form .field { flex: 1; min-width: 0; }
 .inline-form .btn { width: auto; flex: 0 0 auto; }
 
 /* ── Rows / grouped lists (the app's settings pattern) ────────────────────── */
-.group { margin-bottom: 18px; }
+.group { margin-bottom: var(--sp-group); }
 .group-title {
-  font-size: 11.5px; font-weight: var(--fw-caps); letter-spacing: .5px; text-transform: uppercase;
+  font-size: var(--fs-caps); font-weight: var(--fw-caps); letter-spacing: .5px; text-transform: uppercase;
   color: var(--text-faint); margin: 0 0 7px 4px;
 }
 .group-body {
@@ -392,10 +475,10 @@ a { color: var(--gold-deep); }
   border-radius: var(--radius-lg); overflow: hidden;
 }
 .row {
-  display: flex; align-items: center; gap: 13px;
-  width: 100%; padding: 13px 15px; text-align: left;
+  display: flex; align-items: center; gap: 11px;
+  width: 100%; min-height: 44px; padding: var(--sp-row-y) var(--sp-row-x); text-align: left;
   background: none; border: none; border-bottom: 1px solid var(--border);
-  color: var(--text); font-family: inherit; font-size: 15px;
+  color: var(--text); font-family: inherit; font-size: var(--fs-body);
   cursor: pointer; text-decoration: none;
   transition: background-color .12s ease;
 }
@@ -408,17 +491,17 @@ a { color: var(--gold-deep); }
   width: 34px; height: 34px; border-radius: var(--radius-pill);
   background: var(--surface-strong); color: var(--text-dim);
 }
-.row-icon svg { width: 18px; height: 18px; }
+.row-icon svg { width: 17px; height: 17px; }
 .row-icon-gold { background: var(--gold-soft); color: var(--gold-deep); }
 .row-body { flex: 1; min-width: 0; }
-.row-label { display: block; font-size: 14.5px; font-weight: var(--fw-label); }
+.row-label { display: block; font-size: var(--fs-label); font-weight: var(--fw-label); }
 .row-hint {
   display: block;
-  font-size: 12.5px; color: var(--text-dim); margin-top: 1px;
+  font-size: var(--fs-small); color: var(--text-dim); margin-top: 1px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .row-value {
-  font-size: 13px; font-weight: var(--fw-medium); color: var(--text-dim);
+  font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-dim);
   max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .row-chev { flex: 0 0 auto; color: var(--text-faint); }
@@ -459,18 +542,18 @@ a { color: var(--gold-deep); }
   overflow: hidden;
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.avatar-sm { width: 44px; height: 44px; font-size: 15px; }
-.avatar-lg { width: 96px; height: 96px; font-size: 32px; }
+.avatar-sm { width: 38px; height: 38px; font-size: var(--fs-meta); }
+.avatar-lg { width: 76px; height: 76px; font-size: var(--fs-figure-lg); }
 
 .avatar-edit { position: relative; display: inline-block; cursor: pointer; }
 .avatar-edit-badge {
-  position: absolute; right: -2px; bottom: -2px;
-  width: 32px; height: 32px; border-radius: var(--radius-pill);
+  position: absolute; right: -1px; bottom: -1px;
+  width: 26px; height: 26px; border-radius: var(--radius-pill);
   background: var(--gold); color: var(--on-gold);
   display: flex; align-items: center; justify-content: center;
-  border: 3px solid var(--bg);
+  border: 2.5px solid var(--bg);
 }
-.avatar-edit-badge svg { width: 15px; height: 15px; }
+.avatar-edit-badge svg { width: 13px; height: 13px; }
 
 /* ── Pills / badges ───────────────────────────────────────────────────────── */
 .pill {
@@ -478,10 +561,10 @@ a { color: var(--gold-deep); }
   padding: 4px 10px; border-radius: var(--radius-pill);
   /* A .pill is usually a label. Where it is a button — the removable chips on
      the booking form — 20px tall is not something a finger hits. */
-  font-size: 11px; font-weight: var(--fw-figure); letter-spacing: .3px; text-transform: uppercase;
+  font-size: var(--fs-tiny); font-weight: var(--fw-figure); letter-spacing: .3px; text-transform: uppercase;
   white-space: nowrap;
 }
-button.pill { min-height: 40px; cursor: pointer; }
+button.pill { min-height: var(--tap); cursor: pointer; }
 .pill-gold { background: var(--gold); color: var(--on-gold); }
 .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill-stage { background: var(--surface-strong); color: var(--text-dim); }
@@ -502,21 +585,21 @@ button.pill { min-height: 40px; cursor: pointer; }
 }
 .tile-icon { color: var(--gold); }
 .tile-icon svg { width: 17px; height: 17px; }
-.tile-value { font-size: 17px; font-weight: var(--fw-medium); letter-spacing: -.3px; }
-.tile-label { font-size: 12.5px; color: var(--text-faint); }
+.tile-value { font-size: var(--fs-h2); font-weight: var(--fw-medium); letter-spacing: -.3px; }
+.tile-label { font-size: var(--fs-small); color: var(--text-faint); }
 
 /* ── Job card ─────────────────────────────────────────────────────────────── */
-.job-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
-.job-service { font-size: 17px; font-weight: var(--fw-heading); letter-spacing: -.2px; }
-.job-meta { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
-.job-rows { border-top: 1px solid var(--border); padding-top: 11px; margin: 12px 0; }
-.job-row { display: flex; gap: 10px; font-size: 13.5px; padding: 4px 0; color: var(--text); }
+.job-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
+.job-service { font-size: var(--fs-h2); font-weight: var(--fw-heading); letter-spacing: -.2px; }
+.job-meta { font-size: var(--fs-meta); color: var(--text-dim); margin-top: 2px; }
+.job-rows { border-top: 1px solid var(--border); padding-top: 9px; margin: 9px 0; }
+.job-row { display: flex; gap: 10px; font-size: var(--fs-sub); padding: 2px 0; color: var(--text); }
 .job-row .lbl { flex: 0 0 84px; color: var(--text-faint); }
 .job-row .val { min-width: 0; overflow-wrap: anywhere; }
-.job-actions { display: flex; flex-direction: column; gap: 9px; }
-.hint { font-size: 12.5px; color: var(--text-dim); line-height: 1.5; }
+.job-actions { display: flex; flex-direction: column; gap: 7px; }
+.hint { font-size: var(--fs-small); color: var(--text-dim); line-height: 1.45; }
 .hint-ok { color: var(--success); font-weight: 600; }
-.job-msg { font-size: 12.5px; margin-top: 8px; min-height: 16px; }
+.job-msg { font-size: var(--fs-small); margin-top: 8px; min-height: 16px; }
 .job-msg.error { color: var(--danger); }
 .job-msg.success { color: var(--success); }
 
@@ -528,8 +611,8 @@ button.pill { min-height: 40px; cursor: pointer; }
   display: flex; align-items: center; justify-content: center;
 }
 .empty-circle svg { width: 26px; height: 26px; }
-.empty-title { font-size: 17px; font-weight: 600; letter-spacing: -.25px; }
-.empty-text { font-size: 13px; color: var(--text-dim); margin-top: 5px; line-height: 1.5; }
+.empty-title { font-size: var(--fs-h2); font-weight: 600; letter-spacing: -.25px; }
+.empty-text { font-size: var(--fs-meta); color: var(--text-dim); margin-top: 5px; line-height: 1.5; }
 
 .skeleton {
   background: linear-gradient(90deg, var(--surface-strong) 25%, var(--border) 37%, var(--surface-strong) 63%);
@@ -554,7 +637,7 @@ button.pill { min-height: 40px; cursor: pointer; }
 .toast {
   background: var(--bg-elevated); border: 1px solid var(--border-strong);
   border-radius: var(--radius-md); padding: 12px 15px;
-  box-shadow: var(--shadow-pop); font-size: 14px; font-weight: 500;
+  box-shadow: var(--shadow-pop); font-size: var(--fs-body); font-weight: 500;
   animation: toast-in .22s ease;
 }
 .toast-error { border-color: var(--danger); color: var(--danger); }
@@ -579,7 +662,7 @@ button.pill { min-height: 40px; cursor: pointer; }
 }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.sheet-title { font-size: 19px; font-weight: 600; letter-spacing: -.25px; }
+.sheet-title { font-size: var(--fs-h3); font-weight: 600; letter-spacing: -.25px; }
 .sheet-actions { display: flex; flex-direction: column; gap: 9px; margin-top: 16px; }
 
 /* ── EBUTECH ID card ──────────────────────────────────────────────────────── */
@@ -593,19 +676,19 @@ button.pill { min-height: 40px; cursor: pointer; }
   display: flex; align-items: center; justify-content: center;
 }
 .idcard-logo img { width: 38px; height: 38px; object-fit: contain; }
-.idcard-word { font-size: 12.5px; font-weight: var(--fw-figure); letter-spacing: 1.6px; color: var(--gold-deep); }
-.idcard-photo { margin: 20px auto 0; width: 88px; height: 88px; font-size: 30px; }
-.idcard-name { font-size: 19px; font-weight: 600; margin-top: 12px; }
-.idcard-role { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.idcard-word { font-size: var(--fs-small); font-weight: var(--fw-figure); letter-spacing: 1.6px; color: var(--gold-deep); }
+.idcard-photo { margin: 16px auto 0; width: 70px; height: 70px; font-size: var(--fs-h1); }
+.idcard-name { font-size: var(--fs-h3); font-weight: 600; margin-top: 12px; }
+.idcard-role { font-size: var(--fs-meta); color: var(--text-dim); margin-top: 2px; }
 .idcard-code-label {
-  font-size: 11.5px; font-weight: var(--fw-caps); letter-spacing: .5px;
+  font-size: var(--fs-caps); font-weight: var(--fw-caps); letter-spacing: .5px;
   text-transform: uppercase; color: var(--gold-deep); margin-top: 22px;
 }
 .idcard-code {
-  font-size: 33px; font-weight: var(--fw-figure); letter-spacing: 4px;
+  font-size: var(--fs-figure-xl); font-weight: var(--fw-figure); letter-spacing: 4px;
   margin-top: 8px; word-break: break-all;
 }
-.idcard-hint { font-size: 13px; color: var(--text-dim); margin-top: 16px; line-height: 1.5; }
+.idcard-hint { font-size: var(--fs-meta); color: var(--text-dim); margin-top: 16px; line-height: 1.5; }
 
 .notice {
   display: flex; gap: 12px; align-items: flex-start;
@@ -614,7 +697,7 @@ button.pill { min-height: 40px; cursor: pointer; }
 }
 .notice-icon { flex: 0 0 auto; color: var(--gold); }
 .notice-icon svg { width: 18px; height: 18px; }
-.notice-text { font-size: 13px; color: var(--text-dim); line-height: 1.5; }
+.notice-text { font-size: var(--fs-meta); color: var(--text-dim); line-height: 1.5; }
 
 /* ── Earnings ─────────────────────────────────────────────────────────────── */
 .earn-hero {
@@ -624,16 +707,21 @@ button.pill { min-height: 40px; cursor: pointer; }
   border: 1px solid var(--gold-line); border-radius: var(--radius-lg);
   padding: 22px; margin-bottom: 14px;
 }
-.earn-amount { font-size: 31px; font-weight: var(--fw-figure); letter-spacing: -1px; margin: 4px 0 2px; }
-.earn-sub { font-size: 13px; color: var(--text-dim); }
+/* The estimated next payout on the worker's home screen. */
+.payout-figure {
+  display: block; margin-top: 2px;
+  font-size: var(--fs-figure-lg); font-weight: var(--fw-figure); color: var(--gold-deep);
+}
+.earn-amount { font-size: var(--fs-figure-xl); font-weight: var(--fw-figure); letter-spacing: -1px; margin: 4px 0 2px; }
+.earn-sub { font-size: var(--fs-meta); color: var(--text-dim); }
 .earn-processing {
   display: inline-block; margin-top: 12px; padding: 6px 13px;
   border-radius: var(--radius-pill); background: var(--gold); color: var(--on-gold);
-  font-size: 12.5px; font-weight: var(--fw-medium);
+  font-size: var(--fs-small); font-weight: var(--fw-medium);
 }
 .payout-row {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding: 12px 0; border-top: 1px solid var(--border); font-size: 13.5px;
+  padding: 12px 0; border-top: 1px solid var(--border); font-size: var(--fs-sub);
 }
 .payout-row:first-child { border-top: none; }
 .payout-amt { font-weight: var(--fw-medium); }
@@ -650,13 +738,13 @@ button.pill { min-height: 40px; cursor: pointer; }
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .45);
 }
 .scan-tip {
-  position: absolute; bottom: 122px; color: #fff; font-size: 14px; font-weight: 600;
+  position: absolute; bottom: 122px; color: #fff; font-size: var(--fs-body); font-weight: 600;
   text-shadow: 0 1px 6px rgba(0, 0, 0, .85); padding: 0 24px; text-align: center;
 }
 .scan-close {
   position: absolute; bottom: 46px;
   background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .3);
-  color: #fff; font-family: inherit; font-size: 15px; font-weight: var(--fw-medium);
+  color: #fff; font-family: inherit; font-size: var(--fs-body); font-weight: var(--fw-medium);
   padding: 12px 28px; border-radius: var(--radius-pill); cursor: pointer;
 }
 
@@ -669,13 +757,13 @@ button.pill { min-height: 40px; cursor: pointer; }
 .auth-card { width: 100%; max-width: 400px; }
 .auth-brand { text-align: center; margin-bottom: 26px; }
 .auth-brand img { width: 56px; height: 56px; margin: 0 auto 12px; object-fit: contain; }
-.auth-title { font-size: 26px; font-weight: var(--fw-heading); letter-spacing: -.5px; }
-.auth-sub { font-size: 13.5px; color: var(--text-dim); margin-top: 5px; }
+.auth-title { font-size: var(--fs-display); font-weight: var(--fw-heading); letter-spacing: -.5px; }
+.auth-sub { font-size: var(--fs-sub); color: var(--text-dim); margin-top: 5px; }
 .auth-fields { display: flex; flex-direction: column; gap: 14px; }
-.auth-msg { font-size: 13.5px; margin-top: 14px; min-height: 18px; text-align: center; }
+.auth-msg { font-size: var(--fs-sub); margin-top: 14px; min-height: 18px; text-align: center; }
 .auth-msg.error { color: var(--danger); }
 .auth-msg.success { color: var(--success); }
-.auth-foot { text-align: center; font-size: 13px; color: var(--text-dim); margin-top: 20px; line-height: 1.6; }
+.auth-foot { text-align: center; font-size: var(--fs-meta); color: var(--text-dim); margin-top: 20px; line-height: 1.6; }
 .auth-theme { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 16px; z-index: 10; }
 
 /* ── Desktop: tabs become a left rail ─────────────────────────────────────── */
@@ -692,7 +780,7 @@ button.pill { min-height: 40px; cursor: pointer; }
   }
   .tab {
     flex: 0 0 auto; flex-direction: row; justify-content: flex-start; gap: 13px;
-    padding: 12px 14px; border-radius: var(--radius-md); font-size: 14.5px;
+    padding: 12px 14px; border-radius: var(--radius-md); font-size: var(--fs-label);
   }
   .tab:hover { background: var(--surface-strong); color: var(--text); }
   .tab[aria-selected="true"] { background: var(--gold-soft); color: var(--gold-deep); }
@@ -763,16 +851,16 @@ button.pill { min-height: 40px; cursor: pointer; }
   background: var(--surface-strong); border-radius: var(--radius-md);
 }
 .seg-btn {
-  flex: 1; min-height: 40px; padding: 9px 10px; border: none; border-radius: var(--radius-sm);
+  flex: 1; min-height: var(--tap); padding: 8px 10px; border: none; border-radius: var(--radius-sm);
   background: none; color: var(--text-dim);
-  font-family: inherit; font-size: 14px; font-weight: var(--fw-label); cursor: pointer;
+  font-family: inherit; font-size: var(--fs-label); font-weight: var(--fw-label); cursor: pointer;
   transition: background-color .15s ease, color .15s ease;
 }
 .seg-btn.is-on { background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-card); }
 .seg-count {
   display: inline-block; margin-left: 4px; padding: 0 6px;
   border-radius: var(--radius-pill); background: var(--gold-soft);
-  color: var(--gold-deep); font-size: 12px; font-weight: var(--fw-figure);
+  color: var(--gold-deep); font-size: var(--fs-small); font-weight: var(--fw-figure);
 }
 
 /* Booking list card — a button, so the whole row is one tap target. */
@@ -794,7 +882,7 @@ button.pill { min-height: 40px; cursor: pointer; }
   background: var(--surface-strong); border: 2px solid var(--border-strong);
 }
 .tl-line { flex: 1; width: 2px; min-height: 22px; background: var(--border); }
-.tl-label { font-size: 13.5px; color: var(--text-faint); padding-bottom: 14px; }
+.tl-label { font-size: var(--fs-sub); color: var(--text-faint); padding-bottom: 14px; }
 .tl-row.is-done .tl-dot { background: var(--success); border-color: var(--success); }
 .tl-row.is-done .tl-line { background: var(--success); }
 .tl-row.is-done .tl-label { color: var(--text-dim); }
@@ -808,23 +896,23 @@ button.pill { min-height: 40px; cursor: pointer; }
    the label instead of pushing the row wide on a 360px phone. */
 .tl-eta {
   display: block; margin-top: 2px;
-  font-size: 12.5px; font-weight: var(--fw-regular); color: var(--gold);
+  font-size: var(--fs-small); font-weight: var(--fw-regular); color: var(--gold);
 }
 
 /* The assigned professional. */
 .worker-row { display: flex; align-items: center; gap: 14px; }
-.worker-photo { width: 62px; height: 62px; font-size: 21px; }
+.worker-photo { width: 50px; height: 50px; font-size: var(--fs-h2); }
 .verify-box {
   margin-top: 14px; padding: 14px; text-align: center;
   background: var(--gold-soft); border: 1px solid var(--gold-line);
   border-radius: var(--radius-md);
 }
 .verify-code {
-  font-size: 23px; font-weight: var(--fw-figure); letter-spacing: 3px; margin: 4px 0 6px;
+  font-size: var(--fs-figure); font-weight: var(--fw-figure); letter-spacing: 3px; margin: 4px 0 6px;
   word-break: break-all;
 }
 
-.pay-amount { font-size: 26px; font-weight: var(--fw-figure); letter-spacing: -.6px; }
+.pay-amount { font-size: var(--fs-figure-lg); font-weight: var(--fw-figure); letter-spacing: -.6px; }
 
 /* Inline icon sitting in a line of text. */
 .inline-ic { width: 14px; height: 14px; vertical-align: -2px; }
@@ -861,7 +949,7 @@ button.pill { min-height: 40px; cursor: pointer; }
   width: 46px; height: 46px; border-radius: 50%;
   background: var(--gold-soft); color: var(--gold-deep);
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 15px; font-weight: var(--fw-medium);
+  font-size: var(--fs-body); font-weight: var(--fw-medium);
 }
 /* The photo sits over the initials rather than replacing them, so a broken or
    slow image degrades to initials instead of an empty circle. JS removes the
@@ -870,7 +958,7 @@ button.pill { min-height: 40px; cursor: pointer; }
   position: absolute; inset: 0;
   width: 100%; height: 100%; object-fit: cover;
 }
-.chat-avatar-sm { width: 38px; height: 38px; font-size: 13px; }
+.chat-avatar-sm { width: 38px; height: 38px; font-size: var(--fs-meta); }
 /* A dot as well as the count, so an unread row reads as unread to someone who
    scans left to right and stops. */
 .chat-dot {
@@ -882,30 +970,30 @@ button.pill { min-height: 40px; cursor: pointer; }
 .chat-main { flex: 1; min-width: 0; }
 .chat-top { display: flex; align-items: center; gap: 8px; }
 .chat-name {
-  flex: 1; min-width: 0; font-size: 14.5px; font-weight: var(--fw-label);
+  flex: 1; min-width: 0; font-size: var(--fs-label); font-weight: var(--fw-label);
   color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .chat-name.is-unread { font-weight: var(--fw-figure); }
-.chat-when { flex: 0 0 auto; font-size: 11.5px; color: var(--text-faint); }
+.chat-when { flex: 0 0 auto; font-size: var(--fs-caps); color: var(--text-faint); }
 
 .chat-preview {
   display: block; margin-top: 2px;
-  font-size: 13.5px; color: var(--text-dim);
+  font-size: var(--fs-sub); color: var(--text-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .chat-preview.is-unread { color: var(--text); font-weight: var(--fw-label); }
 
 .chat-bottom { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .chat-service {
-  flex: 1; min-width: 0; font-size: 11.5px; color: var(--text-faint);
+  flex: 1; min-width: 0; font-size: var(--fs-caps); color: var(--text-faint);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chat-closed { font-size: 10.5px; font-weight: var(--fw-medium); color: var(--text-faint); }
+.chat-closed { font-size: var(--fs-nav); font-weight: var(--fw-medium); color: var(--text-faint); }
 .chat-badge {
   flex: 0 0 auto; min-width: 20px; height: 20px; padding: 0 6px;
   border-radius: 10px; background: var(--gold); color: var(--on-gold);
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 11px; font-weight: var(--fw-figure);
+  font-size: var(--fs-tiny); font-weight: var(--fw-figure);
 }
 
 /* ── The shell: one pane on a phone, two on a desktop ────────────────────────
@@ -928,10 +1016,10 @@ button.pill { min-height: 40px; cursor: pointer; }
 }
 .chat-head-body { flex: 1; min-width: 0; }
 .chat-head-name {
-  display: block; font-size: 15px; font-weight: var(--fw-medium); color: var(--text);
+  display: block; font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chat-head-role { display: block; font-size: 12.5px; color: var(--text-dim); margin-top: 1px; }
+.chat-head-role { display: block; font-size: var(--fs-small); color: var(--text-dim); margin-top: 1px; }
 
 /* The worker's side of the same slot. NOT .chat-head-role: the client's side
    puts the worker's PROFESSION there, and reusing it here put the service
@@ -940,7 +1028,7 @@ button.pill { min-height: 40px; cursor: pointer; }
    the conversation is about. */
 .chat-head-job {
   display: flex; align-items: center; gap: 5px; margin-top: 2px;
-  font-size: 12px; color: var(--text-faint);
+  font-size: var(--fs-small); color: var(--text-faint);
   overflow: hidden;
 }
 .chat-head-job svg { width: 12px; height: 12px; flex: 0 0 auto; }
@@ -964,7 +1052,7 @@ button.pill { min-height: 40px; cursor: pointer; }
 .chat-day span {
   display: inline-block; padding: 4px 10px; border-radius: 10px;
   background: var(--surface-strong); color: var(--text-faint);
-  font-size: 11.5px; font-weight: var(--fw-medium);
+  font-size: var(--fs-caps); font-weight: var(--fw-medium);
 }
 
 .msg {
@@ -980,12 +1068,12 @@ button.pill { min-height: 40px; cursor: pointer; }
 /* A run from one side sits tighter, so it reads as one turn. */
 .msg-run { margin-top: 2px; }
 .msg-body {
-  font-size: 14px; line-height: 1.5; color: var(--text);
+  font-size: var(--fs-body); line-height: 1.5; color: var(--text);
   /* A pasted URL wraps instead of widening the bubble. */
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .msg-mine .msg-body { color: var(--on-gold); }
-.msg-meta { margin-top: 4px; font-size: 10.5px; color: var(--text-faint); text-align: right; }
+.msg-meta { margin-top: 4px; font-size: var(--fs-nav); color: var(--text-faint); text-align: right; }
 .msg-mine .msg-meta { color: var(--on-gold); opacity: 0.7; }
 
 /* A message that has left the composer but not yet reached the server. It is
@@ -996,7 +1084,7 @@ button.pill { min-height: 40px; cursor: pointer; }
 .msg-failed .msg-body { color: var(--text); }
 .msg-retry {
   margin-top: 6px; background: none; border: none; padding: 0; cursor: pointer;
-  font-family: inherit; font-size: 11.5px; font-weight: var(--fw-medium);
+  font-family: inherit; font-size: var(--fs-caps); font-weight: var(--fw-medium);
   color: var(--danger); text-decoration: underline;
 }
 
@@ -1010,7 +1098,7 @@ button.pill { min-height: 40px; cursor: pointer; }
   background: var(--surface-strong); border: 1px solid var(--border-strong);
   color: var(--text); font-family: inherit;
   /* 16px or iOS zooms the page the moment this takes focus. */
-  font-size: 16px; line-height: 1.4;
+  font-size: var(--fs-input); line-height: 1.4;
 }
 .chat-input:focus { outline: none; border-color: var(--gold); }
 .chat-send {
@@ -1028,7 +1116,7 @@ button.pill { min-height: 40px; cursor: pointer; }
 .chat-closed-bar {
   flex: 0 0 auto;
   margin-top: 12px; padding: 14px; border-top: 1px solid var(--border);
-  text-align: center; font-size: 12.5px; color: var(--text-faint);
+  text-align: center; font-size: var(--fs-small); color: var(--text-faint);
 }
 
 /* ── Full-bleed on a phone ───────────────────────────────────────────────────
@@ -1103,8 +1191,8 @@ button.pill { min-height: 40px; cursor: pointer; }
     display: block; flex: 0 0 auto;
     padding: 16px 16px 12px; border-bottom: 1px solid var(--border);
   }
-  .chat-side-title { font-size: 15px; font-weight: var(--fw-heading); letter-spacing: -.2px; }
-  .chat-side-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
+  .chat-side-title { font-size: var(--fs-body); font-weight: var(--fw-heading); letter-spacing: -.2px; }
+  .chat-side-sub { font-size: var(--fs-small); color: var(--text-dim); margin-top: 2px; }
   .chat-side .chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 10px; }
   .chat-side .chat-row { padding: 11px 8px; border-radius: var(--radius-md); border-bottom: none; }
   .chat-side .chat-row.is-open { background: var(--gold-soft); }
@@ -1123,8 +1211,8 @@ button.pill { min-height: 40px; cursor: pointer; }
     padding: 40px 24px; color: var(--text-dim);
   }
   .chat-blank .empty-circle { margin-bottom: 14px; }
-  .chat-blank-title { font-size: 15px; font-weight: var(--fw-heading); color: var(--text); }
-  .chat-blank-text { font-size: 13.5px; margin-top: 6px; max-width: 34ch; }
+  .chat-blank-title { font-size: var(--fs-body); font-weight: var(--fw-heading); color: var(--text); }
+  .chat-blank-text { font-size: var(--fs-sub); margin-top: 6px; max-width: 34ch; }
 
   /* Wide enough to read, capped so a long message does not run past a
      comfortable measure across a large screen. */
@@ -1164,9 +1252,9 @@ button.pill { min-height: 40px; cursor: pointer; }
 }
 
 .duty-body { flex: 1; min-width: 0; }
-.duty-label { display: block; font-size: 14.5px; font-weight: var(--fw-medium); color: var(--text); }
+.duty-label { display: block; font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--text); }
 .duty-hint {
-  display: block; margin-top: 2px; font-size: 12px; color: var(--text-dim);
+  display: block; margin-top: 2px; font-size: var(--fs-small); color: var(--text-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
@@ -1208,7 +1296,7 @@ button.pill { min-height: 40px; cursor: pointer; }
   min-width: 17px; height: 17px; padding: 0 4px;
   border-radius: var(--radius-pill);
   background: var(--danger); color: #fff;
-  font-size: 10px; font-weight: var(--fw-figure); line-height: 17px; text-align: center;
+  font-size: var(--fs-badge); font-weight: var(--fw-figure); line-height: 17px; text-align: center;
   /* A ring in the bar's own colour, so the badge reads as sitting on the bell
      rather than smeared into whatever is behind it. */
   box-shadow: 0 0 0 2px var(--bg);
@@ -1230,19 +1318,19 @@ button.pill { min-height: 40px; cursor: pointer; }
 .notif.is-new .notif-icon { background: var(--gold-soft); color: var(--gold-deep); }
 
 .notif-main {
-  flex: 1; min-width: 0; padding: 0; min-height: 40px;
+  flex: 1; min-width: 0; padding: 0; min-height: var(--tap);
   background: none; border: none; font-family: inherit; color: inherit;
   text-align: left; cursor: pointer;
 }
-.notif-title { display: block; font-size: 14px; font-weight: var(--fw-label); color: var(--text); }
+.notif-title { display: block; font-size: var(--fs-body); font-weight: var(--fw-label); color: var(--text); }
 .notif.is-new .notif-title { font-weight: var(--fw-figure); }
 .notif-body {
-  display: block; margin-top: 1px; font-size: 13px; color: var(--text-dim);
+  display: block; margin-top: 1px; font-size: var(--fs-meta); color: var(--text-dim);
   /* Wrapped, not truncated. A notification is one or two lines and the whole
      point of the feed is reading the one you missed. */
   overflow-wrap: anywhere;
 }
-.notif-when { display: block; margin-top: 3px; font-size: 11.5px; color: var(--text-faint); }
+.notif-when { display: block; margin-top: 3px; font-size: var(--fs-caps); color: var(--text-faint); }
 
 .notif-x {
   flex: 0 0 auto; width: 40px; height: 40px; padding: 0;

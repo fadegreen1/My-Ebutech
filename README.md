@@ -156,6 +156,33 @@ bold scale (the same move the app made in `src/theme.ts`): `--fw-display`,
 is bold, none of them is. Tune the tokens, not the call sites; a check script
 asserts nothing renders heavier than the scale allows.
 
+### Making the portals bigger or smaller — one place
+
+**`:root` in `portal.css` is the dial.** `--fs-display` … `--fs-badge` for type,
+`--sp-wrap-*` / `--sp-card` / `--sp-row-*` for the boxes. Change a token, the
+whole portal moves. **Never write a `px` font-size at a call site**, and never in
+a JS template string — `scripts/check-type-floors.js` fails the build if you do.
+
+That rule is not decoration. This used to be 87 literal sizes across 23 magic
+numbers, and it got asked to shrink twice: each pass caught some call sites and
+missed the rest, so the result was uneven rather than smaller. One inline
+`font-size:27px` in `worker-dashboard.js` stayed the largest thing in either
+portal through a shrink that moved everything else, because a size in a JS
+string is invisible to anything reading the stylesheet.
+
+**Three floors, and the check enforces all three:**
+
+| Floor | Why |
+|---|---|
+| `--fs-input: 16px` | Anything smaller and **iOS zooms the page** the instant an input takes focus. The layout lurches mid-typing and the user has to pinch back out. Invisible on desktop, infuriating on a phone. |
+| `--tap: 40px` | The height of anything you touch — a separate axis from type. Text can shrink; thumbs cannot. Below this, taps start missing, which reads as *broken* rather than *dense*. |
+| `--fs-badge: 9.5px` | The floor for a cheap Android LCD in Nigerian daylight, which is the device this actually runs on. |
+
+Run `node scripts/check-type-floors.js` after any size change (needs the stubs
+on 4601/4602). It reports the scale as measured, so "is it smaller?" gets an
+answer in numbers. `node scripts/measure-type.js` dumps every class with its
+rendered size, and `node scripts/shots.js <tag>` takes before/after screenshots.
+
 Because `/worker/dashboard` sits one level deep, **every asset reference in
 those files must be root-relative** (`/portal.css`, not `portal.css`) or it
 resolves to `/worker/…` and 404s.

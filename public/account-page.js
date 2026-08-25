@@ -1356,10 +1356,14 @@
     h += '<p class="hint" style="margin-top:6px">' +
       esc(String(b.message || '').trim().length) + ' / 2000 · at least 10 characters</p>';
 
-    h += '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:16px;cursor:pointer">' +
-      '<input type="checkbox" id="bkConsent" data-book="consent" style="margin-top:3px;width:18px;height:18px;accent-color:var(--gold)"' +
+    // Styled in portal.css rather than inline: the box was 18px square, which
+    // is a target you miss on a phone, and the label around it was only 21px
+    // tall so it did not rescue it. `.consent` gives the whole row the 40px
+    // floor. See scripts/check-type-floors.js.
+    h += '<label class="consent">' +
+      '<input type="checkbox" id="bkConsent" data-book="consent"' +
       (b.consent ? ' checked' : '') + ' />' +
-      '<span class="row-hint" style="white-space:normal">I agree to be contacted by EBUTECH about this request.</span>' +
+      '<span class="consent-text">I agree to be contacted by EBUTECH about this request.</span>' +
     '</label>';
 
     h += '<button class="btn" type="submit" style="margin-top:18px"' +
