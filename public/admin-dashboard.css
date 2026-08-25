@@ -1539,3 +1539,11 @@ body.role-subadmin .subadmin-note {
   color: var(--gray-light);
   line-height: 1.35;
 }
+
+/* A worker's own "can I take a job today" — distinct from isActive, which is
+   the roster flag an admin sets. Amber rather than red: off duty is a normal
+   thing a person does at the end of a shift, not a fault. */
+.badge-off { background: #fff3cd; color: #856404; }
+@media (prefers-color-scheme: dark) {
+  .badge-off { background: rgba(245,158,11,0.16); color: #f6bd52; }
+}

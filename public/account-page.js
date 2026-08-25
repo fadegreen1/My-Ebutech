@@ -59,7 +59,11 @@
             preferredDate: '', message: '', consent: false },
     booking: false,        // a submission is in flight
     // ── EBUCHAT ──
-    conversations: null,   // null = not loaded
+    conversations: null,
+    notifications: null,
+    notifUnread: 0,
+    notifNew: 0,
+    notifError: null,   // null = not loaded
     convError: null,
     unreadByCode: {},      // code -> unread, for badges outside the inbox
     thread: {},            // code -> { messages, canSend, worker }
@@ -761,6 +765,96 @@
   }
 
 
+  // ── The notification feed ─────────────────────────────────────────────────
+  // The record of what EBUTECH told this client. A push that is missed is gone;
+  // this is where you find out the professional was on their way.
+  function loadNotifUnread() {
+    return api('GET', CLIENT + '/notifications/unread')
+      .then(function (d) { state.notifUnread = (d && d.data && d.data.unread) || 0; })
+      .catch(function () { /* a badge is a nicety; never fail a screen over one */ });
+  }
+
+  function loadNotifications() {
+    return api('GET', CLIENT + '/notifications')
+      .then(function (d) {
+        state.notifications = (d && d.data) || [];
+        // The count the server reports is the one it is about to clear.
+        state.notifNew = (d && d.unread) || 0;
+        state.notifUnread = 0;
+        state.notifError = null;
+      })
+      .catch(function (err) { state.notifError = err.message; });
+  }
+
+  function viewAlerts() {
+    var h = subHead('Notifications', 'What we have told you');
+
+    if (state.notifError && !(state.notifications || []).length) {
+      return h + errorBlock(state.notifError, 'data-retry-notifs');
+    }
+    if (!state.notifications) {
+      return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+    }
+    if (!state.notifications.length) {
+      return h + '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-bell') + '</div>' +
+        '<div class="empty-title">Nothing yet</div>' +
+        '<p class="empty-text">Updates about your bookings are kept here, so you can ' +
+          'find one again even if you missed the alert.</p>' +
+      '</div>';
+    }
+
+    if (state.notifNew) {
+      h += '<p class="hint" style="margin:-6px 0 12px">' +
+        esc(state.notifNew === 1 ? '1 new' : state.notifNew + ' new') + '</p>';
+    }
+
+    h += '<div class="notif-list">' + state.notifications.map(function (n) {
+      return '<div class="notif' + (n.read ? '' : ' is-new') + '">' +
+        '<span class="notif-icon">' + icon(notifIcon(n.type)) + '</span>' +
+        '<button class="notif-main" data-notif-open="' + esc(n.id) + '" ' +
+          'data-notif-code="' + esc(n.code || '') + '">' +
+          '<span class="notif-title">' + esc(n.title || 'EBUTECH') + '</span>' +
+          '<span class="notif-body">' + esc(n.body || '') + '</span>' +
+          '<span class="notif-when">' + esc(P.shortWhen(n.createdAt)) + '</span>' +
+        '</button>' +
+        '<button class="notif-x" data-notif-del="' + esc(n.id) + '" aria-label="Remove">' +
+          icon('i-close') + '</button>' +
+      '</div>';
+    }).join('') + '</div>';
+
+    return h;
+  }
+
+  /** Which glyph a notification gets. Falls back rather than rendering nothing. */
+  function notifIcon(type) {
+    if (type === 'job_message') return 'i-chat';
+    if (String(type || '').indexOf('pay') === 0) return 'i-receipt';
+    if (String(type || '').indexOf('job') === 0) return 'i-jobs';
+    return 'i-bell';
+  }
+
+  /** Tapping a row lands where tapping the push would have. */
+  function openNotification(code) {
+    if (/^EBU-[A-Z0-9]{6}$/i.test(String(code || ''))) {
+      go('booking', String(code).toUpperCase());
+      return;
+    }
+    go('bookings');
+  }
+
+  function deleteNotification(id) {
+    state.notifications = (state.notifications || []).filter(function (n) {
+      return String(n.id) !== String(id);
+    });
+    render();
+    api('DELETE', CLIENT + '/notifications/' + encodeURIComponent(id))
+      .catch(function (err) {
+        toast(err.message, 'error');
+        loadNotifications().then(render);
+      });
+  }
+
   // ── EBUCHAT: the inbox ───────────────────────────────────────────────────
   // A chat list answers three questions at a glance, in this order: who is
   // this, what did they last say, and is there anything I have not read.
@@ -1396,7 +1490,7 @@
     home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
-    chats: viewChats, chat: viewChat,
+    chats: viewChats, chat: viewChat, alerts: viewAlerts,
   };
 
   // Which tab lights up for a given view — detail views keep their parent lit.
@@ -1409,7 +1503,7 @@
     // in the same place as changing your password.
     chats: 'bookings', chat: 'bookings',
     account: 'account', profile: 'account', addresses: 'account',
-    notifications: 'account', security: 'account',
+    notifications: 'account', alerts: 'account', security: 'account',
   };
 
   function captureInputs() {
@@ -1466,6 +1560,16 @@
       badge.setAttribute('aria-label', n === 1 ? '1 unread message' : n + ' unread messages');
     }
 
+    // The bell. Loaded separately from the feed itself, because checking a
+    // badge must never be the thing that clears it.
+    var bell = document.getElementById('bellBadge');
+    if (bell) {
+      bell.hidden = !state.notifUnread;
+      bell.textContent = state.notifUnread > 9 ? '9+' : String(state.notifUnread);
+      bell.setAttribute('aria-label',
+        state.notifUnread === 1 ? '1 new notification' : state.notifUnread + ' new notifications');
+    }
+
     // A conversation owns the screen on a phone: no top bar, no tab bar.
     // Only when one is actually open — the inbox is a normal page.
     P.chatMode(['chats', 'chat'].indexOf(state.view) !== -1,
@@ -1509,6 +1613,10 @@
     if (view === 'chats') {
       loadConversations().then(render);
     }
+    if (view === 'alerts') {
+      state.notifications = null;
+      loadNotifications().then(render);
+    }
     if (view === 'chat' && param) {
       // The conversations may not be loaded if this was opened straight from a
       // booking, and the header reads the counterpart from them.
@@ -1545,6 +1653,9 @@
   document.querySelectorAll('.tab').forEach(function (t) {
     t.addEventListener('click', function () { go(t.dataset.view); });
   });
+
+  var bellBtn = document.getElementById('bellBtn');
+  if (bellBtn) bellBtn.addEventListener('click', function () { go('alerts'); });
 
   // ── Interactions ─────────────────────────────────────────────────────────
   viewEl.addEventListener('change', function (e) {
@@ -1610,6 +1721,11 @@
 
     var chat = t.closest('[data-chat]');
     if (chat) { go('chat', chat.dataset.chat); return; }
+
+    var nDel = t.closest('[data-notif-del]');
+    if (nDel) { deleteNotification(nDel.dataset.notifDel); return; }
+    var nOpen = t.closest('[data-notif-open]');
+    if (nOpen) { openNotification(nOpen.dataset.notifCode); return; }
 
     if (t.closest('[data-retry-chats]')) {
       state.convError = null; render();
@@ -1937,6 +2053,7 @@
         // The inbox drives the unread badge, which has to be right before
         // anyone opens EBUCHAT — that is the whole point of a badge.
         loadConversations().catch(function () {}),
+        loadNotifUnread(),
         start.view === 'booking' && start.param ? loadDetail(start.param) : Promise.resolve(),
       ]);
     })
@@ -1945,7 +2062,9 @@
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && state.client) {
-      Promise.all([loadClient().catch(function () {}), loadBookings()]).then(render);
+      Promise.all([
+        loadClient().catch(function () {}), loadBookings(), loadNotifUnread(),
+      ]).then(render);
     }
   });
 })();

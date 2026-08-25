@@ -96,6 +96,28 @@ const workerSchema = new mongoose.Schema(
       default: true, // inactive workers are hidden from the assignment picker but kept for records
     },
 
+    // ── Am I free right now? ────────────────────────────────────────────────
+    // Deliberately NOT the same thing as isActive. isActive is EBUTECH's flag
+    // for "is this person on the roster" and only an admin sets it. This is the
+    // worker's own answer to "can you take a job today", and only the worker
+    // sets it.
+    //
+    // It informs assignment, it does not block it. EBUTECH assigns by hand and
+    // sometimes needs to ring someone who is off duty and ask — a picker that
+    // hid them would make that impossible and send the admin to WhatsApp.
+    //
+    // There is no auto-reset. A worker who forgets to come back on would be
+    // silently unassignable, so instead the admin sees how long it has been
+    // off ("Off duty · 3h") and can act on it.
+    isAvailable: {
+      type: Boolean,
+      default: true,
+    },
+    availabilityChangedAt: {
+      type: Date,
+      default: null,
+    },
+
     notes: {
       type: String,
       trim: true,

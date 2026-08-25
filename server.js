@@ -46,6 +46,13 @@ const startServer = async () => {
   const ensureProfessions = require('./utils/ensureProfessions');
   await ensureProfessions();
 
+  // A worker created before `isAvailable` existed has the field missing, not
+  // true — and the assignment picker sorts available workers first, where Mongo
+  // ranks a missing field below false. Without this the whole existing roster
+  // would sort underneath the people who had gone off duty. Idempotent.
+  const ensureWorkerAvailability = require('./utils/ensureWorkerAvailability');
+  await ensureWorkerAvailability();
+
   // Repair unique indexes on clients that were built without a null-skipping
   // rule. One of those permits only a single document to omit the field, which
   // silently capped sign-ups at one account (see the file for the full story).

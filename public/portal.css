@@ -1129,3 +1129,105 @@ button.pill { min-height: 40px; cursor: pointer; }
   color: inherit; cursor: pointer; text-align: left; }
 
 .hint-error { color: var(--danger); font-weight: 600; }
+
+/* ── Am I free today? ──────────────────────────────────────────────────────
+   The worker's own availability, at the top of their home screen. Big enough
+   to be a decision rather than a setting: it is the first thing they change
+   when they finish for the day, and the last thing anyone should have to hunt
+   for in a settings list. */
+.duty {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  margin-bottom: 16px; padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface); border: 1px solid var(--border);
+  font-family: inherit; color: inherit; text-align: left; cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.duty.is-on { border-color: var(--gold-line); background: var(--gold-soft); }
+.duty:disabled { opacity: .6; cursor: default; }
+
+.duty-dot {
+  flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--text-faint);
+}
+.duty.is-on .duty-dot {
+  background: var(--success);
+  /* A quiet halo rather than an animation — this sits on screen all day. */
+  box-shadow: 0 0 0 4px var(--success-bg);
+}
+
+.duty-body { flex: 1; min-width: 0; }
+.duty-label { display: block; font-size: 14.5px; font-weight: var(--fw-medium); color: var(--text); }
+.duty-hint {
+  display: block; margin-top: 2px; font-size: 12px; color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.duty-switch {
+  flex: 0 0 auto; position: relative;
+  width: 46px; height: 28px; border-radius: var(--radius-pill);
+  background: var(--surface-strong); border: 1px solid var(--border-strong);
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.duty.is-on .duty-switch { background: var(--gold); border-color: transparent; }
+.duty-knob {
+  position: absolute; top: 3px; left: 3px;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--bg-elevated); box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  transition: transform .18s ease;
+}
+.duty.is-on .duty-knob { transform: translateX(18px); }
+
+/* ── The notification feed ─────────────────────────────────────────────────
+   A bell in the top bar rather than a tab: it is a place you check, not a
+   place you work, and both tab bars are already full. */
+.bell { position: relative; }
+.bell-badge {
+  position: absolute; top: -2px; right: -2px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--danger); color: #fff;
+  font-size: 10px; font-weight: var(--fw-figure); line-height: 17px; text-align: center;
+  /* A ring in the bar's own colour, so the badge reads as sitting on the bell
+     rather than smeared into whatever is behind it. */
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.notif-list { display: flex; flex-direction: column; }
+.notif {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 13px 4px; border-bottom: 1px solid var(--border);
+}
+.notif:last-child { border-bottom: none; }
+
+.notif-icon {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--surface-strong); color: var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.notif-icon svg { width: 16px; height: 16px; }
+.notif.is-new .notif-icon { background: var(--gold-soft); color: var(--gold-deep); }
+
+.notif-main {
+  flex: 1; min-width: 0; padding: 0; min-height: 40px;
+  background: none; border: none; font-family: inherit; color: inherit;
+  text-align: left; cursor: pointer;
+}
+.notif-title { display: block; font-size: 14px; font-weight: var(--fw-label); color: var(--text); }
+.notif.is-new .notif-title { font-weight: var(--fw-figure); }
+.notif-body {
+  display: block; margin-top: 1px; font-size: 13px; color: var(--text-dim);
+  /* Wrapped, not truncated. A notification is one or two lines and the whole
+     point of the feed is reading the one you missed. */
+  overflow-wrap: anywhere;
+}
+.notif-when { display: block; margin-top: 3px; font-size: 11.5px; color: var(--text-faint); }
+
+.notif-x {
+  flex: 0 0 auto; width: 40px; height: 40px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: none; color: var(--text-faint); cursor: pointer;
+  border-radius: var(--radius-pill);
+}
+.notif-x:hover { color: var(--text); background: var(--surface-strong); }
+.notif-x svg { width: 14px; height: 14px; }

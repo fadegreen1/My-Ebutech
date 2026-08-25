@@ -56,7 +56,8 @@ app.get('/api/admin/services/tree', (q, r) => r.json(ok([
 app.get('/api/admin/stats', (q, r) => r.json(ok({ pending: 1, inProgress: 2, completed: 3, cancelled: 0, total: 6 })));
 app.get('/api/admin/workers', (q, r) => r.json(ok([
   { _id: 'w1', fullName: 'Chidi Obi', profession: 'Electrical Engineer', professions: ['Solar Engineer'],
-    state: 'Imo', phone: '2348010000000', email: 'c@e.com', verificationCode: 'EBU-VC-1', isActive: true },
+    state: 'Imo', phone: '2348010000000', email: 'c@e.com', verificationCode: 'EBU-VC-1', isActive: true,
+    isAvailable: false, availabilityChangedAt: new Date(Date.now() - 3 * 3600000).toISOString() },
   { _id: 'w2', fullName: 'Ngozi Eze', profession: 'Frontend Developer', professions: [],
     state: 'Lagos', phone: '2348020000000', email: 'n@e.com', verificationCode: 'EBU-VC-2', isActive: true },
 ], { total: 2, page: 1, pages: 1 })));

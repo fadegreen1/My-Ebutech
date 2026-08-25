@@ -1821,3 +1821,108 @@ squints at across a room or reads out over a phone, so they keep their presence.
 
 `scripts/check-responsive.js` enforces both, and is clean at every width after
 the change.
+
+---
+
+## NEW: worker availability
+
+**`PATCH /api/worker/me/availability`** `{ isAvailable: boolean }` → `{ worker }`
+
+`GET /api/worker/auth/me` now also returns:
+
+```jsonc
+{ "isAvailable": true, "availabilityChangedAt": "2026-08-25T09:14:00Z" }
+```
+
+**This is not `isActive`.** `isActive` is EBUTECH's roster flag — "is this person
+employed" — and only an admin sets it. `isAvailable` is the worker's own answer
+to "can you take a job today", and only the worker sets it. Both exist on
+purpose.
+
+**It informs assignment, it does not block it.** An off-duty worker is still in
+the admin's picker, sorted down and marked `OFF DUTY 3h`. EBUTECH assigns by
+hand and sometimes needs to ring someone who is off and ask; a picker that hid
+them would send the admin to WhatsApp.
+
+**There is no auto-reset**, deliberately. A worker who forgets to come back on
+would be silently unassignable, so instead the admin sees how long it has been
+off and can act on it. That is why `availabilityChangedAt` only moves when the
+value actually changes — otherwise it would measure when they last opened the
+app.
+
+**Spell the default out as `!== false`.** A worker created before the field
+existed has no value stored, and `undefined` must never read as "off duty".
+`utils/ensureWorkerAvailability.js` backfills at boot for the same reason: the
+picker sorts available first, and Mongo ranks a missing field *below* false —
+without the backfill the whole existing roster would sort underneath the people
+who had gone off duty.
+
+**In the app:** a toggle at the top of the worker's home screen. Not buried in
+settings — it is the first thing they change when they finish for the day.
+
+---
+
+## NEW: the notification feed
+
+Push was the only way anyone found out a job had moved, and a push that is
+missed is gone — phone off, notification swiped, app reinstalled, battery dead
+on the way to the job. There was no record, so "nobody told me the worker was
+coming" had no answer.
+
+```
+GET    /api/worker/notifications          list + mark read   → { data, unread }
+GET    /api/worker/notifications/unread   the badge only     → { data: { unread } }
+DELETE /api/worker/notifications/:id
+GET    /api/client/notifications          (same three)
+GET    /api/client/notifications/unread
+DELETE /api/client/notifications/:id
+```
+
+```jsonc
+{ "data": [{
+    "id": "…",
+    "type": "job_message",          // matches the push payload's type
+    "title": "New message",
+    "body": "Your professional sent you a message.",
+    "data": { "type": "job_message", "code": "EBU-AAA111" },
+    "code": "EBU-AAA111",           // client side
+    "jobId": "…",                   // worker side
+    "read": false,
+    "createdAt": "…"
+  }],
+  "unread": 2 }
+```
+
+### Four things to carry into the app
+
+1. **Listing marks read; `/unread` does not.** Opening the feed *is* reading it,
+   and the alternative is a badge that survives the one action that should clear
+   it. `unread` on the list response is counted *before* the write, so the screen
+   can still say "2 new" on the load that clears them. Use `/unread` for the
+   badge — checking a badge must never be what clears it.
+
+2. **A record exists even when the push did not go out.** Push disabled, no
+   device registered, the category switched off — the row is still written,
+   because a preference is about whether to *interrupt* someone, not about
+   whether they may know. Turning off notifications costs you the buzz, not the
+   information.
+
+3. **`data` is the push payload.** Tapping a feed row should land exactly where
+   tapping the notification would have: `code` → the booking, `jobId` → the job.
+
+4. **The client feed is addressed like their bookings** — email, or a phone that
+   has actually been *verified*. Not the phone on the booking. Loosening that
+   would hand someone else's notifications to whoever claimed the number.
+
+Written by `utils/push.js` at the moment a notification is sent, so the feed
+cannot drift from what was actually sent and nobody adding a new event has to
+remember a second call. Rows expire after 180 days — a feed is what you were
+told recently; the booking is the archive.
+
+**Naming, because it bit once already:** the customer account already had a view
+called `notifications` — the *preferences* screen. The feed is `alerts`
+(`#/alerts`). Two keys of the same name in one router object means the second
+silently wins and the settings screen disappears.
+
+Verified by `scripts/check-notifications.js` (18 checks, server) and
+`scripts/check-duty-and-feed.js` (browser, both portals and the admin).

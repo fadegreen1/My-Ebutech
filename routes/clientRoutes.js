@@ -9,6 +9,7 @@ const router = express.Router();
 const auth = require('../controllers/clientAuthController');
 const client = require('../controllers/clientController');
 const jobMessages = require('../controllers/jobMessageController');
+const notifications = require('../controllers/notificationController');
 const { protectClient } = require('../middleware/clientAuth');
 const { uploadClientAvatar } = require('../middleware/avatarUpload');
 
@@ -112,6 +113,13 @@ router.get('/bookings', protectClient, client.myBookings);
 // Declared before the :code route below so 'conversations' can never be read
 // as a booking code.
 router.get('/conversations', protectClient, jobMessages.clientConversations);
+
+// ── The notification feed ───────────────────────────────────────────────────
+// Declared here, above the /:code route, for the same reason 'conversations'
+// is: otherwise 'notifications' is read as a booking code.
+router.get('/notifications', protectClient, notifications.clientList);
+router.get('/notifications/unread', protectClient, notifications.clientUnread);
+router.delete('/notifications/:id', protectClient, notifications.clientRemove);
 
 // One thread. Signed-in only, and matched to the account by the same rule the
 // bookings list uses — the booking's tracking code is not enough, because the

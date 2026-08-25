@@ -63,6 +63,13 @@
     threadError: null,
     sending: false,
     threadTimer: null,
+    dutySaving: false,
+    // ── The notification feed ──
+    // The record of what EBUTECH told this worker. `notifUnread` is loaded
+    // separately from the list, because checking the badge must not clear it.
+    notifications: null,
+    notifUnread: 0,
+    notifError: null,
   };
 
   // The inbox. One call for every conversation, so a list does not cost a
@@ -394,6 +401,8 @@
         'data-go="account" aria-label="Your account">' + avatarHtml(w.photoUrl, w.fullName) + '</button>' +
     '</div>';
 
+    h += dutyToggle();
+
     if (state.jobsError) {
       h += '<p class="hint" style="color:var(--danger);margin-bottom:12px">' + esc(state.jobsError) + '</p>';
     }
@@ -481,6 +490,148 @@
       '<span class="tile-value">' + esc(value) + '</span>' +
       '<span class="tile-label">' + esc(label) + '</span>' +
     '</div>';
+  }
+
+  // ── Am I free today? ──────────────────────────────────────────────────────
+  // The worker's own answer, distinct from the admin's roster flag. It informs
+  // assignment rather than blocking it, so the copy says what it actually does:
+  // EBUTECH can still ring you, they will just look elsewhere first.
+  function dutyToggle() {
+    var w = state.worker || {};
+    var on = w.isAvailable !== false;
+    var since = w.availabilityChangedAt ? sinceLabel(w.availabilityChangedAt) : '';
+
+    return '<button class="duty' + (on ? ' is-on' : '') + '" data-action="duty" ' +
+      'role="switch" aria-checked="' + (on ? 'true' : 'false') + '"' +
+      (state.dutySaving ? ' disabled' : '') + '>' +
+      '<span class="duty-dot"></span>' +
+      '<span class="duty-body">' +
+        '<span class="duty-label">' + (on ? 'Available for work' : 'Off duty') + '</span>' +
+        '<span class="duty-hint">' +
+          (on
+            ? 'You are first in line when a job comes in.'
+            : 'EBUTECH will look elsewhere first' + (since ? ' · off ' + esc(since) : '') + '.') +
+        '</span>' +
+      '</span>' +
+      '<span class="duty-switch"><span class="duty-knob"></span></span>' +
+    '</button>';
+  }
+
+  /** "20m", "3h", "2d" — how long it has been in this state. */
+  function sinceLabel(iso) {
+    try {
+      var mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+      if (mins < 1) return '';   // just now: no duration worth showing
+      if (mins < 60) return mins + 'm';
+      if (mins < 60 * 24) return Math.round(mins / 60) + 'h';
+      return Math.round(mins / (60 * 24)) + 'd';
+    } catch (e) { return ''; }
+  }
+
+  function toggleDuty() {
+    if (state.dutySaving) return;
+    var next = !(state.worker && state.worker.isAvailable !== false);
+    state.dutySaving = true;
+    render();
+    api('/api/worker/me/availability', 'PATCH', { isAvailable: next })
+      .then(function (d) {
+        if (d && d.data && d.data.worker) state.worker = d.data.worker;
+        toast(next ? "You're available for work." : "You're off duty.", 'ok');
+      })
+      .catch(function (err) { toast(err.message, 'error'); })
+      .then(function () { state.dutySaving = false; render(); });
+  }
+
+  // ── The notification feed ─────────────────────────────────────────────────
+  // Push was the only way anyone found out a job had moved, and a push that is
+  // missed is gone — phone off, notification swiped, battery dead on the way to
+  // the job. This is the record, so "nobody told me" has an answer.
+  function loadNotifUnread() {
+    return api('/api/worker/notifications/unread', 'GET')
+      .then(function (d) { state.notifUnread = (d && d.data && d.data.unread) || 0; })
+      .catch(function () { /* a badge is a nicety; never fail a screen over one */ });
+  }
+
+  function loadNotifications() {
+    return api('/api/worker/notifications', 'GET')
+      .then(function (d) {
+        state.notifications = (d && d.data) || [];
+        // The count the server reports is the one it is about to clear, so the
+        // screen can still say "2 new" on the load that reads them.
+        state.notifNew = (d && d.unread) || 0;
+        state.notifUnread = 0;
+        state.notifError = null;
+      })
+      .catch(function (err) { state.notifError = err.message; });
+  }
+
+  function viewNotifications() {
+    var h = '<h1 class="screen-title">Notifications</h1>';
+
+    if (state.notifError && !(state.notifications || []).length) {
+      return h + '<div class="card"><p class="hint hint-error">' + esc(state.notifError) + '</p>' +
+        '<button class="btn btn-quiet" data-action="retry-notifs" style="margin-top:12px">Try again</button></div>';
+    }
+    if (!state.notifications) return h + '<div class="card"><p class="hint">Loading…</p></div>';
+
+    if (!state.notifications.length) {
+      return h + '<div class="empty">' +
+        '<div class="empty-circle">' + icon('i-bell') + '</div>' +
+        '<div class="empty-title">Nothing yet</div>' +
+        '<p class="empty-text">Anything EBUTECH tells you about a job is kept here, ' +
+          'so you can find it again even if you missed the alert.</p>' +
+      '</div>';
+    }
+
+    if (state.notifNew) {
+      h += '<p class="hint" style="margin:-6px 0 12px">' +
+        esc(state.notifNew === 1 ? '1 new' : state.notifNew + ' new') + '</p>';
+    }
+
+    h += '<div class="notif-list">' + state.notifications.map(function (n) {
+      return '<div class="notif' + (n.read ? '' : ' is-new') + '">' +
+        '<span class="notif-icon">' + icon(notifIcon(n.type)) + '</span>' +
+        '<button class="notif-main" data-notif-open="' + esc(n.id) + '" ' +
+          'data-notif-job="' + esc(n.jobId || '') + '">' +
+          '<span class="notif-title">' + esc(n.title || 'EBUTECH') + '</span>' +
+          '<span class="notif-body">' + esc(n.body || '') + '</span>' +
+          '<span class="notif-when">' + esc(P.shortWhen(n.createdAt)) + '</span>' +
+        '</button>' +
+        '<button class="notif-x" data-notif-del="' + esc(n.id) + '" aria-label="Remove">' +
+          icon('i-close') + '</button>' +
+      '</div>';
+    }).join('') + '</div>';
+
+    return h;
+  }
+
+  /** Which glyph a notification gets. Falls back rather than rendering nothing. */
+  function notifIcon(type) {
+    if (type === 'job_message') return 'i-chat';
+    if (type === 'payout' || type === 'payment') return 'i-wallet';
+    if (String(type || '').indexOf('job') === 0) return 'i-jobs';
+    return 'i-bell';
+  }
+
+  /** Tapping a row lands where tapping the push would have. */
+  function openNotification(jobId) {
+    if (jobId && (state.jobs || []).some(function (j) { return String(j.id) === String(jobId); })) {
+      go('jobs');
+      return;
+    }
+    go('jobs');
+  }
+
+  function deleteNotification(id) {
+    state.notifications = (state.notifications || []).filter(function (n) {
+      return String(n.id) !== String(id);
+    });
+    render();
+    api('/api/worker/notifications/' + encodeURIComponent(id), 'DELETE')
+      .catch(function (err) {
+        toast(err.message, 'error');
+        loadNotifications().then(render);
+      });
   }
 
   function viewJobs() {
@@ -1032,7 +1183,7 @@
   // ── Render ───────────────────────────────────────────────────────────────
   var VIEWS = {
     home: viewHome, jobs: viewJobs, earnings: viewEarnings, account: viewAccount,
-    id: viewId, chats: viewChats, chat: viewChat,
+    id: viewId, chats: viewChats, chat: viewChat, notifications: viewNotifications,
   };
 
   /**
@@ -1096,7 +1247,7 @@
     // Views reached from inside another tab keep that tab lit rather than
     // leaving nothing selected. A conversation is about a job, so EBUCHAT sits
     // with Jobs; the ID card is account admin and stays with Account.
-    var navView = state.view === 'id' ? 'account'
+    var navView = ['id', 'notifications'].indexOf(state.view) !== -1 ? 'account'
       : (['chats', 'chat'].indexOf(state.view) !== -1 ? 'jobs' : state.view);
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(t.dataset.view === navView));
@@ -1112,6 +1263,12 @@
       badge.hidden = !n;
       badge.textContent = n > 9 ? '9+' : String(n);
       badge.setAttribute('aria-label', n === 1 ? '1 unread message' : n + ' unread messages');
+    }
+
+    var bell = document.getElementById('bellBadge');
+    if (bell) {
+      bell.hidden = !state.notifUnread;
+      bell.textContent = state.notifUnread > 9 ? '9+' : String(state.notifUnread);
     }
 
     // A conversation owns the screen on a phone: no top bar, no tab bar.
@@ -1131,6 +1288,10 @@
     if (view === 'chats') {
       loadConversations().then(render);
     }
+    if (view === 'notifications') {
+      state.notifications = null;
+      loadNotifications().then(render);
+    }
     if (view === 'chat' && param) {
       // The conversations may not be loaded if this was opened from a job card,
       // and the header reads the client's details from them.
@@ -1148,6 +1309,9 @@
   document.querySelectorAll('.tab').forEach(function (t) {
     t.addEventListener('click', function () { go(t.dataset.view); });
   });
+
+  var bellBtn = document.getElementById('bellBtn');
+  if (bellBtn) bellBtn.addEventListener('click', function () { go('notifications'); });
 
   viewEl.addEventListener('submit', function (e) {
     if (e.target.id !== 'chatForm') return;
@@ -1259,6 +1423,11 @@
     var row = e.target.closest('[data-chat]');
     if (row) { go('chat', row.dataset.chat); return; }
 
+    var del = e.target.closest('[data-notif-del]');
+    if (del) { deleteNotification(del.dataset.notifDel); return; }
+    var open = e.target.closest('[data-notif-open]');
+    if (open) { openNotification(open.dataset.notifJob); return; }
+
     var btn = e.target.closest('button[data-action]');
     if (!btn) return;
     handleAction(btn);
@@ -1269,6 +1438,12 @@
     var action = btn.dataset.action;
 
     if (action === 'scan') { scanQr(id); return; }
+    if (action === 'duty') { toggleDuty(); return; }
+    if (action === 'retry-notifs') {
+      state.notifError = null; render();
+      loadNotifications().then(render);
+      return;
+    }
 
     // ── EBUCHAT ──
     if (action === 'chat') { go('chat', id); return; }
@@ -1353,6 +1528,7 @@
     return Promise.all([
       loadJobs(), loadEarnings(),
       loadConversations().catch(function () {}),
+      loadNotifUnread(),
       loadWorker().catch(function () {}),
     ])
       .then(render);
@@ -1454,6 +1630,7 @@
       return Promise.all([
         loadJobs(), loadEarnings(), loadConfig(),
         loadConversations().catch(function () {}),
+        loadNotifUnread(),
       ]);
     })
     .then(render)

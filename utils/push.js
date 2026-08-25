@@ -162,10 +162,49 @@ function optedOut(prefs, map, message) {
   return prefs[key] === false;
 }
 
+
+/**
+ * Write the notification to the feed.
+ *
+ * Deliberately BEFORE the push and outside every early return, so the record
+ * survives all the reasons a push does not happen: push disabled, no device
+ * registered, the recipient has that category switched off. A preference is
+ * about whether to interrupt someone, not about whether they may know.
+ *
+ * Never throws and is never awaited by the caller's critical path — a feed row
+ * failing to write must not roll back a job that really did advance, exactly
+ * like the push itself.
+ */
+function record(fields, message) {
+  try {
+    const Notification = require('../models/Notification');
+    return Notification.create(Object.assign({
+      type: (message && message.data && message.data.type) || 'general',
+      title: message && message.title,
+      body: message && message.body,
+      data: (message && message.data) || {},
+    }, fields)).catch((e) => {
+      logger.warn(`Notification feed write failed: ${e.message}`);
+    });
+  } catch (e) {
+    logger.warn(`Notification feed write failed: ${e.message}`);
+    return Promise.resolve();
+  }
+}
+
 /** Notify a worker on every device they've registered. */
 async function notifyWorker(workerId, message) {
   try {
-    if (!workerId || !pushEnabled()) return { sent: 0 };
+    if (!workerId) return { sent: 0 };
+
+    // The feed first, and unconditionally — see record() above.
+    record({
+      audience: 'worker',
+      worker: workerId,
+      booking: (message && message.data && message.data.jobId) || null,
+    }, message);
+
+    if (!pushEnabled()) return { sent: 0 };
     const Worker = require('../models/Worker');
     const w = await Worker.findById(workerId).select('+pushTokens notificationPrefs').lean();
     if (optedOut(w && w.notificationPrefs, WORKER_CATEGORY, message)) return { sent: 0, skipped: true };
@@ -193,7 +232,7 @@ async function notifyWorker(workerId, message) {
  */
 async function notifyBooking(job, message) {
   try {
-    if (!job || !pushEnabled()) return { sent: 0 };
+    if (!job) return { sent: 0 };
     const ContactInquiry = require('../models/ContactInquiry');
     const id = job._id || job;
 
@@ -212,6 +251,18 @@ async function notifyBooking(job, message) {
     // to register against this booking code.
     const phone = job.phone || (doc && doc.phone);
     const email = job.email || (doc && doc.email);
+
+    // The feed, before the push gate. A client with no account still gets a
+    // record, addressed by the email/phone on the booking — the same way the
+    // booking itself is.
+    record({
+      audience: 'client',
+      booking: id,
+      email: email ? String(email).trim().toLowerCase() : null,
+      phone10: String(phone || '').replace(/\D/g, '').slice(-10) || null,
+    }, message);
+
+    if (!pushEnabled()) return { sent: 0 };
     const account = await findAccountTokens(phone, email);
 
     let accountTokens = account.tokens;

@@ -300,6 +300,12 @@ function workerView(w) {
     rating: w.rating,
     jobsCompleted: w.jobsCompleted,
     emailVerified: !!w.emailVerifiedAt,
+    // The worker's own "can I take a job today". See models/Worker.js for why
+    // this is not isActive. Spelled out with a default because a worker created
+    // before the field existed has no value, and undefined must not read as
+    // "off duty".
+    isAvailable: w.isAvailable !== false,
+    availabilityChangedAt: w.availabilityChangedAt || null,
     // Defaults spelled out: a worker created before this field existed has no
     // subdocument, and the app must not read that as "everything is off".
     notificationPrefs: {
@@ -383,6 +389,32 @@ exports.updateNotificationPrefs = async (req, res, next) => {
     });
     req.worker.notificationPrefs = prefs;
     await req.worker.save();
+    res.status(200).json({ status: 'success', data: { worker: workerView(req.worker) } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * PATCH /api/worker/me/availability   { isAvailable }
+ *
+ * The worker saying whether they can take work right now. Only the worker sets
+ * this; an admin changing it would defeat the point of asking them.
+ */
+exports.updateAvailability = async (req, res, next) => {
+  try {
+    const next_ = (req.body || {}).isAvailable;
+    if (typeof next_ !== 'boolean') {
+      return next(new AppError('Send isAvailable as true or false.', 400));
+    }
+    // Only stamp the time when it actually changes, so "off duty · 3h" measures
+    // how long they have been off rather than when they last opened the app.
+    if (req.worker.isAvailable !== next_) {
+      req.worker.isAvailable = next_;
+      req.worker.availabilityChangedAt = new Date();
+    }
+    await req.worker.save();
+    logger.info(`Worker ${req.worker.workerNumber} is now ${next_ ? 'available' : 'off duty'}`);
     res.status(200).json({ status: 'success', data: { worker: workerView(req.worker) } });
   } catch (err) {
     next(err);

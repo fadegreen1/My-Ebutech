@@ -1000,7 +1000,8 @@ function renderWorkersTable() {
         + `<div class="prof-also">${esc((w.professions || []).join(' · '))}</div>`
         : ''}</td>
       <td><span class="worker-code-pill">${esc(w.verificationCode)}</span></td>
-      <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span></td>
+      <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span>
+        ${w.isActive ? `<div style="margin-top:4px">${dutyBadge(w)}</div>` : ''}</td>
       <td style="white-space:nowrap;">
         <button class="btn btn-outline btn-sm" onclick="openWorkerModal('${w._id}')">Edit</button>
         <button class="btn btn-outline btn-sm${offClass()}"${offAttr()} onclick="sendWorkerLogin('${w._id}', ${esc(JSON.stringify(w.fullName))})" title="Send this worker their portal login / set-PIN link">Login</button>
@@ -1274,9 +1275,17 @@ async function initAssignWorkerPicker(r) {
         .filter(Boolean).map(x => String(x).toLowerCase());
       const canDoIt = (w) => holds(w).some(x => coveringSet.has(x));
 
-      // Qualified first. An admin scanning a long list should not have to read
-      // all of it to find the two people who can take the job.
-      const ranked = workers.slice().sort((a, b) => (canDoIt(b) ? 1 : 0) - (canDoIt(a) ? 1 : 0));
+      // Qualified first, then whoever is actually free. An admin scanning a
+      // long list should not have to read all of it to find the two people who
+      // can take the job today.
+      //
+      // Off-duty workers are sorted DOWN, never removed: EBUTECH assigns by
+      // hand and sometimes needs to ring someone who is off and ask. A picker
+      // that hid them would send the admin to WhatsApp.
+      const free = (w) => w.isAvailable !== false;
+      const ranked = workers.slice().sort((a, b) =>
+        (canDoIt(b) ? 1 : 0) - (canDoIt(a) ? 1 : 0)
+        || (free(b) ? 1 : 0) - (free(a) ? 1 : 0));
 
       workerSelect.innerHTML = '<option value="">Select a worker…</option>' +
         ranked.map(w => {
@@ -1288,7 +1297,12 @@ async function initAssignWorkerPicker(r) {
             : w.profession;
           const mark = canDoIt(w) ? '✓ ' : '';
           const extra = shown > 0 ? ` — client sees "${label}"` : '';
-          return `<option value="${w._id}">${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}</option>`;
+          // Said in the option itself, because a <select> shows one line and an
+          // admin picking from it cannot see a badge in a table behind it.
+          const duty = w.isAvailable === false
+            ? ` · OFF DUTY${w.availabilityChangedAt ? ' ' + sinceLabel(w.availabilityChangedAt) : ''}`
+            : '';
+          return `<option value="${w._id}">${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}${esc(duty)}</option>`;
         }).join('');
     } catch (err) {
       workerSelect.innerHTML = '<option value="">Failed to load workers</option>';
@@ -2127,6 +2141,35 @@ if (clearBtn) {
 // who holds Electrician and Solar Engineer is shown as a Solar Engineer on a
 // solar job. See utils/professionForJob.js, and note the deliberate limit
 // there: a worker is never presented under a profession they do not hold.
+
+/**
+ * Whether a worker says they can take work right now.
+ *
+ * Distinct from isActive, which is EBUTECH's roster flag. This one is the
+ * worker's own answer, and it INFORMS assignment rather than blocking it —
+ * an off-duty worker is still in the picker, just sorted down and marked, so an
+ * admin who needs to ring them and ask still can.
+ *
+ * `!== false` on purpose: a worker created before the field existed has no
+ * value, and undefined must not read as "off duty".
+ */
+function dutyBadge(w) {
+  if (w.isAvailable !== false) return '<span class="badge badge-success">Available</span>';
+  const since = w.availabilityChangedAt ? sinceLabel(w.availabilityChangedAt) : '';
+  // How long, because a worker who forgot to come back on is otherwise
+  // silently unassignable and nobody can tell the difference.
+  return `<span class="badge badge-off">Off duty${since ? ' · ' + esc(since) : ''}</span>`;
+}
+
+function sinceLabel(iso) {
+  try {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (mins < 1) return '';             // just now: no duration worth showing
+    if (mins < 60) return mins + 'm';
+    if (mins < 60 * 24) return Math.round(mins / 60) + 'h';
+    return Math.round(mins / (60 * 24)) + 'd';
+  } catch (e) { return ''; }
+}
 
 function renderProfessions() {
   const wrap = document.getElementById('professionsWrap');

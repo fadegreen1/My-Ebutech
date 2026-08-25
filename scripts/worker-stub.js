@@ -37,7 +37,36 @@ let THREAD = [
   { id: 'm2', from: 'client', body: 'Also the domain is ebutechglobal.com.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:05:00Z' },
 ];
 
-app.get('/api/worker/auth/me', (q, r) => r.json({ status: 'success', data: { worker: WORKER } }));
+let AVAILABLE = true;
+let AVAIL_AT = null;
+app.patch('/api/worker/me/availability', (q, r) => {
+  if (typeof q.body.isAvailable !== 'boolean') return r.status(400).json({ message: 'Send isAvailable as true or false.' });
+  if (AVAILABLE !== q.body.isAvailable) { AVAILABLE = q.body.isAvailable; AVAIL_AT = new Date().toISOString(); }
+  r.json({ status: 'success', data: { worker: Object.assign({}, WORKER, { isAvailable: AVAILABLE, availabilityChangedAt: AVAIL_AT }) } });
+});
+
+let NOTIFS = [
+  { id: 'x1', type: 'job_assigned', title: 'New job', body: 'You have been assigned a job.',
+    data: { type: 'job_assigned', jobId: 'j-remote' }, jobId: 'j-remote', read: false,
+    createdAt: new Date(Date.now() - 20 * 60000).toISOString() },
+  { id: 'x2', type: 'job_message', title: 'New message', body: 'A client sent you a message about a job.',
+    data: { type: 'job_message', jobId: 'j-remote' }, jobId: 'j-remote', read: true,
+    createdAt: new Date(Date.now() - 26 * 3600000).toISOString() },
+];
+app.get('/api/worker/notifications/unread', (q, r) =>
+  r.json({ status: 'success', data: { unread: NOTIFS.filter(n => !n.read).length } }));
+app.get('/api/worker/notifications', (q, r) => {
+  const unread = NOTIFS.filter(n => !n.read).length;
+  const data = NOTIFS.map(n => Object.assign({}, n));
+  NOTIFS.forEach(n => { n.read = true; });
+  r.json({ status: 'success', results: data.length, unread, data });
+});
+app.delete('/api/worker/notifications/:id', (q, r) => {
+  NOTIFS = NOTIFS.filter(n => n.id !== q.params.id);
+  r.json({ status: 'success', data: {} });
+});
+
+app.get('/api/worker/auth/me', (q, r) => r.json({ status: 'success', data: { worker: Object.assign({}, WORKER, { isAvailable: AVAILABLE, availabilityChangedAt: AVAIL_AT }) } }));
 app.get('/api/worker/jobs', (q, r) => r.json({ status: 'success', data: JOBS }));
 app.get('/api/worker/earnings', (q, r) => r.json({ status: 'success', data: { totalUsd: 0, paidJobs: 0, payouts: [] } }));
 app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: { support: {}, links: {}, features: {} } }));
@@ -85,5 +114,21 @@ app.post('/api/worker/jobs/:id/messages', (q, r) => {
   const m = { id: 'm' + (THREAD.length + 1), from: 'worker', body: q.body.body, authorName: 'Chidi Obi', createdAt: new Date().toISOString() };
   THREAD.push(m); r.status(201).json({ status: 'success', data: m });
 });
+// Put the stub back to a known state. The checks call this first, so a run
+// measures this build rather than what the previous run left behind.
+app.post('/__reset', (q, r) => {
+  AVAILABLE = true; AVAIL_AT = null;
+  THREAD = THREAD.filter(m => m.from === 'client');
+  NOTIFS = [
+    { id: 'x1', type: 'job_assigned', title: 'New job', body: 'You have been assigned a job.',
+      data: { type: 'job_assigned', jobId: 'j-remote' }, jobId: 'j-remote', read: false,
+      createdAt: new Date(Date.now() - 20 * 60000).toISOString() },
+    { id: 'x2', type: 'job_message', title: 'New message', body: 'A client sent you a message about a job.',
+      data: { type: 'job_message', jobId: 'j-remote' }, jobId: 'j-remote', read: true,
+      createdAt: new Date(Date.now() - 26 * 3600000).toISOString() },
+  ];
+  r.json({ ok: true });
+});
+
 app.get('/worker/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'worker-dashboard.html')));
 app.listen(4602, () => console.log('worker stub on 4602'));

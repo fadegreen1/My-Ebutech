@@ -9,6 +9,7 @@ const authController = require('../controllers/workerAuthController');
 const jobController = require('../controllers/workerJobController');
 const jobMessages = require('../controllers/jobMessageController');
 const payoutController = require('../controllers/payoutController');
+const notifications = require('../controllers/notificationController');
 const deviceController = require('../controllers/deviceController');
 const { uploadWorkerAvatar } = require('../middleware/avatarUpload');
 const { protectWorker } = require('../middleware/workerAuth');
@@ -42,6 +43,8 @@ router.get('/auth/me', protectWorker, authController.getMe);
 // The worker's own profile photo (multipart, field "photo").
 router.post('/me/photo', protectWorker, uploadWorkerAvatar, authController.updatePhoto);
 router.patch('/me/notifications', protectWorker, authController.updateNotificationPrefs);
+// The worker's own "can I take a job today". Only the worker sets it.
+router.patch('/me/availability', protectWorker, authController.updateAvailability);
 router.post('/auth/logout', protectWorker, authController.logout);
 
 // ── Jobs (assigned to the logged-in worker) ──────────────────────────────────
@@ -58,6 +61,13 @@ router.post('/jobs/:id/complete', protectWorker, jobController.complete);
 // The inbox. Declared before the :id route below so it cannot be captured as
 // a job id.
 router.get('/conversations', protectWorker, jobMessages.workerConversations);
+
+// ── The notification feed ───────────────────────────────────────────────────
+// The record of what EBUTECH told this worker. Listing it marks it read; the
+// /unread route is the badge and deliberately does not.
+router.get('/notifications', protectWorker, notifications.workerList);
+router.get('/notifications/unread', protectWorker, notifications.workerUnread);
+router.delete('/notifications/:id', protectWorker, notifications.workerRemove);
 
 // One thread. Matters most on remote jobs, where the worker and client never
 // meet — but available on every job, because "what does the gate code look

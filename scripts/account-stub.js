@@ -83,6 +83,29 @@ app.post('/api/client/bookings/:code/messages', (q, r) => {
   r.status(201).json({ status: 'success', data: m });
 });
 
+let CNOTIFS = [
+  { id: 'c1', type: 'job_assigned', title: 'Professional assigned',
+    body: 'A professional has been assigned to your booking.',
+    data: { type: 'job_assigned', code: 'EBU-REMOTE' }, code: 'EBU-REMOTE', read: false,
+    createdAt: new Date(Date.now() - 35 * 60000).toISOString() },
+  { id: 'c2', type: 'job_message', title: 'New message',
+    body: 'Your professional sent you a message.',
+    data: { type: 'job_message', code: 'EBU-REMOTE' }, code: 'EBU-REMOTE', read: true,
+    createdAt: new Date(Date.now() - 3 * 86400000).toISOString() },
+];
+app.get('/api/client/notifications/unread', (q, r) =>
+  r.json({ status: 'success', data: { unread: CNOTIFS.filter(n => !n.read).length } }));
+app.get('/api/client/notifications', (q, r) => {
+  const unread = CNOTIFS.filter(n => !n.read).length;
+  const data = CNOTIFS.map(n => Object.assign({}, n));
+  CNOTIFS.forEach(n => { n.read = true; });
+  r.json({ status: 'success', results: data.length, unread, data });
+});
+app.delete('/api/client/notifications/:id', (q, r) => {
+  CNOTIFS = CNOTIFS.filter(n => n.id !== q.params.id);
+  r.json({ status: 'success', data: {} });
+});
+
 app.get('/api/client/conversations', (q, r) => r.json({ status: 'success', data: [
   { id: 'EBU-REMOTE', code: 'EBU-REMOTE', jobId: 'j1', service: 'Website build',
     category: 'Web Development', stage: 'in_progress', isRemote: true,
@@ -97,6 +120,22 @@ app.get('/api/client/conversations', (q, r) => r.json({ status: 'success', data:
     lastMessage: { body: 'All done, thanks.', from: 'worker', createdAt: '2026-08-10T15:00:00Z' },
     unread: 0, canSend: false, updatedAt: '2026-08-10T15:00:00Z' },
 ] }));
+
+// See the note in worker-stub.js — a run must mean the same thing every time.
+app.post('/__reset', (q, r) => {
+  THREAD = THREAD.filter(m => m.from === 'worker');
+  CNOTIFS = [
+    { id: 'c1', type: 'job_assigned', title: 'Professional assigned',
+      body: 'A professional has been assigned to your booking.',
+      data: { type: 'job_assigned', code: 'EBU-REMOTE' }, code: 'EBU-REMOTE', read: false,
+      createdAt: new Date(Date.now() - 35 * 60000).toISOString() },
+    { id: 'c2', type: 'job_message', title: 'New message',
+      body: 'Your professional sent you a message.',
+      data: { type: 'job_message', code: 'EBU-REMOTE' }, code: 'EBU-REMOTE', read: true,
+      createdAt: new Date(Date.now() - 3 * 86400000).toISOString() },
+  ];
+  r.json({ ok: true });
+});
 
 app.get('/account', (q, r) => r.render('pages/account', {
   title: 'Your account', desc: '', active: 'account',

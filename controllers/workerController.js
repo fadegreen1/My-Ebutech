@@ -49,12 +49,15 @@ exports.getAllWorkers = async (req, res, next) => {
       ];
     }
 
-    // Smart ranking: best-rated, most-experienced workers first so the
-    // assignment picker surfaces the strongest professionals at the top.
+    // Smart ranking: whoever can actually take the job first, then best-rated
+    // and most-experienced, so the assignment picker surfaces the strongest
+    // professional who is free. Off-duty workers are sorted DOWN, never hidden —
+    // EBUTECH assigns by hand and sometimes needs to ring someone who is off and
+    // ask, and a picker that hid them would send the admin to WhatsApp.
     // `sort=name` falls back to alphabetical when the admin wants it.
     const sort = req.query.sort === 'name'
       ? { fullName: 1 }
-      : { 'rating.avg': -1, jobsCompleted: -1, fullName: 1 };
+      : { isAvailable: -1, 'rating.avg': -1, jobsCompleted: -1, fullName: 1 };
     const workers = await Worker.find(filter).sort(sort);
     res.status(200).json({ status: 'success', results: workers.length, data: workers });
   } catch (err) {
