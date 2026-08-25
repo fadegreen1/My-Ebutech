@@ -49,6 +49,16 @@
     config: null,
     uploading: false,
     bookingTab: 'active',
+    // The arrival / start code, once fetched. Kept per booking code and never
+    // persisted: it is a one-time secret and it dies with the tab.
+    arrivalCode: {},
+    arrivalBusy: null,
+    arrivalError: null,
+    arrivalErrorFor: null,
+    // The rating being composed. One at a time — you are looking at one job.
+    rateStars: 0,
+    rateBusy: null,
+    rateError: null,
     // Book-a-service, held in state rather than read off the DOM: this view
     // re-renders whenever the catalogue or the state list arrives, and a form
     // that reads itself from the DOM loses half of what was typed each time.
@@ -58,7 +68,8 @@
     book: { category: '', service: '', state: '', address: '', propertyType: '',
             preferredDate: '', message: '', consent: false,
             // "I'm at this address now" — off unless the client says otherwise.
-            atAddress: false },
+            // atBusy is the moment between the tap and the browser answering.
+            atAddress: false, atBusy: false },
     booking: false,        // a submission is in flight
     // ── EBUCHAT ──
     conversations: null,
@@ -514,7 +525,7 @@
       // places, and a dead end in one of them is worse than a duplicate row.
       rowBtn('i-chat', 'EBUCHAT', chatRowHint(), 'data-go="chats"') +
       rowBtn('i-plus', 'Book a service', 'Tell us what you need', 'data-go="book"') +
-      rowLink('i-shield', 'Safety', 'How we verify every professional', '/community-standards') +
+      rowExt('i-shield', 'Safety', 'How we verify every professional', '/community-standards') +
     '</div></div>';
 
     return h;
@@ -590,7 +601,14 @@
           (state.bookingTab === 'active'
             ? 'Anything you book will appear here while it is being handled.'
             : 'Finished bookings are kept here so you can look one up later.') + '</p>' +
-        '<a class="btn" style="margin-top:18px;display:inline-flex;width:auto" href="/book-a-service">Book a service</a>' +
+        // data-go, NOT an href. This was the one "Book a service" in the whole
+        // account that was a hard link to the public marketing page: tapping it
+        // threw you out of your account and onto the website, losing the SPA,
+        // the sign-in context and any back stack you had. The booking form
+        // lives at #/book, inside here, which is where it has been since the
+        // account gained one — every other button already went there.
+        '<button class="btn" style="margin-top:18px;display:inline-flex;width:auto" data-go="book">' +
+          'Book a service ' + icon('i-arrow') + '</button>' +
       '</div>';
       return h;
     }
@@ -721,6 +739,7 @@
       '</div>';
     }
 
+    h += arrivalSection(code, d, remote);
     h += chatLink(code, d);
 
     // Payment.
@@ -731,21 +750,30 @@
         '<div class="pay-amount">' + esc(naira(d.payment.amount)) + '</div>' +
         '<div class="small ' + (paid ? '' : 'dim') + '" style="' + (paid ? 'color:var(--success)' : '') + '">' +
           (paid ? 'Paid — thank you.' : 'Payment requested.') + '</div>' +
+        // Pay HERE, not on the public tracker. This used to be a link to
+        // /track, which threw a signed-in client out of their account to do
+        // the single most important thing on it — and the account already has
+        // every field it needs, because it loads the same tracker payload.
         (!paid
-          ? '<a class="btn" style="margin-top:14px" href="/track?code=' + encodeURIComponent(code) + '">' +
-            'Pay securely ' + icon('i-arrow') + '</a>' +
+          ? payDetails(d.payment) +
             '<p class="hint" style="margin-top:10px">EBUTECH collects every payment. ' +
             'Never pay a professional directly, and never send money to anyone who ' +
             'contacts you claiming to be from EBUTECH.</p>'
-          : '<a class="btn btn-quiet" style="margin-top:14px" href="/receipt?code=' +
-            encodeURIComponent(code) + '">' + icon('i-receipt') + ' View receipt</a>') +
+          // The receipt is a server-rendered page with no API behind it, so it
+          // stays a link — but a NEW TAB, so the account survives reading it.
+          : '<a class="btn btn-quiet" style="margin-top:14px" target="_blank" rel="noopener noreferrer" ' +
+            'href="/receipt?code=' + encodeURIComponent(code) + '">' +
+            icon('i-receipt') + ' View receipt</a>') +
       '</div>';
     }
 
-    // Rate, and rebook.
-    if (d.rateable && !d.rated) {
-      h += '<a class="btn btn-quiet" style="margin-bottom:12px" href="/track?code=' +
-        encodeURIComponent(code) + '">' + icon('i-star') + ' Rate this job</a>';
+    // Rate, and rebook. The rating form is HERE now; it used to be a link to
+    // the public tracker, which is a strange place to send somebody who is
+    // already signed in and looking at the job they want to rate.
+    if (d.rateable && !d.rated) h += rateCard(code);
+    if (d.rated) {
+      h += '<div class="card"><div class="row-label">' +
+        icon('i-star', 'inline-ic') + ' Thank you for rating this job</div></div>';
     }
     if (d.assignedWorker && d.assignedWorker.name && !isActive({ stage: d.stage }) && !cancelled) {
       h += '<button class="btn btn-quiet" data-rebook="' + esc(code) + '" ' +
@@ -756,6 +784,195 @@
     return h;
   }
 
+
+  /* ── Paying, inside the account ───────────────────────────────────────────
+   * Both routes EBUTECH offers: a per-job virtual account for a bank transfer,
+   * which is how most of Nigeria pays, and a card checkout for those who
+   * prefer it. Whichever the server supplied; usually both. */
+  function payDetails(p) {
+    var out = '';
+    if (p.virtualAccount && p.virtualAccount.accountNumber) {
+      var v = p.virtualAccount;
+      out += '<div class="pay-acct">' +
+        '<div class="group-title" style="margin:0 0 8px 0">Bank transfer to</div>' +
+        '<div class="job-row"><span class="lbl">Bank</span>' +
+          '<span class="val">' + esc(v.bank || '—') + '</span></div>' +
+        '<div class="job-row"><span class="lbl">Account</span>' +
+          '<span class="val"><strong>' + esc(v.accountNumber) + '</strong>' +
+          // Reading a ten-digit number off a screen into a banking app is how
+          // people mistype it. One tap is the whole point of it being here.
+          ' <button class="btn-copy" data-copy="' + esc(v.accountNumber) + '" ' +
+          'aria-label="Copy account number">' + icon('i-copy') + '</button></span></div>' +
+        '<div class="job-row"><span class="lbl">Name</span>' +
+          '<span class="val">' + esc(v.accountName || 'EBUTECH') + '</span></div>' +
+      '</div>';
+    }
+    if (p.checkoutUrl) {
+      // Paystack's own hosted page, so this one genuinely does leave: a card
+      // form must live on the processor's origin, never ours.
+      out += '<a class="btn" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
+        'href="' + esc(p.checkoutUrl) + '">Pay by card ' + icon('i-arrow') + '</a>';
+    }
+    if (!out) {
+      out = '<p class="hint" style="margin-top:10px">Payment details are being prepared. ' +
+        'Refresh in a moment, or check the email we sent you.</p>';
+    }
+    return out;
+  }
+
+  /* ── Rating, inside the account ───────────────────────────────────────── */
+  function rateCard(code) {
+    var picked = state.rateStars || 0;
+    var stars = '';
+    for (var i = 1; i <= 5; i += 1) {
+      stars += '<button class="rate-star' + (i <= picked ? ' is-on' : '') + '" ' +
+        'data-star="' + i + '" aria-label="' + i + ' star' + (i === 1 ? '' : 's') + '">' +
+        icon('i-star') + '</button>';
+    }
+    return '<div class="card">' +
+      '<div class="group-title" style="margin:0 0 4px 0">How did it go?</div>' +
+      '<p class="hint" style="margin-bottom:10px">Your rating decides who EBUTECH sends next time.</p>' +
+      '<div class="rate-stars">' + stars + '</div>' +
+      '<textarea class="field" data-rate-comment rows="2" maxlength="500" ' +
+        'placeholder="Anything you want us to know (optional)"></textarea>' +
+      '<button class="btn" style="margin-top:10px" data-rate="' + esc(code) + '"' +
+        (picked && state.rateBusy !== code ? '' : ' disabled') + '>' +
+        (state.rateBusy === code ? 'Sending…' : 'Submit rating') + '</button>' +
+      (state.rateError
+        ? '<p class="hint" style="color:var(--danger);margin-top:8px">' + esc(state.rateError) + '</p>'
+        : '') +
+    '</div>';
+  }
+
+  function submitRating(code) {
+    if (!state.rateStars) return;
+    var box = document.querySelector('[data-rate-comment]');
+    var comment = box ? String(box.value || '').trim() : '';
+    state.rateBusy = code;
+    state.rateError = null;
+    render();
+    api('POST', '/api/contact/track/' + encodeURIComponent(code) + '/rate',
+      { rating: state.rateStars, comment: comment || undefined })
+      .then(function () {
+        state.rateBusy = null;
+        state.rateStars = 0;
+        // Re-read the booking so `rated` flips and the form is replaced by the
+        // thank-you rather than sitting there inviting a second rating.
+        return loadDetail(code).then(function () { render(); toast('Thank you.', 'ok'); });
+      })
+      .catch(function (err) {
+        state.rateBusy = null;
+        state.rateError = err.message;
+        render();
+      });
+  }
+
+  /* ── The code the client reads out ────────────────────────────────────────
+   *
+   * On site it is the ARRIVAL code: the worker is at the door and this proves
+   * they are the person EBUTECH sent. Remotely it is the START code: nobody is
+   * coming, and it proves the client agreed work could begin.
+   *
+   * This used to not exist here at all. A signed-in client whose professional
+   * was standing at their gate had to leave their account, find the public
+   * tracker, type their booking code and then type their email — at the single
+   * worst moment to be doing any of that.
+   *
+   * WHY IT IS SAFE TO PUT IT HERE, given rule 4 in CLAUDE.md.
+   * The code is deliberately NOT on the tracker payload, because the assigned
+   * worker is given the tracking code and could otherwise validate their own
+   * arrival with nobody present. The separate endpoint additionally requires
+   * the booking's own email or phone, which a worker is not given.
+   *
+   * A signed-in client clears that bar and then some: they authenticated, and
+   * `bookingQuery()` only ever put this booking in their list because it
+   * matches their VERIFIED phone. So the account supplies that phone rather
+   * than making somebody type it. The guard is unchanged and unweakened — a
+   * worker has no client session and no booking of their own to match.
+   *
+   * It is fetched ON PRESS, never on render. The endpoint counts every lookup
+   * against a cap of 12 per booking, so a client who refreshed their own
+   * tracker a few times would otherwise lock themselves out of the one thing
+   * they needed.
+   */
+  function arrivalSection(code, d, remote) {
+    var wanted = remote
+      ? (d.stage === 'assigned' && d.startCodeSent)
+      : d.stage === 'arrived';
+    if (!wanted) return '';
+
+    var got = state.arrivalCode[code];
+    var label = remote ? 'Your start code' : 'Your arrival code';
+
+    return '<div class="card card-gold">' +
+      '<div class="group-title" style="margin:0 0 6px 0">' +
+        (remote ? 'Ready to start' : 'Your professional has arrived') + '</div>' +
+      '<p class="hint" style="margin-bottom:12px">' +
+        (remote
+          ? 'Give this code to your professional when you are happy for work to begin. '
+            + 'It is what starts the job on your booking.'
+          : 'Give this code to the person at your door so they can confirm they are '
+            + 'the professional EBUTECH sent. <strong>Only give it to the person at '
+            + 'your door.</strong>') +
+      '</p>' +
+      (got
+        // DIGIT BOXES, not the same `.verify-code` block the worker's EBUTECH
+        // ID uses. Both are on this screen at once, and they are opposite
+        // things: the ID is one you CHECK against the person in front of you,
+        // this is one you GIVE them. Rendered identically, a client standing
+        // at their own door under a little pressure has to work out which is
+        // which. The app already draws this as separate digits; so does this
+        // now. It is also simply easier to read six characters out loud when
+        // they are not one run-on string.
+        ? '<div class="code-digits" aria-label="' + esc(label) + '">' +
+            String(got).split('').map(function (ch) {
+              return '<span class="code-digit">' + esc(ch) + '</span>';
+            }).join('') +
+          '</div>' +
+          '<div class="small faint" style="text-align:center;margin-top:6px">' + esc(label) + '</div>'
+        : '<button class="btn" data-arrival="' + esc(code) + '"' +
+            (state.arrivalBusy === code ? ' disabled' : '') + '>' +
+            (state.arrivalBusy === code ? 'Getting your code…' : 'Show my code') +
+          '</button>') +
+      (state.arrivalError && state.arrivalErrorFor === code
+        ? '<p class="hint" style="color:var(--danger);margin-top:10px">' +
+          esc(state.arrivalError) + '</p>'
+        : '') +
+    '</div>';
+  }
+
+  function fetchArrivalCode(code) {
+    var c = state.client || {};
+    // Phone first: bookings are matched to an account by VERIFIED phone, so it
+    // is the field guaranteed to match. The email is a fallback for a booking
+    // made with the account address but a different number.
+    var proof = c.phone || c.email;
+    if (!proof) {
+      state.arrivalError = 'Add your phone number to your profile first.';
+      state.arrivalErrorFor = code;
+      render();
+      return;
+    }
+    state.arrivalBusy = code;
+    state.arrivalError = null;
+    render();
+
+    api('POST', '/api/contact/track/' + encodeURIComponent(code) + '/arrival-code',
+      c.phone ? { phone: c.phone } : { email: c.email })
+      .then(function (r) {
+        state.arrivalBusy = null;
+        var got = r && r.data && (r.data.code || r.data.arrivalCode);
+        if (got) state.arrivalCode[code] = String(got);
+        else { state.arrivalError = 'No code available yet.'; state.arrivalErrorFor = code; }
+        render();
+      })
+      .catch(function (err) {
+        state.arrivalBusy = null;
+        state.arrivalError = err.message;
+        state.arrivalErrorFor = code;
+        render();
+      });
+  }
 
   // ── EBUCHAT ──────────────────────────────────────────────────────────────
   // The booking page links into the conversation rather than embedding it. A
@@ -1092,12 +1309,12 @@
       supportRows.push(rowExt('i-mail', 'Email support', support.email,
         'mailto:' + String(support.email).replace(/[^A-Za-z0-9@._+-]/g, '')));
     }
-    supportRows.push(rowLink('i-shield', 'Safety', 'How we verify every professional',
+    supportRows.push(rowExt('i-shield', 'Safety', 'How we verify every professional',
       links.standards || '/community-standards'));
     h += group('Help and safety', supportRows);
 
     var legalRows = (cfg.legal || []).map(function (d) {
-      return rowLink('i-doc', d.title, '', d.url);
+      return rowExt('i-doc', d.title, '', d.url);
     });
     if (legalRows.length) h += group('Legal', legalRows);
 
@@ -1824,6 +2041,26 @@
       return;
     }
 
+    var arr = t.closest('[data-arrival]');
+    if (arr) { fetchArrivalCode(arr.dataset.arrival); return; }
+
+    var star = t.closest('[data-star]');
+    if (star) {
+      state.rateStars = Number(star.dataset.star) || 0;
+      state.rateError = null;
+      // Full render is right here: picking a star lights the ones below it and
+      // enables the submit button, and the comment box is empty at this point
+      // in the flow, so there is no typing to interrupt.
+      render();
+      return;
+    }
+
+    var rate = t.closest('[data-rate]');
+    if (rate) { submitRating(rate.dataset.rate); return; }
+
+    var cp = t.closest('[data-copy]');
+    if (cp) { copyText(cp.dataset.copy); return; }
+
     var bk = t.closest('[data-booking]');
     if (bk) { go('booking', bk.dataset.booking); return; }
 
@@ -1945,14 +2182,66 @@
    */
   function toggleAtAddress() {
     var b = state.book;
-    if (b.atAddress) { b.atAddress = false; paintAtAddress(); return; }
-    whereAmI().then(function (at) {
-      b.atAddress = !!at;
-      paintAtAddress();
-      if (!at) {
+    if (b.atAddress) { b.atAddress = false; b.atBusy = false; paintAtAddress(); return; }
+
+    // WHAT THIS USED TO DO, AND WHY IT WAS WRONG:
+    // it called whereAmI() — a full GPS fix, up to five seconds — just to
+    // decide whether to move a switch. For those five seconds the control did
+    // nothing at all: no knob movement, no spinner, no text. A sweep measured
+    // 5025ms from tap to any visible response. A control that looks dead for
+    // five seconds is a control people press again, and then give up on.
+    //
+    // Two fixes. First, ask the PERMISSION rather than take a FIX — that is
+    // the only thing the switch actually needs to know, and for anyone who has
+    // said yes before it is instant. The fix itself is taken at submit, where
+    // it belongs and where it was already being taken a second time anyway.
+    // Second, when we genuinely have to wait — the first time, while the
+    // browser shows its own prompt — say so.
+    permissionState().then(function (st) {
+      if (st === 'denied') {
+        b.atAddress = false;
+        paintAtAddress();
         toast('Location is blocked for this site, so we cannot use it. '
             + 'Your booking works fine without it.', 'error');
+        return;
       }
+      if (st === 'granted') {           // instant: nothing to wait for
+        b.atAddress = true;
+        paintAtAddress();
+        return;
+      }
+
+      // 'prompt', or a browser with no Permissions API. The only way to raise
+      // the permission dialog is to ask for a position, so this one does wait
+      // — and shows that it is waiting.
+      b.atBusy = true;
+      paintAtAddress();
+      whereAmI().then(function (at) {
+        b.atBusy = false;
+        b.atAddress = !!at;
+        paintAtAddress();
+        if (!at) {
+          toast('We could not get your location. Your booking works fine without it.', 'error');
+        }
+      });
+    });
+  }
+
+  /**
+   * 'granted' | 'denied' | 'prompt' — without asking for anything.
+   *
+   * Never rejects: a browser without the Permissions API, or one that refuses
+   * to answer for geolocation, resolves to 'prompt', which takes the slow path
+   * that works everywhere.
+   */
+  function permissionState() {
+    return new Promise(function (resolve) {
+      if (!navigator.permissions || !navigator.permissions.query) return resolve('prompt');
+      try {
+        navigator.permissions.query({ name: 'geolocation' })
+          .then(function (r) { resolve(r && r.state ? r.state : 'prompt'); })
+          .catch(function () { resolve('prompt'); });
+      } catch (e) { resolve('prompt'); }
     });
   }
 
@@ -1967,11 +2256,18 @@
     var el = document.querySelector('[data-action="at-here"]');
     if (!el) return;
     var on = !!state.book.atAddress;
+    var busy = !!state.book.atBusy;
     el.classList.toggle('is-on', on);
+    el.classList.toggle('is-busy', busy);
     el.setAttribute('aria-checked', on ? 'true' : 'false');
+    // A second press while the browser's own prompt is up would queue another
+    // request behind the first.
+    el.disabled = busy;
     var hint = el.querySelector('.duty-hint');
     if (hint) {
-      hint.textContent = on
+      hint.textContent = busy
+        ? 'Waiting for your browser to allow location…'
+        : on
         ? "We'll use your location to show how far away your professional is."
         : 'Optional. Turn on for a live distance while your professional travels.';
     }
@@ -2022,7 +2318,8 @@
       var code = (d && d.data && (d.data.trackingCode || d.data.code)) || null;
       state.booking = false;
       state.book = { category: '', service: '', state: '', address: '', propertyType: '',
-                     preferredDate: '', message: '', consent: false, atAddress: false,
+                     preferredDate: '', message: '', consent: false,
+                     atAddress: false, atBusy: false,
                      repeatFrom: null, repeatName: null };
       toast('Booking received.', 'ok');
       // Straight to the new booking — the thing they now want to look at is
@@ -2123,6 +2420,24 @@
         .catch(function () { toast(origin, 'ok'); });
     } else {
       toast(origin, 'ok');
+    }
+  }
+
+  /**
+   * Copy one value to the clipboard.
+   *
+   * Falls back to showing the value in a toast, which is not a consolation
+   * prize: on a browser that blocks the clipboard the number is still on
+   * screen, large, in a place the user just tapped for it.
+   */
+  function copyText(text) {
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(function () { toast('Copied.', 'ok'); })
+        .catch(function () { toast(text, 'ok'); });
+    } else {
+      toast(text, 'ok');
     }
   }
 

@@ -72,18 +72,57 @@ app.post('/api/contact', (q, r) => {
   r.status(201).json({ status: 'success', data: { trackingCode: 'EBU-NEW999', name: q.body.name } });
 });
 app.get('/__last', (q, r) => r.json(LAST_BOOKING || {}));
-app.get('/api/contact/track/:code', (q, r) => r.json({ status: 'success', data: {
-  code: q.params.code,
-  stage: q.params.code === 'EBU-ROAD01' ? 'en_route' : 'in_progress',
-  status: 'in-progress',
-  isRemote: q.params.code !== 'EBU-ONSITE' && q.params.code !== 'EBU-ROAD01',
-  serviceCategory: 'Web Development', service: 'Website build', state: 'Imo',
-  createdAt: new Date().toISOString(),
-  travel: q.params.code === 'EBU-ROAD01' ? TRAVEL : null,
-  assignedWorker: { name: 'Chidi Obi', profession: 'Software Developer',
-                    phone: '2348019999999', verificationCode: 'EBU-VC-4471',
-                    rating: { avg: 4.9, count: 37 }, photoUrl: null },
-  payment: null, rateable: false, rated: false } }));
+// The two states the account could not previously handle at all: a worker at
+// the door needing a code read out, and a bill to pay.
+app.post('/api/contact/track/:code/arrival-code', (q, r) => {
+  // The real endpoint requires the booking's own email or phone. The account
+  // supplies the signed-in client's verified phone, so this asserts it arrived.
+  const proof = (q.body && (q.body.phone || q.body.email)) || '';
+  if (!proof) return r.status(400).json({ message: 'Please confirm the email or phone number on the booking.' });
+  r.json({ status: 'success', data: { code: '481902' } });
+});
+let RATED = false;
+app.post('/api/contact/track/:code/rate', (q, r) => {
+  const n = Number(q.body && q.body.rating);
+  if (!(n >= 1 && n <= 5)) return r.status(400).json({ message: 'Choose a rating from 1 to 5.' });
+  RATED = true;
+  r.json({ status: 'success', data: {} });
+});
+
+/* Each code is a state the account has to handle, so the sweep can press every
+   control that only exists in one of them:
+     EBU-ROAD01  on the way    → the ETA line
+     EBU-DOOR01  arrived       → the arrival code
+     EBU-BILL01  awaiting pay  → bank transfer + card
+     EBU-RATE01  completed     → the rating form
+     anything else             → a remote job in progress            */
+const STAGES = {
+  'EBU-ROAD01': 'en_route', 'EBU-DOOR01': 'arrived',
+  'EBU-BILL01': 'awaiting_payment', 'EBU-RATE01': 'completed',
+};
+app.get('/api/contact/track/:code', (q, r) => {
+  const c = q.params.code;
+  const stage = STAGES[c] || 'in_progress';
+  const remote = !STAGES[c] && c !== 'EBU-ONSITE';
+  r.json({ status: 'success', data: {
+    code: c, stage, status: stage === 'completed' ? 'completed' : 'in-progress',
+    isRemote: remote,
+    serviceCategory: remote ? 'Web Development' : 'Electrical Services',
+    service: remote ? 'Website build' : 'Fan repairs',
+    state: 'Imo',
+    createdAt: new Date().toISOString(),
+    travel: c === 'EBU-ROAD01' ? TRAVEL : null,
+    startCodeSent: remote,
+    assignedWorker: { name: 'Chidi Obi', profession: remote ? 'Software Developer' : 'Electrician',
+                      phone: '2348019999999', verificationCode: 'EBU-VC-4471',
+                      rating: { avg: 4.9, count: 37 }, photoUrl: null },
+    payment: c === 'EBU-BILL01'
+      ? { status: 'pending', amount: 25000,
+          virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
+          checkoutUrl: 'https://checkout.paystack.com/stub' }
+      : (c === 'EBU-RATE01' ? { status: 'paid', amount: 25000 } : null),
+    rateable: c === 'EBU-RATE01', rated: c === 'EBU-RATE01' ? RATED : false } });
+});
 
 let THREAD = [
   { id: 'm1', from: 'worker', body: 'Morning. I have the brief - two questions before I start: do you have a logo file, and is the domain already registered?', authorName: 'Chidi Obi', createdAt: '2026-08-20T09:12:00Z' },
@@ -143,6 +182,10 @@ app.get('/api/client/conversations', (q, r) => r.json({ status: 'success', data:
 
 // See the note in worker-stub.js — a run must mean the same thing every time.
 app.post('/__reset', (q, r) => {
+  // Rating is one-way in the real API too, so a run that rates EBU-RATE01
+  // leaves the next run with no form to press. Same stale-stub trap as the
+  // worker portal's job stages — see scripts/README.
+  RATED = false;
   THREAD = THREAD.filter(m => m.from === 'worker');
   CNOTIFS = [
     { id: 'c1', type: 'job_assigned', title: 'Professional assigned',

@@ -149,6 +149,32 @@ tab badge counting unread messages rather than live bookings).
 A change to `portal.css` lands on both areas — that is the point. Anything
 specific to one belongs in its own file.
 
+### The account can finish a job without leaving
+
+A signed-in client can now read out their **arrival code**, **pay**, **rate**
+and open a **receipt** from inside `/account`. Each of those used to be a link
+to the public tracker, so someone whose professional was standing at their gate
+had to leave their account, find `/track`, type their booking code and then type
+their email — at the worst possible moment to be doing any of it.
+
+No backend change was needed. The account already loads the same tracker payload
+(`GET /api/contact/track/:code`), and the four endpoints already existed. What
+it lacked was the UI and the realisation that **it already knows who the client
+is**: the arrival-code endpoint demands the booking's own email or phone, and
+bookings only reach a client's list by matching their VERIFIED PHONE, so the
+account supplies that rather than making anybody type it.
+
+Rule 4 is unchanged and unweakened. The code is still off the tracker payload,
+the endpoint still demands identity, and a worker still has no client session
+and no booking of their own to match. A signed-in client clears that bar and
+then some.
+
+The arrival code renders as **separate digit boxes**, not the block the worker's
+EBUTECH ID uses — both sit on that screen at once and they are opposite things:
+one you check against the person in front of you, one you give them.
+
+Verify with `node scripts/check-booking-actions.js`.
+
 ### The bottom tabs get out of the way
 
 Scroll down and the tab bar slides away; scroll up and it comes straight back —

@@ -38,6 +38,8 @@ node scripts/check-eta.js           # the travel estimate: pure functions, no se
 node scripts/check-eta-ui.js        # the ETA on screen (needs 4601 + 4602)
 
 node scripts/check-tab-autohide.js  # the bottom tabs hide on scroll, and come back
+node scripts/check-booking-actions.js # code / pay / rate work INSIDE the account
+node scripts/sweep-account.js       # walk every screen, press every control
 node scripts/check-type-floors.js   # the type scale's three floors still hold
 node scripts/measure-type.js        # every class, with the size it renders at
 node scripts/shots.js after         # before/after screenshots of both portals
@@ -96,6 +98,27 @@ the phone. So the check now reads every `/api/` **response**, not the DOM.
 The general form of this, and the reason it keeps recurring here: *a check that
 has never failed proves nothing.* Break the rule on purpose, watch the check
 catch it, then put it back. Both ETA checks have been through that.
+
+### sweep-account.js: the one that finds what nobody wrote a check for
+
+Every other script here holds ONE property somebody already thought of.
+`sweep-account.js` does the opposite — it walks all 15 account screens, presses
+every control, and reports anything that looks wrong: a link that leaves the
+account, a control that does nothing, a JS error, a wrong tab lit, a 360px
+overflow, a tap target under 40px.
+
+It exists because a user found a bug no check covered: the "Book a service"
+button in the empty past-bookings state was the one such button in the whole
+account that was a hard `<a href>` to the public marketing site, so pressing it
+threw them out of their signed-in account.
+
+Its first run found three more exits and, once triaged, four real bugs — the
+biggest being that the account could not show an arrival code, take a payment
+or accept a rating at all. **Triage is the job.** Most "DEAD CONTROL" hits are
+false: a `tel:` link does nothing in a headless browser, a file picker cannot
+open, an already-selected segment correctly ignores a press. Check each one
+before believing it, and check each one before dismissing it — that list is
+where the 5-second dead toggle was hiding.
 
 ### A fourth: an assertion can be true for the wrong reason
 

@@ -1,0 +1,314 @@
+// A full sweep of the customer account: click everything, and see what breaks.
+//
+// The targeted checks in this directory each hold ONE property they were
+// written for. This does the opposite: it walks every screen, presses every
+// control it can find, and reports anything that looks wrong. It is how you
+// find the bug nobody thought to write a check for — the "Book a service"
+// button in the empty past-bookings state that was a hard link to the public
+// marketing page and threw you out of your account.
+//
+// WHAT IT LOOKS FOR
+//
+//   · Anything that LEAVES /account. The account is a single-page app behind a
+//     sign-in; a control inside it that navigates to the public website loses
+//     the SPA, the session context and the back stack. Some destinations are
+//     legitimately outside — they have to be named here, so adding one is a
+//     decision somebody makes on purpose.
+//   · Dead controls: a button that does nothing at all when pressed.
+//   · JS errors and failed requests on any screen.
+//   · Screens that render nothing, or render an error.
+//   · The tab bar lighting the wrong tab, or nothing, on a screen inside one.
+//   · Horizontal overflow at 360px.
+//   · Controls under the 40px tap floor, inputs under the 16px zoom floor.
+//   · Text that overflows its box, or is clipped.
+//
+// Run: node scripts/sweep-account.js       (needs the account stub on 4601)
+
+const { chromium } = require('playwright-core');
+
+const BASE = 'http://localhost:4601/account';
+const PHONE = { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true };
+const NARROW = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
+
+/* Every screen the account can be on, and which tab should light for it. */
+const SCREENS = [
+  ['#/home', 'home'],
+  ['#/bookings', 'bookings'],
+  ['#/booking/EBU-ROAD01', 'bookings'],   // on the way — the ETA line
+  ['#/booking/EBU-DOOR01', 'bookings'],   // arrived — the arrival code
+  ['#/booking/EBU-BILL01', 'bookings'],   // awaiting payment — pay here
+  ['#/booking/EBU-RATE01', 'bookings'],   // completed — the rating form
+  ['#/booking/EBU-PAST01', 'bookings'],
+  ['#/book', 'home'],
+  ['#/chats', 'bookings'],
+  ['#/account', 'account'],
+  ['#/profile', 'account'],
+  ['#/addresses', 'account'],
+  ['#/notifications', 'account'],
+  ['#/security', 'account'],
+  ['#/alerts', null],          // reached from the bell: belongs to no tab
+];
+
+/**
+ * Destinations outside the account that are allowed, each with the reason.
+ * Anything not on this list that leaves /account is reported. The list is
+ * deliberately short and explicit — "it already did that" is not a reason.
+ */
+const ALLOWED_EXITS = {
+  '/forgot-password': 'resetting a password is a signed-out flow by nature',
+  '/home': 'the "Back to the website" row, which is the one control here whose '
+         + 'entire purpose is to leave',
+};
+
+(async () => {
+  const findings = [];
+  const add = (screen, what, detail) => findings.push({ screen, what, detail });
+
+  /* ══ STATIC: every icon('name') has a drawing behind it ══════════════════
+   *
+   * `icon()` emits <use href="#name">. A name with no matching <g id="name">
+   * in the sprite renders as NOTHING — no error, no console warning, no
+   * placeholder. Just a button with empty space where its meaning was.
+   *
+   * This has now bitten three times: a delete button in the admin panel, a
+   * send button in the chat, and a copy button on the payment card. It is not
+   * a thing anyone catches by looking, because you only notice an icon that is
+   * missing if you already knew it should be there. */
+  {
+    const fs = require('fs');
+    const path = require('path');
+    const root = path.join(__dirname, '..');
+    const sprite = fs.readFileSync(path.join(root, 'views', 'pages', 'account.ejs'), 'utf8');
+    const have = new Set([...sprite.matchAll(/id="(i-[a-z0-9-]+)"/g)].map((m) => m[1]));
+    const src = fs.readFileSync(path.join(root, 'public', 'account-page.js'), 'utf8');
+    const used = new Set([...src.matchAll(/icon\('(i-[a-z0-9-]+)'/g)].map((m) => m[1]));
+    for (const name of used) {
+      if (!have.has(name)) {
+        add('(static)', 'ICON WITH NO DRAWING',
+          `icon('${name}') has no <g id="${name}"> in views/pages/account.ejs — it renders as blank space`);
+      }
+    }
+  }
+
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium',
+  });
+
+  /* ══ PASS 1: every screen renders, behaves, and fits ═════════════════════ */
+  for (const [hash, expectTab] of SCREENS) {
+    const ctx = await browser.newContext(PHONE);
+    const pg = await ctx.newPage();
+    const jsErrors = [];
+    const netFails = [];
+    pg.on('pageerror', (e) => jsErrors.push(e.message));
+    pg.on('requestfailed', (r) => {
+      const u = r.url();
+      if (u.startsWith('data:')) return;
+      netFails.push(`${u.replace(/^https?:\/\/[^/]+/, '')} (${r.failure()?.errorText})`);
+    });
+    pg.on('response', (r) => {
+      if (r.status() >= 400 && r.url().indexOf('__') === -1 && !/no-such-photo/.test(r.url())) {
+        netFails.push(`${r.url().replace(/^https?:\/\/[^/]+/, '')} → ${r.status()}`);
+      }
+    });
+
+    await pg.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1500);
+
+    const state = await pg.evaluate(() => {
+      const view = document.querySelector('#view') || document.body;
+      const lit = document.querySelector('.tab[aria-selected="true"]');
+      const txt = (view.textContent || '').replace(/\s+/g, ' ').trim();
+      return {
+        empty: txt.length < 20,
+        text: txt.slice(0, 90),
+        lit: lit ? lit.dataset.view : null,
+        skeleton: !!view.querySelector('.skeleton'),
+        errorBlock: !!view.querySelector('[data-retry-detail], [data-retry-chats], .inline-alert.error'),
+        // Something visibly broken: an element wider than the screen.
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+
+    if (state.empty) add(hash, 'RENDERS NOTHING', `view text: "${state.text}"`);
+    if (state.skeleton) add(hash, 'STUCK ON A SKELETON', 'still showing the loading placeholder after 1.5s');
+    if (state.errorBlock) add(hash, 'RENDERS AN ERROR', state.text);
+    if (state.overflow) add(hash, 'HORIZONTAL OVERFLOW', 'at 390px');
+    if (state.lit !== expectTab) {
+      add(hash, 'WRONG TAB LIT', `lit "${state.lit}", expected ${expectTab === null ? 'none' : `"${expectTab}"`}`);
+    }
+    if (jsErrors.length) add(hash, 'JS ERROR', [...new Set(jsErrors)].join(' | '));
+    if (netFails.length) add(hash, 'FAILED REQUEST', [...new Set(netFails)].slice(0, 3).join(' | '));
+
+    /* Tap targets and input sizes on this screen. */
+    const sizes = await pg.evaluate(() => {
+      const bad = { taps: [], inputs: [], clipped: [] };
+      const vis = (el) => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+      };
+      const name = (el) => el.tagName.toLowerCase()
+        + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '');
+
+      const sel = 'button, a[href], [role="button"], [role="switch"], [data-go], [data-view], select';
+      document.querySelectorAll(sel).forEach((el) => {
+        if (!vis(el)) return;
+        const r = el.getBoundingClientRect();
+        if (r.height >= 39.5) return;
+        const p = el.parentElement;
+        if (p && p.getBoundingClientRect().height >= 39.5 && p.matches(sel)) return;
+        const lab = el.closest('label');
+        if (lab && lab.getBoundingClientRect().height >= 39.5) return;
+        bad.taps.push(`${name(el)} ${Math.round(r.height)}px`);
+      });
+
+      document.querySelectorAll('input, textarea, select').forEach((el) => {
+        if (!vis(el) || ['checkbox', 'radio'].includes(el.type)) return;
+        const s = parseFloat(getComputedStyle(el).fontSize);
+        if (s < 15.99) bad.inputs.push(`${name(el)} ${s}px`);
+      });
+
+      // Text wider than its own box, which is how a long name or a Nigerian
+      // address turns into a line running off the card.
+      document.querySelectorAll('.row-label, .row-hint, .job-service, .empty-title, .h1, .display, .screen-title')
+        .forEach((el) => {
+          if (!vis(el)) return;
+          const cs = getComputedStyle(el);
+          if (cs.overflow !== 'visible' || cs.textOverflow === 'ellipsis') return;
+          if (el.scrollWidth > el.clientWidth + 2) {
+            bad.clipped.push(`${name(el)} "${el.textContent.trim().slice(0, 30)}"`);
+          }
+        });
+      return bad;
+    });
+    for (const t of new Set(sizes.taps)) add(hash, 'TAP TARGET UNDER 40px', t);
+    for (const i of new Set(sizes.inputs)) add(hash, 'INPUT UNDER 16px (iOS zooms)', i);
+    for (const c of new Set(sizes.clipped)) add(hash, 'TEXT OVERFLOWS ITS BOX', c);
+
+    await ctx.close();
+  }
+
+  /* ══ PASS 2: press everything, and see where it takes you ════════════════ */
+  for (const [hash] of SCREENS) {
+    // How many pressable things are on this screen?
+    const ctx0 = await browser.newContext(PHONE);
+    const pg0 = await ctx0.newPage();
+    await pg0.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
+    await pg0.waitForTimeout(1400);
+    const controls = await pg0.$$eval(
+      '#view button, #view a[href], #view [role="button"]',
+      (els) => els
+        .filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && !e.disabled;
+        })
+        .map((e, i) => ({
+          i,
+          label: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 34) || e.getAttribute('aria-label') || '(no label)',
+          href: e.getAttribute('href') || null,
+          tag: e.tagName.toLowerCase(),
+        })),
+    );
+    await ctx0.close();
+
+    for (const c of controls) {
+      // A fresh page per press: one click must not be judged by what the last
+      // one left behind.
+      const ctx = await browser.newContext(PHONE);
+      const pg = await ctx.newPage();
+      const errs = [];
+      pg.on('pageerror', (e) => errs.push(e.message));
+      await pg.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
+      await pg.waitForTimeout(1400);
+
+      const before = await pg.evaluate(() => ({
+        url: location.pathname + location.hash,
+        text: (document.querySelector('#view') || document.body).textContent.replace(/\s+/g, ' ').trim().slice(0, 200),
+        dialogs: document.querySelectorAll('.modal-overlay, .sheet, dialog[open]').length,
+      }));
+
+      const els = await pg.$$('#view button, #view a[href], #view [role="button"]');
+      const el = els[c.i];
+      if (!el) { await ctx.close(); continue; }
+
+      // Never actually sign out or delete an account mid-sweep.
+      if (/sign out|log out|delete|remove/i.test(c.label)) { await ctx.close(); continue; }
+
+      await el.click({ timeout: 3000 }).catch(() => {});
+      await pg.waitForTimeout(900);
+
+      const after = await pg.evaluate(() => ({
+        url: location.pathname + location.hash,
+        text: (document.querySelector('#view') || document.body).textContent.replace(/\s+/g, ' ').trim().slice(0, 200),
+        dialogs: document.querySelectorAll('.modal-overlay, .sheet, dialog[open]').length,
+        toast: (document.querySelector('.toast') || {}).textContent || '',
+      }));
+
+      const where = `${hash} → "${c.label}"`;
+
+      // THE ONE THE USER HIT: it left the account entirely.
+      if (!after.url.startsWith('/account')) {
+        const path = after.url.split('#')[0];
+        if (!(path in ALLOWED_EXITS)) {
+          add(hash, 'LEAVES THE ACCOUNT', `"${c.label}" → ${after.url} — the SPA, the `
+            + 'signed-in context and the back stack all go with it');
+        }
+      }
+
+      // Did anything at all happen?
+      const moved = before.url !== after.url;
+      const changed = before.text !== after.text;
+      const opened = after.dialogs > before.dialogs;
+      if (!moved && !changed && !opened && !after.toast) {
+        add(hash, 'DEAD CONTROL', `"${c.label}" (${c.tag}) does nothing when pressed`);
+      }
+
+      if (errs.length) add(hash, 'JS ERROR ON PRESS', `"${c.label}": ${[...new Set(errs)].join(' | ')}`);
+      await ctx.close();
+    }
+  }
+
+  /* ══ PASS 3: the narrow phone, where things break first ══════════════════ */
+  for (const [hash] of SCREENS) {
+    const ctx = await browser.newContext(NARROW);
+    const pg = await ctx.newPage();
+    await pg.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1300);
+    const bad = await pg.evaluate(() => {
+      const out = [];
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth) {
+        out.push('page scrolls sideways');
+      }
+      document.querySelectorAll('#view *').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.right > window.innerWidth + 1) {
+          const n = el.tagName.toLowerCase()
+            + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '');
+          out.push(`${n} runs ${Math.round(r.right - window.innerWidth)}px off the right edge`);
+        }
+      });
+      return [...new Set(out)].slice(0, 4);
+    });
+    for (const b of bad) add(hash, 'BREAKS AT 360px', b);
+    await ctx.close();
+  }
+
+  await browser.close();
+
+  /* ── Report ── */
+  if (!findings.length) {
+    console.log('\nNO ISSUES — every account screen renders, every control does something, '
+      + 'and nothing leaves the account\n');
+    process.exit(0);
+  }
+  const byKind = {};
+  for (const f of findings) (byKind[f.what] = byKind[f.what] || []).push(f);
+  console.log(`\n${findings.length} FINDINGS across ${Object.keys(byKind).length} kinds:\n`);
+  for (const kind of Object.keys(byKind)) {
+    console.log(`── ${kind} (${byKind[kind].length})`);
+    for (const f of byKind[kind]) console.log(`   ${f.screen.padEnd(24)} ${f.detail}`);
+    console.log('');
+  }
+  process.exit(1);
+})();

@@ -572,6 +572,57 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
 }
 .avatar-edit-badge svg { width: 13px; height: 13px; }
 
+/* A small copy button beside a value worth copying — an account number, a
+   code. Sized to the tap floor even though it looks smaller than that: the
+   icon is 15px and the target around it is 40. */
+.btn-copy {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--tap); height: var(--tap); margin: -10px -8px -10px 2px;
+  vertical-align: middle;
+  background: none; border: none; color: var(--text-faint); cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.btn-copy:hover { color: var(--gold-deep); background: var(--surface-strong); }
+.btn-copy svg { width: 15px; height: 15px; }
+
+/* The code a client reads out loud. Deliberately unlike `.verify-code` — the
+   worker's EBUTECH ID sits on the same screen, and the two are opposite jobs:
+   one you check, one you give. */
+.code-digits {
+  display: flex; justify-content: center; gap: 6px; margin-top: 4px;
+}
+.code-digit {
+  flex: 0 0 auto;
+  min-width: 38px; padding: 10px 0;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated); border: 1px solid var(--gold-line);
+  color: var(--gold-deep);
+  font-size: var(--fs-figure); font-weight: var(--fw-figure);
+  text-align: center; line-height: 1;
+  /* Tabular so the boxes do not shimmy as digits change width. */
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 359px) {
+  /* Six 38px boxes plus gaps do not fit a 360px screen once the card padding
+     is taken off. */
+  .code-digit { min-width: 32px; font-size: var(--fs-h1); }
+  .code-digits { gap: 4px; }
+}
+
+/* The rating stars. */
+.rate-stars { display: flex; gap: 4px; margin-bottom: 10px; }
+.rate-star {
+  width: var(--tap); height: var(--tap);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: none; cursor: pointer;
+  color: var(--border-strong);
+  transition: color .12s ease, transform .1s ease;
+}
+.rate-star svg { width: 26px; height: 26px; }
+.rate-star:active { transform: scale(.92); }
+.rate-star.is-on { color: var(--gold); }
+.rate-star.is-on svg { fill: currentColor; }
+
 /* ── Pills / badges ───────────────────────────────────────────────────────── */
 .pill {
   display: inline-flex; align-items: center; gap: 5px;
@@ -1307,6 +1358,18 @@ button.pill { min-height: var(--tap); cursor: pointer; }
    line is short and lives in a fixed row. This copy is a sentence and must
    wrap — truncated to "Optional. Turn on for a live dist…" it says nothing. */
 .at-here .duty-hint { white-space: normal; overflow: visible; line-height: 1.45; }
+/* Waiting on the browser's permission prompt. A pulse rather than a spinner:
+   the wait is on a dialog the browser is drawing, not on us, so the right
+   signal is "this is live and listening", not "we are computing something". */
+.at-here.is-busy { opacity: .72; cursor: progress; }
+.at-here.is-busy .duty-switch { animation: at-here-wait 1.1s ease-in-out infinite; }
+@keyframes at-here-wait {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: .45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .at-here.is-busy .duty-switch { animation: none; opacity: .6; }
+}
 
 /* ── The notification feed ─────────────────────────────────────────────────
    A bell in the top bar rather than a tab: it is a place you check, not a
