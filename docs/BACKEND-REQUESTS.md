@@ -1926,3 +1926,61 @@ silently wins and the settings screen disappears.
 
 Verified by `scripts/check-notifications.js` (18 checks, server) and
 `scripts/check-duty-and-feed.js` (browser, both portals and the admin).
+
+---
+
+## Navigation: when may a tab light up?
+
+**The rule, and it is the one every app with a tab bar follows:** a tab lights
+only when the screen is INSIDE that tab's stack. A detail screen keeps its
+parent lit, because that is where it lives. A screen reached from the **top
+bar** is inside no tab, so it lights **none**.
+
+The notification feed broke both halves of that at once. It was reached from the
+bell but claimed the Account tab, and its back button went to Account no matter
+where you had come from. Someone who opened it from Bookings was told they were
+in Account, and then put there.
+
+### What changed
+
+| | |
+|---|---|
+| `TAB_FOR` / `navView` | a view missing from the map lights **nothing**. No `\|\| 'home'` fallback — undefined is a real answer. |
+| Back | means back. `history.back()`, with a per-screen fallback used only when there is nowhere back to go. |
+| The feed | carries its own back button, because there is no lit tab to leave by. |
+
+`goBack()` counts its own `depth` rather than reading `history.length`: that
+counts the page the person arrived from and everything before it, so on a cold
+open at `#/alerts` a `history.back()` would leave the site entirely. A back
+button inside a screen must never do that.
+
+Two entry points into one screen is fine, and EBUCHAT keeps both (Bookings and
+Account). The lit tab says *which section this screen belongs to*; back says
+*how you got here*. Those are different facts and both are true.
+
+### The worker portal had no history at all
+
+Every view was in memory only, which meant three things people notice:
+
+- **Android's back button left the site** instead of going up a screen. On a
+  phone that is the most-used control there is, and a worker could be mid-job.
+- **A refresh dumped them on Home.**
+- **Nothing could be linked to** — not a conversation, not a job.
+
+It has the same hash routing the customer account already had, including the
+`enterView()` split: boot does not call `go()`, so without that a conversation
+opened from a link renders its shell and never loads. The account page learned
+that one the hard way.
+
+### In the app
+
+`alerts` is a sibling of `(tabs)` in the root Stack, so it is pushed **over** the
+tab bar rather than inside a tab — there is no tab bar on screen to light
+wrongly. It takes an `onBack` that uses `goBackOr(router, fallback)`, the same
+helper EBUCHAT already used. Keep it that way: a feed screen that lives inside a
+tab would have the same problem the website had.
+
+Verified by `scripts/check-navigation.js` — every owned screen lights its parent,
+the feed lights nothing, back from the feed returns to Bookings or Account
+depending on which door you came through, a cold-opened feed does not leave the
+site, and browser back in the worker portal goes up a screen instead of out.

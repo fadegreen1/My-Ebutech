@@ -64,6 +64,8 @@
     sending: false,
     threadTimer: null,
     dutySaving: false,
+    // How many screens deep inside the portal we are — see goBack().
+    depth: 0,
     // ── The notification feed ──
     // The record of what EBUTECH told this worker. `notifUnread` is loaded
     // separately from the list, because checking the badge must not clear it.
@@ -566,7 +568,14 @@
   }
 
   function viewNotifications() {
-    var h = '<h1 class="screen-title">Notifications</h1>';
+    // Its own way out, because it belongs to no tab — there is no lit tab to
+    // press to leave.
+    var h = '<div class="detail-head">' +
+      '<button class="icon-btn" data-action="back" data-fallback="home" aria-label="Back">' +
+        icon('i-back') + '</button>' +
+      '<div><div class="h1">Notifications</div>' +
+      '<div class="small faint">What we have told you</div></div>' +
+    '</div>';
 
     if (state.notifError && !(state.notifications || []).length) {
       return h + '<div class="card"><p class="hint hint-error">' + esc(state.notifError) + '</p>' +
@@ -1244,13 +1253,19 @@
     viewEl.innerHTML = fn();
     restoreInputs(saved);
 
-    // Views reached from inside another tab keep that tab lit rather than
-    // leaving nothing selected. A conversation is about a job, so EBUCHAT sits
-    // with Jobs; the ID card is account admin and stays with Account.
-    var navView = ['id', 'notifications'].indexOf(state.view) !== -1 ? 'account'
-      : (['chats', 'chat'].indexOf(state.view) !== -1 ? 'jobs' : state.view);
+    // THE RULE, which is what every app with a tab bar does: a tab lights only
+    // when the screen is INSIDE that tab's stack. The ID card is reached from
+    // Account, so Account stays lit; a conversation is about a job, so EBUCHAT
+    // sits with Jobs.
+    //
+    // The notification feed is reached from the BELL in the top bar, so it is
+    // inside no tab and lights none — `null`, not a fallback. Lighting an
+    // arbitrary tab tells someone they are somewhere they never went.
+    var navView = state.view === 'notifications' ? null
+      : (state.view === 'id' ? 'account'
+      : (['chats', 'chat'].indexOf(state.view) !== -1 ? 'jobs' : state.view));
     document.querySelectorAll('.tab').forEach(function (t) {
-      t.setAttribute('aria-selected', String(t.dataset.view === navView));
+      t.setAttribute('aria-selected', String(!!navView && t.dataset.view === navView));
     });
 
     // A badge means "something needs you". Unread messages are waiting on a
@@ -1281,9 +1296,77 @@
     syncThemeButton();
   }
 
-  function go(view, param) {
+  /**
+   * Go back, or to a sensible parent if there is nowhere back to go.
+   *
+   * `depth` counts how many screens deep inside the portal we are, not
+   * history.length — that counts the page the worker arrived from, so on a
+   * cold open history.back() would leave the site, which a back button inside
+   * a screen must never do.
+   */
+  function goBack(fallback) {
+    if (state.depth > 0) { history.back(); return; }
+    go(fallback || 'home');
+  }
+
+  /* ── Routing ───────────────────────────────────────────────────────────────
+     The portal had NO history: every view was in memory only. Three things
+     followed, and all three are things people notice —
+
+       • Android's back button left the site instead of going up a screen. On a
+         phone that is the single most-used control there is.
+       • A refresh always dumped the worker back on Home, mid-job.
+       • Nothing could be linked to — not a conversation, not a job.
+
+     The customer account already did this; the worker portal is the half that
+     never got it. Same shape, so there is one pattern to learn. */
+
+  function writeHash(view, param) {
+    var h = '#/' + view + (param ? '/' + encodeURIComponent(param) : '');
+    if (location.hash !== h) {
+      history.pushState(null, '', h);
+      state.depth += 1;
+    }
+  }
+
+  function readHash() {
+    var parts = String(location.hash || '').replace(/^#\/?/, '').split('/');
+    var v = parts[0] || 'home';
+    if (!VIEWS[v]) v = 'home';
+    var p = parts[1] ? decodeURIComponent(parts[1]) : null;
+    // A job id is the only parameter this portal takes, so anything that is not
+    // one is dropped rather than passed into a request.
+    if (v === 'chat' && !/^[a-f0-9]{24}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
+    return { view: v, param: p };
+  }
+
+  window.addEventListener('popstate', function () {
+    state.depth = Math.max(0, state.depth - 1);
+    var r = readHash();
+    go(r.view, r.param, { fromHash: true });
+  });
+
+  function go(view, param, opts) {
     state.view = view;
     state.param = param || null;
+    if (!(opts && opts.fromHash)) writeHash(view, param);
+    render();
+    // Scroll to the top only when the worker actually moves to another view.
+    // Doing it inside render() yanked the page back up on every background
+    // refresh, including the one that fires on every tab-return.
+    window.scrollTo(0, 0);
+    enterView(view, param);
+  }
+
+  /**
+   * Whatever a view needs fetching when it becomes the visible one.
+   *
+   * Extracted from go() because BOOT does not call go() — it sets state and
+   * renders directly. The account page learned this one the hard way: a booking
+   * opened from a link got none of this and simply never loaded. Anything that
+   * loads on arrival belongs here, where both paths reach it.
+   */
+  function enterView(view, param) {
     stopThreadPoll();
     if (view === 'chats') {
       loadConversations().then(render);
@@ -1293,17 +1376,12 @@
       loadNotifications().then(render);
     }
     if (view === 'chat' && param) {
-      // The conversations may not be loaded if this was opened from a job card,
-      // and the header reads the client's details from them.
+      // The conversations may not be loaded if this was opened from a job card
+      // or a link, and the header reads the client's details from them.
       if (!state.conversations) loadConversations().then(render);
       loadThread(param).then(function () { render(); P.scrollToEnd(); });
       startThreadPoll(param);
     }
-    render();
-    // Scroll to the top only when the worker actually moves to another view.
-    // Doing it inside render() yanked the page back up on every background
-    // refresh, including the one that fires on every tab-return.
-    window.scrollTo(0, 0);
   }
 
   document.querySelectorAll('.tab').forEach(function (t) {
@@ -1439,6 +1517,7 @@
 
     if (action === 'scan') { scanQr(id); return; }
     if (action === 'duty') { toggleDuty(); return; }
+    if (action === 'back') { goBack(btn.dataset.fallback); return; }
     if (action === 'retry-notifs') {
       state.notifError = null; render();
       loadNotifications().then(render);
@@ -1624,9 +1703,15 @@
   P.rail(RAIL_KEY);
   P.viewport();
 
+  var start = readHash();
   loadWorker()
     .then(function () {
+      state.view = start.view;
+      state.param = start.param;
       render();                               // paint as soon as we know who they are
+      // The arrival work go() does, because boot never calls it. Without this a
+      // conversation opened from a link renders its shell and never loads.
+      enterView(start.view, start.param);
       return Promise.all([
         loadJobs(), loadEarnings(), loadConfig(),
         loadConversations().catch(function () {}),

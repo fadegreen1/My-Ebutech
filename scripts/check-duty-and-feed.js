@@ -114,14 +114,16 @@ const reset = (port) => new Promise((res) => {
       // The failure mode of inline icons: present in the DOM, zero on screen.
       iconWidths: rows.map(iconOf),
       newLine: (document.querySelector('.hint') || {}).textContent || '',
-      lit: (document.querySelector('.tab[aria-selected="true"]') || {}).dataset?.view,
+      lit: (document.querySelector('.tab[aria-selected="true"]') || {}).dataset?.view || null,
     };
   });
   if (feed.count !== 2) note(`the feed rendered ${feed.count} rows, expected 2`);
   if (feed.unreadMarked !== 1) note(`${feed.unreadMarked} rows marked unread, expected 1`);
   if (feed.iconWidths.some((w) => w < 10)) note(`a feed icon renders at ${feed.iconWidths.join('/')}px — invisible`);
   if (!/1 new/.test(feed.newLine)) note(`the feed does not say what was new: "${feed.newLine}"`);
-  if (feed.lit !== 'account') note(`the feed lights the "${feed.lit}" tab`);
+  // The feed is reached from the BELL, so it is inside no tab and lights none.
+  // This used to expect 'account' — which was the bug. See check-navigation.js.
+  if (feed.lit !== null) note(`the feed lights the "${feed.lit}" tab — it belongs to none`);
 
   // Reading it clears the badge — the one action that should.
   const afterRead = await pg.$eval('#bellBadge', (e) => (e.hidden ? '' : e.textContent));

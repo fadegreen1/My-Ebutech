@@ -60,6 +60,8 @@
     booking: false,        // a submission is in flight
     // ── EBUCHAT ──
     conversations: null,
+    // How many screens deep inside the app we are — see goBack().
+    depth: 0,
     notifications: null,
     notifUnread: 0,
     notifNew: 0,
@@ -624,7 +626,7 @@
     var code = state.param;
     var d = state.detail[code];
     var h = '<div class="detail-head">' +
-      '<button class="icon-btn" data-go="bookings" aria-label="Back to bookings">' + icon('i-back') + '</button>' +
+      '<button class="icon-btn" data-back="bookings" aria-label="Back">' + icon('i-back') + '</button>' +
       '<div><div class="h1">Booking</div><div class="small faint">' + esc(code || '') + '</div></div>' +
     '</div>';
 
@@ -787,7 +789,7 @@
   }
 
   function viewAlerts() {
-    var h = subHead('Notifications', 'What we have told you');
+    var h = subHead('Notifications', 'What we have told you', 'home');
 
     if (state.notifError && !(state.notifications || []).length) {
       return h + errorBlock(state.notifError, 'data-retry-notifs');
@@ -869,7 +871,7 @@
   function chatArea(openCode) {
     var thread = openCode ? threadPane(openCode) : null;
     // Only the phone gets a screen title; the desktop pane has its own header.
-    var head = openCode ? '' : subHead('EBUCHAT', 'Your conversations');
+    var head = openCode ? '' : subHead('EBUCHAT', 'Your conversations', 'bookings');
     return head + P.chatShell({
       list: chatList(openCode),
       thread: thread,
@@ -937,7 +939,7 @@
 
     var h = '<section class="chat-thread">' +
       '<div class="chat-head">' +
-        '<button class="icon-btn chat-back" data-go="chats" aria-label="Back to conversations">' +
+        '<button class="icon-btn chat-back" data-back="chats" aria-label="Back">' +
           icon('i-back') + '</button>' +
         P.avatar(who, photo, { small: true }) +
         '<span class="chat-head-body">' +
@@ -1138,9 +1140,18 @@
     '</a>';
   }
 
-  function subHead(title, sub) {
+  /**
+   * A detail screen's header.
+   *
+   * `fallback` is where back goes when there is nowhere to go back TO — a
+   * bookmark, a shared link, a cold open on this screen. Everywhere else back
+   * means back, because a fixed destination is how you end up on Account after
+   * leaving a screen you opened from Bookings.
+   */
+  function subHead(title, sub, fallback) {
     return '<div class="detail-head">' +
-      '<button class="icon-btn" data-go="account" aria-label="Back to account">' + icon('i-back') + '</button>' +
+      '<button class="icon-btn" data-back="' + esc(fallback || 'account') + '" aria-label="Back">' +
+        icon('i-back') + '</button>' +
       '<div><div class="h1">' + esc(title) + '</div>' +
       (sub ? '<div class="small faint">' + esc(sub) + '</div>' : '') + '</div>' +
     '</div>';
@@ -1180,7 +1191,7 @@
   function viewBook() {
     var c = state.client || {};
     var b = state.book;
-    var h = subHead('Book a service', 'Tell us what you need');
+    var h = subHead('Book a service', 'Tell us what you need', 'home');
 
     if (state.catalogueError) {
       return h + errorBlock(state.catalogueError, 'data-retry-catalogue');
@@ -1493,7 +1504,20 @@
     chats: viewChats, chat: viewChat, alerts: viewAlerts,
   };
 
-  // Which tab lights up for a given view — detail views keep their parent lit.
+  /**
+   * Which tab lights up for a given view.
+   *
+   * THE RULE, which is what every app with a tab bar does: a tab lights only
+   * when the screen is INSIDE that tab's stack. A detail view keeps its parent
+   * lit, because that is where it lives.
+   *
+   * A screen reached from the TOP BAR is inside no tab, so it lights nothing —
+   * it is missing from this map on purpose. Lighting an arbitrary tab tells
+   * someone they are somewhere they never went, which is exactly how the
+   * notification feed came to claim Account.
+   *
+   * A view missing here lights no tab at all. Do not add a `|| 'home'`.
+   */
   var TAB_FOR = {
     home: 'home', bookings: 'bookings', booking: 'bookings',
     // Booking is started from Home, so Home stays lit while you fill it in.
@@ -1503,7 +1527,9 @@
     // in the same place as changing your password.
     chats: 'bookings', chat: 'bookings',
     account: 'account', profile: 'account', addresses: 'account',
-    notifications: 'account', alerts: 'account', security: 'account',
+    notifications: 'account', security: 'account',
+    // `alerts` is DELIBERATELY absent. The notification feed is reached from
+    // the bell in the top bar, so it belongs to no tab and lights none.
   };
 
   function captureInputs() {
@@ -1541,9 +1567,11 @@
     viewEl.innerHTML = fn();
     restoreInputs(saved);
 
-    var tab = TAB_FOR[state.view] || 'home';
+    // undefined is a real answer here: the screen belongs to no tab, so
+    // nothing is selected. See TAB_FOR.
+    var tab = TAB_FOR[state.view];
     document.querySelectorAll('.tab').forEach(function (t) {
-      t.setAttribute('aria-selected', String(t.dataset.view === tab));
+      t.setAttribute('aria-selected', String(!!tab && t.dataset.view === tab));
     });
 
     // A badge should mean "something needs you". It used to count live
@@ -1626,9 +1654,25 @@
     }
   }
 
+  /**
+   * Go back, or to a sensible parent if there is nowhere back to go.
+   *
+   * `depth` counts how many screens deep INSIDE this app the person is. It is
+   * not history.length: that counts the page they arrived from and everything
+   * before it, so on a cold open at #/alerts history.back() would leave the
+   * site entirely — the back button inside a screen must never do that.
+   */
+  function goBack(fallback) {
+    if (state.depth > 0) { history.back(); return; }
+    go(fallback || 'account');
+  }
+
   function writeHash() {
     var h = '#/' + state.view + (state.param ? '/' + encodeURIComponent(state.param) : '');
-    if (location.hash !== h) history.pushState(null, '', h);
+    if (location.hash !== h) {
+      history.pushState(null, '', h);
+      state.depth += 1;
+    }
   }
 
   function readHash() {
@@ -1646,6 +1690,7 @@
   }
 
   window.addEventListener('popstate', function () {
+    state.depth = Math.max(0, state.depth - 1);
     var r = readHash();
     go(r.view, r.param, { fromHash: true });
   });
@@ -1715,6 +1760,9 @@
 
   viewEl.addEventListener('click', function (e) {
     var t = e.target;
+
+    var backEl = t.closest('[data-back]');
+    if (backEl) { goBack(backEl.dataset.back); return; }
 
     var goEl = t.closest('[data-go]');
     if (goEl) { go(goEl.dataset.go); return; }
