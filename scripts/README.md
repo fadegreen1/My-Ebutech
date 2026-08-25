@@ -33,6 +33,9 @@ node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
 node scripts/check-responsive.js    # every surface at 360/390/768/1024/1280/1600
 node scripts/check-responsive.js admin   # …or just the surfaces whose label matches
+
+node scripts/check-eta.js           # the travel estimate: pure functions, no server
+node scripts/check-eta-ui.js        # the ETA on screen (needs 4601 + 4602)
 ```
 
 `check-responsive.js` needs all three stubs up (4601/4602/4603) and takes a few
@@ -56,8 +59,24 @@ moves when the visible area shrinks (a stand-in for the keyboard, which a
 headless browser does not have), and the desktop panes are actually beside each
 other and wide enough to read in.
 
-Both need Chromium. In this environment it is at `/opt/pw-browsers/chromium`;
-elsewhere set `CHROMIUM_PATH`.
+### A third lesson: unrendered is not unsent
+
+`check-eta-ui.js` exists to prove that no coordinate reaches a client or a
+worker. Its first version scanned the rendered HTML — and when the rule was
+deliberately broken (a stub putting the client's coordinates on the job
+payload), it **passed**. The portal simply does not render that field, so
+nothing appeared on the page.
+
+But it was on the wire. A coordinate in a JSON response is available to any
+script on the page, anyone with devtools, and anything between the server and
+the phone. So the check now reads every `/api/` **response**, not the DOM.
+
+The general form of this, and the reason it keeps recurring here: *a check that
+has never failed proves nothing.* Break the rule on purpose, watch the check
+catch it, then put it back. Both ETA checks have been through that.
+
+Chromium is needed for all of these except `check-eta.js`. In this environment
+it is at `/opt/pw-browsers/chromium`; elsewhere set `CHROMIUM_PATH`.
 
 They stub the API deliberately — the point is to exercise the client code, not
 the server, and requiring a database would mean nobody runs them.

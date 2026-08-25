@@ -37,7 +37,24 @@ const TREE = [
 ];
 
 app.get('/api/client/auth/me', (q, r) => r.json({ status: 'success', data: { client: CLIENT } }));
+// The shape utils/travelEstimate.js emits: derived numbers and a ready-made
+// line, and NO coordinates in either direction. If a coordinate ever appears
+// here, scripts/check-eta.js is measuring the wrong thing.
+const TRAVEL = {
+  startedAt: '2026-08-25T09:12:00Z',
+  distanceKm: 6.2,
+  etaMinutes: 18,
+  source: 'google',
+  updatedAt: '2026-08-25T09:12:00Z',
+  line: 'About 18 min away',
+};
+
 app.get('/api/client/bookings', (q, r) => r.json({ status: 'success', data: [
+  { code: 'EBU-ROAD01', stage: 'en_route', status: 'in-progress', isRemote: false, unreadMessages: 0,
+    serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
+    address: '23 Mbaise Road', createdAt: '2026-08-25T08:40:00Z', updatedAt: '2026-08-25T09:12:00Z',
+    worker: { name: 'Chidi Obi', profession: 'Electrician', phone: '2348019999999' },
+    travel: TRAVEL, amount: null, paymentStatus: 'none', rated: false },
   { code: 'EBU-PAST01', stage: 'closed', status: 'completed', isRemote: false, unreadMessages: 0,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
     address: '23 Mbaise Road', createdAt: '2026-06-01T09:00:00Z', updatedAt: '2026-06-01T15:00:00Z',
@@ -56,10 +73,13 @@ app.post('/api/contact', (q, r) => {
 });
 app.get('/__last', (q, r) => r.json(LAST_BOOKING || {}));
 app.get('/api/contact/track/:code', (q, r) => r.json({ status: 'success', data: {
-  code: q.params.code, stage: 'in_progress', status: 'in-progress',
-  isRemote: q.params.code !== 'EBU-ONSITE',
+  code: q.params.code,
+  stage: q.params.code === 'EBU-ROAD01' ? 'en_route' : 'in_progress',
+  status: 'in-progress',
+  isRemote: q.params.code !== 'EBU-ONSITE' && q.params.code !== 'EBU-ROAD01',
   serviceCategory: 'Web Development', service: 'Website build', state: 'Imo',
   createdAt: new Date().toISOString(),
+  travel: q.params.code === 'EBU-ROAD01' ? TRAVEL : null,
   assignedWorker: { name: 'Chidi Obi', profession: 'Software Developer',
                     phone: '2348019999999', verificationCode: 'EBU-VC-4471',
                     rating: { avg: 4.9, count: 37 }, photoUrl: null },
@@ -139,5 +159,10 @@ app.post('/__reset', (q, r) => {
 
 app.get('/account', (q, r) => r.render('pages/account', {
   title: 'Your account', desc: '', active: 'account',
+}));
+// The public tracker. Locals mirror app.js's /track route — a stub that renders
+// with different locals is measuring a page that does not exist in production.
+app.get('/track', (q, r) => r.render('pages/track', {
+  title: 'Track Your Booking', desc: '', active: '', mode: 'personal',
 }));
 app.listen(4601, () => console.log('stub on 4601'));

@@ -80,8 +80,22 @@ app.patch('/api/worker/jobs/:id/accept', (q, r) => {
 app.patch('/api/worker/jobs/:id/on-my-way', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
   if (j.isRemote) return r.status(409).json({ message: 'This job is done remotely — there is nowhere to travel to.' });
-  j.stage = 'en_route'; r.json({ status: 'success', data: j });
+  j.stage = 'en_route';
+  // Records WHETHER coordinates arrived, never the coordinates themselves —
+  // the check reads this to prove the portal actually sent a position, without
+  // the stub becoming a place where a coordinate is stored and echoed back.
+  SENT_POSITION = !!(q.body && q.body.latitude && q.body.longitude);
+  // The derived line the real server would compute. Present either way: a
+  // worker with no fix still gets "On the way", which is the honest floor.
+  j.travel = SENT_POSITION
+    ? { startedAt: new Date().toISOString(), distanceKm: 6.2, etaMinutes: 18,
+        source: 'google', updatedAt: new Date().toISOString(), line: 'About 18 min away' }
+    : { startedAt: new Date().toISOString(), distanceKm: null, etaMinutes: null,
+        source: null, updatedAt: new Date().toISOString(), line: 'On the way' };
+  r.json({ status: 'success', data: j });
 });
+let SENT_POSITION = false;
+app.get('/__sent-position', (q, r) => r.json({ sent: SENT_POSITION }));
 app.post('/api/worker/jobs/:id/validate', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
   j.stage = 'in_progress'; j.arrivalValidated = true; r.json({ status: 'success', data: j });
@@ -118,6 +132,14 @@ app.post('/api/worker/jobs/:id/messages', (q, r) => {
 // measures this build rather than what the previous run left behind.
 app.post('/__reset', (q, r) => {
   AVAILABLE = true; AVAIL_AT = null;
+  SENT_POSITION = false;
+  // Jobs are mutated in place by the lifecycle routes, so a re-run would start
+  // from wherever the last one left off — a job already `en_route` has no
+  // "I'm on my way" button to press.
+  JOBS.forEach((j) => {
+    j.stage = 'assigned'; j.accepted = false; j.arrivalValidated = false;
+    j.travel = null; j.startCodeSent = false; j.stageTimes = {};
+  });
   THREAD = THREAD.filter(m => m.from === 'client');
   NOTIFS = [
     { id: 'x1', type: 'job_assigned', title: 'New job', body: 'You have been assigned a job.',

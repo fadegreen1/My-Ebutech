@@ -25,7 +25,17 @@
       case 'requested':
       case 'pending': return { index: 0, live: 'Reviewing your request' };
       case 'assigned': return { index: 1, live: 'A professional has been assigned' };
-      case 'en_route': return { index: 2, live: 'Your professional is on the way' };
+      // The one stage where the client is waiting and watching, so it is the
+      // one stage that earns a second line. `travel.line` is written by the
+      // server (utils/travelEstimate.js) so the tracker, the account, the app
+      // and the email cannot drift into four different answers — and so this
+      // page never turns a straight-line distance into a time.
+      case 'en_route': return {
+        index: 2,
+        live: 'Your professional is on the way',
+        sub: (data.travel && data.travel.line) || '',
+        since: data.travel && data.travel.startedAt,
+      };
       case 'arrived': return { index: 2, live: 'Arrived — confirming with your code' };
       case 'in_progress':
       case 'in-progress': return { index: 2, live: 'Work in progress' };
@@ -42,6 +52,14 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  /** "09:12" in the reader's own timezone — a worker in Lagos, a client abroad. */
+  function clockOf(iso) {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return ''; }
   }
 
   function fmtDate(iso) {
@@ -128,6 +146,14 @@
         '</div>' +
         cancelledBanner +
         (prog.live && !prog.cancelled ? '<p class="track-live">' + esc(prog.live) + '</p>' : '') +
+        (prog.sub && !prog.cancelled
+          ? '<p class="track-eta">' + esc(prog.sub)
+            // The time they set off, next to the estimate. An estimate with no
+            // "as of" is how a number goes stale without anyone noticing: half
+            // an hour later "about 6 km away" still reads as now.
+            + (prog.since ? ' <span class="track-eta-since">· set off ' + esc(clockOf(prog.since)) + '</span>' : '')
+            + '</p>'
+          : '') +
         '<ul class="track-steps">' + stepsHtml + '</ul>' +
         workerHtml +
         (data.appointmentDate ? '<p class="track-appt">Scheduled for <strong>' + esc(fmtDate(data.appointmentDate)) + '</strong></p>' : '') +

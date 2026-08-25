@@ -803,6 +803,13 @@ button.pill { min-height: 40px; cursor: pointer; }
   box-shadow: 0 0 0 4px var(--gold-soft);
 }
 .tl-row.is-now .tl-label { color: var(--text); font-weight: var(--fw-medium); }
+/* The distance/ETA, hung under the step it belongs to. `block` rather than an
+   inline span, so a long line ("About 24 min away · set off 09:12") wraps under
+   the label instead of pushing the row wide on a 360px phone. */
+.tl-eta {
+  display: block; margin-top: 2px;
+  font-size: 12.5px; font-weight: var(--fw-regular); color: var(--gold);
+}
 
 /* The assigned professional. */
 .worker-row { display: flex; align-items: center; gap: 14px; }
@@ -1177,6 +1184,20 @@ button.pill { min-height: 40px; cursor: pointer; }
   transition: transform .18s ease;
 }
 .duty.is-on .duty-knob { transform: translateX(18px); }
+
+/* "I'm at this address now", on the booking form. Same switch, different job:
+   it qualifies the address field above it rather than standing alone, so it
+   loses the card and gains a hairline. */
+.at-here {
+  margin: 14px 0 0; padding: 14px 0 0;
+  background: none; border: none;
+  border-top: 1px solid var(--border); border-radius: 0;
+}
+.at-here.is-on { background: none; border-color: var(--border); }
+/* The base hint is one line with an ellipsis, because a worker's off-duty
+   line is short and lives in a fixed row. This copy is a sentence and must
+   wrap — truncated to "Optional. Turn on for a live dist…" it says nothing. */
+.at-here .duty-hint { white-space: normal; overflow: visible; line-height: 1.45; }
 
 /* ── The notification feed ─────────────────────────────────────────────────
    A bell in the top bar rather than a tab: it is a place you check, not a

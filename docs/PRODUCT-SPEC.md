@@ -365,23 +365,66 @@ Adding a client must not mean inventing a fifth way to draw a message.
 
 ---
 
-## 9. Live tracking / ETA (SAVED FOR LATER — as requested)
+## 9. Live tracking / ETA — **Phase A is BUILT**
 
 Goal: reassure the client where the worker is / when they'll arrive.
 
-Recommended **phased** approach (cheapest-that-works first):
-- **Phase A (web + MVP):** status + coarse ETA. When the worker taps "On my
-  way," capture their location once, estimate distance/ETA to the client address
-  via a routing API (Google Directions / Mapbox), and show the client
-  *"On the way, ~12 min."* Optionally refresh a few times. No live map, low
-  battery, low cost, achieves the reassurance goal.
-- **Phase B (native app):** true **live GPS map** like Bolt — the worker app
-  streams location over a realtime channel (WebSocket / Pusher / Firebase) and
-  the client watches a moving pin. Needs background-location permission and a
-  maps SDK; best suited to the native app, not the browser.
+### Phase A — shipped
 
-Start with Phase A (even just the status stages `en_route → nearby → arrived`
-with timestamps) and upgrade to Phase B when the native app ships.
+When the worker taps **"On my way"**, their position is captured **once** and
+the distance and ETA to the client's address are worked out server-side. The
+client sees *"About 18 min away · set off 09:12"* on the tracker, in their
+account, in the app and in the en-route email.
+
+Captured once, not streamed. A moving pin costs battery, data and a realtime
+channel to answer a question that one fix answers. The estimate is re-measured
+by `PATCH /api/worker/jobs/:id/position` when the **worker foregrounds the job
+screen** — never on a timer, because an estimate only needs to be fresh when
+somebody is looking at it.
+
+**Three rules hold this feature up.**
+
+**1. Never turn a straight line into a time.** 6 km straight-line is not 12
+minutes in Lagos — it might be 9 km of road and forty. A minutes figure appears
+*only* when a routing provider measured real roads in real traffic. Otherwise
+the client is told a distance, honestly hedged: *"about 6 km away"*. A
+fabricated arrival time is worse than none: the client plans around it, and the
+worker gets blamed for it.
+
+**2. No coordinate ever leaves the server.** Not the worker's, not the client's.
+Both are `select: false` on the model; only `distanceKm`, `etaMinutes`, `source`
+and a ready-made `line` are sent. A client who can watch where a worker is has
+something the worker never agreed to; a worker who can read a client's home
+coordinates from a tracking code has something the arrival code exists to
+prevent. Same rule, pointing both ways.
+
+**3. A coordinate is only stored if the client meant to give it.** The client's
+position is attached to a booking only when they tick *"I'm at this address
+now"* — default off. A phone's fix is not the job's address: someone books their
+mother's flat from their office. The wire keys are named `atAddressLat` /
+`atAddressLng` so the precondition is legible at the call site, and the older
+unqualified `latitude` / `longitude` are ignored.
+
+**It degrades in three steps, and every one of them ships.** With
+`GOOGLE_MAPS_API_KEY` set → *"About 18 min away"*. Without it, or when the
+provider does not answer → *"About 6 km away"*. With no coordinates at either
+end → *"On the way"* plus the set-off time, which is true and useful. Most
+bookings will sit at that last level for a while, and that is fine.
+
+Nothing here can block a job: a worker tapping "On my way" reaches `en_route`
+whether or not a third party answers, because the job really did start.
+
+### Phase B — still ahead
+
+True **live GPS map** like Bolt: the worker app streams location over a realtime
+channel (WebSocket / Pusher / Firebase) and the client watches a moving pin.
+Needs background-location permission and a maps SDK; best suited to the native
+app, not the browser.
+
+If it is ever worth building, `PATCH /jobs/:id/position` is where it starts — a
+pull that becomes a push. It is not something a map replaces, and the two rules
+above do not relax for it: a live pin is exactly the thing rule 2 refuses, so
+Phase B needs the worker's explicit, per-job consent before it can ship.
 
 ---
 

@@ -755,10 +755,16 @@ const sendWorkerLoginSetupEmail = async ({ name, email, workerNumber, setupUrl }
 /* ══════════════════════════════════════════════════════════════════════
    CLIENT — "your professional is on the way"
    ══════════════════════════════════════════════════════════════════════ */
-const sendClientWorkerEnRouteEmail = async ({ name, email, worker }) => {
+const sendClientWorkerEnRouteEmail = async ({ name, email, worker, travel }) => {
+  // Written by utils/travelEstimate.js so every surface says the same words.
+  // Absent whenever nothing is known — an email that says "about 6 km away" is
+  // useful; one that says "distance unavailable" is just noise about our own
+  // plumbing, which is not the client's problem.
+  const line = travel && travel.line ? travel.line : '';
   const rows = [
     infoRow('Professional', worker.name),
     infoRow('Trade', worker.profession),
+    line ? infoRow('Distance', line) : '',
     worker.phone ? infoRow('Phone', `<a href="tel:${worker.phone}" style="color:${COLOR.gold};text-decoration:none;">${worker.phone}</a>`) : '',
     infoRow('Worker ID', worker.verificationCode || '—'),
   ].join('');
@@ -773,8 +779,8 @@ const sendClientWorkerEnRouteEmail = async ({ name, email, worker }) => {
     from: process.env.EMAIL_FROM,
     to: email,
     subject: 'Your EBUTECH professional is on the way',
-    html: emailShell({ preheader: `${worker.name} is on the way`, bodyHtml }),
-    text: `Hello ${name},\n\nYour verified professional is on the way:\nProfessional: ${worker.name}\nTrade: ${worker.profession}\n${worker.phone ? `Phone: ${worker.phone}\n` : ''}Worker ID: ${worker.verificationCode || '—'}\n\nWhen they arrive they'll show an arrival code to confirm it's really them.`,
+    html: emailShell({ preheader: line ? `${worker.name} — ${line}` : `${worker.name} is on the way`, bodyHtml }),
+    text: `Hello ${name},\n\nYour verified professional is on the way:\nProfessional: ${worker.name}\nTrade: ${worker.profession}\n${line ? `Distance: ${line}\n` : ''}${worker.phone ? `Phone: ${worker.phone}\n` : ''}Worker ID: ${worker.verificationCode || '—'}\n\nWhen they arrive they'll show an arrival code to confirm it's really them.`,
   });
   logger.info(`En-route email sent to ${email}`);
 };

@@ -19,7 +19,7 @@
 | P2-3 | Location / ETA | ⏳ not started | — |
 | **NEW-1** | **Push the client when a worker declines** | ⏳ open | — |
 | **NEW-2** | **Gate the worker area on a verified email** | ⏳ open | 🔸 half-built |
-| **NEW-8** | **Accept lat/lng on booking, surface to worker** | ⏳ open | ✅ wired |
+| **NEW-8** | **Coordinates on booking — keys renamed, worker gets none** | ✅ built | ⚠️ read this |
 | **NEW-9** | **Google OAuth for client sign-in (client-side ID token)** | ✅ built | legacy |
 | **NEW-10** | **Browser-mediated Google sign-in (works in Expo Go)** | ✅ built | ✅ wired |
 | **NEW-11** | **Email + password is the primary identity (phone → contact only)** | ✅ built | ✅ wired |
@@ -27,6 +27,7 @@
 | **NEW-13** | **Website client auth (same accounts as the app), on the site itself** | ✅ built | n/a — website |
 | **NEW-14** | **Service Catalogue flattened to 2 levels (Category → Service)** | ✅ built | ⚠️ read this |
 | **NEW-15** | **New legal doc: Worker Agreement** | ✅ built | ℹ️ auto |
+| **NEW-16** | **Live ETA phase A: distance + traffic-aware ETA, no coordinates out** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -312,29 +313,164 @@ Not worth starting until you want it — everything else is done.
 
 ---
 
-## NEW-8 · Client location on booking — accept `latitude` / `longitude`
+## NEW-8 · Client location on booking — ✅ BUILT, but **the field names changed**
 
-The app now asks for foreground location on first launch (iOS "When in use",
-Android coarse+fine). When a booking is submitted, the app attaches `latitude`
-and `longitude` as string fields on the `POST /api/contact` form body.
+> **Read this even if you think you already implement it.** The keys the app
+> used to send are now deliberately ignored, and point 2 of the original ask was
+> answered with **no**.
 
-**Ask:**
+### What changed and why
 
-1. **Accept the two optional fields on `POST /api/contact`.** They arrive as
-   strings in the multipart body alongside everything else. Parse to floats and
-   store on the booking document — something like
-   `location: { type: 'Point', coordinates: [lng, lat] }` if you want to query
-   by proximity later, or just `clientLat` / `clientLng` if not.
+The original ask was to accept `latitude` / `longitude` on `POST /api/contact`.
+The app was sending the phone's current fix — cached up to 30 minutes — on
+**every** booking. That was harmless while the backend threw it away. Now that
+it drives a real distance and ETA, it is not:
 
-2. **Surface them on `GET /api/worker/jobs/:id`** so the worker-side job screen
-   can show a map pin or "X km away" later. The field can be
-   `clientLocation: { lat, lng } | null`.
+> A client books their mother's flat from their office. The fix is the office.
+> We tell them their professional is "about 6 km away" from a place nobody is
+> going, and we keep a record of where they were standing when they had no idea
+> they were being asked.
 
-3. **Never surface them on `GET /api/contact/track/:code`** — the client's
-   coordinates must not leak back to a tracker URL anyone with the code can open.
+So the coordinate is only meaningful once someone has **confirmed they are at
+the address they typed**, and the wire format now says so.
 
-Low effort — two optional fields in, stored as-is, returned only to the assigned
-worker.
+### The contract
+
+`POST /api/contact` accepts two optional string fields:
+
+```
+atAddressLat    e.g. "5.4836"
+atAddressLng    e.g. "7.0333"
+```
+
+**Only send them when the client has explicitly confirmed they are at the job
+address.** The app does this with an "I'm at this address now" switch on the
+booking form — default **off**, permission requested at the tap rather than on
+screen load, and a refusal turns the switch back off rather than leaving it on
+and silently sending nothing.
+
+Bad pairs, `(0,0)`, and non-numbers are **dropped, not rejected** — nobody
+should fail to book a plumber because their GPS returned nonsense. Remote jobs
+ignore them entirely: there is no doorstep to drive to.
+
+**The old `latitude` / `longitude` keys are ignored.** That is the safety
+mechanism, not an oversight: an app build still sending them is one that took
+the fix without asking, and its bookings correctly fall back to "set off 09:12".
+
+### Point 2 was answered NO — the worker does not get the coordinates
+
+The original ask was to surface `clientLocation: { lat, lng }` on
+`GET /api/worker/jobs/:id`. **It is not there, and that is a decision.**
+
+A phone fix is ~100m accurate at best and may be the wrong building. `address`
+is what the client typed and is what a worker must navigate by. Handing over a
+pin that quietly disagrees with the address sends someone to the wrong gate,
+which is a worse failure than having no pin. The coordinate exists to compute
+the estimate below and nothing else.
+
+Point 3 stands and is enforced: the client's coordinates never appear on
+`GET /api/contact/track/:code`.
+
+---
+
+## NEW-16 · Live ETA, phase A — ✅ BUILT (app: two small wires)
+
+How far off the worker is, once they have set off. Captured **once**, at "On my
+way" — not streamed. A moving pin costs battery, data and a realtime channel to
+answer a question ("roughly how long?") that one fix answers.
+
+### `Travel` — the shape every surface receives
+
+```jsonc
+{
+  "startedAt":   "2026-08-25T09:12:00Z",  // when they set off; fixed, never moves
+  "distanceKm":  6.2,      // straight line, or null
+  "etaMinutes":  18,       // drive time, or null (see below)
+  "source":      "google", // "google" | "straight-line" | null
+  "updatedAt":   "2026-08-25T09:12:00Z",  // an ETA is only as good as this
+  "line":        "About 18 min away"      // ← RENDER THIS
+}
+```
+
+`null` until the worker sets off, and on remote jobs always.
+
+**Render `line`. Do not compose your own sentence from `distanceKm`.** It is
+written server-side (`utils/travelEstimate.js`) so the app, the website tracker,
+the account and the en-route email cannot drift into four different answers —
+and, more importantly, so that **a straight-line distance is never turned into a
+time**. 6 km straight-line is not 12 minutes in Lagos; a client who plans around
+an invented number blames the worker standing at their gate.
+
+`distanceKm` / `etaMinutes` / `source` are there for a progress bar or an icon,
+or to style a measured number differently from a rough one — not for a sentence
+you write yourself.
+
+The three honest levels, and every one of them ships:
+
+| Known | `line` reads |
+|---|---|
+| both ends + a routing provider configured | `About 18 min away` (or `Arriving shortly` under 5 min) |
+| both ends, no provider | `About 6 km away` / `Under 1 km away` |
+| only the set-off time | `On the way` |
+
+The last is not a failure. Website bookings carry no coordinates, and a worker
+can decline the permission. **`GOOGLE_MAPS_API_KEY` on Render is what turns
+"about 6 km away" into "~18 min away"** — without it the feature still ships,
+it just says less.
+
+### Where `travel` now appears
+
+```
+GET   /api/contact/track/:code        → data.travel
+GET   /api/client/bookings            → data[].travel
+GET   /api/worker/jobs                → data[].travel      (what the CLIENT sees)
+GET   /api/worker/jobs/:id            → data.travel
+PATCH /api/worker/jobs/:id/on-my-way  → data.travel
+PATCH /api/worker/jobs/:id/position   → data.travel        ← new endpoint
+```
+
+**No coordinates are in any of these — in either direction.** The worker's
+position and the client's position are both `select: false` on the model and
+neither leaves the server. A client cannot watch where a worker is (which the
+worker never agreed to), and a worker cannot find a client's home from a
+tracking code.
+
+The worker is shown the same `travel` their client is reading, on purpose: they
+should know the number they are being measured against, and say so in the chat
+if it looks wrong, rather than be argued with at the gate.
+
+### App wiring
+
+**1. `PATCH /api/worker/jobs/:id/on-my-way` now takes an optional body:**
+
+```jsonc
+{ "latitude": 5.5290, "longitude": 7.0180 }   // where the worker is setting off from
+```
+
+Optional in the strongest sense — **the stage advances either way.** A worker
+who declined the permission, or whose GPS will not answer, must never be blocked
+from starting a job. Take the fix uncached and bounded (the app uses a 6s race);
+`null` is a supported answer.
+
+**2. `PATCH /api/worker/jobs/:id/position` — new.** Same body. Re-measures
+mid-journey and **changes no stage**, so it is safe to call repeatedly. Returns
+`{ data: { travel } }` only.
+
+Call it when the worker **foregrounds the job screen**, not on a timer: it is a
+round trip on the worker's own data, and an estimate only needs to be fresh when
+somebody is looking at it. Outside `en_route` it is a no-op that returns the
+current `travel` rather than an error — the app is allowed to be a beat behind
+the worker who just tapped "I've arrived".
+
+If a live map is ever worth building, this endpoint is where it starts. It is
+not something a map would replace.
+
+### Not in the push body
+
+En-route pushes still carry no distance and no ETA. They render on lock screens
+in public, and "about 2 km away" tells a stranger reading over a shoulder that
+somebody is about to be at this person's door. The en-route **email** does carry
+the line — that is behind an inbox.
 
 ---
 

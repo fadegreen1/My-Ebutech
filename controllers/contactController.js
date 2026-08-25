@@ -18,6 +18,8 @@ const {
 const { resolveSelection } = require('./serviceCatalogController');
 const { isStateActive } = require('../utils/regions');
 const { professionForJob } = require('../utils/professionForJob');
+const { readPoint } = require('../utils/geo');
+const { travelView } = require('../utils/travelEstimate');
 const { notifyWorker, notifyBooking } = require('../utils/push');
 const { sendSms } = require('../utils/sms');
 const escapeRegex = require('../utils/escapeRegex');
@@ -184,6 +186,27 @@ exports.submitContactForm = async (req, res, next) => {
       message,
       attachments,
       consent: consent === true || consent === 'true' || consent === 'on',
+      // Where the job is, when the client told us. Always optional: a website
+      // booking has none, and so does anyone who declined the permission or
+      // said no. Everything downstream falls back to the typed address.
+      //
+      // THE KEYS ARE NAMED `atAddress*` ON PURPOSE, and this is the whole
+      // safeguard. A phone's current fix is NOT the job's location — a client
+      // books their mother's flat from their office, and the fix is the
+      // office. Storing that would put a wrong ETA in front of the client and
+      // keep a record of somewhere they never meant to tell us about.
+      //
+      // So the app may only fill these in once the client has confirmed they
+      // are AT the address they typed. An older build that sends the raw
+      // `latitude`/`longitude` it always sent is ignored here — deliberately.
+      // It falls back to "set off 09:12", which is true, where the alternative
+      // was a confident number built on a guess.
+      clientLocation: (function () {
+        // A remote job has no doorstep to drive to, so a fix would be noise.
+        if (remote) return null;
+        const p = readPoint(req.body, 'atAddressLat', 'atAddressLng');
+        return p ? { lat: p.lat, lng: p.lng, source: 'app', capturedAt: new Date() } : null;
+      })(),
       status: 'pending', // Always starts as Pending per workflow spec
       ipAddress: req.ip,
     };
@@ -319,6 +342,14 @@ exports.trackInquiry = async (req, res, next) => {
         createdAt: inquiry.createdAt,
         updatedAt: inquiry.updatedAt,
         appointmentDate: inquiry.appointmentDate || null,
+        // How far off the worker is, once they have set off.
+        //
+        // travelView() carries NO COORDINATES — not the worker's and not the
+        // client's. This endpoint is opened by anyone holding a booking code,
+        // which includes the assigned worker, so a coordinate here would be a
+        // way to watch where somebody is. Only the derived distance, the ETA
+        // and a ready-made line ever leave.
+        travel: travelView(inquiry.travel),
         assignedWorker: worker,
         // Payment (safe subset) so the tracker can show the pay screen.
         payment: inquiry.payment && inquiry.payment.status && inquiry.payment.status !== 'none' ? {

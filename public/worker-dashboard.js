@@ -743,7 +743,15 @@
                '<button class="btn btn-ghost" data-action="decline" data-id="' + id + '">Can\'t take this job</button>' +
                '<p class="hint">Tap when you set off. Please do this quickly, or the job may be reassigned.</p>';
       case 'en_route':
-        return '<button class="btn" data-action="arrived" data-id="' + id + '">I\'ve arrived at the location</button>' +
+        // Show the worker the SAME line the client is reading. If the client
+        // has been told "about 18 min away", the worker needs to know that is
+        // the number they are being measured against — and if it is wrong,
+        // that they should say so in the chat rather than be surprised at the
+        // gate. Never a coordinate: this is the derived line and nothing else.
+        return (j.travel && j.travel.line
+                 ? '<p class="hint">Your client is seeing: <strong>' + esc(j.travel.line) + '</strong></p>'
+                 : '') +
+               '<button class="btn" data-action="arrived" data-id="' + id + '">I\'ve arrived at the location</button>' +
                '<p class="hint">The client will get a 6-digit code to confirm it\'s really you.</p>';
       case 'arrived':
         return (hasScanner
@@ -1583,11 +1591,49 @@
       return;
     }
 
-    var paths = {
-      accept: '/accept', 'on-my-way': '/on-my-way', arrived: '/arrived',
-    };
+    if (action === 'on-my-way') {
+      // Attach where they are setting off from, so the client gets a distance
+      // rather than just "on the way". Best-effort in the strongest sense: the
+      // request goes either way, and a worker who blocks the permission or has
+      // no fix simply produces a booking with no estimate. Nothing here waits
+      // on the browser for longer than five seconds — the job has to advance.
+      btn.disabled = true;
+      whereAmI().then(function (p) {
+        btn.disabled = false;
+        run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + '/on-my-way', 'PATCH', p || {}));
+      });
+      return;
+    }
+
+    var paths = { accept: '/accept', arrived: '/arrived' };
     if (!paths[action]) return;
     run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + paths[action], 'PATCH'));
+  }
+
+  /**
+   * The browser's one-shot position, or null. Never rejects.
+   *
+   * getCurrentPosition has no timeout of its own worth trusting — on a desktop
+   * with no GPS it can hang until the user answers a permission prompt they
+   * have wandered away from. The wrapper below is what guarantees the tap does
+   * something within five seconds.
+   */
+  function whereAmI() {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) return resolve(null);
+      var done = false;
+      var finish = function (v) { if (!done) { done = true; resolve(v); } };
+      setTimeout(function () { finish(null); }, 5000);
+      try {
+        navigator.geolocation.getCurrentPosition(
+          function (pos) {
+            finish({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+          },
+          function () { finish(null); },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 },
+        );
+      } catch (e) { finish(null); }
+    });
   }
 
   function run(btn, id, promise) {

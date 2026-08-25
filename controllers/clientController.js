@@ -13,6 +13,7 @@ const ContactInquiry = require('../models/ContactInquiry');
 const { unreadByBooking } = require('./jobMessageController');
 const AppError = require('../utils/AppError');
 const { isExpoPushToken } = require('../utils/push');
+const { travelView } = require('../utils/travelEstimate');
 
 function escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -49,7 +50,10 @@ exports.myBookings = async (req, res, next) => {
     const bookings = await ContactInquiry.find(bookingQuery(req.client))
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage status isRemote serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount payment review');
+      // `travel` is selected, `travel.from` is NOT — the coordinate half of it
+      // is `select: false` on the model and stays unloaded, so there is nothing
+      // here for travelView() to leak even by accident.
+      .select('trackingCode stage status isRemote serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount payment review travel');
 
     // Unread message counts for the badges, in one aggregate rather than one
     // query per booking. Degrades to no badges rather than failing the list.
@@ -72,6 +76,9 @@ exports.myBookings = async (req, res, next) => {
         createdAt: b.createdAt,
         updatedAt: b.updatedAt,
         appointmentDate: b.appointmentDate || null,
+        // How far off the professional is, once they have set off. Null before
+        // and after. Carries no coordinates — see utils/travelEstimate.js.
+        travel: travelView(b.travel),
         worker: b.assignedWorker && b.assignedWorker.id ? {
           name: b.assignedWorker.name,
           profession: b.assignedWorker.profession,

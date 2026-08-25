@@ -3724,6 +3724,12 @@ body.svc-nav-hidden .svc-toolbar { top: 0; }
   content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gold);
   box-shadow: 0 0 0 4px rgba(212,175,55,0.18);
 }
+/* The distance/ETA under the live line. Indented to sit under the text rather
+   than the dot (8px dot + 8px gap), so the two read as one block. */
+.track-eta {
+  margin: -12px 0 18px 16px; font-size: 13px; color: var(--gray); line-height: 1.5;
+}
+.track-eta-since { opacity: 0.8; white-space: nowrap; }
 
 /* ── Tracker: rating form ────────────────────────────────────────────────── */
 .track-rate { margin-top: 18px; }

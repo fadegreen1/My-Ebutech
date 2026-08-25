@@ -53,6 +53,8 @@ router.get('/jobs/:id', protectWorker, jobController.getJob);
 router.patch('/jobs/:id/accept', protectWorker, jobController.accept);
 router.patch('/jobs/:id/decline', protectWorker, jobController.decline);
 router.patch('/jobs/:id/on-my-way', protectWorker, jobController.onMyWay);
+// Refresh the distance/ETA mid-journey. Changes no stage — see the controller.
+router.patch('/jobs/:id/position', protectWorker, jobController.updatePosition);
 router.patch('/jobs/:id/arrived', protectWorker, jobController.arrived);
 router.post('/jobs/:id/validate', protectWorker, jobController.validateArrival);
 router.post('/jobs/:id/complete', protectWorker, jobController.complete);

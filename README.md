@@ -179,8 +179,25 @@ awaiting_payment → paid → closed` (plus `cancelled`).
   per-booking contact detail, not a login. Saved addresses, account deletion.
 - Receipts, booking recovery by email
 - Legal suite + `/api/legal` + `/api/app-config`
+- **Live ETA, phase A** — the worker's position is captured once at "On my way",
+  and the client is told *"About 18 min away · set off 09:12"* on the tracker,
+  in their account, in the app and in the en-route email. Re-measured by
+  `PATCH /api/worker/jobs/:id/position` when the worker foregrounds the job.
 
-**Not built:** live tracking / ETA (Phase 7 — needs a routing-provider decision).
+  Three rules, in `utils/travelEstimate.js` and `utils/geo.js`:
+  **(1)** a straight-line distance is never turned into a time — a minutes
+  figure appears only when a routing provider measured real roads;
+  **(2)** no coordinate leaves the server, in either direction — the client
+  cannot watch the worker, the worker cannot locate the client's home from a
+  tracking code; **(3)** a client's coordinate is stored only when they ticked
+  *"I'm at this address now"*, because a phone's fix is not the job's address.
+
+  Set **`GOOGLE_MAPS_API_KEY`** on Render to turn *"about 6 km away"* into
+  *"~18 min away"*. Without it the feature still ships and just says less.
+  Verify with `node scripts/check-eta.js` and `node scripts/check-eta-ui.js`.
+
+**Not built:** live GPS map (phase B — a moving pin needs the worker's explicit
+per-job consent, since it is exactly what rule 2 above refuses).
 
 ### SEO
 

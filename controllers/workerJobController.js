@@ -39,6 +39,8 @@ const { sendSms } = require('../utils/sms');
 const { notifyBooking } = require('../utils/push');
 const arrivalQr = require('../utils/arrivalQr');
 const { unreadByBooking } = require('./jobMessageController');
+const { readPoint } = require('../utils/geo');
+const { estimate, travelView } = require('../utils/travelEstimate');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -81,14 +83,37 @@ function jobView(j) {
     // 'assigned' either way — accepting is a timestamp, not a new stage, so
     // nothing downstream had to change.
     accepted: !!(j.stageTimes && j.stageTimes.acceptedAt),
+    // What the CLIENT is being told about the journey — the same object the
+    // tracker renders, so a worker can see the number their client is planning
+    // around and is not surprised by it. No coordinates, in either direction.
+    //
+    // The client's own coordinates are NOT here, and that is a decision rather
+    // than an omission. They exist to compute this estimate and nothing else.
+    // A phone fix is not a street address: it is 100m-accurate at best, and it
+    // could be the wrong building. `address` is what the client typed and is
+    // what a worker must navigate by — handing over a pin that quietly
+    // disagrees with it would send someone to the wrong gate, which is a worse
+    // failure than having no pin at all.
+    travel: travelView(j.travel),
     times: j.stageTimes,
     createdAt: j.createdAt,
   };
 }
 
+// Exposed so scripts/check-eta.js can assert what a worker actually receives.
+// The leak this guards is not hypothetical: `clientLocation` is loaded onto
+// this document on purpose, two lines below, and one spread of `...j` would put
+// somebody's home address on the wire.
+exports.__jobView = jobView;
+
 // Load a job and assert it belongs to the logged-in worker.
+// `+clientLocation` and `+travel.from` are pulled in explicitly because both are
+// `select: false` on the model — they are somebody's position, and the default
+// for a position is "not loaded". They are used for the arithmetic below and
+// never reach jobView().
 async function loadOwnedJob(req) {
-  const job = await ContactInquiry.findById(req.params.id).select('+arrival.codeHash +arrival.code');
+  const job = await ContactInquiry.findById(req.params.id)
+    .select('+arrival.codeHash +arrival.code +clientLocation +travel.from');
   if (!job) throw new AppError('Job not found.', 404);
   const assignedId = job.assignedWorker && job.assignedWorker.id;
   if (!assignedId || String(assignedId) !== String(req.worker._id)) {
@@ -249,7 +274,65 @@ exports.decline = async (req, res, next) => {
   }
 };
 
-/** PATCH /api/worker/jobs/:id/on-my-way   assigned → en_route */
+/**
+ * Work out how far off the worker is and write it onto the job.
+ *
+ * Shared by "on my way" and the position refresh. Returns nothing and throws
+ * nothing: an ETA is a nicety, and a worker who set off really did set off
+ * whether or not a mapping provider felt like answering (rule 6).
+ *
+ * `job` must have been loaded with `+clientLocation`, or there is nothing to
+ * measure to and every journey silently becomes "on the way".
+ */
+async function recordTravel(job, req, { startedAt } = {}) {
+  const had = job.travel || {};
+  // Set once. A refresh re-measures the distance but must not move the moment
+  // they left: "set off 09:12" is the one fact here that cannot become less
+  // true as the journey goes on.
+  const began = had.startedAt || startedAt || new Date();
+
+  try {
+    const from = readPoint(req.body);
+    const to = job.clientLocation && job.clientLocation.lat != null
+      ? { lat: job.clientLocation.lat, lng: job.clientLocation.lng }
+      : null;
+
+    const est = await estimate(from, to);
+
+    // NOTHING NEW WAS MEASURED — no fix from the worker, or a client who never
+    // shared a location. Keep whatever we had and only record that the journey
+    // has begun.
+    //
+    // Without this, a refresh call that arrives without a usable position wipes
+    // a perfectly good "About 18 min away" back to "On the way". A stale
+    // estimate carrying an honest `updatedAt` is far better than none: the
+    // client can see when it was worked out and judge it themselves.
+    if (est.distanceKm === null) {
+      job.travel = { ...had, startedAt: began };
+      return;
+    }
+
+    job.travel = {
+      startedAt: began,
+      from: { lat: from.lat, lng: from.lng, at: new Date() },
+      ...est,
+    };
+  } catch (err) {
+    logger.warn(`Travel estimate failed for ${job.trackingCode}: ${err.message}`);
+    job.travel = { ...had, startedAt: began };
+  }
+}
+
+// Exposed for scripts/check-eta.js. The rule worth holding here — a refresh
+// must never leave the client knowing LESS than before — is invisible from the
+// outside and easy to undo by accident.
+exports.__recordTravel = recordTravel;
+
+/**
+ * PATCH /api/worker/jobs/:id/on-my-way   assigned → en_route
+ * Body (all optional): { latitude, longitude } — where the worker is setting
+ * off from. Used once, for the distance and ETA; never sent to the client.
+ */
 exports.onMyWay = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
@@ -262,26 +345,73 @@ exports.onMyWay = async (req, res, next) => {
     if (job.stage !== 'assigned') {
       return next(new AppError('You can only start heading out for a newly assigned job.', 409));
     }
+    const enRouteAt = new Date();
     job.stage = 'en_route';
     job.status = statusForStage('en_route');
     job.stageTimes = job.stageTimes || {};
-    job.stageTimes.enRouteAt = new Date();
+    job.stageTimes.enRouteAt = enRouteAt;
+    // Awaited, so the client's tracker has the estimate the moment the push
+    // lands — but capped at four seconds inside utils/routing.js, because the
+    // worker is sitting looking at a spinner while this runs.
+    await recordTravel(job, req, { startedAt: enRouteAt });
     await job.save();
 
     if (emailEnabled()) {
       sendClientWorkerEnRouteEmail({
         name: job.name, email: job.email,
+        // The estimate, in the email too — an email that says "on the way" and
+        // nothing else makes the client open the app to learn the one thing
+        // the email could have told them.
+        travel: travelView(job.travel),
         worker: { name: req.worker.fullName, profession: req.worker.profession, phone: req.worker.phone, verificationCode: req.worker.verificationCode },
       }).catch((e) => logger.error(`En-route email failed: ${e.message}`));
     }
     notifyBooking(job, {
       title: 'EBUTECH',
+      // No distance or ETA in the push body. It renders on a lock screen in
+      // public (rule 5), and "about 2 km away" tells a stranger reading over a
+      // shoulder that somebody is about to be at this person's door.
       body: 'Your professional is on the way.',
       data: { type: 'worker_en_route', code: job.trackingCode },
     }).catch(() => {});
 
-    logger.info(`Job ${job.trackingCode}: worker ${req.worker.workerNumber} EN ROUTE`);
+    const t = job.travel || {};
+    logger.info(`Job ${job.trackingCode}: worker ${req.worker.workerNumber} EN ROUTE`
+      + (t.etaMinutes ? ` (~${t.etaMinutes} min)` : t.distanceKm ? ` (${t.distanceKm} km)` : ' (no estimate)'));
     res.status(200).json({ status: 'success', data: jobView(job) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * PATCH /api/worker/jobs/:id/position   { latitude, longitude }
+ *
+ * Re-measure the journey. Stage does not change — this is the *only* endpoint
+ * in this file that moves nothing, which is why it is safe to call repeatedly.
+ *
+ * WHY THIS IS PULLED, NOT PUSHED
+ * A live moving pin needs a socket open for the length of a drive across
+ * Lagos, on a worker's own data and battery, so a client can watch a dot. This
+ * costs one request whenever the app decides it is worth one — typically when
+ * the worker foregrounds it — and answers the only question the client
+ * actually has. If a dot on a map is ever worth building, this endpoint is
+ * where it starts, not something it replaces.
+ *
+ * The response deliberately carries only the derived view: a worker calling
+ * this does not get told where their client is.
+ */
+exports.updatePosition = async (req, res, next) => {
+  try {
+    const job = await loadOwnedJob(req);
+    if (job.stage !== 'en_route') {
+      // Not an error worth shouting about — the app can easily be a beat
+      // behind the worker, who may have tapped "I've arrived" a second ago.
+      return res.status(200).json({ status: 'success', data: { travel: travelView(job.travel) } });
+    }
+    await recordTravel(job, req);
+    await job.save();
+    res.status(200).json({ status: 'success', data: { travel: travelView(job.travel) } });
   } catch (err) {
     next(err);
   }

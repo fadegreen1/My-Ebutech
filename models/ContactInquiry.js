@@ -270,6 +270,62 @@ const contactInquirySchema = new mongoose.Schema(
       trim: true,
       maxlength: [100, 'Technician name cannot exceed 100 characters'],
     },
+    // ── Where the job is ────────────────────────────────────────────────────
+    // Sent by the app when the client books, if they allowed location. Optional
+    // and always will be: a booking made on the website, or by someone who
+    // declined the permission, has none, and everything downstream degrades to
+    // the typed address.
+    //
+    // SELECT:FALSE IS LOAD-BEARING. These coordinates are a person's home. They
+    // go to the assigned worker and to nobody else — never to the public
+    // tracker, which anyone holding a booking code can open. Making them opt-in
+    // at the query means a new endpoint cannot leak them by forgetting to strip
+    // a field; it has to ask.
+    clientLocation: {
+      type: {
+        lat: { type: Number },
+        lng: { type: Number },
+        // How the fix was obtained, for support: 'app' today, room for
+        // 'geocoded' if the address is ever resolved server-side.
+        source: { type: String, trim: true, default: 'app' },
+        capturedAt: { type: Date },
+      },
+      default: null,
+      select: false,
+    },
+
+    // ── The journey, once the worker sets off ───────────────────────────────
+    // Phase A of live tracking (docs/PRODUCT-SPEC.md §9): captured ONCE when
+    // the worker taps "On my way", not streamed. That is the whole design — a
+    // moving pin costs battery, data and a realtime channel, and the question a
+    // client actually has is "roughly how long", which one fix answers.
+    //
+    // The worker's coordinates live here and NEVER reach the client. A client
+    // who can watch where a worker is has something the worker never agreed to;
+    // only the derived distance and ETA are ever sent out.
+    travel: {
+      startedAt: { type: Date, default: null },
+      // Where the worker was when they set off. select:false for the same
+      // reason as clientLocation, pointing the other way.
+      from: {
+        type: {
+          lat: { type: Number },
+          lng: { type: Number },
+          at: { type: Date },
+        },
+        default: null,
+        select: false,
+      },
+      /** Straight line, kilometres. Always available when both ends are known. */
+      distanceKm: { type: Number, default: null },
+      /** Drive time in minutes. Null unless a routing provider is configured. */
+      etaMinutes: { type: Number, default: null },
+      /** 'google' when routed, 'straight-line' when only the distance is known. */
+      etaSource: { type: String, trim: true, default: null },
+      /** When the estimate was last worked out — an ETA is only as good as this. */
+      updatedAt: { type: Date, default: null },
+    },
+
     // ── Worker assignment (Worker Assignment Workflow) ──────────────────────
     // Snapshot of the assigned Worker at the moment of assignment (name, phone,
     // profession, verification code) — matches the same snapshot pattern used

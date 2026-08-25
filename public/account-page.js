@@ -56,7 +56,9 @@
     catalogueError: null,
     states: null,          // { active: [...], all: [...] }
     book: { category: '', service: '', state: '', address: '', propertyType: '',
-            preferredDate: '', message: '', consent: false },
+            preferredDate: '', message: '', consent: false,
+            // "I'm at this address now" — off unless the client says otherwise.
+            atAddress: false },
     booking: false,        // a submission is in flight
     // ── EBUCHAT ──
     conversations: null,
@@ -663,10 +665,18 @@
       h += '<div class="card"><div class="group-title" style="margin:0 0 12px 0">Progress</div>';
       h += journey.map(function (step, i) {
         var done = i < idx, now = i === idx;
+        // How far off they are, hung on the step it describes rather than
+        // floated somewhere else on the screen. Only while it is the CURRENT
+        // step: once they have arrived, "about 6 km away" is a fossil.
+        var eta = (now && step.key === 'en_route' && d.travel && d.travel.line)
+          ? '<span class="tl-eta">' + esc(d.travel.line)
+            + (d.travel.startedAt ? ' · set off ' + esc(P.clockOf(d.travel.startedAt)) : '')
+            + '</span>'
+          : '';
         return '<div class="tl-row' + (done ? ' is-done' : '') + (now ? ' is-now' : '') + '">' +
           '<span class="tl-rail"><span class="tl-dot"></span>' +
             (i < journey.length - 1 ? '<span class="tl-line"></span>' : '') + '</span>' +
-          '<span class="tl-label">' + esc(step.label) + '</span>' +
+          '<span class="tl-label">' + esc(step.label) + eta + '</span>' +
         '</div>';
       }).join('');
       if (remote) {
@@ -1285,6 +1295,28 @@
       h += '<input class="field" id="bkAddress" data-book="address" maxlength="300" ' +
         'placeholder="Plot 23, Mbaise Road, New Owerri" value="' + esc(b.address) + '" />';
 
+      // "I'm at this address now" — the same opt-in as the app, worded the
+      // same. A browser's position is not the job's position: somebody books
+      // their mother's flat from their office and the fix is the office.
+      // Attaching it anyway would put a confident wrong distance in front of
+      // the client AND keep a record of where they were sitting. Default off,
+      // and the permission is asked at the tap, not on page load.
+      // `type="button"` matters: this sits INSIDE #bookForm, and a bare
+      // <button> in a form defaults to type="submit" — tapping the toggle
+      // would submit a half-filled booking.
+      h += '<button type="button" class="duty at-here' + (b.atAddress ? ' is-on' : '') + '" ' +
+        'data-action="at-here" role="switch" aria-checked="' + (b.atAddress ? 'true' : 'false') + '">' +
+        '<span class="duty-body">' +
+          '<span class="duty-label">I\'m at this address now</span>' +
+          '<span class="duty-hint">' +
+            (b.atAddress
+              ? 'We\'ll use your location to show how far away your professional is.'
+              : 'Optional. Turn on for a live distance while your professional travels.') +
+          '</span>' +
+        '</span>' +
+        '<span class="duty-switch"><span class="duty-knob"></span></span>' +
+      '</button>';
+
       h += '<label class="field-label" for="bkProperty" style="margin-top:14px">Property type</label>';
       h += '<select class="field" id="bkProperty" data-book="propertyType">' +
         '<option value="">Choose one</option>' +
@@ -1764,6 +1796,8 @@
     var backEl = t.closest('[data-back]');
     if (backEl) { goBack(backEl.dataset.back); return; }
 
+    if (t.closest('[data-action="at-here"]')) { toggleAtAddress(); return; }
+
     var goEl = t.closest('[data-go]');
     if (goEl) { go(goEl.dataset.go); return; }
 
@@ -1887,6 +1921,76 @@
     state.booking = true;
     render();
 
+    // Take the fix at SUBMIT, not when the toggle was flipped. They may have
+    // turned it on, then spent two minutes typing — and a browser is free to
+    // hand back a cached position anyway, which is why maximumAge is short.
+    var coords = b.atAddress && !remote ? whereAmI() : Promise.resolve(null);
+    coords.then(function (at) { sendBooking(form, c, b, remote, at); });
+  }
+
+  /**
+   * "I'm at this address now."
+   *
+   * Turning it ON asks the browser for the permission there and then, because
+   * that is the moment the ask makes sense. A prompt fired on page load, before
+   * anyone knows what it is for, is the kind that gets blocked forever.
+   *
+   * A refusal turns the switch back OFF rather than leaving it on and silently
+   * sending nothing — a control that says yes while doing no is worse than one
+   * that admits it could not.
+   */
+  function toggleAtAddress() {
+    var b = state.book;
+    if (b.atAddress) { b.atAddress = false; paintAtAddress(); return; }
+    whereAmI().then(function (at) {
+      b.atAddress = !!at;
+      paintAtAddress();
+      if (!at) {
+        toast('Location is blocked for this site, so we cannot use it. '
+            + 'Your booking works fine without it.', 'error');
+      }
+    });
+  }
+
+  /**
+   * Repaint just the switch.
+   *
+   * Not a full render(): this sits in the middle of a form somebody is filling
+   * in, and redrawing the lot to move one knob would throw away their cursor
+   * and their scroll position. Same reasoning as the character counter above.
+   */
+  function paintAtAddress() {
+    var el = document.querySelector('[data-action="at-here"]');
+    if (!el) return;
+    var on = !!state.book.atAddress;
+    el.classList.toggle('is-on', on);
+    el.setAttribute('aria-checked', on ? 'true' : 'false');
+    var hint = el.querySelector('.duty-hint');
+    if (hint) {
+      hint.textContent = on
+        ? "We'll use your location to show how far away your professional is."
+        : 'Optional. Turn on for a live distance while your professional travels.';
+    }
+  }
+
+  /** The browser's position, or null. Never rejects, never waits past 5s. */
+  function whereAmI() {
+    return new Promise(function (resolve) {
+      if (!navigator.geolocation) return resolve(null);
+      var done = false;
+      var finish = function (v) { if (!done) { done = true; resolve(v); } };
+      setTimeout(function () { finish(null); }, 5000);
+      try {
+        navigator.geolocation.getCurrentPosition(
+          function (p) { finish({ lat: p.coords.latitude, lng: p.coords.longitude }); },
+          function () { finish(null); },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 },
+        );
+      } catch (e) { finish(null); }
+    });
+  }
+
+  function sendBooking(form, c, b, remote, at) {
     api('POST', '/api/contact', {
       name: c.fullName,
       email: c.email,
@@ -1906,11 +2010,15 @@
       // "Send me the same person as last time". A booking code, never a worker
       // id — the server proves the booking is this client's before honouring it.
       repeatFromCode: b.repeatFrom || undefined,
+      // Only present when the client said they are standing at the address —
+      // the key name is the contract. See controllers/contactController.js.
+      atAddressLat: at ? String(at.lat) : undefined,
+      atAddressLng: at ? String(at.lng) : undefined,
     }).then(function (d) {
       var code = (d && d.data && (d.data.trackingCode || d.data.code)) || null;
       state.booking = false;
       state.book = { category: '', service: '', state: '', address: '', propertyType: '',
-                     preferredDate: '', message: '', consent: false,
+                     preferredDate: '', message: '', consent: false, atAddress: false,
                      repeatFrom: null, repeatName: null };
       toast('Booking received.', 'ok');
       // Straight to the new booking — the thing they now want to look at is
