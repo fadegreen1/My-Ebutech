@@ -401,11 +401,41 @@ exports.downloadDocument = async (req, res, next) => {
       return next(new AppError('Stored file is missing.', 404));
     }
 
-    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
-    res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+    // NEVER echo doc.mimeType. It is the Content-Type the APPLICANT put on the
+    // multipart part, and /api/careers/apply needs no login — so it is a string
+    // chosen by anyone on the internet. Served back as `text/html` with an
+    // inline disposition, the document ran as script on the admin panel's own
+    // origin, with the admin's session, and the CSP allows 'unsafe-inline'.
+    //
+    // The filter now rejects those uploads, but rows written BEFORE this fix
+    // still carry whatever was recorded, so the safe type has to be decided
+    // here as well: from the extension WE chose at write time, against a
+    // server-side allowlist, defaulting to a type no browser will execute.
+    //
+    // `nosniff` does not help on its own — it stops a browser overriding the
+    // declared type, and the declared type was the problem.
+    const SAFE_TYPES = {
+      '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+      '.webp': 'image/webp', '.pdf': 'application/pdf',
+      '.doc': 'application/msword',
+      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    };
+    const storedExt = path.extname(safeName).toLowerCase();
+    const contentType = SAFE_TYPES[storedExt] || 'application/octet-stream';
+
+    // Only a type that renders harmlessly may open in the tab. Everything else
+    // downloads, including anything we cannot positively identify.
+    const canInline = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(contentType);
+    const disposition = (req.query.download === '1' || !canInline) ? 'attachment' : 'inline';
+
+    res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Disposition', `${disposition}; filename="${encodeURIComponent(doc.originalName || safeName)}"`);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // A document opened from the admin panel gets no scripting of its own,
+    // whatever it turns out to contain. Belt and braces behind the two checks
+    // above, and the only one that also covers the Cloudinary path's origin.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; object-src 'none'; sandbox");
     fs.createReadStream(filePath).pipe(res);
   } catch (err) {
     next(err);
