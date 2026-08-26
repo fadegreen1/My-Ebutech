@@ -53,6 +53,13 @@ const startServer = async () => {
   const ensureWorkerAvailability = require('./utils/ensureWorkerAvailability');
   await ensureWorkerAvailability();
 
+  // Populate `phone10` on bookings made before the field existed. Until it is
+  // set, those bookings do not appear in the client's account history — and the
+  // rule it replaces was worse, matching a regex against the raw typed phone so
+  // that "+234 801 234 5678" simply never matched. Idempotent.
+  const ensureBookingPhone10 = require('./utils/ensureBookingPhone10');
+  await ensureBookingPhone10();
+
   // Repair unique indexes on clients that were built without a null-skipping
   // rule. One of those permits only a single document to omit the field, which
   // silently capped sign-ups at one account (see the file for the full story).

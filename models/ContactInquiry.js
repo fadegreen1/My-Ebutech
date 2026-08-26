@@ -25,6 +25,28 @@ const contactInquirySchema = new mongoose.Schema(
       trim: true,
       match: [/^[\+]?[\d\s\-\(\)]{7,20}$/, 'Please provide a valid phone number'],
     },
+    // The last ten digits of `phone`, and the only field anything should MATCH
+    // ON. Kept in step by the pre-save hook below.
+    //
+    // WHY THIS EXISTS. `phone` is whatever the client typed, and the pattern
+    // above deliberately allows spaces, dashes and brackets — a Nigerian
+    // number is very often written "+234 801 234 5678". The account's bookings
+    // list used to find a client's bookings with `new RegExp(last10 + '$')`
+    // against that raw string, so it matched "+2348012345678" and MISSED
+    // "+234 801 234 5678". Four of eight realistic formats missed.
+    //
+    // The effect was silent and bad: the booking simply did not appear in the
+    // client's history, while `clientOwns()` — which strips non-digits before
+    // comparing — happily let them open the same booking by code. Two rules
+    // that must agree, disagreeing.
+    //
+    // Notification already had this field, done this way, for this reason.
+    phone10: {
+      type: String,
+      trim: true,
+      default: null,
+      index: true,
+    },
     // ── Service selection (3-level catalogue: Category → Group → Specific Service) ──
     // Each level stores both the catalogue ObjectId (for joins/reporting) and a name
     // snapshot taken at submission time, so the request stays accurate for job
@@ -423,6 +445,17 @@ contactInquirySchema.index({ 'specificService.id': 1 });
 contactInquirySchema.index({ 'assignedWorker.id': 1, stage: 1 });
 
 // Exclude soft-deleted docs by default
+// Derive phone10 from whatever was typed. A hook rather than a controller line
+// so it cannot be forgotten by a future write path — bookings are created from
+// the public form, the account, the app and the admin panel.
+contactInquirySchema.pre('save', function (next) {
+  if (this.isModified('phone') || !this.phone10) {
+    const d = String(this.phone || '').replace(/\D/g, '');
+    this.phone10 = d.length >= 10 ? d.slice(-10) : null;
+  }
+  next();
+});
+
 contactInquirySchema.pre(/^find/, function (next) {
   this.where({ isDeleted: false });
   next();

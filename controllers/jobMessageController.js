@@ -52,6 +52,11 @@ function clientOwns(booking, client) {
   return false;
 }
 
+// Exposed so scripts/check-booking-ownership.js can compare this rule against
+// the bookings-list query in clientController. They are two rules in two files
+// that must give the same answer, and they did not: see that script.
+exports.__clientOwns = clientOwns;
+
 /** Shape a message for either side. Identical both ways — there is nothing to hide. */
 const view = (m) => ({
   id: m._id,

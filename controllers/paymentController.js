@@ -298,7 +298,15 @@ exports.handleWebhook = async (req, res) => {
     if (job.assignedWorker && job.assignedWorker.id) {
       notifyWorker(job.assignedWorker.id, {
         title: 'Payment received',
-        body: `Client paid for ${job.trackingCode}.`,
+        // NO TRACKING CODE IN THE BODY. It was `Client paid for ${trackingCode}`,
+        // which put a bearer credential on a lock screen: anyone who glances at
+        // a worker's phone in a bus can read the code and open
+        // GET /api/contact/track/:code, which hands back the client's service
+        // and state AND the worker's own name, phone and verification code.
+        //
+        // The identifier already travels in `data`, where the app reads it and
+        // nobody else sees it. Rule 5.
+        body: 'A client has paid for one of your jobs.',
         data: { type: 'payment_confirmed', jobId: String(job._id) },
       }).catch(() => {});
     }
