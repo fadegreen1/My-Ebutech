@@ -28,7 +28,7 @@
 | **NEW-14** | **Service Catalogue flattened to 2 levels (Category → Service)** | ✅ built | ⚠️ read this |
 | **NEW-15** | **New legal doc: Worker Agreement** | ✅ built | ℹ️ auto |
 | **NEW-16** | **Live ETA phase A: distance + traffic-aware ETA, no coordinates out** | ✅ built | ✅ wired |
-| **NEW-17** | **Worker sign-in now locks the ACCOUNT after 5 wrong PINs (new 429)** | ✅ built | ⚠️ read this |
+| **NEW-17** | **Worker sign-in now locks the ACCOUNT after 5 wrong PINs (new 429)** | ✅ built | ✅ already correct |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -2158,6 +2158,13 @@ The 429 was previously only ever the per-IP limiter, which the app could treat
 as "back off quietly". It now also means *this account is locked*, and the
 worker needs to see why. **Show the server's message rather than a generic
 one**, or a worker sits there re-entering a PIN that cannot work.
+
+**The app already does this** — checked, not assumed. `AppError` is operational,
+so `middleware/errorHandler.js` passes `message` through verbatim; `src/api.ts`
+prefers `data.message` over its own `Request failed (429).`; `app/login.tsx`
+renders `e.message`; and nothing in the client retries automatically. No app
+change was needed. Keep it that way: a generic "please try again" here would
+leave a locked-out worker retyping a PIN that cannot work for an hour.
 
 The lockout grows with each further failure: 5 wrong → 1 min, 6 → 5 min,
 7 → 15 min, 8+ → 1 hour. A **successful sign-in clears it**, so a worker who

@@ -30,6 +30,7 @@ node scripts/check-chat-worker.js   # EBUCHAT: phone and desktop, worker side
 node scripts/check-payments.js      # the payment flow, against stubbed models
 node scripts/check-payout-race.js   # a job is paid exactly once, ever
 node scripts/check-worker-auth.js   # how many guesses a worker's PIN survives
+node scripts/check-token-separation.js # can one kind of token open another door?
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -266,3 +267,43 @@ Two things it drove into the design that are easy to get wrong:
 - **The emailed reset link clears it.** Otherwise someone guessing at a worker's
   PIN locks that worker out of their own account *and* out of the way back in —
   the attacker's failures become the victim's problem.
+
+### check-token-separation.js: one secret, six kinds of token
+
+Every JWT here is signed with the same `JWT_SECRET`, and there are six kinds:
+a client session, a worker session, a 180-day `worker_access` grant that only
+un-hides the worker section in the app, an emailed `email_verify` link, an
+OAuth `google_oauth_state`, and an admin session carrying a `sid`.
+
+One secret means every one of them carries a **valid signature at every door**.
+`jwt.verify` will happily hand a middleware the payload of an email link. The
+only thing between them is whether each middleware checks the claim saying what
+the token is *for*. The emailed ones matter most: a link sits in an inbox, in a
+browser history, and in whatever logged the URL on the way.
+
+This was **audited and found sound** — nothing was fixed. It has a check anyway,
+because it is a property that breaks silently the day somebody adds a seventh
+token kind, and nothing about the code would look wrong.
+
+Two things it does deliberately:
+
+- **Every id resolves.** Today a client token also fails at the worker door for
+  a second, accidental reason: `Worker.findById(<a client id>)` finds nothing,
+  because the collections happen not to share ids. That is luck, not a decision,
+  and it would not save `worker_access` (a real *worker* id) at the worker door
+  or `email_verify` (a real *client* id) at the client door. The stand-in
+  returns an active account for any id, so the only thing left under test is the
+  `kind` check.
+- **A crash is not a refusal.** Each middleware wraps its body in a catch-all
+  that turns any internal error into a 401. When the admin door's session guard
+  was deleted on purpose, the next line threw, the catch-all answered 401, and
+  the first version of this check read it as a correct refusal — right for the
+  wrong reason, the same trap as `check-tab-autohide.js` above. The logger now
+  records internal errors and a refusal only counts if the middleware *decided*
+  to say no. With that in place the break is caught on all six wrong tokens
+  instead of only by the static tripwire.
+
+Verified by four deliberate breaks: dropping the `kind` check in `protectClient`
+(the emailed verification link becomes a full session) and in `protectWorker`
+(the 180-day grant becomes a six-month login with no PIN ever entered), dropping
+the admin's live-session requirement, and minting an unlabelled token.
