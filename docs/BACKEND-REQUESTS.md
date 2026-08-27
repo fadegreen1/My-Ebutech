@@ -28,6 +28,7 @@
 | **NEW-14** | **Service Catalogue flattened to 2 levels (Category → Service)** | ✅ built | ⚠️ read this |
 | **NEW-15** | **New legal doc: Worker Agreement** | ✅ built | ℹ️ auto |
 | **NEW-16** | **Live ETA phase A: distance + traffic-aware ETA, no coordinates out** | ✅ built | ✅ wired |
+| **NEW-17** | **Worker sign-in now locks the ACCOUNT after 5 wrong PINs (new 429)** | ✅ built | ⚠️ read this |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -2120,3 +2121,57 @@ Verified by `scripts/check-navigation.js` — every owned screen lights its pare
 the feed lights nothing, back from the feed returns to Bookings or Account
 depending on which door you came through, a cold-opened feed does not leave the
 site, and browser back in the worker portal goes up a screen instead of out.
+
+---
+
+## NEW-17 — Worker sign-in locks the account after 5 wrong PINs ✅ BUILT
+
+`POST /api/worker/auth/login` can now answer **429** for a reason it never did
+before: the *account* is locked, not the IP.
+
+### Why it changed
+
+A worker signs in with a Worker Number and a PIN. The Worker Number is 8
+characters of `crypto.randomInt` from a 31-letter alphabet — about 8.5e11, not
+guessable. The PIN is `[A-Za-z0-9]{4,12}`, and because it is called a PIN a
+worker picks four digits: **ten thousand possibilities**.
+
+The only thing in front of that was the route's per-IP limiter, 15 tries per 15
+minutes — 1,440 a day from one address, so the whole space fell in under a day
+from ten. Tightening the IP limit is the wrong lever: Nigerian carriers put many
+real workers behind one NAT address, so a lower cap locks out workers before it
+inconveniences anyone with a proxy list.
+
+It needs a Worker Number to begin, which is a secret — but one a worker types
+every shift and receives by email. Behind it sit their assigned jobs, each with
+a client's **name, phone number and home address**, and the ability to mark
+oneself on the way to that address.
+
+### What the app must do
+
+| Status | Body | App should… |
+|---|---|---|
+| **401** | `Incorrect Worker Number or PIN.` | as today |
+| **429** | `Too many sign-in attempts. Please try again in N minutes.` | **show the message as given** — it names the wait — and do not auto-retry |
+
+The 429 was previously only ever the per-IP limiter, which the app could treat
+as "back off quietly". It now also means *this account is locked*, and the
+worker needs to see why. **Show the server's message rather than a generic
+one**, or a worker sits there re-entering a PIN that cannot work.
+
+The lockout grows with each further failure: 5 wrong → 1 min, 6 → 5 min,
+7 → 15 min, 8+ → 1 hour. A **successful sign-in clears it**, so a worker who
+mistypes twice in a week never accumulates their way to a lock. Setting a new
+PIN through the emailed link clears it too — otherwise an attacker's guessing
+would lock the real worker out of their own recovery.
+
+### One thing that is deliberately NOT different
+
+A Worker Number that does not exist answers **identically** to one that does —
+same status, same words, and in the same time (the server spends a matching
+bcrypt round on a dummy hash rather than returning early). That includes the
+lockout: hammering a made-up Worker Number gets the same 429. Do not build any
+app behaviour that tries to distinguish "no such worker" from "wrong PIN" — the
+server will not tell you, on purpose. See rule 7 in `CLAUDE.md`.
+
+Held by `scripts/check-worker-auth.js`, verified by re-introducing each hole.

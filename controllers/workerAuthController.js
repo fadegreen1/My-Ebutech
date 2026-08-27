@@ -50,6 +50,87 @@ function sendToken(worker, statusCode, res) {
 
 const PIN_RE = /^[A-Za-z0-9]{4,12}$/;
 
+/* ── PIN brute-force lockout ────────────────────────────────────────────────
+ *
+ * See models/Worker.js for why the per-IP limiter on the route is not enough.
+ * Two layers, because each covers what the other cannot:
+ *
+ *   · The ACCOUNT lock, persisted on the Worker document, survives a restart
+ *     and applies across every Render instance. This is the real defence.
+ *   · An IN-MEMORY counter keyed on whatever Worker Number was typed, real or
+ *     not, so an unknown number that gets hammered is answered exactly like a
+ *     real one that does. Without it, "too many attempts" would appear only for
+ *     accounts that exist and the endpoint becomes the oracle Rule 7 forbids.
+ *     It is deliberately NOT in the database: an attacker choosing random
+ *     Worker Numbers would otherwise write a row per guess.
+ */
+const LOCK_AFTER = 5;                       // free tries before the door closes
+const LOCK_STEPS_MS = [
+  60 * 1000,          //  5 failures →  1 minute
+  5 * 60 * 1000,      //  6          →  5 minutes
+  15 * 60 * 1000,     //  7          → 15 minutes
+  60 * 60 * 1000,     //  8 and on   →  1 hour
+];
+const MEM_TTL_MS = 60 * 60 * 1000;
+const MEM_MAX = 5000;                       // bounded: this is attacker-fed
+
+const memAttempts = new Map();              // workerNumber → { n, until, seen }
+
+function memSweep() {
+  const now = Date.now();
+  for (const [k, v] of memAttempts) if (v.seen + MEM_TTL_MS < now) memAttempts.delete(k);
+  // Still too big? Drop the oldest. Losing a counter costs an attacker
+  // nothing they did not already have, and the account lock still holds.
+  if (memAttempts.size > MEM_MAX) {
+    const oldest = [...memAttempts.entries()].sort((a, b) => a[1].seen - b[1].seen);
+    for (let i = 0; i < oldest.length - MEM_MAX; i += 1) memAttempts.delete(oldest[i][0]);
+  }
+}
+
+function lockMsFor(failures) {
+  const step = Math.min(failures - LOCK_AFTER, LOCK_STEPS_MS.length - 1);
+  return LOCK_STEPS_MS[Math.max(0, step)];
+}
+
+/** How long this Worker Number is locked out for, in ms. 0 = not locked. */
+function lockedForMs(workerNumber, worker) {
+  const now = Date.now();
+  const mem = memAttempts.get(workerNumber);
+  const memUntil = mem && mem.until ? mem.until - now : 0;
+  const docUntil = worker && worker.pinLockedUntil ? worker.pinLockedUntil.getTime() - now : 0;
+  return Math.max(0, memUntil, docUntil);
+}
+
+function noteFailure(workerNumber, worker) {
+  const now = Date.now();
+  const mem = memAttempts.get(workerNumber) || { n: 0, until: 0, seen: now };
+  mem.n += 1;
+  mem.seen = now;
+  if (mem.n >= LOCK_AFTER) mem.until = now + lockMsFor(mem.n);
+  memAttempts.set(workerNumber, mem);
+  memSweep();                    // AFTER the insert, or the cap is off by one
+
+  if (worker) {
+    worker.pinAttempts = (worker.pinAttempts || 0) + 1;
+    if (worker.pinAttempts >= LOCK_AFTER) {
+      worker.pinLockedUntil = new Date(now + lockMsFor(worker.pinAttempts));
+    }
+  }
+}
+
+function clearFailures(workerNumber, worker) {
+  memAttempts.delete(workerNumber);
+  if (worker) {
+    worker.pinAttempts = 0;
+    worker.pinLockedUntil = null;
+  }
+}
+
+// Test seam: the check script drives the clock rather than sleeping through it.
+exports.__auth = {
+  LOCK_AFTER, lockMsFor, lockedForMs, noteFailure, clearFailures, memAttempts,
+};
+
 /**
  * POST /api/worker/auth/setup-pin   { token, pin, confirmPin }
  * First-time PIN set (or reset) via the emailed link.
@@ -202,6 +283,11 @@ exports.setupPin = async (req, res, next) => {
     }
 
     await worker.setPin(pin);
+    // Setting a new PIN through the emailed link clears any lockout. Someone
+    // guessing at a worker's PIN would otherwise lock the real worker out of
+    // their own reset — the attacker's failures becoming the victim's problem.
+    // The link is a 32-byte token, so reaching here is proof of the mailbox.
+    clearFailures(String(worker.workerNumber || '').toUpperCase(), worker);
     worker.setupTokenHash = undefined;
     worker.setupTokenExpires = undefined;
     worker.lastLogin = new Date();
@@ -264,11 +350,38 @@ exports.login = async (req, res, next) => {
       return next(new AppError('Enter your Worker Number and PIN.', 400));
     }
 
-    const worker = await Worker.findOne({ workerNumber, isActive: true }).select('+pinHash');
-    if (!worker || !worker.accessEnabled || !(await worker.correctPin(pin))) {
+    const worker = await Worker.findOne({ workerNumber, isActive: true })
+      .select('+pinHash +pinAttempts +pinLockedUntil');
+
+    // Locked? Say so without checking the PIN — and say the same thing whether
+    // or not this Worker Number belongs to anybody, because the in-memory
+    // counter tracks what was typed rather than what exists.
+    const lockedMs = lockedForMs(workerNumber, worker);
+    if (lockedMs > 0) {
+      const mins = Math.max(1, Math.ceil(lockedMs / 60000));
+      return next(new AppError(
+        `Too many sign-in attempts. Please try again in ${mins} minute${mins === 1 ? '' : 's'}.`,
+        429,
+      ));
+    }
+
+    // ALWAYS run the comparison, even with no worker to compare against.
+    // `!worker || … || await correctPin()` short-circuits, so a Worker Number
+    // that exists costs ~100ms of bcrypt and one that does not returns at once
+    // — a timing oracle that confirms a guessed or leaked number is real
+    // without knowing the PIN. Rule 7 says the answer must not depend on
+    // whether the account exists; that has to include how long it takes.
+    const ok = worker && worker.accessEnabled
+      ? await worker.correctPin(pin)
+      : await Worker.burnPinComparison(pin);
+
+    if (!ok) {
+      noteFailure(workerNumber, worker);
+      if (worker) await worker.save({ validateBeforeSave: false });
       return next(new AppError('Incorrect Worker Number or PIN.', 401));
     }
 
+    clearFailures(workerNumber, worker);
     worker.lastLogin = new Date();
     await worker.save({ validateBeforeSave: false });
 

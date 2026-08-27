@@ -29,6 +29,7 @@ node scripts/check-chat-worker.js   # EBUCHAT: phone and desktop, worker side
 
 node scripts/check-payments.js      # the payment flow, against stubbed models
 node scripts/check-payout-race.js   # a job is paid exactly once, ever
+node scripts/check-worker-auth.js   # how many guesses a worker's PIN survives
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -172,7 +173,8 @@ interleaved (every fake database call yields to the event loop first), and
 measures it in dollars: two concurrent runs queued **$153.44** where one run
 queues **$76.72**.
 
-It **executes** the controller rather than reading it, and that is the point.
+It **executes** the controller rather than reading it, and that is the point (see
+below for what that caught).
 The first cut of the fix called `counts.get(...)` in a function where `counts`
 does not exist. `node --check` said "valid", because scope is not syntax — and
 that is a `ReferenceError` on the first payout run of the month, in the one code
@@ -220,3 +222,47 @@ it is at `/opt/pw-browsers/chromium`; elsewhere set `CHROMIUM_PATH`.
 
 They stub the API deliberately — the point is to exercise the client code, not
 the server, and requiring a database would mean nobody runs them.
+
+### check-worker-auth.js: how many guesses does a PIN survive?
+
+Worker Number + PIN. The Worker Number is 8 characters of `crypto.randomInt`
+from a 31-letter alphabet — 8.5e11, not enumerable. The PIN is
+`[A-Za-z0-9]{4,12}`, and because it is *called* a PIN a worker picks four
+digits: **ten thousand**.
+
+The only thing in front of that was the route's per-IP limiter — 15 tries per 15
+minutes, so 1,440 a day from one address and the whole space in under a day from
+ten. And the IP limit is the wrong lever to tighten: Nigerian carriers put many
+real workers behind one NAT address, so a lower cap locks out workers before it
+inconveniences anybody with a proxy list. The lock had to go on the **account**.
+
+Two layers now, because neither covers the other:
+
+- the account lock, persisted on the Worker document, survives restarts and
+  spans instances — the real defence;
+- an in-memory counter keyed on whatever Worker Number was *typed*, real or not,
+  so an unknown number that gets hammered is answered exactly like a real one.
+  Without it "too many attempts" appears only for accounts that exist, and the
+  lockout becomes the enumeration oracle rule 7 forbids. Deliberately not in the
+  database: an attacker choosing random Worker Numbers would write a row a guess.
+
+The checks that matter most are the ones about *sameness*. A real Worker Number
+and a made-up one must answer with the same status, the same words, and **in the
+same time** — bcrypt at cost 12 is ~100ms, and the old
+`!worker || … || await correctPin()` short-circuited, so an unknown number
+returned instantly. With the timing test re-broken on purpose it reads
+**315ms vs 0ms**: that gap tells anyone with a stopwatch which Worker Numbers
+are real, without knowing a single PIN. `Worker.burnPinComparison()` spends the
+round anyway.
+
+Verified by five deliberate breaks: no account lock at all, a lock that opens
+for the correct PIN, the timing short-circuit, tracking failures only for
+accounts that exist, and a fixed penalty that never grows.
+
+Two things it drove into the design that are easy to get wrong:
+
+- **The lock must refuse the correct PIN too.** A lock that opens for the right
+  guess is not a lock; it is exactly what the guesser is searching for.
+- **The emailed reset link clears it.** Otherwise someone guessing at a worker's
+  PIN locks that worker out of their own account *and* out of the way back in —
+  the attacker's failures become the victim's problem.

@@ -138,6 +138,20 @@ const workerSchema = new mongoose.Schema(
       index: true,
     },
     pinHash: { type: String, select: false },
+    // ── Brute-force lockout on the PIN ──────────────────────────────────────
+    // A PIN is four characters at its shortest, and workers pick digits because
+    // it is called a PIN — so the space a guesser has to cover is 10,000. The
+    // per-IP limiter on the route is not enough on its own: it caps ONE address
+    // at 15 tries per 15 minutes, and an attacker with ten addresses covers the
+    // whole space in under a day. Nigerian carriers also put many real workers
+    // behind one NAT address, so tightening the IP limit hurts workers before
+    // it hurts an attacker. The lock therefore has to live on the ACCOUNT.
+    //
+    // What is behind that PIN is why this matters: the worker's assigned jobs,
+    // each carrying a client's name, phone number and home address, plus the
+    // ability to mark themselves on the way to it.
+    pinAttempts: { type: Number, default: 0, select: false },
+    pinLockedUntil: { type: Date, default: null, select: false },
     accessEnabled: { type: Boolean, default: false }, // true once a PIN is set
     // One-time token (hashed) for the "set your PIN" / reset link.
     setupTokenHash: { type: String, select: false },
@@ -228,6 +242,23 @@ workerSchema.methods.setPin = async function (plainPin) {
 workerSchema.methods.correctPin = async function (candidatePin) {
   if (!this.pinHash) return false;
   return bcrypt.compare(String(candidatePin), this.pinHash);
+};
+
+/**
+ * Spend the same time comparing when there is nothing to compare against.
+ *
+ * A sign-in for a Worker Number that exists costs a bcrypt round; one that does
+ * not used to return immediately. That gap answers "is this Worker Number
+ * real?" to anyone with a stopwatch, without their knowing the PIN — which is
+ * the existence oracle Rule 7 forbids. Always returns false.
+ *
+ * The hash is of a value nothing can be set to: PIN_RE allows only
+ * alphanumerics, so no real PIN can ever match it.
+ */
+const DUMMY_PIN_HASH = bcrypt.hashSync('  no such worker  ', 12);
+workerSchema.statics.burnPinComparison = async function (candidatePin) {
+  await bcrypt.compare(String(candidatePin), DUMMY_PIN_HASH);
+  return false;
 };
 
 const Worker = mongoose.model('Worker', workerSchema);
