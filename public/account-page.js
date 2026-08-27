@@ -825,14 +825,19 @@
     var picked = state.rateStars || 0;
     var stars = '';
     for (var i = 1; i <= 5; i += 1) {
+      // The fill is cumulative (every star up to the choice looks lit), but the
+      // VALUE is the single star chosen — so aria-checked marks one, not all.
+      // Without it the only signal that a rating was picked is a colour, which
+      // a screen reader cannot see and a colour-blind user may not either.
       stars += '<button class="rate-star' + (i <= picked ? ' is-on' : '') + '" ' +
+        'role="radio" aria-checked="' + (i === picked ? 'true' : 'false') + '" ' +
         'data-star="' + i + '" aria-label="' + i + ' star' + (i === 1 ? '' : 's') + '">' +
         icon('i-star') + '</button>';
     }
     return '<div class="card">' +
       '<div class="group-title" style="margin:0 0 4px 0">How did it go?</div>' +
       '<p class="hint" style="margin-bottom:10px">Your rating decides who EBUTECH sends next time.</p>' +
-      '<div class="rate-stars">' + stars + '</div>' +
+      '<div class="rate-stars" role="radiogroup" aria-label="Your rating">' + stars + '</div>' +
       '<textarea class="field" data-rate-comment rows="2" maxlength="500" ' +
         'placeholder="Anything you want us to know (optional)"></textarea>' +
       '<button class="btn" style="margin-top:10px" data-rate="' + esc(code) + '"' +

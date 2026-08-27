@@ -26,6 +26,10 @@ const CLIENT = {
   ],
   createdAt: '2026-03-02T00:00:00Z',
 };
+// The profile and addresses are now writable, so a run that saves a name or
+// adds an address would hand the next run a different starting state. Same
+// stale-stub trap as RATED below.
+const CLIENT_PRISTINE = JSON.parse(JSON.stringify(CLIENT));
 
 const TREE = [
   { _id: 'cat-web', name: 'Web Development', segments: [], deliveryMode: 'remote', isRemote: true,
@@ -180,6 +184,84 @@ app.get('/api/client/conversations', (q, r) => r.json({ status: 'success', data:
     unread: 0, canSend: false, updatedAt: '2026-08-10T15:00:00Z' },
 ] }));
 
+/* ── Profile, addresses and preferences ──────────────────────────────────────
+ *
+ * These were missing, and their absence was invisible: Express answered the
+ * POST with its default 404 HTML page, the page showed "Something went wrong",
+ * and sweep-account.js reported the button as a DEAD CONTROL. Half a day could
+ * go into an app bug that was only ever a hole in this file.
+ *
+ * A stub that does not implement an endpoint the page calls is not neutral —
+ * it manufactures a failure and attributes it to the code under test. So these
+ * mirror controllers/clientController.js closely enough to be wrong in the same
+ * places: the same 10-address cap, the same "first one is the default", the
+ * same "never leave the account without a default" on delete.
+ */
+let ADDR_SEQ = 3;
+
+app.patch('/api/client/me', (q, r) => {
+  const b = q.body || {};
+  if (b.fullName !== undefined) CLIENT.fullName = String(b.fullName).trim();
+  if (b.phone !== undefined) CLIENT.phone = String(b.phone).trim();
+  if (b.email !== undefined) CLIENT.email = String(b.email).trim().toLowerCase();
+  r.json({ status: 'success', data: { client: CLIENT } });
+});
+
+app.patch('/api/client/me/notifications', (q, r) => {
+  CLIENT.notificationPrefs = Object.assign({}, CLIENT.notificationPrefs, q.body || {});
+  r.json({ status: 'success', data: { notificationPrefs: CLIENT.notificationPrefs } });
+});
+
+app.post('/api/client/addresses', (q, r) => {
+  const b = q.body || {};
+  const line = String(b.address || '').trim();
+  if (!line) return r.status(400).json({ status: 'fail', message: 'Enter the address.' });
+  if (line.length > 300) return r.status(400).json({ status: 'fail', message: 'That address is too long.' });
+  if (CLIENT.addresses.length >= 10) {
+    return r.status(409).json({ status: 'fail', message: 'You can save up to 10 addresses.' });
+  }
+  const entry = {
+    id: 'a' + (ADDR_SEQ += 1),
+    label: String(b.label || '').trim().slice(0, 40) || undefined,
+    address: line,
+    state: String(b.state || '').trim().slice(0, 60) || undefined,
+    propertyType: String(b.propertyType || '').trim().slice(0, 60) || undefined,
+    isDefault: !!b.isDefault,
+  };
+  if (entry.isDefault) CLIENT.addresses.forEach((a) => { a.isDefault = false; });
+  if (!CLIENT.addresses.length) entry.isDefault = true;
+  CLIENT.addresses.push(entry);
+  return r.status(201).json({ status: 'success', data: CLIENT.addresses });
+});
+
+app.patch('/api/client/addresses/:id/default', (q, r) => {
+  if (!CLIENT.addresses.some((a) => a.id === q.params.id)) {
+    return r.status(404).json({ status: 'fail', message: 'Address not found.' });
+  }
+  CLIENT.addresses.forEach((a) => { a.isDefault = (a.id === q.params.id); });
+  return r.json({ status: 'success', data: CLIENT.addresses });
+});
+
+app.delete('/api/client/addresses/:id', (q, r) => {
+  const before = CLIENT.addresses.length;
+  const wasDefault = CLIENT.addresses.some((a) => a.id === q.params.id && a.isDefault);
+  CLIENT.addresses = CLIENT.addresses.filter((a) => a.id !== q.params.id);
+  if (CLIENT.addresses.length === before) {
+    return r.status(404).json({ status: 'fail', message: 'Address not found.' });
+  }
+  if (wasDefault && CLIENT.addresses.length) CLIENT.addresses[0].isDefault = true;
+  return r.json({ status: 'success', data: CLIENT.addresses });
+});
+
+app.post('/api/client/auth/verify-email/request', (q, r) =>
+  r.json({ status: 'success', message: 'If that address needs verifying, a link is on its way.' }));
+app.post('/api/client/auth/logout', (q, r) => r.json({ status: 'success' }));
+app.delete('/api/client/me', (q, r) => r.json({ status: 'success' }));
+app.post('/api/client/me/photo', (q, r) =>
+  r.json({ status: 'success', data: { client: Object.assign({}, CLIENT, { avatarUrl: PHOTO }) } }));
+app.post('/api/client/devices', (q, r) => r.json({ status: 'success' }));
+app.delete('/api/client/devices/:token', (q, r) => r.json({ status: 'success' }));
+
 // See the note in worker-stub.js — a run must mean the same thing every time.
 app.post('/__reset', (q, r) => {
   // Rating is one-way in the real API too, so a run that rates EBU-RATE01
@@ -187,6 +269,8 @@ app.post('/__reset', (q, r) => {
   // worker portal's job stages — see scripts/README.
   RATED = false;
   THREAD = THREAD.filter(m => m.from === 'worker');
+  Object.assign(CLIENT, JSON.parse(JSON.stringify(CLIENT_PRISTINE)));
+  ADDR_SEQ = 3;
   CNOTIFS = [
     { id: 'c1', type: 'job_assigned', title: 'Professional assigned',
       body: 'A professional has been assigned to your booking.',

@@ -125,6 +125,10 @@
   endpoint), a "Run payout" confirm, a payouts list with a "Mark paid" action,
   and a period selector (last 2 weeks / month). All main-admin only. Backend
   needs no changes — this is purely admin-dashboard.html + admin-dashboard.js.
+  When it is built: the status control must offer only the transitions the API
+  allows (pending → processing/paid/cancelled, processing → paid/cancelled) and
+  must not offer anything on a payout that is already paid or cancelled — both
+  are terminal and the API answers 409. See §7, "Paying a job exactly once".
 - **In-app worker notification feed** (with the native app). On the web, the
   client's "in-app" equivalent is the `/track` page; workers get email (+ SMS
   in Phase 6). A persistent notification bell/feed for workers is best built
@@ -312,6 +316,35 @@ already read that.
 Design: a pluggable `computePayout(worker, period)` function with the signal
 weights in server config (env or a secured settings collection), so the formula
 can be tuned without exposing it.
+
+### Paying a job exactly once
+
+A job may only ever be settled into **one** payout. Three rules hold that, and
+each of them was written after finding the way around it:
+
+1. **A payout run claims before it writes.** `runPayouts` mints the payout id
+   first, `updateMany`s the jobs onto it filtered on their still being
+   unsettled, reads back what it actually won, and recomputes the figure on
+   exactly that set before creating the `Payout`. The old order — create, then
+   mark settled — is a read-then-write race: two runs both read the same
+   unsettled jobs and both pay for them. An admin double-clicking "Run payouts",
+   or one slow request retried by a proxy, was enough.
+2. **`paid` and `cancelled` are terminal.** Cancelling a payout releases its
+   jobs back into the eligible pool, so cancelling a *paid* one queued the
+   worker for money already sent. Going the other way is no better: a cancelled
+   payout's jobs may already sit in a newer payout, so marking it paid pays for
+   them twice. `PATCH /api/admin/payouts/:id` answers **409** for both.
+3. **Cancelling releases only what that payout still holds.** The release is
+   filtered on `earnings.settledPayoutId` matching the payout being cancelled,
+   not just on its `jobIds`. Without that, cleaning up a duplicate left behind
+   by the old race would free jobs the surviving payout still lists.
+
+If the write fails after the claim, the claim is released — jobs stuck claimed
+by a payout that does not exist are never eligible again and never get paid,
+which is the one failure mode nobody would notice.
+
+Held by `scripts/check-payout-race.js`, which runs the real controller against
+an in-memory stand-in with two concurrent runs genuinely interleaved.
 
 ---
 

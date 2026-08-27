@@ -28,6 +28,7 @@ node scripts/worker-stub.js &       # the worker portal against stub data
 node scripts/check-chat-worker.js   # EBUCHAT: phone and desktop, worker side
 
 node scripts/check-payments.js      # the payment flow, against stubbed models
+node scripts/check-payout-race.js   # a job is paid exactly once, ever
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -114,11 +115,72 @@ threw them out of their signed-in account.
 
 Its first run found three more exits and, once triaged, four real bugs — the
 biggest being that the account could not show an arrival code, take a payment
-or accept a rating at all. **Triage is the job.** Most "DEAD CONTROL" hits are
-false: a `tel:` link does nothing in a headless browser, a file picker cannot
-open, an already-selected segment correctly ignores a press. Check each one
-before believing it, and check each one before dismissing it — that list is
-where the 5-second dead toggle was hiding.
+or accept a rating at all. **Triage is the job.** Check each hit before
+believing it, and check each one before dismissing it — that list is where the
+5-second dead toggle was hiding.
+
+#### Then it cried wolf, which is its own failure
+
+A later run reported **23 dead controls. Twenty-two of them worked.** The check
+watched only the URL, the first 200 characters of `#view` text, and open
+dialogs, so it could not see:
+
+| what really happened | why it looked dead |
+|---|---|
+| a new tab opened (`target="_blank"`) | nothing on *this* page moved |
+| `tel:` handed off to the dialler | nothing happens in a browser, correctly |
+| the avatar opened a file picker | not a DOM change |
+| the theme toggle set `data-theme` on `<html>` | outside `#view` |
+| a segment chip changed the service list | the first 200 characters matched |
+| "Show my code" fetched and rendered the code | it rendered 300 characters down |
+| a rating star lit up | a class change carries no text |
+| an already-selected filter was pressed | a no-op is the correct behaviour |
+| a `required` field blocked the submit | the browser refused, on purpose |
+
+The 23rd was real, and it was in this directory, not the app: the stub had no
+`POST /api/client/addresses`, so Express answered with its default 404 page and
+the button genuinely did nothing. **A stub that does not implement an endpoint
+the page calls is not neutral — it manufactures a failure and pins it on the
+code under test.** The stub now covers every endpoint `account-page.js` calls.
+
+Two things came out of fixing it. The sweep compares the *markup*, not its
+length — pressing the 2nd rating star added ` is-on` to two buttons (+12) and
+dropped `disabled=""` from the submit button (−12), so the length was identical
+and a working control read as dead; a length is a hash with a one-in-a-few
+collision rate. And it settles `tel:` and `target="_blank"` links from the
+markup rather than by clicking and waiting for a tab, because the event-based
+version passed and failed on alternate runs of the same unchanged code. **A
+flaky check is worse than a missing one: it teaches everybody to re-run until
+it goes green.**
+
+The app got a real fix out of it too. The rating stars had no accessible
+selected state at all — just a colour — so they now sit in a `radiogroup` with
+`aria-checked`. The check and the screen-reader user wanted the same thing.
+
+Verified by breaking it three ways: the original `<a href>` ejection fires
+LEAVES THE ACCOUNT, a star handler that ignores which star was pressed fires
+DEAD CONTROL on all five, and an emptied `tel:` fires HANDOFF LINK GOES
+NOWHERE. Two consecutive runs on unchanged code agree.
+
+### The money one: check-payout-race.js
+
+`runPayouts` created the `Payout` and *then* marked its jobs settled. Two runs
+overlapping — an admin double-clicking, or a proxy retrying a slow request —
+both read the same unsettled jobs and both paid for them. The check runs the
+real controller against an in-memory stand-in with two runs genuinely
+interleaved (every fake database call yields to the event loop first), and
+measures it in dollars: two concurrent runs queued **$153.44** where one run
+queues **$76.72**.
+
+It **executes** the controller rather than reading it, and that is the point.
+The first cut of the fix called `counts.get(...)` in a function where `counts`
+does not exist. `node --check` said "valid", because scope is not syntax — and
+that is a `ReferenceError` on the first payout run of the month, in the one code
+path that moves money. Verified by seven deliberate breaks: the scope error, the
+create-then-claim order, keeping the figure computed on what was *read* rather
+than *won*, not releasing the claim when the write fails, making `paid` and
+`cancelled` non-terminal, dropping the no-op guard on a retried PATCH, and
+unscoping the cancel release.
 
 ### A fourth: an assertion can be true for the wrong reason
 

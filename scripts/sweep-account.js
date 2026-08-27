@@ -60,6 +60,41 @@ const ALLOWED_EXITS = {
          + 'entire purpose is to leave',
 };
 
+/**
+ * What "did anything happen?" is measured on, before and after a press.
+ *
+ * A SOURCE STRING rather than a function, for two reasons learned the hard way:
+ *
+ *  · It was written out twice — once for `before`, once for `after` — and the
+ *    two copies drifted. One compared the markup, the other compared the
+ *    markup's LENGTH, so every comparison was a string against a number and
+ *    every control looked like it had acted.
+ *  · Injecting it onto `window` instead fails the moment a press navigates the
+ *    page, which is exactly when a snapshot matters most.
+ *
+ * It watches more than the first version did. That version looked only at the
+ * URL, 200 characters of #view text, and open dialogs — so it called 22 working
+ * controls dead: links that open a new tab, `tel:` handoffs, the avatar's file
+ * picker, the theme toggle writing `data-theme` on <html>, a segment chip
+ * changing which services are listed, and "Show my code" rendering the code
+ * 300 characters below the truncation point. A list that is mostly false is a
+ * list nobody reads to the end.
+ */
+const SNAPSHOT = `({
+  url: location.pathname + location.hash,
+  text: (document.querySelector('#view') || document.body).textContent.replace(/\\s+/g, ' ').trim(),
+  html: (document.querySelector('#view') || document.body).innerHTML,
+  root: [].slice.call(document.documentElement.attributes).map(function (a) {
+    return a.name + '=' + a.value;
+  }).join(' '),
+  states: [].slice.call(document.querySelectorAll('[aria-pressed],[aria-checked],[aria-selected]'))
+    .map(function (e) {
+      return e.getAttribute('aria-pressed') || e.getAttribute('aria-checked')
+        || e.getAttribute('aria-selected');
+    }).join(','),
+  dialogs: document.querySelectorAll('.modal-overlay, .sheet, dialog[open]').length,
+})`;
+
 (async () => {
   const findings = [];
   const add = (screen, what, detail) => findings.push({ screen, what, detail });
@@ -207,6 +242,7 @@ const ALLOWED_EXITS = {
           i,
           label: (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 34) || e.getAttribute('aria-label') || '(no label)',
           href: e.getAttribute('href') || null,
+          target: e.getAttribute('target') || null,
           tag: e.tagName.toLowerCase(),
         })),
     );
@@ -218,15 +254,16 @@ const ALLOWED_EXITS = {
       const ctx = await browser.newContext(PHONE);
       const pg = await ctx.newPage();
       const errs = [];
+      let filePicker = false;
       pg.on('pageerror', (e) => errs.push(e.message));
+      // The avatar opens a native FILE PICKER and nothing on the page moves.
+      // Playwright resolves this synchronously with the click, unlike a new
+      // tab appearing, so it is safe to wait on.
+      pg.on('filechooser', () => { filePicker = true; });
       await pg.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
       await pg.waitForTimeout(1400);
 
-      const before = await pg.evaluate(() => ({
-        url: location.pathname + location.hash,
-        text: (document.querySelector('#view') || document.body).textContent.replace(/\s+/g, ' ').trim().slice(0, 200),
-        dialogs: document.querySelectorAll('.modal-overlay, .sheet, dialog[open]').length,
-      }));
+      const before = await pg.evaluate(SNAPSHOT);
 
       const els = await pg.$$('#view button, #view a[href], #view [role="button"]');
       const el = els[c.i];
@@ -235,17 +272,58 @@ const ALLOWED_EXITS = {
       // Never actually sign out or delete an account mid-sweep.
       if (/sign out|log out|delete|remove/i.test(c.label)) { await ctx.close(); continue; }
 
+      /* ── Controls that by construction cannot change THIS page ─────────────
+       *
+       * A tel:/mailto:/sms: link hands off to the operating system; a link with
+       * target="_blank" opens somewhere else entirely. Neither can move, redraw
+       * or navigate the page it was pressed on, so "did anything happen here?"
+       * is the wrong question — the right one is whether the destination is
+       * real. "Call Chidi" with an empty tel: is the failure that matters.
+       *
+       * These are settled from the MARKUP rather than by clicking and watching
+       * for a new tab. The event-based version passed and failed on alternate
+       * runs of the same unchanged code, because a tab opening is a race
+       * against a fixed wait. A flaky check is worse than a missing one: it
+       * teaches everybody to re-run until it goes green. */
+      if (c.href && /^(tel|mailto|sms):/i.test(c.href)) {
+        const target = c.href.replace(/^[a-z]+:/i, '').replace(/[^\d+@.a-zA-Z]/g, '');
+        if (target.length < 6) {
+          add(hash, 'HANDOFF LINK GOES NOWHERE',
+            `"${c.label}" is ${c.href} — pressing it opens the dialler with nothing in it`);
+        }
+        await ctx.close();
+        continue;
+      }
+      if (c.target === '_blank') {
+        if (!c.href || c.href === '#' || !/^(https?:)?\/\/|^\//.test(c.href)) {
+          add(hash, 'OPENS NOTHING',
+            `"${c.label}" opens a new tab to ${JSON.stringify(c.href)} — a blank tab`);
+        }
+        await ctx.close();
+        continue;
+      }
+
+      /* A control that is ALREADY in the state it selects is meant to be a
+       * no-op: pressing "Active" while the Active filter is showing should do
+       * nothing. Calling that a dead control is how a sweep loses its
+       * credibility. */
+      const alreadyOn = await el.evaluate((n) => n.getAttribute('aria-selected') === 'true'
+        || n.getAttribute('aria-pressed') === 'true'
+        || n.getAttribute('aria-current') !== null
+        || /\b(is-on|is-active|active|selected|on)\b/.test(n.className || ''));
+
       await el.click({ timeout: 3000 }).catch(() => {});
       await pg.waitForTimeout(900);
 
-      const after = await pg.evaluate(() => ({
-        url: location.pathname + location.hash,
-        text: (document.querySelector('#view') || document.body).textContent.replace(/\s+/g, ' ').trim().slice(0, 200),
-        dialogs: document.querySelectorAll('.modal-overlay, .sheet, dialog[open]').length,
+      // ONE snapshot function for both sides. It used to be written out twice,
+      // and the two copies drifted — `after` still measured innerHTML.length
+      // while `before` had moved to the markup itself, so every comparison was
+      // a string against a number and every control looked like it had acted.
+      const after = await pg.evaluate(`Object.assign(${SNAPSHOT}, {
         toast: (document.querySelector('.toast') || {}).textContent || '',
-      }));
-
-      const where = `${hash} → "${c.label}"`;
+        blocked: [...document.querySelectorAll('#view input[required], #view textarea[required]')]
+          .some(function (f) { return !f.checkValidity(); }),
+      })`);
 
       // THE ONE THE USER HIT: it left the account entirely.
       if (!after.url.startsWith('/account')) {
@@ -256,11 +334,17 @@ const ALLOWED_EXITS = {
         }
       }
 
-      // Did anything at all happen?
-      const moved = before.url !== after.url;
-      const changed = before.text !== after.text;
-      const opened = after.dialogs > before.dialogs;
-      if (!moved && !changed && !opened && !after.toast) {
+      // Did anything at all happen — anywhere?
+      const acted = before.url !== after.url
+        || before.text !== after.text
+        || before.html !== after.html
+        || before.root !== after.root
+        || before.states !== after.states
+        || after.dialogs > before.dialogs
+        || after.toast
+        || filePicker
+        || after.blocked;
+      if (!acted && !alreadyOn) {
         add(hash, 'DEAD CONTROL', `"${c.label}" (${c.tag}) does nothing when pressed`);
       }
 
