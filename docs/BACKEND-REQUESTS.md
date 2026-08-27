@@ -29,6 +29,7 @@
 | **NEW-15** | **New legal doc: Worker Agreement** | ✅ built | ℹ️ auto |
 | **NEW-16** | **Live ETA phase A: distance + traffic-aware ETA, no coordinates out** | ✅ built | ✅ wired |
 | **NEW-17** | **Worker sign-in now locks the ACCOUNT after 5 wrong PINs (new 429)** | ✅ built | ✅ already correct |
+| **NEW-18** | **`GET /api/client/bookings` now carries the worker's photo + rating** | ✅ built | ⚠️ read this |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -2182,3 +2183,46 @@ app behaviour that tries to distinguish "no such worker" from "wrong PIN" — th
 server will not tell you, on purpose. See rule 7 in `CLAUDE.md`.
 
 Held by `scripts/check-worker-auth.js`, verified by re-introducing each hole.
+
+---
+
+## NEW-18 — the bookings list now carries the professional's face ✅ BUILT
+
+`GET /api/client/bookings` gained two fields on each booking's `worker`:
+
+```jsonc
+"worker": {
+  "name": "Chidi Obi",
+  "profession": "Electrician",
+  "phone": "2348019999999",
+  "photoUrl": "https://res.cloudinary.com/…",   // NEW — null if they have none
+  "rating": { "avg": 4.9, "count": 37 }          // NEW — null until somebody rates them
+}
+```
+
+### Why
+
+`assignedWorker` on the booking freezes name, profession and phone at
+assignment time and carries neither of these. So the client's own booking list
+showed **initials in a grey circle**, while the tracker one tap away showed a
+photograph — the app and the site both. A client deciding whether to open their
+front door wants the face on the screen they are already looking at.
+
+Both fields are already public on `GET /api/contact/track/:code`, so this
+widens no boundary. They are fetched live rather than frozen, in **one** query
+for the whole page (not one per booking), and the lookup is best-effort: if it
+fails the list still returns and the UI falls back to initials, exactly like the
+unread-message counts beside it.
+
+`rating` is `null` — not `{avg: 0}` — until somebody has actually rated the
+worker, so a new professional shows no stars rather than a damning zero.
+
+### What the app can do with it
+
+Nothing is required; the fields are additive and the app renders fine without
+reading them. But the website's account section now leads with them, and the app
+should match: put the professional's face on the booking card, and the ETA
+(already in `travel.line`) where a client can see it without opening the
+booking. That number existed and was on the wire for months while being rendered
+in exactly one place, two taps deep — which is the bug this pass fixed on the
+site. `scripts/check-eta-ui.js` now holds it there.

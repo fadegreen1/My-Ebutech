@@ -10,8 +10,10 @@
 
 const Client = require('../models/Client');
 const ContactInquiry = require('../models/ContactInquiry');
+const Worker = require('../models/Worker');
 const { unreadByBooking } = require('./jobMessageController');
 const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
 const { isExpoPushToken } = require('../utils/push');
 const { travelView } = require('../utils/travelEstimate');
 
@@ -64,6 +66,29 @@ exports.myBookings = async (req, res, next) => {
       // here for travelView() to leak even by accident.
       .select('trackingCode stage status isRemote serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount payment review travel');
 
+    // The assigned professional's face and live rating, for the booking list.
+    // `assignedWorker` freezes name/profession/phone at assignment time and
+    // carries neither — so the list showed initials in a grey circle while the
+    // tracker two taps away showed a photograph. A client deciding whether to
+    // open the door wants the face on the screen they are already looking at.
+    // Both are already public on GET /api/contact/track/:code, so this widens
+    // no boundary. One query for the whole page, not one per booking.
+    const workerIds = [...new Set(bookings
+      .filter((b) => b.assignedWorker && b.assignedWorker.id)
+      .map((b) => String(b.assignedWorker.id)))];
+    const faces = new Map();
+    if (workerIds.length) {
+      // Best-effort, exactly like the unread counts below: a booking list that
+      // fails because a photo lookup failed is a worse trade than initials.
+      try {
+        const rows = await Worker.find({ _id: { $in: workerIds } })
+          .select('photoUrl rating').lean();
+        rows.forEach((w) => faces.set(String(w._id), w));
+      } catch (err) {
+        logger.warn(`Booking list: worker faces unavailable — ${err.message}`);
+      }
+    }
+
     // Unread message counts for the badges, in one aggregate rather than one
     // query per booking. Degrades to no badges rather than failing the list.
     const unread = await unreadByBooking(bookings.map((b) => b._id), 'client');
@@ -88,11 +113,21 @@ exports.myBookings = async (req, res, next) => {
         // How far off the professional is, once they have set off. Null before
         // and after. Carries no coordinates — see utils/travelEstimate.js.
         travel: travelView(b.travel),
-        worker: b.assignedWorker && b.assignedWorker.id ? {
-          name: b.assignedWorker.name,
-          profession: b.assignedWorker.profession,
-          phone: b.assignedWorker.phone,
-        } : null,
+        worker: b.assignedWorker && b.assignedWorker.id ? (() => {
+          const face = faces.get(String(b.assignedWorker.id));
+          return {
+            name: b.assignedWorker.name,
+            profession: b.assignedWorker.profession,
+            phone: b.assignedWorker.phone,
+            photoUrl: (face && face.photoUrl) || null,
+            // Live, not frozen at assignment — the same rule the tracker uses.
+            // Omitted entirely until somebody has actually rated them, so a new
+            // professional shows no stars rather than a damning zero.
+            rating: face && face.rating && face.rating.count > 0
+              ? { avg: face.rating.avg, count: face.rating.count }
+              : null,
+          };
+        })() : null,
         amount: b.quotedAmount || null,
         paymentStatus: (b.payment && b.payment.status) || 'none',
         rated: !!(b.review && b.review.ratedAt),

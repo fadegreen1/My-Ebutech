@@ -10,9 +10,17 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(ROOT, 'views'));
 app.use(express.static(path.join(ROOT, 'public')));
 
+// A stand-in portrait. Not a flat block: the live card puts this on a dark
+// surface next to gold, and a solid primary-blue square made every screenshot
+// look broken when the photo path was in fact working.
 const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">'
-  + '<rect width="96" height="96" fill="#2F7BE8"/></svg>');
+  + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+  + '<stop offset="0" stop-color="#5B6B7C"/><stop offset="1" stop-color="#33404D"/>'
+  + '</linearGradient></defs>'
+  + '<rect width="96" height="96" fill="url(#g)"/>'
+  + '<circle cx="48" cy="38" r="16" fill="#8E9AA6"/>'
+  + '<path d="M16 96c0-18 14-30 32-30s32 12 32 30z" fill="#8E9AA6"/></svg>');
 // A URL that will never load, to prove a broken photo falls back to initials.
 const BROKEN = '/__no-such-photo.jpg';
 
@@ -57,7 +65,8 @@ app.get('/api/client/bookings', (q, r) => r.json({ status: 'success', data: [
   { code: 'EBU-ROAD01', stage: 'en_route', status: 'in-progress', isRemote: false, unreadMessages: 0,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
     address: '23 Mbaise Road', createdAt: '2026-08-25T08:40:00Z', updatedAt: '2026-08-25T09:12:00Z',
-    worker: { name: 'Chidi Obi', profession: 'Electrician', phone: '2348019999999' },
+    worker: { name: 'Chidi Obi', profession: 'Electrician', phone: '2348019999999',
+              photoUrl: PHOTO, rating: { avg: 4.9, count: 37 } },
     travel: TRAVEL, amount: null, paymentStatus: 'none', rated: false },
   { code: 'EBU-PAST01', stage: 'closed', status: 'completed', isRemote: false, unreadMessages: 0,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
@@ -119,7 +128,7 @@ app.get('/api/contact/track/:code', (q, r) => {
     startCodeSent: remote,
     assignedWorker: { name: 'Chidi Obi', profession: remote ? 'Software Developer' : 'Electrician',
                       phone: '2348019999999', verificationCode: 'EBU-VC-4471',
-                      rating: { avg: 4.9, count: 37 }, photoUrl: null },
+                      rating: { avg: 4.9, count: 37 }, photoUrl: PHOTO },
     payment: c === 'EBU-BILL01'
       ? { status: 'pending', amount: 25000,
           virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },

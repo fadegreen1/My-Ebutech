@@ -341,3 +341,24 @@ function was swallowed, the stage never advanced, and the run read as "the guard
 correctly refused" rather than "your stub is incomplete". **A stub with a hole
 does not fail — it lies.** (The name that broke the grep was
 `sendClientRatingRequest`, which has no `Email` suffix.)
+
+### The ETA had to be on the screens people open
+
+`check-eta-ui.js` proves the travel estimate is shown honestly and that no
+coordinate reaches a screen. Every one of its assertions pointed at the booking
+**detail** view — and so the estimate was computed, put on the wire, and
+rendered in exactly one place, two taps in, for months. Home showed a beige card
+with a service name on it. The bookings list showed a code and a date. The
+number a client opens the page for was the one thing neither screen carried, and
+nothing here noticed, because nothing here looked.
+
+It now checks Home and the bookings list too: the live card exists, its ETA
+reads the same words the tracker uses, it renders at a headline size rather than
+merely being present in the DOM, and the progress rail shows partial progress on
+a job that is still on the way (a fully-lit rail on a moving job is its own
+lie). Verified by breaking both halves — removing the ETA from the headline, and
+setting `--fs-live` to body size.
+
+The general lesson is the one this directory keeps relearning in new costume:
+**a check tells you about the screen you pointed it at.** Being right about the
+detail view said nothing about the two screens in front of it.

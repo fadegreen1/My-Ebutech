@@ -67,6 +67,27 @@
   --stage-closed: #6B6B72;
   --stage-cancelled: #D64545;
 
+  /* ── The ink surface ────────────────────────────────────────────────────
+   * One deep surface, used for the ONE thing happening right now: a
+   * professional on their way to your door. Everything else on these screens
+   * is light and quiet so this reads as the only live thing on the page.
+   *
+   * It exists because the account read as flat: every card was a white
+   * rounded rectangle on light grey, so a job in progress carried the same
+   * weight as a link to the safety page. And gold spent as a large flat fill
+   * reads cheap — the same gold, small and precise on near-black, reads
+   * expensive. `--gold-on-ink` is the dark-theme gold (#F0D060), which is the
+   * one tuned for black; the light-theme #DFA828 goes muddy there.
+   */
+  --ink: #17171C;
+  --ink-2: #212128;
+  --ink-line: rgba(255, 255, 255, 0.10);
+  --on-ink: #F5F5F7;
+  --on-ink-dim: rgba(245, 245, 247, 0.62);
+  --on-ink-faint: rgba(245, 245, 247, 0.40);
+  --gold-on-ink: #F0D060;
+  --shadow-ink: 0 10px 30px rgba(23, 23, 28, 0.28);
+
   --shadow-card: 0 3px 12px rgba(0, 0, 0, 0.06);
   --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.16);
 
@@ -140,6 +161,12 @@
 
   /* Figures. */
   --fs-figure-xl: 26px;  /* the payout total */
+  /* The one thing on the client's screen allowed to be bigger than a screen
+   * title: how far away their professional is. It is the number they opened
+   * the page for, and it sits on the ink card, not in the body copy — so it
+   * does not reopen the "everything is too big" complaint that produced this
+   * scale. Nothing else may use it. */
+  --fs-live: 28px;
   --fs-figure-lg: 22px;  /* amount due */
   --fs-figure:    20px;  /* arrival / ID codes */
 
@@ -198,6 +225,19 @@
     --stage-closed: #9A9AA2;
     --stage-cancelled: #FF8A80;
 
+    /* The ink surface LIFTS here rather than deepening. Its job is to be the
+     * most distinct surface on the screen; against a #0C0C0D page a darker
+     * card would vanish, so the role inverts even though the colour does not
+     * flip. Same idea, opposite direction. */
+    --ink: #24242D;
+    --ink-2: #2E2E39;
+    --ink-line: rgba(255, 255, 255, 0.13);
+    --on-ink: #F5F5F7;
+    --on-ink-dim: rgba(245, 245, 247, 0.64);
+    --on-ink-faint: rgba(245, 245, 247, 0.42);
+    --gold-on-ink: #F0D060;
+    --shadow-ink: 0 10px 34px rgba(0, 0, 0, 0.6);
+
     --shadow-card: 0 3px 14px rgba(0, 0, 0, 0.5);
     --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.65);
   }
@@ -239,6 +279,16 @@
   --stage-paid: #6FD79B;
   --stage-closed: #9A9AA2;
   --stage-cancelled: #FF8A80;
+
+  /* Lifts, for the same reason as the media-query block above. */
+  --ink: #24242D;
+  --ink-2: #2E2E39;
+  --ink-line: rgba(255, 255, 255, 0.13);
+  --on-ink: #F5F5F7;
+  --on-ink-dim: rgba(245, 245, 247, 0.64);
+  --on-ink-faint: rgba(245, 245, 247, 0.42);
+  --gold-on-ink: #F0D060;
+  --shadow-ink: 0 10px 34px rgba(0, 0, 0, 0.6);
 
   --shadow-card: 0 3px 14px rgba(0, 0, 0, 0.5);
   --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.65);
@@ -560,6 +610,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar-sm { width: 38px; height: 38px; font-size: var(--fs-meta); }
+.avatar-md { width: 42px; height: 42px; font-size: var(--fs-sub); }
 .avatar-lg { width: 76px; height: 76px; font-size: var(--fs-figure-lg); }
 
 .avatar-edit { position: relative; display: inline-block; cursor: pointer; }
@@ -1424,3 +1475,332 @@ button.pill { min-height: var(--tap); cursor: pointer; }
 }
 .notif-x:hover { color: var(--text); background: var(--surface-strong); }
 .notif-x svg { width: 14px; height: 14px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE LIVE CARD
+   ---------------------------------------------------------------------------
+   One dark surface for the one thing happening right now: a verified
+   professional on their way to a client's door. It is the only element on
+   these screens allowed to be loud, and everything around it is deliberately
+   quiet so it reads as the live thing rather than another card in a stack.
+
+   Why it exists. The account section was every-card-the-same: white rounded
+   rectangles on light grey, so a job in progress carried the same weight as a
+   link to the safety page. Worse, the ETA was already in the data and being
+   computed — "About 18 min away" — but only rendered two taps deep on the
+   detail screen. The number a client actually opens the page for was the one
+   thing the page did not show them.
+
+   Used on Home (the hero) and at the top of a booking's detail.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.live {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--on-ink);
+  background: var(--ink);
+  background-image:
+    radial-gradient(120% 80% at 100% 0%, rgba(240, 208, 96, 0.13) 0%, rgba(240, 208, 96, 0) 60%);
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-ink);
+  padding: var(--sp-card) var(--sp-card) calc(var(--sp-card) + 2px);
+  margin-bottom: var(--sp-gap);
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.live:hover { border-color: rgba(240, 208, 96, 0.30); }
+.live:focus-visible {
+  outline: 2px solid var(--gold-on-ink);
+  outline-offset: 2px;
+}
+
+/* Status line: a live dot, the stage, and the tracking code sitting quietly
+   at the far end where it is findable but not shouting. */
+.live-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.live-dot {
+  width: 7px; height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--gold-on-ink);
+  box-shadow: 0 0 0 0 rgba(240, 208, 96, 0.55);
+  animation: live-pulse 2.4s ease-out infinite;
+}
+@keyframes live-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(240, 208, 96, 0.5); }
+  70%  { box-shadow: 0 0 0 7px rgba(240, 208, 96, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(240, 208, 96, 0); }
+}
+.live-stage {
+  font-size: var(--fs-caps);
+  font-weight: 600;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--gold-on-ink);
+}
+.live-code {
+  margin-left: auto;
+  font-size: var(--fs-tiny);
+  letter-spacing: .06em;
+  color: var(--on-ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The ETA is the hero. When there is no estimate yet the stage headline takes
+   its place at the same size, so the card never collapses into a smaller,
+   sadder version of itself while it waits for a number. */
+.live-eta {
+  font-size: var(--fs-live);
+  font-weight: var(--fw-heading);
+  letter-spacing: -.6px;
+  line-height: 1.06;
+  color: var(--on-ink);
+  text-wrap: balance;
+}
+.live-eta em { font-style: normal; color: var(--gold-on-ink); }
+.live-sub {
+  font-size: var(--fs-meta);
+  color: var(--on-ink-dim);
+  margin-top: 5px;
+  line-height: 1.45;
+}
+
+/* The professional, with a face. `photoUrl` was already on the API and the
+   old card showed initials in a grey circle; on Bolt you see your driver. */
+.live-pro {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ink-line);
+}
+.live-pro .avatar {
+  flex: 0 0 auto;
+  width: 40px; height: 40px;
+  border: 1px solid rgba(240, 208, 96, 0.34);
+  background: var(--ink-2);
+  color: var(--gold-on-ink);
+}
+.live-pro-body { flex: 1; min-width: 0; }
+.live-pro-name {
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  color: var(--on-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.live-pro-meta {
+  font-size: var(--fs-small);
+  color: var(--on-ink-dim);
+  display: flex; align-items: center; gap: 5px;
+  margin-top: 1px;
+}
+.live-pro-meta svg { width: 11px; height: 11px; color: var(--gold-on-ink); }
+
+/* The journey, as four ticks rather than a seven-item bulleted list. The list
+   belongs on the detail screen where there is room to explain each step; here
+   it only has to answer "how far along is this". */
+.live-rail { display: flex; gap: 4px; margin-top: 15px; }
+.live-tick {
+  height: 3px;
+  flex: 1;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.live-tick.is-done { background: var(--gold-on-ink); }
+.live-tick.is-now {
+  background: var(--gold-on-ink);
+  animation: live-now 2s ease-in-out infinite;
+}
+@keyframes live-now { 0%, 100% { opacity: 1; } 50% { opacity: .42; } }
+.live-rail-label {
+  display: flex; justify-content: space-between;
+  font-size: var(--fs-tiny);
+  color: var(--on-ink-faint);
+  margin-top: 7px;
+}
+
+.live-cta {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%;
+  min-height: var(--tap);
+  margin-top: 15px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--gold-on-ink);
+  color: #1A1A1A;
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+.live-cta:hover { filter: brightness(1.06); }
+.live-cta svg { width: 15px; height: 15px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot, .live-tick.is-now { animation: none; }
+}
+
+/* ── Quick actions ─────────────────────────────────────────────────────────
+   Replaces a row of stat tiles that read "2 Bookings / 2 Saved addresses" —
+   numbers nobody needs at a glance and, worse, nothing you could press. Three
+   things a client actually wants to do, at a size that says so. */
+.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: var(--sp-gap); }
+.qa-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 7px;
+  min-height: 82px;
+  padding: 12px 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+  position: relative;
+}
+.qa-btn:hover { border-color: var(--gold-line); background: var(--gold-soft); }
+.qa-ic {
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--gold-soft);
+  color: var(--gold-deep);
+}
+.qa-ic svg { width: 16px; height: 16px; }
+.qa-label { font-size: var(--fs-small); font-weight: var(--fw-medium); line-height: 1.25; }
+.qa-badge {
+  position: absolute; top: 9px; right: 9px;
+  min-width: 17px; height: 17px; padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--danger); color: #fff;
+  font-size: var(--fs-badge); font-weight: 700;
+  display: grid; place-items: center;
+}
+
+/* ── Booking cards in the list ─────────────────────────────────────────────
+   The old list card was a service name, a code, a date and a worker's name on
+   a white rectangle — no photo, no ETA, no amount, and 60% of the screen left
+   empty underneath. */
+.bcard {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%;
+  padding: 13px var(--sp-card);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  font: inherit; text-align: left;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.bcard:hover { border-color: var(--border-strong); }
+.bcard:last-child { margin-bottom: 0; }
+.bcard .avatar { flex: 0 0 auto; width: 42px; height: 42px; }
+/* These are <span>s inside a <button>, because a <button> may not contain a
+   <div>. Spans are inline by default, so without this the service name and the
+   professional's name ran together on one line — "Fan repairsChidi Obi". */
+.bcard-body { flex: 1; min-width: 0; display: block; }
+.bcard-service {
+  display: block;
+  font-size: var(--fs-body); font-weight: var(--fw-medium);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bcard-meta {
+  display: block;
+  font-size: var(--fs-small); color: var(--text-dim); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bcard-eta { color: var(--gold-deep); font-weight: var(--fw-medium); }
+.bcard-right { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.bcard-amount { font-size: var(--fs-small); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+/* A stage stripe down the left edge, so a list of bookings is scannable by
+   colour before a word of it is read. */
+.bcard { position: relative; overflow: hidden; }
+.bcard::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--stage-c, transparent);
+}
+
+/* ── Account identity ─────────────────────────────────────────────────────── */
+.ident { text-align: center; padding: 6px 0 22px; }
+.ident .avatar-wrap { position: relative; display: inline-block; }
+.ident .avatar {
+  width: 84px; height: 84px;
+  font-size: var(--fs-figure);
+  border: 2px solid var(--gold-line);
+  box-shadow: 0 0 0 5px var(--gold-soft);
+}
+.ident-name {
+  font-size: var(--fs-h1); font-weight: var(--fw-heading);
+  letter-spacing: -.3px; margin-top: 14px;
+}
+.ident-line {
+  font-size: var(--fs-meta); color: var(--text-dim);
+  margin-top: 3px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  flex-wrap: wrap;
+}
+.ident-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--success-bg); color: var(--success);
+  font-size: var(--fs-tiny); font-weight: 600;
+  letter-spacing: .03em;
+}
+.ident-chip svg { width: 10px; height: 10px; }
+.ident-since { font-size: var(--fs-small); color: var(--text-faint); margin-top: 7px; }
+
+/* ── Row refinements ───────────────────────────────────────────────────────
+   Two details that separate a settings list that feels considered from one
+   that feels generated, applied to BOTH portals because both had them wrong:
+
+   1. The divider is inset to where the label starts, instead of running
+      full-bleed under the icon. A rule that cuts through a column of icons
+      makes the list read as a stack of separate boxes; a rule that starts at
+      the text reads as one list with items in it.
+   2. The glyph takes the text colour rather than the dim one. At 17px inside
+      a grey disc, --text-dim rendered every icon as a smudge, and a column of
+      smudges is most of why this screen read as dull.
+   Scoped to .group-body so a standalone .row (a page header, a chat row) is
+   untouched. */
+.group-body .row { border-bottom: none; position: relative; }
+.group-body .row + .row::before {
+  content: "";
+  position: absolute; top: 0; right: 0;
+  left: calc(var(--sp-row-x) + 34px + 11px);
+  height: 1px;
+  background: var(--border);
+}
+.row-icon { color: var(--text); background: var(--surface-strong); }
+.row-icon svg { opacity: .88; }
+
+/* A stronger ring on the account's own avatar. The first cut used
+   --gold-line over --gold-soft, which at 84px reads as a pale halo rather
+   than a frame — the client's own face should be the one warm thing on a
+   screen of settings rows. */
+.ident .avatar {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 5px var(--gold-soft), var(--shadow-card);
+  background: var(--gold-soft);
+}
+
+/* The current value of a settings row, on the right before the chevron. */
+.row-value {
+  flex: 0 0 auto;
+  font-size: var(--fs-small);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}

@@ -435,6 +435,88 @@
 
   function isActive(b) { return ACTIVE_STAGES.indexOf(b.stage) !== -1; }
 
+  /**
+   * The live card — one dark surface for the one thing happening right now.
+   *
+   * The headline is the ETA, because that is the number somebody opens this
+   * page for. It was already being computed and was already on the wire; it
+   * just was not on this screen. When there is no estimate the stage takes the
+   * headline slot at the same size, so the card never shrinks into a smaller,
+   * apologetic version of itself while it waits for a number that may never
+   * come (no Maps key, a worker with GPS off, a remote job with no journey).
+   *
+   * `full` draws the professional and the CTA. The detail screen passes false:
+   * it has its own, roomier blocks for both a few hundred pixels below, and
+   * repeating them at the top would be noise.
+   */
+  function liveCard(b, full) {
+    if (!b) return '';
+    var stage = b.stage || 'requested';
+    var t = b.travel || null;
+
+    /* Headline. `travel.line` is the server's own phrasing ("About 18 min
+       away") and is what the tracker already shows — so the two screens agree
+       word for word. The minutes are pulled out to be set in gold. */
+    var head;
+    if (t && t.line && typeof t.etaMinutes === 'number') {
+      head = esc(t.line).replace(/(\d+)(\s*min)/i, '<em>$1</em>$2');
+    } else if (t && t.line) {
+      head = esc(t.line);
+    } else {
+      head = esc(STAGE_LABEL[stage] || stage);
+    }
+
+    /* Subline: the job and where it is going. NEVER the stage — that is
+       already the eyebrow two lines above, and the first cut printed "On the
+       way to you" twice on the same card. */
+    var sub = esc(serviceName(b)) +
+      (b.isRemote ? ' · Remote' : (b.address ? ' · ' + esc(b.address) : ''));
+
+    var j = journeyFor(b.isRemote);
+    var at = journeyIndex(stage, b.isRemote);
+    var ticks = '';
+    for (var i = 0; i < j.length; i++) {
+      ticks += '<span class="live-tick' +
+        (i < at ? ' is-done' : i === at ? ' is-now' : '') + '"></span>';
+    }
+
+    var w = b.worker || null;
+    var pro = (full && w && w.name)
+      ? '<div class="live-pro">' +
+          avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md') +
+          '<span class="live-pro-body">' +
+            '<span class="live-pro-name">' + esc(w.name) + '</span>' +
+            '<span class="live-pro-meta">' +
+              (w.profession ? esc(w.profession) : 'Verified professional') +
+              (w.rating && w.rating.count
+                ? ' ' + icon('i-star') + ' ' + esc(Number(w.rating.avg).toFixed(1))
+                : '') +
+            '</span>' +
+          '</span>' +
+        '</div>'
+      : '';
+
+    return '<' + (full ? 'button' : 'div') + ' class="live"' +
+        (full ? ' data-booking="' + esc(b.code) + '" aria-label="Track this booking"' : '') + '>' +
+      '<div class="live-top">' +
+        '<span class="live-dot"></span>' +
+        '<span class="live-stage">' + esc(STAGE_LABEL[stage] || stage) + '</span>' +
+        '<span class="live-code">' + esc(b.code || '') + '</span>' +
+      '</div>' +
+      '<div class="live-eta">' + head + '</div>' +
+      '<div class="live-sub">' + sub + '</div>' +
+      pro +
+      // Ticks alone. The first cut labelled the two ends "Booking received"
+      // and "Paid", which told a client watching someone drive towards them
+      // nothing they wanted and ended the card on the word "Paid".
+      '<div class="live-rail" role="img" aria-label="Step ' + (at + 1) +
+        ' of ' + j.length + ': ' + esc(j[at] ? j[at].label : '') + '">' + ticks + '</div>' +
+      (full
+        ? '<span class="live-cta">Track this booking ' + icon('i-arrow') + '</span>'
+        : '') +
+    '</' + (full ? 'button' : 'div') + '>';
+  }
+
   function stagePill(stage) {
     return '<span class="pill pill-stage" style="--stage-c: var(--stage-' + esc(stage) +
       ', var(--text-dim))">' + esc(STAGE_LABEL[stage] || stage) + '</span>';
@@ -452,12 +534,15 @@
     var past = all.filter(function (b) { return !isActive(b); });
     var h = '';
 
-    h += '<div class="row row-static" style="padding:0 0 18px;gap:12px">' +
+    // One line, not two. The greeting used to take a "Good evening," label
+    // above a display-sized first name and ~100px of the first screen to say
+    // something the client already knows. It is now a single line, and the
+    // space goes to the job that is actually happening.
+    h += '<div class="row row-static" style="padding:0 0 14px;gap:12px">' +
       '<div class="row-body">' +
-        '<div class="small dim">' + esc(greeting()) + ',</div>' +
-        '<div class="display">' + esc(firstName(c)) + '</div>' +
+        '<div class="h1">' + esc(greeting()) + ', ' + esc(firstName(c)) + '</div>' +
       '</div>' +
-      '<button class="icon-btn" style="width:46px;height:46px;padding:0;border:none;background:none" ' +
+      '<button class="icon-btn" style="width:42px;height:42px;padding:0;border:none;background:none" ' +
         'data-go="account" aria-label="Your account">' + avatarHtml(c) + '</button>' +
     '</div>';
 
@@ -471,34 +556,39 @@
       '</div>';
     }
 
-    // The live booking is the whole reason someone opens this page mid-job.
+    // The live booking is the whole reason someone opens this page mid-job, so
+    // it gets the one loud surface on the screen. See liveCard().
     if (live) {
-      h += '<div class="card card-gold" style="cursor:pointer" data-booking="' + esc(live.code) + '">' +
-        '<div class="job-head">' + stagePill(live.stage) + '</div>' +
-        '<div class="job-service">' + esc(serviceName(live)) + '</div>' +
-        '<div class="job-meta">' + esc(live.address || '') +
-          (live.state ? ', ' + esc(live.state) : '') + '</div>' +
-        (live.worker && live.worker.name
-          ? '<div class="job-meta" style="margin-top:6px">' + icon('i-person', 'inline-ic') + ' ' +
-            esc(live.worker.name) + (live.worker.profession ? ' · ' + esc(live.worker.profession) : '') + '</div>'
-          : '') +
-        '<button class="btn" style="margin-top:14px" data-booking="' + esc(live.code) + '">' +
-          'Track this booking ' + icon('i-arrow') + '</button>' +
-      '</div>';
+      h += liveCard(live, true);
     } else if (!state.bookingsError) {
       h += '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-check') + '</div>' +
+        '<div class="empty-circle">' + icon('i-plus') + '</div>' +
         '<div class="empty-title">Nothing in progress</div>' +
-        '<p class="empty-text">When you book a service, you can follow it here from ' +
-          'the moment a professional is assigned to the moment they are done.</p>' +
+        '<p class="empty-text">Book an electrician, a plumber, a cleaner or a technician. ' +
+          'Every one is verified, and you can follow them to your door.</p>' +
         '<button class="btn" style="margin-top:18px;display:inline-flex;width:auto" data-go="book">' +
           'Book a service ' + icon('i-arrow') + '</button>' +
       '</div>';
     }
 
-    h += '<div class="tiles">' +
-      tile('i-jobs', String(all.length), all.length === 1 ? 'Booking' : 'Bookings') +
-      tile('i-pin', String((c.addresses || []).length), 'Saved addresses') +
+    // Three things a client actually does, replacing a row of stat tiles that
+    // read "2 Bookings / 2 Saved addresses" — numbers nobody needs at a glance
+    // and, worse, nothing you could press.
+    var unread = (state.conversations || []).reduce(function (t, x) { return t + (x.unread || 0); }, 0);
+    h += '<div class="qa">' +
+      '<button class="qa-btn" data-go="book">' +
+        '<span class="qa-ic">' + icon('i-plus') + '</span>' +
+        '<span class="qa-label">Book a<br>service</span>' +
+      '</button>' +
+      '<button class="qa-btn" data-go="chats">' +
+        (unread ? '<span class="qa-badge">' + esc(String(unread)) + '</span>' : '') +
+        '<span class="qa-ic">' + icon('i-chat') + '</span>' +
+        '<span class="qa-label">EBUCHAT</span>' +
+      '</button>' +
+      '<button class="qa-btn" data-go="bookings">' +
+        '<span class="qa-ic">' + icon('i-jobs') + '</span>' +
+        '<span class="qa-label">Your<br>bookings</span>' +
+      '</button>' +
     '</div>';
 
     // Rebooking the professional who last did a good job is the single most
@@ -520,11 +610,9 @@
       '</button>';
     }
 
+    // EBUCHAT and "Book a service" moved up into the quick actions, so this
+    // group carries only what is left.
     h += '<div class="group" style="margin-top:4px"><div class="group-body">' +
-      // Kept here as well as under Bookings: people look for messages in both
-      // places, and a dead end in one of them is worse than a duplicate row.
-      rowBtn('i-chat', 'EBUCHAT', chatRowHint(), 'data-go="chats"') +
-      rowBtn('i-plus', 'Book a service', 'Tell us what you need', 'data-go="book"') +
       rowExt('i-shield', 'Safety', 'How we verify every professional', '/community-standards') +
     '</div></div>';
 
@@ -568,21 +656,6 @@
     }
     if (!all) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
 
-    // EBUCHAT sits with the bookings it is about, above the list, where an
-    // unread count is visible without opening anything.
-    var unread = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
-    if ((state.conversations || []).length) {
-      h += '<button class="row row-chat" data-go="chats" style="margin-bottom:14px">' +
-        '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
-        '<span class="row-body">' +
-          '<span class="row-label">EBUCHAT</span>' +
-          '<span class="row-hint">' + esc(chatRowHint()) + '</span>' +
-        '</span>' +
-        (unread ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>';
-    }
-
     var active = all.filter(isActive);
     var past = all.filter(function (b) { return !isActive(b); });
     var list = state.bookingTab === 'active' ? active : past;
@@ -610,11 +683,55 @@
         '<button class="btn" style="margin-top:18px;display:inline-flex;width:auto" data-go="book">' +
           'Book a service ' + icon('i-arrow') + '</button>' +
       '</div>';
-      return h;
+      return h + bookingsFooter(false);
     }
 
-    h += list.map(bookingCard).join('');
+    // The job in progress gets the live card, the same one Home leads with —
+    // a client who taps through from Home should land on the thing they were
+    // looking at, not on a smaller grey summary of it. The rest of the list is
+    // deliberately quieter so the live one still reads as the live one.
+    if (state.bookingTab === 'active') {
+      h += liveCard(list[0], true);
+      h += list.slice(1).map(bookingCard).join('');
+    } else {
+      h += list.map(bookingCard).join('');
+    }
+
+    // Below the list, not above it. EBUCHAT used to sit between the screen
+    // title and the tabs, which pushed the job a client opened this screen for
+    // below the fold on a small phone. What is happening comes first; the ways
+    // to act on it come after.
+    h += bookingsFooter();
     return h;
+  }
+
+  /**
+   * EBUCHAT and "book another", under the list where they belong.
+   *
+   * `withBook` is false from the empty state, which already has a Book a
+   * service button of its own — but EBUCHAT still has to appear there, or a
+   * client with messages and no active job loses the way into them entirely.
+   */
+  function bookingsFooter(withBook) {
+    var convos = state.conversations || [];
+    var unread = convos.reduce(function (t, c) { return t + (c.unread || 0); }, 0);
+    if (!convos.length && withBook === false) return '';
+    var h = '<div class="group" style="margin-top:14px"><div class="group-body">';
+    if (convos.length) {
+      h += '<button class="row" data-go="chats">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">EBUCHAT</span>' +
+          '<span class="row-hint">' + esc(chatRowHint()) + '</span>' +
+        '</span>' +
+        (unread ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }
+    if (withBook !== false) {
+      h += rowBtn('i-plus', 'Book another service', 'Tell us what you need', 'data-go="book"');
+    }
+    return h + '</div></div>';
   }
 
   function segBtn(key, label, count) {
@@ -623,22 +740,52 @@
       esc(label) + (count ? ' <span class="seg-count">' + count + '</span>' : '') + '</button>';
   }
 
+  /**
+   * A booking in the list.
+   *
+   * The old card was a service name, a code, a date and a worker's NAME on a
+   * white rectangle — no face, no ETA, no amount, and every card identical, so
+   * a list of them was unscannable and 60% of the screen sat empty below.
+   *
+   * Now: the professional's face on the left (the same `photoUrl` the tracker
+   * has always had, which the bookings list simply never asked the API for),
+   * the live detail in the middle, the money on the right, and a stage-coloured
+   * stripe down the left edge so the list is scannable by colour before a word
+   * of it is read.
+   */
   function bookingCard(b) {
-    return '<button class="card booking-card" data-booking="' + esc(b.code) + '">' +
-      '<div class="job-head">' +
-        '<div style="min-width:0;text-align:left">' +
-          '<div class="job-service">' + esc(serviceName(b)) + '</div>' +
-          '<div class="job-meta">' + esc(b.code) +
-            (b.createdAt ? ' · ' + esc(fmtDate(b.createdAt)) : '') + '</div>' +
-        '</div>' +
+    var w = b.worker || null;
+    var t = b.travel || null;
+
+    // The most useful second line, in order of what a client wants to know.
+    var meta;
+    if (t && t.line && isActive(b)) {
+      meta = '<span class="bcard-eta">' + esc(t.line) + '</span>';
+    } else if (w && w.name) {
+      meta = esc(w.name) + (w.profession ? ' · ' + esc(w.profession) : '');
+    } else {
+      meta = esc(b.address || b.code || '');
+    }
+
+    var right = '';
+    if (b.amount) right += '<span class="bcard-amount">' + esc(naira(b.amount)) + '</span>';
+    if (b.unreadMessages) {
+      right += '<span class="chat-badge">' + esc(String(b.unreadMessages > 9 ? '9+' : b.unreadMessages)) + '</span>';
+    }
+
+    return '<button class="bcard" data-booking="' + esc(b.code) + '" ' +
+        'style="--stage-c: var(--stage-' + esc(b.stage || 'closed') + ', var(--border))">' +
+      (w && w.name
+        ? avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md')
+        : '<span class="avatar avatar-md">' + icon('i-jobs') + '</span>') +
+      '<span class="bcard-body">' +
+        '<span class="bcard-service">' + esc(serviceName(b)) + '</span>' +
+        '<span class="bcard-meta">' + meta + '</span>' +
+      '</span>' +
+      '<span class="bcard-right">' +
         stagePill(b.stage) +
-      '</div>' +
-      '<div class="booking-foot">' +
-        '<span class="row-hint" style="white-space:normal">' +
-          (b.worker && b.worker.name ? esc(b.worker.name) : esc(b.address || '')) +
-        '</span>' +
-        (b.amount ? '<span class="payout-amt">' + esc(naira(b.amount)) + '</span>' : '') +
-      '</div>' +
+        right +
+      '</span>' +
     '</button>';
   }
 
@@ -1270,27 +1417,53 @@
     var links = cfg.links || {};
     var h = '<h1 class="screen-title">Account</h1>';
 
-    h += '<div style="text-align:center;padding:6px 0 20px">' +
-      '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
-        'style="border:none;background:none;padding:0;cursor:pointer">' +
-        avatarHtml(c, 'avatar-lg') +
-        '<span class="avatar-edit-badge">' +
-          (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
-      '</button>' +
-      '<div class="h1" style="margin-top:14px">' + esc(c.fullName || 'Your account') + '</div>' +
-      (c.email ? '<div class="small dim" style="margin-top:2px">' + esc(c.email) +
-        (c.emailVerified ? ' · <span style="color:var(--success)">Verified</span>' : '') + '</div>' : '') +
-      (c.createdAt ? '<div class="small faint" style="margin-top:4px">EBUTECH member since ' +
+    // The identity block. It used to be an outlined circle, a name and two
+    // lines of grey text — correct, and completely without presence. The
+    // avatar now carries a gold ring so the client's own face is the one warm
+    // thing on a screen of settings rows, and "Verified" is a chip rather than
+    // a green word in a sentence.
+    h += '<div class="ident">' +
+      '<span class="avatar-wrap">' +
+        '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
+          'style="border:none;background:none;padding:0;cursor:pointer">' +
+          avatarHtml(c) +
+          '<span class="avatar-edit-badge">' +
+            (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
+        '</button>' +
+      '</span>' +
+      '<div class="ident-name">' + esc(c.fullName || 'Your account') + '</div>' +
+      (c.email
+        ? '<div class="ident-line">' +
+            '<span>' + esc(c.email) + '</span>' +
+            (c.emailVerified
+              ? '<span class="ident-chip">' + icon('i-check') + ' Verified</span>'
+              : '') +
+          '</div>'
+        : '') +
+      (c.createdAt ? '<div class="ident-since">EBUTECH member since ' +
         esc(fmtMonthYear(c.createdAt)) + '</div>' : '') +
     '</div>';
+
+    // Each row that HAS a current state now shows it on the right, the way a
+    // considered settings screen does. Not decoration: it answers "how many
+    // addresses have I saved / how many bookings do I have / are my alerts on"
+    // without opening anything, and it gives a column of otherwise identical
+    // grey rows something to differ by.
+    var addrN = (c.addresses || []).length;
+    var bookN = (state.bookings || []).length;
+    var prefs = c.notificationPrefs || {};
+    var prefKeys = ['jobUpdates', 'payments', 'messages', 'offers'];
+    var prefOn = prefKeys.filter(function (k) { return prefs[k] !== false; }).length;
 
     h += group('Your account', [
       rowBtn('i-person', 'Personal details', 'Name, email, phone', 'data-go="profile"'),
       rowBtn('i-pin', 'Saved addresses',
-             (c.addresses || []).length ? (c.addresses.length + ' saved') : 'Save a place for faster booking',
-             'data-go="addresses"'),
-      rowBtn('i-jobs', 'Booking history', 'Everything you have booked', 'data-go="bookings"'),
-      rowBtn('i-bell', 'Notifications', 'Choose what we tell you about', 'data-go="notifications"'),
+             addrN ? 'Home, work, anywhere you book for' : 'Save a place for faster booking',
+             'data-go="addresses"', addrN ? String(addrN) : ''),
+      rowBtn('i-jobs', 'Booking history', 'Everything you have booked',
+             'data-go="bookings"', bookN ? String(bookN) : ''),
+      rowBtn('i-bell', 'Notifications', 'Choose what we tell you about',
+             'data-go="notifications"', prefOn + ' of ' + prefKeys.length),
       rowBtn('i-key', 'Sign-in and security', 'Password and connected accounts', 'data-go="security"'),
     ]);
 
@@ -1345,11 +1518,12 @@
       '<div class="group-body">' + body + '</div></div>';
   }
 
-  function rowBtn(ic, label, hint, attrs) {
+  function rowBtn(ic, label, hint, attrs, value) {
     return '<button class="row" ' + (attrs || '') + '>' +
       '<span class="row-icon">' + icon(ic) + '</span>' +
       '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
       (hint ? '<span class="row-hint">' + esc(hint) + '</span>' : '') + '</span>' +
+      (value ? '<span class="row-value">' + esc(value) + '</span>' : '') +
       '<span class="row-chev">' + icon('i-chev') + '</span>' +
     '</button>';
   }

@@ -146,6 +146,53 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   }
   await noCoords(pg, 'client account');
 
+  /* ── The ETA has to be on the screens people actually open ─────────────────
+   *
+   * The whole estimate existed, was computed, and was on the wire for months
+   * while being rendered in exactly ONE place: this detail screen, two taps in.
+   * Home showed a beige card with a service name; the bookings list showed a
+   * code and a date. The number a client opens the page for was the one thing
+   * neither screen carried, and nothing here noticed, because every assertion
+   * above was pointed at the detail view.
+   *
+   * So: Home and the bookings list must show it too. */
+  for (const [hash, where] of [['#/home', 'the home screen'], ['#/bookings', 'the bookings list']]) {
+    // eslint-disable-next-line no-await-in-loop
+    await pg.goto('http://localhost:4601/account' + hash, { waitUntil: 'domcontentloaded' });
+    // eslint-disable-next-line no-await-in-loop
+    await pg.waitForTimeout(1400);
+    // eslint-disable-next-line no-await-in-loop
+    const seen = await pg.evaluate(() => {
+      const card = document.querySelector('.live');
+      const eta = card && card.querySelector('.live-eta');
+      const r = eta ? eta.getBoundingClientRect() : null;
+      return {
+        card: !!card,
+        text: eta ? eta.textContent.replace(/\s+/g, ' ').trim() : null,
+        // Rendered, not merely present: the failure mode of a hero number is a
+        // node with the right text and no size.
+        h: r ? Math.round(r.height) : 0,
+        // And it must be the biggest thing on the card, or it is not a hero.
+        px: eta ? Math.round(parseFloat(getComputedStyle(eta).fontSize)) : 0,
+        ticks: card ? card.querySelectorAll('.live-tick').length : 0,
+        lit: card ? card.querySelectorAll('.live-tick.is-done, .live-tick.is-now').length : 0,
+      };
+    });
+    if (!seen.card) { note(`${where} shows no live card for a job that is on the way`); continue; }
+    if (!seen.text || !/18 min/.test(seen.text)) {
+      note(`${where} does not show the ETA — it reads ${JSON.stringify(seen.text)}. `
+         + 'The estimate is on the wire; this is the screen it has to reach.');
+    }
+    if (seen.h < 20) note(`${where}'s ETA renders ${seen.h}px tall — invisible`);
+    if (seen.px < 22) note(`${where}'s ETA is set at ${seen.px}px, which is not a headline`);
+    if (!seen.ticks) note(`${where}'s live card draws no progress rail`);
+    if (seen.ticks && !seen.lit) note(`${where}'s progress rail shows no progress at all`);
+    if (seen.lit >= seen.ticks && seen.ticks) {
+      note(`${where}'s progress rail is fully lit on a job that is still on the way`);
+    }
+  }
+  await noCoords(pg, 'client account list');
+
   /* ── The booking form's opt-in ── */
   await pg.goto('http://localhost:4601/account#/book', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1500);
