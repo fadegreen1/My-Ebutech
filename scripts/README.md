@@ -31,6 +31,7 @@ node scripts/check-payments.js      # the payment flow, against stubbed models
 node scripts/check-payout-race.js   # a job is paid exactly once, ever
 node scripts/check-worker-auth.js   # how many guesses a worker's PIN survives
 node scripts/check-token-separation.js # can one kind of token open another door?
+node scripts/check-arrival-fraud.js # the arrival code reaches the client and nobody else
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -307,3 +308,36 @@ Verified by four deliberate breaks: dropping the `kind` check in `protectClient`
 (the emailed verification link becomes a full session) and in `protectWorker`
 (the 180-day grant becomes a six-month login with no PIN ever entered), dropping
 the admin's live-session requirement, and minting an unlabelled token.
+
+### check-arrival-fraud.js: rule 4, run rather than read
+
+The assigned worker is given the booking's `trackingCode`. So **anything gated
+only by the tracking code is also available to the worker** — and if a worker
+can reach the client's arrival code, they can validate their own arrival with
+nobody there. That is the gate in front of "work started", "job done" and a
+payment request.
+
+Also audited and found sound; also given a check, because the leak is one
+refactor away. `loadOwnedJob` selects `+arrival.codeHash +arrival.code` **on
+purpose** — the plaintext code is sitting on the very document the worker's view
+is built from. It stays off the wire only because `jobView` lists its fields
+instead of spreading them. `check-eta.js` already guards that same function
+against leaking coordinates; this guards it against leaking the code, and adds
+the public tracker, which rule 4 names by hand.
+
+It walks the real lifecycle: assigned → on my way → arrived → validate →
+complete, trying to jump every fence on the way. Verified by five breaks —
+putting `arrival` on the worker's view, putting the code on the tracker,
+dropping the `in_progress` requirement from "job done", never enforcing the
+five-guess limit, and letting a worker re-mark "arrived" from `arrived`. That
+last one is the subtle bypass: re-arriving mints a fresh code and sets
+`attempts` back to 0, so the counter reads **5 → 0** and a guesser has unlimited
+tries, five at a time.
+
+One note on stubs, learned here. The email stub is a `Proxy`, not a list. Listing
+the functions meant three rounds of whack-a-mole, and each miss was worse than an
+error: the controller wraps every send in its own `.catch()`, so a missing
+function was swallowed, the stage never advanced, and the run read as "the guard
+correctly refused" rather than "your stub is incomplete". **A stub with a hole
+does not fail — it lies.** (The name that broke the grep was
+`sendClientRatingRequest`, which has no `Email` suffix.)
