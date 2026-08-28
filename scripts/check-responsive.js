@@ -79,6 +79,12 @@ const MEASURE = (touch) => {
     // complaint this whole check exists for. Anything that overflows without
     // a scroller to live in is still reported, because that is what gets cut
     // off with no way to reach it.
+    /* An element inside an <svg> is not a layout box: its bounding rect is
+       geometry mapped to the page, and the SVG viewport clips it. Home's map
+       ground uses preserveAspectRatio="slice", which overflows ON PURPOSE to
+       cover the screen, so every road and block reported as escaping. */
+    if (el.ownerSVGElement) return;
+
     let inScroller = false;
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
       const ps = getComputedStyle(p);

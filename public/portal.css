@@ -1649,50 +1649,18 @@ button.pill:hover { border-color: var(--gold-line); }
   cursor: pointer;
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
-}
-.live:hover { border-color: rgba(240, 208, 96, 0.30); }
-.live:focus-visible {
-  outline: 2px solid var(--gold-on-ink);
-  outline-offset: 2px;
-}
-
-/* Status line: a live dot, the stage, and the tracking code sitting quietly
+}/* Status line: a live dot, the stage, and the tracking code sitting quietly
    at the far end where it is findable but not shouting. */
 .live-top {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 14px;
-}
-.live-dot {
-  width: 7px; height: 7px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--gold-on-ink);
-  box-shadow: 0 0 0 0 rgba(240, 208, 96, 0.55);
-  animation: live-pulse 2.4s ease-out infinite;
-}
-@keyframes live-pulse {
+}@keyframes live-pulse {
   0%   { box-shadow: 0 0 0 0 rgba(240, 208, 96, 0.5); }
   70%  { box-shadow: 0 0 0 7px rgba(240, 208, 96, 0); }
   100% { box-shadow: 0 0 0 0 rgba(240, 208, 96, 0); }
-}
-.live-stage {
-  font-size: var(--fs-caps);
-  font-weight: 600;
-  letter-spacing: .09em;
-  text-transform: uppercase;
-  color: var(--gold-on-ink);
-}
-.live-code {
-  margin-left: auto;
-  font-size: var(--fs-tiny);
-  letter-spacing: .06em;
-  color: var(--on-ink-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The ETA is the hero. When there is no estimate yet the stage headline takes
+}/* The ETA is the hero. When there is no estimate yet the stage headline takes
    its place at the same size, so the card never collapses into a smaller,
    sadder version of itself while it waits for a number. */
 .live-eta {
@@ -1702,16 +1670,7 @@ button.pill:hover { border-color: var(--gold-line); }
   line-height: 1.06;
   color: var(--on-ink);
   text-wrap: balance;
-}
-.live-eta em { font-style: normal; color: var(--gold-on-ink); }
-.live-sub {
-  font-size: var(--fs-meta);
-  color: var(--on-ink-dim);
-  margin-top: 5px;
-  line-height: 1.45;
-}
-
-/* The professional, with a face. `photoUrl` was already on the API and the
+}/* The professional, with a face. `photoUrl` was already on the API and the
    old card showed initials in a grey circle; on Bolt you see your driver. */
 .live-pro {
   display: flex;
@@ -1727,33 +1686,10 @@ button.pill:hover { border-color: var(--gold-line); }
   border: 1px solid rgba(240, 208, 96, 0.34);
   background: var(--ink-2);
   color: var(--gold-on-ink);
-}
-.live-pro-body { flex: 1; min-width: 0; }
-.live-pro-name {
-  font-size: var(--fs-body);
-  font-weight: var(--fw-medium);
-  color: var(--on-ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.live-pro-meta {
-  font-size: var(--fs-small);
-  color: var(--on-ink-dim);
-  display: flex; align-items: center; gap: 5px;
-  margin-top: 1px;
-}
-.live-pro-meta svg { width: 11px; height: 11px; color: var(--gold-on-ink); }
-
-/* The journey, as four ticks rather than a seven-item bulleted list. The list
+}/* The journey, as four ticks rather than a seven-item bulleted list. The list
    belongs on the detail screen where there is room to explain each step; here
    it only has to answer "how far along is this". */
-.live-rail { display: flex; gap: 4px; margin-top: 15px; }
-.live-tick {
-  height: 3px;
-  flex: 1;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.14);
-}
-.live-tick.is-done { background: var(--gold-on-ink); }
+.live-rail { display: flex; gap: 4px; margin-top: 15px; }.live-tick.is-done { background: var(--gold-on-ink); }
 .live-tick.is-now {
   background: var(--gold-on-ink);
   animation: live-now 2s ease-in-out infinite;
@@ -1764,26 +1700,7 @@ button.pill:hover { border-color: var(--gold-line); }
   font-size: var(--fs-tiny);
   color: var(--on-ink-faint);
   margin-top: 7px;
-}
-
-.live-cta {
-  display: flex; align-items: center; justify-content: center; gap: 7px;
-  width: 100%;
-  min-height: var(--tap);
-  margin-top: 15px;
-  border: none;
-  border-radius: var(--radius-md);
-  background: var(--gold-on-ink);
-  color: #1A1A1A;
-  font: inherit;
-  font-size: var(--fs-body);
-  font-weight: 600;
-  cursor: pointer;
-}
-.live-cta:hover { filter: brightness(1.06); }
-.live-cta svg { width: 15px; height: 15px; }
-
-@media (prefers-reduced-motion: reduce) {
+}@media (prefers-reduced-motion: reduce) {
   .live-dot, .live-tick.is-now { animation: none; }
 }
 
@@ -1791,41 +1708,7 @@ button.pill:hover { border-color: var(--gold-line); }
    Replaces a row of stat tiles that read "2 Bookings / 2 Saved addresses" —
    numbers nobody needs at a glance and, worse, nothing you could press. Three
    things a client actually wants to do, at a size that says so. */
-.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: var(--sp-gap); }
-.qa-btn {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 7px;
-  min-height: 82px;
-  padding: 12px 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  text-align: center;
-  position: relative;
-}
-.qa-btn:hover { border-color: var(--gold-line); background: var(--gold-soft); }
-.qa-ic {
-  width: 34px; height: 34px;
-  display: grid; place-items: center;
-  border-radius: 50%;
-  background: var(--gold-soft);
-  color: var(--gold-deep);
-}
-.qa-ic svg { width: 16px; height: 16px; }
-.qa-label { font-size: var(--fs-small); font-weight: var(--fw-medium); line-height: 1.25; }
-.qa-badge {
-  position: absolute; top: 9px; right: 9px;
-  min-width: 17px; height: 17px; padding: 0 5px;
-  border-radius: var(--radius-pill);
-  background: var(--danger); color: #fff;
-  font-size: var(--fs-badge); font-weight: 700;
-  display: grid; place-items: center;
-}
-
-/* ── Booking cards in the list ─────────────────────────────────────────────
+.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: var(--sp-gap); }/* ── Booking cards in the list ─────────────────────────────────────────────
    The old list card was a service name, a code, a date and a worker's name on
    a white rectangle — no photo, no ETA, no amount, and 60% of the screen left
    empty underneath. */
@@ -1841,105 +1724,29 @@ button.pill:hover { border-color: var(--gold-line); }
   font: inherit; text-align: left;
   cursor: pointer;
   margin-bottom: 8px;
-}
-.bcard:hover { border-color: var(--border-strong); }
-.bcard:last-child { margin-bottom: 0; }
-.bcard-main { display: flex; align-items: center; gap: 11px; }
-.bcard .avatar { flex: 0 0 auto; width: 40px; height: 40px; }
+}.bcard .avatar { flex: 0 0 auto; width: 40px; height: 40px; }
 /* These are <span>s inside a <button>, because a <button> may not contain a
    <div>. Spans are inline by default, so without this the service name and the
    professional's name ran together on one line — "Fan repairsChidi Obi". */
-.bcard-body { flex: 1; min-width: 0; display: block; }
-.bcard-service {
-  display: block;
-  font-size: var(--fs-body); font-weight: var(--fw-medium);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.bcard-meta {
-  display: block;
-  font-size: var(--fs-small); color: var(--text-dim); margin-top: 2px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.bcard-eta { color: var(--gold-deep); font-weight: var(--fw-medium); }
-.bcard-right { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-.bcard-amount { font-size: var(--fs-small); color: var(--text-dim); font-variant-numeric: tabular-nums; }
-
-/* The live half of a booking card: an eyebrow above the row and a progress
+.bcard-body { flex: 1; min-width: 0; display: block; }/* The live half of a booking card: an eyebrow above the row and a progress
    rail under it. Both are drawn only for an active job — this is what lets the
    Bookings list show every running job honestly without repeating Home's hero
    card, which is what made the two screens read as the same screen twice. */
 .bcard-eyebrow {
   display: flex; align-items: center; gap: 6px;
   margin-bottom: 9px;
-}
-.bcard-dot {
-  width: 5px; height: 5px; border-radius: 50%;
-  background: var(--stage-c, var(--gold)); flex: 0 0 auto;
-}
-.bcard-stage {
-  font-size: var(--fs-tiny); font-weight: 700;
-  letter-spacing: .14em; text-transform: uppercase;
-  color: var(--stage-c, var(--text-dim));
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.bcard-code {
-  margin-left: auto; flex: 0 0 auto;
-  font-size: var(--fs-tiny); letter-spacing: .08em; color: var(--text-faint);
-}
-.bcard-fig { display: flex; align-items: baseline; gap: 3px; }
-.bcard-fig-n {
-  font-size: var(--fs-h2); font-weight: 700; line-height: 1;
-  color: var(--gold-deep); font-variant-numeric: tabular-nums;
-}
-.bcard-fig-u { font-size: var(--fs-tiny); color: var(--text-dim); }
-.bcard-rail {
-  display: block; position: relative; overflow: hidden;
-  height: 2px; border-radius: 2px; margin-top: 11px;
-  background: var(--border);
-}
-.bcard-rail-fill {
-  position: absolute; inset: 0 auto 0 0; border-radius: 2px;
-  background: var(--stage-c, var(--gold));
-}
-
-/* A stage stripe down the left edge, so a list of bookings is scannable by
+}/* A stage stripe down the left edge, so a list of bookings is scannable by
    colour before a word of it is read. */
 .bcard::before {
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
   background: var(--stage-c, transparent);
-}
-
-/* ── Account identity ─────────────────────────────────────────────────────── */
-.ident { text-align: center; padding: 6px 0 22px; }
-.ident .avatar-wrap { position: relative; display: inline-block; }
+}.ident .avatar-wrap { position: relative; display: inline-block; }
 .ident .avatar {
   width: 84px; height: 84px;
   font-size: var(--fs-figure);
   border: 2px solid var(--gold-line);
   box-shadow: 0 0 0 5px var(--gold-soft);
-}
-.ident-name {
-  font-size: var(--fs-h1); font-weight: var(--fw-heading);
-  letter-spacing: -.3px; margin-top: 14px;
-}
-.ident-line {
-  font-size: var(--fs-meta); color: var(--text-dim);
-  margin-top: 3px;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  flex-wrap: wrap;
-}
-.ident-chip {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--success-bg); color: var(--success);
-  font-size: var(--fs-tiny); font-weight: 600;
-  letter-spacing: .03em;
-}
-.ident-chip svg { width: 10px; height: 10px; }
-.ident-since { font-size: var(--fs-small); color: var(--text-faint); margin-top: 7px; }
-
-/* ── Row refinements ───────────────────────────────────────────────────────
+}/* ── Row refinements ───────────────────────────────────────────────────────
    Two details that separate a settings list that feels considered from one
    that feels generated, applied to BOTH portals because both had them wrong:
 
@@ -2053,27 +1860,26 @@ button.pill:hover { border-color: var(--gold-line); }
   --sp-wrap-y: 12px; --sp-wrap-x: 14px; --sp-card: 14px;
   --sp-gap: 9px;     --sp-group: 12px;  --sp-row-y: 10px; --sp-row-x: 13px;
 
-  /* THE STAGE PALETTE, RETUNED FOR THIS GROUND.
+  /* THE STAGE PALETTE STAYS COOL-THROUGH-THE-MIDDLE, and that is a decision
+   * this file got wrong once and is worth writing down.
    *
-   * The shared palette runs blue → purple → cyan through the middle of the
-   * lifecycle. That is fine on the worker portal's flat surfaces and wrong
-   * here: on near-black under a gold accent, a cyan eyebrow above a blue edge
-   * stripe is the loudest thing on the screen and it is saying "in progress",
-   * which is the least surprising fact about a job you are looking at in your
-   * active list. Worse, en_route and in_progress were two blues a client could
-   * not tell apart at a glance, which is the entire job of a stage colour.
+   * The first pass replaced blue/purple/cyan with a warm ramp on the grounds
+   * that a cyan eyebrow next to a gold accent is loud. True on a screen
+   * showing ONE job. But this design shows three at once — three cards on a
+   * rail, three rows in the list — and then the stage colour is doing the one
+   * job a colour is actually good at: telling them apart at a glance, before a
+   * word is read. Warm stages made "on the way", "at your door" and "working"
+   * three shades of the same gold, which is the identical failure the warm
+   * ramp was meant to fix, just moved.
    *
-   * So the live stages are warm and separated by TEMPERATURE rather than by
-   * hue: gold for a job coming to you, amber for one under way at your place,
-   * green once it is done, red if it failed. Everything stays inside the
-   * account's own vocabulary, and the two stages that used to collide are now
-   * a full step apart.
+   * Gold stays reserved for EBUTECH — the brand, the money, the one live
+   * figure. The lifecycle gets its own hues so it never competes for it.
    */
   --stage-requested: #9A9AA2;
   --stage-assigned: #F0D060;
-  --stage-en_route: #F2CB57;
-  --stage-arrived: #FFD98A;
-  --stage-in_progress: #E39B3C;
+  --stage-en_route: #7FB3F5;
+  --stage-arrived: #B79BFF;
+  --stage-in_progress: #67C7F0;
   --stage-completed: #6FD79B;
   --stage-awaiting_payment: #F0D060;
   --stage-paid: #6FD79B;
@@ -2192,183 +1998,16 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 /* ── The live card ────────────────────────────────────────────────────────── */
-/* A gradient EDGE: the wrapper is the border, the inner element is the card. */
-[data-portal="account"] .live {
-  padding: 1px;
-  background: var(--edge-gold);
-  border: none;
-  border-radius: 25px;
-  box-shadow: var(--shadow-ink);
-  overflow: visible;
-}
-[data-portal="account"] .live-inner {
-  display: block;              /* it is a <span>: see liveCard() on why */
-  position: relative;
-  border-radius: 24px;
-  overflow: hidden;
-  background: var(--ramp-card);
-  padding: 14px 14px 13px;
-}
-/* A slow glow inside the card, so the live one is the only thing breathing. */
-[data-portal="account"] .live-inner::before {
-  content: "";
-  position: absolute; top: -80px; right: -40px; width: 240px; height: 240px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(242,203,87,.20), rgba(242,203,87,0) 65%);
-  animation: acct-glow 5s ease-in-out infinite;
-  pointer-events: none;
-}
 @keyframes acct-glow { 0%, 100% { opacity: .5; } 50% { opacity: .9; } }
-
-[data-portal="account"] .live-stage {
-  font-family: 'Archivo', sans-serif;
-  font-size: var(--fs-caps); font-weight: 700;
-  letter-spacing: .18em; color: var(--gold);
-}
-[data-portal="account"] .live-dot {
-  background: var(--gold);
-  box-shadow: 0 0 12px 2px rgba(242,203,87,.7);
-  animation: acct-pulse 1.6s ease-in-out infinite;
-}
 @keyframes acct-pulse { 0%, 100% { opacity: 1; transform: scale(1); }
                         50% { opacity: .35; transform: scale(.82); } }
-[data-portal="account"] .live-code {
-  font-family: 'Archivo', sans-serif; font-size: var(--fs-tiny);
-  letter-spacing: .1em; color: var(--text-faint);
-}
 
-/* THE GLOSSY NUMBER. background-clip:text through the ramp, so the figure
-   reads as metal. -webkit- prefixes stay: Safari still needs both. */
-[data-portal="account"] .live-eta {
-  display: flex; align-items: flex-end; gap: 7px; margin-top: 10px;
-}
-[data-portal="account"] .live-fig {
-  font-family: 'Archivo', sans-serif;
-  font-size: var(--fs-live); font-weight: 800;
-  line-height: .85; letter-spacing: -.05em;
-  background: var(--ramp-text);
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-}
-[data-portal="account"] .live-unit {
-  padding-bottom: 4px; font-family: 'Archivo', sans-serif;
-  font-size: 14px; font-weight: 700; letter-spacing: -.01em; color: #F1F1F4;
-}
-[data-portal="account"] .live-sub {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  margin-top: 9px; font-size: var(--fs-sub); color: var(--text-dim);
-}
-[data-portal="account"] .live-sub svg { width: 12px; height: 12px; color: var(--gold); }
-
-/* The rail becomes one bar with a light sweeping across it. */
-[data-portal="account"] .live-rail {
-  display: block; height: 3px; border-radius: 3px; margin-top: 13px;
-  background: rgba(255,255,255,.09); position: relative; overflow: hidden;
-}
-[data-portal="account"] .live-rail .tick-fill {
-  position: absolute; inset: 0 auto 0 0; border-radius: 3px;
-  background: linear-gradient(90deg, #D9A62A, #F7D96B);
-}
-[data-portal="account"] .live-rail .tick-sweep {
-  position: absolute; top: 0; bottom: 0; width: 40px;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
-  animation: acct-sweep 2.6s ease-in-out infinite;
-}
 @keyframes acct-sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(900%); } }
-[data-portal="account"] .live-top { display: flex; align-items: center; gap: 8px; }
-[data-portal="account"] .live-steps {
-  display: flex; justify-content: space-between; margin-top: 8px;
-  font-family: 'Archivo', sans-serif; font-size: 9.5px;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--text-faint);
-}
-[data-portal="account"] .live-steps .on { color: var(--gold); }
-
-[data-portal="account"] .live-pro {
-  margin-top: 11px; padding: 9px; border-top: none;
-  border-radius: 15px;
-  background: rgba(255,255,255,.045);
-  border: 1px solid rgba(255,255,255,.07);
-}
-[data-portal="account"] .live-pro .avatar {
-  border-radius: 12px; width: 38px; height: 38px;
-  background: linear-gradient(160deg, #3A3D4A, #23252E);
-  border: none; box-shadow: none; color: rgba(255,255,255,.55);
-}
-[data-portal="account"] .live-pro-name {
-  font-family: 'Archivo', sans-serif; font-weight: 700;
-  font-size: 13.5px; letter-spacing: -.01em; color: #F1F1F4;
-}
-[data-portal="account"] .live-pro-meta { font-size: var(--fs-sub); color: var(--text-dim); }
-[data-portal="account"] .live-cta {
-  height: 44px; margin-top: 10px; border-radius: 14px;
-  background: var(--ramp-btn); color: var(--on-gold);
-  font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 13.5px;
-  letter-spacing: -.01em;
-  box-shadow: 0 14px 30px -12px rgba(242,203,87,.55), inset 0 1px 0 rgba(255,255,255,.5);
-}
-
-/* ── Quick actions ────────────────────────────────────────────────────────── */
-[data-portal="account"] .qa-btn {
-  align-items: flex-start; text-align: left; justify-content: flex-start;
-  min-height: 0; padding: 12px 10px 11px;
-  border-radius: var(--radius-lg);
-  background: var(--ramp-tile);
-  border: 1px solid var(--border);
-}
-[data-portal="account"] .qa-btn:hover { border-color: var(--gold-line); background: var(--ramp-tile); }
-[data-portal="account"] .qa-ic {
-  width: 28px; height: 28px; border-radius: 10px;
-  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09);
-  color: var(--text);
-}
-[data-portal="account"] .qa-ic svg { width: 14px; height: 14px; }
-[data-portal="account"] .qa-btn:first-child .qa-ic {
-  background: linear-gradient(150deg, #F7D96B, #DCA624);
-  border: none; color: var(--on-gold);
-  box-shadow: 0 8px 18px -8px rgba(242,203,87,.8);
-}
-[data-portal="account"] .qa-label {
-  font-family: 'Archivo', sans-serif; font-weight: 700;
-  font-size: 12px; line-height: 1.25; letter-spacing: -.01em;
-  margin-top: 9px; text-align: left;
-}
 
 /* ── The live deck ────────────────────────────────────────────────────────── */
 /* One card per running job on a snap rail. Home stays one card tall however
    many jobs are live, and no job is demoted to a line of small print. */
 [data-portal="account"] .deck { margin-bottom: var(--sp-gap); }
-[data-portal="account"] .deck-head {
-  display: flex; align-items: baseline; justify-content: space-between;
-  margin: 0 2px 8px;
-}
-[data-portal="account"] .deck-title {
-  font-family: 'Archivo', sans-serif;
-  font-size: var(--fs-caps); font-weight: 700;
-  letter-spacing: .16em; text-transform: uppercase; color: var(--text-faint);
-}
-[data-portal="account"] .deck-count {
-  font-size: var(--fs-tiny); color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-[data-portal="account"] .deck-rail {
-  display: flex; gap: 10px;
-  overflow-x: auto; overflow-y: visible;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  /* The cards carry a soft drop shadow that an overflow container would clip,
-     so the rail is padded by the shadow's reach and pulled back out again. */
-  margin: -8px calc(var(--sp-wrap-x) * -1); padding: 8px var(--sp-wrap-x);
-}
-[data-portal="account"] .deck-rail::-webkit-scrollbar { display: none; }
-/* Not 100%: at full width the next card shows as a 4px sliver that reads as a
-   rendering seam rather than as "there is another job". 26px of it is enough
-   to be recognisably a card edge, and the snap still centres each one. */
-[data-portal="account"] .deck-item {
-  flex: 0 0 calc(100% - 26px); min-width: 0;
-  scroll-snap-align: center;
-}
-[data-portal="account"] .deck-item .live { margin-bottom: 0; }
 [data-portal="account"] .deck-dots {
   display: flex; justify-content: center; gap: 5px; margin-top: 10px;
 }
@@ -2382,49 +2021,7 @@ button.pill:hover { border-color: var(--gold-line); }
 /* On a wide screen there is no swiping, so the rail becomes a grid: every live
    job visible at once, which is what a desktop is for. */
 @media (min-width: 760px) {
-  [data-portal="account"] .deck-rail {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    overflow: visible; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0;
-  }
-  [data-portal="account"] .deck-item { flex: none; }
-  [data-portal="account"] .deck-dots, [data-portal="account"] .deck-count { display: none; }
-}
-
-/* ── Booking rows ─────────────────────────────────────────────────────────── */
-[data-portal="account"] .bcard {
-  border-radius: var(--radius-lg);
-  background: var(--ramp-tile);
-  border: 1px solid var(--border);
-}
-[data-portal="account"] .bcard .avatar { border-radius: 12px; }
-[data-portal="account"] .bcard-service {
-  font-family: 'Archivo', sans-serif; font-weight: 600; letter-spacing: -.01em;
-}
-/* An active card is lit: a live stage colour, a gradient figure and a rail that
-   is actually going somewhere. A finished one stays flat on purpose. */
-[data-portal="account"] .bcard-live {
-  background: var(--ramp-card);
-  border-color: rgba(255,255,255,.10);
-  box-shadow: var(--shadow-card);
-}
-[data-portal="account"] .bcard-live:hover { border-color: var(--gold-line); }
-[data-portal="account"] .bcard-stage,
-[data-portal="account"] .bcard-code { font-family: 'Archivo', sans-serif; }
-[data-portal="account"] .bcard-dot {
-  box-shadow: 0 0 8px 1px var(--stage-c, var(--gold));
-  animation: acct-pulse 1.6s ease-in-out infinite;
-}
-[data-portal="account"] .bcard-fig-n {
-  font-family: 'Archivo', sans-serif; font-weight: 800; letter-spacing: -.03em;
-  background: var(--ramp-text);
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-}
-[data-portal="account"] .bcard-rail { background: rgba(255,255,255,.07); }
-[data-portal="account"] .bcard-rail-fill {
-  background: linear-gradient(90deg, #D9A62A, #F7D96B);
-}
-
+  [data-portal="account"] .deck-dots, }
 /* ── Identity ─────────────────────────────────────────────────────────────── */
 /* The ring is a GRADIENT EDGE, not a spread box-shadow.
    `box-shadow: 0 0 0 1.5px` on an 84px squircle rendered as a broken outline:
@@ -2466,16 +2063,7 @@ button.pill:hover { border-color: var(--gold-line); }
   color: var(--gold);
   box-shadow: 0 4px 10px -4px rgba(0,0,0,.9);
 }
-[data-portal="account"] .ident .avatar-edit-badge svg { width: 11px; height: 11px; }
-
-[data-portal="account"] .ident { padding: 4px 0 18px; }
-[data-portal="account"] .ident-name {
-  font-family: 'Archivo', sans-serif; font-weight: 700; letter-spacing: -.02em;
-  margin-top: 11px;
-}
-[data-portal="account"] .ident-since { margin-top: 5px; }
-
-/* ── The booking detail ───────────────────────────────────────────────────── */
+[data-portal="account"] .ident .avatar-edit-badge svg { width: 11px; height: 11px; }/* ── The booking detail ───────────────────────────────────────────────────── */
 /* THE TIMELINE. The shared version paints every finished step green, which is
    correct on the worker portal and wrong here: against a gold accent on
    near-black, a column of seven green dots is a second colour system running
@@ -2523,12 +2111,32 @@ button.pill:hover { border-color: var(--gold-line); }
   box-shadow: 0 20px 40px -18px rgba(0,0,0,.9);
   gap: 4px;
 }
+/* ICON ONLY on a phone, the way X does it.
+   Four tabs with a 10px word under each icon is four words competing with the
+   thing you are actually reading, and the words are the least useful half: a
+   house, a briefcase, a speech bubble and a person are already unambiguous,
+   and the selected one is gold. The label stays in the MARKUP — screen readers
+   read it, and the desktop rail shows it — it is only visually hidden here, so
+   nothing is lost that a person could not already see.
+   Icons go up to 22px to carry the meaning the label used to help with. */
 [data-portal="account"] .tab {
-  border-radius: 17px; padding: 9px 0 7px; gap: 5px;
-  font-family: 'Archivo', sans-serif; font-weight: 600; font-size: var(--fs-nav);
+  border-radius: 16px; padding: 11px 0; gap: 0;
+  min-height: var(--tap);
 }
+[data-portal="account"] .tab > span:not(.tab-badge) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+[data-portal="account"] .tab svg { width: 22px; height: 22px; }
 [data-portal="account"] .tab[aria-selected="true"] {
-  background: var(--gold-soft); color: var(--gold); font-weight: 700;
+  background: var(--gold-soft); color: var(--gold);
+}
+[data-portal="account"] .tab[aria-selected="true"] svg { stroke-width: 2; }
+/* With no label under it the badge has room to sit on the icon's shoulder. */
+[data-portal="account"] .tab-badge {
+  top: 6px; left: 50%; margin-left: 3px;
+  min-width: 15px; height: 15px; line-height: 15px;
+  border: 1.5px solid rgba(18,19,25,.95);
 }
 /* The bar floats, so it has to travel its own height PLUS the gap beneath it
    or a sliver stays on screen. */
@@ -2552,4 +2160,617 @@ button.pill:hover { border-color: var(--gold-line); }
     padding: 12px 14px; gap: 12px;
     font-size: var(--fs-label); border-radius: var(--radius-md);
   }
+  /* The label comes BACK on the rail. Icon-only is a phone answer — a bottom
+     bar is thumb-sized and glanceable — but a 232px left rail with four bare
+     icons in it is a puzzle, not navigation. Undo the visually-hidden clip. */
+  [data-portal="account"] .tab > span:not(.tab-badge) {
+    position: static; width: auto; height: auto; overflow: visible;
+    clip: auto; clip-path: none;
+  }
+  [data-portal="account"] .tab svg { width: 19px; height: 19px; }
+  [data-portal="account"] .tab-badge {
+    position: static; margin: 0 0 0 auto; border: none;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   HOME AS A MAP
+   ---------------------------------------------------------------------------
+   Everything from here down is Home only, and Home is not a page: it is a
+   ground with chrome floating over it and a sheet rising from the bottom.
+   `body.map-home` is set by render() when the Home view is showing, and it is
+   what turns off the top bar and the reading column — a map inside a padded
+   column under a header is a picture of a map.
+
+   The map is ATMOSPHERE, not telemetry. See viewHome() for why: no coordinate
+   is on the wire in either direction, so nothing here plots a person. The one
+   marker is the client's own saved address.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 899px) {
+  body.map-home .topbar { display: none; }
+  body.map-home .main { padding-top: 0; }
+  body.map-home .wrap { padding: 0; max-width: none; }
+  /* The ambient washes are for a scrolling page; over a map they are haze. */
+  body.map-home::before, body.map-home::after { display: none; }
+  body.map-home { overflow: hidden; }
+  /* Nothing scrolls on Home, so the tab bar has nothing to hide from. */
+  body.map-home.tabs-hidden .tabs { transform: none; }
+}
+
+[data-portal="account"] .mapg {
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none;
+}
+[data-portal="account"] .mapg svg { display: block; width: 100%; height: 100%; }
+
+/* ── The floating chrome ──────────────────────────────────────────────────── */
+[data-portal="account"] .mapchrome {
+  position: fixed; z-index: 3;
+  top: calc(14px + env(safe-area-inset-top)); left: 13px; right: 13px;
+  display: flex; align-items: center; gap: 10px;
+}
+[data-portal="account"] .mpill {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: var(--tap); padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(16,18,22,.82);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255,255,255,.10);
+  color: var(--text); font-family: inherit; cursor: pointer;
+  box-shadow: 0 10px 26px -12px rgba(0,0,0,.9);
+  max-width: 62%;
+}
+[data-portal="account"] .mpill-btn {
+  width: var(--tap); padding: 0; justify-content: center;
+  margin-left: auto; flex: 0 0 auto;
+}
+[data-portal="account"] .mpill-btn svg { width: 19px; height: 19px; }
+[data-portal="account"] .mpill-t {
+  min-width: 0; padding-right: 10px; text-align: left;
+  font-family: 'Archivo', sans-serif; font-size: 12.5px; font-weight: 700;
+  letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .mpill-s {
+  display: block; font-family: 'IBM Plex Sans', 'Archivo', sans-serif;
+  font-size: 10.5px; font-weight: 400; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .mpill-dot {
+  position: absolute; top: 9px; right: 10px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--danger); border: 2px solid #101216;
+}
+[data-portal="account"] .mpill-btn { position: relative; }
+
+/* ── The sheet ────────────────────────────────────────────────────────────── */
+/* A gradient EDGE across the top, so the sheet reads as lifting off the map
+   rather than as a box pasted onto it. The 1px wrapper trick again: the sheet
+   is the gradient, .sh-pad sits inside it on the real surface. */
+[data-portal="account"] .sheet {
+  position: fixed; z-index: 2;
+  /* The floating bar's top edge sits (12px offset + ~66px tall) above the
+     viewport bottom, so 22px put the sheet flush against it with no air at
+     all — measured at 8px by check-tab-autohide's clearance assertion. 36px
+     leaves a real gap and keeps the sheet reading as a separate surface. */
+  left: 0; right: 0; bottom: calc(var(--nav-h) + 36px + env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0;
+  padding-top: 1px;
+  background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0) 90px);
+  box-shadow: 0 -20px 48px -12px rgba(0,0,0,.75);
+  max-height: calc(100dvh - 132px);
+  display: flex; flex-direction: column;
+}
+[data-portal="account"] .sheet::before {
+  content: ""; position: absolute; inset: 1px 0 0;
+  border-radius: 25px 25px 0 0;
+  background: linear-gradient(178deg, #191B21 0%, #131419 42%, #101117 100%);
+}
+[data-portal="account"] .sheet > * { position: relative; z-index: 1; }
+[data-portal="account"] .grab {
+  display: block; flex: 0 0 auto;
+  width: 38px; height: 4px; border-radius: 999px;
+  background: rgba(255,255,255,.18);
+  margin: 9px auto 12px;
+}
+[data-portal="account"] .sh-pad { padding: 0 16px 18px; overflow-y: auto; }
+
+/* Eyebrow: the live dot, the stage, the code. */
+[data-portal="account"] .sh-eye { display: flex; align-items: center; gap: 8px; }
+[data-portal="account"] .sh-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--stage-c, var(--gold));
+  animation: sh-pulse 2.4s ease-out infinite;
+}
+@keyframes sh-pulse {
+  0%   { box-shadow: 0 0 0 0 var(--stage-c, var(--gold)); }
+  70%  { box-shadow: 0 0 0 8px rgba(242,203,87,0); }
+  100% { box-shadow: 0 0 0 0 rgba(242,203,87,0); }
+}
+[data-portal="account"] .sh-stage {
+  font-family: 'Archivo', sans-serif;
+  font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--stage-c, var(--gold));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .sh-code {
+  margin-left: auto; flex: 0 0 auto;
+  font-size: 10.5px; letter-spacing: .06em; color: var(--text-faint);
+}
+
+/* THE HEADLINE. The figure takes the gold ramp; the unit stays plain, so the
+   number is the only metal on the screen. */
+[data-portal="account"] .sh-eta {
+  display: flex; align-items: baseline; gap: 8px; margin-top: 11px;
+}
+[data-portal="account"] .sh-fig {
+  font-family: 'Archivo', sans-serif;
+  font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -.04em;
+  background: var(--ramp-text);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+[data-portal="account"] .sh-unit {
+  font-family: 'Archivo', sans-serif;
+  font-size: 15px; font-weight: 700; letter-spacing: -.01em; color: #F1F1F4;
+}
+[data-portal="account"] .sh-sub {
+  margin-top: 6px; font-size: 12.5px; color: var(--text-dim);
+}
+
+/* The professional. */
+[data-portal="account"] .pro {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 15px; padding-top: 14px;
+  border-top: 1px solid rgba(255,255,255,.08);
+}
+[data-portal="account"] .pro-ava {
+  width: 44px; height: 44px; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--gold-line); border: none;
+}
+[data-portal="account"] .pro-b { flex: 1; min-width: 0; }
+[data-portal="account"] .pro-n {
+  font-family: 'Archivo', sans-serif; font-size: 14.5px; font-weight: 700;
+  letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .pro-m {
+  display: flex; align-items: center; gap: 5px; margin-top: 2px;
+  font-size: 11.5px; color: var(--text-dim);
+}
+[data-portal="account"] .pro-m svg { width: 11px; height: 11px; color: var(--gold); }
+[data-portal="account"] .pro-r { color: var(--text); font-variant-numeric: tabular-nums; }
+[data-portal="account"] .pro-acts { display: flex; gap: 8px; flex: 0 0 auto; }
+[data-portal="account"] .circ {
+  position: relative;
+  width: var(--tap); height: var(--tap); border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.10);
+  color: var(--text); cursor: pointer;
+}
+[data-portal="account"] .circ svg { width: 18px; height: 18px; }
+[data-portal="account"] .circ-gold {
+  background: var(--gold-soft); border-color: var(--gold-line); color: var(--gold);
+}
+[data-portal="account"] .circ-dot {
+  position: absolute; top: 7px; right: 7px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--danger); border: 2px solid #16181D;
+}
+
+/* The journey, as one tick per real lifecycle step. */
+[data-portal="account"] .tks { display: flex; gap: 4px; margin-top: 15px; }
+[data-portal="account"] .tk {
+  height: 3px; flex: 1; border-radius: 2px; background: rgba(255,255,255,.13);
+}
+[data-portal="account"] .tk.on { background: var(--gold); }
+[data-portal="account"] .tk.now { background: var(--gold); animation: tk-now 2s ease-in-out infinite; }
+@keyframes tk-now { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+[data-portal="account"] .tks-cap {
+  display: flex; justify-content: space-between; gap: 12px; margin-top: 8px;
+  font-size: 10.5px; color: var(--text-faint);
+}
+[data-portal="account"] .tks-cap span:last-child { text-align: right; }
+
+/* The one button. */
+[data-portal="account"] .sh-cta {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 50px; margin-top: 15px;
+  border: none; border-radius: 15px;
+  background: var(--ramp-btn); color: var(--on-gold);
+  font-family: 'Archivo', sans-serif; font-size: 14.5px; font-weight: 700;
+  letter-spacing: -.01em; cursor: pointer;
+  box-shadow: 0 14px 30px -12px rgba(242,203,87,.55), inset 0 1px 0 rgba(255,255,255,.5);
+}
+[data-portal="account"] .sh-cta svg { width: 17px; height: 17px; }
+
+/* ── Several jobs: a rail of cards ────────────────────────────────────────── */
+[data-portal="account"] .sh-head {
+  display: flex; align-items: baseline; gap: 8px; padding: 0 16px 12px;
+}
+[data-portal="account"] .sh-title {
+  font-family: 'Archivo', sans-serif; font-size: 17px; font-weight: 700;
+  letter-spacing: -.02em;
+}
+[data-portal="account"] .sh-hint {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11.5px; color: var(--text-faint);
+}
+[data-portal="account"] .sh-hint svg { width: 12px; height: 12px; }
+
+[data-portal="account"] .jc-rail-x {
+  display: flex; gap: 10px; padding: 0 16px 4px;
+  overflow-x: auto; scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+[data-portal="account"] .jc-rail-x::-webkit-scrollbar { display: none; }
+/* A fixed 286px card, not a percentage: the next one has to peek by a
+   recognisable amount at every phone width, and a percentage makes the peek
+   grow with the screen until it is a second whole card. */
+[data-portal="account"] .jc {
+  flex: 0 0 286px; scroll-snap-align: start;
+  display: block; text-align: left; cursor: pointer;
+  padding: 13px 14px 14px;
+  border-radius: 18px;
+  background: var(--ramp-card);
+  border: 1px solid rgba(255,255,255,.08);
+  color: var(--text); font-family: inherit;
+}
+[data-portal="account"] .jc:first-child {
+  border-color: var(--gold-line);
+  box-shadow: 0 0 0 1px rgba(242,203,87,.14), 0 10px 26px -10px rgba(0,0,0,.7);
+}
+[data-portal="account"] .jc-top { display: flex; align-items: center; gap: 7px; }
+[data-portal="account"] .jc-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--stage-c, var(--gold));
+}
+[data-portal="account"] .jc-stage {
+  font-family: 'Archivo', sans-serif;
+  font-size: 10px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase;
+  color: var(--stage-c, var(--gold));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .jc-code {
+  margin-left: auto; flex: 0 0 auto;
+  font-size: 9.5px; letter-spacing: .05em; color: var(--text-faint);
+}
+[data-portal="account"] .jc-head {
+  display: flex; align-items: baseline; gap: 6px; margin-top: 9px;
+}
+[data-portal="account"] .jc-fig {
+  font-family: 'Archivo', sans-serif; font-size: 24px; font-weight: 800;
+  line-height: 1.05; letter-spacing: -.03em;
+  background: var(--ramp-text);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+[data-portal="account"] .jc-u,
+[data-portal="account"] .jc-h {
+  font-family: 'Archivo', sans-serif; font-size: 15px; font-weight: 700;
+  letter-spacing: -.02em; color: #F1F1F4;
+}
+[data-portal="account"] .jc-h { font-size: 19px; }
+[data-portal="account"] .jc-svc {
+  display: block; margin-top: 4px; font-size: 12px; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .jc-pro {
+  display: flex; align-items: center; gap: 9px;
+  margin-top: 12px; padding-top: 11px;
+  border-top: 1px solid rgba(255,255,255,.07);
+}
+[data-portal="account"] .jc-pb { flex: 1; min-width: 0; }
+[data-portal="account"] .jc-nm {
+  display: block; font-size: 12.5px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .jc-tr {
+  display: block; font-size: 10.5px; color: var(--text-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .jc-go {
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,.07); color: var(--text-dim);
+}
+[data-portal="account"] .jc-go svg { width: 14px; height: 14px; }
+[data-portal="account"] .jc-rail { display: flex; gap: 3px; margin-top: 11px; }
+[data-portal="account"] .jc .tk { height: 3px; }
+
+/* ── Nothing running: the sheet asks the question ─────────────────────────── */
+[data-portal="account"] .ask {
+  font-family: 'Archivo', sans-serif;
+  font-size: 25px; font-weight: 700; line-height: 1.16; letter-spacing: -.03em;
+}
+[data-portal="account"] .ask span { color: var(--text-dim); }
+[data-portal="account"] .isearch {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; height: 50px; margin-top: 15px; padding: 0 14px;
+  border-radius: 15px; cursor: pointer;
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.09);
+  color: var(--text); font-family: inherit;
+}
+[data-portal="account"] .isearch svg { width: 18px; height: 18px; color: var(--gold); flex: 0 0 auto; }
+[data-portal="account"] .isearch-ph {
+  font-size: 13px; color: var(--text-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* The column count follows the CATEGORY COUNT, set inline by sheetIdle().
+   Hardcoding four left a catalogue with two categories rendering two tiles and
+   two empty columns, which reads as something failing to load. */
+[data-portal="account"] .cats {
+  display: grid; grid-template-columns: repeat(var(--cat-n, 4), 1fr);
+  gap: 8px; margin-top: 10px;
+}
+[data-portal="account"] .cat {
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  padding: 12px 4px 10px; cursor: pointer;
+  border-radius: 15px;
+  background: var(--ramp-tile);
+  border: 1px solid var(--border);
+  color: var(--text); font-family: inherit;
+}
+[data-portal="account"] .cat-ic {
+  width: 34px; height: 34px; border-radius: 11px;
+  display: grid; place-items: center;
+  background: var(--gold-soft); color: var(--gold);
+}
+[data-portal="account"] .cat-ic svg { width: 17px; height: 17px; }
+[data-portal="account"] .cat-t {
+  font-size: 10.5px; font-weight: 600; letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+[data-portal="account"] .addr,
+[data-portal="account"] .reb {
+  display: flex; align-items: center; gap: 11px; width: 100%;
+  margin-top: 10px; padding: 12px 13px;
+  border-radius: 15px; text-align: left; cursor: pointer;
+  background: var(--ramp-tile); border: 1px solid var(--border);
+  color: var(--text); font-family: inherit;
+}
+[data-portal="account"] .addr { cursor: default; }
+[data-portal="account"] .addr-ic,
+[data-portal="account"] .reb-ic {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 11px;
+  display: grid; place-items: center;
+  background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.06);
+}
+[data-portal="account"] .reb-ic { background: var(--gold-soft); border-color: var(--gold-line); color: var(--gold); }
+[data-portal="account"] .addr-ic svg,
+[data-portal="account"] .reb-ic svg { width: 16px; height: 16px; }
+[data-portal="account"] .addr-b,
+[data-portal="account"] .reb-b { flex: 1; min-width: 0; }
+[data-portal="account"] .addr-l,
+[data-portal="account"] .reb-l {
+  display: block; font-family: 'Archivo', sans-serif;
+  font-size: 13.5px; font-weight: 600; letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .addr-s,
+[data-portal="account"] .reb-h {
+  display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .addr-chip {
+  flex: 0 0 auto; padding: 3px 8px; border-radius: var(--radius-pill);
+  background: var(--gold-soft); color: var(--gold);
+  font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+}
+[data-portal="account"] .reb-c { flex: 0 0 auto; color: var(--text-faint); }
+[data-portal="account"] .reb-c svg { width: 15px; height: 15px; }
+
+/* An extra-small avatar, for the map pill and the job cards. */
+.avatar-xs { width: 30px; height: 30px; font-size: var(--fs-tiny); }
+
+/* ── Desktop: Home stops being a map ──────────────────────────────────────── */
+/* A full-bleed map with a sheet pinned to the bottom edge is a phone gesture.
+   Past the rail breakpoint the same content becomes an ordinary panel in the
+   reading column, and the map goes back to being a background. */
+@media (min-width: 900px) {
+  [data-portal="account"] .mapchrome { display: none; }
+  [data-portal="account"] .mapg { opacity: .5; }
+  [data-portal="account"] .sheet {
+    position: static; max-height: none;
+    border-radius: var(--radius-xl);
+    margin-bottom: var(--sp-gap);
+    box-shadow: var(--shadow-ink);
+  }
+  [data-portal="account"] .sheet::before { border-radius: var(--radius-xl); inset: 1px; }
+  [data-portal="account"] .grab { display: none; }
+  [data-portal="account"] .sh-pad { padding-top: 16px; }
+}
+
+/* ── Bookings: one row shape, lit when live ───────────────────────────────── */
+[data-portal="account"] .screen-sub {
+  margin: -6px 0 0; font-size: 12.5px; color: var(--text-faint);
+}
+[data-portal="account"] .grp {
+  margin: 20px 2px 8px;
+  font-family: 'Archivo', sans-serif;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--text-faint);
+}
+[data-portal="account"] .row-b {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; margin-top: 10px; padding: 12px 13px 12px 16px;
+  border-radius: 17px; text-align: left; cursor: pointer;
+  background: var(--ramp-tile); border: 1px solid var(--border);
+  color: var(--text); font-family: inherit;
+}
+/* A live row is lifted, gold-edged and stage-striped; a finished one is flat.
+   Same shape, different weight — which is the whole point of having one row. */
+[data-portal="account"] .row-b.is-live {
+  background: var(--ramp-card);
+  border-color: var(--gold-line);
+  box-shadow: 0 10px 26px -14px rgba(0,0,0,.8);
+}
+[data-portal="account"] .rw-stripe {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--stage-c, transparent);
+}
+[data-portal="account"] .rw-ava {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; border: none;
+}
+[data-portal="account"] .is-live .rw-ava {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--stage-c, var(--gold)) 55%, transparent);
+}
+[data-portal="account"] .rw-b { flex: 1; min-width: 0; }
+[data-portal="account"] .rw-t {
+  display: flex; align-items: center; gap: 7px;
+  font-family: 'Archivo', sans-serif; font-size: 14px; font-weight: 700;
+  letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .rw-rem {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: var(--radius-pill);
+  background: rgba(255,255,255,.07); color: var(--text-dim);
+  font-family: 'IBM Plex Sans', 'Archivo', sans-serif;
+  /* 9.5px, not 9: scripts/check-type-floors.js holds a legibility floor and
+     this is uppercase on a dark ground, which is where it bites hardest. */
+  font-size: 9.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+}
+[data-portal="account"] .rw-m {
+  display: block; margin-top: 3px; font-size: 11.5px; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .rw-eta { font-weight: 700; color: var(--stage-c, var(--gold)); }
+[data-portal="account"] .rw-r {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+}
+[data-portal="account"] .chip {
+  display: inline-block; padding: 3px 8px; border-radius: var(--radius-pill);
+  font-size: 9.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--stage-c, var(--text-dim));
+  background: color-mix(in srgb, var(--stage-c, var(--text-dim)) 15%, transparent);
+  white-space: nowrap;
+}
+[data-portal="account"] .amt {
+  font-size: 12.5px; color: var(--text-dim); font-variant-numeric: tabular-nums;
+}
+
+/* The segmented control: the chosen side is SOLID gold, not a tint. Two tinted
+   halves on a dark ground read as two disabled buttons. */
+[data-portal="account"] .seg {
+  margin-top: 16px; padding: 4px; gap: 4px;
+  border-radius: 13px;
+  background: rgba(255,255,255,.04); border: 1px solid var(--border);
+}
+[data-portal="account"] .seg-btn {
+  height: 38px; border-radius: 10px; gap: 7px;
+  font-family: 'Archivo', sans-serif; font-size: 13px; font-weight: 600;
+  color: var(--text-dim);
+}
+[data-portal="account"] .seg-btn.is-on {
+  background: var(--ramp-btn); color: var(--on-gold); font-weight: 700;
+  box-shadow: 0 8px 18px -10px rgba(242,203,87,.7), inset 0 1px 0 rgba(255,255,255,.45);
+}
+/* `color: inherit` is load-bearing. The shared .seg-count is gold-on-tint,
+   which on the SOLID gold selected segment is gold on gold — the count
+   rendered as an empty pill and the number was simply not there. Inheriting
+   means the chip is always legible against whichever half it sits on. */
+[data-portal="account"] .seg-count {
+  padding: 1px 6px; border-radius: var(--radius-pill);
+  background: rgba(255,255,255,.10); color: inherit;
+  font-size: 10.5px; font-weight: 700;
+}
+[data-portal="account"] .seg-btn.is-on .seg-count { background: rgba(20,21,26,.18); }
+
+[data-portal="account"] .rw-face { position: relative; flex: 0 0 auto; display: block; }
+[data-portal="account"] .rw-unread {
+  position: absolute; right: 0; bottom: 1px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--gold); border: 2px solid #14151A;
+}
+
+/* ── Account: the identity band ───────────────────────────────────────────── */
+/* Full-bleed out of the reading column: a band that stops short of the screen
+   edges is a card, and a card here would be a fourth box on a screen that is
+   already a stack of them. */
+[data-portal="account"] .band {
+  position: relative; overflow: hidden;
+  margin: calc(var(--sp-wrap-y) * -1) calc(var(--sp-wrap-x) * -1) var(--sp-group);
+  padding: calc(22px + env(safe-area-inset-top)) var(--sp-wrap-x) 18px;
+  background: linear-gradient(165deg, #241E10 0%, #14151A 62%);
+  border-bottom: 1px solid var(--border);
+}
+[data-portal="account"] .band::after {
+  content: ""; position: absolute; right: -60px; top: -70px;
+  width: 220px; height: 220px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(242,203,87,.16), rgba(242,203,87,0) 70%);
+  pointer-events: none;
+}
+[data-portal="account"] .band-id {
+  position: relative; display: flex; align-items: center; gap: 14px;
+}
+/* 1.5px of edge and a 4px halo, not 2px and 5px. At 66px the heavier pair
+   read as a gold blob rather than a ring — the gradient edge is brightest at
+   the top-left, so any extra weight lands all on one side. */
+[data-portal="account"] .band .avatar-wrap {
+  display: block; flex: 0 0 auto;
+  width: 64px; height: 64px; padding: 1.5px;
+  border-radius: 50%;
+  background: var(--edge-gold);
+  box-shadow: 0 0 0 4px rgba(242,203,87,.09);
+}
+[data-portal="account"] .band .avatar-edit { display: block; width: 100%; height: 100%; }
+[data-portal="account"] .band .avatar {
+  width: 100%; height: 100%; border-radius: 50%;
+  border: none; box-shadow: none;
+  background: linear-gradient(160deg, #23252E, #14151B);
+  color: var(--gold); font-family: 'Archivo', sans-serif; font-size: var(--fs-h1);
+}
+[data-portal="account"] .band .avatar-edit-badge {
+  right: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%;
+  background: linear-gradient(160deg, #2A2C36, #16171D);
+  border: 2px solid #191412; color: var(--gold);
+}
+[data-portal="account"] .band .avatar-edit-badge svg { width: 11px; height: 11px; }
+[data-portal="account"] .band-b { min-width: 0; }
+[data-portal="account"] .band-n {
+  font-family: 'Archivo', sans-serif; font-size: 20px; font-weight: 700;
+  letter-spacing: -.025em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .band-e {
+  margin-top: 2px; font-size: 12px; color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="account"] .vchip {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 7px;
+  padding: 3px 9px; border-radius: var(--radius-pill);
+  background: var(--success-bg); color: var(--success);
+  font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  border: none; font-family: inherit;
+}
+[data-portal="account"] .vchip svg { width: 10px; height: 10px; }
+/* An unverified account gets the SAME chip in the same place, as a button.
+   A verify prompt as a full-width card further down the page is something you
+   scroll past; here it is attached to the thing that is unverified. */
+[data-portal="account"] .vchip-off {
+  background: var(--gold-soft); color: var(--gold); cursor: pointer;
+}
+
+[data-portal="account"] .stats {
+  position: relative;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
+  margin-top: 16px; border-radius: 15px; overflow: hidden;
+  background: rgba(255,255,255,.07);
+}
+[data-portal="account"] .stat {
+  background: rgba(23,24,30,.92); padding: 12px 10px;
+}
+[data-portal="account"] .stat-v {
+  font-family: 'Archivo', sans-serif; font-size: 19px; font-weight: 700;
+  letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+/* "Mar 2026" is not a figure and must not be set like one — at 19px it wraps
+   and pushes the tile taller than its two neighbours. */
+[data-portal="account"] .stat-v.stat-sm { font-size: 14px; letter-spacing: -.01em; }
+[data-portal="account"] .stat-l {
+  margin-top: 2px; font-size: 10.5px; color: var(--text-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }

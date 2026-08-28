@@ -39,17 +39,30 @@ const DESK = { viewport: { width: 1280, height: 860 } };
   await pg.goto(URL, { waitUntil: 'networkidle' });
   await pg.waitForTimeout(700);
 
-  // ── The unread badge, before EBUCHAT is opened ──
-  const badge = await pg.$eval('#bookingsBadge', (e) => (e.hidden ? '' : e.textContent)).catch(() => 'MISSING');
-  if (badge !== '2') note(`Bookings badge shows "${badge}", expected the 2 unread messages`);
+  /* ── The unread badge, before EBUCHAT is opened ──
+     ON THE EBUCHAT TAB, not Bookings. Messaging used to be a row inside
+     Bookings and borrowed its badge; it has its own tab now, and each tab
+     badges the thing that tab is about. The PROPERTY is unchanged and is the
+     only reason this assertion exists: a reply waiting for you has to be
+     visible from the tab bar without opening anything. */
+  const badge = await pg.$eval('#chatsBadge', (e) => (e.hidden ? '' : e.textContent)).catch(() => 'MISSING');
+  if (badge !== '2') note(`EBUCHAT badge shows "${badge}", expected the 2 unread messages`);
+
+  /* And Bookings badges something ELSE — jobs needing the client to act. Both
+     must not count the same thing, or one of them is decoration. */
+  const bBadge = await pg.$eval('#bookingsBadge', (e) => (e.hidden ? '' : e.textContent)).catch(() => 'MISSING');
+  if (bBadge === '2') {
+    note('the Bookings badge also reads "2" — it is still counting unread messages '
+       + 'rather than bookings that need the client to do something');
+  }
 
   // ── Reaching EBUCHAT from Bookings ──
   await pg.click('[data-view="bookings"]');
   await pg.waitForTimeout(400);
-  const fromBookings = await pg.$$eval('[data-go="chats"]', (els) => els.length);
+  const fromBookings = await pg.$$eval('.tab[data-view="chats"]', (els) => els.length);
   if (!fromBookings) note('no EBUCHAT entry point on the Bookings screen');
 
-  await pg.click('[data-go="chats"]');
+  await pg.click('.tab[data-view="chats"]');
   await pg.waitForTimeout(600);
 
   // ── The inbox ──
@@ -60,9 +73,11 @@ const DESK = { viewport: { width: 1280, height: 860 } };
     note(`inbox shows ${photos} photos — one row has a real photo, one has a broken URL that must fall back to initials`);
   }
 
-  // The tab lit while inside EBUCHAT.
+  /* The tab lit while inside EBUCHAT — its own, now that it has one. The rule
+     is unchanged: a tab lights when you are inside ITS stack, never someone
+     else's. It used to light Bookings because that is where EBUCHAT lived. */
   let lit = await pg.$eval('.tab[aria-selected="true"]', (e) => e.dataset.view).catch(() => '');
-  if (lit !== 'bookings') note(`inbox lights the "${lit}" tab, expected bookings`);
+  if (lit !== 'chats') note(`inbox lights the "${lit}" tab, expected chats`);
 
   // The shell is still a normal page here — the inbox is not full-bleed.
   let chromeVisible = await pg.evaluate(() => ({

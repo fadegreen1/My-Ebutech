@@ -37,7 +37,14 @@ const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
 
 /* Every screen the account can show, including the states the fixture only
    reaches through a code. A rule can only be proven live if something renders
-   the markup it targets. */
+   the markup it targets.
+
+   A ROUTE IS NOT A STATE. Home alone is three different screens depending on
+   how many jobs are running — a rail of cards, one job with the ETA as the
+   headline, or the idle "what do you need done today?" sheet — and walking the
+   route once only ever proves one of them. The first version did exactly that
+   and reported the whole idle sheet as dead CSS. `setup` drives the fixture
+   into the state the screen needs before it is measured. */
 const SCREENS = [
   '#/home', '#/bookings', '#/account', '#/book',
   '#/profile', '#/addresses', '#/notifications', '#/security',
@@ -51,20 +58,35 @@ const SCREENS = [
   '#/booking/EBU-WEB001',   // remote, in progress
 ];
 
+/* [hash, setup] — setup runs against the stub's control endpoints first. */
+const STATES = [
+  ['#/home', '/__live/3'],   // several jobs: the card rail
+  ['#/home', '/__live/1'],   // one job: the ETA headline, the pro row, the CTA
+  ['#/home', '/__live/0'],   // idle: the ask, the search, the category tiles
+  ['#/bookings', '/__live/0'],  // Past has content when nothing is live
+];
+
 /* Selectors that are allowed to match nothing, each with the state that would
    bring it to life. Anything not on this list and not matched is a finding. */
 const EXPECTED_UNMATCHED = new Map([
   ['[data-portal="account"] .btn:hover', 'hover state'],
-  ['[data-portal="account"] .qa-btn:hover', 'hover state'],
-  ['[data-portal="account"] .bcard-live:hover', 'hover state'],
+
   ['[data-portal="account"] .tab[aria-selected="true"]', 'set at runtime by render()'],
   ['[data-portal="account"] body.tabs-hidden .tabs', 'only while scrolled down'],
-  ['[data-portal="account"] .deck-rail::-webkit-scrollbar', 'pseudo-element'],
-  ['[data-portal="account"] .live-inner::before', 'pseudo-element'],
+  ['[data-portal="account"] .jc-rail-x::-webkit-scrollbar', 'pseudo-element'],
   // querySelector cannot return a pseudo-element, so these can never match
   // however real they are. Both are the ambient washes behind the account.
   ['[data-portal="account"] body::before', 'pseudo-element'],
   ['[data-portal="account"] body::after', 'pseudo-element'],
+  ['[data-portal="account"] .band::after', 'pseudo-element'],
+  ['[data-portal="account"] .sheet::before', 'pseudo-element'],
+  ['[data-portal="account"] .sheet > *', 'child combinator on a rendered parent'],
+  ['[data-portal="account"] .isearch:hover', 'hover state'],
+  ['[data-portal="account"] .cat:hover', 'hover state'],
+  ['[data-portal="account"] .row-b:hover', 'hover state'],
+  ['[data-portal="account"] .jc:hover', 'hover state'],
+  // Shown only to a client whose email is not confirmed; the fixture's is.
+  ['[data-portal="account"] .vchip-off', 'unverified email only'],
 ]);
 
 /** Split a rule's selector list and keep only the account-scoped parts. */
@@ -104,9 +126,10 @@ function accountSelectors(cssText) {
   const matched = new Set();
   const invalid = [];
 
-  for (const hash of SCREENS) {
+  const visit = async (hash, extra) => {
     await page.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1400);
+    if (extra) await extra();
     const hits = await page.evaluate((sels) => {
       const hit = [];
       const bad = [];
@@ -121,7 +144,33 @@ function accountSelectors(cssText) {
     }, selectors);
     hits.hit.forEach((s) => matched.add(s));
     hits.bad.forEach((s) => { if (!invalid.includes(s)) invalid.push(s); });
+  };
+
+  for (const hash of SCREENS) await visit(hash);
+
+  // The same routes again, in the states the default fixture never reaches.
+  for (const [hash, setup] of STATES) {
+    await page.goto(BASE.replace(/\/account$/, '') + setup, { waitUntil: 'domcontentloaded' });
+    await visit(hash);
   }
+
+  /* And the Past tab, which is a click rather than a route: it is where the
+     date group headers live, and they exist nowhere else. */
+  await page.goto(BASE + '#/bookings', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1400);
+  await visit('#/bookings', async () => {
+    const past = await page.$('[data-seg="past"]');
+    if (past) { await past.click(); await page.waitForTimeout(500); }
+  });
+
+  /* PUT THE FIXTURE BACK. /__live/n is sticky server-side, so a run that ends
+     mid-state leaves the stub lying to every later check and screenshot — the
+     bookings list came out empty for a run that had nothing to do with this
+     one. Reset before closing, and on the failure path too. */
+  try {
+    await page.goto(BASE.replace(/\/account$/, '') + '/__live/all',
+      { waitUntil: 'domcontentloaded' });
+  } catch (e) { /* the stub is already gone; nothing to reset */ }
 
   await browser.close();
 

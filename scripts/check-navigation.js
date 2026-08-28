@@ -55,7 +55,10 @@ const litTab = (pg) => pg.evaluate(() => {
     ['#/home', 'home'], ['#/bookings', 'bookings'], ['#/account', 'account'],
     ['#/profile', 'account'], ['#/addresses', 'account'],
     ['#/notifications', 'account'], ['#/security', 'account'],
-    ['#/chats', 'bookings'], ['#/book', 'home'],
+    // EBUCHAT owns a tab now, so it lights itself rather than borrowing
+    // Bookings. The rule is the same one every other line here asserts: a
+    // screen lights the tab whose stack it is inside.
+    ['#/chats', 'chats'], ['#/book', 'home'],
   ];
   for (const [hash, expected] of OWNED) {
     await pg.goto('http://localhost:4601/account' + hash, { waitUntil: 'domcontentloaded' });

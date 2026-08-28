@@ -125,26 +125,61 @@ Yoruba names are written with (ọ ụ ẹ ị) are filed under vietnamese.
 `scripts/check-money-glyphs.js` measures that every one of them comes from our
 fonts rather than a device fallback.
 
-The customer account has Home (the live deck), Bookings (+ a real detail view
+The customer account has Home (the map), Bookings (+ a real detail view
 with the journey timeline, the professional's photo/ID, payment and receipt),
 and an Account hub covering profile photo, personal details, saved addresses,
 notification switches, sign-in and security, and account deletion. Views are
 addressable (`#/bookings`, `#/booking/EBU-XXXXXX`) so back and refresh work.
 
-**Home shows every running job, not one.** A client can have an electrician on
-the road, a cleaner already working and a remote developer mid-build at the
-same time. Home renders `liveDeck()` — a horizontal snap rail with one full
-live card per active booking, dots and an "n of m" — so no job is demoted to a
-line of small print and Home stays one card tall however many are running. Past
-760px the rail becomes a grid. **Bookings never repeats that hero:** Home
-answers "what is happening right now" and owns the card; Bookings answers "show
-me my jobs" and owns the list, where each active booking is a `.bcard-live` —
-face, stage, ETA and a progress rail.
+### Home is a map, not a page
 
-**EBUCHAT** — the client ↔ worker conversation — is one surface across four
-clients (website account, website worker portal, and both sides of the app),
-sharing the `/messages` and `/conversations` endpoints. It lives with
-Bookings/Jobs, because a conversation is about a booking.
+`body.map-home` turns off the top bar and the reading column, and Home takes
+the viewport: a stylised city ground, the client's own chrome floating over it
+as pills, and a sheet rising from the bottom edge. A card list tells you about
+your jobs; this puts you in the middle of one.
+
+**The map is atmosphere, not telemetry.** No coordinate is on the wire in
+either direction — `utils/travelEstimate.js` emits derived numbers only and
+`scripts/check-eta.js` fails the build if one ever reaches a screen — so
+nothing on it plots a person. There is no worker pin and no route claiming a
+path. The single marker is the client's own saved address. Every fact lives in
+the sheet, where it is real. When Phase B of tracking lands and positions
+exist, the geometry goes into `mapGround()` and nothing else moves.
+
+**The sheet is three screens, chosen by how many jobs are live:**
+
+| Live jobs | What the sheet is |
+|---|---|
+| several | `sheetMany()` — a snap rail, one full card per job, dots and a count |
+| one | `sheetOne()` — the ETA at 40px as the headline, the professional with call and message, the journey ticks, one CTA |
+| none | `sheetIdle()` — "What do you need done today?", a search field, category tiles from the live catalogue, the default address, and rebooking the last professional |
+
+A client can have an electrician on the road, a cleaner already working and a
+remote developer mid-build at the same time, and all three are already on the
+wire. Anything reading `active[0]` is the bug that made two of them invisible.
+
+**Bookings answers a different question and looks like it:** Home is "what is
+happening right now", Bookings is "show me my jobs" — a titled list with a
+gold segmented control, one row shape for live and finished, and date group
+headers on the past. The stage colour appears three times on a live row
+(stripe, avatar ring, chip) and nowhere on a finished one.
+
+### EBUCHAT has its own tab
+
+The tab bar is **four icon-only tabs** — Home, Bookings, EBUCHAT, Account — in
+the pattern X uses: no labels under the icons on a phone. Four 10px words
+compete with the content and add nothing a house, a briefcase, a speech bubble
+and a person do not already say; the labels stay in the markup for screen
+readers and come back on the desktop rail.
+
+Messaging was a row inside Bookings, which meant a waiting reply took two taps
+and a badge on somebody else's tab to find. Each tab now badges its own thing:
+**EBUCHAT** counts unread messages, **Bookings** counts jobs that need the
+client to act (read out an arrival code, pay, rate).
+
+EBUCHAT itself is one surface across four clients (website account, website
+worker portal, and both sides of the app), sharing the `/messages` and
+`/conversations` endpoints.
 
 On a **phone** a conversation takes the whole screen: the top bar and tab bar
 go while you are in one. On a **desktop** the list and the conversation sit side

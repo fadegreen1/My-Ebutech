@@ -2293,3 +2293,74 @@ outdoors at night. Everything account-only is scoped to
 
 The app's client section should follow the website here; the app's worker
 section should not.
+
+---
+
+## NEW-20 — Home became a map screen; EBUCHAT became a tab ✅ BUILT (website)
+
+**Still no API change.** This continues NEW-19 and exists for the same reason:
+the app is a client on the same data and should not have to rediscover any of
+this. Two structural decisions and one constraint the app inherits.
+
+### 1. Home is a map ground with a bottom sheet
+
+The website's Home is no longer a scrolling column of cards. It is a stylised
+city ground, the client's chrome floating over it as pills, and a sheet that
+rises from the bottom edge. The sheet is **three different screens** chosen by
+how many bookings are active:
+
+| Live jobs | Sheet |
+|---|---|
+| several | a horizontal snap rail, one full card per job, dots and a count |
+| one | the ETA as a 40px headline, the professional with call + message, the journey ticks, one CTA |
+| none | "What do you need done today?", a search field, category tiles built from `GET /api/services/tree`, the default saved address, and a rebook shortcut |
+
+The idle sheet's tiles come from the live catalogue, not a hardcoded list, so a
+category added in the admin panel appears without a release. The glyph is
+chosen from the category NAME, so a new one gets a sensible icon immediately.
+
+### 2. THE MAP DOES NOT PLOT ANYBODY, and it must not start
+
+This is the constraint, and it is the one thing here that could go wrong
+quietly in the app.
+
+`utils/travelEstimate.js` emits derived numbers only — `distanceKm`,
+`etaMinutes`, `startedAt`, a ready-made `line` — and **no coordinates reach any
+client, in either direction**. `scripts/check-eta.js` fails the build if one
+ever appears in what the client or the worker receives. That is deliberate: it
+is the client's home address and the worker's live position.
+
+So the map is a background. There is no worker pin, no route, no "they are
+here" geometry. Every fact is in the sheet, where it is real. **If the app
+builds a map Home, it has the same constraint** — a marker placed from an
+invented position is a lie told confidently, on the screen a client opens to
+find out where somebody is. Live positions are Phase B of tracking
+(`docs/PRODUCT-SPEC.md` §9), and they need a real decision about what the
+worker's device sends and how often, not a client-side guess.
+
+### 3. EBUCHAT is its own tab, and each tab badges its own thing
+
+The website's tab bar is now **four icon-only tabs** — Home, Bookings, EBUCHAT,
+Account — with no labels under the icons on a phone (the X pattern; labels stay
+in the markup for screen readers and return on the desktop rail).
+
+Messaging used to be a row inside Bookings. That meant a waiting reply took two
+taps to reach and borrowed Bookings' badge to announce itself. Now:
+
+- **EBUCHAT badge** = unread messages (`conversations[].unread` summed)
+- **Bookings badge** = bookings that need the client to ACT — stage `arrived`
+  (read out the arrival code), stage `awaiting_payment`, or stage `completed`
+  and not yet `rated`
+
+Both are computed from data the app already has. A badge that counts live
+bookings is ambient — you find that out by opening the tab, and a permanent "1"
+trains people to ignore the badge.
+
+### 4. One thing the app should copy verbatim
+
+A booking row carries the stage colour in three places — the left stripe, the
+ring on the professional's face, and the chip — on a LIVE row, and nowhere on a
+finished one. That is what makes one live job findable in a list of twelve
+without it shouting. The stage colours themselves are unchanged
+(`--stage-*` in `portal.css`); a warm ramp was tried and reverted, because
+three simultaneous jobs then became three shades of the same gold.

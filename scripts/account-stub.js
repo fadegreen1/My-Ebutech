@@ -46,6 +46,18 @@ const TREE = [
   { _id: 'cat-elec', name: 'Electrical Services', segments: [], deliveryMode: 'onsite', isRemote: false,
     services: [ { _id: 'svc-fan', name: 'Fan repairs', deliveryMode: 'inherit', isRemote: false },
                 { _id: 'svc-wire', name: 'Full wiring / rewiring', deliveryMode: 'inherit', isRemote: false } ] },
+  /* Two categories was enough to prove the booking form works and not enough
+     to render Home's idle sheet honestly: it draws up to four category tiles
+     and picks each glyph from the category NAME, so a two-item catalogue left
+     half the row empty and exercised two of the seven icon branches. */
+  { _id: 'cat-plumb', name: 'Plumbing Services', segments: [], deliveryMode: 'onsite', isRemote: false,
+    services: [ { _id: 'svc-tap', name: 'Leaking tap', deliveryMode: 'inherit', isRemote: false },
+                { _id: 'svc-bore', name: 'Borehole repair', deliveryMode: 'inherit', isRemote: false } ] },
+  { _id: 'cat-clean', name: 'Cleaning Services', segments: [], deliveryMode: 'onsite', isRemote: false,
+    services: [ { _id: 'svc-deep', name: 'Deep clean', deliveryMode: 'inherit', isRemote: false },
+                { _id: 'svc-ten', name: 'End of tenancy clean', deliveryMode: 'inherit', isRemote: false } ] },
+  { _id: 'cat-ac', name: 'AC and Refrigeration', segments: [], deliveryMode: 'onsite', isRemote: false,
+    services: [ { _id: 'svc-ac', name: 'AC servicing', deliveryMode: 'inherit', isRemote: false } ] },
 ];
 
 app.get('/api/client/auth/me', (q, r) => r.json({ status: 'success', data: { client: CLIENT } }));
@@ -84,7 +96,7 @@ function assertCodes(list, where) {
    survived review. Anything that renders "the" active booking has to be driven
    with this list before it can be called done. */
 const BOOKINGS = [
-  { code: 'EBU-ROAD01', stage: 'en_route', status: 'in-progress', isRemote: false, unreadMessages: 0,
+  { code: 'EBU-ROAD01', stage: 'en_route', status: 'in-progress', isRemote: false, unreadMessages: 1,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
     address: '23 Mbaise Road', createdAt: '2026-08-25T08:40:00Z', updatedAt: '2026-08-25T09:12:00Z',
     worker: { name: 'Chidi Obi', profession: 'Electrician', phone: '2348019999999',
@@ -109,7 +121,28 @@ const BOOKINGS = [
     amount: 25000, paymentStatus: 'paid', rated: true },
 ];
 assertCodes(BOOKINGS.map((b) => b.code), 'the bookings list');
-app.get('/api/client/bookings', (q, r) => r.json({ status: 'success', data: BOOKINGS }));
+
+/* HOW MANY JOBS ARE LIVE is a runtime knob, because Home renders three
+   different screens depending on the answer — a rail of cards, a single job
+   with the ETA as the headline, or the idle "what do you need done today?"
+   sheet — and a fixture that only ever produces one of them leaves the other
+   two untested. `GET /__live/:n` keeps the first n active bookings; the past
+   ones always stay, since every state needs a history behind it. */
+let LIVE_N = null;   // null = all of them
+app.get('/__live/:n', (q, r) => {
+  // Anything that is not a number resets to "all", so /__live/all reads as
+  // what it does. A check that sets this must put it back — it is sticky, and
+  // a leaked state makes the NEXT check measure a fixture nobody chose.
+  const n = Number(q.params.n);
+  LIVE_N = Number.isFinite(n) && n >= 0 ? n : null;
+  r.json({ status: 'success', data: { live: LIVE_N } });
+});
+app.get('/api/client/bookings', (q, r) => {
+  if (LIVE_N === null) return r.json({ status: 'success', data: BOOKINGS });
+  const live = BOOKINGS.filter((b) => b.stage !== 'closed').slice(0, LIVE_N);
+  const past = BOOKINGS.filter((b) => b.stage === 'closed');
+  return r.json({ status: 'success', data: live.concat(past) });
+});
 app.get('/api/services/tree', (q, r) => r.json({ status: 'success', data: TREE }));
 app.get('/api/services/active-states', (q, r) => r.json({ status: 'success',
   data: { active: ['Imo', 'Lagos', 'Rivers'], all: ['Abia','Anambra','Enugu','Imo','Lagos','Rivers','Yobe'] } }));

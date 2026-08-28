@@ -40,7 +40,7 @@ const SCREENS = [
   ['#/booking/EBU-RATE01', 'bookings'],   // completed — the rating form
   ['#/booking/EBU-PAST01', 'bookings'],
   ['#/book', 'home'],
-  ['#/chats', 'bookings'],
+  ['#/chats', 'chats'],
   ['#/account', 'account'],
   ['#/profile', 'account'],
   ['#/addresses', 'account'],
@@ -371,6 +371,14 @@ const SNAPSHOT = `({
          ("page scrolls sideways") still catches that. So skip anything inside
          a container that genuinely scrolls sideways, and keep reporting
          everything that overflows with nowhere to scroll to. */
+      /* An element inside an <svg> is not a layout box. Its bounding rect is
+         its geometry in user units mapped to the page, and the SVG viewport
+         clips it — so a `preserveAspectRatio="slice"` background, which
+         overflows ON PURPOSE to cover the screen, reports every road and block
+         as "running off the right edge". Nothing is cut off that a person
+         could otherwise have reached; the cover is the point. */
+      const inSvg = (el) => !!(el.ownerSVGElement || el.closest('svg'));
+
       const inScroller = (el) => {
         for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
           const ps = getComputedStyle(p);
@@ -381,7 +389,7 @@ const SNAPSHOT = `({
       };
       document.querySelectorAll('#view *').forEach((el) => {
         const r = el.getBoundingClientRect();
-        if (r.width && r.right > window.innerWidth + 1 && !inScroller(el)) {
+        if (r.width && r.right > window.innerWidth + 1 && !inScroller(el) && !inSvg(el)) {
           const n = el.tagName.toLowerCase()
             + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '');
           out.push(`${n} runs ${Math.round(r.right - window.innerWidth)}px off the right edge`);

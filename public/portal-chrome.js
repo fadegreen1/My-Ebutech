@@ -155,11 +155,21 @@
     function measure() {
       frame = null;
 
-      // A conversation already hides the whole shell, and a rail is not a
-      // thing that slides. Both must leave the bar in its resting state rather
-      // than merely stop updating it — otherwise rotating a tablet from
-      // portrait to landscape strands a translated rail off the left edge.
-      if (window.innerWidth > PHONE_MAX || document.body.classList.contains('chat-open')) {
+      /* A conversation already hides the whole shell, and a rail is not a
+         thing that slides. Both must leave the bar in its resting state rather
+         than merely stop updating it — otherwise rotating a tablet from
+         portrait to landscape strands a translated rail off the left edge.
+
+         `map-home` joins them: the account's Home is a fixed map with a fixed
+         sheet on it, so there is no page under the bar to scroll away from.
+         Hiding navigation on a screen that cannot scroll takes the tabs away
+         for a gesture the client did not make, and leaves them nowhere to go.
+         The body is overflow:hidden there, but a stray wheel or momentum event
+         still moves scrollY enough to trip the threshold — which is exactly
+         what scripts/check-tab-autohide.js caught. */
+      if (window.innerWidth > PHONE_MAX
+          || document.body.classList.contains('chat-open')
+          || document.body.classList.contains('map-home')) {
         acc = 0;
         show();
         return;
