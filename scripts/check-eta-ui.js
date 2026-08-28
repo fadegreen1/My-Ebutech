@@ -317,9 +317,9 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
         note(`after swiping to the second card the lit dot is at index ${swipe.onIndex}, `
            + 'expected 1 — the dots do not follow the rail');
       }
-      /* The hint starts as "Swipe →" — an affordance, since nothing has moved
-         yet — and becomes "n of m" once it has. Both matter: the first tells
-         you the rail moves, the second tells you where you got to. */
+      /* The hint reads "1 of n" from the moment it renders and tracks the
+         rail from there. It must actually MOVE — a counter frozen on "1 of 3"
+         while you swipe is worse than no counter, because it looks like one. */
       if (!/^2 of /.test(swipe.after || '')) {
         note(`after swiping, the deck counter reads ${JSON.stringify(swipe.after)} `
            + `(was ${JSON.stringify(swipe.before)}), expected "2 of ${liveOnWire}"`);

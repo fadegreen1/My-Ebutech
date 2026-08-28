@@ -834,7 +834,13 @@
     return '<div class="deck" data-deck>' +
         '<div class="sh-head">' +
           '<span class="sh-title">' + list.length + ' jobs in progress</span>' +
-          '<span class="sh-hint" data-deck-count>Swipe ' + icon('i-arrow') + '</span>' +
+          /* "1 of 3", not "Swipe →". mountDecks() syncs on load — the rail
+             fires a scroll event as soon as it is laid out — so the arrow was
+             replaced before anyone saw it and the rule styling it was dead
+             CSS. The position is the better hint anyway: it says how many
+             there are AND which one you are on, and the peeking card and the
+             dots already say the rail moves. */
+          '<span class="sh-hint" data-deck-count>1 of ' + list.length + '</span>' +
         '</div>' +
         '<div class="jc-rail-x" data-deck-rail>' + cards + '</div>' +
         '<div class="deck-dots" data-deck-dots>' +
