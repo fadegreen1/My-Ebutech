@@ -99,21 +99,47 @@ community-standards, payment-safety).
 | `/worker/dashboard` | worker portal — Home, Jobs, EBUCHAT, Earnings, Account, EBUTECH ID |
 
 Both signed-in areas — the worker portal and the customer account — are
-dependency-free SPAs sharing one design system, **`public/portal.css`**, which
-mirrors the mobile app. Each has a light theme matching the app and a dark one
-(follows the device; an explicit choice persists and is applied before first
-paint). Bottom tabs on phones, a left rail from 900px up.
+dependency-free SPAs sharing one design system, **`public/portal.css`**.
+Bottom tabs on phones, a left rail from 900px up.
 
-| Area | Files | Theme key |
+| Area | Files | Theme |
 |---|---|---|
-| Worker portal | `public/worker-dashboard.{html,js}` | `ebutech_worker_theme` |
-| Customer account | `views/pages/account.ejs` + `public/account-page.js` | `ebutech_account_theme` |
+| Worker portal | `public/worker-dashboard.{html,js}` | light/dark, toggle, `ebutech_worker_theme` |
+| Customer account | `views/pages/account.ejs` + `public/account-page.js` | **dark only, no toggle** |
 
-The customer account has Home (live booking), Bookings (+ a real detail view
+**The customer account is dark, full stop.** It is a single designed surface —
+gold on near-black, gradient edges, gradient numerals — and half of that
+vocabulary does not survive a light ground, so a theme switch would quietly
+downgrade the design rather than offer a choice. `data-theme="dark"` and
+`data-portal="account"` are set in `views/partials/account-shell-head.ejs`
+before first paint. The worker portal keeps its toggle: a worker is outdoors at
+night. Everything account-only lives in the **account gloss** layer at the foot
+of `portal.css`, scoped to `[data-portal="account"]` so none of it can reach
+the worker.
+
+Type is **Archivo** (display, numerals) over **IBM Plex Sans** (reading copy),
+self-hosted from `public/fonts/`. Three ranges per family — `latin`,
+`latin-ext`, `vietnamese` — with Google's own `unicode-range` values. All three
+are needed: ₦ (U+20A6) is in latin-ext, and the dot-below vowels Igbo and
+Yoruba names are written with (ọ ụ ẹ ị) are filed under vietnamese.
+`scripts/check-money-glyphs.js` measures that every one of them comes from our
+fonts rather than a device fallback.
+
+The customer account has Home (the live deck), Bookings (+ a real detail view
 with the journey timeline, the professional's photo/ID, payment and receipt),
 and an Account hub covering profile photo, personal details, saved addresses,
 notification switches, sign-in and security, and account deletion. Views are
 addressable (`#/bookings`, `#/booking/EBU-XXXXXX`) so back and refresh work.
+
+**Home shows every running job, not one.** A client can have an electrician on
+the road, a cleaner already working and a remote developer mid-build at the
+same time. Home renders `liveDeck()` — a horizontal snap rail with one full
+live card per active booking, dots and an "n of m" — so no job is demoted to a
+line of small print and Home stays one card tall however many are running. Past
+760px the rail becomes a grid. **Bookings never repeats that hero:** Home
+answers "what is happening right now" and owns the card; Bookings answers "show
+me my jobs" and owns the list, where each active booking is a `.bcard-live` —
+face, stage, ETA and a progress rail.
 
 **EBUCHAT** — the client ↔ worker conversation — is one surface across four
 clients (website account, website worker portal, and both sides of the app),
@@ -146,8 +172,28 @@ positioned against it ends up under the keys. Do not "simplify" this back.
 composer holds text, the composer cleared only after a message is stored, the
 tab badge counting unread messages rather than live bookings).
 
-A change to `portal.css` lands on both areas — that is the point. Anything
-specific to one belongs in its own file.
+A change to `portal.css` lands on both areas — that is the point, and it is
+also the risk, because the account is now a heavily designed surface and the
+worker is not. The scoping is one typo wide, so it is asserted rather than
+assumed: **`node scripts/check-worker-unregressed.js`** loads every worker
+screen in both themes and fails if `data-portal` ever reads `account` there, if
+the worker's theme choice stops being honoured, or if a switch loses its
+visible off state. It seeds a worker token first — without one every screen is
+the same "Cannot GET" error page, and a run that compares two identical error
+pages will report that nothing changed.
+
+Anything specific to one area belongs behind its scope: `[data-portal="account"]`
+for the account gloss, the worker's own rules for the worker.
+
+### Running the checks
+
+    sh scripts/stubs.sh        # account 4601, worker 4602, admin 4603
+    sh scripts/run-checks.sh   # every check, one PASS/FAIL line each
+
+There is no test runner on purpose: each check drives a real browser against
+the stubs and asserts a property a user would notice. `scripts/shots-account.js`
+and `scripts/shots.js` take screenshots when the question is "does this look
+right" rather than "does this hold".
 
 ### The account can finish a job without leaving
 
@@ -201,7 +247,14 @@ The bottom padding on `.wrap` stays reserved either way — the alternative is
 content sliding under a bar that is about to come back. `prefers-reduced-motion`
 still gets the space back, it just arrives instead of sliding.
 
-Verify with `node scripts/check-tab-autohide.js`.
+Verify with `node scripts/check-tab-autohide.js`. It also asserts the **gap**:
+scroll each screen to the end and there must be ≥12px between the last element
+and the top of the bar. The reserved gap is a number in CSS and the bar's real
+height is whatever the design makes it — those drift apart silently. The
+account's bar was changed to float 12px off the bottom while the reserved gap
+still matched the flush 56px bar it replaced, and the last line of the safety
+notice ended 2px above it: nothing clipped, nothing overlapped, and no
+screenshot review would have called it.
 
 **Type weight is a token scale**, deliberately one notch lighter than a typical
 bold scale (the same move the app made in `src/theme.ts`): `--fw-display`,
@@ -216,6 +269,18 @@ asserts nothing renders heavier than the scale allows.
 `--sp-wrap-*` / `--sp-card` / `--sp-row-*` for the boxes. Change a token, the
 whole portal moves. **Never write a `px` font-size at a call site**, and never in
 a JS template string — `scripts/check-type-floors.js` fails the build if you do.
+
+**A design layer can also be wrong by matching nothing.** Run
+`node scripts/check-dead-css.js`: it walks every selector scoped to
+`[data-portal="account"]` across every account screen and reports any that
+never matches an element. Two ways that happened here, both invisible in a
+screenshot review because what you see is a plausible screen — a rule written
+for a class the markup does not have (`.screen-sub`), and a rule narrower than
+the markup (`.pill-stage[data-stage]`, where the account's `stagePill()` sets
+the colour property but not the attribute, so the whole lifecycle rendered in
+one grey). Rules that are legitimately state-dependent — hover, a pseudo-
+element, a class set at runtime — go in that script's `EXPECTED_UNMATCHED` with
+the reason, so an unexplained miss still stands out.
 
 That rule is not decoration. This used to be 87 literal sizes across 23 magic
 numbers, and it got asked to shrink twice: each pass caught some call sites and

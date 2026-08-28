@@ -61,19 +61,55 @@ const TRAVEL = {
   line: 'About 18 min away',
 };
 
-app.get('/api/client/bookings', (q, r) => r.json({ status: 'success', data: [
+/* A booking code the account's router will not accept is a fixture that lies:
+   readHash() drops anything that is not EBU- plus EXACTLY six characters (real
+   codes come from makeTrackingCode() in contactController.js, which builds
+   exactly that), and silently redirects to the bookings list. A card rendered
+   from such a code looks perfect and opens the wrong screen. Caught once with
+   'EBU-REMOTE1'; asserted here so it cannot happen again. */
+const CODE_RE = /^EBU-[A-Z0-9]{6}$/;
+function assertCodes(list, where) {
+  const bad = list.filter((c) => !CODE_RE.test(c));
+  if (bad.length) {
+    console.error(`account-stub: invalid booking code(s) in ${where}: ${bad.join(', ')}`
+      + ' — the account router only accepts EBU- plus exactly six characters');
+    process.exit(1);
+  }
+}
+
+/* THREE live jobs, not one. A client can have an electrician on the road, a
+   cleaner already working and a remote developer mid-build at the same time,
+   and the account screens were built and screenshotted against a fixture with
+   exactly one — which is how "the live card assumes there is only one job"
+   survived review. Anything that renders "the" active booking has to be driven
+   with this list before it can be called done. */
+const BOOKINGS = [
   { code: 'EBU-ROAD01', stage: 'en_route', status: 'in-progress', isRemote: false, unreadMessages: 0,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
     address: '23 Mbaise Road', createdAt: '2026-08-25T08:40:00Z', updatedAt: '2026-08-25T09:12:00Z',
     worker: { name: 'Chidi Obi', profession: 'Electrician', phone: '2348019999999',
               photoUrl: PHOTO, rating: { avg: 4.9, count: 37 } },
     travel: TRAVEL, amount: null, paymentStatus: 'none', rated: false },
+  { code: 'EBU-WORK01', stage: 'in_progress', status: 'in-progress', isRemote: false, unreadMessages: 1,
+    serviceCategory: 'Cleaning Services', service: 'Deep clean', state: 'Imo',
+    address: '23 Mbaise Road', createdAt: '2026-08-25T07:10:00Z', updatedAt: '2026-08-25T08:55:00Z',
+    worker: { name: 'Ngozi Eze', profession: 'Cleaner', phone: '2348012222222',
+              rating: { avg: 4.8, count: 112 } },
+    travel: null, amount: 18000, paymentStatus: 'none', rated: false },
+  { code: 'EBU-WEB001', stage: 'in_progress', status: 'in-progress', isRemote: true, unreadMessages: 2,
+    serviceCategory: 'Web Development', service: 'Website build', state: 'Imo',
+    address: null, createdAt: '2026-08-20T10:00:00Z', updatedAt: '2026-08-24T16:30:00Z',
+    worker: { name: 'Tunde Bello', profession: 'Web Developer', phone: '2348013333333',
+              rating: { avg: 5, count: 8 } },
+    travel: null, amount: 140000, paymentStatus: 'none', rated: false },
   { code: 'EBU-PAST01', stage: 'closed', status: 'completed', isRemote: false, unreadMessages: 0,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
     address: '23 Mbaise Road', createdAt: '2026-06-01T09:00:00Z', updatedAt: '2026-06-01T15:00:00Z',
     worker: { name: 'Chidi Obi', profession: 'Electrician', phone: '2348019999999' },
     amount: 25000, paymentStatus: 'paid', rated: true },
-] }));
+];
+assertCodes(BOOKINGS.map((b) => b.code), 'the bookings list');
+app.get('/api/client/bookings', (q, r) => r.json({ status: 'success', data: BOOKINGS }));
 app.get('/api/services/tree', (q, r) => r.json({ status: 'success', data: TREE }));
 app.get('/api/services/active-states', (q, r) => r.json({ status: 'success',
   data: { active: ['Imo', 'Lagos', 'Rivers'], all: ['Abia','Anambra','Enugu','Imo','Lagos','Rivers','Yobe'] } }));
@@ -117,7 +153,23 @@ const STAGES = {
   // screen was never once drawn for a booking with NO WORKER ASSIGNED
   // (pending) or one that is FINISHED — which is exactly where it broke.
   'EBU-WAIT01': 'requested', 'EBU-PAST01': 'closed',
+  // The other two live jobs from the bookings list. Without these the deck's
+  // second and third cards would open a detail screen that disagreed with the
+  // card the client just tapped.
+  'EBU-WORK01': 'in_progress', 'EBU-WEB001': 'in_progress',
 };
+assertCodes(Object.keys(STAGES), 'the STAGES map');
+/* Every live job in the list must also have a stage here, or tapping its card
+   opens a detail screen the stub invented rather than the one the card
+   promised. */
+{
+  const missing = BOOKINGS.map((b) => b.code).filter((c) => !STAGES[c]);
+  if (missing.length) {
+    console.error(`account-stub: ${missing.join(', ')} appear in the bookings list but have `
+      + 'no entry in STAGES, so their detail screens would not match their cards');
+    process.exit(1);
+  }
+}
 app.get('/api/contact/track/:code', (q, r) => {
   const c = q.params.code;
   // ?stage=&remote= lets a check drive EVERY lifecycle stage through the detail

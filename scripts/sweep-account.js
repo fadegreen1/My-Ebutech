@@ -364,9 +364,24 @@ const SNAPSHOT = `({
       if (document.documentElement.scrollWidth > document.documentElement.clientWidth) {
         out.push('page scrolls sideways');
       }
+      /* A card in a CAROUSEL is not an escape. Home's live deck is a snap
+         rail: with three jobs running, cards two and three sit off to the
+         right on purpose and you swipe to them. The complaint this pass exists
+         for is content you cannot reach — and the page-level check above
+         ("page scrolls sideways") still catches that. So skip anything inside
+         a container that genuinely scrolls sideways, and keep reporting
+         everything that overflows with nowhere to scroll to. */
+      const inScroller = (el) => {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          const ps = getComputedStyle(p);
+          if ((ps.overflowX === 'auto' || ps.overflowX === 'scroll')
+              && p.scrollWidth > p.clientWidth + 1) return true;
+        }
+        return false;
+      };
       document.querySelectorAll('#view *').forEach((el) => {
         const r = el.getBoundingClientRect();
-        if (r.width && r.right > window.innerWidth + 1) {
+        if (r.width && r.right > window.innerWidth + 1 && !inScroller(el)) {
           const n = el.tagName.toLowerCase()
             + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : '');
           out.push(`${n} runs ${Math.round(r.right - window.innerWidth)}px off the right edge`);

@@ -79,9 +79,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bell" /></svg>
           <span class="bell-badge" id="bellBadge" hidden></span>
         </button>
-        <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch theme">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-moon" /></svg>
-        </button>
+        <%# The theme button is gone: the customer account is one designed dark
+            surface now (see the account gloss layer in portal.css), so there is
+            nothing for it to switch to. A control that does nothing is worse
+            than a missing one. The worker portal keeps its toggle. %>
       </div>
     </header>
 

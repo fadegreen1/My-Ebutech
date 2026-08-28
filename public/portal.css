@@ -29,6 +29,120 @@
  * unreadable as text on white.
  */
 
+/* ── Web fonts (self-hosted, same as style.css does for Inter) ──────────────
+ *
+ * Archivo carries the display sizes and every numeral in the customer
+ * account; IBM Plex Sans carries the reading copy. The system stack they
+ * replace is a large part of why the account read as generic.
+ *
+ * SELF-HOSTED ON PURPOSE, not loaded from Google. Three reasons, and the
+ * first is the one that matters here: this product is used on Nigerian mobile
+ * data, where a blocked or slow third-party font host means the premium type
+ * silently disappears and nobody can tell you why. It also keeps the CSP shut
+ * (no extra style-src or font-src origins) and removes a render-blocking
+ * request to someone else's server. Every file is variable, so one file per
+ * family per range covers every weight.
+ *
+ * THREE RANGES PER FAMILY, and this is not optional on a Nigerian product.
+ * The first cut shipped only the `latin` subset, which does NOT contain:
+ *
+ *   • U+20A6 ₦ — the Naira sign, on every price in the product. It fell
+ *     through to whatever font the device happened to have, so the one glyph
+ *     every price starts with was drawn in a different typeface, at a
+ *     different weight and width, from the digits beside it — and at 12px its
+ *     crossbars sit at the same height as the tops of the digits, so the pair
+ *     reads as struck through. It lives in `latin-ext`.
+ *   • ọ ụ ẹ ị — the dot-below vowels Igbo and Yoruba names are written with.
+ *     Google files these under `vietnamese`, not `latin-ext`, because that is
+ *     the language its subsetter had in mind. A client called Ọlaide or a
+ *     professional called Ụchenna had one letter of their name in a different
+ *     font from the rest of it.
+ *   • ń — Igbo n-acute, in `latin-ext`.
+ *
+ * So all three ranges ship, with the exact unicode-range values Google's own
+ * split uses. The browser fetches a file only when a character in its range is
+ * on the page: latin always, latin-ext as soon as a price is shown, vietnamese
+ * only for a name that needs it. Give EVERY face an explicit range — a face
+ * without one claims U+0-10FFFF, wins the match for ₦, has no glyph for it,
+ * and the fallback happens all over again.
+ *
+ * ONE GLYPH IS STILL MISSING and subsetting cannot fix it: IBM Plex Sans has
+ * no ṣ / Ṣ (U+1E63/U+1E62, Yoruba s-dot) in any published subset, IBM's own
+ * build included. Archivo does. That is why every IBM Plex Sans stack in this
+ * file names Archivo as its FIRST fallback: a Yoruba ṣ then renders in the
+ * other family already on the page instead of an arbitrary system font.
+ *
+ * scripts/check-money-glyphs.js measures all of the above — it forces each
+ * face to load and compares glyph advance widths, because document.fonts
+ * .check() answers "would this family be used", not "did it load and does it
+ * have this glyph", and returns true for a font whose file never arrived.
+ *
+ * Every rule that uses them still names a real fallback stack — a font that
+ * fails to load must leave a legible page, not an invisible one.
+ */
+/* Vietnamese first: it is the narrowest range, and it is the one that carries
+   ọ ụ ẹ ị for Igbo and Yoruba names. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/archivo-vietnamese-var.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1,
+                 U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323,
+                 U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/archivo-latin-ext-var.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+                 U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+                 U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/archivo-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+                 U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+                 U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-vietnamese-var.woff2') format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1,
+                 U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323,
+                 U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-ext-var.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+                 U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+                 U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url('/fonts/ibm-plex-sans-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+                 U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+                 U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ── Tokens ───────────────────────────────────────────────────────────────── */
 :root {
   color-scheme: light;
@@ -683,15 +797,32 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   font-size: var(--fs-tiny); font-weight: var(--fw-figure); letter-spacing: .3px; text-transform: uppercase;
   white-space: nowrap;
 }
-button.pill { min-height: var(--tap); cursor: pointer; }
-.pill-gold { background: var(--gold); color: var(--on-gold); }
+/* A .pill used as a BUTTON has to bring its own surface. Without one the
+   browser's default `background: buttonface` shows through, and the saved
+   address chips on the booking form rendered as raw grey UA buttons in the
+   middle of a designed form — a 40px min-height around 10px uppercase text
+   made them grey circles. The tap floor stays; the padding widens so the chip
+   is a chip and not a coin. */
+button.pill {
+  min-height: var(--tap); padding: 0 14px; cursor: pointer;
+  background: var(--surface-strong); color: var(--text);
+  border: 1px solid var(--border);
+}
+button.pill:hover { border-color: var(--gold-line); }
+.pill-gold, button.pill-gold { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
 .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.pill-stage { background: var(--surface-strong); color: var(--text-dim); }
-
-/* Stage colour is applied inline from JS via --stage so one rule covers all. */
-.pill-stage[data-stage] {
-  color: var(--stage-c);
-  background: color-mix(in srgb, var(--stage-c) 14%, transparent);
+/* Stage colour comes in as --stage-c on the element's own style attribute, so
+   one rule covers every stage.
+   NO ATTRIBUTE SELECTOR. This was `.pill-stage[data-stage]`, and the customer
+   account's stagePill() sets --stage-c but never sets data-stage — only the
+   worker portal's does. So the selector missed every pill in the account and
+   the whole lifecycle rendered in the same grey: en route, at your door and
+   paid were visually identical on the bookings list and the detail screen. The
+   fallback does the guarding the attribute was there for — a pill with no
+   --stage-c still reads as a neutral chip instead of an invalid colour. */
+.pill-stage {
+  color: var(--stage-c, var(--text-dim));
+  background: color-mix(in srgb, var(--stage-c, var(--text-dim)) 14%, transparent);
 }
 
 /* ── Tiles / stats ────────────────────────────────────────────────────────── */
@@ -1388,10 +1519,16 @@ button.pill { min-height: var(--tap); cursor: pointer; }
   transition: background-color .18s ease, border-color .18s ease;
 }
 .duty.is-on .duty-switch { background: var(--gold); border-color: transparent; }
+/* The knob is LIGHT in both themes, not --bg-elevated. In dark, --bg-elevated
+   is #151517 — a near-black knob on a near-black track, so the switch had no
+   visible off state at all: the "I'm at this address now" toggle on the
+   booking form and the worker's duty switch both read as an empty dark pill.
+   .switch-thumb next door already hardcodes #fff for the same reason. On the
+   gold ON track a light knob still reads, so one colour serves both states. */
 .duty-knob {
   position: absolute; top: 3px; left: 3px;
   width: 20px; height: 20px; border-radius: 50%;
-  background: var(--bg-elevated); box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  background: #F1F1F4; box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
   transition: transform .18s ease;
 }
 .duty.is-on .duty-knob { transform: translateX(18px); }
@@ -1693,9 +1830,10 @@ button.pill { min-height: var(--tap); cursor: pointer; }
    a white rectangle — no photo, no ETA, no amount, and 60% of the screen left
    empty underneath. */
 .bcard {
-  display: flex; align-items: center; gap: 12px;
+  display: block;               /* .bcard-main is the row; the card is a stack */
+  position: relative; overflow: hidden;
   width: 100%;
-  padding: 13px var(--sp-card);
+  padding: 12px var(--sp-card);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -1706,7 +1844,8 @@ button.pill { min-height: var(--tap); cursor: pointer; }
 }
 .bcard:hover { border-color: var(--border-strong); }
 .bcard:last-child { margin-bottom: 0; }
-.bcard .avatar { flex: 0 0 auto; width: 42px; height: 42px; }
+.bcard-main { display: flex; align-items: center; gap: 11px; }
+.bcard .avatar { flex: 0 0 auto; width: 40px; height: 40px; }
 /* These are <span>s inside a <button>, because a <button> may not contain a
    <div>. Spans are inline by default, so without this the service name and the
    professional's name ran together on one line — "Fan repairsChidi Obi". */
@@ -1725,9 +1864,46 @@ button.pill { min-height: var(--tap); cursor: pointer; }
 .bcard-right { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .bcard-amount { font-size: var(--fs-small); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 
+/* The live half of a booking card: an eyebrow above the row and a progress
+   rail under it. Both are drawn only for an active job — this is what lets the
+   Bookings list show every running job honestly without repeating Home's hero
+   card, which is what made the two screens read as the same screen twice. */
+.bcard-eyebrow {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 9px;
+}
+.bcard-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--stage-c, var(--gold)); flex: 0 0 auto;
+}
+.bcard-stage {
+  font-size: var(--fs-tiny); font-weight: 700;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--stage-c, var(--text-dim));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bcard-code {
+  margin-left: auto; flex: 0 0 auto;
+  font-size: var(--fs-tiny); letter-spacing: .08em; color: var(--text-faint);
+}
+.bcard-fig { display: flex; align-items: baseline; gap: 3px; }
+.bcard-fig-n {
+  font-size: var(--fs-h2); font-weight: 700; line-height: 1;
+  color: var(--gold-deep); font-variant-numeric: tabular-nums;
+}
+.bcard-fig-u { font-size: var(--fs-tiny); color: var(--text-dim); }
+.bcard-rail {
+  display: block; position: relative; overflow: hidden;
+  height: 2px; border-radius: 2px; margin-top: 11px;
+  background: var(--border);
+}
+.bcard-rail-fill {
+  position: absolute; inset: 0 auto 0 0; border-radius: 2px;
+  background: var(--stage-c, var(--gold));
+}
+
 /* A stage stripe down the left edge, so a list of bookings is scannable by
    colour before a word of it is read. */
-.bcard { position: relative; overflow: hidden; }
 .bcard::before {
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
   background: var(--stage-c, transparent);
@@ -1803,4 +1979,577 @@ button.pill { min-height: var(--tap); cursor: pointer; }
   font-size: var(--fs-small);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE ACCOUNT GLOSS
+   ---------------------------------------------------------------------------
+   Everything below is scoped to [data-portal="account"] and reaches NOTHING
+   else. The worker portal keeps the flat light/dark system above, including
+   its theme toggle; the customer account is a single dark designed surface.
+
+   Six techniques do the work, and they are worth naming because "make it
+   premium" is otherwise unfalsifiable:
+
+     1. GRADIENT EDGES. A card is a 1px gradient wrapper with the surface inset
+        inside it, so the border catches light at one corner and fades away —
+        not a flat 1px rule all the way round.
+     2. GRADIENT TEXT. The figures that matter (the ETA, the arrival code) are
+        painted with background-clip:text through cream → gold → bronze, so a
+        number reads as metal rather than as coloured text.
+     3. SURFACES ARE GRADIENTS, never flat fills. Every card, tile and row has
+        a light source.
+     4. GLOSSY CONTROLS. The primary button is a vertical ramp with an
+        `inset 0 1px 0` white top edge and a gold glow beneath it.
+     5. AMBIENT LIGHT. Two large, very soft radial washes sit behind the whole
+        screen so the ground is never a dead grey.
+     6. FINE TEXT. Eyebrows at 10.5px on .18em tracking, reading copy at
+        12.5px, headings tracked in rather than out. Small and precise reads
+        expensive; large and loose reads cheap, and it was the second thing
+        this account got complained about.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root[data-portal="account"] {
+  --bg: #0A0B0F;
+  --surface: #14151B;
+  --surface-strong: #1A1C23;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  --text: #EDEDF0;
+  --text-dim: rgba(237, 237, 240, 0.52);
+  --text-faint: rgba(237, 237, 240, 0.36);
+
+  --gold: #F2CB57;
+  --gold-deep: #DCA624;
+  --gold-soft: rgba(242, 203, 87, 0.11);
+  --gold-line: rgba(242, 203, 87, 0.28);
+  --on-gold: #17140C;
+
+  /* The three ramps everything glossy is built from. */
+  --ramp-text: linear-gradient(180deg, #FFF6DC 0%, #F2CB57 58%, #D9A62A 100%);
+  --ramp-btn:  linear-gradient(180deg, #F9DE79 0%, #EFC24A 55%, #DFAE2E 100%);
+  --ramp-card: linear-gradient(165deg, #171821 0%, #101119 46%, #0C0D12 100%);
+  --ramp-tile: linear-gradient(170deg, rgba(255,255,255,.065), rgba(255,255,255,.02));
+  --edge-gold: linear-gradient(160deg, rgba(242,203,87,.55), rgba(242,203,87,.06) 42%, rgba(255,255,255,.07));
+  --edge-cool: linear-gradient(160deg, rgba(255,255,255,.13), rgba(255,255,255,.02) 55%, rgba(255,255,255,.05));
+
+  /* Finer, across the board. These override the shared scale for the account
+     only — the worker portal keeps its own sizes. */
+  --fs-display: 19px;   --fs-h1: 16px;      --fs-h2: 14.5px;  --fs-h3: 15px;
+  --fs-body:    13.5px; --fs-label: 14px;   --fs-sub: 12.5px; --fs-meta: 12.5px;
+  --fs-small:   12px;   --fs-caps: 10.5px;  --fs-tiny: 10px;  --fs-nav: 11px;
+  /* The ETA figure. 56px was a poster, not a card: it pushed the professional
+     and the CTA below the fold on a 667px phone and it was the third thing
+     called too big. 44 still owns the card — nothing else on the screen is
+     within 25px of it — and the whole live card now fits above the tab bar. */
+  --fs-live:    44px;
+
+  --radius-sm: 12px; --radius-md: 15px; --radius-lg: 19px; --radius-xl: 24px;
+
+  /* Tighter than the shared scale. The account was called too big twice; this
+     takes another 2-4px out of every gutter, gap and card without touching the
+     40px tap floor or the 16px input floor. */
+  --sp-wrap-y: 12px; --sp-wrap-x: 14px; --sp-card: 14px;
+  --sp-gap: 9px;     --sp-group: 12px;  --sp-row-y: 10px; --sp-row-x: 13px;
+
+  /* THE STAGE PALETTE, RETUNED FOR THIS GROUND.
+   *
+   * The shared palette runs blue → purple → cyan through the middle of the
+   * lifecycle. That is fine on the worker portal's flat surfaces and wrong
+   * here: on near-black under a gold accent, a cyan eyebrow above a blue edge
+   * stripe is the loudest thing on the screen and it is saying "in progress",
+   * which is the least surprising fact about a job you are looking at in your
+   * active list. Worse, en_route and in_progress were two blues a client could
+   * not tell apart at a glance, which is the entire job of a stage colour.
+   *
+   * So the live stages are warm and separated by TEMPERATURE rather than by
+   * hue: gold for a job coming to you, amber for one under way at your place,
+   * green once it is done, red if it failed. Everything stays inside the
+   * account's own vocabulary, and the two stages that used to collide are now
+   * a full step apart.
+   */
+  --stage-requested: #9A9AA2;
+  --stage-assigned: #F0D060;
+  --stage-en_route: #F2CB57;
+  --stage-arrived: #FFD98A;
+  --stage-in_progress: #E39B3C;
+  --stage-completed: #6FD79B;
+  --stage-awaiting_payment: #F0D060;
+  --stage-paid: #6FD79B;
+  --stage-closed: #7A7A82;
+  --stage-cancelled: #FF8A80;
+
+  --shadow-card: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  --shadow-ink: 0 30px 60px -28px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.4);
+
+  font-family: 'IBM Plex Sans', 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+[data-portal="account"] body {
+  background: var(--bg);
+  font-family: 'IBM Plex Sans', 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* Ambient light behind everything. Fixed, so it does not travel with scroll —
+   a wash that scrolls reads as a shape, and a shape has to justify itself. */
+[data-portal="account"] body::before,
+[data-portal="account"] body::after {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: 50%;
+}
+[data-portal="account"] body::before {
+  top: -180px; left: -110px; width: 460px; height: 460px;
+  background: radial-gradient(circle, rgba(242,203,87,.13), rgba(242,203,87,0) 68%);
+}
+[data-portal="account"] body::after {
+  top: 34%; right: -190px; width: 420px; height: 420px;
+  background: radial-gradient(circle, rgba(96,120,255,.09), rgba(96,120,255,0) 70%);
+}
+/* Lift the content above the two washes. `position` is deliberately NOT set
+   here: `.tabs` is `position: fixed` and `.topbar` is `position: sticky`, and
+   the first cut of this rule set both to `relative` — which dropped the tab
+   bar out of its fixed corner and rendered it at the TOP of the page, above
+   the header, and would have unstuck the header on scroll. A z-index alone
+   does the job on an already-positioned element. */
+[data-portal="account"] .shell { position: relative; z-index: 1; }
+[data-portal="account"] .topbar,
+[data-portal="account"] .tabs { z-index: 40; }
+
+/* The account's tab bar FLOATS: it is 12px off the bottom and taller than the
+   flush bar the shared --nav-h padding was measured against, which left 2px
+   between the last line of the safety notice and the top of the bar. Measured,
+   not guessed — scripts/check-tab-autohide.js asserts the clearance. */
+[data-portal="account"] .wrap {
+  padding-bottom: calc(var(--nav-h) + 44px + env(safe-area-inset-bottom));
+}
+
+/* Display type is Archivo; reading copy stays Plex.
+   `.display` is deliberately NOT here: the Home redesign replaced the
+   display-sized first name with a one-line greeting, so nothing in the account
+   carries that class any more. It still exists for the worker portal.
+   scripts/check-dead-css.js is what noticed. */
+[data-portal="account"] .screen-title,
+[data-portal="account"] .h1,
+[data-portal="account"] .row-label,
+[data-portal="account"] .group-title,
+[data-portal="account"] .pill,
+[data-portal="account"] .btn,
+[data-portal="account"] .tab,
+[data-portal="account"] .seg-btn {
+  font-family: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+}
+[data-portal="account"] .screen-title { font-weight: 700; letter-spacing: -.025em; }
+[data-portal="account"] .group-title {
+  font-size: var(--fs-caps); font-weight: 600;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--text-faint);
+}
+
+/* ── Cards and rows get an edge, not a border ─────────────────────────────── */
+/* .group-body, NEVER .group. `.group` is a bare margin wrapper that also holds
+   the section title; giving it a background and a border drew a second box
+   around the card AND around the eyebrow above it, so every settings section
+   rendered as a box inside a box with the title floating in the gap. That
+   nesting was most of why this screen still read as generic after the
+   redesign. The title belongs on the ground, the rows belong in the card. */
+[data-portal="account"] .card,
+[data-portal="account"] .group-body {
+  background: var(--ramp-tile);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+[data-portal="account"] .group {
+  background: none; border: none; box-shadow: none;
+}
+[data-portal="account"] .row-icon {
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+[data-portal="account"] .row-icon-gold {
+  background: var(--gold-soft); border-color: var(--gold-line); color: var(--gold);
+}
+[data-portal="account"] .row-label { font-weight: 600; letter-spacing: -.01em; }
+[data-portal="account"] .row-hint { color: var(--text-dim); }
+
+/* ── The primary control ──────────────────────────────────────────────────── */
+[data-portal="account"] .btn {
+  background: var(--ramp-btn);
+  color: var(--on-gold);
+  border: none;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  box-shadow: 0 14px 30px -12px rgba(242,203,87,.55), inset 0 1px 0 rgba(255,255,255,.5);
+}
+[data-portal="account"] .btn:hover { filter: brightness(1.06); }
+[data-portal="account"] .btn-quiet {
+  background: rgba(255,255,255,.05); color: var(--text);
+  border: 1px solid var(--border-strong); box-shadow: none;
+}
+
+/* ── The live card ────────────────────────────────────────────────────────── */
+/* A gradient EDGE: the wrapper is the border, the inner element is the card. */
+[data-portal="account"] .live {
+  padding: 1px;
+  background: var(--edge-gold);
+  border: none;
+  border-radius: 25px;
+  box-shadow: var(--shadow-ink);
+  overflow: visible;
+}
+[data-portal="account"] .live-inner {
+  display: block;              /* it is a <span>: see liveCard() on why */
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--ramp-card);
+  padding: 14px 14px 13px;
+}
+/* A slow glow inside the card, so the live one is the only thing breathing. */
+[data-portal="account"] .live-inner::before {
+  content: "";
+  position: absolute; top: -80px; right: -40px; width: 240px; height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242,203,87,.20), rgba(242,203,87,0) 65%);
+  animation: acct-glow 5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes acct-glow { 0%, 100% { opacity: .5; } 50% { opacity: .9; } }
+
+[data-portal="account"] .live-stage {
+  font-family: 'Archivo', sans-serif;
+  font-size: var(--fs-caps); font-weight: 700;
+  letter-spacing: .18em; color: var(--gold);
+}
+[data-portal="account"] .live-dot {
+  background: var(--gold);
+  box-shadow: 0 0 12px 2px rgba(242,203,87,.7);
+  animation: acct-pulse 1.6s ease-in-out infinite;
+}
+@keyframes acct-pulse { 0%, 100% { opacity: 1; transform: scale(1); }
+                        50% { opacity: .35; transform: scale(.82); } }
+[data-portal="account"] .live-code {
+  font-family: 'Archivo', sans-serif; font-size: var(--fs-tiny);
+  letter-spacing: .1em; color: var(--text-faint);
+}
+
+/* THE GLOSSY NUMBER. background-clip:text through the ramp, so the figure
+   reads as metal. -webkit- prefixes stay: Safari still needs both. */
+[data-portal="account"] .live-eta {
+  display: flex; align-items: flex-end; gap: 7px; margin-top: 10px;
+}
+[data-portal="account"] .live-fig {
+  font-family: 'Archivo', sans-serif;
+  font-size: var(--fs-live); font-weight: 800;
+  line-height: .85; letter-spacing: -.05em;
+  background: var(--ramp-text);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+[data-portal="account"] .live-unit {
+  padding-bottom: 4px; font-family: 'Archivo', sans-serif;
+  font-size: 14px; font-weight: 700; letter-spacing: -.01em; color: #F1F1F4;
+}
+[data-portal="account"] .live-sub {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-top: 9px; font-size: var(--fs-sub); color: var(--text-dim);
+}
+[data-portal="account"] .live-sub svg { width: 12px; height: 12px; color: var(--gold); }
+
+/* The rail becomes one bar with a light sweeping across it. */
+[data-portal="account"] .live-rail {
+  display: block; height: 3px; border-radius: 3px; margin-top: 13px;
+  background: rgba(255,255,255,.09); position: relative; overflow: hidden;
+}
+[data-portal="account"] .live-rail .tick-fill {
+  position: absolute; inset: 0 auto 0 0; border-radius: 3px;
+  background: linear-gradient(90deg, #D9A62A, #F7D96B);
+}
+[data-portal="account"] .live-rail .tick-sweep {
+  position: absolute; top: 0; bottom: 0; width: 40px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent);
+  animation: acct-sweep 2.6s ease-in-out infinite;
+}
+@keyframes acct-sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(900%); } }
+[data-portal="account"] .live-top { display: flex; align-items: center; gap: 8px; }
+[data-portal="account"] .live-steps {
+  display: flex; justify-content: space-between; margin-top: 8px;
+  font-family: 'Archivo', sans-serif; font-size: 9.5px;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--text-faint);
+}
+[data-portal="account"] .live-steps .on { color: var(--gold); }
+
+[data-portal="account"] .live-pro {
+  margin-top: 11px; padding: 9px; border-top: none;
+  border-radius: 15px;
+  background: rgba(255,255,255,.045);
+  border: 1px solid rgba(255,255,255,.07);
+}
+[data-portal="account"] .live-pro .avatar {
+  border-radius: 12px; width: 38px; height: 38px;
+  background: linear-gradient(160deg, #3A3D4A, #23252E);
+  border: none; box-shadow: none; color: rgba(255,255,255,.55);
+}
+[data-portal="account"] .live-pro-name {
+  font-family: 'Archivo', sans-serif; font-weight: 700;
+  font-size: 13.5px; letter-spacing: -.01em; color: #F1F1F4;
+}
+[data-portal="account"] .live-pro-meta { font-size: var(--fs-sub); color: var(--text-dim); }
+[data-portal="account"] .live-cta {
+  height: 44px; margin-top: 10px; border-radius: 14px;
+  background: var(--ramp-btn); color: var(--on-gold);
+  font-family: 'Archivo', sans-serif; font-weight: 700; font-size: 13.5px;
+  letter-spacing: -.01em;
+  box-shadow: 0 14px 30px -12px rgba(242,203,87,.55), inset 0 1px 0 rgba(255,255,255,.5);
+}
+
+/* ── Quick actions ────────────────────────────────────────────────────────── */
+[data-portal="account"] .qa-btn {
+  align-items: flex-start; text-align: left; justify-content: flex-start;
+  min-height: 0; padding: 12px 10px 11px;
+  border-radius: var(--radius-lg);
+  background: var(--ramp-tile);
+  border: 1px solid var(--border);
+}
+[data-portal="account"] .qa-btn:hover { border-color: var(--gold-line); background: var(--ramp-tile); }
+[data-portal="account"] .qa-ic {
+  width: 28px; height: 28px; border-radius: 10px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09);
+  color: var(--text);
+}
+[data-portal="account"] .qa-ic svg { width: 14px; height: 14px; }
+[data-portal="account"] .qa-btn:first-child .qa-ic {
+  background: linear-gradient(150deg, #F7D96B, #DCA624);
+  border: none; color: var(--on-gold);
+  box-shadow: 0 8px 18px -8px rgba(242,203,87,.8);
+}
+[data-portal="account"] .qa-label {
+  font-family: 'Archivo', sans-serif; font-weight: 700;
+  font-size: 12px; line-height: 1.25; letter-spacing: -.01em;
+  margin-top: 9px; text-align: left;
+}
+
+/* ── The live deck ────────────────────────────────────────────────────────── */
+/* One card per running job on a snap rail. Home stays one card tall however
+   many jobs are live, and no job is demoted to a line of small print. */
+[data-portal="account"] .deck { margin-bottom: var(--sp-gap); }
+[data-portal="account"] .deck-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin: 0 2px 8px;
+}
+[data-portal="account"] .deck-title {
+  font-family: 'Archivo', sans-serif;
+  font-size: var(--fs-caps); font-weight: 700;
+  letter-spacing: .16em; text-transform: uppercase; color: var(--text-faint);
+}
+[data-portal="account"] .deck-count {
+  font-size: var(--fs-tiny); color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+[data-portal="account"] .deck-rail {
+  display: flex; gap: 10px;
+  overflow-x: auto; overflow-y: visible;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  /* The cards carry a soft drop shadow that an overflow container would clip,
+     so the rail is padded by the shadow's reach and pulled back out again. */
+  margin: -8px calc(var(--sp-wrap-x) * -1); padding: 8px var(--sp-wrap-x);
+}
+[data-portal="account"] .deck-rail::-webkit-scrollbar { display: none; }
+/* Not 100%: at full width the next card shows as a 4px sliver that reads as a
+   rendering seam rather than as "there is another job". 26px of it is enough
+   to be recognisably a card edge, and the snap still centres each one. */
+[data-portal="account"] .deck-item {
+  flex: 0 0 calc(100% - 26px); min-width: 0;
+  scroll-snap-align: center;
+}
+[data-portal="account"] .deck-item .live { margin-bottom: 0; }
+[data-portal="account"] .deck-dots {
+  display: flex; justify-content: center; gap: 5px; margin-top: 10px;
+}
+[data-portal="account"] .deck-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: rgba(255,255,255,.16);
+  transition: width .18s ease, background-color .18s ease;
+}
+[data-portal="account"] .deck-dot.on { width: 16px; border-radius: 3px; background: var(--gold); }
+
+/* On a wide screen there is no swiping, so the rail becomes a grid: every live
+   job visible at once, which is what a desktop is for. */
+@media (min-width: 760px) {
+  [data-portal="account"] .deck-rail {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    overflow: visible; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0;
+  }
+  [data-portal="account"] .deck-item { flex: none; }
+  [data-portal="account"] .deck-dots, [data-portal="account"] .deck-count { display: none; }
+}
+
+/* ── Booking rows ─────────────────────────────────────────────────────────── */
+[data-portal="account"] .bcard {
+  border-radius: var(--radius-lg);
+  background: var(--ramp-tile);
+  border: 1px solid var(--border);
+}
+[data-portal="account"] .bcard .avatar { border-radius: 12px; }
+[data-portal="account"] .bcard-service {
+  font-family: 'Archivo', sans-serif; font-weight: 600; letter-spacing: -.01em;
+}
+/* An active card is lit: a live stage colour, a gradient figure and a rail that
+   is actually going somewhere. A finished one stays flat on purpose. */
+[data-portal="account"] .bcard-live {
+  background: var(--ramp-card);
+  border-color: rgba(255,255,255,.10);
+  box-shadow: var(--shadow-card);
+}
+[data-portal="account"] .bcard-live:hover { border-color: var(--gold-line); }
+[data-portal="account"] .bcard-stage,
+[data-portal="account"] .bcard-code { font-family: 'Archivo', sans-serif; }
+[data-portal="account"] .bcard-dot {
+  box-shadow: 0 0 8px 1px var(--stage-c, var(--gold));
+  animation: acct-pulse 1.6s ease-in-out infinite;
+}
+[data-portal="account"] .bcard-fig-n {
+  font-family: 'Archivo', sans-serif; font-weight: 800; letter-spacing: -.03em;
+  background: var(--ramp-text);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+[data-portal="account"] .bcard-rail { background: rgba(255,255,255,.07); }
+[data-portal="account"] .bcard-rail-fill {
+  background: linear-gradient(90deg, #D9A62A, #F7D96B);
+}
+
+/* ── Identity ─────────────────────────────────────────────────────────────── */
+/* The ring is a GRADIENT EDGE, not a spread box-shadow.
+   `box-shadow: 0 0 0 1.5px` on an 84px squircle rendered as a broken outline:
+   Chromium expands the shadow rect by the spread but keeps the element's
+   corner radius, so at 22px the ring pulled away from the fill along the
+   straight edges and stepped at the corners — a gold line that did not follow
+   the shape it was ringing. The wrapper is the ring, the avatar sits inside it
+   at radius minus the padding, and it cannot come apart. */
+[data-portal="account"] .ident .avatar-wrap {
+  display: block;              /* inline-block adds a baseline gap that would
+                                  make the bottom of the ring thicker */
+  width: 74px; height: 74px; margin: 0 auto;
+  padding: 1.5px;
+  border-radius: 21.5px;
+  background: var(--edge-gold);
+  box-shadow: 0 18px 36px -18px rgba(0,0,0,.9);
+}
+[data-portal="account"] .ident .avatar-edit { display: block; width: 100%; height: 100%; }
+[data-portal="account"] .ident .avatar {
+  width: 100%; height: 100%;
+  border-radius: 20px;
+  border: none;
+  box-shadow: none;
+  background: linear-gradient(160deg, #23252E, #14151B);
+  color: var(--gold);
+  font-family: 'Archivo', sans-serif;
+}
+/* The camera badge was a 26px solid-gold disc hanging off the corner — the
+   brightest object on a screen of settings, for a control nobody presses more
+   than once. It is now a small dark chip with a gold glyph, tucked into the
+   squircle's corner instead of orbiting it. The button around it is still the
+   whole 74px avatar, so the tap target never shrank. */
+[data-portal="account"] .ident .avatar-edit-badge {
+  right: -3px; bottom: -3px;
+  width: 24px; height: 24px;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #2A2C36, #16171D);
+  border: 2px solid var(--bg);
+  color: var(--gold);
+  box-shadow: 0 4px 10px -4px rgba(0,0,0,.9);
+}
+[data-portal="account"] .ident .avatar-edit-badge svg { width: 11px; height: 11px; }
+
+[data-portal="account"] .ident { padding: 4px 0 18px; }
+[data-portal="account"] .ident-name {
+  font-family: 'Archivo', sans-serif; font-weight: 700; letter-spacing: -.02em;
+  margin-top: 11px;
+}
+[data-portal="account"] .ident-since { margin-top: 5px; }
+
+/* ── The booking detail ───────────────────────────────────────────────────── */
+/* THE TIMELINE. The shared version paints every finished step green, which is
+   correct on the worker portal and wrong here: against a gold accent on
+   near-black, a column of seven green dots is a second colour system running
+   down the middle of the screen, and it competes with the one live step for
+   attention. Done is the QUIET state — a job you have already watched happen
+   does not need a colour. So finished steps go to a dim gold, the rail joining
+   them is a soft gold, and the step that is actually happening is the only
+   bright thing, with a glow and a pulse to earn it. */
+[data-portal="account"] .tl-dot {
+  background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.14);
+}
+[data-portal="account"] .tl-line { background: rgba(255,255,255,.08); }
+[data-portal="account"] .tl-row.is-done .tl-dot {
+  background: var(--gold-line); border-color: var(--gold-line);
+}
+[data-portal="account"] .tl-row.is-done .tl-line { background: var(--gold-line); }
+[data-portal="account"] .tl-row.is-now .tl-dot {
+  background: var(--gold); border-color: var(--gold);
+  box-shadow: 0 0 0 4px var(--gold-soft), 0 0 14px 2px rgba(242,203,87,.5);
+  animation: acct-pulse 2.2s ease-in-out infinite;
+}
+[data-portal="account"] .tl-row.is-now .tl-label { font-family: 'Archivo', sans-serif; }
+
+[data-portal="account"] .worker-photo { border-radius: 16px; }
+[data-portal="account"] .verify-box {
+  border-radius: var(--radius-lg);
+  background: linear-gradient(165deg, rgba(242,203,87,.10), rgba(242,203,87,.03));
+  border: 1px solid var(--gold-line);
+}
+[data-portal="account"] .verify-code {
+  font-family: 'Archivo', sans-serif; font-weight: 800;
+  background: var(--ramp-text);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+
+/* ── The floating tab bar ─────────────────────────────────────────────────── */
+[data-portal="account"] .tabs {
+  left: 14px; right: 14px; bottom: 12px;
+  height: auto; padding: 6px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: var(--radius-xl);
+  background: rgba(18,19,25,.86);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 20px 40px -18px rgba(0,0,0,.9);
+  gap: 4px;
+}
+[data-portal="account"] .tab {
+  border-radius: 17px; padding: 9px 0 7px; gap: 5px;
+  font-family: 'Archivo', sans-serif; font-weight: 600; font-size: var(--fs-nav);
+}
+[data-portal="account"] .tab[aria-selected="true"] {
+  background: var(--gold-soft); color: var(--gold); font-weight: 700;
+}
+/* The bar floats, so it has to travel its own height PLUS the gap beneath it
+   or a sliver stays on screen. */
+[data-portal="account"] body.tabs-hidden .tabs { transform: translateY(calc(100% + 14px)); }
+
+@media (min-width: 900px) {
+  /* Back to a rail on desktop: a floating pill is a phone gesture. */
+  [data-portal="account"] .tabs {
+    left: auto; right: auto; bottom: auto;
+    border-radius: 0; background: var(--bg);
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    box-shadow: none; border-width: 0 1px 0 0; padding: 12px;
+  }
+  [data-portal="account"] body.tabs-hidden .tabs { transform: none; }
+  /* And the tabs go back to being RAIL ROWS. The phone rule above
+     (`padding: 9px 0 7px`, `--fs-nav`) is account-scoped, so it outranks the
+     shared desktop `.tab` rule by specificity and was still applying here:
+     each rail item came out 207x35, under the 40px tap floor, with an 11px
+     label on a desktop. scripts/check-responsive.js measured it. */
+  [data-portal="account"] .tab {
+    padding: 12px 14px; gap: 12px;
+    font-size: var(--fs-label); border-radius: var(--radius-md);
+  }
 }

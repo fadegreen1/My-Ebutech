@@ -2226,3 +2226,70 @@ should match: put the professional's face on the booking card, and the ETA
 booking. That number existed and was on the wire for months while being rendered
 in exactly one place, two taps deep — which is the bug this pass fixed on the
 site. `scripts/check-eta-ui.js` now holds it there.
+
+---
+
+## NEW-19 — the customer account is dark, and it shows every live job ✅ BUILT (website)
+
+**No API change. Nothing to build on the backend.** This entry exists because
+the app is a client on the same data and repeats two of the mistakes this pass
+fixed on the website, and the app session cannot see that conversation.
+
+### 1. "The" active booking does not exist — there are usually several
+
+The website's Home rendered `liveCard(bookings.filter(isActive)[0])`. One card,
+the first match. A client can easily have **an electrician on the road, a
+cleaner already working in the house, and a remote developer mid-build**, all
+at once — `GET /api/client/bookings` has always returned all three. Two of them
+were invisible.
+
+The fix on the website is `liveDeck()`: a horizontal snap rail, **one full live
+card per active booking**, with dots and an "n of m" so a client knows to
+swipe; past 760px the rail becomes a grid. One active job renders exactly as
+before — no rail, no dots, no chrome for a deck of one.
+
+**The app should check the same assumption.** Anything that reads
+`active[0]`, `bookings.find(isActive)` or "the current job" is the same bug. A
+`FlatList` with `horizontal` + `pagingEnabled` is the React Native equivalent
+of the snap rail.
+
+### 2. Home and Bookings must not be the same screen twice
+
+Both website screens led with the identical hero card, and the repetition was
+the first thing called out. The split now is:
+
+| Screen | Question it answers | What it renders |
+|---|---|---|
+| Home | what is happening **right now** | the live deck — full cards |
+| Bookings → Active | show me **my jobs** | a list; each active one is a compact card with face, stage, ETA and a progress rail |
+| Bookings → Past | look one up | the same card, quiet: face, service, who, what it cost |
+
+### 3. Two rendering bugs worth checking for in the app
+
+Both were invisible in review and neither failed anything:
+
+- **The Naira sign.** The self-hosted fonts shipped Google's `latin` subset,
+  which does not contain **U+20A6 ₦**. Every price drew its currency symbol
+  from a device fallback — a different typeface, weight and width from the
+  digits beside it. The dot-below vowels Igbo and Yoruba names are written with
+  (**ọ ụ ẹ ị**) are worse: they are filed under Google's `vietnamese` subset,
+  so a professional called Ụchenna had one letter of their name in another
+  font. The website now ships `latin` + `latin-ext` + `vietnamese` per family.
+  **If the app bundles subset fonts, it has the same bug.** Check with a real
+  ₦ and a real Igbo name, not by reading the CSS.
+- **Stage colour that never applied.** The stage pill was styled
+  `.pill-stage[data-stage]`, and the account's own `stagePill()` set the colour
+  custom property but never the attribute — so the entire lifecycle rendered in
+  one grey. En route, at your door and paid were visually identical.
+
+### 4. The account is dark-only now; the worker portal is not
+
+`/account` forces `data-theme="dark"` and `data-portal="account"` before first
+paint and has **no theme toggle**. It is a single designed surface (gold on
+near-black, gradient edges, gradient numerals) and half of that vocabulary does
+not survive a light ground. The worker portal keeps its toggle — a worker is
+outdoors at night. Everything account-only is scoped to
+`[data-portal="account"]` in `portal.css` so none of it reaches the worker.
+
+The app's client section should follow the website here; the app's worker
+section should not.

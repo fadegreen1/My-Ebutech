@@ -149,48 +149,182 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   /* ── The ETA has to be on the screens people actually open ─────────────────
    *
    * The whole estimate existed, was computed, and was on the wire for months
-   * while being rendered in exactly ONE place: this detail screen, two taps in.
+   * while being rendered in exactly ONE place: the detail screen, two taps in.
    * Home showed a beige card with a service name; the bookings list showed a
    * code and a date. The number a client opens the page for was the one thing
    * neither screen carried, and nothing here noticed, because every assertion
    * above was pointed at the detail view.
    *
-   * So: Home and the bookings list must show it too. */
-  for (const [hash, where] of [['#/home', 'the home screen'], ['#/bookings', 'the bookings list']]) {
-    // eslint-disable-next-line no-await-in-loop
-    await pg.goto('http://localhost:4601/account' + hash, { waitUntil: 'domcontentloaded' });
-    // eslint-disable-next-line no-await-in-loop
-    await pg.waitForTimeout(1400);
-    // eslint-disable-next-line no-await-in-loop
-    const seen = await pg.evaluate(() => {
-      const card = document.querySelector('.live');
-      const eta = card && card.querySelector('.live-eta');
-      const r = eta ? eta.getBoundingClientRect() : null;
-      return {
-        card: !!card,
-        text: eta ? eta.textContent.replace(/\s+/g, ' ').trim() : null,
-        // Rendered, not merely present: the failure mode of a hero number is a
-        // node with the right text and no size.
-        h: r ? Math.round(r.height) : 0,
-        // And it must be the biggest thing on the card, or it is not a hero.
-        px: eta ? Math.round(parseFloat(getComputedStyle(eta).fontSize)) : 0,
-        ticks: card ? card.querySelectorAll('.live-tick').length : 0,
-        lit: card ? card.querySelectorAll('.live-tick.is-done, .live-tick.is-now').length : 0,
-      };
-    });
-    if (!seen.card) { note(`${where} shows no live card for a job that is on the way`); continue; }
-    if (!seen.text || !/18 min/.test(seen.text)) {
-      note(`${where} does not show the ETA — it reads ${JSON.stringify(seen.text)}. `
+   * WHAT IS ASSERTED IS THE PROPERTY, NOT THE MARKUP. The first version of this
+   * block matched `.live-tick` nodes and read `.live-eta`'s text as one string,
+   * so a redesign that kept the ETA and the progress but drew them differently
+   * failed it — a check that fails on a rename is a check that gets deleted.
+   * Home and the bookings list now use different components on purpose (Home
+   * owns the hero cards, Bookings owns the list), so each is asserted against
+   * what it actually renders, and both have to satisfy the same three claims:
+   * the figure is on screen, it is legible, and the progress is partial. */
+
+  /* HOME — the live deck. */
+  await pg.goto('http://localhost:4601/account#/home', { waitUntil: 'domcontentloaded' });
+  await pg.waitForTimeout(1500);
+  const home = await pg.evaluate(() => {
+    const cards = [...document.querySelectorAll('.live')];
+    // The card for the job that is on the way, not merely the first card.
+    const card = cards.find((c) => /on the way/i.test(c.textContent || ''));
+    if (!card) return { cards: cards.length, card: false };
+    const fig = card.querySelector('.live-fig');
+    const unit = card.querySelector('.live-unit');
+    const fill = card.querySelector('.live-rail .tick-fill');
+    const r = fig ? fig.getBoundingClientRect() : null;
+    return {
+      cards: cards.length,
+      card: true,
+      fig: fig ? fig.textContent.trim() : null,
+      unit: unit ? unit.textContent.trim() : null,
+      h: r ? Math.round(r.height) : 0,
+      px: fig ? Math.round(parseFloat(getComputedStyle(fig).fontSize)) : 0,
+      // The rail is one bar filled to a percentage, not a row of ticks. Read
+      // the rendered widths rather than the inline style: a fill that is
+      // present but zero-width is the failure this is looking for.
+      railW: fill ? Math.round(fill.getBoundingClientRect().width) : -1,
+      trackW: fill && fill.parentElement
+        ? Math.round(fill.parentElement.getBoundingClientRect().width) : -1,
+    };
+  });
+
+  if (!home.card) {
+    note(`the home screen shows no live card for the job that is on the way `
+       + `(${home.cards} live card(s) rendered)`);
+  } else {
+    if (home.fig !== '18' || !/min away/i.test(home.unit || '')) {
+      note(`the home screen's ETA reads ${JSON.stringify(home.fig)} + `
+         + `${JSON.stringify(home.unit)}, expected "18" + "min away". `
          + 'The estimate is on the wire; this is the screen it has to reach.');
     }
-    if (seen.h < 20) note(`${where}'s ETA renders ${seen.h}px tall — invisible`);
-    if (seen.px < 22) note(`${where}'s ETA is set at ${seen.px}px, which is not a headline`);
-    if (!seen.ticks) note(`${where}'s live card draws no progress rail`);
-    if (seen.ticks && !seen.lit) note(`${where}'s progress rail shows no progress at all`);
-    if (seen.lit >= seen.ticks && seen.ticks) {
-      note(`${where}'s progress rail is fully lit on a job that is still on the way`);
+    if (home.h < 20) note(`the home screen's ETA renders ${home.h}px tall — invisible`);
+    if (home.px < 22) note(`the home screen's ETA is set at ${home.px}px, which is not a headline`);
+    if (home.railW < 0) note("the home screen's live card draws no progress rail");
+    else if (home.railW <= 1) note("the home screen's progress rail shows no progress at all");
+    else if (home.railW >= home.trackW) {
+      note("the home screen's progress rail is fully lit on a job that is still on the way");
     }
   }
+
+  /* EVERY live job, not the first one.
+     Home rendered `liveCard(active[0])` and a client with three jobs running
+     saw one. The stub serves three on purpose; if this ever reads 1 again, the
+     deck has been collapsed back to a single card. */
+  const wired = await getJson(4601, '/api/client/bookings');
+  const ACTIVE = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress',
+                  'completed', 'awaiting_payment'];
+  const liveOnWire = (wired.data || []).filter((b) => ACTIVE.includes(b.stage)).length;
+  if (liveOnWire < 2) {
+    note(`the fixture only has ${liveOnWire} live booking(s) — it cannot prove that Home `
+       + 'shows more than one, which is the bug this exists to catch');
+  } else if (home.cards !== liveOnWire) {
+    note(`${liveOnWire} bookings are live on the wire but Home drew ${home.cards} live card(s) `
+       + '— a client with several jobs running can only see some of them');
+  }
+
+  /* BOOKINGS — the list, deliberately NOT a second copy of Home's hero. */
+  await pg.goto('http://localhost:4601/account#/bookings', { waitUntil: 'domcontentloaded' });
+  await pg.waitForTimeout(1500);
+  const list = await pg.evaluate(() => {
+    const cards = [...document.querySelectorAll('.bcard')];
+    const card = cards.find((c) => /on the way/i.test(c.textContent || ''));
+    if (!card) return { cards: cards.length, live: cards.filter((c) => c.classList.contains('bcard-live')).length, card: false };
+    const n = card.querySelector('.bcard-fig-n');
+    const u = card.querySelector('.bcard-fig-u');
+    const fill = card.querySelector('.bcard-rail-fill');
+    const r = n ? n.getBoundingClientRect() : null;
+    return {
+      cards: cards.length,
+      live: cards.filter((c) => c.classList.contains('bcard-live')).length,
+      card: true,
+      hero: !!document.querySelector('.live'),
+      fig: n ? n.textContent.trim() : null,
+      unit: u ? u.textContent.trim() : null,
+      h: r ? Math.round(r.height) : 0,
+      railW: fill ? Math.round(fill.getBoundingClientRect().width) : -1,
+      trackW: fill && fill.parentElement
+        ? Math.round(fill.parentElement.getBoundingClientRect().width) : -1,
+    };
+  });
+
+  if (!list.card) {
+    note(`the bookings list shows no card for the job that is on the way `
+       + `(${list.cards} card(s), ${list.live} marked live)`);
+  } else {
+    if (list.fig !== '18' || !/min/i.test(list.unit || '')) {
+      note(`the bookings list's ETA reads ${JSON.stringify(list.fig)} + `
+         + `${JSON.stringify(list.unit)}, expected "18" + "min"`);
+    }
+    if (list.h < 12) note(`the bookings list's ETA renders ${list.h}px tall — invisible`);
+    if (list.railW < 0) note('the bookings list draws no progress rail on a live job');
+    else if (list.railW <= 1) note("the bookings list's progress rail shows no progress at all");
+    else if (list.railW >= list.trackW) {
+      note("the bookings list's progress rail is fully lit on a job that is still on the way");
+    }
+    /* AND IT MUST NOT REPEAT HOME'S HERO. The two screens led with the same
+       460px card and the repetition was the first thing called out about the
+       redesign. Home owns the hero; this screen owns the list. */
+    if (list.hero) {
+      note('the bookings list renders Home\'s hero live card as well as the list — '
+         + 'the two screens read as the same screen twice');
+    }
+    if (list.live !== liveOnWire) {
+      note(`${liveOnWire} bookings are live on the wire but the list marked ${list.live} as live`);
+    }
+  }
+
+  /* ── The deck has to be swipeable, and it has to say where you are ────────
+   *
+   * A carousel whose dots do not move is worse than no carousel: the second
+   * and third jobs are reachable, but nothing on screen says so or tells you
+   * you got there. The dots and the "n of m" are the entire affordance, so
+   * they are driven rather than inspected — scroll the rail the way a thumb
+   * would and read what the page says afterwards. */
+  if (liveOnWire > 1) {
+    await pg.goto('http://localhost:4601/account#/home', { waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1500);
+    const swipe = await pg.evaluate(async () => {
+      const rail = document.querySelector('[data-deck-rail]');
+      if (!rail) return { rail: false };
+      const before = (document.querySelector('[data-deck-count]') || {}).textContent;
+      const item = rail.firstElementChild;
+      const step = item ? item.getBoundingClientRect().width + 10 : rail.clientWidth;
+      rail.scrollLeft = step;                       // to the second card
+      await new Promise((r) => setTimeout(r, 400)); // let the rAF handler run
+      const dots = [...document.querySelectorAll('[data-deck-dots] .deck-dot')];
+      return {
+        rail: true,
+        before,
+        after: (document.querySelector('[data-deck-count]') || {}).textContent,
+        onIndex: dots.findIndex((d) => d.classList.contains('on')),
+        dots: dots.length,
+        // The rail must actually be scrollable, not just styled as if it were.
+        scrollable: rail.scrollWidth > rail.clientWidth + 1,
+      };
+    });
+
+    if (!swipe.rail) {
+      note(`${liveOnWire} jobs are live but Home has no deck rail — the extra cards `
+         + 'cannot be reached');
+    } else {
+      if (!swipe.scrollable) {
+        note('the live deck does not scroll — the cards past the first are unreachable');
+      }
+      if (swipe.onIndex !== 1) {
+        note(`after swiping to the second card the lit dot is at index ${swipe.onIndex}, `
+           + 'expected 1 — the dots do not follow the rail');
+      }
+      if (swipe.after === swipe.before || !/^2 of /.test(swipe.after || '')) {
+        note(`after swiping, the deck counter reads ${JSON.stringify(swipe.after)} `
+           + `(was ${JSON.stringify(swipe.before)}), expected "2 of ${liveOnWire}"`);
+      }
+    }
+  }
+
   await noCoords(pg, 'client account list');
 
   /* ── The booking form's opt-in ── */

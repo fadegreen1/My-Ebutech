@@ -16,16 +16,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="EBUTECH" />
 
-  <!-- Theme before first paint, or a customer who chose dark gets a white
-       flash on every navigation. Same mechanism as the worker portal, but its
-       own key: the two areas are different people on the same device. -->
+  <!-- The customer account is DARK, full stop — no toggle, no stored
+       preference. It is a single designed surface (see the "account gloss"
+       layer in portal.css): gold on near-black, gradient edges, gradient
+       numerals. Half of that vocabulary does not survive a light ground, and a
+       theme switch that quietly downgrades the design is worse than not having
+       one. The worker portal keeps its toggle — a worker is outdoors at night.
+       Set before first paint so there is no white flash on navigation.
+       `data-portal` scopes the gloss so none of it can reach the worker. -->
   <script>
-    (function () {
-      try {
-        var t = localStorage.getItem('ebutech_account_theme');
-        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-      } catch (e) {}
-    })();
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-portal', 'account');
   </script>
 
   <!-- The shared portal design system — the same one the worker portal uses,

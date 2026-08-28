@@ -70,7 +70,22 @@ const MEASURE = (touch) => {
     // the admin sidebar lives at translateX(-100%) until the hamburger opens it,
     // and reporting that as a bug buries the real ones.
     const offCanvas = r.right <= 1;
-    if (!offCanvas && (r.right > vw + 1 || r.left < -1)) {
+    // Nor is a card in a CAROUSEL. Home's live deck is a snap rail: with three
+    // jobs running, cards two and three are off to the right on purpose and
+    // you swipe to them. Having off-screen children IS the mechanism, so an
+    // element inside a container that actually scrolls sideways is not an
+    // escape. The assertion that matters is untouched and one line above:
+    // `out.overflow` still fails if the PAGE scrolls sideways, which is the
+    // complaint this whole check exists for. Anything that overflows without
+    // a scroller to live in is still reported, because that is what gets cut
+    // off with no way to reach it.
+    let inScroller = false;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ps = getComputedStyle(p);
+      if ((ps.overflowX === 'auto' || ps.overflowX === 'scroll')
+          && p.scrollWidth > p.clientWidth + 1) { inScroller = true; break; }
+    }
+    if (!offCanvas && !inScroller && (r.right > vw + 1 || r.left < -1)) {
       // Only the outermost offender — a wide table reports itself, not its 40 cells.
       if (!out.wide.some((x) => el.closest(x.sel) && x.sel !== named(el))) {
         out.wide.push({ sel: named(el), right: Math.round(r.right), left: Math.round(r.left) });

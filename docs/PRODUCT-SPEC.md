@@ -113,6 +113,29 @@
   `/jobs`, `/support`, `/book`, the old `*.html` portals…) now 301.
   Portals moved to clean URLs: `/admin`, `/admin/dashboard`,
   `/admin/reset-password`, `/worker`, `/worker/dashboard`.
+- ✅ **The customer account is a designed surface, dark only.** `/account` is
+  the client's home in the product, not a settings page, so it is treated as
+  one: gold on near-black, gradient edges, gradient numerals, Archivo over IBM
+  Plex Sans. It forces `data-theme="dark"` + `data-portal="account"` before
+  first paint and has **no theme toggle** — half the vocabulary does not
+  survive a light ground, and a switch that quietly downgrades the design is
+  worse than no switch. The worker portal keeps its toggle (a worker is
+  outdoors at night); everything account-only is scoped to
+  `[data-portal="account"]` so none of it can reach them.
+
+  Two product facts came out of this pass and both outlive the styling:
+
+  **A client has SEVERAL live jobs, not one.** An electrician on the road, a
+  cleaner already working, a remote developer mid-build — all at the same time,
+  all already on the wire from `GET /api/client/bookings`. Every screen that
+  said "the active booking" was showing the first one and hiding the rest. Home
+  now renders one full live card per active job on a snap rail; Bookings lists
+  them all. Anything reading `active[0]` anywhere, in either client, is wrong.
+
+  **Home and Bookings answer different questions.** Home is "what is happening
+  right now" and owns the live cards; Bookings is "show me my jobs" and owns
+  the list. They led with the identical hero card before, which read as one
+  screen shown twice.
 - ⏳ **Next:** Tracking/ETA (Phase 7 — needs a maps/routing provider decision),
   then the client-side app screens on this same API.
 

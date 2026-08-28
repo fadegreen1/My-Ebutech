@@ -31,7 +31,6 @@
 
   var AUTH = '/api/client/auth';
   var CLIENT = '/api/client';
-  var THEME_KEY = 'ebutech_account_theme';
   var RAIL_KEY = 'ebutech_account_rail';
 
   var viewEl = document.getElementById('view');
@@ -232,30 +231,20 @@
   }
 
   // ── Theme ────────────────────────────────────────────────────────────────
-  function currentTheme() {
-    var t = document.documentElement.getAttribute('data-theme');
-    if (t === 'light' || t === 'dark') return t;
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-
-  function applyTheme(t) {
-    document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
-    syncThemeButton();
-  }
-
-  function syncThemeButton() {
-    var dark = currentTheme() === 'dark';
-    var use = document.querySelector('#themeBtn use');
-    if (use) use.setAttribute('href', dark ? '#i-sun' : '#i-moon');
-    var b = document.getElementById('themeBtn');
-    if (b) b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-  }
-
-  document.getElementById('themeBtn').addEventListener('click', function () {
-    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
-    render();
-  });
+  // The customer account is DARK ONLY. The shell writes data-theme="dark"
+  // before first paint and there is no button to change it — see the account
+  // gloss layer in portal.css for why, and views/pages/account.ejs where the
+  // toggle used to live.
+  //
+  // This is left as a no-op function rather than deleted because the previous
+  // version ended with an UNGUARDED
+  // `document.getElementById('themeBtn').addEventListener(...)` at module
+  // scope. Removing the button from the template turns that line into a
+  // TypeError at load, which kills the whole script before boot() ever runs —
+  // the account would render as a permanently empty page with nothing in the
+  // console pointing here. That exact failure is the reason scripts/ exists;
+  // see its README.
+  function currentTheme() { return 'dark'; }
 
   // ── Sheets ───────────────────────────────────────────────────────────────
   var sheetOpen = false;
@@ -494,16 +483,27 @@
     var stage = b.stage || 'requested';
     var t = b.travel || null;
 
-    /* Headline. `travel.line` is the server's own phrasing ("About 18 min
-       away") and is what the tracker already shows — so the two screens agree
-       word for word. The minutes are pulled out to be set in gold. */
-    var head;
-    if (t && t.line && typeof t.etaMinutes === 'number') {
-      head = esc(t.line).replace(/(\d+)(\s*min)/i, '<em>$1</em>$2');
-    } else if (t && t.line) {
-      head = esc(t.line);
+    /* THE HEADLINE, in two pieces.
+     *
+     * A figure and its unit, so the figure alone can take the gold ramp
+     * (background-clip:text) at 56px while the unit sits beside it at 16px.
+     * One run of text cannot do that — the gradient would stretch across the
+     * whole line and the word would come out gold too.
+     *
+     * When there is no estimate the stage label takes the slot as a plain
+     * unit with no figure, at the same weight, so the card never shrinks into
+     * a smaller version of itself while it waits for a number that may never
+     * arrive (no Maps key, GPS off, a remote job with no journey). */
+    var fig = null;
+    var unit;
+    if (t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0) {
+      fig = String(t.etaMinutes);
+      unit = 'min away';
+    } else if (t && typeof t.distanceKm === 'number' && t.distanceKm > 0) {
+      fig = String(Math.round(t.distanceKm * 10) / 10);
+      unit = 'km away';
     } else {
-      head = esc(STAGE_LABEL[stage] || stage);
+      unit = STAGE_LABEL[stage] || stage;
     }
 
     /* Subline: the job and where it is going. NEVER the stage — that is
@@ -514,15 +514,13 @@
 
     var j = journeyFor(b.isRemote);
     var at = journeyIndex(stage, b.isRemote);
-    var ticks = '';
-    for (var i = 0; i < j.length; i++) {
-      ticks += '<span class="live-tick' +
-        (i < at ? ' is-done' : i === at ? ' is-now' : '') + '"></span>';
-    }
 
+    // SPANS, not divs: `full` renders this whole card inside a <button>, and a
+    // <button> may not contain a <div>. The browser silently hoists one out of
+    // the button, which breaks both the layout and the click target.
     var w = b.worker || null;
     var pro = (full && w && w.name)
-      ? '<div class="live-pro">' +
+      ? '<span class="live-pro">' +
           avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md') +
           '<span class="live-pro-body">' +
             '<span class="live-pro-name">' + esc(w.name) + '</span>' +
@@ -533,28 +531,120 @@
                 : '') +
             '</span>' +
           '</span>' +
-        '</div>'
+        '</span>'
       : '';
 
-    return '<' + (full ? 'button' : 'div') + ' class="live"' +
+    /* Four named beats rather than one tick per lifecycle stage. Seven
+       unlabelled ticks told a client how many steps the SYSTEM has; four
+       words tell them where their job is. */
+    var BEATS = [
+      { label: 'Accepted', at: 1 },
+      { label: 'En route', at: 2 },
+      { label: 'Arrived', at: 3 },
+      { label: 'Done', at: j.length - 1 },
+    ];
+    var beats = BEATS.map(function (s) {
+      return '<span class="' + (at >= s.at ? 'on' : '') + '">' + esc(s.label) + '</span>';
+    }).join('');
+    var pct = Math.round(Math.min(1, Math.max(0.04, at / Math.max(1, j.length - 1))) * 100);
+
+    var el = full ? 'button' : 'div';
+    return '<' + el + ' class="live"' +
         (full ? ' data-booking="' + esc(b.code) + '" aria-label="Track this booking"' : '') + '>' +
-      '<div class="live-top">' +
-        '<span class="live-dot"></span>' +
-        '<span class="live-stage">' + esc(STAGE_LABEL[stage] || stage) + '</span>' +
-        '<span class="live-code">' + esc(b.code || '') + '</span>' +
+      // The gradient EDGE needs an inner element to sit inside it: the outer
+      // .live is 1px of gradient, this is the card.
+      '<span class="live-inner">' +
+        '<span class="live-top">' +
+          '<span class="live-dot"></span>' +
+          '<span class="live-stage">' + esc(STAGE_LABEL[stage] || stage) + '</span>' +
+          '<span class="live-code">' + esc(b.code || '') + '</span>' +
+        '</span>' +
+        '<span class="live-eta">' +
+          (fig ? '<span class="live-fig">' + esc(fig) + '</span>' : '') +
+          '<span class="live-unit">' + esc(unit) + '</span>' +
+        '</span>' +
+        '<span class="live-sub">' + icon('i-pin') + sub + '</span>' +
+        '<span class="live-rail" role="img" aria-label="Step ' + (at + 1) +
+          ' of ' + j.length + ': ' + esc(j[at] ? j[at].label : '') + '">' +
+          '<span class="tick-fill" style="right:' + (100 - pct) + '%"></span>' +
+          '<span class="tick-sweep"></span>' +
+        '</span>' +
+        '<span class="live-steps">' + beats + '</span>' +
+        pro +
+        (full
+          ? '<span class="live-cta">Track this booking ' + icon('i-arrow') + '</span>'
+          : '') +
+      '</span>' +
+    '</' + el + '>';
+  }
+
+  /**
+   * The live DECK — every job that is happening, not just the first one.
+   *
+   * The bug this fixes was reported in one sentence: "it can't be just one job,
+   * there are other jobs that the worker is on his way to also or have started".
+   * It was right. Home rendered `liveCard(list[0])`, so a client with an
+   * electrician on the road, a cleaner already working and a remote developer
+   * mid-build saw the electrician and no sign the other two existed.
+   *
+   * One job: the card alone, exactly as before — no rail, no dots, no chrome
+   * for a deck of one. More than one: a horizontal snap rail, one full card per
+   * job, so no job is demoted to a summary of itself, and Home stays one card
+   * tall however many are running. The dots and the "1 of 3" are the only way a
+   * client knows to swipe, so they are not decoration.
+   */
+  function liveDeck(list) {
+    if (!list.length) return '';
+    if (list.length === 1) return liveCard(list[0], true);
+
+    var dots = list.map(function (b, i) {
+      return '<span class="deck-dot' + (i === 0 ? ' on' : '') + '"></span>';
+    }).join('');
+
+    return '<div class="deck" data-deck>' +
+      '<div class="deck-head">' +
+        '<span class="deck-title">Happening now</span>' +
+        '<span class="deck-count" data-deck-count>1 of ' + list.length + '</span>' +
       '</div>' +
-      '<div class="live-eta">' + head + '</div>' +
-      '<div class="live-sub">' + sub + '</div>' +
-      pro +
-      // Ticks alone. The first cut labelled the two ends "Booking received"
-      // and "Paid", which told a client watching someone drive towards them
-      // nothing they wanted and ended the card on the word "Paid".
-      '<div class="live-rail" role="img" aria-label="Step ' + (at + 1) +
-        ' of ' + j.length + ': ' + esc(j[at] ? j[at].label : '') + '">' + ticks + '</div>' +
-      (full
-        ? '<span class="live-cta">Track this booking ' + icon('i-arrow') + '</span>'
-        : '') +
-    '</' + (full ? 'button' : 'div') + '>';
+      '<div class="deck-rail" data-deck-rail>' +
+        list.map(function (b) {
+          return '<div class="deck-item">' + liveCard(b, true) + '</div>';
+        }).join('') +
+      '</div>' +
+      '<div class="deck-dots" data-deck-dots>' + dots + '</div>' +
+    '</div>';
+  }
+
+  /**
+   * Keep the dots and the "n of m" honest while the rail is swiped.
+   *
+   * Called after every render that can contain a deck. It reads scrollLeft
+   * rather than using IntersectionObserver because the rail is snap-aligned and
+   * the item width is known — the index is arithmetic, not a guess — and
+   * because this file supports the same browsers the rest of the account does.
+   */
+  function mountDecks(root) {
+    var decks = (root || document).querySelectorAll('[data-deck]');
+    Array.prototype.forEach.call(decks, function (deck) {
+      var rail = deck.querySelector('[data-deck-rail]');
+      var dots = deck.querySelectorAll('[data-deck-dots] .deck-dot');
+      var count = deck.querySelector('[data-deck-count]');
+      if (!rail || !dots.length) return;
+      var sync = function () {
+        var item = rail.firstElementChild;
+        var step = item ? item.getBoundingClientRect().width + 10 : rail.clientWidth;
+        var i = step > 0 ? Math.round(rail.scrollLeft / step) : 0;
+        i = Math.max(0, Math.min(dots.length - 1, i));
+        Array.prototype.forEach.call(dots, function (d, k) {
+          if (k === i) d.classList.add('on'); else d.classList.remove('on');
+        });
+        if (count) count.textContent = (i + 1) + ' of ' + dots.length;
+      };
+      rail.addEventListener('scroll', function () {
+        if (rail._deckRaf) cancelAnimationFrame(rail._deckRaf);
+        rail._deckRaf = requestAnimationFrame(sync);
+      }, { passive: true });
+    });
   }
 
   function stagePill(stage) {
@@ -570,7 +660,7 @@
   function viewHome() {
     var c = state.client || {};
     var all = state.bookings || [];
-    var live = all.filter(isActive)[0] || null;
+    var live = all.filter(isActive);
     var past = all.filter(function (b) { return !isActive(b); });
     var h = '';
 
@@ -596,10 +686,10 @@
       '</div>';
     }
 
-    // The live booking is the whole reason someone opens this page mid-job, so
-    // it gets the one loud surface on the screen. See liveCard().
-    if (live) {
-      h += liveCard(live, true);
+    // The live bookings are the whole reason someone opens this page mid-job,
+    // so they get the one loud surface on the screen. See liveDeck().
+    if (live.length) {
+      h += liveDeck(live);
     } else if (!state.bookingsError) {
       h += '<div class="empty">' +
         '<div class="empty-circle">' + icon('i-plus') + '</div>' +
@@ -726,16 +816,18 @@
       return h + bookingsFooter(false);
     }
 
-    // The job in progress gets the live card, the same one Home leads with —
-    // a client who taps through from Home should land on the thing they were
-    // looking at, not on a smaller grey summary of it. The rest of the list is
-    // deliberately quieter so the live one still reads as the live one.
-    if (state.bookingTab === 'active') {
-      h += liveCard(list[0], true);
-      h += list.slice(1).map(bookingCard).join('');
-    } else {
-      h += list.map(bookingCard).join('');
-    }
+    /* A LIST, not a second copy of Home's hero.
+     *
+     * This screen used to open with `liveCard(list[0], true)` — the identical
+     * 460px hero card Home leads with — and the repetition was the first thing
+     * called out about the redesign. Worse, it repeated only the FIRST job, so
+     * the two lines under it were the only trace of the other live ones.
+     *
+     * Home answers "what is happening right now" and owns the hero. Bookings
+     * answers "show me my jobs" and owns the list. Every active job gets the
+     * same card here, and an active card carries what a hero carries minus the
+     * theatre: the face, the stage, the ETA and a progress rail. */
+    h += list.map(bookingCard).join('');
 
     // Below the list, not above it. EBUCHAT used to sit between the screen
     // title and the tabs, which pushed the job a client opened this screen for
@@ -781,51 +873,92 @@
   }
 
   /**
-   * A booking in the list.
+   * A booking in the list — the only card the Bookings screen draws.
    *
-   * The old card was a service name, a code, a date and a worker's NAME on a
-   * white rectangle — no face, no ETA, no amount, and every card identical, so
-   * a list of them was unscannable and 60% of the screen sat empty below.
+   * An ACTIVE one carries what the hero carries minus the theatre: a live
+   * eyebrow, the face, the professional, the ETA figure on the right and a
+   * progress rail across the bottom. That is what lets Bookings stop repeating
+   * Home's hero and still show every running job as a running job.
    *
-   * Now: the professional's face on the left (the same `photoUrl` the tracker
-   * has always had, which the bookings list simply never asked the API for),
-   * the live detail in the middle, the money on the right, and a stage-coloured
-   * stripe down the left edge so the list is scannable by colour before a word
-   * of it is read.
+   * A PAST one stays deliberately quiet — face, service, who did it, what it
+   * cost — so a finished job never competes with a live one for attention.
    */
   function bookingCard(b) {
     var w = b.worker || null;
     var t = b.travel || null;
+    var live = isActive(b);
+    var stage = b.stage || 'closed';
 
-    // The most useful second line, in order of what a client wants to know.
-    var meta;
-    if (t && t.line && isActive(b)) {
-      meta = '<span class="bcard-eta">' + esc(t.line) + '</span>';
-    } else if (w && w.name) {
-      meta = esc(w.name) + (w.profession ? ' · ' + esc(w.profession) : '');
-    } else {
-      meta = esc(b.address || b.code || '');
+    var face = (w && w.name)
+      ? avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md')
+      : '<span class="avatar avatar-md">' + icon('i-jobs') + '</span>';
+
+    /* Who is on it, or where it is going when nobody is assigned yet. Remote
+       is called out here rather than in the eyebrow: two remote and on-site
+       jobs at the same stage share a stage label, so this line is the only
+       place a client can tell "someone is at my house" from "someone is
+       building my website". */
+    var who = (w && w.name)
+      ? esc(w.name) + (w.profession ? ' · ' + esc(w.profession) : '') +
+        (b.isRemote ? ' · Remote' : '')
+      : (b.isRemote ? 'Remote · finding your professional'
+                    : esc(b.address || 'Finding your professional'));
+
+    /* THE RIGHT-HAND FIGURE.
+     *
+     * Live and travelling: the ETA, small but gold, because it is the number
+     * that changes. Live without a journey (on site, or remote): no figure at
+     * all rather than a fake one — the stage eyebrow already says what is
+     * happening. Finished: the money. */
+    var figure = '';
+    if (live && t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0) {
+      figure = '<span class="bcard-fig"><span class="bcard-fig-n">' + esc(String(t.etaMinutes)) +
+        '</span><span class="bcard-fig-u">min</span></span>';
+    } else if (live && t && typeof t.distanceKm === 'number' && t.distanceKm > 0) {
+      figure = '<span class="bcard-fig"><span class="bcard-fig-n">' +
+        esc(String(Math.round(t.distanceKm * 10) / 10)) +
+        '</span><span class="bcard-fig-u">km</span></span>';
+    } else if (b.amount) {
+      figure = '<span class="bcard-amount">' + esc(naira(b.amount)) + '</span>';
     }
 
-    var right = '';
-    if (b.amount) right += '<span class="bcard-amount">' + esc(naira(b.amount)) + '</span>';
-    if (b.unreadMessages) {
-      right += '<span class="chat-badge">' + esc(String(b.unreadMessages > 9 ? '9+' : b.unreadMessages)) + '</span>';
+    var badge = b.unreadMessages
+      ? '<span class="chat-badge">' + esc(String(b.unreadMessages > 9 ? '9+' : b.unreadMessages)) + '</span>'
+      : '';
+
+    // The same four beats the hero uses, as a bare rail — no labels. A list is
+    // scanned, not read, and four words per card times five cards is a wall.
+    var rail = '';
+    if (live) {
+      var j = journeyFor(b.isRemote);
+      var at = journeyIndex(stage, b.isRemote);
+      var pct = Math.round(Math.min(1, Math.max(0.06, at / Math.max(1, j.length - 1))) * 100);
+      rail = '<span class="bcard-rail"><span class="bcard-rail-fill" style="right:' +
+        (100 - pct) + '%"></span></span>';
     }
 
-    return '<button class="bcard" data-booking="' + esc(b.code) + '" ' +
-        'style="--stage-c: var(--stage-' + esc(b.stage || 'closed') + ', var(--border))">' +
-      (w && w.name
-        ? avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md')
-        : '<span class="avatar avatar-md">' + icon('i-jobs') + '</span>') +
-      '<span class="bcard-body">' +
-        '<span class="bcard-service">' + esc(serviceName(b)) + '</span>' +
-        '<span class="bcard-meta">' + meta + '</span>' +
+    return '<button class="bcard' + (live ? ' bcard-live' : '') + '" ' +
+        'data-booking="' + esc(b.code) + '" ' +
+        'style="--stage-c: var(--stage-' + esc(stage) + ', var(--border))">' +
+      (live
+        ? '<span class="bcard-eyebrow">' +
+            '<span class="bcard-dot"></span>' +
+            '<span class="bcard-stage">' + esc(STAGE_LABEL[stage] || stage) + '</span>' +
+            '<span class="bcard-code">' + esc(b.code || '') + '</span>' +
+          '</span>'
+        : '') +
+      '<span class="bcard-main">' +
+        face +
+        '<span class="bcard-body">' +
+          '<span class="bcard-service">' + esc(serviceName(b)) + '</span>' +
+          '<span class="bcard-meta">' + who + '</span>' +
+        '</span>' +
+        '<span class="bcard-right">' +
+          figure +
+          (live ? badge : stagePill(stage)) +
+        '</span>' +
       '</span>' +
-      '<span class="bcard-right">' +
-        stagePill(b.stage) +
-        right +
-      '</span>' +
+      rail +
     '</button>';
   }
 
@@ -1507,15 +1640,12 @@
       rowBtn('i-key', 'Sign-in and security', 'Password and connected accounts', 'data-go="security"'),
     ]);
 
-    var appearance = currentTheme() === 'dark' ? 'Dark' : 'Light';
-    h += group('Preferences', [
-      '<button class="row" data-theme-toggle>' +
-        '<span class="row-icon row-icon-gold">' + icon(currentTheme() === 'dark' ? 'i-moon' : 'i-sun') + '</span>' +
-        '<span class="row-body"><span class="row-label">Appearance</span>' +
-        '<span class="row-hint">' + appearance + ' · tap to switch</span></span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>',
-    ]);
+    // The Appearance row is gone. The account is one designed dark surface
+    // now — gradient edges, gradient numerals, gold on near-black — and half
+    // of that vocabulary does not survive a light ground. A switch that
+    // quietly downgrades the design is worse than no switch, and a row that
+    // sits there doing nothing is worse still. The WORKER portal keeps its
+    // toggle: a worker is outdoors at night and has a real reason to want it.
 
     var supportRows = [];
     supportRows.push(rowBtn('i-gift', 'Invite a friend',
@@ -1813,13 +1943,20 @@
   function viewProfile() {
     var c = state.client || {};
     return subHead('Personal details', 'What we call you, and how we reach you') +
-      '<div style="text-align:center;padding:4px 0 20px">' +
-        '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
-          'style="border:none;background:none;padding:0;cursor:pointer">' +
-          avatarHtml(c, 'avatar-lg') +
-          '<span class="avatar-edit-badge">' +
-            (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
-        '</button>' +
+      // The SAME wrap the Account screen uses. Without it this button got no
+      // gradient ring and no tucked badge, so the client's face was a plain
+      // circle with a bright yellow disc hanging off it here and a ringed
+      // squircle with a dark chip one screen away — the same photo, styled two
+      // different ways, two taps apart. The wrap is what the gloss hangs on.
+      '<div class="ident" style="text-align:center;padding:4px 0 20px">' +
+        '<span class="avatar-wrap">' +
+          '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
+            'style="border:none;background:none;padding:0;cursor:pointer">' +
+            avatarHtml(c, 'avatar-lg') +
+            '<span class="avatar-edit-badge">' +
+              (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
+          '</button>' +
+        '</span>' +
         '<p class="hint" style="margin-top:10px">Your professional sees this when they arrive.</p>' +
       '</div>' +
       '<form class="card" id="profileForm">' +
@@ -1892,22 +2029,26 @@
       '<div class="group"><div class="group-body">' +
         prefRow('jobUpdates', 'Booking updates',
                 'When your professional is assigned, on the way and at your door',
-                p.jobUpdates !== false) +
+                p.jobUpdates !== false, 'i-bell') +
         prefRow('payments', 'Payments',
                 'When payment is requested and when it has been confirmed',
-                p.payments !== false) +
+                p.payments !== false, 'i-receipt') +
         prefRow('offers', 'Offers and news',
                 'Occasional news from EBUTECH. Off unless you turn it on.',
-                !!p.offers) +
+                !!p.offers, 'i-gift') +
       '</div></div>' +
       '<p class="hint" style="text-align:center;padding:0 10px">' +
         'Some messages always reach you: a cancelled booking, and anything about ' +
         'the safety of a job. Email and SMS are not affected by these switches.</p>';
   }
 
-  function prefRow(key, label, hint, on) {
+  /* `ic` is not decoration. All three rows drew i-bell, so a column of three
+     identical glyphs sat next to three different sentences and did none of the
+     work an icon is there for — you could not tell the rows apart without
+     reading them. */
+  function prefRow(key, label, hint, on, ic) {
     return '<label class="row" style="cursor:pointer">' +
-      '<span class="row-icon">' + icon('i-bell') + '</span>' +
+      '<span class="row-icon">' + icon(ic || 'i-bell') + '</span>' +
       '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
       '<span class="row-hint" style="white-space:normal">' + esc(hint) + '</span></span>' +
       '<span class="switch">' +
@@ -2038,6 +2179,7 @@
     var saved = captureInputs();
     viewEl.innerHTML = fn();
     restoreInputs(saved);
+    mountDecks(viewEl);
 
     // undefined is a real answer here: the screen belongs to no tab, so
     // nothing is selected. See TAB_FOR.
@@ -2078,7 +2220,6 @@
     var form = document.getElementById('chatForm');
     if (form) P.composer(form, function () { sendChat(form); });
 
-    syncThemeButton();
   }
 
   function go(view, param, opts) {
@@ -2285,12 +2426,6 @@
 
     var seg = t.closest('[data-seg]');
     if (seg) { state.bookingTab = seg.dataset.seg; render(); return; }
-
-    if (t.closest('[data-theme-toggle]')) {
-      applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
-      render();
-      return;
-    }
 
     if (t.closest('#photoBtn')) { photoInput.click(); return; }
 
