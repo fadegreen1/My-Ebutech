@@ -375,7 +375,60 @@ awaiting_payment → paid → closed` (plus `cancelled`).
 
   Set **`GOOGLE_MAPS_API_KEY`** on Render to turn *"about 6 km away"* into
   *"~18 min away"*. Without it the feature still ships and just says less.
-  Verify with `node scripts/check-eta.js` and `node scripts/check-eta-ui.js`.
+  Verify the arithmetic with `node scripts/check-eta.js` and the screens with
+  `node scripts/check-eta-ui.js`.
+
+#### Getting the routing key
+
+The server calls the **Directions API** with `departure_time=now`, so the ETA
+reflects the road at this hour rather than an empty one. Getting the key is six
+steps at <https://console.cloud.google.com>:
+
+1. **Pick or create a project** (top bar). One project for EBUTECH is fine —
+   the same one holding `GOOGLE_CLIENT_ID` if you already made it.
+2. **Enable billing** — Billing → link a billing account (a real card). Google
+   Maps Platform refuses to serve without one *even inside the free
+   allowance*; an unbilled project answers `OVER_QUERY_LIMIT` and silently
+   drops the traffic-aware duration. This is the step people get stuck on.
+3. **Enable the API** — APIs & Services → Library → search **Directions API**
+   → Enable. (If the console offers you only **Routes API**, see the note
+   below — the code needs a small change for that one.)
+4. **Create the key** — APIs & Services → Credentials → Create credentials →
+   API key. Copy it; it begins `AIza`.
+5. **Restrict it, correctly.** This is where a working key gets broken:
+   - **Application restrictions: None**, or **IP addresses** if your Render
+     plan gives static outbound IPs. Do **not** pick "HTTP referrers" or
+     "Android/iOS apps" — those are for keys used from a browser or a phone,
+     and this key is used from the server. A referrer-restricted key returns
+     `REQUEST_DENIED` from Render, every time.
+   - **API restrictions: Restrict key → Directions API** only. A key that can
+     call everything is a key worth stealing.
+6. **Cap the spend.** Billing → Budgets & alerts → a budget with an email
+   alert, and APIs & Services → Directions API → Quotas → a daily cap. Google
+   gives a monthly free allowance, and EBUTECH's volume is one call per
+   worker-foreground while `en_route` — small. The cap is not for normal use;
+   it is so a leaked key cannot run up a bill overnight.
+
+**Test the key before it goes anywhere near Render:**
+
+```bash
+GOOGLE_MAPS_API_KEY=AIza... node scripts/check-routing.js
+```
+
+It calls the same endpoint `utils/routing.js` calls, with two real Owerri
+points, and prints Google's verbatim status plus what to do about it. It never
+prints the key. Then, only once it says ALL GOOD: **Render dashboard → the
+service → Environment → Add Environment Variable →** `GOOGLE_MAPS_API_KEY` →
+Save. Render redeploys, and the next worker who taps "On my way" produces
+minutes instead of kilometres.
+
+> **If your console only offers Routes API.** Google has been steering new
+> projects from the classic Directions API to `routes.googleapis.com`. If
+> Directions API cannot be enabled on your project, the fix is a small one and
+> it belongs in `utils/routing.js` — deliberately the only file that knows
+> which provider is in use, which is what that note at the top of it is for.
+> Nothing else changes: `driveMinutes()` keeps its signature and its contract
+> of returning `null` rather than throwing.
 
 **Not built:** live GPS map (phase B — a moving pin needs the worker's explicit
 per-job consent, since it is exactly what rule 2 above refuses).
