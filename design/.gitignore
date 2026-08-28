@@ -1,0 +1,4 @@
+# The seeded canvas is a BUILD ARTEFACT, not source: ~2.5 MB of editor bundle
+# with the artboards below embedded in it. Re-seed it from the .dc.html files
+# and canvas.json in this folder rather than committing the output.
+ebutech-account-redesign.html

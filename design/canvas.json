@@ -1,0 +1,78 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Home \u00b7 one job en route"
+    },
+    {
+      "file": "ThreeJobs.dc.html",
+      "x": 490,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Home \u00b7 3 jobs at once"
+    },
+    {
+      "file": "Idle.dc.html",
+      "x": 980,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Home \u00b7 nothing running"
+    },
+    {
+      "file": "Bookings.dc.html",
+      "x": 1470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Bookings"
+    },
+    {
+      "file": "Detail.dc.html",
+      "x": 1960,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Booking \u00b7 at your door"
+    },
+    {
+      "file": "Account.dc.html",
+      "x": 2450,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Account"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "direction",
+      "x": 0,
+      "y": -300,
+      "w": 880,
+      "text": "THE CHANGE\n\nThe map is the screen. Everything else is a sheet over it.\n\nToday the account is white cards on light grey, so a professional driving\ntowards your door reads the same as a link to the safety page. Here the\nlive job IS the screen: the route, their face on the map, the ETA as the\nheadline.\n\nType is Archivo + Manrope, not the system stack \u2014 a large part of why the\ncurrent build reads generic. Brand gold and every stage colour are the\nexact values already in portal.css."
+    },
+    {
+      "id": "multi",
+      "x": 490,
+      "y": -300,
+      "w": 380,
+      "text": "YOUR POINT ABOUT MULTIPLE JOBS\n\nOne card was the wrong model. Three\nprofessionals, three pins on the map,\nthree cards in a swipe rail \u2014 each with\nits own stage colour, its own headline\n(minutes away / the code to read out /\ntime elapsed) and its own progress.\n\nThis is also why Home and Bookings\nstopped feeling repetitive: Home is the\nmap and what is happening NOW,\nBookings is the ledger."
+    },
+    {
+      "id": "code-note",
+      "x": 1960,
+      "y": -300,
+      "w": 380,
+      "text": "THE ARRIVAL CODE\n\nGiven real presence for the first time.\nIt is the anti-fraud moment of the whole\nproduct \u2014 the thing that proves the\nperson at the door was sent by EBUTECH \u2014\nand in the current build it is a beige\nbox two thirds of the way down a page."
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

@@ -1,0 +1,217 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap">
+  <style>
+    body { margin: 0; }
+    a { color: #F0D060; } a:hover { color: #FFE79A; }
+    .screen { position: relative; width: 390px; height: 844px; overflow: hidden;
+      background: #0B0C0F; color: #F4F5F7;
+      font-family: 'Manrope', -apple-system, 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased; }
+    .num { font-family: 'Archivo', 'Helvetica Neue', sans-serif; font-variant-numeric: tabular-nums; }
+    .body { position: absolute; inset: 0 0 62px 0; overflow: hidden; }
+
+    /* Identity band — the one warm surface on a screen of settings. */
+    .band { position: relative; padding: 26px 16px 20px; overflow: hidden;
+            background: linear-gradient(165deg, #241E10 0%, #14151A 62%); }
+    .band::after { content: ""; position: absolute; right: -60px; top: -70px;
+                   width: 220px; height: 220px; border-radius: 999px;
+                   background: radial-gradient(circle, rgba(240,208,96,.16), rgba(240,208,96,0) 70%); }
+    .idr { display: flex; align-items: center; gap: 14px; position: relative; }
+    .id-ava { width: 66px; height: 66px; border-radius: 999px; overflow: hidden; flex: 0 0 auto;
+              box-shadow: 0 0 0 2px #F0D060, 0 0 0 7px rgba(240,208,96,.14); }
+    .id-ava svg { display: block; width: 100%; height: 100%; }
+    .id-n { font-size: 21px; font-weight: 700; letter-spacing: -.025em; }
+    .id-e { margin-top: 3px; font-size: 12px; color: rgba(244,245,247,.55); }
+    .vchip { display: inline-flex; align-items: center; gap: 4px; margin-top: 7px;
+             padding: 3px 9px; border-radius: 999px; background: rgba(111,215,155,.14);
+             color: #6FD79B; font-size: 9.5px; font-weight: 700;
+             letter-spacing: .06em; text-transform: uppercase; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px;
+             margin: 18px 0 0; border-radius: 15px; overflow: hidden;
+             background: rgba(255,255,255,0.07); position: relative; }
+    .stat { background: #17181E; padding: 13px 10px; }
+    .stat-v { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+    .stat-l { margin-top: 2px; font-size: 10.5px; color: rgba(244,245,247,.45); }
+
+    .sec { padding: 0 16px; }
+    .sec-t { margin: 22px 0 9px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
+             text-transform: uppercase; color: rgba(244,245,247,.32); }
+    .grp { border-radius: 17px; background: #16181D;
+           border: 1px solid rgba(255,255,255,0.07); overflow: hidden; }
+    .row { position: relative; display: flex; align-items: center; gap: 12px;
+           padding: 13px 14px; min-height: 56px; }
+    .row + .row::before { content: ""; position: absolute; top: 0; left: 52px; right: 0;
+                          height: 1px; background: rgba(255,255,255,0.07); }
+    .r-ic { width: 26px; flex: 0 0 auto; display: grid; place-items: center; }
+    .r-b { flex: 1; min-width: 0; }
+    .r-l { font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
+    .r-h { margin-top: 1px; font-size: 11.5px; color: rgba(244,245,247,.45); }
+    .r-v { font-size: 12.5px; color: rgba(244,245,247,.40); }
+    .r-c { color: rgba(244,245,247,.30); }
+
+    .tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 62px;
+            display: grid; grid-template-columns: repeat(3,1fr);
+            background: #101216; border-top: 1px solid rgba(255,255,255,0.08); }
+    .tab { display: flex; flex-direction: column; align-items: center; justify-content: center;
+           gap: 4px; color: rgba(244,245,247,.42); font-size: 10px; font-weight: 600; }
+    .tab.on { color: #F0D060; }
+    .tab-badge { position: absolute; margin: -18px 0 0 16px; min-width: 15px; height: 15px;
+                 padding: 0 4px; border-radius: 999px; background: #E5484D; color: #fff;
+                 font-size: 9px; font-weight: 700; display: grid; place-items: center; }
+  </style>
+</helmet>
+
+<div class="screen">
+  <div class="body">
+
+    <div class="band">
+      <div class="idr">
+        <span class="id-ava">
+          <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#2A2F38"/>
+            <circle cx="32" cy="25" r="11" fill="#8A6A4A"/>
+            <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#3B434E"/>
+            <path d="M20 21c2-7 22-7 24 0-1-9-23-9-24 0z" fill="#17110C"/></svg>
+        </span>
+        <span>
+          <span class="id-n">Ada Okafor</span>
+          <span class="id-e">ada@example.com</span>
+          <span class="vchip">
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#6FD79B"
+                 stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m5 13 4 4L19 7"/></svg>
+            Verified
+          </span>
+        </span>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="stat-v num">15</div><div class="stat-l">Bookings</div></div>
+        <div class="stat"><div class="stat-v num">2</div><div class="stat-l">Addresses</div></div>
+        <div class="stat"><div class="stat-v num">Mar &rsquo;26</div><div class="stat-l">Member since</div></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-t">Your account</div>
+      <div class="grp">
+        <div class="row">
+          <span class="r-ic">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F0D060"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+          </span>
+          <span class="r-b"><span class="r-l">Personal details</span>
+            <span class="r-h">Name, email, phone</span></span>
+          <span class="r-c">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </div>
+        <div class="row">
+          <span class="r-ic">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F0D060"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s7-5.7 7-11a7 7 0 1 0-14 0c0 5.3 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          </span>
+          <span class="r-b"><span class="r-l">Saved addresses</span>
+            <span class="r-h">Home, work, anywhere you book for</span></span>
+          <span class="r-v num">2</span>
+          <span class="r-c">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </div>
+        <div class="row">
+          <span class="r-ic">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F0D060"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          </span>
+          <span class="r-b"><span class="r-l">Notifications</span>
+            <span class="r-h">Choose what we tell you about</span></span>
+          <span class="r-v">3 of 4</span>
+          <span class="r-c">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </div>
+        <div class="row">
+          <span class="r-ic">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F0D060"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="8" cy="15" r="4"/><path d="m11 12 9-9 2 2-2 2 2 2-3 3-2-2-2 2"/></svg>
+          </span>
+          <span class="r-b"><span class="r-l">Sign-in and security</span>
+            <span class="r-h">Password and connected accounts</span></span>
+          <span class="r-c">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </div>
+      </div>
+
+      <div class="sec-t">Help and safety</div>
+      <div class="grp">
+        <div class="row">
+          <span class="r-ic">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#6FD79B"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l7.5 3v6c0 4.6-3.1 8.4-7.5 9.6C7.6 20.4 4.5 16.6 4.5 12V6z"/>
+              <path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <span class="r-b"><span class="r-l">How we verify professionals</span>
+            <span class="r-h">Identity, address and trade checks</span></span>
+          <span class="r-c">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </div>
+        <div class="row">
+          <span class="r-ic">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F0D060"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18"/>
+              <path d="M12 8S9.5 3 7 4.5 9 8 12 8s5-2 2.5-3.5S12 8 12 8z"/></svg>
+          </span>
+          <span class="r-b"><span class="r-l">Invite a friend</span>
+            <span class="r-h">Send them a verified professional, not a guess</span></span>
+          <span class="r-c">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+          </span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="tabs">
+    <div class="tab">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg><span>Home</span>
+    </div>
+    <div class="tab"><span class="tab-badge">3</span>
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/></svg><span>Bookings</span>
+    </div>
+    <div class="tab on">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>Account</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>
