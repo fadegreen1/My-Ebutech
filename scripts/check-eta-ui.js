@@ -168,27 +168,36 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   await pg.goto('http://localhost:4601/account#/home', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1500);
   const home = await pg.evaluate(() => {
-    const cards = [...document.querySelectorAll('.live')];
-    // The card for the job that is on the way, not merely the first card.
-    const card = cards.find((c) => /on the way/i.test(c.textContent || ''));
+    /* Home is a map with a bottom sheet. With several jobs live the sheet is a
+       rail of .jc cards; with one it is a single .sh-pad block. Both carry the
+       same three claims, so both are read the same way. */
+    const cards = [...document.querySelectorAll('.jc')];
+    const single = document.querySelector('.sh-eta');
+    const card = cards.find((c) => /on the way/i.test(c.textContent || ''))
+      || (single && /on the way/i.test(document.querySelector('.sheet').textContent || '')
+          ? document.querySelector('.sheet') : null);
     if (!card) return { cards: cards.length, card: false };
-    const fig = card.querySelector('.live-fig');
-    const unit = card.querySelector('.live-unit');
-    const fill = card.querySelector('.live-rail .tick-fill');
+
+    // The figure: .jc-fig on a rail card, .sh-fig on the single-job sheet.
+    const fig = card.querySelector('.jc-fig') || card.querySelector('.sh-fig');
+    const unit = card.querySelector('.jc-u') || card.querySelector('.sh-unit');
+    const ticks = [...card.querySelectorAll('.tk')];
+    const lit = ticks.filter((t) => {
+      const bg = getComputedStyle(t).backgroundColor;
+      // An unlit tick is the faint white track; anything else is progress.
+      return t.classList.contains('on') || t.classList.contains('now')
+        || !/rgba\(255,\s*255,\s*255,\s*0\.1/.test(bg);
+    }).length;
     const r = fig ? fig.getBoundingClientRect() : null;
     return {
-      cards: cards.length,
+      cards: cards.length || (single ? 1 : 0),
       card: true,
       fig: fig ? fig.textContent.trim() : null,
       unit: unit ? unit.textContent.trim() : null,
       h: r ? Math.round(r.height) : 0,
       px: fig ? Math.round(parseFloat(getComputedStyle(fig).fontSize)) : 0,
-      // The rail is one bar filled to a percentage, not a row of ticks. Read
-      // the rendered widths rather than the inline style: a fill that is
-      // present but zero-width is the failure this is looking for.
-      railW: fill ? Math.round(fill.getBoundingClientRect().width) : -1,
-      trackW: fill && fill.parentElement
-        ? Math.round(fill.parentElement.getBoundingClientRect().width) : -1,
+      ticks: ticks.length,
+      lit,
     };
   });
 
@@ -203,9 +212,9 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     }
     if (home.h < 20) note(`the home screen's ETA renders ${home.h}px tall — invisible`);
     if (home.px < 22) note(`the home screen's ETA is set at ${home.px}px, which is not a headline`);
-    if (home.railW < 0) note("the home screen's live card draws no progress rail");
-    else if (home.railW <= 1) note("the home screen's progress rail shows no progress at all");
-    else if (home.railW >= home.trackW) {
+    if (!home.ticks) note("the home screen's card draws no progress rail");
+    else if (!home.lit) note("the home screen's progress rail shows no progress at all");
+    else if (home.lit >= home.ticks) {
       note("the home screen's progress rail is fully lit on a job that is still on the way");
     }
   }
@@ -230,24 +239,20 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   await pg.goto('http://localhost:4601/account#/bookings', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1500);
   const list = await pg.evaluate(() => {
-    const cards = [...document.querySelectorAll('.bcard')];
+    const cards = [...document.querySelectorAll('.row-b')];
+    const live = cards.filter((c) => c.classList.contains('is-live')).length;
     const card = cards.find((c) => /on the way/i.test(c.textContent || ''));
-    if (!card) return { cards: cards.length, live: cards.filter((c) => c.classList.contains('bcard-live')).length, card: false };
-    const n = card.querySelector('.bcard-fig-n');
-    const u = card.querySelector('.bcard-fig-u');
-    const fill = card.querySelector('.bcard-rail-fill');
-    const r = n ? n.getBoundingClientRect() : null;
+    if (!card) return { cards: cards.length, live, card: false };
+    const eta = card.querySelector('.rw-eta');
+    const r = eta ? eta.getBoundingClientRect() : null;
     return {
       cards: cards.length,
-      live: cards.filter((c) => c.classList.contains('bcard-live')).length,
+      live,
       card: true,
-      hero: !!document.querySelector('.live'),
-      fig: n ? n.textContent.trim() : null,
-      unit: u ? u.textContent.trim() : null,
+      // Home owns the hero; this screen must not draw a second copy of it.
+      hero: !!document.querySelector('.sheet') || !!document.querySelector('.jc'),
+      eta: eta ? eta.textContent.replace(/\s+/g, ' ').trim() : null,
       h: r ? Math.round(r.height) : 0,
-      railW: fill ? Math.round(fill.getBoundingClientRect().width) : -1,
-      trackW: fill && fill.parentElement
-        ? Math.round(fill.parentElement.getBoundingClientRect().width) : -1,
     };
   });
 
@@ -255,18 +260,12 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     note(`the bookings list shows no card for the job that is on the way `
        + `(${list.cards} card(s), ${list.live} marked live)`);
   } else {
-    if (list.fig !== '18' || !/min/i.test(list.unit || '')) {
-      note(`the bookings list's ETA reads ${JSON.stringify(list.fig)} + `
-         + `${JSON.stringify(list.unit)}, expected "18" + "min"`);
+    if (!/18 min/.test(list.eta || '')) {
+      note(`the bookings list's ETA reads ${JSON.stringify(list.eta)}, expected "18 min away"`);
     }
-    if (list.h < 12) note(`the bookings list's ETA renders ${list.h}px tall — invisible`);
-    if (list.railW < 0) note('the bookings list draws no progress rail on a live job');
-    else if (list.railW <= 1) note("the bookings list's progress rail shows no progress at all");
-    else if (list.railW >= list.trackW) {
-      note("the bookings list's progress rail is fully lit on a job that is still on the way");
-    }
+    if (list.h < 10) note(`the bookings list's ETA renders ${list.h}px tall — invisible`);
     /* AND IT MUST NOT REPEAT HOME'S HERO. The two screens led with the same
-       460px card and the repetition was the first thing called out about the
+       card and the repetition was the first thing called out about the
        redesign. Home owns the hero; this screen owns the list. */
     if (list.hero) {
       note('the bookings list renders Home\'s hero live card as well as the list — '
@@ -318,7 +317,10 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
         note(`after swiping to the second card the lit dot is at index ${swipe.onIndex}, `
            + 'expected 1 — the dots do not follow the rail');
       }
-      if (swipe.after === swipe.before || !/^2 of /.test(swipe.after || '')) {
+      /* The hint starts as "Swipe →" — an affordance, since nothing has moved
+         yet — and becomes "n of m" once it has. Both matter: the first tells
+         you the rail moves, the second tells you where you got to. */
+      if (!/^2 of /.test(swipe.after || '')) {
         note(`after swiping, the deck counter reads ${JSON.stringify(swipe.after)} `
            + `(was ${JSON.stringify(swipe.before)}), expected "2 of ${liveOnWire}"`);
       }

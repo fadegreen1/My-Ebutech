@@ -826,11 +826,16 @@
       '</button>';
     }).join('');
 
-    return '<div class="sh-head">' +
-        '<span class="sh-title">' + list.length + ' jobs in progress</span>' +
-        '<span class="sh-hint" data-deck-count>Swipe ' + icon('i-arrow') + '</span>' +
-      '</div>' +
-      '<div class="deck" data-deck>' +
+    /* The head is INSIDE [data-deck]. mountDecks() looks up its count element
+       with deck.querySelector('[data-deck-count]'), so a counter left outside
+       the wrapper is simply never found — the dots tracked the rail and the
+       "n of m" stayed on "Swipe" forever, which is a position indicator that
+       never indicates a position. */
+    return '<div class="deck" data-deck>' +
+        '<div class="sh-head">' +
+          '<span class="sh-title">' + list.length + ' jobs in progress</span>' +
+          '<span class="sh-hint" data-deck-count>Swipe ' + icon('i-arrow') + '</span>' +
+        '</div>' +
         '<div class="jc-rail-x" data-deck-rail>' + cards + '</div>' +
         '<div class="deck-dots" data-deck-dots>' +
           list.map(function (_, i) {

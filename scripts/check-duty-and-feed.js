@@ -23,6 +23,21 @@ const reset = (port) => new Promise((res) => {
   req.end();
 });
 
+/**
+ * The bell, wherever it is on this screen.
+ *
+ * Home is a map now: it hides the top bar and floats its own chrome, so the
+ * bell there is #mapBell in a pill rather than #bellBtn in the header. Both
+ * open the same feed. A check that only knows one of them fails on a design
+ * decision rather than on a bug — which is exactly what happened here, with a
+ * 30s timeout on an element that was deliberately not on screen.
+ */
+async function clickBell(pg) {
+  const map = await pg.$('#mapBell');
+  if (map && await map.isVisible()) { await map.click(); return; }
+  await pg.click('#bellBtn');
+}
+
 (async () => {
   await Promise.all([reset(4601), reset(4602)]);
   const errs = [];
@@ -99,7 +114,7 @@ const reset = (port) => new Promise((res) => {
   const badge = await pg.$eval('#bellBadge', (e) => (e.hidden ? '' : e.textContent)).catch(() => 'MISSING');
   if (badge !== '1') note(`the bell badge shows "${badge}", expected the 1 unread notification`);
 
-  await pg.click('#bellBtn');
+  await clickBell(pg);
   await pg.waitForTimeout(800);
 
   const feed = await pg.evaluate(() => {
@@ -150,7 +165,7 @@ const reset = (port) => new Promise((res) => {
   const cBadge = await pg.$eval('#bellBadge', (e) => (e.hidden ? '' : e.textContent)).catch(() => 'MISSING');
   if (cBadge !== '1') note(`client bell badge shows "${cBadge}", expected 1`);
 
-  await pg.click('#bellBtn');
+  await clickBell(pg);
   await pg.waitForTimeout(800);
   const cRows = await pg.$$eval('.notif', (els) => els.length);
   if (cRows !== 2) note(`the client feed rendered ${cRows} rows, expected 2`);
