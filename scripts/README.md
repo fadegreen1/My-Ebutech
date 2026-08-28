@@ -44,6 +44,7 @@ node scripts/check-eta-ui.js        # the ETA on screen (needs 4601 + 4602)
 node scripts/check-tab-autohide.js  # the bottom tabs hide on scroll, and come back
 node scripts/check-booking-actions.js # code / pay / rate work INSIDE the account
 node scripts/sweep-account.js       # walk every screen, press every control
+node scripts/check-stalled-network.js # what the account does when the network dies
 node scripts/check-type-floors.js   # the type scale's three floors still hold
 node scripts/measure-type.js        # every class, with the size it renders at
 node scripts/shots.js after         # before/after screenshots of both portals
@@ -362,3 +363,37 @@ setting `--fs-live` to body size.
 The general lesson is the one this directory keeps relearning in new costume:
 **a check tells you about the screen you pointed it at.** Being right about the
 detail view said nothing about the two screens in front of it.
+
+### check-stalled-network.js: localhost never stalls
+
+A client reported that tapping a pending or finished booking "just keeps
+loading". It could not be reproduced here, and not one check in this directory
+caught it, for a single reason: **localhost never stalls.**
+
+`fetch()` has no timeout of its own. On a connection that goes away mid-request
+— a lift, a train, a phone handing over between masts, which is most of a day on
+Nigerian mobile — the promise never settles. Not rejected, not resolved. So
+`.then()` never ran, `.catch()` never ran, no error was ever stored, and the
+screen sat on its loading skeleton forever with nothing on it to press.
+
+That is a different failure from a request that *fails*. A failure has a message
+and a Try again button; this had neither, because as far as the page was
+concerned the request was still in flight — and always would be. Every stage of
+the booking lifecycle was driven through the detail screen looking for a render
+that threw, and all twenty combinations were fine. The screen was never the
+problem. The request was, and it was still open.
+
+Every request now has a 20-second deadline — generous enough that a
+slow-but-alive connection still succeeds, short enough that a dead one becomes a
+sentence and a button. The check drives three connections: one that never
+answers, one that fails outright, and one that answers slowly. The third matters
+as much as the first: a deadline tight enough to fire on a merely slow phone
+turns a working product into a broken one on exactly the handsets this is built
+for.
+
+Verified by putting the deadline back to effectively infinite and watching the
+first case go red with the user's own words in the failure message.
+
+**The general lesson, and it is the sharpest one in this file:** a check that
+only ever runs against a healthy local server is not testing the product people
+use. It is testing the best day the product will ever have.

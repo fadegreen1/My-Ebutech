@@ -112,11 +112,22 @@ app.post('/api/contact/track/:code/rate', (q, r) => {
 const STAGES = {
   'EBU-ROAD01': 'en_route', 'EBU-DOOR01': 'arrived',
   'EBU-BILL01': 'awaiting_payment', 'EBU-RATE01': 'completed',
+  // The two the user hit and nothing here had ever rendered. Every unknown
+  // code used to fall through to a remote in_progress job, so the detail
+  // screen was never once drawn for a booking with NO WORKER ASSIGNED
+  // (pending) or one that is FINISHED — which is exactly where it broke.
+  'EBU-WAIT01': 'requested', 'EBU-PAST01': 'closed',
 };
 app.get('/api/contact/track/:code', (q, r) => {
   const c = q.params.code;
-  const stage = STAGES[c] || 'in_progress';
-  const remote = !STAGES[c] && c !== 'EBU-ONSITE';
+  // ?stage=&remote= lets a check drive EVERY lifecycle stage through the detail
+  // screen without inventing a code per stage. The bug that prompted this was
+  // "tap a pending or former job and it just keeps loading", and the reason
+  // nothing caught it is that this stub only ever answered four stages.
+  const stage = q.query.stage || STAGES[c] || 'in_progress';
+  const remote = q.query.remote != null
+    ? q.query.remote === '1'
+    : (!STAGES[c] && c !== 'EBU-ONSITE');
   r.json({ status: 'success', data: {
     code: c, stage, status: stage === 'completed' ? 'completed' : 'in-progress',
     isRemote: remote,
@@ -126,14 +137,17 @@ app.get('/api/contact/track/:code', (q, r) => {
     createdAt: new Date().toISOString(),
     travel: c === 'EBU-ROAD01' ? TRAVEL : null,
     startCodeSent: remote,
-    assignedWorker: { name: 'Chidi Obi', profession: remote ? 'Software Developer' : 'Electrician',
-                      phone: '2348019999999', verificationCode: 'EBU-VC-4471',
-                      rating: { avg: 4.9, count: 37 }, photoUrl: PHOTO },
+    // A PENDING booking has no professional yet. The real API sends null here,
+    // and the detail screen had never been handed one.
+    assignedWorker: stage === 'requested' ? null
+      : { name: 'Chidi Obi', profession: remote ? 'Software Developer' : 'Electrician',
+          phone: '2348019999999', verificationCode: 'EBU-VC-4471',
+          rating: { avg: 4.9, count: 37 }, photoUrl: PHOTO },
     payment: c === 'EBU-BILL01'
       ? { status: 'pending', amount: 25000,
           virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
           checkoutUrl: 'https://checkout.paystack.com/stub' }
-      : (c === 'EBU-RATE01' ? { status: 'paid', amount: 25000 } : null),
+      : ((c === 'EBU-RATE01' || c === 'EBU-PAST01') ? { status: 'paid', amount: 25000 } : null),
     rateable: c === 'EBU-RATE01', rated: c === 'EBU-RATE01' ? RATED : false } });
 });
 

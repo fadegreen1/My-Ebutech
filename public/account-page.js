@@ -162,20 +162,60 @@
   }
 
   // ── API ──────────────────────────────────────────────────────────────────
+  /**
+   * Every request has a deadline.
+   *
+   * THIS IS WHY A BOOKING "JUST KEPT LOADING". `fetch()` has no timeout of its
+   * own: on a stalled connection — a train, a lift, a phone handing over
+   * between masts, which is most of a day on Nigerian mobile — the promise
+   * simply never settles. Not rejected, not resolved. So `.then()` never ran,
+   * `.catch()` never ran, no error was ever stored, and the screen sat on its
+   * loading skeleton forever with nothing to press.
+   *
+   * It is invisible on a developer's machine, where localhost never stalls,
+   * which is exactly why it survived every check in scripts/.
+   *
+   * 20 seconds is deliberately generous — long enough that a slow-but-alive
+   * connection still succeeds, short enough that a dead one becomes a sentence
+   * and a Try again button rather than an infinite spinner.
+   */
+  var REQUEST_TIMEOUT_MS = 20000;
+
   function api(method, url, body) {
     var opts = { method: method, credentials: 'same-origin', headers: {} };
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
+
+    var ctrl = window.AbortController ? new AbortController() : null;
+    if (ctrl) opts.signal = ctrl.signal;
+    var timedOut = false;
+    var timer = setTimeout(function () {
+      timedOut = true;
+      if (ctrl) ctrl.abort();
+    }, REQUEST_TIMEOUT_MS);
+
     return fetch(url, opts).then(function (r) {
       return r.text().then(function (t) {
+        clearTimeout(timer);
         var data = null;
         try { data = t ? JSON.parse(t) : null; } catch (e) {}
         if (r.status === 401) { toLogin(); throw new Error('Your session has expired.'); }
         if (!r.ok) throw new Error(friendly(data, r.status));
         return data;
       });
+    }).catch(function (err) {
+      clearTimeout(timer);
+      // An abort we caused, and a genuine network failure, both need to say
+      // something a person can act on rather than "Failed to fetch".
+      if (timedOut) {
+        throw new Error('That took too long. Check your connection and try again.');
+      }
+      if (err && (err.name === 'AbortError' || err.name === 'TypeError')) {
+        throw new Error('No connection. Check your network and try again.');
+      }
+      throw err;
     });
   }
 
