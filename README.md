@@ -527,6 +527,34 @@ is gone.
 
 asserts all three, plus that no submit path can leave the button spinning.
 
+**Every application has a reference** — `EBA-XXXXXXX`, generated at submit
+(`utils/applicationRef.js`), shown on the success screen, sent in the
+applicant's email, printed on the record, and searchable in the admin panel.
+It is deliberately **not** the worker number: `Worker.workerNumber` (`EBW-…`)
+is half of the worker's portal login, paired with a PIN, so it must never be
+printed, emailed, or read aloud. The application reference is safe to say out
+loud, which is the whole point of it.
+
+### The application record (admin)
+
+`GET /api/admin/applications/:id/record` renders a filed personnel document —
+letterhead, the applicant's photograph, reference, every section, and a
+confidentiality footer. `?download=1` saves it. It exists because the admin
+modal could do neither job: `window.print()` there printed the sidebar, the
+nav and every other tab, and there was no way to take a copy of an application
+away from the panel at all.
+
+**The identity number is masked on it by default, for everyone** — a printed
+sheet gets left on desks and photographed. A **main** admin can pass
+`?reveal=1`; a sub-admin cannot, however they craft the URL, and every reveal
+is written to the same `accessLog` that records opening a document. The admin
+panel's own detail view masks it too — seeing a NIN should be an act with a
+name against it, not a side effect of browsing.
+
+    node scripts/check-application-record.js
+
+drives the real route and fails if any of that stops being true.
+
 ---
 
 ## Keeping the docs true

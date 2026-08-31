@@ -36,10 +36,15 @@
               <fieldset class="jw-section">
                 <legend>Personal Information</legend>
                 <div class="jw-grid">
-                  <div class="form-field"><label>First Name <span class="req-star">*</span></label><input class="form-input" name="firstName" required maxlength="80" /></div>
-                  <div class="form-field"><label>Last Name <span class="req-star">*</span></label><input class="form-input" name="lastName" required maxlength="80" /></div>
-                  <div class="form-field"><label>Middle Name</label><input class="form-input" name="middleName" maxlength="80" /></div>
-                  <div class="form-field"><label>Date of Birth <span class="req-star">*</span></label><input class="form-input" type="date" name="dateOfBirth" id="jwDob" required /></div>
+                  <!-- autocomplete/inputmode throughout: on a phone these decide
+                       whether the keyboard that opens is the right one and
+                       whether the browser can fill the field at all. Typing a
+                       full application on an Android keyboard with no autofill
+                       is most of why people give up on long forms. -->
+                  <div class="form-field"><label>First Name <span class="req-star">*</span></label><input class="form-input" name="firstName" autocomplete="given-name" required maxlength="80" /></div>
+                  <div class="form-field"><label>Last Name <span class="req-star">*</span></label><input class="form-input" name="lastName" autocomplete="family-name" required maxlength="80" /></div>
+                  <div class="form-field"><label>Middle Name</label><input class="form-input" name="middleName" autocomplete="additional-name" maxlength="80" /></div>
+                  <div class="form-field"><label>Date of Birth <span class="req-star">*</span></label><input class="form-input" type="date" name="dateOfBirth" id="jwDob" autocomplete="bday" required /></div>
                   <div class="form-field"><label>Age</label><input class="form-input" id="jwAge" readonly placeholder="&mdash;" /></div>
                   <div class="form-field"><label>Gender <span class="req-star">*</span></label>
                     <select class="form-input" name="gender" required>
@@ -48,15 +53,21 @@
                     </select>
                   </div>
                   <div class="form-field"><label>Nationality</label><input class="form-input" name="nationality" value="Nigerian" maxlength="60" /></div>
+                  <!-- State of origin and state of residence are routinely
+                       different in Nigeria, and a personnel record carries
+                       both. Only residence is required — it is the one that
+                       decides which jobs you can be sent. -->
+                  <div class="form-field"><label>State of Origin</label>
+                    <select class="form-input" name="stateOfOrigin" id="jwStateOrigin"><option value="" selected>Select state</option></select>
+                  </div>
                   <div class="form-field"><label>State of Residence <span class="req-star">*</span></label>
                     <select class="form-input" name="stateOfResidence" id="jwState" required><option value="" disabled selected>Select state</option></select>
                   </div>
                   <div class="form-field"><label>Local Government Area (LGA)</label><input class="form-input" name="lga" maxlength="100" /></div>
-                  <div class="form-field jw-span-2"><label>Residential Address <span class="req-star">*</span></label><input class="form-input" name="residentialAddress" required maxlength="300" /></div>
-                  <div class="form-field jw-span-2"><label>Postal Address</label><input class="form-input" name="postalAddress" maxlength="300" /></div>
-                  <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" name="phone" required maxlength="30" /></div>
-                  <div class="form-field"><label>Alternative Phone</label><input class="form-input" type="tel" name="altPhone" maxlength="30" /></div>
-                  <div class="form-field jw-span-2"><label>Email Address <span class="req-star">*</span></label><input class="form-input" type="email" name="email" id="jwEmail" required maxlength="120" /></div>
+                  <div class="form-field jw-span-2"><label>Residential Address <span class="req-star">*</span></label><input class="form-input" name="residentialAddress" autocomplete="street-address" required maxlength="300" /></div>
+                  <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" autocomplete="tel" name="phone" required maxlength="30" /></div>
+                  <div class="form-field"><label>Alternative Phone</label><input class="form-input" type="tel" inputmode="tel" name="altPhone" maxlength="30" /></div>
+                  <div class="form-field jw-span-2"><label>Email Address <span class="req-star">*</span></label><input class="form-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" name="email" id="jwEmail" required maxlength="120" /></div>
                 </div>
               </fieldset>
             </div>

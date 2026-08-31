@@ -37,16 +37,29 @@ exports.getAllWorkers = async (req, res, next) => {
     if (state) filter.state = state;
     if (isActive !== undefined) filter.isActive = isActive === 'true';
 
-    // Escaped so a search term is matched literally — raw input in $regex is a
-    // ReDoS vector (see utils/escapeRegex.js).
-    const safeSearch = escapeRegex(search);
-    if (safeSearch) {
-      filter.$or = [
-        { fullName: { $regex: safeSearch, $options: 'i' } },
-        { email: { $regex: safeSearch, $options: 'i' } },
-        { phone: { $regex: safeSearch, $options: 'i' } },
-        { verificationCode: { $regex: safeSearch, $options: 'i' } },
+    /* Escaped so a search term is matched literally — raw input in $regex is a
+       ReDoS vector (see utils/escapeRegex.js).
+
+       `workerNumber` is searchable here and nowhere else. It is the worker's
+       portal login ID, so it is never shown to a client and never leaves the
+       admin panel — but an admin holding a worker number (off a payout run, a
+       support call, a log line) needs to get from it to the person, and until
+       now the only way was to page through the roster by eye.
+
+       Multi-word terms are ANDed: "Chidi Okonkwo" has to match on both words,
+       so a full name narrows the list instead of returning everyone called
+       Chidi plus everyone called Okonkwo. */
+    const raw = String(search || '').trim();
+    if (raw) {
+      const terms = raw.split(/\s+/).slice(0, 5).map(escapeRegex).filter(Boolean);
+      const fieldsFor = (t) => [
+        { fullName: { $regex: t, $options: 'i' } },
+        { email: { $regex: t, $options: 'i' } },
+        { phone: { $regex: t, $options: 'i' } },
+        { verificationCode: { $regex: t, $options: 'i' } },
+        { workerNumber: { $regex: t, $options: 'i' } },
       ];
+      if (terms.length) filter.$and = terms.map((t) => ({ $or: fieldsFor(t) }));
     }
 
     // Smart ranking: whoever can actually take the job first, then best-rated

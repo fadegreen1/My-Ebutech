@@ -1122,6 +1122,59 @@ PDF, SVG        untouched
 
 ---
 
+## Worker applications: references, record, search — ✅ built
+
+**New field: `applicationRef`** (`EBA-XXXXXXX`). Generated at submit and
+returned to the applicant:
+
+```
+POST /api/careers/apply
+  → { status, message, data: { id, status, reference: "EBA-7K3M9QP" } }   // reference is new
+```
+
+It also goes in the applicant's confirmation email. **It is not the worker
+number.** `Worker.workerNumber` (`EBW-…`) is half of the worker portal login,
+paired with a PIN — never print, email or display it. `EBA-…` is the safe,
+quotable handle for an application.
+
+**Also new on the application:** `stateOfOrigin` (distinct from
+`stateOfResidence`, both now on the record) and `priorApplications` (how many
+applications this email had already submitted — admin-facing only, never
+returned to an applicant).
+
+**Age is enforced server-side:** an applicant under 18 gets a 422. The browser
+also blocks it on step 1, but the endpoint takes a plain multipart POST from
+anywhere, so the control has to live on the server.
+
+**Admin search got smarter** on both `GET /api/admin/applications` and
+`GET /api/admin/workers`: a multi-word term is now ANDed across name fields, so
+searching a person's FULL name works — it previously returned nothing, because
+the name is stored in two fields and neither contains the whole string.
+Applications also match on `applicationRef` (exactly, when the term is a
+reference); workers now match on `workerNumber`.
+
+**New endpoint — the printable record:**
+
+```
+GET /api/admin/applications/:id/record        (protect)
+  ?download=1   save as a self-contained file
+  ?reveal=1     show the identity number in full — MAIN ADMIN ONLY, audited
+  → text/html   (a complete A4-ready document; Cache-Control: no-store)
+```
+
+**Identity data is now masked by default everywhere it is displayed**, main
+admin included — `GET /api/admin/applications/:id` returns
+`identity.idNumber` masked with `identity.idNumberMasked: true` and
+`identity.canReveal`. It used to return the plaintext to a full admin. Nothing
+is lost: a main admin gets the number from the record with `?reveal=1`, which
+writes to `accessLog` with `category: 'idNumberReveal'`.
+
+**Nothing here affects the app** — worker applications are a website flow. It
+is documented because the app's admin-facing surfaces read the same fields, and
+because the `EBA-…` / `EBW-…` distinction matters anywhere either is displayed.
+
+---
+
 ## Worker portal (website) rebuilt to match the app — ✅ built
 
 `/worker` and `/worker/dashboard` were a dark-only, single-page job list. They

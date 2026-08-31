@@ -54,6 +54,20 @@ const APPLICATION_STATUSES = ['pending', 'screening', 'interview', 'approved', '
 
 const applicationSchema = new mongoose.Schema(
   {
+    // ── Reference ─────────────────────────────────────────────────────────
+    // The application's public handle: quoted back to the applicant on the
+    // confirmation screen and in their email, printed on the record, and what
+    // an admin searches by. Format "EBA-XXXXXXX" (utils/applicationRef.js).
+    //
+    // Deliberately NOT the worker number. `Worker.workerNumber` ("EBW-…") is a
+    // SECRET — it is half of the worker's portal login, paired with a PIN — so
+    // it must never be printed on a document, emailed, or quoted over the
+    // phone. This one is safe to say out loud, which is the whole point of it.
+    //
+    // `sparse` because applications that predate this field have none, and a
+    // plain unique index would treat all of those as duplicate nulls.
+    applicationRef: { type: String, unique: true, sparse: true, uppercase: true, trim: true, index: true },
+
     // ── Personal ──────────────────────────────────────────────────────────
     firstName:  { type: String, required: [true, 'First name is required'], trim: true, maxlength: 80 },
     lastName:   { type: String, required: [true, 'Last name is required'], trim: true, maxlength: 80 },
@@ -61,6 +75,10 @@ const applicationSchema = new mongoose.Schema(
     dateOfBirth:{ type: Date, required: [true, 'Date of birth is required'] },
     gender:     { type: String, enum: ['Male', 'Female', 'Other', 'Prefer not to say'], required: true },
     nationality:{ type: String, trim: true, default: 'Nigerian' },
+    // Where they are FROM. Distinct from stateOfResidence (where they can
+    // work) — in Nigeria the two are routinely different and both appear on a
+    // personnel record, so the printed record carries each of them.
+    stateOfOrigin: { type: String, trim: true, maxlength: 100 },
     stateOfResidence: { type: String, required: [true, 'State of residence is required'], trim: true, maxlength: 100 },
     lga:        { type: String, trim: true, maxlength: 100 },
     residentialAddress: { type: String, required: [true, 'Residential address is required'], trim: true, maxlength: 300 },
@@ -142,6 +160,12 @@ const applicationSchema = new mongoose.Schema(
     consentNDPA:  { type: Boolean, required: true },
 
     // ── Workflow ──────────────────────────────────────────────────────────
+    // How many applications this email had already submitted when this one
+    // arrived. There is no unique index on email (a re-application must never
+    // 500), so the same person does submit more than once; this lets the admin
+    // list read a repeat as one person following up rather than as several
+    // candidates. Admin-facing only — never returned to an applicant.
+    priorApplications: { type: Number, default: 0 },
     status: { type: String, enum: APPLICATION_STATUSES, default: 'pending' },
     statusHistory: [
       { status: String, at: { type: Date, default: Date.now }, by: String },

@@ -15,7 +15,9 @@ const { verifyIdentity } = require('../utils/identityVerification');
 const { SECURE_DIR } = require('../middleware/applicationUpload');
 const { signedUrl } = require('../utils/cloudinary');
 const { emailEnabled } = require('../utils/email');
+const { SUPPORT } = require('../utils/siteConfig');
 const escapeRegex = require('../utils/escapeRegex');
+const { generateUniqueRef, normalizeRef } = require('../utils/applicationRef');
 const {
   sendApplicationReceivedEmail,
   sendApplicationAdminEmail,
@@ -73,6 +75,23 @@ exports.submitApplication = async (req, res, next) => {
       return next(new AppError('You must accept both declarations before submitting.', 422));
     }
 
+    /* Age is checked here as well as in the browser. EBUTECH sends workers into
+       clients' homes, so an under-18 applicant is not a data-quality problem —
+       it is a legal one, and client-side validation is advice, not a control:
+       this endpoint takes a plain multipart POST from anywhere. */
+    if (b.dateOfBirth) {
+      const born = new Date(b.dateOfBirth);
+      if (!Number.isNaN(born.getTime())) {
+        const now = new Date();
+        let age = now.getFullYear() - born.getFullYear();
+        const m = now.getMonth() - born.getMonth();
+        if (m < 0 || (m === 0 && now.getDate() < born.getDate())) age -= 1;
+        if (age < 18) {
+          return next(new AppError('You must be at least 18 years old to apply.', 422));
+        }
+      }
+    }
+
     const documents = collectDocuments(req.files);
 
     const doc = {
@@ -82,6 +101,7 @@ exports.submitApplication = async (req, res, next) => {
       dateOfBirth: b.dateOfBirth ? new Date(b.dateOfBirth) : undefined,
       gender: str(b.gender, 30),
       nationality: str(b.nationality, 60) || 'Nigerian',
+      stateOfOrigin: str(b.stateOfOrigin, 100),
       stateOfResidence: str(b.stateOfResidence, 100),
       lga: str(b.lga, 100),
       residentialAddress: str(b.residentialAddress, 300),
@@ -148,6 +168,31 @@ exports.submitApplication = async (req, res, next) => {
       ipAddress: req.ip,
     };
 
+    /* The quotable handle for this application. Generated before create() so
+       the applicant is shown it on the success screen and receives it in the
+       confirmation email — a reference the admin cannot find later is the same
+       as no reference. */
+    doc.applicationRef = await generateUniqueRef(ProfessionalApplication);
+
+    /* Has this person applied before? There is no unique index on email — on
+       purpose, because a re-application must never 500 — so the same person can
+       and does submit several times, and the admin had no way to tell.
+
+       Note what this deliberately does NOT do: reject the submission, or say
+       "you have already applied". Standing rule 7 — the endpoint must never
+       become a way to find out whether a given person applied to EBUTECH. So
+       every submission is accepted, the response is identical either way, and
+       the applicant learns their reference through their OWN inbox. The count
+       is for the admin's eyes only, so a repeat submission reads as one person
+       following up rather than as three separate candidates. */
+    try {
+      doc.priorApplications = await ProfessionalApplication.countDocuments({
+        email: String(doc.email || '').toLowerCase(),
+      });
+    } catch (e) {
+      doc.priorApplications = 0; // never let a count block a real application
+    }
+
     // Selfie / ID verification (capture-and-store; auto-verify if a KYC provider is configured)
     const selfie = documents.find((d) => d.category === 'selfie');
     const govId = documents.find((d) => d.category === 'governmentId');
@@ -179,11 +224,14 @@ exports.submitApplication = async (req, res, next) => {
     if (emailEnabled()) {
       const portalUrl = `${baseUrl(req)}/admin/dashboard`;
       Promise.allSettled([
-        sendApplicationReceivedEmail({ name: application.firstName, email: application.email, profession: professionLabel }),
+        sendApplicationReceivedEmail({
+          name: application.firstName, email: application.email,
+          profession: professionLabel, reference: application.applicationRef,
+        }),
         sendApplicationAdminEmail({
           name: application.fullName, profession: professionLabel,
           years: application.yearsOfExperience, email: application.email,
-          phone: application.phone, portalUrl,
+          phone: application.phone, portalUrl, reference: application.applicationRef,
         }),
       ]).then((rs) => rs.forEach((r) => r.status === 'rejected' && logger.error(`Application email failed: ${r.reason}`)));
     }
@@ -191,7 +239,13 @@ exports.submitApplication = async (req, res, next) => {
     res.status(201).json({
       status: 'success',
       message: "Application received. We'll review it and be in touch by email.",
-      data: { id: application._id, status: application.status },
+      data: {
+        id: application._id,
+        status: application.status,
+        // Shown on the success screen so the applicant can write it down
+        // before they close the tab, whether or not the email arrives.
+        reference: application.applicationRef,
+      },
     });
   } catch (err) {
     if (err.name === 'ValidationError') {
@@ -211,17 +265,38 @@ exports.getAllApplications = async (req, res, next) => {
     const filter = {};
     if (status) filter.status = status;
     if (profession) filter.profession = profession;
-    // Escaped so a search term is matched literally — raw input in $regex is a
-    // ReDoS vector (see utils/escapeRegex.js).
-    const safeSearch = escapeRegex(search);
-    if (safeSearch) {
-      filter.$or = [
-        { firstName: { $regex: safeSearch, $options: 'i' } },
-        { lastName: { $regex: safeSearch, $options: 'i' } },
-        { email: { $regex: safeSearch, $options: 'i' } },
-        { phone: { $regex: safeSearch, $options: 'i' } },
-        { profession: { $regex: safeSearch, $options: 'i' } },
+    /* ── Search ────────────────────────────────────────────────────────────
+       Three shapes of query, because an admin types whichever one they have:
+
+       1. A REFERENCE ("EBA-7K3M9QP", or just "7k3m9qp"). Matched exactly and
+          alone — when someone has the reference they want that record, not
+          fifty rows that happen to contain the same letters.
+       2. A FULL NAME ("Chidi Okonkwo"). This is the common case and it used to
+          return NOTHING: the name is stored in two fields, and neither
+          firstName nor lastName contains the whole string. Each word now has
+          to match somewhere, so "Chidi Okonkwo" and "Okonkwo Chidi" both find
+          the person, and a second word narrows rather than widens.
+       3. Anything else — one word against name, email, phone, profession.
+
+       Every term is escaped: raw input in $regex is a ReDoS vector
+       (utils/escapeRegex.js). */
+    const raw = String(search || '').trim();
+    const asRef = normalizeRef(raw);
+    if (asRef) {
+      filter.applicationRef = asRef;
+    } else if (raw) {
+      const terms = raw.split(/\s+/).slice(0, 5).map(escapeRegex).filter(Boolean);
+      const fieldsFor = (t) => [
+        { applicationRef: { $regex: t, $options: 'i' } },
+        { firstName: { $regex: t, $options: 'i' } },
+        { middleName: { $regex: t, $options: 'i' } },
+        { lastName: { $regex: t, $options: 'i' } },
+        { email: { $regex: t, $options: 'i' } },
+        { phone: { $regex: t, $options: 'i' } },
+        { profession: { $regex: t, $options: 'i' } },
       ];
+      // AND across the words, OR across the fields for each word.
+      if (terms.length) filter.$and = terms.map((t) => ({ $or: fieldsFor(t) }));
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -270,11 +345,21 @@ exports.getApplication = async (req, res, next) => {
 
     const obj = application.toObject({ virtuals: true });
 
-    // Decrypt the ID number for display. The main admin sees the full number;
-    // sub-admins see a masked value (sensitive KYC data is restricted).
+    /* The identity number is MASKED here for everyone, main admin included.
+       It used to come back in the clear for a full admin, which put a NIN on
+       screen in a panel that is left open on a shared desk, screenshotted into
+       chats, and shoulder-surfed — for every application anyone happened to
+       open, whether or not the number was needed.
+
+       Nothing is lost: a main admin who genuinely needs the number gets it
+       from the record with ?reveal=1, which is one deliberate click and is
+       written to the same access log that records opening a document. Seeing
+       it becomes an act with a name against it rather than a side effect of
+       browsing. */
     if (obj.identity && obj.identity.idNumberEncrypted) {
-      const plain = fieldCrypto.decrypt(obj.identity.idNumberEncrypted);
-      obj.identity.idNumber = req.admin.role === 'admin' ? plain : fieldCrypto.mask(plain);
+      obj.identity.idNumber = fieldCrypto.mask(fieldCrypto.decrypt(obj.identity.idNumberEncrypted));
+      obj.identity.idNumberMasked = true;
+      obj.identity.canReveal = req.admin.role === 'admin';
       delete obj.identity.idNumberEncrypted;
     }
 
@@ -437,6 +522,238 @@ exports.downloadDocument = async (req, res, next) => {
     // above, and the only one that also covers the Cloudinary path's origin.
     res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; object-src 'none'; sandbox");
     fs.createReadStream(filePath).pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE APPLICATION RECORD — print / download
+   ══════════════════════════════════════════════════════════════════════════
+   A filed personnel document, not a screen dump. It exists because the admin
+   modal could not do either job: `window.print()` on the dashboard printed the
+   sidebar, the nav and every other open tab, and there was no way at all to
+   take a copy of an application away from the panel.
+
+   Two rules shape it.
+
+   1. THE ID NUMBER IS MASKED BY DEFAULT — for everyone, main admin included.
+      A printed sheet gets left on desks, photographed and emailed on; a NIN in
+      the clear on a document that travels is exactly the exposure the
+      encrypted-at-rest field exists to prevent. Revealing it is a deliberate
+      act (?reveal=1), restricted to a full admin, and written to the same
+      access log that records opening a document.
+
+   2. THE FILE MUST STAND ALONE. A record that only renders while logged into
+      the admin panel is not a record, so the CSS is inline and the applicant's
+      photograph is embedded as a data URI rather than linked — a signed
+      Cloudinary URL expires in minutes and would leave a saved document full
+      of broken images.
+   ────────────────────────────────────────────────────────────────────────── */
+
+const DOC_LABELS = {
+  cv: 'CV / Résumé',
+  certificate: 'Trade / professional certificate',
+  engineeringLicense: 'Engineering licence',
+  corenRegistration: 'COREN registration',
+  governmentId: 'Government-issued ID',
+  proofOfAddress: 'Proof of address',
+  selfie: 'Photograph of applicant',
+  guarantorId: "Guarantor's ID",
+  other: 'Other document',
+};
+
+const STATUS_LABELS = {
+  pending: 'Pending review', screening: 'In screening', interview: 'Interview stage',
+  approved: 'Approved', rejected: 'Rejected', hired: 'Hired',
+};
+
+const escHtml = (s) => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+
+function ageFrom(dob) {
+  if (!dob) return null;
+  const b = new Date(dob); const n = new Date();
+  let age = n.getFullYear() - b.getFullYear();
+  const m = n.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && n.getDate() < b.getDate())) age -= 1;
+  return age >= 0 && age < 130 ? age : null;
+}
+
+/**
+ * Fetch the applicant's photo and return it as a data URI, so a downloaded
+ * record carries its own picture. Best effort in the strictest sense: a record
+ * with a placeholder where the photo should be is still a usable record, and
+ * nothing here may take the page down. Capped so a stray large asset cannot
+ * blow up the response.
+ */
+const PHOTO_MAX_BYTES = 1.5 * 1024 * 1024;
+
+async function photoDataUri(doc) {
+  if (!doc) return null;
+  try {
+    if (doc.provider === 'cloudinary' && doc.publicId) {
+      const link = signedUrl(doc.publicId, { resourceType: doc.resourceType || 'image', expiresInSec: 120 });
+      if (!link) return null;
+      const res = await fetch(link, { signal: AbortSignal.timeout(6000) });
+      if (!res.ok) return null;
+      const type = res.headers.get('content-type') || 'image/jpeg';
+      if (!type.startsWith('image/')) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (!buf.length || buf.length > PHOTO_MAX_BYTES) return null;
+      return `data:${type};base64,${buf.toString('base64')}`;
+    }
+    const safeName = path.basename(doc.storedName || '');
+    if (!safeName) return null;
+    const filePath = path.join(SECURE_DIR, safeName);
+    if (!filePath.startsWith(SECURE_DIR) || !fs.existsSync(filePath)) return null;
+    const stat = fs.statSync(filePath);
+    if (stat.size > PHOTO_MAX_BYTES) return null;
+    const ext = path.extname(safeName).toLowerCase();
+    const type = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }[ext];
+    if (!type) return null;
+    return `data:${type};base64,${fs.readFileSync(filePath).toString('base64')}`;
+  } catch (e) {
+    return null; // a missing photo is never a reason to fail the record
+  }
+}
+
+/**
+ * GET /api/admin/applications/:id/record   (admin)
+ *   ?download=1   save as a self-contained file instead of viewing
+ *   ?reveal=1     show the identity number in full (main admin only, audited)
+ */
+exports.getApplicationRecord = async (req, res, next) => {
+  try {
+    if (!isValidId(req.params.id)) return next(new AppError('Invalid application id.', 400));
+    const application = await ProfessionalApplication.findById(req.params.id).select('+identity.idNumberEncrypted');
+    if (!application) return next(new AppError('Application not found.', 404));
+
+    const a = application.toObject({ virtuals: true });
+    const canReveal = req.admin.role === 'admin';
+    const revealed = canReveal && req.query.reveal === '1';
+
+    // The ID number: masked unless a full admin deliberately asked for it.
+    let idNumberHtml = '<span class="masked">Not provided</span>';
+    if (a.identity && a.identity.idNumberEncrypted) {
+      const plain = fieldCrypto.decrypt(a.identity.idNumberEncrypted);
+      idNumberHtml = revealed
+        ? escHtml(plain)
+        : `<span class="masked">${escHtml(fieldCrypto.mask(plain))}</span>`;
+    }
+    delete a.identity?.idNumberEncrypted;
+
+    // Revealing a NIN is an access to sensitive data, so it lands in the same
+    // audit trail as opening a document — with the same shape, so one query
+    // answers "who has seen this person's identity data".
+    if (revealed) {
+      await ProfessionalApplication.updateOne(
+        { _id: a._id },
+        { $push: { accessLog: {
+          adminEmail: req.admin.email, adminRole: req.admin.role,
+          documentId: 'identity.idNumber', category: 'idNumberReveal', ip: req.ip,
+        } } }
+      );
+      logger.info(`ID number revealed on application ${a.applicationRef || a._id} by ${req.admin.email} [${req.ip}]`);
+    }
+
+    const docs = (a.documents || []);
+    const photo = await photoDataUri(docs.find((d) => d.category === 'selfie'));
+    const fullName = [a.firstName, a.middleName, a.lastName].filter(Boolean).join(' ') || 'Applicant';
+    const profession = (a.profession === 'Other' && a.otherProfession) ? a.otherProfession : (a.profession || '—');
+
+    /* Rows render only when they hold something. A printed record padded with
+       twenty em-dashes reads as a form someone failed to fill in; leaving the
+       empty rows out makes what IS there carry the page. */
+    const kv = (rows) => rows
+      .filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .map(([k, v, isHtml]) => `<tr><td class="k">${escHtml(k)}</td><td class="v">${isHtml ? v : escHtml(v)}</td></tr>`)
+      .join('') || '<tr><td class="k">—</td><td class="v">Not provided</td></tr>';
+
+    const refs = (a.references || []).flatMap((r, i) => [
+      [`Reference ${i + 1} — name`, r.name],
+      [`Reference ${i + 1} — phone`, r.phone],
+      [`Reference ${i + 1} — relationship`, r.relationship],
+      [`Reference ${i + 1} — occupation`, r.occupation],
+    ]).filter(([, v]) => v);
+
+    const g = a.guarantor || {};
+    const guarantorRows = [
+      ['Name', g.fullName], ['Relationship', g.relationship], ['Phone', g.phone],
+      ['Occupation', g.occupation], ['Address', g.residentialAddress],
+    ].filter(([, v]) => v);
+
+    const ec = a.emergencyContact || {};
+    const emergencyRows = [
+      ['Name', ec.name], ['Relationship', ec.relationship],
+      ['Phone', ec.phone], ['Address', ec.address],
+    ].filter(([, v]) => v);
+
+    const essays = [
+      ['Why EBUTECH', a.whyJoin],
+      ['Previous experience', a.previousExperience],
+      ['A difficult project completed', a.difficultProject],
+      ['What sets them apart', a.whatMakesDifferent],
+    ].filter(([, v]) => v);
+
+    const notes = (a.adminNotes || []).map((n) => [
+      `${n.by || 'Admin'} · ${fmtDateTime(n.at)}`, n.note,
+    ]);
+
+    const history = (a.statusHistory || []).map((h) => [
+      STATUS_LABELS[h.status] || h.status,
+      `${fmtDateTime(h.at)}${h.by ? ` · ${h.by}` : ''}`,
+    ]);
+
+    const sv = a.selfieVerification || {};
+
+    res.render('admin/application-record', {
+      a,
+      kv,
+      fullName,
+      profession,
+      initials: [a.firstName, a.lastName].filter(Boolean).map((s) => s[0]).join('').toUpperCase() || '—',
+      photo,
+      dob: fmtDate(a.dateOfBirth),
+      age: ageFrom(a.dateOfBirth),
+      applied: fmtDateTime(a.createdAt),
+      printed: fmtDateTime(new Date()),
+      statusLabel: STATUS_LABELS[a.status] || a.status,
+      selfieStatus: (sv.status || 'not_started').replace(/_/g, ' '),
+      idNumberHtml,
+      canReveal,
+      revealed,
+      refs,
+      guarantorRows,
+      emergencyRows,
+      essays,
+      notes,
+      history,
+      docs: docs.map((d) => ({
+        label: DOC_LABELS[d.category] || d.category,
+        name: d.originalName || '—',
+        at: fmtDate(d.uploadedAt),
+      })),
+      recordUrl: `/api/admin/applications/${a._id}/record`,
+      adminEmail: req.admin.email,
+      company: SUPPORT.companyName,
+      logo: '/images/logo36.png',
+    }, (err, html) => {
+      if (err) return next(err);
+      // A record is personal data: never cached, never indexed, never framed.
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      if (req.query.download === '1') {
+        const stem = `${a.applicationRef || a._id}-${fullName}`.replace(/[^A-Za-z0-9-]+/g, '-').replace(/-+/g, '-');
+        res.setHeader('Content-Disposition', `attachment; filename="EBUTECH-${stem}.html"`);
+      }
+      res.type('html').send(html);
+    });
   } catch (err) {
     next(err);
   }

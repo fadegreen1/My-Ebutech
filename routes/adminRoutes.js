@@ -110,6 +110,10 @@ router.delete(
 router.get('/applications/stats', protect, applicationController.getApplicationStats);
 router.get('/applications',       protect, applicationController.getAllApplications);
 router.get('/applications/:id',   protect, applicationController.getApplication);
+// The printable / downloadable personnel record. Same audience as the detail
+// view; the identity number is masked on it unless a MAIN admin explicitly
+// passes ?reveal=1, which the controller writes to the access log.
+router.get('/applications/:id/record', protect, applicationController.getApplicationRecord);
 router.get(
   '/applications/:id/documents/:docId',
   protect,

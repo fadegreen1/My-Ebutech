@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow, noarchive" />
+<title><%= a.applicationRef || 'Application' %> — <%= fullName %> — EBUTECH</title>
+<style>
+  /* A personnel document, not a web page. Everything here is inline so the
+     downloaded file opens correctly on a machine that has never seen this
+     site — an HR record that only renders while logged into the admin panel
+     is not a record. */
+  :root{
+    --ink:#14161a; --soft:#5b6068; --faint:#8b9099;
+    --line:#e2e4e8; --rule:#14161a; --gold:#B8912C; --wash:#faf9f6;
+  }
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0; background:#f2f2f0; color:var(--ink);
+    font:14px/1.55 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+
+  /* ── Toolbar (screen only) ─────────────────────────────────────────── */
+  .bar{
+    position:sticky; top:0; z-index:5; background:#14161a; color:#fff;
+    display:flex; align-items:center; gap:10px; padding:11px 20px;
+  }
+  .bar b{ font-size:13.5px; font-weight:700; letter-spacing:0.2px; }
+  .bar .sp{ flex:1; }
+  .bar button, .bar a{
+    font:600 13px/1 inherit; color:#14161a; background:#fff; border:0;
+    padding:9px 15px; border-radius:6px; cursor:pointer; text-decoration:none;
+  }
+  .bar .ghost{ background:transparent; color:#fff; border:1px solid rgba(255,255,255,0.35); }
+  .bar .warn{ background:#3a2f14; color:#f3d98a; border:1px solid #6b5620; }
+
+  /* ── The sheet ─────────────────────────────────────────────────────── */
+  .sheet{
+    max-width:820px; margin:22px auto 40px; background:#fff; padding:38px 44px 44px;
+    box-shadow:0 1px 3px rgba(0,0,0,0.10);
+  }
+
+  .head{ display:flex; align-items:flex-start; gap:20px; border-bottom:2px solid var(--rule); padding-bottom:16px; }
+  .head .who{ flex:1; min-width:0; }
+  .brand{ display:flex; align-items:center; gap:9px; margin-bottom:12px; }
+  .brand img{ width:26px; height:26px; object-fit:contain; }
+  .brand span{ font-weight:800; font-size:15px; letter-spacing:0.4px; }
+  .brand em{ font-style:normal; color:var(--faint); font-size:11.5px; font-weight:600; letter-spacing:0.3px; }
+  h1{ margin:0 0 3px; font-size:23px; font-weight:800; letter-spacing:-0.4px; }
+  .sub{ font-size:13px; color:var(--soft); }
+  .photo{
+    width:104px; height:130px; flex:none; object-fit:cover;
+    border:1px solid var(--line); background:var(--wash);
+  }
+  .photo-none{
+    width:104px; height:130px; flex:none; border:1px solid var(--line); background:var(--wash);
+    display:flex; align-items:center; justify-content:center;
+    font-size:30px; font-weight:800; color:var(--faint); letter-spacing:1px;
+  }
+
+  /* Reference block — the first thing anyone looks for on a filed document. */
+  .refbar{
+    display:flex; flex-wrap:wrap; gap:0; margin:0 0 4px;
+    border-bottom:1px solid var(--line);
+  }
+  .refbar div{ padding:11px 18px 11px 0; margin-right:18px; }
+  .refbar .k{ font-size:10.5px; font-weight:700; letter-spacing:0.9px; text-transform:uppercase; color:var(--faint); }
+  .refbar .v{ font-size:14.5px; font-weight:800; margin-top:2px; }
+  .refbar .ref .v{ letter-spacing:1.2px; color:var(--gold); }
+
+  h2{
+    margin:26px 0 10px; font-size:11.5px; font-weight:800; letter-spacing:1.3px;
+    text-transform:uppercase; color:var(--faint);
+    border-bottom:1px solid var(--line); padding-bottom:6px;
+  }
+
+  table.kv{ width:100%; border-collapse:collapse; }
+  table.kv td{ padding:6px 10px 6px 0; vertical-align:top; border-bottom:1px solid #f1f2f4; }
+  table.kv td.k{ width:33%; color:var(--soft); font-size:12.5px; }
+  table.kv td.v{ font-weight:600; }
+  table.kv tr:last-child td{ border-bottom:0; }
+
+  .prose{ margin:0 0 12px; }
+  .prose .k{ font-size:12.5px; color:var(--soft); margin-bottom:3px; }
+  .prose .v{ white-space:pre-wrap; }
+
+  .docs{ width:100%; border-collapse:collapse; font-size:13px; }
+  .docs th{ text-align:left; font-size:10.5px; letter-spacing:0.8px; text-transform:uppercase; color:var(--faint); padding:0 10px 6px 0; border-bottom:1px solid var(--line); }
+  .docs td{ padding:7px 10px 7px 0; border-bottom:1px solid #f1f2f4; }
+
+  .masked{ color:var(--soft); font-weight:600; letter-spacing:1px; }
+  .note{ font-size:12px; color:var(--faint); margin-top:4px; }
+
+  .confidential{
+    margin-top:30px; padding-top:12px; border-top:2px solid var(--rule);
+    font-size:11px; color:var(--faint); line-height:1.6;
+  }
+  .confidential b{ color:var(--soft); }
+
+  .flag{
+    margin:14px 0 0; padding:10px 13px; background:#fdf6e3;
+    border-left:3px solid var(--gold); font-size:12.5px; color:#6b5620;
+  }
+
+  /* ── Print ─────────────────────────────────────────────────────────── */
+  @page{ size:A4; margin:14mm 13mm 16mm; }
+  @media print{
+    body{ background:#fff; }
+    .bar{ display:none !important; }
+    .sheet{ max-width:none; margin:0; padding:0; box-shadow:none; }
+    h2{ break-after:avoid; page-break-after:avoid; }
+    table.kv, .prose, .docs tr{ break-inside:avoid; page-break-inside:avoid; }
+    a{ color:inherit; text-decoration:none; }
+  }
+  @media (max-width:640px){
+    .sheet{ margin:0; padding:22px 18px 30px; }
+    table.kv td.k{ width:42%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <b><%= a.applicationRef || 'Application' %></b>
+  <span class="sp"></span>
+  <button onclick="window.print()">Print</button>
+  <a href="<%= recordUrl %>?download=1<%= revealed ? '&reveal=1' : '' %>">Download</a>
+  <% if (canReveal && !revealed) { %>
+    <a class="ghost" href="<%= recordUrl %>?reveal=1">Reveal ID number</a>
+  <% } else if (revealed) { %>
+    <span class="warn">ID number revealed — this access is logged</span>
+  <% } %>
+</div>
+
+<div class="sheet">
+
+  <div class="head">
+    <div class="who">
+      <div class="brand">
+        <img src="<%= logo %>" alt="" />
+        <span>EBUTECH</span>
+        <em><%= company %></em>
+      </div>
+      <h1><%= fullName %></h1>
+      <div class="sub"><%= profession %><%= a.yearsOfExperience != null ? ' · ' + a.yearsOfExperience + ' years experience' : '' %></div>
+    </div>
+    <% if (photo) { %>
+      <img class="photo" src="<%= photo %>" alt="Photograph of the applicant" />
+    <% } else { %>
+      <div class="photo-none"><%= initials %></div>
+    <% } %>
+  </div>
+
+  <div class="refbar">
+    <div class="ref"><div class="k">Reference</div><div class="v"><%= a.applicationRef || '—' %></div></div>
+    <div><div class="k">Status</div><div class="v"><%= statusLabel %></div></div>
+    <div><div class="k">Applied</div><div class="v"><%= applied %></div></div>
+    <div><div class="k">Record printed</div><div class="v"><%= printed %></div></div>
+  </div>
+
+  <% if (a.priorApplications) { %>
+    <p class="flag">This applicant had <%= a.priorApplications %> earlier application<%= a.priorApplications === 1 ? '' : 's' %> on file under the same email address.</p>
+  <% } %>
+
+  <h2>Personal</h2>
+  <table class="kv">
+    <%- kv([
+      ['Full name', fullName],
+      ['Date of birth', dob],
+      ['Age', age],
+      ['Gender', a.gender],
+      ['Nationality', a.nationality],
+      ['State of origin', a.stateOfOrigin],
+      ['State of residence', a.stateOfResidence],
+      ['LGA', a.lga],
+      ['Residential address', a.residentialAddress],
+      ['Phone', a.phone],
+      ['Alternative phone', a.altPhone],
+      ['Email', a.email],
+    ]) %>
+  </table>
+
+  <h2>Professional</h2>
+  <table class="kv">
+    <%- kv([
+      ['Profession', profession],
+      ['Years of experience', a.yearsOfExperience != null ? a.yearsOfExperience : null],
+      ['Employment status', a.employmentStatus],
+      ['Availability', a.availability],
+      ['Works weekends', a.canWorkWeekends],
+      ['Willing to travel', a.willingToTravel],
+      ['Worked with customers', a.workedWithCustomers],
+      ['Owns tools', a.ownsTools],
+      ['Tools', a.toolsDescription],
+      ['Expected monthly income', a.expectedMonthlyIncome],
+    ]) %>
+  </table>
+
+  <% if (essays.length) { %>
+    <h2>Screening</h2>
+    <% essays.forEach(function (e) { %>
+      <div class="prose"><div class="k"><%= e[0] %></div><div class="v"><%= e[1] %></div></div>
+    <% }); %>
+  <% } %>
+
+  <h2>Identity verification</h2>
+  <table class="kv">
+    <%- kv([
+      ['ID type', a.identity && a.identity.idType],
+      ['ID number', idNumberHtml, true],
+      ['Photo check', selfieStatus],
+      ['Checked by', a.selfieVerification && a.selfieVerification.provider],
+    ]) %>
+  </table>
+  <% if (!revealed) { %>
+    <p class="note">The identity number is stored encrypted and is masked on this record by design. A full administrator can reveal it from the admin panel; every reveal is logged against this application.</p>
+  <% } %>
+
+  <h2>Background</h2>
+  <table class="kv">
+    <%- kv([
+      ['Convicted of fraud or theft', a.background && a.background.convictedFraudTheft],
+      ['Worked for an engineering company', a.background && a.background.workedForEngineeringCompany],
+      ['May contact previous employer', a.background && a.background.canContactPreviousEmployer],
+    ]) %>
+  </table>
+
+  <% if (refs.length) { %>
+    <h2>References</h2>
+    <table class="kv">
+      <%- kv(refs) %>
+    </table>
+  <% } %>
+
+  <% if (guarantorRows.length) { %>
+    <h2>Guarantor</h2>
+    <table class="kv"><%- kv(guarantorRows) %></table>
+  <% } %>
+
+  <% if (emergencyRows.length) { %>
+    <h2>Emergency contact</h2>
+    <table class="kv"><%- kv(emergencyRows) %></table>
+  <% } %>
+
+  <h2>Documents on file</h2>
+  <% if (docs.length) { %>
+    <table class="docs">
+      <thead><tr><th>Document</th><th>File</th><th>Received</th></tr></thead>
+      <tbody>
+        <% docs.forEach(function (d) { %>
+          <tr>
+            <td><%= d.label %></td>
+            <td><%= d.name %></td>
+            <td><%= d.at %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <p class="note">Files themselves are held in secure storage and are not attached to this record. They open from the admin panel, where each access is logged.</p>
+  <% } else { %>
+    <p class="note">No documents were uploaded with this application.</p>
+  <% } %>
+
+  <% if (history.length) { %>
+    <h2>Review history</h2>
+    <table class="kv"><%- kv(history) %></table>
+  <% } %>
+
+  <% if (notes.length) { %>
+    <h2>Internal notes</h2>
+    <% notes.forEach(function (n) { %>
+      <div class="prose"><div class="k"><%= n[0] %></div><div class="v"><%= n[1] %></div></div>
+    <% }); %>
+  <% } %>
+
+  <div class="confidential">
+    <b>CONFIDENTIAL — <%= company %>.</b>
+    This record contains personal data collected for recruitment and identity
+    verification, processed under the Nigeria Data Protection Act. It is for
+    authorised EBUTECH staff only. Do not copy, forward or leave it unattended.
+    <br />Prepared <%= printed %> for <%= adminEmail %><%= revealed ? ' · identity number revealed and logged' : '' %>.
+  </div>
+
+</div>
+</body>
+</html>

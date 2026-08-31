@@ -2411,9 +2411,15 @@ function renderApplicationsTable() {
   const rows = state.applications.data.map(a => {
     const prof = a.profession === 'Other' && a.otherProfession ? a.otherProfession : a.profession;
     const name = [a.firstName, a.lastName].filter(Boolean).join(' ');
+    // A repeat submission from the same email is one person following up, not
+    // a second candidate — say so, or the list reads as more applicants than
+    // there are.
+    const repeat = a.priorApplications
+      ? `<span class="app-repeat" title="Applied ${a.priorApplications} time(s) before">+${a.priorApplications}</span>` : '';
     return `
     <tr onclick="window.openApplicationModal('${a._id}')">
-      <td><div class="td-name">${esc(name)}</div><div class="td-sub">${esc(a.email)}</div></td>
+      <td><div class="td-name">${esc(name)}${repeat}</div><div class="td-sub">${esc(a.email)}</div></td>
+      <td><span class="app-ref">${esc(a.applicationRef || '—')}</span></td>
       <td>${esc(prof || '—')}</td>
       <td>${a.yearsOfExperience != null ? esc(a.yearsOfExperience) + ' yr' : '—'}</td>
       <td>${appBadge(a.status)}</td>
@@ -2422,7 +2428,7 @@ function renderApplicationsTable() {
   }).join('');
   wrap.innerHTML = `
     <table class="data-table">
-      <thead><tr><th>Applicant</th><th>Profession</th><th>Exp.</th><th>Status</th><th>Applied</th></tr></thead>
+      <thead><tr><th>Applicant</th><th>Reference</th><th>Profession</th><th>Exp.</th><th>Status</th><th>Applied</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
 }
@@ -2494,14 +2500,17 @@ function renderApplicationDetail(a) {
   body.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
       ${appBadge(a.status)}
+      ${a.applicationRef ? `<span class="app-ref">${esc(a.applicationRef)}</span>` : ''}
       <span class="detail-value" style="font-weight:600;">${esc(prof || '')}</span>
       <span class="detail-label" style="margin-left:auto;">Applied ${fmtTime(a.createdAt)}</span>
     </div>
 
+    ${a.priorApplications ? `<p class="app-flag">This email has ${a.priorApplications} earlier application${a.priorApplications === 1 ? '' : 's'} on file — likely the same person following up.</p>` : ''}
+
     ${sect('Personal', grid([
       di('Full name', name), di('Date of birth', a.dateOfBirth ? fmtDate(a.dateOfBirth) : '—'),
       di('Gender', a.gender), di('Nationality', a.nationality),
-      di('State', a.stateOfResidence), di('LGA', a.lga),
+      di('State of origin', a.stateOfOrigin), di('State of residence', a.stateOfResidence), di('LGA', a.lga),
       di('Phone', a.phone), di('Alt. phone', a.altPhone),
       di('Email', a.email), di('Expected income', a.expectedMonthlyIncome),
       `<div class="detail-item full">${'' }<div class="detail-label">Residential address</div><div class="detail-value">${esc(a.residentialAddress || '—')}</div></div>`,
@@ -2517,9 +2526,17 @@ function renderApplicationDetail(a) {
     ${screening ? sect('Screening', grid([screening])) : ''}
 
     ${sect('Identity verification', grid([
-      di('ID type', a.identity && a.identity.idType), di('ID number', a.identity && a.identity.idNumber),
-      di('Selfie check', (sv.status || 'not_started').replace(/_/g, ' ')), di('Provider', sv.provider),
-    ]) + (selfie ? `<div style="margin-top:12px;"><div class="detail-label" style="margin-bottom:6px;">Live selfie</div><img class="app-selfie" src="/api/admin/applications/${a._id}/documents/${selfie._id}" alt="Applicant selfie"/></div>` : ''))}
+      di('ID type', a.identity && a.identity.idType),
+      di('ID number', a.identity && a.identity.idNumber),
+      di('Photo check', (sv.status || 'not_started').replace(/_/g, ' ')), di('Provider', sv.provider),
+    ])
+      + ((a.identity && a.identity.idNumberMasked)
+        ? `<p class="app-note">The ID number is stored encrypted and is masked here by design.${
+            a.identity.canReveal
+              ? ` <a href="/api/admin/applications/${a._id}/record?reveal=1" target="_blank" rel="noopener">Reveal it on the record</a> — every reveal is logged against this application.`
+              : ' A main administrator can reveal it on the record.'}</p>`
+        : '')
+      + (selfie ? `<div style="margin-top:12px;"><div class="detail-label" style="margin-bottom:6px;">Photograph</div><img class="app-selfie" src="/api/admin/applications/${a._id}/documents/${selfie._id}" alt="Photograph of the applicant"/></div>` : ''))}
 
     ${sect('Background', grid([
       di('Convicted (fraud/theft)', a.background && a.background.convictedFraudTheft),
@@ -2556,7 +2573,13 @@ function renderApplicationDetail(a) {
         <select id="appStatusSelect">${APP_STATUSES.map(s => `<option value="${s}" ${s === a.status ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`).join('')}</select>
       </div>
       <button class="btn btn-primary" onclick="appSaveStatus()">Update &amp; Notify</button>
-      <button class="btn btn-outline" onclick="window.print()">Print</button>
+      <!-- Print and Download both open the RECORD, not this panel.
+           window.print() here printed the dashboard: sidebar, nav, every other
+           tab and this modal's own buttons. The record is a proper A4 document
+           with the applicant's photo, the reference, and the identity number
+           masked. -->
+      <a class="btn btn-outline" href="/api/admin/applications/${a._id}/record" target="_blank" rel="noopener">Open record</a>
+      <a class="btn btn-outline" href="/api/admin/applications/${a._id}/record?download=1">Download</a>
       <button class="btn btn-danger${offClass()}"${offAttr()} onclick="appDelete('${a._id}')">Delete</button>
     </div>
 

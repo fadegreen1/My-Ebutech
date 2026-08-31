@@ -29,16 +29,43 @@
 
   // ── States ─────────────────────────────────────────────────
   var NIGERIA_STATES = ['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT - Abuja','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'];
-  var stateSel = document.getElementById('jwState');
-  NIGERIA_STATES.forEach(function (s) { var o = document.createElement('option'); o.value = s; o.textContent = s; stateSel.appendChild(o); });
+  [document.getElementById('jwState'), document.getElementById('jwStateOrigin')].forEach(function (sel) {
+    if (!sel) return;
+    NIGERIA_STATES.forEach(function (s) {
+      var o = document.createElement('option'); o.value = s; o.textContent = s; sel.appendChild(o);
+    });
+  });
 
   // ── Age auto-calc ──────────────────────────────────────────
   var dob = document.getElementById('jwDob');
   var ageEl = document.getElementById('jwAge');
-  dob.addEventListener('change', function () {
-    if (!dob.value) { ageEl.value = ''; return; }
-    var d = new Date(dob.value), t = new Date(), age = t.getFullYear() - d.getFullYear(), m = t.getMonth() - d.getMonth();
+  var MIN_AGE = 18;
+
+  function ageAt(value) {
+    if (!value) return null;
+    var d = new Date(value), t = new Date();
+    if (isNaN(d.getTime())) return null;
+    var age = t.getFullYear() - d.getFullYear(), m = t.getMonth() - d.getMonth();
     if (m < 0 || (m === 0 && t.getDate() < d.getDate())) age--;
+    return age;
+  }
+
+  /* An empty <input type="date"> accepts anything — 2019, or 1890. The age box
+     is filled in as you go and says why a date is wrong, right there, rather
+     than letting an under-age applicant fill in eleven steps and thirteen
+     documents before anyone notices. min/max also stop the picker offering
+     impossible years in the first place. */
+  (function boundDob() {
+    var t = new Date();
+    var iso = function (d) { return d.toISOString().slice(0, 10); };
+    dob.max = iso(new Date(t.getFullYear() - MIN_AGE, t.getMonth(), t.getDate()));
+    dob.min = iso(new Date(t.getFullYear() - 80, t.getMonth(), t.getDate()));
+  })();
+
+  dob.addEventListener('change', function () {
+    var age = ageAt(dob.value);
+    if (age === null) { ageEl.value = ''; return; }
+    if (age < MIN_AGE) { ageEl.value = 'Must be ' + MIN_AGE + '+'; return; }
     ageEl.value = (age >= 0 && age < 120) ? age + ' years' : '';
   });
 
@@ -273,6 +300,14 @@
       if (markFields) mark(el, bad);
       if (bad && !msg) fail(el.type === 'file' ? 'Please upload the required file(s) in this step.' : 'Please complete the required fields in this step.');
     });
+    // Age. Caught on step 1, not at submit — nobody should fill in eleven
+    // steps and thirteen documents to be told they are too young.
+    if (stepEl.contains(dob) && dob.value) {
+      var yrs = ageAt(dob.value);
+      var young = yrs !== null && yrs < MIN_AGE;
+      if (markFields) mark(dob, young);
+      if (young) fail('You must be at least ' + MIN_AGE + ' to apply.');
+    }
     // "Other" profession
     if (stepEl.contains(prof) && prof.value === 'Other') {
       var other = document.querySelector('[name="otherProfession"]');
@@ -389,7 +424,14 @@
         document.querySelector('.wizard-nav').style.display = 'none';
         document.querySelector('.wizard-progress').style.display = 'none';
         label.textContent = 'Application submitted';
-        showMsg("Application received. We'll review it and be in touch by email. Thank you for applying to EBUTECH.", 'success');
+        // The reference goes on screen as well as in the email, so someone on a
+        // borrowed phone or a mistyped address still leaves with it.
+        var ref = data && data.data && data.data.reference;
+        showMsg(
+          "Application received. We'll review it and be in touch by email."
+          + (ref ? '\n\nYour reference: ' + ref + '\nWrite it down — quote it if you contact us.' : ''),
+          'success'
+        );
         return;
       }
       showMsg(

@@ -580,13 +580,25 @@ const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
 /* ══════════════════════════════════════════════════════════════════════
    6. PROFESSIONAL APPLICATION — confirmation to the applicant on submit
    ══════════════════════════════════════════════════════════════════════ */
-const sendApplicationReceivedEmail = async ({ name, email, profession }) => {
+const sendApplicationReceivedEmail = async ({ name, email, profession, reference }) => {
+  /* The reference goes in the applicant's OWN inbox and nowhere else. It is
+     what they quote when they follow up, and it is why this email is worth
+     sending at all — a "we got it" with nothing in it is just noise. */
+  const refBlock = reference ? `
+    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 22px;border-collapse:collapse;">
+      <tr><td style="padding:16px 18px;background:#faf7ef;border:1px solid ${COLOR.gold};border-radius:10px;text-align:center;font-family:${FONT_STACK};">
+        <div style="font-size:12px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:${COLOR.textSoft};">Your reference</div>
+        <div style="margin-top:6px;font-size:23px;font-weight:800;letter-spacing:1.5px;color:${COLOR.text};">${reference}</div>
+        <div style="margin-top:6px;font-size:12.5px;color:${COLOR.textSoft};">Quote this if you contact us about your application.</div>
+      </td></tr>
+    </table>` : '';
   const bodyHtml = `
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Application received</p>
     <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Hello, ${name}</h1>
     <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       Thank you for applying to join the EBUTECH professional network${profession ? ` as a <strong style="color:${COLOR.text};">${profession}</strong>` : ''}. We've received your application and our team will begin reviewing it shortly.
     </p>
+    ${refBlock}
     <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       As part of our verification process we may contact you for additional documents or to schedule a short interview. We'll keep you updated by email at every stage.
     </p>
@@ -594,9 +606,11 @@ const sendApplicationReceivedEmail = async ({ name, email, profession }) => {
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: 'We received your application — EBUTECH',
+    subject: reference
+      ? `We received your application (${reference}) — EBUTECH`
+      : 'We received your application — EBUTECH',
     html: emailShell({ preheader: 'Your EBUTECH professional application has been received', bodyHtml }),
-    text: `Hello ${name},\n\nThank you for applying to join the EBUTECH professional network${profession ? ` as a ${profession}` : ''}. We've received your application and will begin reviewing it shortly. We'll keep you updated by email.\n\nRegards,\nThe EBUTECH Recruitment Team`,
+    text: `Hello ${name},\n\nThank you for applying to join the EBUTECH professional network${profession ? ` as a ${profession}` : ''}. We've received your application and will begin reviewing it shortly.\n${reference ? `\nYour reference: ${reference}\nQuote this if you contact us about your application.\n` : ''}\nWe'll keep you updated by email.\n\nRegards,\nThe EBUTECH Recruitment Team`,
   });
   logger.info(`Application confirmation email sent to ${email}`);
 };
@@ -604,8 +618,9 @@ const sendApplicationReceivedEmail = async ({ name, email, profession }) => {
 /* ══════════════════════════════════════════════════════════════════════
    7. PROFESSIONAL APPLICATION — admin notification of a new application
    ══════════════════════════════════════════════════════════════════════ */
-const sendApplicationAdminEmail = async ({ name, profession, years, email, phone, portalUrl }) => {
+const sendApplicationAdminEmail = async ({ name, profession, years, email, phone, portalUrl, reference }) => {
   const rows = [
+    reference ? infoRow('Reference', reference) : '',
     infoRow('Applicant', name),
     infoRow('Profession', profession || '—'),
     infoRow('Experience', years !== undefined && years !== null ? `${years} year(s)` : '—'),
@@ -624,7 +639,7 @@ const sendApplicationAdminEmail = async ({ name, profession, years, email, phone
     replyTo: email,
     subject: `New Professional Application — ${profession || 'Applicant'} — ${name}`,
     html: emailShell({ preheader: `New application from ${name} — ${profession || ''}`, bodyHtml }),
-    text: `New Professional Application\n\nApplicant: ${name}\nProfession: ${profession || '—'}\nExperience: ${years ?? '—'} year(s)\nEmail: ${email}\nPhone: ${phone}\n\nOpen Admin Portal: ${portalUrl}`,
+    text: `New Professional Application\n\n${reference ? `Reference: ${reference}\n` : ''}Applicant: ${name}\nProfession: ${profession || '—'}\nExperience: ${years ?? '—'} year(s)\nEmail: ${email}\nPhone: ${phone}\n\nOpen Admin Portal: ${portalUrl}`,
   });
   logger.info(`Application admin notification sent for ${name} (${email})`);
 };

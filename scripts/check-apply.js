@@ -48,9 +48,13 @@ ok(/navigator\.mediaDevices[\s\S]{0,400}Upload a photo instead/.test(js),
 ok(/xhr\.onerror\s*=/.test(js), 'No network-failure handler on submit.');
 ok(/xhr\.ontimeout\s*=/.test(js), 'No timeout handler on submit.');
 ok(/xhr\.timeout\s*=\s*\d+/.test(js), 'The submit has no timeout — a stuck request spins forever.');
+// Each handler must reach restore() on its failure path. The window is the
+// handler's own body — up to the next handler — rather than a fixed number of
+// characters, which went stale the moment the success branch grew.
 ['onload', 'onerror', 'ontimeout'].forEach((h) => {
-  const seg = js.split(`xhr.${h}`)[1] || '';
-  ok(/restore\(\)/.test(seg.slice(0, 900)), `xhr.${h} never re-enables the button.`);
+  const after = js.split(`xhr.${h}`)[1] || '';
+  const body = after.split(/xhr\.(?:onload|onerror|ontimeout|send)\b/)[0];
+  ok(/restore\(\)/.test(body), `xhr.${h} never re-enables the button.`);
 });
 ok(/xhr\.upload\.onprogress/.test(js), 'No upload progress — a long submit looks hung.');
 
