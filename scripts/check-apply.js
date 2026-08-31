@@ -70,6 +70,38 @@ const shown = ejs.match(/Up to (\d+)MB each/);
 ok(shown && cap && shown[1] === cap[1],
    'The page advertises a different maximum file size from the one the server enforces.');
 
+/* ══ 5. Images are reduced server-side — and PDFs are NOT ═════════════════
+   The client-side shrink above is a courtesy: it only runs where canvas is
+   available, and it cannot touch anything uploaded by another route. The
+   Cloudinary incoming transformation is the one that always applies.
+
+   The dangerous half is the gate. Cloudinary files a PDF under resource_type
+   "image", so a width transformation applied to one RASTERISES IT — a
+   three-page CV comes back as a JPEG of page one and the original is gone.
+   That is why this asserts an explicit raster allow-list rather than a
+   mimetype.startsWith('image/') test, and asserts PDF is not in it. */
+ok(/transformation/.test(cloud), 'Cloudinary uploads no longer reduce images at all.');
+ok(/crop:\s*'limit'/.test(cloud), "The resize is not c_limit — it could upscale and blur a document scan.");
+ok(/quality:\s*'auto/.test(cloud), 'Images are resized but not re-compressed.');
+ok(/RASTER_MIMES/.test(cloud), 'The transformable-type allow-list is gone.');
+ok(!/application\/pdf/.test((cloud.match(/RASTER_MIMES[\s\S]{0,400}?\]\)/) || [''])[0]),
+   'PDF is in the raster allow-list — a CV would be flattened to one page.');
+// Comment lines stripped first: the code comment explaining why this test
+// exists quotes the bad pattern, and would otherwise trip its own check.
+const cloudCode = cloud.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
+ok(!/startsWith\(\s*'image\//.test(cloudCode),
+   "The gate uses startsWith('image/') — that matches image/svg+xml and PDFs typed as images.");
+
+/* ══ 6. The applicant sees the form, not the marketing page ═══════════════ */
+ok(!/CAREERS AT EBUTECH/.test(ejs), 'The hero is back on the application page.');
+ok(/class="apply-bar"/.test(ejs), 'The slim application bar is missing — the page has no header at all.');
+ok(/focus-mode/.test(fs.readFileSync(path.join(root, 'app.js'), 'utf8')),
+   'The /apply route no longer asks for focus mode, so the site chrome is back.');
+ok(/body\.focus-mode[\s\S]{0,200}display:\s*none/.test(css),
+   'focus-mode no longer hides the site chrome.');
+// The way out matters more once the nav is gone.
+ok(/apply-bar-exit/.test(ejs), 'Focus mode hides the nav and offers no way to leave the form.');
+
 if (errs.length) {
   console.error('\nAPPLY FORM CHECK FAILED\n');
   errs.forEach((e) => console.error('  ✗ ' + e));
@@ -77,4 +109,5 @@ if (errs.length) {
   process.exit(1);
 }
 console.log('\nApply form OK — the photo step has a non-camera route, submit always');
-console.log('ends in a message, and uploads are shrunk, batched and capped.\n');
+console.log('ends in a message, uploads are shrunk, batched and capped, PDFs are');
+console.log('left alone, and the page shows the form rather than the site.\n');

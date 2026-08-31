@@ -50,21 +50,85 @@ function getClient() {
   return cloudinary;
 }
 
+/* ── Image reduction ──────────────────────────────────────────────────────
+ *
+ * A phone camera in 2026 produces 4–12MB files. We never display anything at
+ * that size: the biggest an application photo is ever shown at is a laptop
+ * screen, and an avatar at 96px. Storing the original costs upload time on a
+ * Nigerian mobile connection, storage, and then the SAME bytes again every
+ * time an admin opens the record.
+ *
+ * So images are reduced ON THE WAY IN. `transformation` on an upload is an
+ * *incoming* transformation: Cloudinary applies it and stores the RESULT as
+ * the asset. There is no derived-URL to build and nothing downstream to
+ * change — `secure_url` simply points at a smaller file. Typical saving on a
+ * phone photo is 85–95%.
+ *
+ * `c_limit` only ever shrinks: an image already under the cap is untouched,
+ * so a scan of an ID card does not get upscaled and blurred.
+ *
+ * WHAT IS DELIBERATELY NOT TRANSFORMED, and why it matters:
+ *   • PDFs. Cloudinary files a PDF under resource_type "image", so a width
+ *     transformation would RASTERISE IT — a three-page CV would come back as
+ *     a single JPEG of page one, and the original would be gone. This is the
+ *     reason the gate is an explicit allow-list of raster types rather than
+ *     a `startsWith('image/')` test.
+ *   • SVG, for the same reason (it would be flattened to a bitmap).
+ *   • Anything without a recognised mimetype — unknown means untouched.
+ */
+const RASTER_MIMES = new Set([
+  'image/jpeg', 'image/jpg', 'image/pjpeg',
+  'image/png', 'image/webp', 'image/avif',
+  'image/gif', 'image/bmp', 'image/tiff',
+  'image/heic', 'image/heif',
+]);
+
+// HEIC/HEIF is what an iPhone shoots by default and what most browsers still
+// cannot render. Re-encoding to JPEG on the way in means an admin opening the
+// record sees a photo rather than a download prompt.
+const NEEDS_JPEG = new Set(['image/heic', 'image/heif']);
+
+// Long edge in pixels. 1600 is generous for a document photo on a desktop
+// screen and still lands most files under 400KB.
+const DEFAULT_MAX_EDGE = 1600;
+
 /**
- * Upload a file buffer to Cloudinary.
+ * Upload a file buffer to Cloudinary, reducing raster images on the way in.
  * @param {Buffer} buffer
  * @param {object} opts
  * @param {string} opts.folder        e.g. 'ebutech/service-requests'
  * @param {'upload'|'authenticated'} [opts.type='upload']
  * @param {'auto'|'image'|'raw'} [opts.resourceType='auto']
+ * @param {string} [opts.mimetype]    multer's detected type; gates the resize
+ * @param {number} [opts.maxEdge=1600] longest edge to keep, in pixels
  * @returns {Promise<{public_id, secure_url, resource_type, type, format, bytes}>}
  */
-function uploadBuffer(buffer, { folder, type = 'upload', resourceType = 'auto' } = {}) {
+function uploadBuffer(buffer, {
+  folder, type = 'upload', resourceType = 'auto',
+  mimetype = '', maxEdge = DEFAULT_MAX_EDGE,
+} = {}) {
   const client = getClient();
   if (!client) return Promise.reject(new Error('Cloudinary is not configured.'));
+
+  const mime = String(mimetype).toLowerCase();
+  const options = {
+    folder, type, resource_type: resourceType,
+    use_filename: false, unique_filename: true,
+  };
+
+  if (RASTER_MIMES.has(mime)) {
+    options.transformation = [{
+      width: maxEdge,
+      height: maxEdge,
+      crop: 'limit',
+      quality: 'auto:good',
+    }];
+    if (NEEDS_JPEG.has(mime)) options.format = 'jpg';
+  }
+
   return new Promise((resolve, reject) => {
     const stream = client.uploader.upload_stream(
-      { folder, type, resource_type: resourceType, use_filename: false, unique_filename: true },
+      options,
       (err, result) => (err ? reject(err) : resolve(result))
     );
     stream.end(buffer);
@@ -78,7 +142,9 @@ function uploadBuffer(buffer, { folder, type = 'upload', resourceType = 'auto' }
  *
  * Accepts multer's array shape (upload.array) or fields shape (upload.fields).
  */
-async function attachUploads(files, { folder, type = 'upload', concurrency = 4 } = {}) {
+async function attachUploads(files, {
+  folder, type = 'upload', concurrency = 4, maxEdge = DEFAULT_MAX_EDGE,
+} = {}) {
   if (!files) return;
   const list = (Array.isArray(files) ? files : Object.values(files).flat())
     .filter((f) => f && f.buffer); // disk-fallback files have no buffer
@@ -101,12 +167,18 @@ async function attachUploads(files, { folder, type = 'upload', concurrency = 4 }
     const batch = list.slice(i, i + concurrency);
     // eslint-disable-next-line no-await-in-loop
     await Promise.all(batch.map(async (f) => {
-      const result = await uploadBuffer(f.buffer, { folder, type });
+      const result = await uploadBuffer(f.buffer, {
+        folder, type, mimetype: f.mimetype, maxEdge,
+      });
       f.provider = 'cloudinary';
       f.publicId = result.public_id;
       f.resourceType = result.resource_type;
       f.deliveryType = result.type || type;
       f.url = result.secure_url;
+      // What Cloudinary actually stored, after any reduction. `size` stays as
+      // multer measured it, so the pair shows what the resize saved.
+      if (typeof result.bytes === 'number') f.storedBytes = result.bytes;
+      if (result.format) f.storedFormat = result.format;
       // The buffer has served its purpose. Dropping the reference lets it be
       // collected while the remaining batches run, instead of holding every
       // file in memory until the whole request finishes.

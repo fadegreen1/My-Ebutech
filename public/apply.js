@@ -16,6 +16,7 @@
   var steps = Array.prototype.slice.call(track.querySelectorAll('.wizard-step'));
   var bar = document.getElementById('wizBar');
   var label = document.getElementById('wizLabel');
+  var counter = document.getElementById('wizCount');
   var backBtn = document.getElementById('wizBack');
   var nextBtn = document.getElementById('wizNext');
   var submitBtn = document.getElementById('jwSubmit');
@@ -310,9 +311,12 @@
     track.style.transform = 'translateX(-' + (current * 100) + '%)';
     bar.style.width = ((current + 1) / steps.length * 100) + '%';
     label.innerHTML = 'Step ' + (current + 1) + ' of ' + steps.length + ' &middot; ' + steps[current].getAttribute('data-step');
+    if (counter) counter.innerHTML = (current + 1) + '<i>/</i>' + steps.length;
     updateHeight();
     refreshNav();
-    window.scrollTo({ top: (document.querySelector('.wizard-wrap').offsetTop - 20), behavior: 'smooth' });
+    // Back to the top of the step. The bar is sticky, so scrolling to 0 keeps
+    // it in place and puts the first field of the new step under it.
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     if (current !== steps.length - 1) stopStream();
   }
 

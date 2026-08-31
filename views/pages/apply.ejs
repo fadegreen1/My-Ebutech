@@ -1,19 +1,30 @@
 <%- include('../partials/head-nav', { title, desc, active }) %>
 
-  <!-- ==================== WIZARD HERO ==================== -->
-  <section class="page-hero wizard-hero">
-    <div class="container">
-      <span class="eyebrow">CAREERS AT EBUTECH</span>
-      <h1>Become an EBUTECH Professional</h1>
-      <p>Complete each step to apply. Your information is handled securely and used only for recruitment and verification.</p>
+  <!-- ==================== APPLICATION BAR ====================
+       The site nav, hero and footer are hidden on this page (body.focus-mode
+       in style.css). Eleven steps of forms is a long stretch of attention; the
+       marketing chrome around it was competing for that attention and pushing
+       the first field below the fold. This bar is the whole of the interface
+       around the form: where you are, and the way out. -->
+  <header class="apply-bar" id="applyBar">
+    <div class="apply-bar-inner">
+      <a href="/join-workforce" class="apply-bar-exit" aria-label="Leave the application">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Leave</span>
+      </a>
+      <span class="apply-bar-title">
+        <img src="/images/logo36.png" alt="" class="apply-bar-mark" />
+        Professional Application
+      </span>
+      <span class="apply-bar-step" id="wizCount">1<i>/</i>11</span>
     </div>
-  </section>
+    <div class="wizard-progress"><div class="wizard-progress-bar" id="wizBar"></div></div>
+  </header>
 
   <!-- ==================== WIZARD ==================== -->
   <section class="wizard-wrap">
     <div class="container jw-form-shell">
 
-      <div class="wizard-progress"><div class="wizard-progress-bar" id="wizBar"></div></div>
       <div class="wizard-steplabel" id="wizLabel">Step 1 of 11 &middot; Personal Information</div>
 
       <form id="jwForm" novalidate>
@@ -288,6 +299,15 @@
 
         <div class="form-success jw-msg" id="jwMsg"></div>
       </form>
+
+      <!-- The site footer is hidden here, so the two things an applicant may
+           actually need mid-form live at the end of it. -->
+      <p class="apply-foot">
+        Your information is encrypted and used only to verify you and process this application.
+        <a href="/privacy" target="_blank" rel="noopener">Privacy</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="/contact" target="_blank" rel="noopener">Need help?</a>
+      </p>
     </div>
   </section>
 

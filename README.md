@@ -497,6 +497,36 @@ those two the sidebar used to stay a permanent 240px and the tables ran off the
 right edge, which is a tablet in landscape. Tables scroll inside their own box
 (`.table-scroll`, applied by `wrapTables()`), never by pushing the page.
 
+### The worker application (`/apply`)
+
+Eleven steps, up to thirteen documents, and the single most important form on
+the site — it is where the workforce comes from. Three things about it are
+deliberate and easy to break by accident:
+
+**It runs in focus mode.** The route passes `bodyClass: 'focus-mode'`, and
+`body.focus-mode` in `style.css` hides the nav, the hero and the footer. The
+`.apply-bar` at the top — logo, step count, progress, and a way out — is the
+whole interface around the form. Marketing chrome around an eleven-step form
+competes for attention and pushes the first field below the fold on a phone.
+
+**The photo step must never be camera-only.** It was, once, and the form was
+uncompletable for anyone in an in-app browser (WhatsApp, Facebook, Instagram —
+most of this form's traffic), on a desktop without a webcam, or who had ever
+tapped Deny. There is an upload fallback and an up-front message; `#jwSelfieFile`
+and `acceptSelfie()` are load-bearing.
+
+**Images are reduced twice — and PDFs never are.** The browser re-encodes each
+image before upload (`shrinkFileInput`), and Cloudinary applies an *incoming*
+transformation on top (`utils/cloudinary.js`), so what is stored is the reduced
+file. That gate is an explicit raster allow-list, not `mimetype.startsWith('image/')`:
+Cloudinary files PDFs under `resource_type: image`, so a width transformation
+applied to a CV **rasterises it** — three pages become one JPEG and the original
+is gone.
+
+    node scripts/check-apply.js
+
+asserts all three, plus that no submit path can leave the button spinning.
+
 ---
 
 ## Keeping the docs true

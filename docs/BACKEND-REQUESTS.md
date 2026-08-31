@@ -1092,6 +1092,36 @@ previous id explicitly before overwriting it.
 
 ---
 
+## Every uploaded image is now reduced server-side — ✅ built
+
+Anything that reaches Cloudinary through `attachUploads()` — worker photos,
+client photos, service-request attachments, application documents — is resized
+and re-compressed **on the way in**, and the reduced file is what gets stored.
+There is no derived URL to build: `url` / `avatarUrl` / `photoUrl` point at the
+smaller asset exactly as before.
+
+```
+raster images   longest edge ≤ 1600px, quality auto:good   (c_limit — never upscales)
+avatars         longest edge ≤ 800px                       (shown at 96px)
+HEIC / HEIF     re-encoded to JPEG                          (iPhone default; most browsers can't render it)
+PDF, SVG        untouched
+```
+
+**What the app should change:** nothing is required. Two notes worth having:
+
+1. A photo the app uploads comes back **smaller than it sent** — typically 85–95%
+   smaller for a phone camera file. If the app caches or compares byte sizes,
+   the number it gets back from the API will not match what it uploaded.
+2. The 5MB cap on `POST /api/worker/me/photo` and `POST /api/client/me/photo` is
+   unchanged and still enforced before the resize, so the app should keep its
+   own client-side check. Shrinking on the device before upload is still worth
+   doing — it saves the user's data, which the server-side resize cannot.
+
+`file.storedBytes` / `file.storedFormat` are recorded alongside the original
+`size` where a model keeps them, so it is possible to see what a resize saved.
+
+---
+
 ## Worker portal (website) rebuilt to match the app — ✅ built
 
 `/worker` and `/worker/dashboard` were a dark-only, single-page job list. They

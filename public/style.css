@@ -2679,8 +2679,73 @@ h4 { font-size: 1rem; font-weight: 700; }
 /* ══════════════════════════════════════════════════════════════════════════
    APPLICATION WIZARD (/apply) — horizontal, gated, manual slide
    ══════════════════════════════════════════════════════════════════════════ */
-.wizard-hero{ padding: 60px 0 48px; }
-.wizard-wrap{ background: var(--gray-bg); padding: 40px 0 80px; }
+/* ── Focus mode ────────────────────────────────────────────────────────────
+   The application is eleven steps long. Every piece of site chrome around it
+   — the nav, the audience toggle, the hero, the footer with its newsletter
+   sign-up — was competing with the form for attention and pushing the first
+   field below the fold on a phone. On this page they are all removed, and the
+   .apply-bar below is the entire interface around the form.
+
+   Set by `bodyClass: 'focus-mode'` on the /apply route, so nothing else on the
+   site is touched. Rendering the chrome and hiding it (rather than skipping
+   the partials) keeps the shared nav JS finding the elements it expects. */
+body.focus-mode .navbar,
+body.focus-mode .footer,
+body.focus-mode .nav-links{ display: none !important; }
+body.focus-mode{ background: var(--gray-bg); }
+
+.apply-bar{
+  position: sticky; top: 0; z-index: 900;
+  background: var(--white);
+  border-bottom: 1px solid var(--border);
+}
+.apply-bar-inner{
+  max-width: 920px; margin: 0 auto;
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 24px;
+}
+.apply-bar-exit{
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 13.5px; font-weight: 700; color: var(--gray);
+  text-decoration: none; transition: color var(--transition);
+  /* 44px of tappable height without 44px of visible box. */
+  padding: 11px 8px 11px 0; margin: -11px 0;
+}
+.apply-bar-exit:hover{ color: var(--dark); }
+.apply-bar-exit svg{ width: 17px; height: 17px; }
+.apply-bar-title{
+  flex: 1; min-width: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  font-size: 14.5px; font-weight: 800; color: var(--dark);
+  letter-spacing: -0.2px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.apply-bar-mark{ width: 22px; height: 22px; object-fit: contain; flex: none; }
+.apply-bar-step{
+  font-size: 13px; font-weight: 800; color: var(--dark);
+  font-variant-numeric: tabular-nums; flex: none;
+}
+.apply-bar-step i{ font-style: normal; color: var(--gray-light); margin: 0 1px; }
+
+.apply-foot{
+  margin: 28px auto 0; max-width: 560px;
+  font-size: 12.5px; line-height: 1.7; color: var(--gray-light); text-align: center;
+}
+.apply-foot a{ color: var(--gray); font-weight: 700; text-decoration: none; }
+.apply-foot a:hover{ color: var(--gold-dark); text-decoration: underline; }
+
+@media (max-width: 640px){
+  .apply-bar-inner{ padding: 10px 16px; gap: 8px; }
+  /* The word is the first thing to go on a narrow screen; the chevron alone
+     still reads as "out of here" and the title stays centred. */
+  .apply-bar-exit span{ display: none; }
+  .apply-bar-title{ font-size: 13.5px; }
+}
+
+.wizard-wrap{ background: var(--gray-bg); padding: 0 0 72px; }
+/* The shared .container carries 44px of vertical padding for marketing pages.
+   Under a sticky bar that is a hole, so this page sets its own rhythm. */
+.wizard-wrap .container{ padding-top: 26px; padding-bottom: 0; }
 
 .wizard-progress{ height: 6px; background: var(--border); border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
 .wizard-progress-bar{

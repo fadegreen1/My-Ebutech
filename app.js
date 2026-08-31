@@ -430,8 +430,14 @@ app.get('/about', renderPage('about'));
 app.get('/join-workforce', (req, res) => {
   res.render(PAGES['join-workforce'].view, { title: PAGES['join-workforce'].title, desc: PAGES['join-workforce'].desc, active: 'become-worker', mode: 'business' });
 });
+// The application wizard runs in FOCUS MODE: `bodyClass` strips the site nav,
+// hero and footer so an applicant filling eleven steps of forms sees the form
+// and nothing else. The wizard renders its own slim bar with the way out.
 app.get('/apply', (req, res) => {
-  res.render(PAGES.apply.view, { title: PAGES.apply.title, desc: PAGES.apply.desc, active: 'become-worker', mode: 'business' });
+  res.render(PAGES.apply.view, {
+    title: PAGES.apply.title, desc: PAGES.apply.desc,
+    active: 'become-worker', mode: 'business', bodyClass: 'focus-mode',
+  });
 });
 // Services is a rich display page rendered from the master service catalogue
 // (the same list the Contact form uses), so it always matches what clients can

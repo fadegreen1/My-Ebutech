@@ -176,7 +176,17 @@
 
   <link rel="stylesheet" href="/style.css" />
 </head>
-<body>
+<%
+  // Optional page-level body class. Pages that need to change the site chrome
+  // (currently only /apply, which hides it) pass `bodyClass` from the route;
+  // every other page renders <body> exactly as before.
+  // Emitted unescaped so the attribute quotes survive, so it is stripped to
+  // class-name characters first — the value comes from a route today, and this
+  // keeps it safe if one is ever built from something a user typed.
+  var _bodyClass = (typeof bodyClass !== 'undefined' && bodyClass)
+    ? String(bodyClass).replace(/[^a-zA-Z0-9 _-]/g, '').trim() : '';
+%>
+<body<%- _bodyClass ? ' class="' + _bodyClass + '"' : '' %>>
 
 <%
   // Site "world": personal (clients requesting a service for themselves,

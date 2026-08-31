@@ -74,7 +74,9 @@ function avatarParser(folder) {
 
       if (cloudinaryEnabled()) {
         try {
-          await attachUploads([req.file], { folder });
+          // An avatar is shown at 96px at most. 800 leaves room for a retina
+          // profile header and turns a 6MB phone photo into tens of KB.
+          await attachUploads([req.file], { folder, maxEdge: 800 });
         } catch (e) {
           return next(new AppError('Could not store that photo. Please try again.', 502));
         }
