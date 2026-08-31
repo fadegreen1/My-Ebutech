@@ -2745,6 +2745,40 @@ body.focus-mode{ background: var(--gray-bg); }
   .apply-bar-title{ font-size: 13.5px; }
 }
 
+/* Restored-draft notice, and the hint/warning/suggestion lines under fields. */
+.jw-draft{
+  display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 20px; padding: 12px 15px;
+  background: #fdf8ea; border-left: 3px solid var(--gold);
+  font-size: 13.5px; line-height: 1.55; color: var(--dark);
+}
+.jw-draft-clear{
+  margin-left: auto; background: none; border: 0; padding: 0; cursor: pointer;
+  font: 700 13px/1.55 inherit; color: var(--gray); text-decoration: underline;
+}
+.jw-draft-clear:hover{ color: var(--dark); }
+
+.jw-hint{ margin: 5px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--gray-light); }
+.jw-warn{
+  margin: 0; padding: 11px 13px; background: #fdf8ea; border-left: 3px solid var(--gold);
+  font-size: 13px; line-height: 1.6; color: var(--dark);
+}
+.jw-fix{ margin: 5px 0 0; font-size: 12.5px; color: var(--gray); }
+.jw-fix-btn{
+  background: none; border: 0; padding: 0; cursor: pointer;
+  font: 700 12.5px/1 inherit; color: var(--gold-dark); text-decoration: underline;
+}
+/* "Add a second reference" — present, and not in the way. */
+.jw-more{ margin-top: 4px; }
+.jw-more > summary{
+  cursor: pointer; font-size: 13.5px; font-weight: 700; color: var(--gray);
+  padding: 8px 0; list-style: none;
+}
+.jw-more > summary::-webkit-details-marker{ display: none; }
+.jw-more > summary::before{ content: '+ '; color: var(--gold-dark); }
+.jw-more[open] > summary::before{ content: '– '; }
+.jw-more > summary:hover{ color: var(--dark); }
+
 .wizard-wrap{ background: var(--gray-bg); padding: 0 0 72px; }
 /* The shared .container carries 44px of vertical padding for marketing pages.
    Under a sticky bar that is a hole, so this page sets its own rhythm. */

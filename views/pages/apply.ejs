@@ -2,7 +2,7 @@
 
   <!-- ==================== APPLICATION BAR ====================
        The site nav, hero and footer are hidden on this page (body.focus-mode
-       in style.css). Eleven steps of forms is a long stretch of attention; the
+       in style.css). Seven steps of forms is a long stretch of attention; the
        marketing chrome around it was competing for that attention and pushing
        the first field below the fold. This bar is the whole of the interface
        around the form: where you are, and the way out. -->
@@ -14,9 +14,9 @@
       </a>
       <span class="apply-bar-title">
         <img src="/images/logo36.png" alt="" class="apply-bar-mark" />
-        Professional Application
+        EBUTECH Application
       </span>
-      <span class="apply-bar-step" id="wizCount">1<i>/</i>11</span>
+      <span class="apply-bar-step" id="wizCount">1<i>/</i>7</span>
     </div>
     <div class="wizard-progress"><div class="wizard-progress-bar" id="wizBar"></div></div>
   </header>
@@ -25,16 +25,33 @@
   <section class="wizard-wrap">
     <div class="container jw-form-shell">
 
-      <div class="wizard-steplabel" id="wizLabel">Step 1 of 11 &middot; Personal Information</div>
+      <div class="wizard-steplabel" id="wizLabel">Step 1 of 7 &middot; About you</div>
+
+      <!-- Restored-draft notice. Hidden until apply.js finds saved answers. -->
+      <div class="jw-draft" id="jwDraft" hidden>
+        <span id="jwDraftText">We brought back what you had filled in.</span>
+        <button type="button" class="jw-draft-clear" id="jwDraftClear">Start over</button>
+      </div>
 
       <form id="jwForm" novalidate>
         <div class="wizard-viewport" id="wizViewport">
           <div class="wizard-track" id="wizTrack">
 
-            <!-- STEP 1 · Personal -->
-            <div class="wizard-step" data-step="Personal Information">
+            <!-- ══ STEP 1 · About you ══════════════════════════════════════
+                 This wizard was ELEVEN steps. Length is the single biggest
+                 cause of abandonment on a form like this, and several of those
+                 steps held three or four fields on one topic — a whole screen
+                 and two taps to answer "can you work weekends?".
+
+                 Seven steps now, grouped the way an applicant thinks about
+                 themselves rather than the way the database stores them: who
+                 you are, what you do, about you, your papers, your identity,
+                 who vouches for you, and what you are agreeing to. Nothing was
+                 dropped that anyone reads — see the notes on each step for
+                 what went and why. ══════════════════════════════════════ -->
+            <div class="wizard-step" data-step="About you">
               <fieldset class="jw-section">
-                <legend>Personal Information</legend>
+                <legend>About you</legend>
                 <div class="jw-grid">
                   <!-- autocomplete/inputmode throughout: on a phone these decide
                        whether the keyboard that opens is the right one and
@@ -67,15 +84,36 @@
                   <div class="form-field jw-span-2"><label>Residential Address <span class="req-star">*</span></label><input class="form-input" name="residentialAddress" autocomplete="street-address" required maxlength="300" /></div>
                   <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" autocomplete="tel" name="phone" required maxlength="30" /></div>
                   <div class="form-field"><label>Alternative Phone</label><input class="form-input" type="tel" inputmode="tel" name="altPhone" maxlength="30" /></div>
-                  <div class="form-field jw-span-2"><label>Email Address <span class="req-star">*</span></label><input class="form-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" name="email" id="jwEmail" required maxlength="120" /></div>
+                  <!-- Every reply about this application goes to this address
+                       and nowhere else. A typo here means the applicant never
+                       hears back and we have no way to reach them, so the
+                       common domain slips get caught below the field. -->
+                  <div class="form-field jw-span-2"><label>Email Address <span class="req-star">*</span></label>
+                    <input class="form-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" name="email" id="jwEmail" required maxlength="120" />
+                    <p class="jw-fix jw-hidden" id="jwEmailFix">
+                      Did you mean <button type="button" class="jw-fix-btn" id="jwEmailFixBtn"></button>?
+                    </p>
+                  </div>
                 </div>
               </fieldset>
             </div>
 
-            <!-- STEP 2 · Professional -->
-            <div class="wizard-step" data-step="Professional Information">
+            <!-- ══ STEP 2 · Your work ══════════════════════════
+                 What used to be three separate steps — Professional,
+                 Availability, and half of Screening — on one screen, because
+                 they are one question: what do you do, and when and where can
+                 you do it?
+
+                 Three questions here are NEW, and each replaces something that
+                 was previously found out in an interview or, worse, after
+                 hiring: which areas you can work in (EBUTECH dispatches by
+                 location and only knew where you lived), how you travel, and
+                 whether you have a smartphone — the whole job lifecycle runs
+                 in the app, so "no" ends the application, and it should end it
+                 here rather than three weeks in. ══════════════════ -->
+            <div class="wizard-step" data-step="Your work">
               <fieldset class="jw-section">
-                <legend>Professional Information</legend>
+                <legend>Your work</legend>
                 <div class="jw-grid">
                   <div class="form-field"><label>Profession <span class="req-star">*</span></label>
                     <select class="form-input" name="profession" id="jwProfession" required>
@@ -89,60 +127,92 @@
                     </select>
                   </div>
                   <div class="form-field jw-hidden" id="jwOtherWrap"><label>Please specify your profession <span class="req-star">*</span></label><input class="form-input" name="otherProfession" maxlength="100" /></div>
-                  <div class="form-field"><label>Years of Experience</label><input class="form-input" type="number" name="yearsOfExperience" min="0" max="70" /></div>
+                  <div class="form-field"><label>Years of Experience</label><input class="form-input" type="number" inputmode="numeric" name="yearsOfExperience" min="0" max="70" /></div>
                   <div class="form-field"><label>Employment Status</label>
                     <select class="form-input" name="employmentStatus">
                       <option value="" disabled selected>Select</option>
                       <option>Self-employed</option><option>Freelancer</option><option>Company Employee</option><option>Unemployed</option>
                     </select>
                   </div>
-                </div>
-              </fieldset>
-            </div>
-
-            <!-- STEP 3 · Screening -->
-            <div class="wizard-step" data-step="Screening">
-              <fieldset class="jw-section">
-                <legend>Screening</legend>
-                <div class="jw-grid">
-                  <div class="form-field jw-span-2"><label>Why do you want to work with EBUTECH?</label><textarea class="form-input form-textarea" name="whyJoin" maxlength="2000"></textarea></div>
-                  <div class="form-field jw-span-2"><label>Describe your previous experience.</label><textarea class="form-input form-textarea" name="previousExperience" maxlength="2000"></textarea></div>
-                  <div class="form-field jw-span-2"><label>Describe a difficult project you've successfully completed.</label><textarea class="form-input form-textarea" name="difficultProject" maxlength="2000"></textarea></div>
-                  <div class="form-field jw-span-2"><label>What makes you different from other professionals?</label><textarea class="form-input form-textarea" name="whatMakesDifferent" maxlength="2000"></textarea></div>
-                  <div class="form-field"><label>Worked directly with customers before?</label>
-                    <select class="form-input" name="workedWithCustomers"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
-                  </div>
-                  <div class="form-field"><label>Willing to travel for jobs?</label>
-                    <select class="form-input" name="willingToTravel"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
-                  </div>
-                  <div class="form-field"><label>Own the tools for your profession?</label>
-                    <select class="form-input" name="ownsTools" id="jwOwnsTools"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
-                  </div>
-                  <div class="form-field jw-hidden" id="jwToolsWrap"><label>Describe your tools</label><input class="form-input" name="toolsDescription" maxlength="1000" /></div>
-                </div>
-              </fieldset>
-            </div>
-
-            <!-- STEP 4 · Availability -->
-            <div class="wizard-step" data-step="Availability">
-              <fieldset class="jw-section">
-                <legend>Availability</legend>
-                <div class="jw-grid">
                   <div class="form-field"><label>Availability</label>
                     <select class="form-input" name="availability"><option value="" disabled selected>Select</option><option>Full Time</option><option>Part Time</option><option>Contract</option></select>
                   </div>
                   <div class="form-field"><label>Can you work weekends?</label>
                     <select class="form-input" name="canWorkWeekends"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
                   </div>
-                  <div class="form-field"><label>Expected Monthly Income (&#8358;)</label><input class="form-input" name="expectedMonthlyIncome" maxlength="60" placeholder="e.g. 150,000" /></div>
+
+                  <div class="form-field jw-span-2"><label>Areas you can work in <span class="req-star">*</span></label>
+                    <input class="form-input" name="serviceAreas" id="jwAreas" required maxlength="300" placeholder="e.g. Port Harcourt, Obio-Akpor, Eleme" />
+                    <p class="jw-hint">Towns or LGAs you can reach for a job. We assign by location.</p>
+                  </div>
+                  <div class="form-field"><label>How do you travel to jobs? <span class="req-star">*</span></label>
+                    <select class="form-input" name="transport" required>
+                      <option value="" disabled selected>Select</option>
+                      <option>Own car</option><option>Motorcycle</option><option>Public transport</option><option>On foot</option>
+                    </select>
+                  </div>
+                  <div class="form-field"><label>Do you have a smartphone? <span class="req-star">*</span></label>
+                    <select class="form-input" name="hasSmartphone" id="jwSmartphone" required>
+                      <option value="" disabled selected>Select</option><option>Yes</option><option>No</option>
+                    </select>
+                    <p class="jw-hint">Jobs are accepted and completed in the EBUTECH app.</p>
+                  </div>
+                  <div class="form-field jw-span-2 jw-hidden" id="jwSmartphoneWarn">
+                    <p class="jw-warn">EBUTECH professionals accept jobs, confirm arrival and close them out in the app, so a smartphone is needed for the work. You are very welcome to apply again once you have one.</p>
+                  </div>
+
+                  <div class="form-field"><label>Willing to travel for jobs?</label>
+                    <select class="form-input" name="willingToTravel"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <div class="form-field"><label>Own the tools for your profession?</label>
+                    <select class="form-input" name="ownsTools" id="jwOwnsTools"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <div class="form-field jw-span-2 jw-hidden" id="jwToolsWrap"><label>Describe your tools</label><input class="form-input" name="toolsDescription" maxlength="1000" /></div>
+                  <div class="form-field"><label>Expected Monthly Income (&#8358;)</label><input class="form-input" name="expectedMonthlyIncome" inputmode="numeric" maxlength="60" placeholder="e.g. 150,000" /></div>
                 </div>
               </fieldset>
             </div>
 
-            <!-- STEP 5 · Certifications & Resume -->
-            <div class="wizard-step" data-step="Certifications & Resume">
+            <!-- ══ STEP 3 · Your experience ══════════════════════
+                 There were FOUR free-text essays here, 2,000 characters each —
+                 eight thousand characters of typing on a phone keyboard, at the
+                 exact point in a long form where people give up. Two survive.
+
+                 "Describe a difficult project" and "what makes you different"
+                 are interview questions: worth asking a person, out loud, once
+                 they are worth an interview. Nobody was reading four essays
+                 from every applicant. Both fields stay on the model, so
+                 applications submitted before this still render in full on the
+                 record.
+
+                 The background questions moved up here — they are about a
+                 person's history, same as the rest of the step. "Ever worked
+                 for another engineering company" went: it asks nothing
+                 meaningful of a cleaner or a driver, and no decision has ever
+                 turned on the answer. ══════════════════════════ -->
+            <div class="wizard-step" data-step="Your experience">
               <fieldset class="jw-section">
-                <legend>Certifications &amp; Resume</legend>
+                <legend>Your experience</legend>
+                <div class="jw-grid">
+                  <div class="form-field jw-span-2"><label>Why do you want to work with EBUTECH?</label><textarea class="form-input form-textarea" name="whyJoin" maxlength="2000"></textarea></div>
+                  <div class="form-field jw-span-2"><label>Describe your previous experience.</label><textarea class="form-input form-textarea" name="previousExperience" maxlength="2000"></textarea></div>
+                  <div class="form-field"><label>Worked directly with customers before?</label>
+                    <select class="form-input" name="workedWithCustomers"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <div class="form-field"><label>Ever been convicted of fraud or theft?</label>
+                    <select class="form-input" name="bgConviction"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <div class="form-field jw-span-2"><label>Can we contact your previous employer?</label>
+                    <select class="form-input" name="bgContactEmployer"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+
+            <!-- ══ STEP 4 · Your documents ═══════════════════════ -->
+            <div class="wizard-step" data-step="Your documents">
+              <fieldset class="jw-section">
+                <legend>Your documents</legend>
                 <p class="jw-note">PDF, DOC, DOCX, JPG or PNG. Up to 6MB each &mdash; photos are compressed automatically, so a picture off your phone is fine.</p>
                 <div class="jw-grid">
                   <div class="form-field jw-span-2"><label>CV / Resume <span class="req-star">*</span></label><input class="form-input form-file" type="file" name="cv" id="jwCv" accept=".pdf,.doc,.docx" required /></div>
@@ -153,21 +223,8 @@
               </fieldset>
             </div>
 
-            <!-- STEP 6 · Emergency Contact -->
-            <div class="wizard-step" data-step="Emergency Contact">
-              <fieldset class="jw-section">
-                <legend>Emergency Contact</legend>
-                <div class="jw-grid">
-                  <div class="form-field"><label>Full Name</label><input class="form-input" name="emergencyName" maxlength="120" /></div>
-                  <div class="form-field"><label>Relationship</label><input class="form-input" name="emergencyRelationship" maxlength="80" /></div>
-                  <div class="form-field"><label>Phone Number</label><input class="form-input" type="tel" name="emergencyPhone" maxlength="30" /></div>
-                  <div class="form-field"><label>Address</label><input class="form-input" name="emergencyAddress" maxlength="300" /></div>
-                </div>
-              </fieldset>
-            </div>
-
-            <!-- STEP 7 · Identity Verification -->
-            <div class="wizard-step" data-step="Identity Verification">
+            <!-- ══ STEP 5 · Identity ═════════════════════════════ -->
+            <div class="wizard-step" data-step="Identity">
               <fieldset class="jw-section">
                 <legend>Identity Verification</legend>
                 <p class="jw-note">Because EBUTECH professionals work inside clients' homes and businesses, we verify every applicant's identity to protect both our customers and our professionals. Your documents are stored securely and accessed only by authorized staff.</p>
@@ -226,63 +283,65 @@
               </fieldset>
             </div>
 
-            <!-- STEP 8 · Background -->
-            <div class="wizard-step" data-step="Background">
-              <fieldset class="jw-section">
-                <legend>Background</legend>
-                <div class="jw-grid">
-                  <div class="form-field"><label>Ever been convicted of fraud or theft?</label>
-                    <select class="form-input" name="bgConviction"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
-                  </div>
-                  <div class="form-field"><label>Ever worked for another engineering company?</label>
-                    <select class="form-input" name="bgWorkedEngineering"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
-                  </div>
-                  <div class="form-field"><label>Can we contact your previous employer?</label>
-                    <select class="form-input" name="bgContactEmployer"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
-                  </div>
-                </div>
-              </fieldset>
-            </div>
+            <!-- ══ STEP 6 · People who can vouch for you ═════════
+                 Three consecutive steps — Emergency Contact, References,
+                 Guarantor — asking the same kind of question about the same
+                 kind of person. One step now.
 
-            <!-- STEP 9 · References -->
-            <div class="wizard-step" data-step="References">
+                 The guarantor and the emergency contact are REQUIRED here, and
+                 they were both entirely optional before. EBUTECH sends
+                 verified people into strangers' homes and businesses: a
+                 guarantor is the accountability behind that, and an emergency
+                 contact is who we ring if something happens to a professional
+                 on a job. Neither is paperwork — an application with both
+                 blank was an application we could not act on, and we were
+                 accepting them anyway. ═══════════════════════════ -->
+            <div class="wizard-step" data-step="People who can vouch for you">
               <fieldset class="jw-section">
-                <legend>References</legend>
-                <div class="jw-subhead">Reference One</div>
-                <div class="jw-grid">
-                  <div class="form-field"><label>Name</label><input class="form-input" name="ref1Name" maxlength="120" /></div>
-                  <div class="form-field"><label>Phone</label><input class="form-input" type="tel" name="ref1Phone" maxlength="30" /></div>
-                  <div class="form-field"><label>Relationship</label><input class="form-input" name="ref1Relationship" maxlength="80" /></div>
-                  <div class="form-field"><label>Occupation</label><input class="form-input" name="ref1Occupation" maxlength="100" /></div>
-                </div>
-                <div class="jw-subhead">Reference Two</div>
-                <div class="jw-grid">
-                  <div class="form-field"><label>Name</label><input class="form-input" name="ref2Name" maxlength="120" /></div>
-                  <div class="form-field"><label>Phone</label><input class="form-input" type="tel" name="ref2Phone" maxlength="30" /></div>
-                  <div class="form-field"><label>Relationship</label><input class="form-input" name="ref2Relationship" maxlength="80" /></div>
-                  <div class="form-field"><label>Occupation</label><input class="form-input" name="ref2Occupation" maxlength="100" /></div>
-                </div>
-              </fieldset>
-            </div>
+                <legend>People who can vouch for you</legend>
 
-            <!-- STEP 10 · Guarantor -->
-            <div class="wizard-step" data-step="Guarantor">
-              <fieldset class="jw-section">
-                <legend>Guarantor</legend>
-                <p class="jw-note">A guarantor provides an extra layer of accountability when we assign you to clients' homes and businesses.</p>
+                <div class="jw-subhead">Guarantor <span class="req-star">*</span></div>
+                <p class="jw-note">Your guarantor stands behind you when we send you into a client's home or business. Someone established who has known you a while &mdash; not a parent or sibling.</p>
                 <div class="jw-grid">
-                  <div class="form-field"><label>Full Name</label><input class="form-input" name="guarantorName" maxlength="120" /></div>
-                  <div class="form-field"><label>Relationship</label><input class="form-input" name="guarantorRelationship" maxlength="80" /></div>
-                  <div class="form-field"><label>Phone Number</label><input class="form-input" type="tel" name="guarantorPhone" maxlength="30" /></div>
+                  <div class="form-field"><label>Full Name <span class="req-star">*</span></label><input class="form-input" name="guarantorName" required maxlength="120" /></div>
+                  <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" name="guarantorPhone" required maxlength="30" /></div>
+                  <div class="form-field"><label>Relationship <span class="req-star">*</span></label><input class="form-input" name="guarantorRelationship" required maxlength="80" /></div>
                   <div class="form-field"><label>Occupation</label><input class="form-input" name="guarantorOccupation" maxlength="100" /></div>
                   <div class="form-field jw-span-2"><label>Residential Address</label><input class="form-input" name="guarantorAddress" maxlength="300" /></div>
                   <div class="form-field jw-span-2"><label>Means of Identification <span class="jw-opt">(optional upload)</span></label><input class="form-input form-file" type="file" name="guarantorId" accept=".pdf,image/*" /></div>
                 </div>
+
+                <div class="jw-subhead">Emergency contact <span class="req-star">*</span></div>
+                <p class="jw-note">Who we call if something happens to you on a job.</p>
+                <div class="jw-grid">
+                  <div class="form-field"><label>Full Name <span class="req-star">*</span></label><input class="form-input" name="emergencyName" required maxlength="120" /></div>
+                  <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" name="emergencyPhone" required maxlength="30" /></div>
+                  <div class="form-field"><label>Relationship</label><input class="form-input" name="emergencyRelationship" maxlength="80" /></div>
+                  <div class="form-field"><label>Address</label><input class="form-input" name="emergencyAddress" maxlength="300" /></div>
+                </div>
+
+                <div class="jw-subhead">References <span class="jw-opt">(optional)</span></div>
+                <p class="jw-note">People who have seen your work. One is plenty.</p>
+                <div class="jw-grid">
+                  <div class="form-field"><label>Name</label><input class="form-input" name="ref1Name" maxlength="120" /></div>
+                  <div class="form-field"><label>Phone</label><input class="form-input" type="tel" inputmode="tel" name="ref1Phone" maxlength="30" /></div>
+                  <div class="form-field"><label>Relationship</label><input class="form-input" name="ref1Relationship" maxlength="80" /></div>
+                  <div class="form-field"><label>Occupation</label><input class="form-input" name="ref1Occupation" maxlength="100" /></div>
+                </div>
+                <details class="jw-more">
+                  <summary>Add a second reference</summary>
+                  <div class="jw-grid">
+                    <div class="form-field"><label>Name</label><input class="form-input" name="ref2Name" maxlength="120" /></div>
+                    <div class="form-field"><label>Phone</label><input class="form-input" type="tel" inputmode="tel" name="ref2Phone" maxlength="30" /></div>
+                    <div class="form-field"><label>Relationship</label><input class="form-input" name="ref2Relationship" maxlength="80" /></div>
+                    <div class="form-field"><label>Occupation</label><input class="form-input" name="ref2Occupation" maxlength="100" /></div>
+                  </div>
+                </details>
               </fieldset>
             </div>
 
-            <!-- STEP 11 · Declarations -->
-            <div class="wizard-step" data-step="Review & Declarations">
+            <!-- ══ STEP 7 · Declarations ═════════════════════════ -->
+            <div class="wizard-step" data-step="Declarations">
               <fieldset class="jw-section">
                 <legend>Declarations</legend>
                 <label class="form-consent-row" for="jwCertify">

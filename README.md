@@ -499,9 +499,19 @@ right edge, which is a tablet in landscape. Tables scroll inside their own box
 
 ### The worker application (`/apply`)
 
-Eleven steps, up to thirteen documents, and the single most important form on
-the site — it is where the workforce comes from. Three things about it are
+Seven steps, up to thirteen documents, and the single most important form on
+the site — it is where the workforce comes from. Four things about it are
 deliberate and easy to break by accident:
+
+**Answers are saved to the applicant's device as they type.** Seven steps is
+fifteen minutes; a phone ringing, a tab reclaimed by Android or a flaky
+reload used to wipe every answer, and nobody retypes fifteen minutes of forms
+— they just stop applying, silently. Files are not saved (they cannot be
+serialised) and **neither is the identity number** — a NIN in `localStorage`
+on a shared or borrowed phone is a real exposure for very little convenience.
+The draft clears on submit. Every storage call is wrapped: it throws outright
+in Safari private mode, and a form that dies because it could not save a
+draft is worse than one that never saved.
 
 **It runs in focus mode.** The route passes `bodyClass: 'focus-mode'`, and
 `body.focus-mode` in `style.css` hides the nav, the hero and the footer. The
@@ -523,9 +533,28 @@ Cloudinary files PDFs under `resource_type: image`, so a width transformation
 applied to a CV **rasterises it** — three pages become one JPEG and the original
 is gone.
 
-    node scripts/check-apply.js
+    node scripts/check-apply.js        # properties of the files
+    node scripts/check-apply-draft.js  # a real browser: 7 steps, reload, typo guard
 
-asserts all three, plus that no submit path can leave the button spinning.
+assert all of that, plus that no submit path can leave the button spinning,
+and that the identity number never reaches `localStorage`.
+
+**It was eleven steps.** Length is the biggest cause of abandonment on a form
+like this, and several steps held three fields on one topic. Grouped now the
+way an applicant thinks about themselves: about you · your work · your
+experience · your documents · identity · people who vouch for you ·
+declarations. Four 2,000-character essays became two — "describe a difficult
+project" and "what makes you different" are interview questions, worth asking
+a person out loud once they are worth an interview. Both fields stay on the
+model so older applications still render in full.
+
+**Guarantor and emergency contact are required**, and were entirely optional
+before — on a form for people sent into strangers' homes. Three questions were
+added that used to be discovered in an interview or after hiring: which areas
+they can work in (EBUTECH dispatches by location and only knew where they
+*lived*), how they travel, and whether they have a smartphone — the whole job
+lifecycle runs in the app, so "no" ends it, and it should end it on step 2
+rather than three weeks in.
 
 **Every application has a reference** — `EBA-XXXXXXX`, generated at submit
 (`utils/applicationRef.js`), shown on the success screen, sent in the

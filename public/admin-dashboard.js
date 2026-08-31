@@ -2521,6 +2521,8 @@ function renderApplicationDetail(a) {
       di('Employment status', a.employmentStatus), di('Availability', a.availability),
       di('Works weekends', a.canWorkWeekends), di('Owns tools', a.ownsTools),
       di('Worked with customers', a.workedWithCustomers), di('Willing to travel', a.willingToTravel),
+      di('Travels by', a.transport), di('Has a smartphone', a.hasSmartphone),
+      a.serviceAreas ? `<div class="detail-item full"><div class="detail-label">Areas they can work</div><div class="detail-value">${esc(a.serviceAreas)}</div></div>` : '',
     ]) + (a.toolsDescription ? `<div class="detail-item full"><div class="detail-label">Tools</div><div class="detail-value">${esc(a.toolsDescription)}</div></div>` : ''))}
 
     ${screening ? sect('Screening', grid([screening])) : ''}

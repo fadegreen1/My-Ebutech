@@ -129,6 +129,10 @@ exports.submitApplication = async (req, res, next) => {
       canWorkWeekends: yesNo(b.canWorkWeekends),
       expectedMonthlyIncome: str(b.expectedMonthlyIncome, 60),
 
+      serviceAreas: str(b.serviceAreas, 300),
+      transport: str(b.transport, 40) || '',
+      hasSmartphone: yesNo(b.hasSmartphone),
+
       emergencyContact: {
         name: str(b.emergencyName, 120),
         relationship: str(b.emergencyRelationship, 80),

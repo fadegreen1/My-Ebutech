@@ -111,6 +111,20 @@ const applicationSchema = new mongoose.Schema(
     canWorkWeekends:    { type: String, enum: YES_NO },
     expectedMonthlyIncome: { type: String, trim: true, maxlength: 60 },
 
+    /* ── Where and how they can actually work ─────────────────────────────
+       EBUTECH dispatches by location. Until these existed the form told us
+       where an applicant LIVED and never where they would WORK, which is the
+       thing an assignment actually turns on — and left two facts to be
+       discovered in an interview that a single question settles.
+
+       `hasSmartphone` in particular: the whole job lifecycle — accepting a
+       job, "on my way", the arrival code, marking it done — happens in the
+       app. An applicant without a smartphone cannot work here, and finding
+       that out after screening wastes their time and ours. */
+    serviceAreas: { type: String, trim: true, maxlength: 300 },
+    transport: { type: String, enum: ['Own car', 'Motorcycle', 'Public transport', 'On foot', ''] },
+    hasSmartphone: { type: String, enum: YES_NO },
+
     // ── Emergency contact ─────────────────────────────────────────────────
     emergencyContact: {
       name: { type: String, trim: true, maxlength: 120 },

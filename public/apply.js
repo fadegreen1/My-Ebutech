@@ -91,7 +91,19 @@
     });
     opts.push('<option>Other</option>');
     prof.innerHTML = opts.join('');
+    // The draft may have been restored before this list arrived over the
+    // network, in which case the applicant's saved profession had nowhere to
+    // go. Put it back now that the options exist.
+    if (pendingProfession) {
+      prof.value = pendingProfession;
+      if (prof.value) {
+        otherWrap.classList.toggle('jw-hidden', prof.value !== 'Other');
+        refreshNav();
+      }
+      pendingProfession = null;
+    }
   }
+  var pendingProfession = null;
 
   fetch('/api/professions?forApplication=1', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
@@ -109,6 +121,85 @@
   var owns = document.getElementById('jwOwnsTools');
   var toolsWrap = document.getElementById('jwToolsWrap');
   owns.addEventListener('change', function () { toolsWrap.classList.toggle('jw-hidden', owns.value !== 'Yes'); updateHeight(); });
+
+  /* No smartphone: say so, immediately, and do not block them.
+     The whole job lifecycle happens in the app, so this genuinely rules the
+     work out — but the honest thing is to explain that at the moment they
+     answer, not to lock the form and leave them wondering, and not to let them
+     upload thirteen documents first. They can still submit; we simply both
+     know where it stands, and the answer is on the record for the reviewer. */
+  var smartphone = document.getElementById('jwSmartphone');
+  var smartphoneWarn = document.getElementById('jwSmartphoneWarn');
+  if (smartphone && smartphoneWarn) {
+    smartphone.addEventListener('change', function () {
+      smartphoneWarn.classList.toggle('jw-hidden', smartphone.value !== 'No');
+      updateHeight();
+    });
+  }
+
+  /* ── Email typo guard ───────────────────────────────────────
+     Every reply about this application goes to one address. A slip in the
+     domain — gmial, yahooo, hotmial — is silent: the form accepts it, the
+     confirmation bounces into nothing, and the applicant concludes EBUTECH
+     ignored them. Nobody ever finds out.
+
+     A suggestion, never a correction. "gmail.co" is a real domain in some
+     countries and an applicant's address is theirs to get right; this offers
+     the fix and they tap it or ignore it. */
+  var emailEl = document.getElementById('jwEmail');
+  var emailFix = document.getElementById('jwEmailFix');
+  var emailFixBtn = document.getElementById('jwEmailFixBtn');
+
+  var COMMON_DOMAINS = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'live.com', 'aol.com'];
+
+  // Levenshtein, capped: only a domain within two edits of a common one is a
+  // plausible typo. Anything further away is somebody's real company domain.
+  function editDistance(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 99;
+    var prev = [];
+    for (var j = 0; j <= b.length; j++) prev[j] = j;
+    for (var i = 1; i <= a.length; i++) {
+      var cur = [i];
+      for (var k = 1; k <= b.length; k++) {
+        cur[k] = Math.min(prev[k] + 1, cur[k - 1] + 1, prev[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  function suggestEmail(value) {
+    var at = String(value || '').lastIndexOf('@');
+    if (at < 1) return null;
+    var local = value.slice(0, at);
+    var domain = value.slice(at + 1).toLowerCase();
+    if (!domain || COMMON_DOMAINS.indexOf(domain) !== -1) return null;
+    for (var i = 0; i < COMMON_DOMAINS.length; i++) {
+      var d = COMMON_DOMAINS[i];
+      if (editDistance(domain, d) <= 2) return local + '@' + d;
+    }
+    return null;
+  }
+
+  if (emailEl && emailFix && emailFixBtn) {
+    var showSuggestion = function () {
+      var s = suggestEmail(emailEl.value.trim());
+      emailFixBtn.textContent = s || '';
+      emailFix.classList.toggle('jw-hidden', !s);
+      updateHeight();
+    };
+    // On blur, not on every keystroke — "chidi@g" is not a typo, it is someone
+    // halfway through typing.
+    emailEl.addEventListener('blur', showSuggestion);
+    emailFixBtn.addEventListener('click', function () {
+      emailEl.value = emailFixBtn.textContent;
+      emailFix.classList.add('jw-hidden');
+      mark(emailEl, false);
+      refreshNav();
+      saveDraft();
+      updateHeight();
+    });
+  }
 
   // ── Photo of the applicant: camera, OR upload ──────────────
   //
@@ -297,6 +388,8 @@
       else if (el.type === 'checkbox') bad = !el.checked;
       else bad = !el.value || !el.value.trim();
       if (el.id === 'jwEmail' && el.value && el.value.trim() && !EMAIL_RE.test(el.value.trim())) { bad = true; fail('Please enter a valid email address, e.g. name@example.com'); }
+      // A required field left blank is one thing; a required field the browser
+      // filled with whitespace is another. Both are caught above.
       if (markFields) mark(el, bad);
       if (bad && !msg) fail(el.type === 'file' ? 'Please upload the required file(s) in this step.' : 'Please complete the required fields in this step.');
     });
@@ -362,9 +455,123 @@
     goTo(current + 1);
   });
 
+  /* ── The draft ──────────────────────────────────────────────────────────
+     This is the single biggest silent loss on the form, and it was invisible
+     because the people it happened to never came back to say so. Seven steps
+     is fifteen minutes of typing; a phone ringing, a browser tab reclaimed by
+     Android to free memory, a flaky connection reloading the page, an
+     accidental Back — and every answer was gone. Nobody retypes fifteen
+     minutes of forms. They just do not apply.
+
+     Answers are kept on the applicant's own device and never sent anywhere.
+     Deliberately NOT saved:
+       • Files. They cannot be serialised, and a half-restored form that
+         claims to still hold your ID would be worse than one that asks again.
+       • The ID number. A NIN sitting in localStorage on a shared or borrowed
+         phone — most Nigerian internet cafés, and plenty of households — is
+         a real exposure for a convenience worth very little.
+     The draft is cleared the moment the application is submitted.
+
+     Every localStorage access is wrapped: it throws outright in Safari private
+     mode and where a browser is set to block site data, and a form that dies
+     because it could not save a draft is far worse than one that never saved. */
+  var DRAFT_KEY = 'ebutech.apply.draft.v1';
+  var DRAFT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000; // a fortnight, then it is stale
+  var SKIP_FIELDS = ['idNumber'];
+
+  var draftBox = document.getElementById('jwDraft');
+  var draftText = document.getElementById('jwDraftText');
+  var draftClear = document.getElementById('jwDraftClear');
+
+  function draftFields() {
+    return Array.prototype.filter.call(
+      form.querySelectorAll('input, select, textarea'),
+      function (el) {
+        if (!el.name || el.type === 'file') return false;
+        return SKIP_FIELDS.indexOf(el.name) === -1;
+      }
+    );
+  }
+
+  var saveTimer = null;
+  function saveDraft() {
+    clearTimeout(saveTimer);
+    // Debounced: this fires on every keystroke, and serialising ~60 fields on
+    // each one is wasted work on a low-end phone.
+    saveTimer = setTimeout(function () {
+      try {
+        var data = { at: Date.now(), step: current, values: {} };
+        draftFields().forEach(function (el) {
+          if (el.type === 'checkbox') { if (el.checked) data.values[el.name] = true; return; }
+          if (el.value) data.values[el.name] = el.value;
+        });
+        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+      } catch (e) { /* private mode, quota, blocked storage — carry on */ }
+    }, 400);
+  }
+
+  function clearDraft() {
+    try { window.localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function restoreDraft() {
+    var data;
+    try {
+      var raw = window.localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      data = JSON.parse(raw);
+    } catch (e) { return; }
+    if (!data || !data.values || !Date.now || (Date.now() - (data.at || 0)) > DRAFT_MAX_AGE_MS) {
+      clearDraft();
+      return;
+    }
+
+    var filled = 0;
+    draftFields().forEach(function (el) {
+      if (!Object.prototype.hasOwnProperty.call(data.values, el.name)) return;
+      var v = data.values[el.name];
+      if (el.type === 'checkbox') { el.checked = !!v; filled += 1; return; }
+      // A <select> whose options load over the network (profession) may not
+      // hold this value yet — fillProfessions() re-applies the draft when it
+      // finishes, so skipping it here is not a loss.
+      if (el.tagName === 'SELECT' && !Array.prototype.some.call(el.options, function (o) { return o.value === v; })) {
+        if (el === prof) pendingProfession = v;
+        return;
+      }
+      el.value = v;
+      filled += 1;
+    });
+    if (!filled) return;
+
+    // Fields whose visibility depends on an answer have to catch up.
+    if (prof) otherWrap.classList.toggle('jw-hidden', prof.value !== 'Other');
+    if (owns) toolsWrap.classList.toggle('jw-hidden', owns.value !== 'Yes');
+    if (smartphone && smartphoneWarn) smartphoneWarn.classList.toggle('jw-hidden', smartphone.value !== 'No');
+    if (dob.value) dob.dispatchEvent(new Event('change'));
+
+    if (draftBox && draftText) {
+      draftText.textContent = 'We brought back what you had already filled in. '
+        + 'Your files are the one thing we could not keep — please attach them again.';
+      draftBox.hidden = false;
+    }
+    // Back to the step they were on, but never onto a step whose files are
+    // now missing: land them one step earlier rather than on a locked screen.
+    var step = Math.max(0, Math.min(steps.length - 1, Number(data.step) || 0));
+    if (step > 0) goTo(step);
+    updateHeight();
+    refreshNav();
+  }
+
+  if (draftClear) {
+    draftClear.addEventListener('click', function () {
+      clearDraft();
+      window.location.reload();
+    });
+  }
+
   // Live gating: re-check the current step as the user edits it.
-  form.addEventListener('input', function (e) { mark(e.target, false); wizMsg.textContent = ''; refreshNav(); });
-  form.addEventListener('change', refreshNav);
+  form.addEventListener('input', function (e) { mark(e.target, false); wizMsg.textContent = ''; refreshNav(); saveDraft(); });
+  form.addEventListener('change', function () { refreshNav(); saveDraft(); });
 
   // ── Submit ─────────────────────────────────────────────────
   function showMsg(text, type) {
@@ -423,6 +630,10 @@
         document.getElementById('wizViewport').style.display = 'none';
         document.querySelector('.wizard-nav').style.display = 'none';
         document.querySelector('.wizard-progress').style.display = 'none';
+        // It is submitted; the draft has done its job and the answers should
+        // not sit on the device (often a shared one) any longer.
+        clearDraft();
+        if (draftBox) draftBox.hidden = true;
         label.textContent = 'Application submitted';
         // The reference goes on screen as well as in the email, so someone on a
         // borrowed phone or a mistyped address still leaves with it.
@@ -468,4 +679,6 @@
   window.addEventListener('load', updateHeight);
   window.addEventListener('beforeunload', stopStream);
   goTo(0);
+  // After goTo(0), so restoring can move the applicant back to their step.
+  restoreDraft();
 })();
