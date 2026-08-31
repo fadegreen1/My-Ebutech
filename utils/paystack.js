@@ -44,7 +44,18 @@ async function api(path, { method = 'GET', body } = {}) {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || json.status === false) {
-      throw new Error(json.message || `Paystack ${path} failed (${res.status})`);
+      /* Carry the HTTP status and Paystack's own wording on the error.
+         Without them every failure looks identical to the caller, and the two
+         that matter most need OPPOSITE responses: "we could not find that
+         account" is the worker's problem to fix, while "this business is not
+         allowed to resolve accounts" is EBUTECH's — and telling a worker to
+         re-check a correct account number because our Paystack account is not
+         activated is worse than saying nothing. */
+      const err = new Error(json.message || `Paystack ${path} failed (${res.status})`);
+      err.status = res.status;
+      err.paystackMessage = json.message || null;
+      err.paystackCode = json.code || null;
+      throw err;
     }
     return json.data;
   } finally {

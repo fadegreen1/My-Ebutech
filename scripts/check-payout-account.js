@@ -50,12 +50,32 @@ const PIN = '4821';
    and this check would not notice. */
 const paystack = require(path.join(root, 'utils/paystack'));
 const resolveCalls = [];
-paystack.listBanks = async () => [{ name: 'Zenith Bank', code: '057', slug: 'zenith-bank' }];
-paystack.resolveAccount = async ({ accountNumber }) => {
-  resolveCalls.push(accountNumber);
+
+/* A Paystack failure carries the HTTP status and Paystack's own wording, the
+   same as utils/paystack.js attaches on a real one. Faking a bare Error would
+   test a shape production never produces — and would land in the classifier's
+   "no status, assume the network died" branch, hiding the very bug this
+   section exists to catch. */
+function psError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  e.paystackMessage = message;
+  return e;
+}
+
+// The controller DESTRUCTURES these at require time, so it binds whatever is
+// here now and never sees a later reassignment. The indirection through
+// `resolveImpl` is what lets a test swap the behaviour mid-run.
+let resolveImpl = async ({ accountNumber }) => {
   if (accountNumber === ACCOUNT) return { account_number: ACCOUNT, account_name: 'OKONKWO CHIDI EMEKA' };
   if (accountNumber === OTHER_ACCOUNT) return { account_number: OTHER_ACCOUNT, account_name: 'ADEBAYO TUNDE' };
-  throw new Error('Could not resolve account name');
+  throw psError(422, 'Could not resolve account name. Check parameters or try again.');
+};
+
+paystack.listBanks = async () => [{ name: 'Zenith Bank', code: '057', slug: 'zenith-bank' }];
+paystack.resolveAccount = async (args) => {
+  resolveCalls.push(args.accountNumber);
+  return resolveImpl(args);
 };
 paystack.createTransferRecipient = async () => ({ recipient_code: 'RCP_stub123' });
 
@@ -221,7 +241,52 @@ server.listen(0, async () => {
   ok(controller.payoutBlockReason(current) !== null, 'An unreviewed mismatched account is payable.');
   ok(notices.email.length === 1, 'A CHANGE of account sent no notice.');
 
-  /* ══ 8. Every change is on the record ══════════════════════════════════ */
+  /* ══ 8. A failure says WHOSE problem it is ═════════════════════════════
+     These all used to be one message — "check the number and the bank" —
+     which is actively harmful when the fault is ours: a worker whose account
+     number is perfectly correct retypes it ten times and gives up on getting
+     paid. The split matters because the bank list works on any Paystack key
+     while account resolution needs an ACTIVATED business, so "dropdown fills
+     in, every check fails" is OUR problem wearing the worker's clothes. */
+  const fail = (status, message) => {
+    resolveImpl = async () => { throw psError(status, message); };
+  };
+
+  fail(403, 'You are not allowed to perform this action');
+  const notActivated = await req('POST', '/payout/resolve', { bankCode: '057', accountNumber: ACCOUNT });
+  ok(notActivated.status === 503,
+     `An unactivated Paystack business answered ${notActivated.status}, not 503.`);
+  ok(notActivated.json && /problem on our side/i.test(notActivated.json.message),
+     'When OUR Paystack account cannot resolve, the worker is still told to check '
+     + 'their own account number. They will retype a correct number until they give up.');
+
+  fail(401, 'Invalid key');
+  const badKey = await req('POST', '/payout/resolve', { bankCode: '057', accountNumber: ACCOUNT });
+  ok(badKey.status === 503, 'A rejected Paystack key is reported as the worker\'s mistake.');
+
+  fail(429, 'Too many requests');
+  const limited = await req('POST', '/payout/resolve', { bankCode: '057', accountNumber: ACCOUNT });
+  ok(limited.status === 429, 'Paystack rate-limiting us is reported as a bad account number.');
+
+  fail(502, 'Bad gateway');
+  const down = await req('POST', '/payout/resolve', { bankCode: '057', accountNumber: ACCOUNT });
+  ok(down.status === 503, 'Paystack being down is reported as a bad account number.');
+
+  // And the one case where it IS the worker's to fix.
+  fail(422, 'Could not resolve account name. Check parameters or try again.');
+  const wrongAccount = await req('POST', '/payout/resolve', { bankCode: '057', accountNumber: ACCOUNT });
+  ok(wrongAccount.status === 422, 'A genuinely unknown account is not reported as a 422.');
+  ok(wrongAccount.json && /Check the number/i.test(wrongAccount.json.message),
+     'A genuinely wrong account number does not tell the worker to check it.');
+
+  // No failure path may ever answer without a message: the client falls back
+  // to a generic when `message` is missing, and that generic is unactionable.
+  [notActivated, badKey, limited, down, wrongAccount].forEach((r) => {
+    ok(r.json && typeof r.json.message === 'string' && r.json.message.length > 10,
+       `A failure came back with no usable message (HTTP ${r.status}).`);
+  });
+
+  /* ══ 9. Every change is on the record ══════════════════════════════════ */
   const history = current.payout.history || [];
   ok(history.length === 2, `The change history has ${history.length} entries, expected 2.`);
   ok(history[0].action === 'set' && history[1].action === 'changed',

@@ -618,7 +618,19 @@ paying into a spouse's or parent's account is common and legitimate, and it is
 also exactly what a diverted payout looks like. `PATCH
 /api/admin/workers/:id/payout` is how a human resolves it.
 
-    node scripts/check-payout-account.js
+**If "Check this account" always fails, the account number is the last thing
+to suspect.** `GET /bank` (the dropdown) works on any valid Paystack key,
+including a test key and an unactivated business. `GET /bank/resolve` needs a
+**live key on an ACTIVATED business**. So "the bank list fills in and every
+account check fails" is the signature of a test key or unfinished Paystack
+compliance — and it must never be reported to the worker as their mistake,
+because they will retype a correct number until they give up on being paid.
+Failures are classified for exactly that reason: ours answers 503 and logs
+loudly, theirs answers 422.
+
+    node scripts/check-payout-account.js       # the security properties
+    node scripts/check-payout-paystack.js      # is the integration alive?
+    node scripts/check-payout-paystack.js 9119182515 999992   # end to end
 
 ### The worker record (admin)
 

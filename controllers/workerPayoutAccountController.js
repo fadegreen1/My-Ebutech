@@ -72,6 +72,66 @@ function namesLookAlike(bankName, workerName) {
   return shared.length >= Math.min(2, Math.min(a.length, b.length));
 }
 
+/**
+ * Turn a Paystack resolve failure into the right thing to say.
+ *
+ * These used to collapse into one message — "we could not find that account,
+ * check the number and the bank" — and that is actively harmful when the fault
+ * is ours: a worker whose account number is perfectly correct re-types it ten
+ * times, concludes the app is broken, and gives up on getting paid. Whose
+ * problem it is determines what we say and, just as importantly, what gets
+ * logged loudly enough for somebody to fix it.
+ *
+ * The distinction that matters most in practice: `GET /bank` (the bank list)
+ * works on any valid Paystack key, including a test key and an unactivated
+ * business. `GET /bank/resolve` does NOT — it needs the business activated.
+ * So a payout screen where the bank dropdown fills in but every account check
+ * fails is the signature of an unactivated or test Paystack account, and it
+ * should read as our problem on screen, not the worker's.
+ */
+function resolveFailureError(e, workerNumber, ip) {
+  const status = e && e.status;
+  const psMsg = String((e && e.paystackMessage) || e.message || '');
+  const tag = `worker ${workerNumber} [${ip}]`;
+
+  // Ours: the key is rejected, or the business is not allowed to do this.
+  if (status === 401 || status === 403) {
+    logger.error(
+      `PAYSTACK CANNOT RESOLVE ACCOUNTS — ${status}: "${psMsg}". `
+      + 'The bank list works on any key but /bank/resolve needs an ACTIVATED live '
+      + 'business. No worker can add a payout account until this is fixed. '
+      + 'Run: node scripts/check-payout-paystack.js'
+    );
+    return new AppError(
+      'We cannot check bank accounts at the moment — this is a problem on our side, '
+      + 'not with your account number. Our team has been alerted. Please try again later.', 503
+    );
+  }
+
+  // Ours: we are calling Paystack too fast, or they are rate-limiting us.
+  if (status === 429) {
+    logger.error(`Paystack rate-limited account resolution — ${tag}: "${psMsg}"`);
+    return new AppError(
+      'Too many account checks right now. Please wait a minute and try again.', 429
+    );
+  }
+
+  // Theirs, or transient: Paystack is down, or the request timed out.
+  if (!status || status >= 500 || /abort|timeout|fetch failed|network/i.test(psMsg)) {
+    logger.error(`Paystack unreachable during account resolve — ${tag}: "${psMsg}"`);
+    return new AppError(
+      'We could not reach the bank checking service. Please try again in a moment.', 503
+    );
+  }
+
+  // The worker's to fix: wrong number, wrong bank, or a genuinely unknown
+  // account. This is the ONLY case where it is right to point at their input.
+  logger.warn(`Account resolve rejected — ${tag}: ${status} "${psMsg}"`);
+  return new AppError(
+    'We could not find that account. Check the number and that you picked the right bank.', 422
+  );
+}
+
 /** The worker-safe view. Never carries the account number or recipient code. */
 function payoutView(worker) {
   const p = worker.payout || {};
@@ -150,13 +210,7 @@ exports.resolvePayoutAccount = async (req, res, next) => {
     try {
       resolved = await resolveAccount({ accountNumber, bankCode });
     } catch (e) {
-      // Paystack's own message is the useful one ("Could not resolve account
-      // name") — but it is not repeated verbatim, because it sometimes carries
-      // integration detail a worker should not be reading.
-      logger.warn(`Account resolve failed for worker ${req.worker.workerNumber}: ${e.message}`);
-      return next(new AppError(
-        'We could not find that account. Check the number and that you picked the right bank.', 422
-      ));
+      return next(resolveFailureError(e, req.worker.workerNumber, req.ip));
     }
 
     const accountName = String(resolved.account_name || '').trim();
@@ -213,9 +267,7 @@ exports.setPayoutAccount = async (req, res, next) => {
     try {
       resolved = await resolveAccount({ accountNumber, bankCode });
     } catch (e) {
-      return next(new AppError(
-        'We could not find that account. Check the number and that you picked the right bank.', 422
-      ));
+      return next(resolveFailureError(e, worker.workerNumber, req.ip));
     }
     const accountName = String(resolved.account_name || '').trim();
     if (!accountName) {

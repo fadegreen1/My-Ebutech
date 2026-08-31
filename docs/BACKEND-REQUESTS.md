@@ -1198,7 +1198,12 @@ GET  /api/worker/payout/banks    (protectWorker)
 POST /api/worker/payout/resolve  (protectWorker, 20 / 15 min)
   { bankCode, accountNumber }
   → { data: { accountName, matchesYou } }      // saves NOTHING
-  422 when the number is not 10 digits, or the bank cannot find the account
+  422  the number is not 10 digits, or the bank cannot find that account
+       — the WORKER's to fix, so it is right to point at their input
+  429  we are being rate-limited; tell them to wait a minute
+  503  OUR problem (Paystack key rejected, business not activated, provider
+       down). NEVER tell the worker to check their account number on a 503 —
+       they will retype a correct one until they give up on being paid.
 
 POST /api/worker/payout          (protectWorker, 20 / 15 min)
   { bankCode, accountNumber, pin }
@@ -1234,6 +1239,11 @@ The full account number and the provider token are **never** returned.
    name they agreed to for an account they no longer typed.
 3. **A save costs the PIN**, and the server re-resolves regardless of what the
    client sends — a name in the request body is ignored.
+4. **Show the server's `message`, and never a generic.** Every failure here
+   carries one, and the difference between "check your account number" and
+   "this is our problem, not yours" is the difference between a worker fixing
+   it in ten seconds and a worker giving up. If a response ever arrives with no
+   `message`, show the HTTP status rather than swallowing it.
 
 ### Behaviour to render
 

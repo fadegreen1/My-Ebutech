@@ -219,7 +219,25 @@
     }, 3200);
   }
 
-  // ── API ──────────────────────────────────────────────────────────────────
+  /* ── API ──────────────────────────────────────────────────────────────────
+     Every failure here ends in a sentence a worker can act on, and — when the
+     server did not give us one — in something SUPPORT can act on.
+
+     This used to collapse every unexplained failure to "Request failed.",
+     which is the worst possible message: it tells the worker nothing, and it
+     tells whoever they report it to nothing either. It cost a real debugging
+     session on the payout screen, where "Request failed." could equally have
+     meant a wrong account number, an expired session, a rate limit, or our
+     Paystack account not being allowed to check accounts at all.
+
+     Three cases the old version got wrong:
+       • a body that is not JSON at all (a gateway or proxy error page) threw
+         a raw "Unexpected token '<'" at the worker
+       • a JSON body with no `message` produced the useless generic
+       • the HTTP status — the single most diagnostic fact — was discarded
+
+     The status is now always carried, on the error and in the text of last
+     resort, so a screenshot of the failure is enough to place it. */
   function api(path, method, body) {
     return fetch(path, {
       method: method || 'GET',
@@ -230,10 +248,32 @@
       body: body ? JSON.stringify(body) : undefined,
     }).then(function (res) {
       if (res.status === 401) { signOutLocal(); throw new Error('Your session has expired.'); }
-      return res.json().then(function (d) {
-        if (!res.ok) throw new Error((d && d.message) || 'Request failed.');
-        return d;
+      // Read as text first: a proxy, a gateway timeout or a crash returns HTML,
+      // and res.json() on that rejects with a parser error nobody can read.
+      return res.text().then(function (raw) {
+        var d = null;
+        try { d = raw ? JSON.parse(raw) : null; } catch (e) { /* not JSON */ }
+        if (res.ok) return d;
+
+        var msg = d && typeof d === 'object' && d.message;
+        if (!msg) {
+          // Nothing usable from the server. Say what we DO know, plainly, and
+          // put the status where it can be read off a screenshot.
+          msg = res.status >= 500
+            ? 'Something went wrong on our side (error ' + res.status + '). Please try again in a moment.'
+            : 'That request was refused (error ' + res.status + '). Please try again.';
+        }
+        var err = new Error(msg);
+        err.status = res.status;
+        err.body = raw ? String(raw).slice(0, 300) : '';
+        throw err;
       });
+    }, function (netErr) {
+      // fetch itself rejected: no connection, DNS, or the request was cut off.
+      var err = new Error('We could not reach EBUTECH. Check your connection and try again.');
+      err.status = 0;
+      err.cause = netErr && netErr.message;
+      throw err;
     });
   }
 
