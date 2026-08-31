@@ -12,6 +12,8 @@ const siteContentController = require('../controllers/siteContentController');
 const serviceCatalogController = require('../controllers/serviceCatalogController');
 const professionController = require('../controllers/professionController');
 const workerController = require('../controllers/workerController');
+const workerPayoutAccount = require('../controllers/workerPayoutAccountController');
+const workerRecord = require('../controllers/workerRecordController');
 const applicationController = require('../controllers/professionalApplicationController');
 const paymentController = require('../controllers/paymentController');
 const payoutController = require('../controllers/payoutController');
@@ -96,7 +98,13 @@ router.get('/workers/:id', protect, workerController.getWorker);
 router.post('/workers', protect, workerRules, validate, workerController.createWorker);
 // (Re)send a worker's portal login / set-PIN link.
 router.post('/workers/:id/send-login', protect, restrictTo('admin'), workerController.sendWorkerLogin);
+// Everything held about one worker, on one printable page. The bank account is
+// masked on it unless a MAIN admin passes ?reveal=1, which is audited.
+router.get('/workers/:id/record', protect, workerRecord.getWorkerRecord);
 router.patch('/workers/:id', protect, workerController.updateWorker);
+// Review a worker's payout account: approve a name that did not match, reject
+// one, or (main admin only) lift the 48-hour change hold early.
+router.patch('/workers/:id/payout', protect, workerPayoutAccount.adminSetPayoutStatus);
 router.delete(
   '/workers/:id',
   protect,

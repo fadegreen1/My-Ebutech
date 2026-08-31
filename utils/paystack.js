@@ -93,6 +93,69 @@ function createDedicatedAccount({ customerCode, preferredBank }) {
   });
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   PAYING WORKERS OUT — the other direction
+   ══════════════════════════════════════════════════════════════════════════
+   Everything above collects money TO EBUTECH. These three send it out again,
+   and they exist to answer one question before a naira moves: does this
+   account number really belong to this worker?
+
+   The sequence matters and is not optional:
+     listBanks()          → the worker PICKS their bank; nobody types a name
+     resolveAccount()     → the BANK tells us whose account that number is
+     createTransferRecipient() → Paystack keeps the details, we keep a token
+
+   Without the resolve step, one transposed digit in a ten-digit NUBAN sends a
+   worker's month to a stranger, and it is gone. With it, the worker sees the
+   real account holder's name before they confirm, and we get an independent
+   statement of who owns the account rather than trusting what was typed.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* The bank list changes rarely and is identical for every worker, so it is
+   cached in memory for an hour. Without this, every worker opening the payout
+   screen costs a Paystack round trip before the form can even render. */
+let bankCache = { at: 0, list: null };
+const BANK_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Banks that can receive a transfer, for a country.
+ * @returns {Promise<Array<{name: string, code: string, slug: string}>>}
+ */
+async function listBanks({ country = 'nigeria' } = {}) {
+  if (bankCache.list && Date.now() - bankCache.at < BANK_TTL_MS) return bankCache.list;
+  const data = await api(`/bank?country=${encodeURIComponent(country)}&perPage=200`);
+  const list = (data || [])
+    .filter((b) => b && b.name && b.code)
+    .map((b) => ({ name: b.name, code: b.code, slug: b.slug }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  bankCache = { at: Date.now(), list };
+  return list;
+}
+
+/**
+ * Ask the bank who owns an account number.
+ * @returns {Promise<{account_number: string, account_name: string}>}
+ * Throws with Paystack's own message when the account cannot be found — which
+ * is itself the useful answer, and is passed to the worker as "we could not
+ * find that account" rather than being swallowed.
+ */
+function resolveAccount({ accountNumber, bankCode }) {
+  return api(`/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`);
+}
+
+/**
+ * Register a transfer recipient. Paystack holds the bank details from here on
+ * and hands back a token; we store the TOKEN, never the raw account number in
+ * the clear. Same idea as a card vault, in the paying-out direction.
+ * @returns {Promise<{recipient_code: string, details: object}>}
+ */
+function createTransferRecipient({ name, accountNumber, bankCode, currency = 'NGN' }) {
+  return api('/transferrecipient', {
+    method: 'POST',
+    body: { type: 'nuban', name, account_number: accountNumber, bank_code: bankCode, currency },
+  });
+}
+
 /** Verify a Paystack webhook signature (HMAC SHA512 of the raw body). */
 function verifySignature(rawBody, signature) {
   if (!paystackEnabled() || !signature) return false;
@@ -109,5 +172,8 @@ module.exports = {
   verifyTransaction,
   createCustomer,
   createDedicatedAccount,
+  listBanks,
+  resolveAccount,
+  createTransferRecipient,
   verifySignature,
 };

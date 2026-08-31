@@ -584,6 +584,59 @@ name against it, not a side effect of browsing.
 
 drives the real route and fails if any of that stops being true.
 
+### Worker payout accounts
+
+Where an approved worker's money lands. **Never collected on the application
+form** — only from a worker who has been approved, has a worker number and can
+sign in. Most applicants are not hired; holding their bank details would be a
+liability bought for nothing.
+
+Three things make it safe, and none are decoration:
+
+1. **The bank confirms the name, not the worker.** A ten-digit NUBAN with one
+   transposed digit is a valid account belonging to a stranger, and the money
+   is gone. The account is resolved with Paystack, the worker sees the real
+   account holder's name, and only then is anything saved. What is stored as
+   `accountName` is the bank's answer — the server re-resolves and ignores any
+   name in the request body.
+2. **A change costs the PIN**, so a stolen session alone cannot redirect pay.
+3. **A change starts a 48-hour hold**, and `runPayouts` honours it — checked
+   *before* jobs are claimed, so a held worker's jobs stay unsettled for the
+   next run rather than being marked paid against a payout that never moves.
+   The worker is told by email **and** SMS, on channels an attacker holding a
+   session does not control. That window is the difference between catching it
+   and losing the money.
+
+The account number is AES-256-GCM encrypted and `select: false`; Paystack
+holds the real details behind `recipientCode`, so a transfer never needs the
+plaintext. **No BVN** — Paystack does not need one to pay a NUBAN account, so
+collecting it would be a standing liability for no gain. `country` and
+`method` exist so a second rail is another method, not a migration.
+
+A name that does not match goes to `pending_review`, not straight through:
+paying into a spouse's or parent's account is common and legitimate, and it is
+also exactly what a diverted payout looks like. `PATCH
+/api/admin/workers/:id/payout` is how a human resolves it.
+
+    node scripts/check-payout-account.js
+
+### The worker record (admin)
+
+`GET /api/admin/workers/:id/record` — everything EBUTECH holds about one
+worker on one printable page, for the day somebody has to answer "tell me
+everything about this person". Conduct flags lead it; then identity, standing,
+the payout account, **every change ever made to that account with timestamps
+and IPs**, payouts (USD only), every job with the client's own words, and the
+application they came in on. `?download=1` saves it.
+
+The bank account is masked by default for everyone, main admin included;
+`?reveal=1` is main-admin only and is written to the worker's own payout
+history, so one table answers both "who changed this" and "who has looked at
+it". The PIN hash, the provider token and the confidential NGN payout
+internals never appear.
+
+    node scripts/check-worker-record.js
+
 ---
 
 ## Keeping the docs true

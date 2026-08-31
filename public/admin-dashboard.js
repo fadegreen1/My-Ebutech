@@ -984,6 +984,24 @@ async function loadWorkers() {
   }
 }
 
+/* Can this worker actually be paid? The payout run silently skips anyone who
+   cannot be, so without this column the first anyone hears of it is the
+   worker asking where their money is. "Review" and "Held" both need somebody
+   to act, so they read as gold rather than grey. */
+function payoutPill(w) {
+  const p = (w && w.payout) || {};
+  const held = p.holdUntil && new Date(p.holdUntil) > new Date();
+  if (!p.accountLast4) return '<span class="badge badge-draft">Not set up</span>';
+  if (p.status === 'rejected') return '<span class="badge badge-cancelled">Rejected</span>';
+  if (p.status === 'pending_review') return '<span class="badge badge-pending">Review</span>';
+  if (held) return '<span class="badge badge-progress">Held 48h</span>';
+  if (p.status === 'verified') {
+    return `<span class="badge badge-published">Ready</span>`
+      + `<div class="td-sub">${esc(p.bankName || '')} ••${esc(p.accountLast4)}</div>`;
+  }
+  return '<span class="badge badge-draft">—</span>';
+}
+
 function renderWorkersTable() {
   const wrap = document.getElementById('workersTableWrap');
   if (!state.workers.length) {
@@ -999,18 +1017,21 @@ function renderWorkersTable() {
         ? `<span class="prof-extra" title="Also: ${esc((w.professions || []).join(', '))}">+${(w.professions || []).length}</span>`
         + `<div class="prof-also">${esc((w.professions || []).join(' · '))}</div>`
         : ''}</td>
-      <td><span class="worker-code-pill">${esc(w.verificationCode)}</span></td>
+      <td><span class="worker-code-pill">${esc(w.verificationCode)}</span>
+        ${w.workerNumber ? `<div class="app-ref" style="margin-top:4px">${esc(w.workerNumber)}</div>` : ''}</td>
+      <td>${payoutPill(w)}</td>
       <td><span class="badge ${w.isActive ? 'badge-published' : 'badge-draft'}">${w.isActive ? 'Active' : 'Inactive'}</span>
         ${w.isActive ? `<div style="margin-top:4px">${dutyBadge(w)}</div>` : ''}</td>
       <td style="white-space:nowrap;">
         <button class="btn btn-outline btn-sm" onclick="openWorkerModal('${w._id}')">Edit</button>
+        <a class="btn btn-outline btn-sm" href="/api/admin/workers/${w._id}/record" target="_blank" rel="noopener">Record</a>
         <button class="btn btn-outline btn-sm${offClass()}"${offAttr()} onclick="sendWorkerLogin('${w._id}', ${esc(JSON.stringify(w.fullName))})" title="Send this worker their portal login / set-PIN link">Login</button>
         <button class="btn btn-danger btn-sm${offClass()}"${offAttr()} onclick="deleteWorker('${w._id}')">Del</button>
       </td>
     </tr>`).join('');
   wrap.innerHTML = `
     <table class="data-table">
-      <thead><tr><th>Name</th><th>Location</th><th>Phone</th><th>Profession</th><th>Verification Code</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Location</th><th>Phone</th><th>Profession</th><th>Codes</th><th>Payout</th><th>Status</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
 }

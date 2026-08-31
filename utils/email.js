@@ -979,6 +979,39 @@ const sendWorkerPayoutEmail = async ({ name, email, amountUsd, status, portalUrl
 };
 
 /* ══════════════════════════════════════════════════════════════════════
+   WORKER — the payout account was set or changed
+   This is a SECURITY notice, not a receipt, and it is written like one. It
+   goes out on every change including the worker's own, because the whole
+   value of it is reaching a worker whose session someone else is sitting in:
+   an attacker who redirects a payout cannot stop this landing in the real
+   worker's inbox. Carries the last four digits only, and no amounts.
+   ══════════════════════════════════════════════════════════════════════ */
+const sendPayoutAccountChangedEmail = async ({ name, email, bankName, last4, isChange, holdUntil }) => {
+  const verb = isChange ? 'changed' : 'set up';
+  const when = holdUntil
+    ? new Date(holdUntil).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : null;
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Security notice</p>
+    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Your payout account was ${verb}</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">Hello ${name || 'there'}, the bank account EBUTECH sends your payouts to was just ${verb}.</p>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 18px;text-align:center;font-family:${FONT_STACK};">
+      <p style="margin:0;font-size:18px;font-weight:800;color:${COLOR.text};">${bankName || 'Bank'} &middot; ****${last4 || ''}</p>
+    </div>
+    ${when ? `<p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">For your protection, payouts are paused until <strong style="color:${COLOR.text};">${when}</strong> while this change settles.</p>` : ''}
+    <p style="margin:0 0 8px;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};"><strong>If this was not you, contact EBUTECH immediately.</strong> Someone may have access to your account.</p>
+    <p style="margin:18px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">EBUTECH will never ask you for your PIN, by phone, email or message.</p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `Security: your payout account was ${verb} — EBUTECH`,
+    html: emailShell({ preheader: `Your EBUTECH payout account was ${verb}`, bodyHtml }),
+    text: `Your payout account was ${verb}.\n\nHello ${name || 'there'}, the bank account EBUTECH sends your payouts to was just ${verb}: ${bankName || 'Bank'} ****${last4 || ''}.\n${when ? `\nFor your protection, payouts are paused until ${when} while this change settles.\n` : ''}\nIF THIS WAS NOT YOU, CONTACT EBUTECH IMMEDIATELY.\n\nEBUTECH will never ask you for your PIN.`,
+  });
+  logger.info(`Payout-account ${verb} notice sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
    CLIENT — "find my bookings" recovery list
    Clients have no accounts, so a reinstalled app loses their tracking codes.
    This is the recovery path: the list only ever goes to the address that owns
@@ -1160,6 +1193,7 @@ module.exports = {
   sendClientPaymentRequestEmail,
   sendClientPaymentReceiptEmail,
   sendWorkerPayoutEmail,
+  sendPayoutAccountChangedEmail,
   emailEnabled,
   verifyEmailTransport,
 };

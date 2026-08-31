@@ -1175,6 +1175,89 @@ because the `EBA-…` / `EBW-…` distinction matters anywhere either is display
 
 ---
 
+## Worker payout accounts — ✅ built · ⚠️ THE APP NEEDS THIS SCREEN
+
+Approved workers now tell EBUTECH where their money goes. The website portal
+has the screen; **the app does not yet, and a worker who only uses the app
+currently has no way to get paid.** This is the contract to build against.
+
+**Bank details are never collected on the application form** — only after
+approval, from a worker who has a worker number and can sign in. Most
+applicants are not hired, and holding the bank details of people we have no
+relationship with is a liability bought for nothing.
+
+### The endpoints
+
+```
+GET  /api/worker/payout          (protectWorker)
+  → { data: { payout, paystackReady } }
+
+GET  /api/worker/payout/banks    (protectWorker)
+  → { data: [ { name, code, slug } ] }        // the worker PICKS; never types
+
+POST /api/worker/payout/resolve  (protectWorker, 20 / 15 min)
+  { bankCode, accountNumber }
+  → { data: { accountName, matchesYou } }      // saves NOTHING
+  422 when the number is not 10 digits, or the bank cannot find the account
+
+POST /api/worker/payout          (protectWorker, 20 / 15 min)
+  { bankCode, accountNumber, pin }
+  → { message, data: { payout } }
+  401 wrong PIN · 422 bad account · 502 provider failure
+```
+
+`payout` is:
+
+```jsonc
+{
+  "status": "not_started|pending_review|verified|on_hold|rejected",
+  "country": "NG", "method": "bank_transfer_ng",
+  "bankName": "Zenith Bank",
+  "accountLast4": "6789",
+  "accountName": "OKONKWO CHIDI EMEKA",  // what the BANK said, not what they typed
+  "holdUntil": "2026-09-02T10:00:00Z",   // null unless a hold is running
+  "verifiedAt": "…", "updatedAt": "…",
+  "isSetUp": true
+}
+```
+
+The full account number and the provider token are **never** returned.
+
+### Three things the app must not skip
+
+1. **Resolve before save, and show the name.** A ten-digit NUBAN with one
+   transposed digit is a valid account belonging to a stranger, and a transfer
+   to it is gone. The worker has to SEE the account holder's name and confirm
+   it. Do not build a form that saves straight from the number.
+2. **Editing the number after a name comes back invalidates that name.** Clear
+   `accountName` on any edit and make them check again, or the screen shows a
+   name they agreed to for an account they no longer typed.
+3. **A save costs the PIN**, and the server re-resolves regardless of what the
+   client sends — a name in the request body is ignored.
+
+### Behaviour to render
+
+- A save always starts a **48-hour hold**: payout runs skip the worker, and
+  they get an email and an SMS. Show `holdUntil` and say why — being paid late
+  without knowing the reason is worse than the delay.
+- `pending_review` means the account name did not look like theirs. Not
+  rejected (family accounts are legitimate) — a human is checking. Say so.
+- **No amounts anywhere on this screen.** It is about where money goes, never
+  how much (standing rule 3). Earnings stay on their own screen, in USD.
+
+### Admin side
+
+```
+PATCH /api/admin/workers/:id/payout   { action: 'approve'|'reject'|'release', note }
+  release is MAIN ADMIN only — it lifts the 48-hour hold early.
+GET   /api/admin/workers/:id/record   ?download=1  ?reveal=1 (main admin, audited)
+```
+
+`GET /api/admin/workers` now returns `payout` on each row, and matches
+`workerNumber` in `search`.
+
+---
+
 ## Worker portal (website) rebuilt to match the app — ✅ built
 
 `/worker` and `/worker/dashboard` were a dark-only, single-page job list. They

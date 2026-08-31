@@ -51,6 +51,11 @@
     jobsError: null,
     earningsError: null,
     uploading: false,
+    // ── Payout account ──
+    payout: null,        // null = not loaded
+    payoutError: null,
+    banks: null,         // Paystack's bank list, fetched once per session
+    payoutForm: null,    // { open, bankCode, accountNumber, accountName, matchesYou, error, busy }
     // Job threads, keyed by job id. Opened on demand rather than fetched for
     // every job in the list: a worker with eight jobs does not want eight
     // conversations loaded to look at one of them.
@@ -153,6 +158,16 @@
   function fmtDate(iso) {
     try {
       return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) { return ''; }
+  }
+
+  // Used where a worker needs the hour as well as the day — a payout hold
+  // lifting "on Tuesday" is not enough to plan around.
+  function fmtDateTime(iso) {
+    try {
+      return new Date(iso).toLocaleString('en-NG', {
+        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+      });
     } catch (e) { return ''; }
   }
 
@@ -339,6 +354,80 @@
       state.earningsError = null;
     }).catch(function (err) {
       state.earningsError = err.message || 'Could not load your earnings.';
+    });
+  }
+
+  // ── Payout account ─────────────────────────────────────────────────────
+  function loadPayout() {
+    return api('/api/worker/payout').then(function (d) {
+      state.payout = (d.data && d.data.payout) || null;
+      state.payoutError = null;
+    }).catch(function (err) {
+      state.payoutError = err.message || 'Could not load your payout account.';
+    });
+  }
+
+  function loadBanks() {
+    if (state.banks) return Promise.resolve();
+    return api('/api/worker/payout/banks').then(function (d) {
+      state.banks = d.data || [];
+    }).catch(function () {
+      // Not fatal on its own: the form renders and says so when they try.
+      state.banks = null;
+    });
+  }
+
+  /** Read whatever is in the form's fields right now, before a re-render. */
+  function readPayoutForm() {
+    var f = state.payoutForm || {};
+    var bank = document.getElementById('pyBank');
+    var acct = document.getElementById('pyAcct');
+    if (bank) f.bankCode = bank.value;
+    if (acct) f.accountNumber = acct.value.replace(/\D/g, '');
+    return f;
+  }
+
+  /* Ask the bank whose account this is. Nothing is saved here — this exists so
+     the worker looks at a real name and confirms it before any money is ever
+     pointed at the account. */
+  function checkPayoutAccount() {
+    var f = readPayoutForm();
+    f.error = null;
+    f.accountName = null;
+    if (!f.bankCode) { f.error = 'Choose your bank first.'; render(); return; }
+    if (!/^\d{10}$/.test(f.accountNumber || '')) {
+      f.error = 'A Nigerian account number is 10 digits.'; render(); return;
+    }
+    f.busy = true;
+    render();
+    api('/api/worker/payout/resolve', 'POST', { bankCode: f.bankCode, accountNumber: f.accountNumber })
+      .then(function (d) {
+        f.accountName = (d.data && d.data.accountName) || null;
+        f.matchesYou = !!(d.data && d.data.matchesYou);
+      })
+      .catch(function (err) { f.error = err.message || 'We could not check that account.'; })
+      .then(function () { f.busy = false; render(); });
+  }
+
+  function savePayoutAccount() {
+    var f = readPayoutForm();
+    var pinEl = document.getElementById('pyPin');
+    var pin = pinEl ? pinEl.value : '';
+    f.error = null;
+    if (!pin) { f.error = 'Enter your PIN to confirm.'; render(); return; }
+    f.busy = true;
+    render();
+    api('/api/worker/payout', 'POST', {
+      bankCode: f.bankCode, accountNumber: f.accountNumber, pin: pin,
+    }).then(function (d) {
+      state.payout = (d.data && d.data.payout) || state.payout;
+      state.payoutForm = null;
+      toast(d.message || 'Payout account saved.', 'ok');
+      render();
+    }).catch(function (err) {
+      f.error = err.message || 'We could not save that account.';
+      f.busy = false;
+      render();
     });
   }
 
@@ -1024,6 +1113,25 @@
       h += '</div></div>';
     }
 
+    /* Where the money goes. Prompted, not buried, when it is not set up:
+       earnings that cannot be sent anywhere are the one thing on this screen
+       a worker needs to act on, and it is worth more than a settings row. */
+    var py = state.payout;
+    if (py && !py.isSetUp) {
+      h += '<button class="row row-prompt" data-go="payout">' +
+        '<span class="row-icon">' + icon('i-wallet') + '</span>' +
+        '<span class="row-body"><span class="row-label">Set up where you get paid</span>' +
+        '<span class="row-hint">We cannot send your earnings until we know where to send them.</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    } else {
+      h += group('Payouts', [
+        rowBtn('i-wallet', 'Payout account',
+          py && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : 'Where your money goes',
+          'data-go="payout"'),
+      ]);
+    }
+
     h += '<p class="hint" style="text-align:center">Payouts are processed periodically and reach your account within 2 business days.</p>';
     return h;
   }
@@ -1071,6 +1179,7 @@
       rowBtn('i-jobs', 'My jobs', 'Assigned, active and finished', 'data-go="jobs"'),
       rowBtn('i-chat', 'EBUCHAT', chatRowHint(), 'data-go="chats"'),
       rowBtn('i-wallet', 'Earnings and payouts', "What you've earned and been paid", 'data-go="earnings"'),
+      rowBtn('i-shield', 'Payout account', 'Where your money is sent', 'data-go="payout"'),
       rowBtn('i-id', 'My EBUTECH ID', 'The code your client checks', 'data-go="id"'),
     ]);
 
@@ -1174,6 +1283,155 @@
     '</div>';
   }
 
+  /* ══════════════════════════════════════════════════════════════════════
+     PAYOUT ACCOUNT — where the worker's money lands
+     ══════════════════════════════════════════════════════════════════════
+     Three screens in one view, because they are one task:
+
+       nothing set up   → explain, then "Add your bank account"
+       the form         → pick bank, type the 10 digits, CONFIRM THE NAME
+       set up           → what is on file, and how to change it
+
+     The middle screen is the point of the whole feature. A ten-digit account
+     number with one transposed digit is a valid account belonging to a
+     stranger, and a transfer to it is gone for good. So nothing is saved
+     until the worker has SEEN the real account holder's name — asked of the
+     bank, not typed by them — and said yes, that is me.
+
+     NOTHING ON THIS SCREEN SHOWS AN AMOUNT. It is about where money goes,
+     never how much or how it is worked out (standing rule 3). Earnings live
+     on their own screen, in USD.
+     ══════════════════════════════════════════════════════════════════════ */
+  function viewPayout() {
+    var p = state.payout;
+    var f = state.payoutForm;
+    var h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
+        '<h1 class="h1">Payout account</h1>' +
+        '<button class="btn btn-quiet btn-sm" data-go="earnings">Done</button>' +
+      '</div>';
+
+    if (!p) {
+      if (state.payoutError) {
+        return h + '<div class="empty">' +
+          '<div class="empty-circle">' + icon('i-wallet') + '</div>' +
+          '<div class="empty-title">Could not load your payout account</div>' +
+          '<p class="empty-text">' + esc(state.payoutError) + '</p>' +
+          '<button class="btn btn-quiet btn-sm" style="margin-top:16px" data-retry-payout>Try again</button>' +
+        '</div>';
+      }
+      return h + '<div class="skeleton skeleton-card"></div>';
+    }
+
+    // ── The form (adding or changing) ─────────────────────────────────────
+    if (f && f.open) {
+      h += '<div class="group"><div class="group-body" style="padding:16px 15px">';
+
+      h += '<label class="field-label" for="pyBank">Your bank</label>';
+      if (!state.banks) {
+        h += '<div class="skeleton" style="height:44px;border-radius:10px"></div>';
+      } else {
+        h += '<select class="field" id="pyBank"><option value="">Choose your bank</option>' +
+          state.banks.map(function (b) {
+            return '<option value="' + esc(b.code) + '"' + (f.bankCode === b.code ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+          }).join('') + '</select>';
+      }
+
+      h += '<label class="field-label" for="pyAcct" style="margin-top:14px">Account number</label>' +
+        '<input class="field" id="pyAcct" inputmode="numeric" autocomplete="off" maxlength="10" ' +
+          'placeholder="10 digits" value="' + esc(f.accountNumber || '') + '" data-payout-acct />';
+
+      if (f.error) h += '<p class="py-err">' + esc(f.error) + '</p>';
+
+      // The confirmation. This is the safety step, so it does not look like a
+      // detail — it looks like the decision it is.
+      if (f.accountName) {
+        h += '<div class="py-confirm">' +
+          '<div class="py-confirm-label">This account belongs to</div>' +
+          '<div class="py-confirm-name">' + esc(f.accountName) + '</div>' +
+          (f.matchesYou
+            ? '<div class="py-confirm-ok">' + icon('i-check') + ' Matches your name</div>'
+            : '<div class="py-confirm-warn">This is not your name. That is fine if it is your ' +
+              'own account under a different spelling, or a family account — we will check it ' +
+              'before your first payout.</div>') +
+        '</div>';
+
+        h += '<label class="field-label" for="pyPin" style="margin-top:14px">Enter your PIN to confirm</label>' +
+          '<input class="field" id="pyPin" type="password" inputmode="numeric" autocomplete="off" ' +
+            'maxlength="12" placeholder="Your worker PIN" data-payout-pin />' +
+          '<p class="hint">We ask for your PIN because this decides where your money goes.</p>';
+      }
+
+      h += '<div style="display:flex;gap:10px;margin-top:16px">' +
+        '<button class="btn btn-quiet" data-payout-cancel>Cancel</button>' +
+        (f.accountName
+          ? '<button class="btn btn-primary" style="flex:1" data-payout-save' + (f.busy ? ' disabled' : '') + '>' +
+            (f.busy ? 'Saving…' : 'Save this account') + '</button>'
+          : '<button class="btn btn-primary" style="flex:1" data-payout-check' + (f.busy ? ' disabled' : '') + '>' +
+            (f.busy ? 'Checking…' : 'Check this account') + '</button>') +
+      '</div>';
+
+      h += '</div></div>';
+      h += '<p class="hint" style="text-align:center">EBUTECH will never ask for your PIN by phone, email or message.</p>';
+      return h;
+    }
+
+    // ── Nothing set up yet ────────────────────────────────────────────────
+    if (!p.isSetUp) {
+      h += '<div class="py-intro">' +
+        '<div class="py-intro-icon">' + icon('i-wallet') + '</div>' +
+        '<div class="py-intro-title">Set up where you get paid</div>' +
+        '<p class="py-intro-text">Add the bank account your payouts should go to. ' +
+          'We check the account with your bank first, so your money never goes to the wrong place.</p>' +
+      '</div>';
+      h += '<button class="btn btn-primary btn-block" data-payout-open>Add your bank account</button>';
+      h += '<p class="hint" style="text-align:center;margin-top:14px">' +
+        'You can keep working before this is set up &mdash; your earnings are already counting. ' +
+        'They just cannot be sent until we know where to send them.</p>';
+      return h;
+    }
+
+    // ── Set up ────────────────────────────────────────────────────────────
+    var STATUS = {
+      verified: ['Ready', 'var(--success)'],
+      pending_review: ['Being checked', 'var(--gold-deep)'],
+      on_hold: ['On hold', 'var(--gold-deep)'],
+      rejected: ['Not accepted', 'var(--danger, #c62828)'],
+      not_started: ['Not set up', 'var(--text-faint)'],
+    };
+    var st = STATUS[p.status] || STATUS.not_started;
+
+    h += '<div class="py-card">' +
+      '<div class="py-card-bank">' + esc(p.bankName || 'Bank') + '</div>' +
+      '<div class="py-card-acct">&bull;&bull;&bull;&bull;&nbsp;&bull;&bull;&bull;&bull;&nbsp;&bull;&bull;&nbsp;' + esc(p.accountLast4 || '') + '</div>' +
+      (p.accountName ? '<div class="py-card-name">' + esc(p.accountName) + '</div>' : '') +
+      '<div class="py-card-status" style="color:' + st[1] + '">' + esc(st[0]) + '</div>' +
+    '</div>';
+
+    // A hold is explained, never silent. Being paid late without knowing why
+    // is worse than the delay.
+    if (p.holdUntil) {
+      h += '<div class="notice">' +
+        '<span class="notice-icon">' + icon('i-shield') + '</span>' +
+        '<span class="notice-text">Payouts are paused until <strong>' + esc(fmtDateTime(p.holdUntil)) + '</strong> ' +
+          'because these details changed recently. This protects you if someone else ever gets into your account. ' +
+          'Nothing is lost &mdash; your earnings are still counting.</span>' +
+      '</div>';
+    }
+    if (p.status === 'pending_review') {
+      h += '<div class="notice">' +
+        '<span class="notice-icon">' + icon('i-shield') + '</span>' +
+        '<span class="notice-text">The name on this account is different from yours, so someone at EBUTECH ' +
+          'is checking it. You do not need to do anything.</span>' +
+      '</div>';
+    }
+
+    h += '<button class="btn btn-quiet btn-block" style="margin-top:14px" data-payout-open>Change this account</button>';
+    h += '<p class="hint" style="text-align:center;margin-top:14px">' +
+      'Whenever this changes we email and text you, and pause payouts for 48 hours. ' +
+      'If you ever get that message and it was not you, contact EBUTECH straight away.</p>';
+    return h;
+  }
+
   function viewId() {
     var w = state.worker || {};
     return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
@@ -1204,6 +1462,7 @@
   var VIEWS = {
     home: viewHome, jobs: viewJobs, earnings: viewEarnings, account: viewAccount,
     id: viewId, chats: viewChats, chat: viewChat, notifications: viewNotifications,
+    payout: viewPayout,
   };
 
   /**
@@ -1223,10 +1482,14 @@
   // The background refresh runs on a timer, so anything a worker is halfway
   // through typing — an arrival code, an amount, a message to the client — is
   // in the path of it.
-  var KEEP_INPUTS = 'input[data-code], input[data-amount], #chatBox';
+  var KEEP_INPUTS = 'input[data-code], input[data-amount], input[data-payout-acct], input[data-payout-pin], #chatBox';
   function inputKey(el) {
     if (el.hasAttribute('data-code')) return 'c:' + el.getAttribute('data-code');
     if (el.hasAttribute('data-amount')) return 'a:' + el.getAttribute('data-amount');
+    // The payout form. The background refresh fires on a timer, and a
+    // half-typed account number or PIN is squarely in the path of it.
+    if (el.hasAttribute('data-payout-acct')) return 'py-acct';
+    if (el.hasAttribute('data-payout-pin')) return 'py-pin';
     // The EBUCHAT composer. There is only ever one on screen, and a half-typed
     // message is exactly what the background refresh would otherwise eat.
     return 'chat';
@@ -1274,7 +1537,9 @@
     // arbitrary tab tells someone they are somewhere they never went.
     var navView = state.view === 'notifications' ? null
       : (state.view === 'id' ? 'account'
-      : (['chats', 'chat'].indexOf(state.view) !== -1 ? 'jobs' : state.view));
+      // The payout account is reached from Earnings, so Earnings stays lit.
+      : (state.view === 'payout' ? 'earnings'
+      : (['chats', 'chat'].indexOf(state.view) !== -1 ? 'jobs' : state.view)));
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(!!navView && t.dataset.view === navView));
     });
@@ -1379,6 +1644,13 @@
    */
   function enterView(view, param) {
     stopThreadPoll();
+    if (view === 'payout') {
+      loadPayout().then(render);
+      // The bank list is only needed if they open the form, but fetching it
+      // now means the select is populated the instant they tap Add, rather
+      // than showing a spinner where the first field should be.
+      loadBanks().then(render);
+    }
     if (view === 'chats') {
       loadConversations().then(render);
     }
@@ -1455,7 +1727,31 @@
   // Toggling writes immediately. On failure the switch is put back where it
   // was and the reason is shown — a settings screen with a Save button invites
   // people to leave without pressing it.
+  /* Editing the bank or the number after a name came back INVALIDATES that
+     name. Without this, someone can confirm "CHIDI OKONKWO", change a digit,
+     and hit Save while the screen still shows the name they agreed to — the
+     server re-resolves so the wrong account could never actually be saved
+     under the right name, but the screen would be lying about what is
+     happening, and on this screen the screen is the safeguard. */
+  viewEl.addEventListener('input', function (e) {
+    var f = state.payoutForm;
+    if (!f || !f.open) return;
+    if (!e.target.closest('[data-payout-acct], #pyBank')) return;
+    if (!f.accountName) return;
+    f.accountName = null;
+    f.matchesYou = false;
+    f.error = null;
+    render();
+  });
+
   viewEl.addEventListener('change', function (e) {
+    var f = state.payoutForm;
+    if (f && f.open && e.target.id === 'pyBank' && f.accountName) {
+      f.accountName = null; f.matchesYou = false; f.error = null;
+      render();
+      return;
+    }
+
     var box = e.target.closest('input[data-pref]');
     if (!box) return;
     var key = box.dataset.pref;
@@ -1484,6 +1780,29 @@
       loadEarnings().then(render);
       return;
     }
+
+    // ── Payout account ──
+    if (e.target.closest('[data-retry-payout]')) {
+      state.payoutError = null;
+      render();
+      loadPayout().then(render);
+      return;
+    }
+    if (e.target.closest('[data-payout-open]')) {
+      // Starts empty even when changing: re-entering the number is the point.
+      // Pre-filling it would let someone confirm an account they never read.
+      state.payoutForm = { open: true, bankCode: '', accountNumber: '' };
+      loadBanks().then(render);
+      render();
+      return;
+    }
+    if (e.target.closest('[data-payout-cancel]')) {
+      state.payoutForm = null;
+      render();
+      return;
+    }
+    if (e.target.closest('[data-payout-check]')) { checkPayoutAccount(); return; }
+    if (e.target.closest('[data-payout-save]')) { savePayoutAccount(); return; }
 
     if (e.target.closest('[data-theme-toggle]')) {
       applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');

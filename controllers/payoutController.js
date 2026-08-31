@@ -17,6 +17,10 @@ const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const { computePayout, usdRate } = require('../utils/payoutEngine');
 const { emailEnabled, sendWorkerPayoutEmail } = require('../utils/email');
+// One definition of "can this worker be paid", shared with the worker's own
+// payout screen. Two copies drifting apart is how money reaches an account
+// that was supposed to be on hold.
+const { payoutBlockReason } = require('./workerPayoutAccountController');
 const { notifyWorker } = require('../utils/push');
 
 // Paid, assigned, not-yet-settled jobs in [start, end).
@@ -122,7 +126,31 @@ exports.runPayouts = async (req, res, next) => {
     if (!runs.length) return next(new AppError('No unsettled paid jobs found for this period.', 400));
 
     const created = [];
+    const skipped = [];
     for (const r of runs) {
+      /* ── IS THERE ANYWHERE SAFE TO SEND IT? ──────────────────────────────
+       *
+       * Checked BEFORE the jobs are claimed, so a worker who cannot be paid
+       * yet keeps their jobs unsettled and is simply picked up by the next
+       * run. Claiming first would mark the work settled against a payout that
+       * must not move, and the jobs would never be eligible again.
+       *
+       * The reason that matters most here is the 48-hour hold after a bank
+       * account changes. That window only protects anyone if the payout run
+       * actually honours it — otherwise a redirected account is paid out
+       * before the worker has read the warning, which is the exact outcome
+       * the hold exists to prevent.
+       *
+       * One definition of "payable", in the payout-account controller, so
+       * this check and the worker's own screen can never disagree. */
+      const blocked = payoutBlockReason(r.worker);
+      if (blocked) {
+        logger.warn(`Payout run: skipping ${r.worker.workerNumber} — ${blocked}. `
+          + 'Their jobs stay unsettled and will be picked up by the next run.');
+        skipped.push({ workerNumber: r.worker.workerNumber, name: r.worker.fullName, reason: blocked });
+        continue;
+      }
+
       /* ── CLAIM THE JOBS FIRST, ATOMICALLY ────────────────────────────────
        *
        * This used to create the Payout and THEN mark the jobs settled, which
@@ -225,11 +253,24 @@ exports.runPayouts = async (req, res, next) => {
       }).catch(() => {});
     }
 
-    logger.info(`Payout run by ${req.admin.email}: ${created.length} workers, $${created.reduce((s, p) => s + p.payoutUsd, 0).toFixed(2)}`);
+    logger.info(`Payout run by ${req.admin.email}: ${created.length} workers, `
+      + `$${created.reduce((s, p) => s + p.payoutUsd, 0).toFixed(2)}`
+      + (skipped.length ? `, ${skipped.length} skipped (no payable account)` : ''));
+
+    /* Skipped workers are REPORTED, not swallowed. Someone who set up their
+       account an hour ago, or whose bank name did not match and is waiting on
+       a review, has to be visible to the admin running this — otherwise they
+       quietly miss payouts and the first anyone hears of it is the worker
+       asking where their money is. */
     res.status(201).json({
       status: 'success',
-      message: `Created ${created.length} payout(s).`,
-      data: { count: created.length, payoutUsdTotal: Math.round(created.reduce((s, p) => s + p.payoutUsd, 0) * 100) / 100 },
+      message: `Created ${created.length} payout(s).`
+        + (skipped.length ? ` ${skipped.length} worker(s) skipped — see below.` : ''),
+      data: {
+        count: created.length,
+        payoutUsdTotal: Math.round(created.reduce((s, p) => s + p.payoutUsd, 0) * 100) / 100,
+        skipped,
+      },
     });
   } catch (err) { next(err); }
 };

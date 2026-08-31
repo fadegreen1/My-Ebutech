@@ -221,6 +221,90 @@ const workerSchema = new mongoose.Schema(
       paymentDiversion: { type: Number, default: 0 },
       impolite: { type: Number, default: 0 },
     },
+
+    /* ── Where this worker's payouts land ──────────────────────────────────
+       Collected AFTER approval, never on the application form. An applicant
+       who is never hired should never have handed us their bank details in
+       the first place: it is a liability we would be holding for nothing, on
+       people we have no relationship with.
+
+       WHAT IS AND IS NOT STORED. The account number is encrypted at rest
+       (AES-256-GCM, utils/fieldCrypto) and `select: false`; day to day the
+       code reads `accountLast4`, which is all any screen needs. Paystack
+       holds the real details behind `recipientCode` — the same idea as a card
+       vault, in the paying-out direction — so a transfer never needs the
+       plaintext at all.
+
+       `accountName` is what the BANK returned for that number, never what the
+       worker typed. That distinction is the whole anti-fraud value of it: it
+       is an independent statement of who owns the account, which is why
+       `nameMatchesWorker` can mean anything.
+
+       DELIBERATELY NOT COLLECTED: BVN. Paystack does not need one to pay a
+       NUBAN account, so holding the BVN of every worker would be a large
+       standing liability bought for no operational gain. If a rail ever
+       genuinely requires it, add it then, encrypted, and not before.
+
+       `country` and `method` exist so this is not Nigeria-shaped forever: a
+       second payout rail becomes another `method`, not a migration. */
+    payout: {
+      status: {
+        type: String,
+        enum: ['not_started', 'pending_review', 'verified', 'on_hold', 'rejected'],
+        default: 'not_started',
+        index: true,
+      },
+      country: { type: String, default: 'NG' },
+      method: { type: String, default: 'bank_transfer_ng' },
+
+      bankName: { type: String, trim: true, maxlength: 120 },
+      bankCode: { type: String, trim: true, maxlength: 20 },
+      accountLast4: { type: String, trim: true, maxlength: 4 },
+      accountNumberEncrypted: { type: String, select: false },
+      // The name the BANK gave for this account — not the one they typed.
+      accountName: { type: String, trim: true, maxlength: 160 },
+      // Whether that name looks like this worker. A mismatch is not always
+      // fraud (a spouse's or parent's account is common and legitimate), so it
+      // routes to a human instead of being blocked outright.
+      nameMatchesWorker: { type: Boolean },
+
+      // Paystack's token for the stored bank details.
+      recipientCode: { type: String, select: false },
+
+      verifiedAt: { type: Date },
+      updatedAtByWorker: { type: Date },
+
+      /* THE CHANGE HOLD, and it is the most important field here.
+
+         The attack this exists for: somebody gets into a worker's portal
+         session or guesses their PIN, swaps the bank account, waits for the
+         next payout run, and the worker's month lands somewhere else. The PIN
+         re-entry on a change raises the bar; this is what makes the attack
+         survivable. For 48 hours after any change to these details, payout
+         runs skip this worker, and the worker is told about the change by
+         email and SMS the moment it happens — through channels an attacker
+         holding a session does not control. That window is the difference
+         between "we caught it" and "the money is gone". */
+      holdUntil: { type: Date },
+
+      /* Every change, forever. Who, when, from where, and what it went from
+         and to (last four only). This is what answers "when did this account
+         change, and was it before or after the payout that went missing" —
+         a question that has no answer at all without a log. */
+      history: {
+        type: [{
+          at: { type: Date, default: Date.now },
+          action: { type: String },     // set | changed | verified | held | released | rejected
+          by: { type: String },         // 'worker' or an admin email
+          bankName: String,
+          accountLast4: String,
+          ip: String,
+          note: String,
+        }],
+        default: [],
+        select: false,
+      },
+    },
   },
   { timestamps: true }
 );

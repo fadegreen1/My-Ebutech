@@ -9,6 +9,7 @@ const authController = require('../controllers/workerAuthController');
 const jobController = require('../controllers/workerJobController');
 const jobMessages = require('../controllers/jobMessageController');
 const payoutController = require('../controllers/payoutController');
+const payoutAccount = require('../controllers/workerPayoutAccountController');
 const notifications = require('../controllers/notificationController');
 const deviceController = require('../controllers/deviceController');
 const { uploadWorkerAvatar } = require('../middleware/avatarUpload');
@@ -79,6 +80,24 @@ router.post('/jobs/:id/messages', protectWorker, jobMessages.workerSend);
 
 // ── Earnings & payout history (worker's own, USD only) ───────────────────────
 router.get('/earnings', protectWorker, payoutController.workerEarnings);
+
+// ── Payout account (where the worker's money lands) ──────────────────────────
+// Collected only after approval — an applicant never hands over bank details.
+// Saving one costs the PIN and starts a 48-hour hold; see the controller.
+// The resolve + save endpoints reach Paystack, so they get their own limiter:
+// account-number enumeration against the bank-resolve API is a real abuse, and
+// it would be on EBUTECH's Paystack account.
+const payoutSetupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.get('/payout', protectWorker, payoutAccount.getPayoutAccount);
+router.get('/payout/banks', protectWorker, payoutAccount.getBanks);
+router.post('/payout/resolve', protectWorker, payoutSetupLimiter, payoutAccount.resolvePayoutAccount);
+router.post('/payout', protectWorker, payoutSetupLimiter, payoutAccount.setPayoutAccount);
 
 // ── Push devices ─────────────────────────────────────────────────────────────
 // The token may be sent in the body on DELETE too — Expo tokens contain [ ],
