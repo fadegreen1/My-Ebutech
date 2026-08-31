@@ -82,35 +82,178 @@
   var toolsWrap = document.getElementById('jwToolsWrap');
   owns.addEventListener('change', function () { toolsWrap.classList.toggle('jw-hidden', owns.value !== 'Yes'); updateHeight(); });
 
-  // ── Live selfie capture ────────────────────────────────────
+  // ── Photo of the applicant: camera, OR upload ──────────────
+  //
+  // The upload path is the important one. getUserMedia is unavailable or
+  // blocked in every in-app browser (WhatsApp, Facebook, Instagram — where most
+  // of this form's traffic arrives), on any non-HTTPS origin, on a desktop with
+  // no webcam, and permanently for anyone who once tapped Deny. This step used
+  // to accept a capture and nothing else, so in all of those cases Next and
+  // Submit stayed locked and the application could not be finished.
   var video = document.getElementById('jwVideo');
   var canvas = document.getElementById('jwCanvas');
   var preview = document.getElementById('jwSelfiePreview');
   var startBtn = document.getElementById('jwStartCam');
   var captureBtn = document.getElementById('jwCapture');
   var retakeBtn = document.getElementById('jwRetake');
+  var selfieFile = document.getElementById('jwSelfieFile');
   var selfieStatus = document.getElementById('jwSelfieStatus');
   var stream = null;
-  function setSelfieStatus(t, ok) { selfieStatus.textContent = t; selfieStatus.style.color = ok ? '#1a7340' : ''; }
-  function stopStream() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+
+  function setSelfieStatus(t, ok) {
+    selfieStatus.textContent = t;
+    selfieStatus.style.color = ok ? '#1a7340' : '';
+  }
+  function stopStream() {
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+  }
+
+  /** One place to accept a photo, whichever way it arrived. */
+  function acceptSelfie(blob, note) {
+    capturedSelfie = blob;
+    preview.src = URL.createObjectURL(blob);
+    preview.classList.remove('jw-hidden');
+    video.classList.add('jw-hidden');
+    captureBtn.classList.add('jw-hidden');
+    retakeBtn.classList.remove('jw-hidden');
+    stopStream();
+    setSelfieStatus(note, true);
+    updateHeight();
+    refreshNav();
+  }
+
+  // Camera is unavailable before anyone even presses: say so up front and point
+  // at the upload, rather than letting them press and be told no.
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    startBtn.classList.add('jw-hidden');
+    setSelfieStatus('Your browser cannot open the camera here. Upload a photo instead.');
+  }
+
   startBtn.addEventListener('click', function () {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setSelfieStatus('Camera not supported on this device/browser.', false); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setSelfieStatus('Your browser cannot open the camera here. Upload a photo instead.', false);
+      return;
+    }
     setSelfieStatus('Requesting camera…');
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false })
-      .then(function (s) { stream = s; video.srcObject = s; video.classList.remove('jw-hidden'); preview.classList.add('jw-hidden'); startBtn.classList.add('jw-hidden'); captureBtn.classList.remove('jw-hidden'); retakeBtn.classList.add('jw-hidden'); setSelfieStatus('Camera ready — position your face and capture.'); })
-      .catch(function () { setSelfieStatus('Camera access was blocked. Please allow it and try again.', false); });
+      .then(function (s) {
+        stream = s; video.srcObject = s;
+        video.classList.remove('jw-hidden');
+        preview.classList.add('jw-hidden');
+        startBtn.classList.add('jw-hidden');
+        captureBtn.classList.remove('jw-hidden');
+        retakeBtn.classList.add('jw-hidden');
+        setSelfieStatus('Camera ready — position your face and capture.');
+        updateHeight();
+      })
+      .catch(function () {
+        // Blocked, dismissed, or no camera. Never a dead end.
+        setSelfieStatus('Camera was blocked. Upload a photo instead, or allow camera access and try again.', false);
+      });
   });
+
   captureBtn.addEventListener('click', function () {
     var w = video.videoWidth || 640, h = video.videoHeight || 480;
-    canvas.width = w; canvas.height = h; canvas.getContext('2d').drawImage(video, 0, 0, w, h);
-    canvas.toBlob(function (blob) {
-      capturedSelfie = blob; preview.src = URL.createObjectURL(blob);
-      preview.classList.remove('jw-hidden'); video.classList.add('jw-hidden');
-      captureBtn.classList.add('jw-hidden'); retakeBtn.classList.remove('jw-hidden');
-      stopStream(); setSelfieStatus('Selfie captured.', true); refreshNav();
-    }, 'image/jpeg', 0.9);
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+    canvas.toBlob(function (blob) { acceptSelfie(blob, 'Photo captured.'); }, 'image/jpeg', 0.9);
   });
-  retakeBtn.addEventListener('click', function () { capturedSelfie = null; preview.classList.add('jw-hidden'); refreshNav(); startBtn.click(); });
+
+  selfieFile.addEventListener('change', function () {
+    var f = selfieFile.files && selfieFile.files[0];
+    if (!f) return;
+    if (!/^image\//.test(f.type)) {
+      setSelfieStatus('That file is not an image. Choose a JPG or PNG.', false);
+      return;
+    }
+    // Shrunk before it is sent. A modern phone photo is 3-8MB, and this step
+    // only has to show a face — sending the original is minutes of somebody's
+    // data for no extra information.
+    downscaleImage(f, 900, function (blob) { acceptSelfie(blob || f, 'Photo added.'); });
+  });
+
+  retakeBtn.addEventListener('click', function () {
+    capturedSelfie = null;
+    selfieFile.value = '';
+    preview.classList.add('jw-hidden');
+    startBtn.classList.remove('jw-hidden');
+    retakeBtn.classList.add('jw-hidden');
+    setSelfieStatus('Take a photo, or upload one.');
+    updateHeight();
+    refreshNav();
+  });
+
+  /** Draw an image file onto a canvas at a capped edge length and re-encode it.
+   *  Falls back to the original on any failure — a smaller file is a nicety,
+   *  finishing the application is not. */
+  function downscaleImage(file, maxEdge, done) {
+    try {
+      var img = new Image();
+      var url = URL.createObjectURL(file);
+      img.onload = function () {
+        try {
+          var scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+          var w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+          var c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (b) { done(b); }, 'image/jpeg', 0.85);
+        } catch (e) { URL.revokeObjectURL(url); done(null); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); done(null); };
+      img.src = url;
+    } catch (e) { done(null); }
+  }
+
+  /* ── Shrink photos before they are ever sent ────────────────
+   *
+   * The single biggest thing that made this form slow. A photo of an ID or a
+   * utility bill off a modern phone is 4-8MB, and an applicant sends up to
+   * thirteen of them. Re-encoded at 1600px they are ~300KB each and still
+   * comfortably legible for verification — the difference between a submission
+   * that takes minutes of somebody's mobile data and one that takes seconds.
+   *
+   * PDFs and Word files are left alone; only image parts are touched. A failure
+   * anywhere here keeps the original: a smaller file is a nicety, finishing the
+   * application is not.
+   */
+  var shrunk = new WeakMap(); // input element -> DataTransfer of shrunk files
+
+  function shrinkFileInput(input) {
+    var files = Array.prototype.slice.call(input.files || []);
+    if (!files.length || typeof DataTransfer === 'undefined') return;
+    var images = files.filter(function (f) { return /^image\//.test(f.type); });
+    if (!images.length) return;
+
+    var done = 0;
+    var out = [];
+    files.forEach(function (f, i) {
+      if (!/^image\//.test(f.type)) { out[i] = f; finish(); return; }
+      downscaleImage(f, 1600, function (blob) {
+        // Only keep the re-encode if it actually saved something.
+        out[i] = (blob && blob.size < f.size)
+          ? new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+          : f;
+        finish();
+      });
+    });
+
+    function finish() {
+      if (++done < files.length) return;
+      try {
+        var dt = new DataTransfer();
+        out.forEach(function (f) { dt.items.add(f); });
+        input.files = dt.files;
+        shrunk.set(input, true);
+      } catch (e) { /* keep the originals */ }
+    }
+  }
+
+  Array.prototype.slice.call(form.querySelectorAll('input[type="file"]')).forEach(function (input) {
+    if (input.id === 'jwSelfieFile') return; // handled by its own path above
+    input.addEventListener('change', function () { shrinkFileInput(input); });
+  });
 
   // ── Per-step validation ────────────────────────────────────
   function mark(el, bad) { if (el) el.style.borderColor = bad ? '#e53935' : ''; }
@@ -136,7 +279,7 @@
       if (bad) fail('Please specify your profession.');
     }
     // Selfie step
-    if (stepEl.querySelector('#jwSelfie') && !capturedSelfie) fail('Please take a live selfie to continue.');
+    if (stepEl.querySelector('#jwSelfie') && !capturedSelfie) fail('Add a photo of yourself — take one with your camera, or upload one.');
     // Declarations step
     if (stepEl.querySelector('#jwCertify')) {
       var c1 = document.getElementById('jwCertify'), c2 = document.getElementById('jwConsent');
@@ -203,19 +346,75 @@
     fd.set('certifyTrue', document.getElementById('jwCertify').checked ? 'true' : 'false');
     fd.set('consentNDPA', document.getElementById('jwConsent').checked ? 'true' : 'false');
 
-    submitBtn.disabled = true; var original = submitBtn.innerHTML; submitBtn.textContent = 'Submitting…';
-    fetch(API_BASE + '/api/careers/apply', { method: 'POST', body: fd })
-      .then(function (res) { return res.text().then(function (t) { return { ok: res.ok, status: res.status, data: t ? JSON.parse(t) : null }; }); })
-      .then(function (r) {
-        if (!r.ok) throw new Error((r.data && r.data.message) || ('Submission failed (status ' + r.status + ').'));
+    submitBtn.disabled = true;
+    var original = submitBtn.innerHTML;
+
+    /* XHR, not fetch, for ONE reason: fetch cannot report upload progress.
+     *
+     * This request carries several megabytes over a mobile connection to an
+     * instance that may have cold-started. The old version showed "Submitting…"
+     * and then nothing, sometimes for a minute or more — so people assumed it
+     * had hung, refreshed, and lost eleven steps of typing. A percentage that
+     * moves is the difference between waiting and giving up.
+     */
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', API_BASE + '/api/careers/apply', true);
+    // Generous, because the alternative is worse: a cold instance plus a slow
+    // link genuinely can take a while, and cutting it off at 30s would fail
+    // submissions that were going to succeed. But NOT unbounded — a request
+    // that will never finish has to end in a message, not a spinner forever.
+    xhr.timeout = 180000;
+
+    function restore() { submitBtn.disabled = false; submitBtn.innerHTML = original; }
+
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) { submitBtn.textContent = 'Submitting…'; return; }
+      var pct = Math.round((e.loaded / e.total) * 100);
+      // 100% uploaded is not 100% done — the server still has to store the
+      // documents. Saying "Uploading 100%" and then sitting there is the same
+      // dead pause this replaced, so the last stretch says what is happening.
+      submitBtn.textContent = pct < 100 ? 'Uploading ' + pct + '%' : 'Finishing…';
+    };
+
+    xhr.onload = function () {
+      var data = null;
+      try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch (e) { /* not JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) {
         stopStream();
         document.getElementById('wizViewport').style.display = 'none';
         document.querySelector('.wizard-nav').style.display = 'none';
         document.querySelector('.wizard-progress').style.display = 'none';
         label.textContent = 'Application submitted';
         showMsg("Application received. We'll review it and be in touch by email. Thank you for applying to EBUTECH.", 'success');
-      })
-      .catch(function (e) { showMsg(e.message, 'error'); submitBtn.disabled = false; submitBtn.innerHTML = original; });
+        return;
+      }
+      showMsg(
+        (data && data.message) || 'Submission failed (status ' + xhr.status + '). Please try again.',
+        'error'
+      );
+      restore();
+    };
+
+    // Every failure path ends in a sentence. NOTHING here leaves the button
+    // spinning, because a form that looks stuck is a form people abandon.
+    xhr.onerror = function () {
+      showMsg(
+        'We could not reach EBUTECH. Check your connection and press Submit again — '
+        + 'nothing you typed has been lost.',
+        'error'
+      );
+      restore();
+    };
+    xhr.ontimeout = function () {
+      showMsg(
+        'That took too long, usually a slow connection. Press Submit again — '
+        + 'nothing you typed has been lost.',
+        'error'
+      );
+      restore();
+    };
+
+    xhr.send(fd);
   });
 
   // ── Init ───────────────────────────────────────────────────

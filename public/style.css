@@ -2578,8 +2578,21 @@ h4 { font-size: 1rem; font-weight: 700; }
   overflow:hidden; margin:12px 0; display:flex; align-items:center; justify-content:center;
 }
 .jw-selfie-media{ width:100%; height:100%; object-fit:cover; display:block; }
-.jw-selfie-actions{ display:flex; gap:10px; flex-wrap:wrap; }
+.jw-selfie-actions{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
 .jw-selfie-actions .btn{ min-height:42px; padding:11px 22px; font-size:14px; }
+/* A <label for> styled as a button, so the file input can be hidden without
+   being unreachable: the label is a real click target and a real focus target
+   for a keyboard or screen reader, which display:none on the input would
+   destroy. `cursor:pointer` because a label does not get one for free. */
+.jw-selfie-actions label.btn{ cursor:pointer; display:inline-flex; align-items:center; }
+.jw-visually-hidden{
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+  overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0;
+}
+/* Keyboard users must still see where they are. The input is invisible, so the
+   ring goes on the label standing in for it. */
+.jw-visually-hidden:focus-visible + .btn,
+.jw-selfie-actions label.btn:focus-visible{ outline:2px solid var(--gold,#c9a227); outline-offset:2px; }
 .jw-selfie-status{ font-size:12.5px; color:var(--gray); margin-top:10px; }
 
 .jw-submit{ width:100%; justify-content:center; margin-top:8px; min-height:54px; font-size:16px; }

@@ -121,7 +121,7 @@
             <div class="wizard-step" data-step="Certifications & Resume">
               <fieldset class="jw-section">
                 <legend>Certifications &amp; Resume</legend>
-                <p class="jw-note">Accepted files: PDF, DOC, DOCX, JPG, PNG. Maximum 10MB per file.</p>
+                <p class="jw-note">PDF, DOC, DOCX, JPG or PNG. Up to 6MB each &mdash; photos are compressed automatically, so a picture off your phone is fine.</p>
                 <div class="jw-grid">
                   <div class="form-field jw-span-2"><label>CV / Resume <span class="req-star">*</span></label><input class="form-input form-file" type="file" name="cv" id="jwCv" accept=".pdf,.doc,.docx" required /></div>
                   <div class="form-field jw-span-2"><label>Professional / Trade Certificate(s)</label><input class="form-input form-file" type="file" name="certificates" multiple accept=".pdf,.doc,.docx,image/*" /></div>
@@ -162,19 +162,44 @@
                   <div class="form-field jw-span-2"><label>Proof of Address <span class="req-star">*</span> <span class="jw-opt">(utility bill within 3 months, bank statement, or tenancy agreement)</span></label><input class="form-input form-file" type="file" name="proofOfAddress" accept=".pdf,image/*" required /></div>
                 </div>
                 <div class="jw-selfie" id="jwSelfie">
-                  <div class="jw-selfie-label">Live Selfie Verification <span class="req-star">*</span></div>
-                  <p class="jw-note">Take a live selfie so we can confirm it matches your ID. This must be completed before you submit.</p>
+                  <div class="jw-selfie-label">Photo of you <span class="req-star">*</span></div>
+                  <p class="jw-note">So we can confirm it matches your ID. Take one now with your camera, or upload a recent photo.</p>
                   <div class="jw-selfie-stage">
                     <video id="jwVideo" autoplay playsinline muted class="jw-selfie-media"></video>
                     <canvas id="jwCanvas" class="jw-selfie-media jw-hidden"></canvas>
-                    <img id="jwSelfiePreview" class="jw-selfie-media jw-hidden" alt="Captured selfie" />
+                    <img id="jwSelfiePreview" class="jw-selfie-media jw-hidden" alt="Your photo" />
                   </div>
                   <div class="jw-selfie-actions">
-                    <button type="button" class="btn btn-outline" id="jwStartCam">Start Camera</button>
-                    <button type="button" class="btn btn-primary jw-hidden" id="jwCapture">Capture Selfie</button>
+                    <button type="button" class="btn btn-outline" id="jwStartCam">Use camera</button>
+                    <button type="button" class="btn btn-primary jw-hidden" id="jwCapture">Capture</button>
                     <button type="button" class="btn btn-outline jw-hidden" id="jwRetake">Retake</button>
+                    <!--
+                      THE WAY OUT, and it is not optional garnish.
+
+                      This step used to accept a live camera capture and nothing
+                      else. getUserMedia is unavailable or blocked in every
+                      in-app browser (WhatsApp, Facebook, Instagram — where most
+                      of this form's traffic arrives from), on any non-HTTPS
+                      origin, on a desktop with no webcam, and permanently for
+                      anyone who once tapped Deny. In all of those the capture
+                      never happened, so Next and Submit stayed locked with no
+                      route past step 7. The application could not be finished
+                      at all, which is exactly what applicants were reporting.
+
+                      `capture="user"` still opens the camera directly on a
+                      phone; on anything else it is an ordinary file picker.
+                    -->
+                    <!-- Input BEFORE the label so the CSS focus ring
+                         (`:focus-visible + .btn`) can reach it: the input is
+                         invisible, so the ring has to land on the label that
+                         stands in for it. -->
+                    <input type="file" id="jwSelfieFile" accept="image/*" capture="user"
+                           class="jw-visually-hidden" />
+                    <label class="btn btn-outline" for="jwSelfieFile" id="jwSelfieUploadBtn">
+                      Upload a photo
+                    </label>
                   </div>
-                  <p class="jw-selfie-status" id="jwSelfieStatus">Camera not started.</p>
+                  <p class="jw-selfie-status" id="jwSelfieStatus">Take a photo, or upload one.</p>
                 </div>
               </fieldset>
             </div>

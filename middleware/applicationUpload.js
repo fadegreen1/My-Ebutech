@@ -96,10 +96,22 @@ const FIELDS = [
   { name: 'guarantorId', maxCount: 1 },
 ];
 
+/* 6MB, not 10, and the reason is memory rather than storage.
+ *
+ * When Cloudinary is on, multer buffers the WHOLE multipart body in RAM before
+ * the handler runs. Thirteen parts at 10MB is 130MB per concurrent request on a
+ * 512MB instance — three applicants at once and the process is killed, taking
+ * the entire site with it, not just the form.
+ *
+ * 6MB is still generous for what is actually being asked for: a CV, photos of
+ * an ID and a utility bill. The page now re-encodes every image before it is
+ * sent (public/apply.js), so a phone photo arrives at roughly 300KB and this
+ * ceiling is only ever reached by a PDF.
+ */
 const upload = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 10 * 1024 * 1024, files: 14 }, // 10MB per file
+  limits: { fileSize: 6 * 1024 * 1024, files: 14 },
 }).fields(FIELDS);
 
 exports.SECURE_DIR = SECURE_DIR;
@@ -109,7 +121,7 @@ exports.uploadApplicationFiles = (req, res, next) => {
     if (err) {
       if (err instanceof multer.MulterError) {
         const messages = {
-          LIMIT_FILE_SIZE: 'Each file must be smaller than 10MB.',
+          LIMIT_FILE_SIZE: 'Each file must be smaller than 6MB. Photos are compressed automatically — a PDF this large usually needs re-saving.',
           LIMIT_FILE_COUNT: 'Too many files uploaded.',
           LIMIT_UNEXPECTED_FILE: 'Unexpected file field in the upload.',
         };

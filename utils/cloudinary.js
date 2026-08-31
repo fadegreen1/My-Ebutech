@@ -78,17 +78,40 @@ function uploadBuffer(buffer, { folder, type = 'upload', resourceType = 'auto' }
  *
  * Accepts multer's array shape (upload.array) or fields shape (upload.fields).
  */
-async function attachUploads(files, { folder, type = 'upload' } = {}) {
+async function attachUploads(files, { folder, type = 'upload', concurrency = 4 } = {}) {
   if (!files) return;
-  const list = Array.isArray(files) ? files : Object.values(files).flat();
-  for (const f of list) {
-    if (!f || !f.buffer) continue; // disk-fallback files have no buffer
-    const result = await uploadBuffer(f.buffer, { folder, type });
-    f.provider = 'cloudinary';
-    f.publicId = result.public_id;
-    f.resourceType = result.resource_type;
-    f.deliveryType = result.type || type;
-    f.url = result.secure_url;
+  const list = (Array.isArray(files) ? files : Object.values(files).flat())
+    .filter((f) => f && f.buffer); // disk-fallback files have no buffer
+
+  /* IN PARALLEL, in batches — this was a sequential `for … await`.
+   *
+   * A worker application carries up to thirteen documents. Uploading them one
+   * at a time meant the applicant's request sat open for the SUM of thirteen
+   * round trips to Cloudinary, on top of their own upload, on an instance that
+   * may have cold-started. That is minutes on a Nigerian mobile connection, and
+   * long enough to hit the platform's request timeout — which the applicant
+   * sees as "Submission failed" after a long wait, with no idea whether it
+   * went through.
+   *
+   * Four at a time rather than all at once: unbounded parallelism would have
+   * thirteen full file buffers in flight simultaneously on a 512MB instance,
+   * which trades a timeout for an out-of-memory kill.
+   */
+  for (let i = 0; i < list.length; i += concurrency) {
+    const batch = list.slice(i, i + concurrency);
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.all(batch.map(async (f) => {
+      const result = await uploadBuffer(f.buffer, { folder, type });
+      f.provider = 'cloudinary';
+      f.publicId = result.public_id;
+      f.resourceType = result.resource_type;
+      f.deliveryType = result.type || type;
+      f.url = result.secure_url;
+      // The buffer has served its purpose. Dropping the reference lets it be
+      // collected while the remaining batches run, instead of holding every
+      // file in memory until the whole request finishes.
+      f.buffer = undefined;
+    }));
   }
 }
 
