@@ -31,9 +31,74 @@
 | **NEW-17** | **Worker sign-in now locks the ACCOUNT after 5 wrong PINs (new 429)** | ✅ built | ✅ already correct |
 | **NEW-18** | **`GET /api/client/bookings` now carries the worker's photo + rating** | ✅ built | ⚠️ read this |
 | **NEW-19** | **The website's client side is now the app's design — no API change** | ✅ done | ℹ️ read this |
+| **NEW-20** | **Avatars are delivered at the size they are painted (photos were slow)** | ✅ built | ℹ️ automatic |
+| **NEW-21** | **`worker` on a chat thread now carries `rating` + `jobsCompleted`** | ✅ built | ⚠️ read this |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
+
+---
+
+## NEW-20 · Avatars come back at the size they are painted
+
+**Nothing to wire — every existing call gets this automatically.**
+
+Photos were slow to appear: in a chat header, in the bookings list, on first
+load. The cause was not caching or the network. Uploads are reduced on the way
+in, but that cap is **1600px** — right for a document photo an admin opens
+full-screen, and roughly 300KB. An avatar is painted at **38–76px**. So every
+list was pulling ~300KB per face to fill a 42px square, and twelve rows of that
+is several megabytes for a screen that shows one.
+
+`utils/cloudinary.js → avatarUrl(url, size)` puts a delivery transform in the
+URL (`w_/h_/c_fill,g_face,f_auto,q_auto,dpr_2.0`). No re-upload, no migration,
+the stored original untouched and still there for the admin record. **A 42px
+avatar goes from ~300KB to ~5KB.**
+
+Applied wherever a face reaches a client: the EBUCHAT thread and inbox,
+`GET /api/client/bookings`, and the public tracker. `scripts/check-photo-size.js`
+asserts it — including that it is idempotent, that it leaves a non-Cloudinary
+URL alone (a worker record can carry one an admin pasted, and a broken avatar
+is worse than a slow one), and that no controller sends a face around it.
+
+**For the app:** nothing changes in your code. If you ever add a screen that
+paints a face much larger than 96px, say so here and the size can be raised
+per-endpoint — the transform takes a box, it is not one global number.
+
+---
+
+## NEW-21 · A chat thread now says who you are talking to
+
+`GET /api/client/bookings/:code/messages` → `data.worker` gained two fields:
+
+```jsonc
+"worker": {
+  "name": "Chidi Obi",
+  "profession": "Software Developer",
+  "phone": "234…",
+  "photoUrl": "https://res.cloudinary.com/…/w_96,h_96,…/…jpg",
+  "rating": { "avg": 4.9, "count": 37 },   // null until somebody has rated them
+  "jobsCompleted": 41                       // 0 for a new professional
+}
+```
+
+Both are **live**, read off the worker record rather than frozen onto the
+booking — a professional who finishes another job shows it everywhere, the same
+rule the photo already followed. `jobsCompleted` is not new data: the field has
+existed on the Worker model and has been incremented in
+`workerJobController.complete()` all along. It simply never left the server.
+
+`rating` is **absent (null) until somebody has actually given one**. Render "No
+ratings yet" rather than a zero or an empty row of stars — both read as a bad
+score rather than as no score. The same shape is on the tracker's `worker` and
+on each row of `GET /api/client/bookings`.
+
+**Why:** the chat header carried a name and a profession and nothing else, so a
+client messaging somebody who is about to come to their house had no way to see
+how many jobs that person had done or what anyone thought of them — which is
+the whole verification story this product is built on. Both clients now expand
+the header on a tap to show it (`ChatScreen` in the app, `whoPanel()` on the
+website).
 
 ---
 

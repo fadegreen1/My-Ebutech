@@ -33,6 +33,13 @@ const NARROW = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch
 /* Every screen the account can be on, and which tab should light for it. */
 const SCREENS = [
   ['#/home', 'home'],
+  // The browse flow: what Home's tiles and search field open now, instead
+  // of all three going straight to the booking form.
+  // All three light HOME, because that is where they are reached from —
+  // "categories" and "search" are not tabs. Same rule as #/book below.
+  ['#/categories', 'home'],
+  ['#/category/cat-web', 'home'],
+  ['#/search', 'home'],
   ['#/bookings', 'bookings'],
   ['#/booking/EBU-ROAD01', 'bookings'],   // on the way — the ETA line
   ['#/booking/EBU-DOOR01', 'bookings'],   // arrived — the arrival code

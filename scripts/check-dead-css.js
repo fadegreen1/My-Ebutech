@@ -47,6 +47,7 @@ const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
    into the state the screen needs before it is measured. */
 const SCREENS = [
   '#/home', '#/bookings', '#/account', '#/book',
+  '#/categories', '#/category/cat-web', '#/search',
   '#/profile', '#/addresses', '#/notifications', '#/security',
   '#/chats',
   // THE OPEN CONVERSATION, not just the inbox. Sweeping only '#/chats' proves
@@ -204,6 +205,11 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal="account"] select:focus', 'focus state'],
   ['[data-portal="account"] textarea:focus', 'focus state'],
   ['[data-portal="account"] .field::placeholder', 'pseudo-element'],
+  ['[data-portal="account"] .srch-in::placeholder', 'pseudo-element'],
+  // The value column on a settings row. Deliberately unused today — the
+  // counts came off those rows because the stats strip above already gives
+  // them — and kept for a row whose figure is NOT already on the screen.
+  ['[data-portal="account"] .row-value', 'no settings row carries a value today'],
   ['[data-portal="account"] textarea::placeholder', 'pseudo-element'],
 ]);
 
@@ -281,6 +287,25 @@ function accountSelectors(cssText) {
     await page.goto(BASE.replace(/\/account$/, '') + setup, { waitUntil: 'domcontentloaded' });
     await visit(hash);
   }
+
+  /* ── States behind a TAP, not behind a fixture ──────────────────────────
+     Some markup only exists after somebody presses something, and no amount
+     of stub state will produce it. `visit` takes an `extra` callback for
+     exactly this — press the thing, then measure. */
+
+  // The chat header's "who is this" panel: the professional's rating and how
+  // many jobs they have finished. Closed until the header is tapped.
+  await visit('#/chat/EBU-WEB001', async () => {
+    const btn = await page.$('[data-chat-who]');
+    if (btn) { await btn.click(); await page.waitForTimeout(400); }
+  });
+
+  // Search with something typed in it. The results are painted in place
+  // rather than re-rendered, so they exist only after a real keystroke.
+  await visit('#/search', async () => {
+    const box = await page.$('#srchQ');
+    if (box) { await box.type('clean'); await page.waitForTimeout(400); }
+  });
 
   /* And the Past tab, which is a click rather than a route: it is where the
      date group headers live, and they exist nowhere else. */

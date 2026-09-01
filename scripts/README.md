@@ -51,6 +51,8 @@ node scripts/shots.js after         # before/after screenshots of both portals
 
 node scripts/check-swiss.js         # rules 1 and 2 of the account's design, measured
 node scripts/check-dead-css.js      # every account rule styles something real
+node scripts/check-cat-icons.js     # every category gets its own, correct glyph
+node scripts/check-photo-size.js    # no client is sent a 300KB avatar
 node scripts/shots-account-sizes.js # 6 screens × 5 real devices, phone → laptop
 ```
 

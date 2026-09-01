@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const ContactInquiry = require('../models/ContactInquiry');
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
+const { avatarUrl } = require('../utils/cloudinary');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const { emailEnabled } = require('../utils/email');
@@ -316,12 +317,19 @@ exports.trackInquiry = async (req, res, next) => {
       // Pull the current rating/photo so the tracker can show ★4.9 and a face.
       // Best-effort: a missing worker just renders without them rather than failing.
       try {
-        const w = await Worker.findById(inquiry.assignedWorker.id).select('rating photoUrl').lean();
+        const w = await Worker.findById(inquiry.assignedWorker.id)
+          .select('rating photoUrl jobsCompleted').lean();
         if (w) {
           if (w.rating && w.rating.count > 0) {
             worker.rating = { avg: w.rating.avg, count: w.rating.count };
           }
-          worker.photoUrl = w.photoUrl || null;
+          // How many jobs they have actually finished — the number behind the
+          // stars, and the one a client asked to see before letting somebody
+          // into their house. Incremented in workerJobController.complete().
+          worker.jobsCompleted = w.jobsCompleted || 0;
+          // Delivered at the size the tracker paints it, not the stored
+          // original. See utils/cloudinary.js → avatarUrl.
+          worker.photoUrl = avatarUrl(w.photoUrl, 160);
         }
       } catch (_) { /* non-fatal: tracker still renders without a rating */ }
     }

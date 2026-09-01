@@ -43,6 +43,9 @@ const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
 const HASHES = [
   '#/home', '#/bookings', '#/account', '#/book', '#/profile', '#/addresses',
   '#/notifications', '#/security', '#/chats', '#/chat/EBU-WEB001', '#/alerts',
+  // Browse, one category, and search — the three screens that used to be
+  // one shortcut straight to the booking form.
+  '#/categories', '#/category/cat-web', '#/search',
   '#/booking/EBU-ROAD01', '#/booking/EBU-DOOR01', '#/booking/EBU-BILL01',
   '#/booking/EBU-RATE01', '#/booking/EBU-PAST01', '#/booking/EBU-WEB001',
 ];

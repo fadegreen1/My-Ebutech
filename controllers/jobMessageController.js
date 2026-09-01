@@ -23,6 +23,7 @@ const ContactInquiry = require('../models/ContactInquiry');
 const Worker = require('../models/Worker');
 const Client = require('../models/Client');
 const AppError = require('../utils/AppError');
+const { avatarUrl } = require('../utils/cloudinary');
 const logger = require('../utils/logger');
 const { notifyBooking, notifyWorker } = require('../utils/push');
 
@@ -111,7 +112,9 @@ async function workerPhotos(ids) {
   if (!unique.length) return new Map();
   try {
     const rows = await Worker.find({ _id: { $in: unique } }).select('photoUrl').lean();
-    return new Map(rows.map((w) => [String(w._id), w.photoUrl || null]));
+    // Delivery-sized, not the stored original — see utils/cloudinary.js.
+    // A chat header paints this at 38px and was downloading ~300KB for it.
+    return new Map(rows.map((w) => [String(w._id), avatarUrl(w.photoUrl, 96)]));
   } catch (err) {
     logger.warn(`EBUCHAT: worker photo lookup failed: ${err.message}`);
     return new Map();
@@ -128,7 +131,7 @@ async function clientPhotos(emails) {
   if (!unique.length) return new Map();
   try {
     const rows = await Client.find({ email: { $in: unique } }).select('email avatarUrl').lean();
-    return new Map(rows.map((c) => [String(c.email || '').toLowerCase(), c.avatarUrl || null]));
+    return new Map(rows.map((c) => [String(c.email || '').toLowerCase(), avatarUrl(c.avatarUrl, 96)]));
   } catch (err) {
     logger.warn(`EBUCHAT: client photo lookup failed: ${err.message}`);
     return new Map();
@@ -235,6 +238,21 @@ async function loadOwnBooking(req) {
   return booking;
 }
 
+/**
+ * The live record behind the name in a chat header: rating and how many jobs
+ * this professional has actually finished. Best-effort, like the photo — a
+ * failed lookup renders a header without stars rather than losing the thread.
+ */
+async function workerStats(id) {
+  if (!id) return null;
+  try {
+    return await Worker.findById(id).select('rating jobsCompleted').lean();
+  } catch (err) {
+    logger.warn(`EBUCHAT: worker stats lookup failed: ${err.message}`);
+    return null;
+  }
+}
+
 /** GET /api/client/bookings/:code/messages?after=<messageId> */
 exports.clientList = async (req, res, next) => {
   try {
@@ -242,6 +260,7 @@ exports.clientList = async (req, res, next) => {
     const messages = await loadThread(booking._id, 'client', req.query.after);
     const assigned = booking.assignedWorker && booking.assignedWorker.id;
     const photos = assigned ? await workerPhotos([booking.assignedWorker.id]) : new Map();
+    const stats = assigned ? await workerStats(booking.assignedWorker.id) : null;
     res.status(200).json({
       status: 'success',
       results: messages.length,
@@ -250,12 +269,27 @@ exports.clientList = async (req, res, next) => {
         unread: 0,
         // The thread needs someone on the other end of it.
         canSend: !!assigned && !CLOSED_STAGES.includes(booking.stage),
+        /* WHO YOU ARE TALKING TO, in full. The header used to carry a name
+           and a profession and nothing else, so a client messaging somebody
+           who is about to come to their house had no way to see how many jobs
+           that person has actually done or what anyone thought of them —
+           which is the whole verification story this product is built on.
+
+           `rating` and `jobsCompleted` are LIVE, read from the worker record
+           rather than frozen onto the booking, for the same reason the photo
+           is: a professional who finishes another job should show it
+           everywhere. Rating is omitted entirely until somebody has actually
+           rated them, so a new professional shows no stars rather than a
+           damning zero. */
         worker: assigned ? {
           name: booking.assignedWorker.name,
           // The profession stamped on THIS booking — see utils/professionForJob.
           profession: booking.assignedWorker.profession,
           phone: booking.assignedWorker.phone,
           photoUrl: photos.get(String(booking.assignedWorker.id)) || null,
+          rating: (stats && stats.rating && stats.rating.count > 0)
+            ? { avg: stats.rating.avg, count: stats.rating.count } : null,
+          jobsCompleted: (stats && stats.jobsCompleted) || 0,
         } : null,
       },
     });

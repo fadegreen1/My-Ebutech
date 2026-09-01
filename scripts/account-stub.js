@@ -287,8 +287,10 @@ app.get('/api/client/bookings/:code/messages', (q, r) => r.json({ status: 'succe
   // same answer the real controller gives for a closed or cancelled stage.
   messages: q.params.code === 'EBU-ONSITE' ? [] : THREAD, unread: 0,
   canSend: q.params.code !== 'EBU-ONSITE',
+  // The header's "who is this" panel reads these. A stub that omits them
+  // renders an empty panel and the check measures a screen nobody ships.
   worker: { name: 'Chidi Obi', profession: 'Software Developer', phone: '2348019999999',
-            photoUrl: PHOTO } } }));
+            photoUrl: PHOTO, rating: { avg: 4.9, count: 37 }, jobsCompleted: 41 } } }));
 app.post('/api/client/bookings/:code/messages', (q, r) => {
   const m = { id: 'm' + (THREAD.length + 1), from: 'client', body: q.body.body,
               authorName: 'Ada Okafor', createdAt: new Date().toISOString() };

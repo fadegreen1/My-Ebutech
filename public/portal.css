@@ -2145,9 +2145,18 @@ button.pill:hover { border-color: var(--gold-line); }
   padding-left: var(--sp-wrap-x);
   padding-right: var(--sp-wrap-x);
 }
+/* THE WORDMARK ALONE, hard against the gutter.
+   The 24px mark beside it was a second EBUTECH logo on a bar that is already
+   nothing but EBUTECH, and at 24px on a dark ground it read as a smudge
+   rather than as a mark. The word is the brand here. `margin-left` pulls the
+   link back over the bar's own padding so the E starts on the same vertical
+   as every screen title below it — a wordmark indented further than the
+   content it sits above looks like a mistake. */
+[data-portal="account"] .topbar-brand img { display: none; }
+[data-portal="account"] .topbar-brand { gap: 0; margin-left: -2px; }
 [data-portal="account"] .topbar-word {
-  font-size: var(--fs-caps); font-weight: 800;
-  letter-spacing: .16em; color: var(--gold);
+  font-size: 13px; font-weight: 800;
+  letter-spacing: .18em; color: var(--gold);
 }
 [data-portal="account"] .icon-btn {
   width: var(--tap); height: var(--tap);
@@ -2605,6 +2614,18 @@ button.pill:hover { border-color: var(--gold-line); }
    The bar keeps them, the masthead leads with what the screen is, and the
    markup for `.mast-top` is GONE rather than hidden — a zero-size button
    inside #view silently mis-indexed the control sweep. */
+/* EBUCHAT IS SET SMALLER THAN THE OTHER TITLES, and it is the one word on
+   this screen that has to be. The display size is tuned for a word like
+   "Bookings" — eight letters, mixed case, with descenders and counters giving
+   the eye somewhere to rest. EBUCHAT is seven CAPITALS with none of that, so
+   at the same nominal size it renders visually far larger and takes most of a
+   phone's width before anything is said. Sized by what it looks like rather
+   than by what the token says, which is what a type scale is for. */
+[data-portal="account"] .mast-title.is-caps {
+  font-size: .74em;
+  letter-spacing: -.01em;
+}
+
 [data-portal="account"] .mast-greet {
   margin-top: 14px; font-size: 15px; font-weight: 400; color: var(--n300);
 }
@@ -2853,6 +2874,43 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="account"] .isearch svg { width: 18px; height: 18px; color: var(--n300); flex: 0 0 auto; }
 [data-portal="account"] .isearch-ph { font-size: 15px; font-weight: 400; color: var(--n300); }
 
+/* ═══ SEARCH ══════════════════════════════════════════════════════════════
+   The field is the screen, so it gets the screen's full width and a gold
+   glyph — the one place on this page where the accent marks "start here"
+   rather than live or owed, because there is nothing else on the screen to
+   mark. */
+[data-portal="account"] .srch {
+  display: flex; align-items: center; gap: 11px;
+  padding: 0 var(--sp-wrap-x); margin-bottom: 8px;
+}
+[data-portal="account"] .srch > svg {
+  width: 19px; height: 19px; flex: 0 0 auto; color: var(--gold);
+}
+[data-portal="account"] .srch-in {
+  flex: 1; min-width: 0; min-height: 52px; padding: 14px 0;
+  background: none; border: 0; border-radius: 0;
+  color: var(--text); font-family: inherit;
+  /* The 16px floor. A search box below it zooms iOS on focus, and a zoomed
+     page is where somebody stops searching. */
+  font-size: var(--fs-input); font-weight: 400;
+}
+[data-portal="account"] .srch-in:focus { outline: none; }
+[data-portal="account"] .srch-in::placeholder { color: var(--n200); }
+[data-portal="account"] .srch-x {
+  width: 34px; height: 34px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; color: var(--n300); cursor: pointer;
+}
+[data-portal="account"] .srch-x svg { width: 15px; height: 15px; }
+[data-portal="account"] .srch-x[hidden] { display: none; }
+/* A rule under the field, so results hang off it the way a list hangs off a
+   masthead everywhere else. */
+[data-portal="account"] #srchResults { border-top: 1px solid var(--hair); }
+[data-portal="account"] #srchResults .row { border-bottom: 1px solid var(--hair); }
+
+/* A category's services, and the browse grid on its own screen. */
+[data-portal="account"] .cats + * { margin-top: 0; }
+
 /* ═══ THE BOOKING DETAIL ══════════════════════════════════════════════════ */
 
 [data-portal="account"] .detail-head { padding: 18px var(--sp-wrap-x) 16px; }
@@ -3002,6 +3060,33 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal="account"] .chat-head-name { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
 [data-portal="account"] .chat-head-role { font-size: 12.5px; color: var(--n300); }
+/* The header is a button: it fills the bar and its chevron says so. */
+[data-portal="account"] .chat-who {
+  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;
+  padding: 4px 0; background: none; border: 0;
+  font-family: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+[data-portal="account"] .chat-who-chev {
+  flex: 0 0 auto; color: var(--n200); display: inline-flex;
+  transform: rotate(90deg);
+  transition: transform .18s ease;
+}
+[data-portal="account"] .chat-who-chev.is-open { transform: rotate(-90deg); }
+[data-portal="account"] .chat-who-chev svg { width: 15px; height: 15px; }
+
+/* Who this professional is. A ground under the header rather than a card —
+   it belongs to the bar it dropped out of, and a box here would float over a
+   conversation it is meant to be part of. */
+[data-portal="account"] .who {
+  padding: 18px var(--sp-wrap-x) 20px;
+  background: rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid var(--hair);
+}
+[data-portal="account"] .who-n { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+[data-portal="account"] .who-r { margin-top: 4px; font-size: 13px; color: var(--n300); }
+[data-portal="account"] .who .stats { margin-top: 16px; }
+[data-portal="account"] .who-note { margin-top: 14px; max-width: 46ch; }
+
 [data-portal="account"] .chat-body { padding: 12px var(--sp-wrap-x) 8px; }
 
 /* A day heading. The rounded pill was a container around two words; here the

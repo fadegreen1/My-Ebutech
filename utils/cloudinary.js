@@ -219,4 +219,61 @@ async function destroy(publicId, { resourceType = 'image', type = 'upload' } = {
   }
 }
 
-module.exports = { cloudinaryEnabled, uploadBuffer, attachUploads, signedUrl, destroy };
+/**
+ * A DELIVERY-SIZED avatar URL.
+ *
+ * WHY PHOTOS WERE SLOW TO APPEAR. Uploads are reduced on the way in (above),
+ * but 1600px is a document-photo cap — and an avatar is rendered at 38 to 76
+ * CSS pixels. So a chat header, a bookings list and a booking card were each
+ * downloading a ~300KB image to paint a 42px square, on a Nigerian mobile
+ * connection, before anything appeared. Twelve rows of that is several
+ * megabytes for a list that fits on one screen.
+ *
+ * Cloudinary can serve any size from the same asset by putting the transform
+ * in the URL. So this is a pure string rewrite of a URL we already store:
+ * nothing is re-uploaded, nothing is migrated, and the original is untouched
+ * and still there for the admin record.
+ *
+ *   w_/h_/c_fill  the exact box it is painted in, cropped rather than letterboxed
+ *   g_face        crop toward the face, not the centre of the frame — the
+ *                 difference between a portrait and somebody's shoulder
+ *   f_auto        WebP or AVIF where the browser takes it, JPEG where it does not
+ *   q_auto        Cloudinary picks the quality that survives at this size
+ *   dpr_2.0       a phone screen is 2–3x, and a 42px image on one looks soft
+ *
+ * A 42px avatar goes from roughly 300KB to 4–7KB. That is the whole fix.
+ *
+ * IT MUST BE SAFE ON ANYTHING. Not every photo is a Cloudinary asset — a
+ * worker record can carry a URL an admin pasted, and a seeded fixture carries
+ * a data: URI. Anything that is not a Cloudinary delivery URL is returned
+ * exactly as it came in, because a transform inserted into someone else's URL
+ * is a broken image, and a broken avatar is worse than a slow one.
+ *
+ * @param {string|null} url    a stored photoUrl / avatarUrl
+ * @param {number} [size=96]   the box it will be painted in, in CSS pixels
+ * @returns {string|null}
+ */
+function avatarUrl(url, size = 96) {
+  const u = String(url || '').trim();
+  if (!u) return null;
+
+  // `/image/upload/` is the marker of a Cloudinary DELIVERY url. Not
+  // `res.cloudinary.com` alone: a raw or video URL takes different transforms,
+  // and a fetch/private delivery type is not ours to rewrite.
+  const marker = '/image/upload/';
+  const at = u.indexOf(marker);
+  if (at === -1) return u;
+
+  // Already transformed — a URL that has been through here, or one an admin
+  // built by hand. Doing it twice stacks transforms and can upscale.
+  const rest = u.slice(at + marker.length);
+  if (/^(?:[a-z]{1,3}_[^/,]+)(?:,[a-z]{1,3}_[^/,]+)*\//.test(rest)) return u;
+
+  const px = Math.max(24, Math.min(512, Math.round(Number(size) || 96)));
+  const t = `w_${px},h_${px},c_fill,g_face,f_auto,q_auto,dpr_2.0`;
+  return `${u.slice(0, at + marker.length)}${t}/${rest}`;
+}
+
+module.exports = {
+  cloudinaryEnabled, uploadBuffer, attachUploads, signedUrl, destroy, avatarUrl,
+};

@@ -207,6 +207,64 @@ happening right now", Bookings is "show me my jobs" — the same masthead, a gol
 segmented control, one row shape for live and finished, and date group headers
 on the past.
 
+### Browsing is a flow, not a shortcut to the form
+
+Every way into booking used to end in the same place immediately. A category
+tile went to `#/book` with the category preset; "More" went to `#/book`; the
+search field on Home went to `#/book`; and the top bar's **Book a service** was
+a hard `<a href="/book-a-service">` that left the account entirely for the
+public marketing form — losing the SPA, the signed-in context and the back
+stack, and then asking for the name, phone and address the account already
+knows. So "browse" meant "open the form", "search" meant "open the form", and
+there was no way to SEE what EBUTECH does before committing to a request.
+
+Three screens, matching the app's:
+
+| From | Goes to | What it is |
+|---|---|---|
+| a category tile | `#/category/<id>` | the services in that category |
+| **More** | `#/categories` | every category we offer |
+| the search field | `#/search` | type, or browse the whole list |
+
+and every one of them ends at the request form with the category **and** the
+service already chosen. Setting only the category — which is all the old tiles
+did — left somebody on a form still asking the question they had just answered.
+
+**Search redraws its results, not its box.** `render()` replaces `#view`
+wholesale, which would destroy the `<input>` on every keystroke: focus lost,
+caret to the end, and on a phone the keyboard closing. The results are patched
+in place instead. A leading match outranks a mid-word one, so "ac" surfaces
+"AC Repair" above "Generator Servicing".
+
+**Every category has its own icon.** `catIcon()` was seven rules over 23 live
+categories, so seven of them fell through to the same wrench — a column of
+identical icons tells a client nothing — and the rules were ordered broad-first,
+so **"Appliance Repair" matched `/app/` and rendered a globe**. Both are
+invisible in review and only show up if you run every real category name
+through the function, which `scripts/check-cat-icons.js` does: it fails on a
+repeat, a wrong glyph, a glyph the sprite does not define, or the fallback
+doing more than one category's work.
+
+### Photos arrive at the size they are painted
+
+Uploads are reduced on the way in, but that cap is 1600px — right for a
+document photo an admin opens full-screen, and about 300KB. An **avatar is
+painted at 38–76px**. So a chat header, a bookings list and a booking card were
+each pulling ~300KB to fill a 42px square, on a Nigerian mobile connection,
+before anything appeared. Twelve rows of that is several megabytes for a screen
+that shows one, and that is the whole of "the photos are slow".
+
+`utils/cloudinary.js → avatarUrl(url, size)` puts a Cloudinary delivery
+transform in the URL — no re-upload, no migration, the stored original
+untouched and still there for the admin record. **~300KB → ~5KB.** The app gets
+it for free, because it reads the same endpoints.
+
+`scripts/check-photo-size.js` asserts the transform is correct, **idempotent**
+(a second pass would upscale), clamped, harmless on a URL that is not a
+Cloudinary delivery URL — a worker record can carry one an admin pasted, and a
+broken avatar is worse than a slow one — and that no controller sends a face
+around it.
+
 ### The status record is a ledger, not a dot rail
 
 The booking detail's progress used to be dots joined by a line. That is the

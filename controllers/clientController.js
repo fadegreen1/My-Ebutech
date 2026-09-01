@@ -13,6 +13,7 @@ const ContactInquiry = require('../models/ContactInquiry');
 const Worker = require('../models/Worker');
 const { unreadByBooking } = require('./jobMessageController');
 const AppError = require('../utils/AppError');
+const { avatarUrl } = require('../utils/cloudinary');
 const logger = require('../utils/logger');
 const { isExpoPushToken } = require('../utils/push');
 const { travelView } = require('../utils/travelEstimate');
@@ -82,7 +83,7 @@ exports.myBookings = async (req, res, next) => {
       // fails because a photo lookup failed is a worse trade than initials.
       try {
         const rows = await Worker.find({ _id: { $in: workerIds } })
-          .select('photoUrl rating').lean();
+          .select('photoUrl rating jobsCompleted').lean();
         rows.forEach((w) => faces.set(String(w._id), w));
       } catch (err) {
         logger.warn(`Booking list: worker faces unavailable — ${err.message}`);
@@ -119,13 +120,17 @@ exports.myBookings = async (req, res, next) => {
             name: b.assignedWorker.name,
             profession: b.assignedWorker.profession,
             phone: b.assignedWorker.phone,
-            photoUrl: (face && face.photoUrl) || null,
+            // Delivery-sized: a bookings list paints this at 52px, and
+            // twelve rows of a full-size original is several megabytes.
+            photoUrl: avatarUrl(face && face.photoUrl, 128),
             // Live, not frozen at assignment — the same rule the tracker uses.
             // Omitted entirely until somebody has actually rated them, so a new
             // professional shows no stars rather than a damning zero.
             rating: face && face.rating && face.rating.count > 0
               ? { avg: face.rating.avg, count: face.rating.count }
               : null,
+            // The number behind the stars. Live, like the rating and the photo.
+            jobsCompleted: (face && face.jobsCompleted) || 0,
           };
         })() : null,
         amount: b.quotedAmount || null,

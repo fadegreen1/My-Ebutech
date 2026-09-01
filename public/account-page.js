@@ -64,6 +64,9 @@
     catalogue: null,       // null = not loaded
     catalogueError: null,
     states: null,          // { active: [...], all: [...] }
+    chatWho: null,         // the code whose "who is this" panel is expanded
+    searchQ: '',           // what is typed on #/search
+    searchAll: false,      // "Browse all services" was pressed
     book: { category: '', service: '', state: '', address: '', propertyType: '',
             preferredDate: '', message: '', consent: false,
             // "I'm at this address now" — off unless the client says otherwise.
@@ -839,7 +842,9 @@
      electrician arrive had nowhere to mention the leaking tap. */
   function homeBook() {
     return '<div class="sec" style="padding-bottom:0">' +
-      '<button class="isearch" data-go="book" style="margin:0 calc(var(--sp-wrap-x) * -1)">' +
+      // #/search, not #/book. Tapping a search field and landing on a form
+      // is the single most confusing thing this screen did.
+      '<button class="isearch" data-go="search" style="margin:0 calc(var(--sp-wrap-x) * -1)">' +
         icon('i-search') +
         '<span class="isearch-ph">Fan repairs, leaking tap, deep clean…</span>' +
       '</button>' +
@@ -884,13 +889,13 @@
       '<div class="sec"><span class="eyebrow">Browse</span></div>' +
       '<div class="cats">' +
         cats.map(function (cat) {
-          return '<button class="cat" data-go="book" data-cat="' + esc(cat.name) + '">' +
+          return '<button class="cat" data-category="' + esc(cat._id) + '">' +
             '<span class="cat-ic">' + icon(catIcon(cat.name)) + '</span>' +
             '<span class="cat-t">' + esc(shortCat(cat.name)) + '</span>' +
           '</button>';
         }).join('') +
-        '<button class="cat" data-go="book">' +
-          '<span class="cat-ic">' + icon('i-tools') + '</span>' +
+        '<button class="cat" data-go="categories">' +
+          '<span class="cat-ic">' + icon('i-more') + '</span>' +
           '<span class="cat-t" style="color:var(--gold)">More</span>' +
         '</button>' +
       '</div>';
@@ -915,15 +920,48 @@
   /* A category's icon, matched on what the category IS rather than on an id,
      so a new category added in the admin panel gets a sensible glyph on its
      first render instead of waiting for a release. Anything unrecognised falls
-     back to the toolbox, which is honest for a services marketplace. */
+     back to the toolbox, which is honest for a services marketplace.
+
+     ORDERED MOST-SPECIFIC-FIRST, and the first hit wins. That ordering is the
+     whole design, not a style: the rules this replaced were broad-first over
+     23 live categories, so seven of them fell through to one wrench — a
+     column of identical icons tells a client nothing — and "Appliance Repair"
+     matched /app/ in the web rule and rendered a GLOBE. Both are the kind of
+     bug that is invisible in review and only shows up if you run every real
+     category name through the function, which scripts/check-cat-icons.js
+     does. Kept in step with the app's src/catalogue.ts, family for family. */
   function catIcon(name) {
     var n = String(name || '').toLowerCase();
-    if (/electric|power|solar|wiring/.test(n)) return 'i-bolt';
-    if (/plumb|water|tap|borehole/.test(n)) return 'i-drop';
-    if (/clean|fumig|laundry/.test(n)) return 'i-spark';
-    if (/web|software|design|digital|it\b/.test(n)) return 'i-globe';
-    if (/paint|carpent|furnitur|build/.test(n)) return 'i-brush';
-    if (/ac\b|air|fridge|freezer|cool/.test(n)) return 'i-snow';
+
+    // ── Before the broad families, the words they would swallow ──
+    if (/train(ing)?|course|academy|school|certif/.test(n)) return 'i-school';
+    if (/cctv|camera|surveillan/.test(n)) return 'i-cctv';
+    if (/security|guard|alarm|patrol|access control/.test(n)) return 'i-shield';
+    if (/solar|photovolt/.test(n)) return 'i-sun';
+    if (/automation|instrumentation|plc|control system/.test(n)) return 'i-chip';
+    if (/applian|fridge|freezer|washing machine|microwave/.test(n)) return 'i-wrench';
+    if (/special/.test(n)) return 'i-flask';
+    if (/furnitur|carpent|wood|joiner|uphols/.test(n)) return 'i-bed';
+
+    // ── The trades ──
+    if (/electric|power|wiring|invert|generator set/.test(n)) return 'i-bolt';
+    if (/plumb|water|borehole|drain|tap\b|sanitary/.test(n)) return 'i-drop';
+    if (/air cond|hvac|refrigerat|cooling|chiller|\bac\b/.test(n)) return 'i-snow';
+    if (/clean|fumig|laundry|pest|janitor/.test(n)) return 'i-spark';
+    if (/interior|paint|finish|decor|pop\b|tiling|screed/.test(n)) return 'i-brush';
+    if (/fabricat|weld|steel|metal|construct|build|mason|civil/.test(n)) return 'i-hammer';
+    if (/mechanic|hydraulic|engine|motor|generator|auto\b/.test(n)) return 'i-cog';
+
+    // ── Sectors and services ──
+    if (/oil|gas|petro|refin/.test(n)) return 'i-flame';
+    if (/marine|boat|vessel|dock|offshore/.test(n)) return 'i-boat';
+    if (/heavy|excavat|crane|forklift|earthmov|plant hire/.test(n)) return 'i-truck';
+    if (/outdoor|landscap|garden|lawn|groundskeep/.test(n)) return 'i-leaf';
+    if (/workforce|manpower|staffing|recruit|supply/.test(n)) return 'i-people';
+    if (/facilit|estate|property|premises/.test(n)) return 'i-building';
+    if (/industrial|factory|process|plant/.test(n)) return 'i-gauge';
+    if (/web|software|\bapp\b|digital|\bit\b|tech|network|program/.test(n)) return 'i-globe';
+
     return 'i-tools';
   }
 
@@ -1682,6 +1720,50 @@
   }
 
   // ── EBUCHAT: one conversation ────────────────────────────────────────────
+  /**
+   * Who this professional is, under the chat header.
+   *
+   * FOUR FACTS, and no more. A name, what they were assigned as, what other
+   * clients scored them, and how many jobs they have actually finished. Not a
+   * profile page: somebody who taps a chat header wants to know whether to
+   * trust the person they are typing to, and everything past those four is
+   * padding on a panel that is covering their conversation.
+   *
+   * RATING IS ABSENT UNTIL SOMEBODY HAS GIVEN ONE. A new professional shows
+   * "No ratings yet" rather than a zero or an empty row of stars, both of
+   * which read as a bad score rather than as no score.
+   */
+  function whoPanel(w, cp, who, role) {
+    var rating = w.rating || cp.rating || null;
+    var done = typeof w.jobsCompleted === 'number' ? w.jobsCompleted
+      : (typeof cp.jobsCompleted === 'number' ? cp.jobsCompleted : null);
+
+    var facts = '';
+    if (rating && rating.count) {
+      facts += '<div class="stat">' +
+        '<div class="stat-v">' + esc(Number(rating.avg).toFixed(1)) + '</div>' +
+        '<div class="stat-l">' + rating.count + ' rating' + (rating.count === 1 ? '' : 's') + '</div>' +
+      '</div>';
+    } else {
+      facts += '<div class="stat"><div class="stat-v stat-sm">\u2014</div>' +
+        '<div class="stat-l">No ratings yet</div></div>';
+    }
+    if (done !== null) {
+      facts += '<div class="stat">' +
+        '<div class="stat-v">' + done + '</div>' +
+        '<div class="stat-l">Job' + (done === 1 ? '' : 's') + ' completed</div>' +
+      '</div>';
+    }
+
+    return '<div class="who">' +
+      '<div class="who-n">' + esc(who) + '</div>' +
+      (role ? '<div class="who-r">' + esc(role) + '</div>' : '') +
+      '<div class="stats">' + facts + '</div>' +
+      '<p class="hint who-note">Every EBUTECH professional is identity-checked ' +
+        'before their first job. Ask to see their EBUTECH ID at your door.</p>' +
+    '</div>';
+  }
+
   function threadPane(code) {
     var t = state.thread[code];
     var conv = (state.conversations || []).filter(function (c) { return c.id === code; })[0];
@@ -1692,18 +1774,36 @@
     var phone = w.phone || cp.phone || '';
     var photo = w.photoUrl || cp.photoUrl || null;
 
+    /* THE HEADER IS A BUTTON. Tapping who you are talking to opens what we
+       actually know about them — the full name, the profession they were
+       assigned for, their rating and how many jobs they have finished. That
+       last number is the one a client wants before letting somebody into
+       their house, and until now the only place any of it appeared was the
+       booking tracker, a screen away from the conversation where the question
+       actually occurs to you.
+
+       It expands in place rather than pushing a screen: the thread stays
+       exactly where it was, which matters when the reason you looked was a
+       message you are halfway through answering. */
+    var open = state.chatWho === code;
     var h = '<section class="chat-thread">' +
       '<div class="chat-head">' +
         '<button class="icon-btn chat-back" data-back="chats" aria-label="Back">' +
           icon('i-back') + '</button>' +
-        P.avatar(who, photo, { small: true }) +
-        '<span class="chat-head-body">' +
-          '<span class="chat-head-name">' + esc(who) + '</span>' +
-          (role ? '<span class="chat-head-role">' + esc(role) + '</span>' : '') +
-        '</span>' +
+        '<button class="chat-who" data-chat-who="' + esc(code) + '" ' +
+            'aria-expanded="' + (open ? 'true' : 'false') + '" ' +
+            'aria-label="About ' + esc(who) + '">' +
+          P.avatar(who, photo, { small: true }) +
+          '<span class="chat-head-body">' +
+            '<span class="chat-head-name">' + esc(who) + '</span>' +
+            (role ? '<span class="chat-head-role">' + esc(role) + '</span>' : '') +
+          '</span>' +
+          '<span class="chat-who-chev' + (open ? ' is-open' : '') + '">' + icon('i-chev') + '</span>' +
+        '</button>' +
         (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
           icon('i-phone') + '</a>' : '') +
-      '</div>';
+      '</div>' +
+      (open ? whoPanel(w, cp, who, role) : '');
 
     if (state.threadError && !t) {
       return h + errorBlock(state.threadError, 'data-retry-chat') + '</section>';
@@ -1847,19 +1947,25 @@
     // addresses have I saved / how many bookings do I have / are my alerts on"
     // without opening anything, and it gives a column of otherwise identical
     // grey rows something to differ by.
-    var prefs = c.notificationPrefs || {};
-    var prefKeys = ['jobUpdates', 'payments', 'messages', 'offers'];
-    var prefOn = prefKeys.filter(function (k) { return prefs[k] !== false; }).length;
+    /* NO COUNTS ON THESE ROWS. The stats strip at the top of this same screen
+       already gives the number of bookings and the number of addresses, three
+       inches above — so the row repeated it, and the same number twice reads
+       as two facts rather than one. A reader who notices they match has
+       learnt nothing for the effort of checking.
 
+       "3 of 4" on Notifications was worse: it counted switches, which is a
+       statistic about a settings page rather than about anything a client
+       cares about, and it moved every time they changed their mind.
+
+       The value column stays in rowBtn() for a row where the figure is NOT
+       already on the screen. There is not one on this screen today. */
     h += group('Your account', [
       rowBtn('i-person', 'Personal details', 'Name, email, phone', 'data-go="profile"'),
       rowBtn('i-pin', 'Saved addresses',
              addrN ? 'Home, work, anywhere you book for' : 'Save a place for faster booking',
-             'data-go="addresses"', addrN ? String(addrN) : ''),
-      rowBtn('i-jobs', 'Booking history', 'Everything you have booked',
-             'data-go="bookings"', bookN ? String(bookN) : ''),
-      rowBtn('i-bell', 'Notifications', 'Choose what we tell you about',
-             'data-go="notifications"', prefOn + ' of ' + prefKeys.length),
+             'data-go="addresses"'),
+      rowBtn('i-jobs', 'Booking history', 'Everything you have booked', 'data-go="bookings"'),
+      rowBtn('i-bell', 'Notifications', 'Choose what we tell you about', 'data-go="notifications"'),
       rowBtn('i-key', 'Sign-in and security', 'Password and connected accounts', 'data-go="security"'),
     ]);
 
@@ -1958,8 +2064,13 @@
    * open exactly this way.
    */
   function tabHead(title, sub) {
+    // An ALL-CAPS title renders visually larger than a mixed-case one at the
+    // same size — no descenders, no counters, nowhere for the eye to rest —
+    // so it is sized down. Detected rather than hardcoded, so the next
+    // all-caps screen gets it for free.
+    var caps = title === title.toUpperCase() && /[A-Z]{3}/.test(title);
     return '<div class="mast">' +
-      '<h1 class="mast-title">' + esc(title) + '</h1>' +
+      '<h1 class="mast-title' + (caps ? ' is-caps' : '') + '">' + esc(title) + '</h1>' +
       (sub ? '<p class="mast-meta">' + esc(sub) + '</p>' : '') +
     '</div><div class="rule is-strong"></div>';
   }
@@ -1971,6 +2082,215 @@
       '<div><div class="h1">' + esc(title) + '</div>' +
       (sub ? '<div class="small faint">' + esc(sub) + '</div>' : '') + '</div>' +
     '</div>';
+  }
+
+  /* ── BROWSING AND SEARCHING ──────────────────────────────────────────────
+   *
+   * These three screens are what Browse and the search field on Home used to
+   * be missing. Every tile, and the search box, went straight to `#/book` with
+   * at most a category preset — so "browse" meant "open the form", searching
+   * meant "open the form", and there was no way to SEE what EBUTECH actually
+   * does before committing to a request. The app has had all three since the
+   * client section was built; this is the same flow, screen for screen:
+   *
+   *   Home tile   → #/category/<id>   the services in that category
+   *   Home "More" → #/categories      every category we offer
+   *   Home search → #/search          type, or browse the whole list
+   *
+   * and every one of them ends at the request form with the category AND the
+   * service already chosen, which is the point: the form should be the last
+   * step, not the first.
+   */
+
+  /** Every service in a category, whatever shape the tree arrived in. */
+  function servicesOf(cat) {
+    return (cat && (cat.services || cat.children || [])) || [];
+  }
+
+  function catalogueGate(head) {
+    if (state.catalogueError) return head + errorBlock(state.catalogueError, 'data-retry-catalogue');
+    if (!state.catalogue) return head + '<div class="skeleton skeleton-card"></div>';
+    return null;
+  }
+
+  // ── Every category ───────────────────────────────────────────────────────
+  function viewCategories() {
+    var head = subHead('All services', 'Everything EBUTECH does', 'home');
+    var gate = catalogueGate(head);
+    if (gate) return gate;
+
+    var cats = state.catalogue || [];
+    if (!cats.length) {
+      return head + '<div class="empty">' +
+        '<div class="empty-title">No services listed yet</div>' +
+        '<p class="empty-text">The catalogue is being set up. Please check back shortly.</p>' +
+      '</div>';
+    }
+
+    return head + '<div class="cats">' + cats.map(function (c) {
+      return '<button class="cat" data-category="' + esc(c._id) + '">' +
+        '<span class="cat-ic">' + icon(catIcon(c.name)) + '</span>' +
+        '<span class="cat-t">' + esc(shortCat(c.name)) + '</span>' +
+      '</button>';
+    }).join('') + '</div>';
+  }
+
+  // ── The services in one category ─────────────────────────────────────────
+  function viewCategory() {
+    var id = state.param;
+    var gate = catalogueGate(subHead('Services', '', 'categories'));
+    if (gate) return gate;
+
+    var cat = (state.catalogue || []).filter(function (c) {
+      return String(c._id) === String(id);
+    })[0];
+
+    if (!cat) {
+      return subHead('Services', '', 'categories') +
+        '<div class="empty">' +
+          '<div class="empty-title">That category is gone</div>' +
+          '<p class="empty-text">It may have been renamed or withdrawn. ' +
+            'Browse everything we do instead.</p>' +
+          '<button class="btn btn-auto" data-go="categories">All services</button>' +
+        '</div>';
+    }
+
+    var svcs = servicesOf(cat);
+    var head = subHead(shortCat(cat.name),
+      svcs.length + (svcs.length === 1 ? ' service' : ' services'), 'categories');
+
+    if (!svcs.length) {
+      return head + '<div class="empty">' +
+        '<div class="empty-title">Nothing listed here yet</div>' +
+        '<p class="empty-text">Tell us what you need and we will match you ' +
+          'with the right professional.</p>' +
+        '<button class="btn btn-auto" data-go="book" data-cat="' + esc(cat.name) + '">' +
+          'Request this anyway</button>' +
+      '</div>';
+    }
+
+    /* REMOTE IS MARKED ON THE SERVICE, not left to be discovered on the form.
+       "Delivered online" is the difference between somebody expecting a knock
+       at the door and somebody expecting an email, and it is resolved the same
+       way the server resolves it: the service wins if it has an opinion,
+       otherwise the category's. */
+    return head + svcs.map(function (s) {
+      var remote = typeof s.isRemote === 'boolean' ? s.isRemote : !!cat.isRemote;
+      return '<button class="row" data-service="' + esc(s._id) + '" ' +
+          'data-service-cat="' + esc(cat._id) + '">' +
+        '<span class="row-icon">' + icon(catIcon(cat.name)) + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">' + esc(s.name) + '</span>' +
+          (remote ? '<span class="row-hint">Delivered online</span>' : '') +
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  // ── Search ───────────────────────────────────────────────────────────────
+  /** Every service, flattened once, keeping the ids the request form needs. */
+  function allServices() {
+    var out = [];
+    var seen = {};
+    (state.catalogue || []).forEach(function (c) {
+      servicesOf(c).forEach(function (s) {
+        var key = c._id + ':' + String(s.name || '').toLowerCase();
+        if (seen[key]) return;
+        seen[key] = 1;
+        out.push({ serviceId: s._id, categoryId: c._id, name: s.name, categoryName: c.name });
+      });
+    });
+    return out.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+  }
+
+  function searchHits(term) {
+    var t = String(term || '').trim().toLowerCase();
+    if (!t) return [];
+    var starts = [], contains = [];
+    allServices().forEach(function (h) {
+      var n = String(h.name).toLowerCase();
+      /* A LEADING match outranks a mid-word one, so "ac" surfaces "AC Repair"
+         above "Generator Servicing" — which is the difference between a search
+         that reads your mind and one you have to scroll. */
+      if (n.indexOf(t) === 0) starts.push(h);
+      else if (n.indexOf(t) !== -1 || String(h.categoryName).toLowerCase().indexOf(t) !== -1) {
+        contains.push(h);
+      }
+    });
+    return starts.concat(contains).slice(0, 40);
+  }
+
+  /**
+   * Redraw ONLY the results under the search box.
+   *
+   * The obvious thing — call render() on every keystroke — reaches for
+   * viewEl.innerHTML, which destroys the <input> the person is typing in.
+   * The field loses focus, the caret jumps to the end, and on a phone the
+   * keyboard closes. captureInputs()/restoreInputs() cover the booking form
+   * because that form is re-rendered rarely; a search box is re-rendered on
+   * every letter and cannot survive it.
+   */
+  function paintSearchResults() {
+    var box = document.getElementById('srchResults');
+    if (!box) return;
+    box.innerHTML = searchResultsHtml();
+    var x = document.querySelector('[data-search-clear]');
+    if (x) x.hidden = !state.searchQ;
+  }
+
+  function viewSearch() {
+    var head = subHead('Search', 'Find a service by name', 'home');
+    var gate = catalogueGate(head);
+    if (gate) return gate;
+
+    var q = state.searchQ || '';
+
+    var h = head +
+      '<div class="srch">' +
+        icon('i-search') +
+        // NOT type="search": Safari and Chrome both paint their own clear
+        // button on one, which is a rounded X this design does not own.
+        '<input class="srch-in" id="srchQ" type="text" autocomplete="off" ' +
+          'placeholder="Search services" value="' + esc(q) + '" />' +
+        '<button class="srch-x" data-search-clear aria-label="Clear"' +
+          (q ? '' : ' hidden') + '>' + icon('i-close') + '</button>' +
+      '</div>';
+
+    return h + '<div id="srchResults">' + searchResultsHtml() + '</div>';
+  }
+
+  /** Everything BELOW the search box — the only part that changes as you type. */
+  function searchResultsHtml() {
+    var q = state.searchQ || '';
+    var browsing = !!state.searchAll;
+
+    if (!q.trim() && !browsing) {
+      // Nothing is listed until you type or ask for it — a wall of every
+      // service the moment the screen opens is not a search result.
+      return '<button class="more" data-search-all>Browse all services ' + icon('i-arrow') + '</button>';
+    }
+
+    var list = q.trim() ? searchHits(q) : allServices();
+    if (!list.length) {
+      return '<div class="empty">' +
+        '<div class="empty-title">Nothing matches \u201C' + esc(q.trim()) + '\u201D</div>' +
+        '<p class="empty-text">Try a shorter word, or browse everything we do.</p>' +
+        '<button class="btn btn-auto" data-go="categories">All services</button>' +
+      '</div>';
+    }
+
+    return list.map(function (hit) {
+      return '<button class="row" data-service="' + esc(hit.serviceId) + '" ' +
+          'data-service-cat="' + esc(hit.categoryId) + '">' +
+        '<span class="row-icon">' + icon(catIcon(hit.categoryName)) + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">' + esc(hit.name) + '</span>' +
+          '<span class="row-hint">' + esc(shortCat(hit.categoryName)) + '</span>' +
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }).join('');
   }
 
   // ── Profile ──────────────────────────────────────────────────────────────
@@ -2364,6 +2684,7 @@
     home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
+    categories: viewCategories, category: viewCategory, search: viewSearch,
     chats: viewChats, chat: viewChat, alerts: viewAlerts,
   };
 
@@ -2385,6 +2706,11 @@
     home: 'home', bookings: 'bookings', booking: 'bookings',
     // Booking is started from Home, so Home stays lit while you fill it in.
     book: 'home',
+    // Browse, one category and search are all reached from Home's grid and
+    // its search field, so they are inside Home's stack and keep it lit.
+    // Missing here, they lit NOTHING — which tells somebody three screens
+    // deep in the catalogue that they are nowhere.
+    categories: 'home', category: 'home', search: 'home',
     // EBUCHAT owns its own tab now, so it lights itself rather than borrowing
     // Bookings. A conversation keeps EBUCHAT lit for the same reason a booking
     // detail keeps Bookings lit: it is inside that tab's stack.
@@ -2532,17 +2858,28 @@
     if (view === 'book' && !state.catalogue) {
       Promise.all([loadCatalogue(), loadStates()]).then(render);
     }
-    /* HOME NEEDS IT TOO, when nothing is running. The idle sheet's four
-       category tiles come from the live catalogue rather than a hardcoded list
-       — so a category the admin adds shows up without a release — which means
-       Home has to actually fetch it. It did not, so the tiles silently
-       rendered as nothing and the idle screen lost its main way in.
-       Fetched only in the idle case: a client watching a job does not need the
-       catalogue, and this is a screen that opens on mobile data. */
-    if (view === 'home' && !state.catalogue
-        && state.bookings && !state.bookings.some(isActive)) {
+    /* Browse, one category, and search all read the same tree. Without this
+       they render their "Loading services…" gate and stay on it, because
+       nothing else on those screens fetches. */
+    if (['categories', 'category', 'search'].indexOf(view) !== -1 && !state.catalogue) {
       loadCatalogue().then(render);
     }
+    // The search box is the whole screen; focus it on arrival rather than
+    // making somebody tap a field they came here specifically to type in.
+    if (view === 'search') {
+      setTimeout(function () {
+        var el = document.getElementById('srchQ');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      }, 0);
+    }
+    /* HOME NEEDS IT IN EVERY STATE. The browse grid comes from the live
+       catalogue rather than a hardcoded list — so a category the admin adds
+       shows up without a release — and it is on Home whatever else is
+       happening. This used to fetch only when nothing was running, from when
+       the grid lived on an idle-only sheet; after Home became a feed, a
+       client with a job in progress got a Home with no way to book anything
+       at all. */
+    if (view === 'home' && !state.catalogue) loadCatalogue().then(render);
     if (view === 'chats') {
       loadConversations().then(render);
     }
@@ -2647,6 +2984,17 @@
   // reading values off the DOM at submit time would mean whatever a re-render
   // dropped is simply gone.
   viewEl.addEventListener('input', function (e) {
+    /* SEARCH REDRAWS THE RESULTS, NOT THE BOX. render() replaces #view
+       wholesale, which would blow away the input and its caret on every
+       keystroke, so the results are patched in place and the field is left
+       exactly as the person is typing in it. */
+    if (e.target.id === 'srchQ') {
+      state.searchQ = e.target.value;
+      if (state.searchQ.trim()) state.searchAll = false;
+      paintSearchResults();
+      return;
+    }
+
     var f = e.target.closest('[data-book]');
     if (!f) return;
     var key = f.dataset.book;
@@ -2689,6 +3037,38 @@
         state.book.service = '';
       }
       go(goEl.dataset.go);
+      return;
+    }
+
+    /* A CATEGORY TILE OPENS THE CATEGORY, not the form. This is the whole
+       point of the browse flow: see what we do, then request it. */
+    var catEl = t.closest('[data-category]');
+    if (catEl) { go('category', catEl.dataset.category); return; }
+
+    /* A SERVICE opens the form with BOTH ids already chosen. Setting only the
+       category — which is all the old tiles did — left somebody on a form
+       still asking the question they had just answered. */
+    var svcEl = t.closest('[data-service]');
+    if (svcEl) {
+      state.book.category = svcEl.dataset.serviceCat || '';
+      state.book.service = svcEl.dataset.service || '';
+      go('book');
+      return;
+    }
+
+    var who = t.closest('[data-chat-who]');
+    if (who) {
+      var c = who.dataset.chatWho;
+      state.chatWho = state.chatWho === c ? null : c;
+      render();
+      return;
+    }
+
+    if (t.closest('[data-search-all]')) { state.searchAll = true; render(); return; }
+    if (t.closest('[data-search-clear]')) {
+      state.searchQ = ''; state.searchAll = false; render();
+      var box = document.getElementById('srchQ');
+      if (box) box.focus();
       return;
     }
 
