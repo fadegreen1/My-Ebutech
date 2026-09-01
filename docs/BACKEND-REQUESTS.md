@@ -30,9 +30,57 @@
 | **NEW-16** | **Live ETA phase A: distance + traffic-aware ETA, no coordinates out** | ✅ built | ✅ wired |
 | **NEW-17** | **Worker sign-in now locks the ACCOUNT after 5 wrong PINs (new 429)** | ✅ built | ✅ already correct |
 | **NEW-18** | **`GET /api/client/bookings` now carries the worker's photo + rating** | ✅ built | ⚠️ read this |
+| **NEW-19** | **The website's client side is now the app's design — no API change** | ✅ done | ℹ️ read this |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
+
+---
+
+## NEW-19 · The website's client side is now the app's design
+
+**No API change. Nothing to wire.** This is here because the two repos are kept
+in sync through these files, and this one settles a question that will come up
+again every time either side is restyled.
+
+`/account` and the four client auth pages (`/login`, `/create-account`,
+`/forgot-password`, `/verify-email`) now run the **Swiss system from the app's
+`src/components/swiss.tsx`**, ported into the account-scoped layer at the foot
+of `public/portal.css`. The glossy layer they replaced — gradient edges,
+gradient numerals, ambient washes — was a faithful port of the app's OLD
+language, `gloss.tsx`, which the app deleted.
+
+**The rule going forward: the app is the source of the design, and the website
+follows it.** Not the other way round, and not "both evolve in parallel". A
+client books on their phone and pays on a laptop; if those look like two
+products, the trust the whole verification story is built on goes with it.
+
+So when the app changes something structural in the client section, it is worth
+a line here, because the website will need the same move:
+
+| The app changed | The website matched |
+|---|---|
+| Home stopped being a map, became a feed | same — the map ground and the swipe rail are gone |
+| The status timeline became a numbered ruled ledger | same — index column, hairlines, timestamps right-aligned |
+| Only the CURRENT step carries a note saying what is yours to do | same copy, keyed on `stage` |
+| Empty states are left-aligned text, no medallion | same |
+| The client's own chat bubbles are NOT gold | same |
+| Auth screens joined the account's language | same, on a new `auth-shell` partial |
+
+Two things a future app change should NOT assume:
+
+1. **The website has chrome the app does not.** A sticky top bar carries the
+   wordmark and the notification bell, so the app's masthead eyebrow and bell
+   are rendered but hidden here — printing EBUTECH twice on one screen with two
+   bells under it reads as a bug. If the bar is ever dropped, one CSS rule
+   brings them back.
+2. **The website has a desktop.** Past 900px the tab bar becomes a left rail,
+   which the app has no equivalent of. `scripts/shots-account-sizes.js` covers
+   phone, tablet and laptop; the app's own checks do not have to.
+
+The worker portal is still on the old light/dark system and keeps its theme
+toggle. Bringing it over is the next piece of work, and it is why the Swiss
+layer is scoped to `[data-portal="account"]` rather than applied globally.
 
 ---
 

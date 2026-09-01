@@ -115,13 +115,49 @@
   `/admin/reset-password`, `/worker`, `/worker/dashboard`.
 - ✅ **The customer account is a designed surface, dark only.** `/account` is
   the client's home in the product, not a settings page, so it is treated as
-  one: gold on near-black, gradient edges, gradient numerals, Archivo over IBM
-  Plex Sans. It forces `data-theme="dark"` + `data-portal="account"` before
-  first paint and has **no theme toggle** — half the vocabulary does not
-  survive a light ground, and a switch that quietly downgrades the design is
-  worse than no switch. The worker portal keeps its toggle (a worker is
-  outdoors at night); everything account-only is scoped to
-  `[data-portal="account"]` so none of it can reach them.
+  one. It forces `data-theme="dark"` + `data-portal="account"` before first
+  paint and has **no theme toggle** — the design does not survive a light
+  ground, and a switch that quietly downgrades it is worse than no switch. The
+  worker portal keeps its toggle (a worker is outdoors at night); everything
+  account-only is scoped to `[data-portal="account"]` so none of it can reach
+  them.
+- ✅ **The website's client side and the app are ONE design.** The account and
+  the four auth pages run the Swiss system from the app's
+  `src/components/swiss.tsx`, ported into the layer at the foot of
+  `portal.css`: **no corner radius** (one exception — the client's own profile
+  photo is a circle, because a face is not a container), **no shadows and no
+  card fills** (a hairline, a 2px rule, or air; where something must be the
+  loudest thing on the screen it gets a faint gold ground **between two gold
+  rules**, which marks without enclosing), **weight carries the hierarchy**
+  (800 names a thing, 600 labels it, 400 is prose), and **the accent is rare** —
+  gold marks what is live and what is owed, and nothing else.
+
+  This replaced a glossy layer that was a faithful port of the app's OLD
+  language, since deleted there. The rule that matters going forward: **the
+  app is the source of the design, and the website follows it.** Someone who
+  books on the phone and pays on a laptop must not feel they have moved
+  between two products. The worker portal is still on the old system and is
+  the next piece of work.
+
+  Two structural consequences, both of which outlive the styling:
+
+  **Home is a feed, not a map.** It opened on a stylised city with a sheet
+  pinned over it — Bolt's home, because Bolt's question is "where are you
+  going". Ours is "what do you need done", and the answer is not a place.
+  Worse, the map could never plot anybody: no coordinate is on the wire in
+  either direction, so every road on it was decoration pretending to be
+  information on the one screen whose job is to say truthfully where somebody
+  is. A route strip still appears while a professional is genuinely
+  travelling, carrying the real measured distance.
+
+  **The status record is a ledger, not a dot rail.** A numbered, ruled record
+  with an index column and right-aligned timestamps — closer to a bill of
+  lading than a progress bar, which is honest, because a booking IS a record
+  of what was agreed and what has happened since. The current entry is the
+  only lit row and the only one carrying a note saying **what is now yours to
+  do**: "Work complete" tells somebody where the job got to, not that the ball
+  is in their court, and that gap is where a booking sits untouched for three
+  days.
 
   Two product facts came out of this pass and both outlive the styling:
 
@@ -129,8 +165,10 @@
   cleaner already working, a remote developer mid-build — all at the same time,
   all already on the wire from `GET /api/client/bookings`. Every screen that
   said "the active booking" was showing the first one and hiding the rest. Home
-  now renders one full live card per active job on a snap rail; Bookings lists
-  them all. Anything reading `active[0]` anywhere, in either client, is wrong.
+  leads with the most urgent job in full and lists the next few as rows;
+  Bookings lists them all. (It used to be a sideways snap rail, which hid its
+  own length behind a gesture nothing announced.) Anything reading `active[0]`
+  anywhere, in either client, is wrong.
 
   **Home and Bookings answer different questions.** Home is "what is happening
   right now" and owns the live cards; Bookings is "show me my jobs" and owns

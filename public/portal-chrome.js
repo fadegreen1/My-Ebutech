@@ -160,13 +160,13 @@
          than merely stop updating it — otherwise rotating a tablet from
          portrait to landscape strands a translated rail off the left edge.
 
-         `map-home` joins them: the account's Home is a fixed map with a fixed
-         sheet on it, so there is no page under the bar to scroll away from.
-         Hiding navigation on a screen that cannot scroll takes the tabs away
-         for a gesture the client did not make, and leaves them nowhere to go.
-         The body is overflow:hidden there, but a stray wheel or momentum event
-         still moves scrollY enough to trip the threshold — which is exactly
-         what scripts/check-tab-autohide.js caught. */
+         `map-home` stays in the guard although nothing sets it any more. It
+         marked the account's old Home — a fixed map with a sheet pinned over
+         it, no page under the bar to scroll away from — and Home is an
+         ordinary scrolling feed now, so the class is never added. The check
+         costs one classList read per frame and it is the difference between a
+         cached copy of the old script degrading gracefully and it hiding the
+         navigation on a screen that cannot scroll. */
       if (window.innerWidth > PHONE_MAX
           || document.body.classList.contains('chat-open')
           || document.body.classList.contains('map-home')) {

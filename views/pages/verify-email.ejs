@@ -1,4 +1,4 @@
-<%- include('../partials/head-nav', { title, desc, active, mode, noindex }) %>
+<%- include('../partials/auth-shell-head', { title, desc }) %>
 
   <!-- ==================== VERIFY EMAIL ==================== -->
   <!-- Signed-in only. The client script fetches /auth/me on load: not signed in
@@ -44,4 +44,4 @@
 
   <script src="/client-auth.js"></script>
 
-<%- include('../partials/footer') %>
+<%- include('../partials/auth-shell-foot') %>

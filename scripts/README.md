@@ -48,7 +48,50 @@ node scripts/check-stalled-network.js # what the account does when the network d
 node scripts/check-type-floors.js   # the type scale's three floors still hold
 node scripts/measure-type.js        # every class, with the size it renders at
 node scripts/shots.js after         # before/after screenshots of both portals
+
+node scripts/check-swiss.js         # rules 1 and 2 of the account's design, measured
+node scripts/check-dead-css.js      # every account rule styles something real
+node scripts/shots-account-sizes.js # 6 screens × 5 real devices, phone → laptop
 ```
+
+### The account's design has two machine-checkable rules
+
+The customer account runs the same Swiss system as the mobile app, and two of
+its four rules are absolute enough to measure:
+
+  1. **No corner radius** — one exception, the client's own profile photo.
+  2. **No shadows, no gradient fills** — one exception, the account masthead's
+     gold wash.
+
+`check-swiss.js` walks every rendered element on all 17 account screens and the
+4 auth pages and asks the browser what it actually painted. **Computed styles,
+not CSS text**, and that is the whole point: `portal.css` is shared with the
+worker portal, which is still rounded. Every radius in the shared layer reads a
+`--radius-*` token and the account scope sets them all to 0, so the portal
+squares in one move — and the failure mode is a component that HARDCODES
+`border-radius: 50%` instead. Grepping the account layer cannot see it; it
+looks fine on the worker side; and it is the one rounded thing on an account
+screen. It found three on its first run (the duty-switch knob, the EBUCHAT
+badge, the notification icon), all invisible in review.
+
+Anything genuinely round or shadowed goes in `ROUND_OK` / `GRADIENT_OK` with
+the reason it is an exception. Adding to those lists is a claim you have to
+justify — that is the value of them.
+
+### Two fixture knobs on the account stub
+
+Both are **sticky server-side**: a check that sets one must put it back, or the
+next check measures a fixture nobody chose.
+
+    GET /__live/:n           how many bookings are live (`all` resets)
+    GET /__stage/:stage      retype the first live booking (`reset` clears)
+    GET /__unverified/:on    the client's email is unconfirmed
+
+`/__stage` exists because Home's hero renders differently per stage and only
+the FIRST live booking is ever the hero — so travelling was the only state a
+sweep ever saw, and "at your door", the two minutes that matter most to a
+client, was unreachable. `/__unverified` is what every new client sees until
+they click the link in their inbox.
 
 ### The type scale, and why it has a check
 

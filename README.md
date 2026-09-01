@@ -107,62 +107,128 @@ Bottom tabs on phones, a left rail from 900px up.
 | Worker portal | `public/worker-dashboard.{html,js}` | light/dark, toggle, `ebutech_worker_theme` |
 | Customer account | `views/pages/account.ejs` + `public/account-page.js` | **dark only, no toggle** |
 
-**The customer account is dark, full stop.** It is a single designed surface —
-gold on near-black, gradient edges, gradient numerals — and half of that
-vocabulary does not survive a light ground, so a theme switch would quietly
-downgrade the design rather than offer a choice. `data-theme="dark"` and
-`data-portal="account"` are set in `views/partials/account-shell-head.ejs`
-before first paint. The worker portal keeps its toggle: a worker is outdoors at
-night. Everything account-only lives in the **account gloss** layer at the foot
-of `portal.css`, scoped to `[data-portal="account"]` so none of it can reach
-the worker.
+**The customer account is dark, full stop**, and it is now the **same design
+as the mobile app** — the Swiss system in the app's `src/components/swiss.tsx`,
+ported line for line into the layer at the foot of `portal.css`, scoped to
+`[data-portal="account"]` so none of it can reach the worker.
 
-Type is **Archivo** (display, numerals) over **IBM Plex Sans** (reading copy),
-self-hosted from `public/fonts/`. Three ranges per family — `latin`,
+Four rules carry it, and breaking any one stops it being this design:
+
+1. **No corner radius.** `--radius-*` are all `0`. One exception, the same one
+   the app makes: the client's own profile photo is a circle. Everything else
+   is a container — a tag, a tile, a button — which a rectangle describes
+   honestly. A face is not a container.
+2. **No shadows, no card fills.** Separation is a 1px hairline, a 2px rule, or
+   air. Where something has to be the loudest thing on a screen — an arrival
+   code, the current row of the status record — the construction is a faint
+   gold ground **between two gold rules**. It marks without enclosing.
+3. **Weight does the hierarchy**, not size or colour: 800 names a thing, 600
+   labels it, 400 is prose.
+4. **The accent is rare.** Gold marks what is **live** and what is **owed**,
+   and nothing else — not headings, not icons, not the tab you are on.
+
+This replaced the **account gloss**: gradient edges, gradient numerals, glossy
+buttons and two ambient washes behind the page. That was a faithful port of the
+app's OLD language (`gloss.tsx`, since deleted). The app moved; this followed,
+because someone who books on the phone and pays on a laptop should not feel
+they have moved between two products.
+
+`data-theme="dark"` and `data-portal="account"` are set in
+`views/partials/account-shell-head.ejs` before first paint. The worker portal
+keeps its light/dark toggle and the old system until it is brought over too.
+
+Type in the account is **Archivo alone**, not Archivo over Plex. A Swiss system
+is one grotesque at three weights, and pairing a display face with a text face
+is what made every screen read as two designs stacked. It is also load-bearing:
+Plex's variable face stops at **700**, so half the weight scale would silently
+round down and the hierarchy would flatten. Archivo runs 100–900. The marketing
+site and the worker portal keep the pairing.
+
+Both are self-hosted from `public/fonts/`, three ranges per family — `latin`,
 `latin-ext`, `vietnamese` — with Google's own `unicode-range` values. All three
 are needed: ₦ (U+20A6) is in latin-ext, and the dot-below vowels Igbo and
 Yoruba names are written with (ọ ụ ẹ ị) are filed under vietnamese.
 `scripts/check-money-glyphs.js` measures that every one of them comes from our
 fonts rather than a device fallback.
 
-The customer account has Home (the map), Bookings (+ a real detail view
-with the journey timeline, the professional's photo/ID, payment and receipt),
-and an Account hub covering profile photo, personal details, saved addresses,
-notification switches, sign-in and security, and account deletion. Views are
-addressable (`#/bookings`, `#/booking/EBU-XXXXXX`) so back and refresh work.
+**The four auth pages moved too.** `/login`, `/create-account`,
+`/forgot-password` and `/verify-email` were a white, rounded, shadowed card on
+the marketing site's light grey, and they opened straight into this. So the
+product changed identity at exactly the moment somebody committed to it — the
+one screen a new client sees before they have any reason to trust us, looking
+like a different company from the one behind the password. They now use
+`views/partials/auth-shell-{head,foot}.ejs`: the account's ground, the account's
+type, a wordmark linking back to `/home`, and no marketing chrome. The app made
+the same move for the same reason.
 
-### Home is a map, not a page
+The customer account has **Home** (a feed led by whatever is live), **Bookings**
+(+ a real detail view with the status record, the professional's photo/ID,
+payment and receipt), **EBUCHAT**, and an **Account** hub covering profile
+photo, personal details, saved addresses, notification switches, sign-in and
+security, and account deletion. Views are addressable (`#/bookings`,
+`#/booking/EBU-XXXXXX`) so back and refresh work.
 
-`body.map-home` turns off the top bar and the reading column, and Home takes
-the viewport: a stylised city ground, the client's own chrome floating over it
-as pills, and a sheet rising from the bottom edge. A card list tells you about
-your jobs; this puts you in the middle of one.
+### Home is a feed, not a map
 
-**The map is atmosphere, not telemetry.** No coordinate is on the wire in
-either direction — `utils/travelEstimate.js` emits derived numbers only and
-`scripts/check-eta.js` fails the build if one ever reaches a screen — so
-nothing on it plots a person. There is no worker pin and no route claiming a
-path. The single marker is the client's own saved address. Every fact lives in
-the sheet, where it is real. When Phase B of tracking lands and positions
-exist, the geometry goes into `mapGround()` and nothing else moves.
+**The map is gone.** Home used to open on a stylised city with a sheet pinned
+over it, because that is what Bolt does — and Bolt's question is "where are you
+going". Ours is "what do you need done", and the answer is not a place. Worse,
+the map could never plot anybody: no coordinate is on the wire in either
+direction, so every road on it was decoration pretending to be information, on
+the one screen whose whole job is to say truthfully where somebody is. A route
+strip still appears while a professional is genuinely travelling, carrying the
+real measured distance from `utils/travelEstimate.js` —
+`scripts/check-eta.js` fails the build if a coordinate ever reaches a screen.
 
-**The sheet is three screens, chosen by how many jobs are live:**
+**The horizontal rail is gone with it.** Live jobs used to swipe sideways
+behind a gesture nothing announced, and a rail hides its own length. Now: the
+most urgent job in full, the next few as rows, and a link to Bookings for the
+rest. Everything is reachable and nothing is behind a swipe.
 
-| Live jobs | What the sheet is |
+Home is the app's Home, screen for screen:
+
+| Block | What it is |
 |---|---|
-| several | `sheetMany()` — a snap rail, one full card per job, dots and a count |
-| one | `sheetOne()` — the ETA at 40px as the headline, the professional with call and message, the journey ticks, one CTA |
-| none | `sheetIdle()` — "What do you need done today?", a search field, category tiles from the live catalogue, the default address, and rebooking the last professional |
+| masthead | greeting + first name at 40px, then the section rule everything hangs from |
+| verify email | a block, not a modal — a dialog on every visit is something people learn to dismiss without reading |
+| happening now | the hero: route strip while travelling, the ETA at 44px, the professional with call and message, the journey ticks, one CTA. At the door it becomes a headline and the **arrival-code cue** |
+| live rows | the next three, then "See all N in Bookings" |
+| payment due | above browse, because a bill is not a suggestion |
+| book | a search field and the primary button — **always** here, whatever else is on the screen. The old Home only offered booking when nothing was running, so a client watching an electrician arrive had nowhere to mention the leaking tap |
+| book again | somebody who knows whose work they liked is further along than somebody starting from a category |
+| browse | the live catalogue as a grid, **no counts on the tiles** — a number next to "Electrical" tells a client how many rows are in our database, which is our business and not theirs |
 
 A client can have an electrician on the road, a cleaner already working and a
 remote developer mid-build at the same time, and all three are already on the
 wire. Anything reading `active[0]` is the bug that made two of them invisible.
 
 **Bookings answers a different question and looks like it:** Home is "what is
-happening right now", Bookings is "show me my jobs" — a titled list with a
-gold segmented control, one row shape for live and finished, and date group
-headers on the past. The stage colour appears three times on a live row
-(stripe, avatar ring, chip) and nowhere on a finished one.
+happening right now", Bookings is "show me my jobs" — the same masthead, a gold
+segmented control, one row shape for live and finished, and date group headers
+on the past.
+
+### The status record is a ledger, not a dot rail
+
+The booking detail's progress used to be dots joined by a line. That is the
+single most generic component in mobile design — the same one ships in every
+delivery, courier and ride app on the phone — and on a screen whose whole job
+is to make EBUTECH look like a company you would trust with your house, "looks
+like everything else" is the failure.
+
+It reads as a **record** now: an index column in tabular figures, a hairline
+between entries, timestamps right-aligned. Closer to a bill of lading than to a
+progress bar, which is honest, because a booking *is* a record of what was
+agreed and what has happened since. The current entry is the only lit row and
+uses the system's own construction for that (rule 2). It is also the only row
+that carries a **note saying what is now yours to do**: "Work complete" tells
+somebody where the job got to, not that the ball is in their court, and that
+gap is where a booking sits untouched for three days.
+
+**Times appear on the first entry and nowhere else.** Only the booking's own
+`createdAt` is a real timestamp; every other step would need a `stageTimes`
+payload the tracker does not send, and inventing "Today, 09:40" for an
+assignment nobody recorded is the kind of detail that reads as precision and is
+a guess.
 
 ### EBUCHAT has its own tab
 
@@ -218,7 +284,9 @@ the same "Cannot GET" error page, and a run that compares two identical error
 pages will report that nothing changed.
 
 Anything specific to one area belongs behind its scope: `[data-portal="account"]`
-for the account gloss, the worker's own rules for the worker.
+for the account's Swiss layer, the worker's own rules for the worker. The
+worker portal is still on the light/dark system and keeps its toggle; bringing
+it over is the next piece of work.
 
 ### Running the checks
 
@@ -229,6 +297,28 @@ There is no test runner on purpose: each check drives a real browser against
 the stubs and asserts a property a user would notice. `scripts/shots-account.js`
 and `scripts/shots.js` take screenshots when the question is "does this look
 right" rather than "does this hold".
+
+**`scripts/shots-account-sizes.js`** is the one that covers the claim "it works
+on desktop, phone and tablet", because that is a claim about three different
+LAYOUTS rather than three widths of one: below 900px the navigation is a bar
+across the bottom, above it the same element is a rail down the left, and the
+two break independently. It walks six screens across five real devices (360
+Android, 390 iPhone, 834 iPad portrait, 1024 iPad landscape, 1440 laptop) and
+fails on a page that scrolls sideways — invisible in a screenshot, because the
+overflowing element is off the right edge of the very image you are looking
+at — on a caret input under the 16px floor, and on any page error.
+
+**`scripts/check-dead-css.js`** walks every rule scoped to
+`[data-portal="account"]` and reports selectors that match nothing on any
+screen. It is what catches CSS written against markup you were holding in your
+head: the Swiss port shipped a `.money-row` block, a `.pro-*` block and a
+`.field input` selector that between them styled precisely nothing, because
+this page's input carries `class="field"` **itself** and has no `type`
+attribute at all. Two fixture knobs exist for it — `/__stage/:stage` retypes
+the first live booking so Home's hero can be seen at the door, and
+`/__unverified/1` is what every new client sees until they click the link in
+their inbox. Both are sticky server-side; a check that sets one must put it
+back.
 
 ### The account can finish a job without leaving
 

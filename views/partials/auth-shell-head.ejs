@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title><%= title %></title>
+  <meta name="description" content="<%= desc %>" />
+  <!-- Sign-in, sign-up and the two code screens: never indexed. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0A0B0F" />
+  <link rel="icon" type="image/png" href="/images/logo55.png" />
+  <link rel="apple-touch-icon" href="/images/logo55.png" />
+
+  <!-- ==================== WHY THESE PAGES LEFT THE MARKETING SHELL ==========
+       Sign in used to be a white, rounded, shadowed card on the marketing
+       site's light grey, and it opened straight into a dark Swiss account.
+       So the product appeared to change identity at exactly the moment
+       somebody committed to it — the one screen a new client sees before they
+       have any reason to trust us, looking like a different company from the
+       one behind the password.
+
+       The app hit the same thing and answered it the same way: its auth
+       screens were the last of the old rounded system on the client side and
+       were rebuilt in the account's language. These follow.
+
+       They keep the site's own way back — the wordmark links to /home — but
+       they are the product, not the brochure. `data-portal="account"` is set
+       before first paint so there is no white flash on the way in. -->
+  <script>
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-portal', 'account');
+  </script>
+
+  <link rel="stylesheet" href="/portal.css" />
+</head>
+<body class="auth-body">
+  <header class="auth-bar">
+    <a class="auth-brand" href="/home" aria-label="EBUTECH home">
+      <img src="/images/logo36.png" alt="" width="24" height="24" />
+      <span class="auth-brand-word">EBUTECH</span>
+    </a>
+  </header>

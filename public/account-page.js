@@ -471,6 +471,35 @@
     { key: 'paid', label: 'Paid' },
   ];
 
+  /* What is now YOURS to do, on the current step of the record and nowhere
+     else. Keyed on the booking's stage rather than on the step, because
+     `awaiting_payment` and `completed` land on the same row and want the same
+     sentence. Copy matches the app's tracker word for word. */
+  var NEXT_NOTE = {
+    requested: 'We are matching you with the right professional.',
+    assigned: 'Your professional will set off shortly.',
+    en_route: '',                     // the live travel line goes here instead
+    arrived: 'Give the code above to your professional to start the work.',
+    in_progress: '',
+    completed: 'The work is done. Pay to close this booking.',
+    awaiting_payment: 'The work is done. Pay to close this booking.',
+    paid: 'Paid in full — nothing else to do.',
+    closed: 'This booking is closed.',
+  };
+
+  /** "Today, 08:12" — or a date once it is not today. */
+  function fmtWhen(iso) {
+    if (!iso) return '';
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      var t = d.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', hour12: false });
+      return d.toDateString() === new Date().toDateString()
+        ? 'Today, ' + t
+        : d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) + ', ' + t;
+    } catch (e) { return ''; }
+  }
+
   function journeyFor(remote) { return remote ? JOURNEY_REMOTE : JOURNEY; }
 
   function journeyIndex(stage, remote) {
@@ -482,38 +511,6 @@
   }
 
   function isActive(b) { return ACTIVE_STAGES.indexOf(b.stage) !== -1; }
-
-  /**
-   * Keep the dots and the "n of m" honest while the rail is swiped.
-   *
-   * Called after every render that can contain a deck. It reads scrollLeft
-   * rather than using IntersectionObserver because the rail is snap-aligned and
-   * the item width is known — the index is arithmetic, not a guess — and
-   * because this file supports the same browsers the rest of the account does.
-   */
-  function mountDecks(root) {
-    var decks = (root || document).querySelectorAll('[data-deck]');
-    Array.prototype.forEach.call(decks, function (deck) {
-      var rail = deck.querySelector('[data-deck-rail]');
-      var dots = deck.querySelectorAll('[data-deck-dots] .deck-dot');
-      var count = deck.querySelector('[data-deck-count]');
-      if (!rail || !dots.length) return;
-      var sync = function () {
-        var item = rail.firstElementChild;
-        var step = item ? item.getBoundingClientRect().width + 10 : rail.clientWidth;
-        var i = step > 0 ? Math.round(rail.scrollLeft / step) : 0;
-        i = Math.max(0, Math.min(dots.length - 1, i));
-        Array.prototype.forEach.call(dots, function (d, k) {
-          if (k === i) d.classList.add('on'); else d.classList.remove('on');
-        });
-        if (count) count.textContent = (i + 1) + ' of ' + dots.length;
-      };
-      rail.addEventListener('scroll', function () {
-        if (rail._deckRaf) cancelAnimationFrame(rail._deckRaf);
-        rail._deckRaf = requestAnimationFrame(sync);
-      }, { passive: true });
-    });
-  }
 
   function stagePill(stage) {
     return '<span class="pill pill-stage" style="--stage-c: var(--stage-' + esc(stage) +
@@ -547,371 +544,375 @@
    * tracking lands and positions exist, the geometry goes here and nothing
    * else has to move.
    */
+  /**
+   * HOME — a feed, led by whatever is live.
+   *
+   * NO MAP GROUND. The version this replaces opened on a stylised city with a
+   * sheet pinned over it, because that is what Bolt does — and Bolt's question
+   * is "where are you going". Ours is "what do you need done", and the answer
+   * is not a place. Worse, the map could never plot anybody: no coordinate is
+   * on the wire in either direction, so every road on it was decoration
+   * pretending to be information, on the one screen whose whole job is to say
+   * truthfully where somebody is. A route strip still appears while a
+   * professional is genuinely travelling, carrying the real measured distance.
+   *
+   * NO HORIZONTAL RAIL. Live jobs used to swipe sideways. With three running,
+   * two of them were behind a gesture nothing announced, and a rail hides its
+   * own length. Now: the most urgent job in full, the next few as rows, and a
+   * link to Bookings for the rest.
+   *
+   * This is the app's Home, screen for screen — see the client section's
+   * index.tsx. Someone who books on the phone and pays on a laptop should not
+   * feel they have moved between two products.
+   */
   function viewHome() {
     var c = state.client || {};
     var all = state.bookings || [];
-    var live = all.filter(isActive);
 
-    return mapGround() +
-      homePills(c, live) +
-      '<div class="sheet" data-sheet>' +
-        '<span class="grab"></span>' +
-        homeSheet(c, all, live) +
-      '</div>';
+    /* UNDERWAY, not merely active. Home shows work that is actually
+       happening: somebody is travelling to you, at your door, or working. A
+       booking nobody has picked up yet, and one assigned to a professional
+       who has not set off, are WAITING — real, but nothing is happening on
+       them, and nine of those turn Home into a queue. They are all in
+       Bookings, which is the screen for the whole list. */
+    var live = all.filter(function (b) { return UNDERWAY.indexOf(b.stage) !== -1; });
+    var owed = all.filter(function (b) { return b.stage === 'awaiting_payment'; });
+
+    return homeMast(c) +
+      '<div class="rule is-strong"></div>' +
+      homeVerify(c) +
+      homeLive(live) +
+      homeOwed(owed) +
+      homeBook() +
+      homeAgain(all) +
+      homeBrowse() +
+      homePlace(c);
   }
 
-  /**
-   * The ground. One inline SVG, no tiles, no network, no key.
-   *
-   * Inline rather than an <img> because it has to take the account's own
-   * colours and because a decorative background that costs a request on
-   * Nigerian mobile data is a bad trade. `preserveAspectRatio="slice"` lets it
-   * cover any phone without distorting.
-   */
-  function mapGround() {
-    return '<div class="mapg" aria-hidden="true">' +
-      '<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">' +
-        '<defs>' +
-          '<linearGradient id="mg-sky" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0" stop-color="#101319"/><stop offset="1" stop-color="#08090C"/>' +
-          '</linearGradient>' +
-          '<radialGradient id="mg-here" cx="0.5" cy="0.5" r="0.5">' +
-            '<stop offset="0" stop-color="#F2CB57" stop-opacity="0.15"/>' +
-            '<stop offset="1" stop-color="#F2CB57" stop-opacity="0"/>' +
-          '</radialGradient>' +
-        '</defs>' +
-        '<rect width="390" height="844" fill="url(#mg-sky)"/>' +
-        /* City blocks, in two weights. One weight reads as a bare grid — the
-           first cut looked like graph paper because every block was the same
-           colour and the same size. Big pale masses behind, small darker
-           in-fill in front, and the eye reads buildings. */
-        '<g fill="#12151B">' +
-          '<rect x="-20" y="44" width="118" height="150" rx="6"/>' +
-          '<rect x="124" y="26" width="132" height="168" rx="6"/>' +
-          '<rect x="284" y="52" width="126" height="142" rx="6"/>' +
-          '<rect x="-20" y="228" width="118" height="170" rx="6"/>' +
-          '<rect x="124" y="228" width="132" height="170" rx="6"/>' +
-          '<rect x="284" y="228" width="126" height="170" rx="6"/>' +
-          '<rect x="-20" y="432" width="118" height="170" rx="6"/>' +
-          '<rect x="124" y="432" width="132" height="170" rx="6"/>' +
-          '<rect x="284" y="432" width="126" height="170" rx="6"/>' +
-        '</g>' +
-        '<g fill="#171B23">' +
-          '<rect x="6" y="58" width="58" height="60" rx="4"/>' +
-          '<rect x="140" y="40" width="46" height="74" rx="4"/>' +
-          '<rect x="200" y="128" width="48" height="58" rx="4"/>' +
-          '<rect x="300" y="66" width="70" height="52" rx="4"/>' +
-          '<rect x="14" y="246" width="52" height="66" rx="4"/>' +
-          '<rect x="206" y="242" width="44" height="52" rx="4"/>' +
-          '<rect x="300" y="248" width="62" height="72" rx="4"/>' +
-          '<rect x="140" y="320" width="66" height="70" rx="4"/>' +
-          '<rect x="296" y="344" width="54" height="48" rx="4"/>' +
-          '<rect x="10" y="452" width="62" height="58" rx="4"/>' +
-          '<rect x="196" y="446" width="52" height="64" rx="4"/>' +
-          '<rect x="300" y="470" width="58" height="56" rx="4"/>' +
-        '</g>' +
-        // a park and water, so the ground is not a uniform grid
-        '<rect x="30" y="470" width="110" height="86" rx="10" fill="#0F1714"/>' +
-        '<path d="M-20 620 C 90 594, 200 654, 410 620 L410 844 L-20 844 Z" fill="#0B1218"/>' +
-        // roads
-        '<g stroke="#1A1E25" stroke-width="13" stroke-linecap="round" fill="none">' +
-          '<path d="M-10 210 H 400"/><path d="M-10 415 H 400"/>' +
-          '<path d="M110 -10 V 620"/><path d="M270 -10 V 620"/>' +
-        '</g>' +
-        '<g stroke="#151920" stroke-width="6" stroke-linecap="round" fill="none">' +
-          '<path d="M-10 120 H 400"/><path d="M-10 320 H 400"/>' +
-          '<path d="M40 -10 V 620"/><path d="M190 -10 V 620"/><path d="M340 -10 V 620"/>' +
-        '</g>' +
-        // The one marker that is honest: roughly where you are, because you
-        // told us — it is your own saved address, not anybody's live position.
-        '<circle cx="195" cy="262" r="112" fill="url(#mg-here)"/>' +
-        '<g transform="translate(195 262)">' +
-          '<circle r="15" fill="#F2CB57"/>' +
-          '<circle r="25" fill="none" stroke="#F2CB57" stroke-opacity=".26" stroke-width="1.5"/>' +
-          '<path d="M-5.5 1.2 L0 -3.8 L5.5 1.2 M-4 0 V5 H4 V0" stroke="#14151A" ' +
-            'stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '</g>' +
-      '</svg>' +
+  /** Stages where something is genuinely in motion. */
+  var UNDERWAY = ['en_route', 'arrived', 'in_progress'];
+  /** Live jobs shown as rows beneath the hero before the rest go to Bookings. */
+  var HOME_REST = 3;
+
+  /* The masthead. Every tab opens this way — the brand eyebrow, whatever
+     belongs opposite it, then the title. It is what makes four different
+     screens read as one product rather than four pages. */
+  function homeMast(c) {
+    var named = c && c.fullName;
+    /* The eyebrow and the bell are rendered but hidden on this surface — the
+       sticky top bar already carries the wordmark and the notification bell,
+       and printing EBUTECH twice on one screen with two bells under it reads
+       as a bug rather than as a system. They stay in the markup because
+       #mapBellDot is the element the unread poller writes to, and because the
+       app's masthead is built exactly this way: if the bar is ever dropped on
+       a narrower surface, one CSS rule brings them back. */
+    return '<div class="mast">' +
+      '<div class="mast-top">' +
+        '<span class="eyebrow is-accent" style="letter-spacing:.15em">Ebutech</span>' +
+        '<button class="mast-bell" id="mapBell" aria-label="Notifications">' +
+          icon('i-bell') +
+          '<span class="dot" id="mapBellDot" hidden></span>' +
+        '</button>' +
+      '</div>' +
+      (named
+        ? '<div class="mast-greet">' + esc(greeting()) + ',</div>' +
+          '<h1 class="mast-title">' + esc(firstName(c)) + '</h1>'
+        : '<h1 class="mast-title">' + esc(greeting()) + '</h1>') +
     '</div>';
   }
 
-  /** The floating chrome: who you are and where, and the bell. */
-  function homePills(c, live) {
-    var addr = (c.addresses || []).filter(function (a) { return a.isDefault; })[0]
-            || (c.addresses || [])[0] || null;
-    var sub = live.length > 1
-      ? live.length + ' professionals working'
-      : (addr ? addr.address : 'Add a saved address');
-
-    return '<div class="mapchrome">' +
-      '<button class="mpill" data-go="account" aria-label="Your account">' +
-        avatarHtml(c, 'avatar-xs') +
-        '<span class="mpill-t">' + esc(firstName(c)) +
-          '<span class="mpill-s">' + esc(sub) + '</span>' +
-        '</span>' +
-      '</button>' +
-      '<button class="mpill mpill-btn" id="mapBell" aria-label="Notifications">' +
-        icon('i-bell') +
-        '<span class="mpill-dot" id="mapBellDot" hidden></span>' +
-      '</button>' +
-    '</div>';
+  /* Verify your email. A BLOCK, not a modal: a dialog on every visit is
+     something people learn to dismiss without reading, and this is not urgent
+     enough to interrupt — it just has to be impossible to miss. It disappears
+     the moment the address is verified. */
+  function homeVerify(c) {
+    if (!c || c.emailVerified !== false) return '';
+    return '<button class="prompt" data-verify-email>' +
+      '<span class="prompt-ic">' + icon('i-mail') + '</span>' +
+      '<span class="prompt-b">' +
+        '<span class="prompt-t">Verify your email</span>' +
+        '<span class="prompt-s">Booking codes and receipts go to ' +
+          esc(c.email || 'your address') + '.</span>' +
+      '</span>' +
+      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+    '</button>' +
+    '<div class="rule is-strong"></div>';
   }
 
-  /** Which of the three sheets this client should be looking at. */
-  function homeSheet(c, all, live) {
-    if (state.bookingsError) {
-      return '<div class="sh-pad">' +
-        '<div class="sh-title">Could not load your bookings</div>' +
-        '<p class="hint" style="margin-top:6px">' + esc(state.bookingsError) + '</p>' +
-        '<button class="btn btn-quiet" style="margin-top:14px" data-retry-bookings>Try again</button>' +
-      '</div>';
+  /** What is happening now: the most urgent job in full, the next few as rows. */
+  function homeLive(live) {
+    if (state.bookingsError && !state.bookings) {
+      return '<div class="empty">' +
+        '<div class="empty-title">Could not load your bookings</div>' +
+        '<p class="empty-text">You are offline, or we could not reach EBUTECH. ' +
+          'Anything running is still running.</p>' +
+        '<button class="btn btn-quiet btn-auto" data-retry-bookings>Try again</button>' +
+      '</div><div class="rule is-strong"></div>';
     }
     if (!state.bookings) {
-      return '<div class="sh-pad"><div class="skeleton skeleton-card"></div></div>';
+      return '<div class="skeleton skeleton-card" style="margin-top:16px"></div>' +
+        '<div class="skeleton skeleton-card"></div>';
     }
-    if (live.length === 1) return sheetOne(live[0]);
-    if (live.length > 1) return sheetMany(live);
-    return sheetIdle(c, all);
+    if (!live.length) return '';
+
+    var h = '<div class="sec">' +
+      '<span class="eyebrow is-accent">' +
+        (live.length === 1 ? 'Happening now' : live.length + ' happening now') +
+      '</span>' +
+    '</div>' + liveHero(live[0]);
+
+    h += live.slice(1, 1 + HOME_REST).map(liveRow).join('');
+
+    if (live.length > 1 + HOME_REST) {
+      h += '<button class="more" data-go="bookings">' +
+        'See all ' + live.length + ' in Bookings ' + icon('i-arrow') + '</button>';
+    }
+    return h + '<div class="rule is-strong" style="margin-top:22px"></div>';
   }
 
   /**
-   * ONE LIVE JOB — the ETA is the headline, the professional is under it, and
-   * the whole card is one tap from the tracker.
+   * THE LIVE JOB — the loudest thing on the screen, built the way this system
+   * builds a loud thing: content on the ground, no box around it.
    */
-  function sheetOne(b) {
+  function liveHero(b) {
     var stage = b.stage || 'requested';
     var t = b.travel || null;
     var w = b.worker || null;
     var j = journeyFor(b.isRemote);
     var at = journeyIndex(stage, b.isRemote);
+    var moving = UNDERWAY.indexOf(stage) !== -1;
+    var km = t && typeof t.distanceKm === 'number' ? Math.round(t.distanceKm * 10) / 10 : null;
+    var eta = t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0 ? t.etaMinutes : null;
 
-    /* The headline, in two pieces so the figure alone can take the gold ramp
-       at 40px while the unit sits beside it at 15px. One run of text cannot do
-       that — the gradient would stretch across the whole line. */
-    var fig = null, unit;
-    if (t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0) {
-      fig = String(t.etaMinutes); unit = 'min away';
-    } else if (t && typeof t.distanceKm === 'number' && t.distanceKm > 0) {
-      fig = String(Math.round(t.distanceKm * 10) / 10); unit = 'km away';
-    } else {
-      unit = STAGE_LABEL[stage] || stage;
-    }
-
-    // The second line carries what the headline cannot: the job, and the two
-    // numbers that make an estimate credible rather than magic.
     var bits = [serviceName(b)];
-    if (t && typeof t.distanceKm === 'number' && t.distanceKm > 0) {
-      bits.push((Math.round(t.distanceKm * 10) / 10) + ' km');
-    }
-    if (t && t.startedAt) bits.push('set off ' + fmtClock(t.startedAt));
-    else if (b.isRemote) bits.push('Remote');
+    if (b.isRemote) bits.push('Remote');
+    else if (km !== null) bits.push(km + ' km');
     else if (b.address) bits.push(b.address);
 
-    var ticks = j.map(function (_, i) {
-      return '<span class="tk' + (i < at ? ' on' : (i === at ? ' now' : '')) + '"></span>';
-    }).join('');
+    /* The strip is only drawn while somebody is genuinely on the way, and it
+       carries the real measured distance. A route with no journey behind it
+       would be the one lie on a screen whose job is to say where somebody is. */
+    var strip = (stage === 'en_route' && !b.isRemote && t)
+      ? routeStrip(km !== null ? km + ' km away' : (t.line || ''))
+      : '';
 
-    return '<div class="sh-pad">' +
-      '<div class="sh-eye">' +
-        '<span class="sh-dot" style="--stage-c: var(--stage-' + esc(stage) + ', var(--gold))"></span>' +
-        '<span class="sh-stage">' + esc(STAGE_LABEL[stage] || stage) + '</span>' +
-        '<span class="sh-code">' + esc(b.code || '') + '</span>' +
-      '</div>' +
-
-      '<div class="sh-eta">' +
-        (fig ? '<span class="sh-fig">' + esc(fig) + '</span>' : '') +
-        '<span class="sh-unit">' + esc(unit) + '</span>' +
-      '</div>' +
-      '<div class="sh-sub">' + esc(bits.join(' · ')) + '</div>' +
-
-      (w && w.name ? proRow(b, w) : '') +
-
-      '<div class="tks">' + ticks + '</div>' +
-      '<div class="tks-cap">' +
-        '<span>Step ' + (at + 1) + ' of ' + j.length + '</span>' +
-        '<span>' + esc(j[at] ? j[at].label : '') + '</span>' +
-      '</div>' +
-
-      '<button class="sh-cta" data-booking="' + esc(b.code) + '">' +
-        'Track this booking ' + icon('i-arrow') + '</button>' +
-    '</div>';
-  }
-
-  /** The professional, with the two things a client actually presses. */
-  function proRow(b, w) {
-    var unread = b.unreadMessages || 0;
-    return '<div class="pro">' +
-      avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md pro-ava') +
-      '<div class="pro-b">' +
-        '<div class="pro-n">' + esc(w.name) + '</div>' +
-        '<div class="pro-m">' +
-          '<span>' + esc(w.profession || 'Verified professional') + '</span>' +
-          (w.rating && w.rating.count
-            ? icon('i-star') + '<span class="pro-r">' + esc(Number(w.rating.avg).toFixed(1)) + '</span>'
-            : '') +
-        '</div>' +
-      '</div>' +
-      '<div class="pro-acts">' +
-        (w.phone
-          ? '<a class="circ" href="tel:' + esc(w.phone) + '" aria-label="Call ' + esc(w.name) + '">' +
-              icon('i-phone') + '</a>'
-          : '') +
-        // data-chat, not data-go: the data-go handler takes no parameter, so
-        // data-go="chat" would open the inbox instead of this job's thread.
-        '<button class="circ circ-gold" data-chat="' + esc(b.code) + '" ' +
-          'aria-label="Message ' + esc(w.name) + '">' + icon('i-chat') +
-          (unread ? '<span class="circ-dot"></span>' : '') + '</button>' +
-      '</div>' +
-    '</div>';
-  }
-
-  /**
-   * SEVERAL LIVE JOBS — one card per job on a snap rail.
-   *
-   * The bug this answers was reported in a sentence: "it can't be just one job,
-   * there are other jobs that the worker is on his way to also or have started".
-   * Home rendered the first active booking and nothing else, so a client with
-   * an electrician on the road, a cleaner already working and a remote build
-   * running saw one of the three.
-   */
-  function sheetMany(list) {
-    var cards = list.map(function (b) {
-      var stage = b.stage || 'requested';
-      var t = b.travel || null;
-      var w = b.worker || null;
-      var j = journeyFor(b.isRemote);
-      var at = journeyIndex(stage, b.isRemote);
-      var cvar = 'var(--stage-' + esc(stage) + ', var(--gold))';
-
-      /* Each job says the most useful thing ABOUT ITSELF, which is not always
-         an ETA: someone at the door needs the code read out, someone already
-         working needs no number at all. A card that always shows minutes has
-         to invent them for two jobs out of three. */
-      var head;
-      if (stage === 'arrived') {
-        head = '<span class="jc-h">Let them in</span>';
-      } else if (t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0) {
-        head = '<span class="jc-fig">' + esc(String(t.etaMinutes)) + '</span>' +
-               '<span class="jc-u">min away</span>';
-      } else {
-        head = '<span class="jc-h">' + esc(STAGE_LABEL[stage] || stage) + '</span>';
-      }
-
-      var ticks = j.map(function (_, i) {
-        return '<span class="tk"' + (i <= at ? ' style="background:' + cvar + '"' : '') + '></span>';
-      }).join('');
-
-      return '<button class="jc" data-booking="' + esc(b.code) + '" style="--stage-c:' + cvar + '">' +
-        '<span class="jc-top">' +
-          '<span class="jc-dot"></span>' +
-          '<span class="jc-stage">' + esc(STAGE_LABEL[stage] || stage) + '</span>' +
-          '<span class="jc-code">' + esc(b.code || '') + '</span>' +
-        '</span>' +
-        '<span class="jc-head">' + head + '</span>' +
-        '<span class="jc-svc">' + esc(serviceName(b)) +
-          (b.isRemote ? ' · Remote' : (b.address ? ' · ' + esc(b.address) : '')) + '</span>' +
-        (w && w.name
-          ? '<span class="jc-pro">' +
-              avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-xs') +
-              '<span class="jc-pb">' +
-                '<span class="jc-nm">' + esc(w.name) + '</span>' +
-                '<span class="jc-tr">' + esc(w.profession || 'Verified') +
-                  (w.rating && w.rating.count ? ' · ' + esc(Number(w.rating.avg).toFixed(1)) : '') +
-                '</span>' +
-              '</span>' +
-              '<span class="jc-go">' + icon('i-chev') + '</span>' +
-            '</span>'
-          : '') +
-        '<span class="jc-rail">' + ticks + '</span>' +
-      '</button>';
-    }).join('');
-
-    /* The head is INSIDE [data-deck]. mountDecks() looks up its count element
-       with deck.querySelector('[data-deck-count]'), so a counter left outside
-       the wrapper is simply never found — the dots tracked the rail and the
-       "n of m" stayed on "Swipe" forever, which is a position indicator that
-       never indicates a position. */
-    return '<div class="deck" data-deck>' +
-        '<div class="sh-head">' +
-          '<span class="sh-title">' + list.length + ' jobs in progress</span>' +
-          /* "1 of 3", not "Swipe →". mountDecks() syncs on load — the rail
-             fires a scroll event as soon as it is laid out — so the arrow was
-             replaced before anyone saw it and the rule styling it was dead
-             CSS. The position is the better hint anyway: it says how many
-             there are AND which one you are on, and the peeking card and the
-             dots already say the rail moves. */
-          '<span class="sh-hint" data-deck-count>1 of ' + list.length + '</span>' +
-        '</div>' +
-        '<div class="jc-rail-x" data-deck-rail>' + cards + '</div>' +
-        '<div class="deck-dots" data-deck-dots>' +
-          list.map(function (_, i) {
-            return '<span class="deck-dot' + (i === 0 ? ' on' : '') + '"></span>';
-          }).join('') +
-        '</div>' +
+    var head;
+    if (stage === 'arrived') {
+      head = '<div class="lv-head">At your door</div>';
+    } else if (eta) {
+      head = '<div class="lv-figrow">' +
+        '<span class="lv-fig">' + esc(String(eta)) + '</span>' +
+        '<span class="lv-unit">min away</span>' +
       '</div>';
+    } else {
+      head = '<div class="lv-head">' + esc(STAGE_LABEL[stage] || 'In progress') + '</div>';
+    }
+
+    var ticks = j.map(function (_, i) {
+      return '<span class="tk' + (i <= at ? ' on' : '') + '"></span>';
+    }).join('');
+
+    return '<div class="lv">' + strip +
+      '<div class="lv-body">' +
+        '<div class="lv-top">' +
+          '<span class="tag' + (moving ? ' is-accent' : '') + '">' +
+            (moving ? '<span class="dot"></span>' : '') +
+            esc(STAGE_LABEL[stage] || stage) +
+          '</span>' +
+          '<span class="lv-code">' + esc(b.code || '') + '</span>' +
+        '</div>' +
+
+        head +
+        '<div class="lv-sub">' + esc(bits.join(' · ')) + '</div>' +
+
+        /* The arrival code cue, ONLY while somebody is at the door. It is the
+           one thing a client needs in that minute and it used to be a screen
+           away. Tapping opens the tracker, which is where the code is
+           actually fetched — it is released against proof of identity, never
+           pushed, so this card cannot show the digits. */
+        (stage === 'arrived'
+          ? '<button class="lv-cue" data-booking="' + esc(b.code) + '">' +
+              icon('i-key') + '<span>Show your arrival code</span>' + icon('i-arrow') +
+            '</button>'
+          : '') +
+
+        (w && w.name ? liveHeroPro(b, w) : '') +
+
+        '<div class="tks">' + ticks + '</div>' +
+        '<div class="tks-cap">' +
+          '<span>Step ' + (at + 1) + ' of ' + j.length + '</span>' +
+          '<span>' + esc(j[at] ? j[at].label : '') + '</span>' +
+        '</div>' +
+
+        '<button class="btn" style="margin-top:18px" data-booking="' + esc(b.code) + '">' +
+          'Track this booking ' + icon('i-arrow') + '</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function liveHeroPro(b, w) {
+    var unread = b.unreadMessages || 0;
+    return '<div class="lv-pro">' +
+      avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md') +
+      '<div class="row-body">' +
+        '<div class="lv-pro-n">' + esc(w.name) + '</div>' +
+        '<div class="lv-pro-m">' + esc(w.profession || 'Verified professional') +
+          (w.rating && w.rating.count ? '  ★ ' + esc(Number(w.rating.avg).toFixed(1)) : '') +
+        '</div>' +
+      '</div>' +
+      (w.phone
+        ? '<a class="lv-chat" href="tel:' + esc(w.phone) + '" aria-label="Call ' + esc(w.name) + '">' +
+            icon('i-phone') + '</a>'
+        : '') +
+      // data-chat, not data-go: the data-go handler takes no parameter, so
+      // data-go="chat" would open the inbox instead of this job's thread.
+      '<button class="lv-chat" data-chat="' + esc(b.code) + '" ' +
+        'aria-label="Message ' + esc(w.name) + '">' + icon('i-chat') +
+        (unread ? '<span class="dot"></span>' : '') + '</button>' +
+    '</div>';
   }
 
   /**
-   * NOTHING RUNNING — the screen becomes the question, not an apology.
-   *
-   * The old empty state was a grey circle, "Nothing in progress" and a
-   * paragraph. This asks what you need and puts four ways to answer it one tap
-   * away, which is what a marketplace's home screen is for when it is idle.
+   * The route strip. IT PLOTS NOBODY, and that has to stay true however much
+   * it looks like it does — the roads, the route and both markers are a fixed
+   * drawing. What is REAL is the number in the chip: `distanceKm`, measured
+   * server-side on actual roads. The caller only renders this while somebody
+   * is genuinely on the way.
    */
-  function sheetIdle(c, all) {
-    var addr = (c.addresses || []).filter(function (a) { return a.isDefault; })[0]
-            || (c.addresses || [])[0] || null;
-    var past = all.filter(function (b) { return !isActive(b); });
-    var lastWithWorker = past.filter(function (b) { return b.worker && b.worker.name; })[0];
+  function routeStrip(chip) {
+    return '<div class="strip" aria-hidden="true">' +
+      '<svg viewBox="0 0 402 132" preserveAspectRatio="xMidYMid slice">' +
+        '<g stroke="rgba(237,237,240,0.05)" stroke-width="1" fill="none">' +
+          '<path d="M0 30 H402 M0 70 H402 M0 108 H402 M60 0 V132 M150 0 V132 M250 0 V132 M340 0 V132"/>' +
+        '</g>' +
+        '<path d="M-10 115 L120 115 L120 54 L250 54 L250 30" fill="none" ' +
+          'stroke="rgba(237,237,240,0.09)" stroke-width="10"/>' +
+        '<path d="M40 120 L60 120 L60 16" fill="none" ' +
+          'stroke="rgba(237,237,240,0.07)" stroke-width="6"/>' +
+        '<path d="M-10 115 L120 115 L120 54 L250 54 L250 30" fill="none" ' +
+          'stroke="#F2CB57" stroke-width="2" stroke-dasharray="6 7" stroke-linecap="round"/>' +
+        '<rect x="244" y="24" width="12" height="12" fill="#F2CB57"/>' +
+        '<circle cx="-2" cy="115" r="5" fill="none" stroke="#F2CB57" stroke-width="2"/>' +
+      '</svg>' +
+      (chip ? '<span class="strip-chip">' + icon('i-pin') + esc(chip) + '</span>' : '') +
+    '</div>';
+  }
 
-    // The catalogue's own top-level categories, so this is never a hardcoded
-    // list that drifts from what the admin panel actually offers.
-    var cats = (state.catalogue || []).slice(0, 4);
+  /** A live job below the hero. */
+  function liveRow(b) {
+    var stage = b.stage || 'requested';
+    var moving = UNDERWAY.indexOf(stage) !== -1;
+    var w = b.worker || null;
+    return '<button class="lrow" data-booking="' + esc(b.code) + '">' +
+      avatarHtml({ avatarUrl: w && w.photoUrl, fullName: w && w.name }, 'avatar-md') +
+      '<span class="row-body">' +
+        '<span class="lrow-n">' + esc(serviceName(b)) + '</span>' +
+        '<span class="lrow-m">' +
+          esc((w && w.name) || 'Finding your professional') + '</span>' +
+      '</span>' +
+      '<span class="tag' + (moving ? ' is-accent' : '') + '">' +
+        (moving ? '<span class="dot"></span>' : '') +
+        esc(STAGE_LABEL[stage] || stage) +
+      '</span>' +
+    '</button>';
+  }
 
-    return '<div class="sh-pad">' +
-      '<div class="ask">What do you need<br><span>done today?</span></div>' +
+  /* Money owed, ABOVE the browse block — a bill is not a suggestion. It is
+     not in the live list: the work is finished, so nothing is "happening",
+     but it is the one thing on this screen with a deadline. */
+  function homeOwed(owed) {
+    if (!owed.length) return '';
+    return owed.map(function (b) {
+      return '<button class="row" data-booking="' + esc(b.code) + '">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-receipt') + '</span>' +
+        '<span class="row-body">' +
+          '<span class="eyebrow is-accent is-sm">Payment due</span>' +
+          '<span class="row-label" style="margin-top:3px">' + esc(serviceName(b)) + '</span>' +
+        '</span>' +
+        (b.amount ? '<span class="row-value amt">' + esc(naira(b.amount)) + '</span>' : '') +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }).join('') + '<div class="rule is-strong"></div>';
+  }
 
-      '<button class="isearch" data-go="book">' +
+  /* Book something. ALWAYS here, whatever else is on the screen — the old
+     Home only offered it when nothing was running, so a client watching an
+     electrician arrive had nowhere to mention the leaking tap. */
+  function homeBook() {
+    return '<div class="sec" style="padding-bottom:0">' +
+      '<button class="isearch" data-go="book" style="margin:0 calc(var(--sp-wrap-x) * -1)">' +
         icon('i-search') +
         '<span class="isearch-ph">Fan repairs, leaking tap, deep clean…</span>' +
       '</button>' +
-
-      (cats.length
-        ? '<div class="cats" style="--cat-n:' + Math.min(cats.length, 4) + '">' +
-          cats.map(function (cat) {
-            return '<button class="cat" data-go="book" data-cat="' + esc(cat.name) + '">' +
-              '<span class="cat-ic">' + icon(catIcon(cat.name)) + '</span>' +
-              '<span class="cat-t">' + esc(shortCat(cat.name)) + '</span>' +
-            '</button>';
-          }).join('') + '</div>'
-        : '') +
-
-      (addr
-        ? '<div class="addr">' +
-            '<span class="addr-ic">' + icon('i-home') + '</span>' +
-            '<span class="addr-b">' +
-              '<span class="addr-l">' + esc(addr.address) + '</span>' +
-              '<span class="addr-s">' + esc([addr.state, addr.propertyType].filter(Boolean).join(' · ')) + '</span>' +
-            '</span>' +
-            (addr.isDefault ? '<span class="addr-chip">Default</span>' : '') +
-          '</div>'
-        : '') +
-
-      (lastWithWorker
-        ? '<button class="reb" data-rebook="' + esc(lastWithWorker.code) + '" ' +
-            'data-rebook-name="' + esc(lastWithWorker.worker.name) + '">' +
-            '<span class="reb-ic">' + icon('i-repeat') + '</span>' +
-            '<span class="reb-b">' +
-              '<span class="reb-l">Book ' + esc(lastWithWorker.worker.name.split(' ')[0]) + ' again</span>' +
-              '<span class="reb-h">They handled your ' +
-                esc(serviceName(lastWithWorker).toLowerCase()) + '</span>' +
-            '</span>' +
-            '<span class="reb-c">' + icon('i-chev') + '</span>' +
-          '</button>'
-        : '') +
+      '<button class="btn" style="margin-top:12px" data-go="book">' +
+        icon('i-plus') + 'Book a service</button>' +
     '</div>';
   }
 
+  /* Book again, above Browse: somebody who already knows whose work they
+     liked is further along than somebody starting from a category. */
+  function homeAgain(all) {
+    var again = all.filter(function (b) {
+      return !isActive(b) && b.worker && b.worker.name;
+    }).slice(0, 2);
+    if (!again.length) return '';
+
+    return '<div class="rule is-strong" style="margin-top:22px"></div>' +
+      '<div class="sec"><span class="eyebrow">Book again</span></div>' +
+      again.map(function (b) {
+        return '<button class="row" data-rebook="' + esc(b.code) + '" ' +
+          'data-rebook-name="' + esc(b.worker.name) + '">' +
+          avatarHtml({ avatarUrl: b.worker.photoUrl, fullName: b.worker.name }, 'avatar-md') +
+          '<span class="row-body">' +
+            '<span class="row-label">' + esc(b.worker.name) + '</span>' +
+            '<span class="row-hint">' +
+              esc(b.worker.profession || serviceName(b)) + '</span>' +
+          '</span>' +
+          '<span class="tag is-accent">' + icon('i-repeat') + 'Book</span>' +
+        '</button>';
+      }).join('');
+  }
+
+  /* Browse. NO COUNTS on the tiles: a number next to "Electrical" tells a
+     client how many rows are in our database, which is our business and not
+     theirs. The More tile completes the grid the eye is already in, rather
+     than a "See all" link somewhere else that does the same thing. */
+  function homeBrowse() {
+    var cats = (state.catalogue || []).slice(0, 7);
+    if (!cats.length) return '';
+
+    return '<div class="rule is-strong" style="margin-top:22px"></div>' +
+      '<div class="sec"><span class="eyebrow">Browse</span></div>' +
+      '<div class="cats">' +
+        cats.map(function (cat) {
+          return '<button class="cat" data-go="book" data-cat="' + esc(cat.name) + '">' +
+            '<span class="cat-ic">' + icon(catIcon(cat.name)) + '</span>' +
+            '<span class="cat-t">' + esc(shortCat(cat.name)) + '</span>' +
+          '</button>';
+        }).join('') +
+        '<button class="cat" data-go="book">' +
+          '<span class="cat-ic">' + icon('i-tools') + '</span>' +
+          '<span class="cat-t" style="color:var(--gold)">More</span>' +
+        '</button>' +
+      '</div>';
+  }
+
+  /** Where we would send somebody, if there is a saved address. */
+  function homePlace(c) {
+    var addr = (c.addresses || []).filter(function (a) { return a.isDefault; })[0]
+            || (c.addresses || [])[0] || null;
+    if (!addr) return '';
+    return '<div class="rule is-strong" style="margin-top:22px"></div>' +
+      '<button class="row" data-go="addresses">' +
+        '<span class="row-icon">' + icon('i-pin') + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">' + esc(addr.address) + '</span>' +
+          '<span class="row-hint">' +
+            esc([addr.state, addr.propertyType].filter(Boolean).join(' · ')) + '</span>' +
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+  }
   /* A category's icon, matched on what the category IS rather than on an id,
      so a new category added in the admin panel gets a sensible glyph on its
      first render instead of waiting for a release. Anything unrecognised falls
@@ -944,43 +945,14 @@
     } catch (e) { return ''; }
   }
 
-  function tile(ic, value, label) {
-    return '<div class="tile">' +
-      '<span class="tile-icon">' + icon(ic) + '</span>' +
-      '<span class="tile-value">' + esc(value) + '</span>' +
-      '<span class="tile-label">' + esc(label) + '</span>' +
-    '</div>';
-  }
-
-  function verifyBanner() {
-    var c = state.client || {};
-    if (c.emailVerified !== false) return '';
-    return '<div class="card card-gold" style="display:flex;gap:12px;align-items:flex-start">' +
-      '<span style="color:var(--gold-deep);flex:0 0 auto">' + icon('i-mail') + '</span>' +
-      '<span style="flex:1">' +
-        '<span class="row-label" style="display:block">Verify your email to book</span>' +
-        '<span class="row-hint" style="display:block;white-space:normal">' +
-          'Confirm ' + esc(c.email || 'your address') + ' so you can request a service.</span>' +
-        '<button class="btn btn-sm" style="margin-top:12px" data-verify-email>Send me the link</button>' +
-      '</span>' +
-    '</div>';
-  }
-
-  /** "3 unread messages", or what EBUCHAT is for when nothing is waiting. */
-  function chatRowHint() {
-    var n = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
-    return n ? n + ' unread message' + (n === 1 ? '' : 's') : 'Message your professional';
-  }
-
   function viewBookings() {
     var all = state.bookings;
 
     if (state.bookingsError && !all) {
-      return '<h1 class="screen-title">Bookings</h1>' +
-        errorBlock(state.bookingsError, 'data-retry-bookings');
+      return tabHead('Bookings', '') + errorBlock(state.bookingsError, 'data-retry-bookings');
     }
     if (!all) {
-      return '<h1 class="screen-title">Bookings</h1>' +
+      return tabHead('Bookings', '') +
         '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
     }
 
@@ -992,10 +964,8 @@
        it. "3 in progress · 12 finished" is the whole state of your account in
        six words, and it is the thing the old screen made you count for
        yourself by scrolling. */
-    var h = '<h1 class="screen-title">Bookings</h1>' +
-      '<p class="screen-sub">' +
-        active.length + ' in progress · ' + past.length + ' finished' +
-      '</p>';
+    var h = tabHead('Bookings',
+      active.length + ' in progress · ' + past.length + ' finished');
 
     h += '<div class="seg">' +
       segBtn('active', 'Active', active.length) +
@@ -1004,7 +974,6 @@
 
     if (!list.length) {
       h += '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-jobs') + '</div>' +
         '<div class="empty-title">' +
           (state.bookingTab === 'active' ? 'No bookings in progress' : 'No past bookings yet') + '</div>' +
         '<p class="empty-text">' +
@@ -1179,23 +1148,73 @@
         '<p class="hint" style="margin-top:4px">Nothing further will happen on it. ' +
         'You can book again whenever you are ready.</p></div>';
     } else {
+      /* THE STATUS RECORD — a numbered, ruled ledger, not a rail of dots
+         joined by a line.
+
+         The dot rail is the single most generic component in mobile design:
+         the same one ships in every delivery, courier and ride app on the
+         phone, and on a screen whose whole job is to make EBUTECH look like a
+         company you would trust with your house, "looks like everything else"
+         is the failure.
+
+         This reads as a record instead: an index column in tabular figures, a
+         hairline between entries, timestamps right-aligned — closer to a bill
+         of lading than to a progress bar, which is honest, because a booking
+         IS a record of what was agreed and what has happened since. Same
+         component as the app's, in the same order, with the same widths. */
       h += '<div class="card"><div class="group-title" style="margin:0 0 12px 0">Progress</div>';
-      h += journey.map(function (step, i) {
+      h += '<div class="tl">' + journey.map(function (step, i) {
         var done = i < idx, now = i === idx;
-        // How far off they are, hung on the step it describes rather than
-        // floated somewhere else on the screen. Only while it is the CURRENT
-        // step: once they have arrived, "about 6 km away" is a fossil.
-        var eta = (now && step.key === 'en_route' && d.travel && d.travel.line)
-          ? '<span class="tl-eta">' + esc(d.travel.line)
-            + (d.travel.startedAt ? ' · set off ' + esc(P.clockOf(d.travel.startedAt)) : '')
-            + '</span>'
-          : '';
-        return '<div class="tl-row' + (done ? ' is-done' : '') + (now ? ' is-now' : '') + '">' +
-          '<span class="tl-rail"><span class="tl-dot"></span>' +
-            (i < journey.length - 1 ? '<span class="tl-line"></span>' : '') + '</span>' +
-          '<span class="tl-label">' + esc(step.label) + eta + '</span>' +
+        var settled = now && (d.stage === 'paid' || d.stage === 'closed');
+
+        /* The line that earns this redesign. "Work complete" tells somebody
+           where the job got to; it does not tell them what is now THEIRS to
+           do, and that gap is where a booking sits untouched for three days.
+           Only ever on the current row — every row carrying advice is a wall
+           of text. */
+        var note = '';
+        if (now) {
+          if (step.key === 'en_route' && d.travel && d.travel.line) {
+            /* How far off they are, hung on the step it describes rather than
+               floated somewhere else on the screen. Only while it is the
+               CURRENT step: once they have arrived, "about 6 km away" is a
+               fossil. It goes UNDER the label, not in the time column — "about
+               18 min away · set off 09:12" in a right-aligned column of short
+               timestamps wraps to three lines and breaks the ledger. */
+            note = d.travel.line
+              + (d.travel.startedAt ? ' · set off ' + P.clockOf(d.travel.startedAt) : '');
+          } else {
+            note = NEXT_NOTE[d.stage] || '';
+          }
+        }
+
+        /* A TIME ONLY WHERE A REAL ONE EXISTS — which is the booking's own
+           createdAt and nothing else. Every other step would need a stageTimes
+           payload the tracker does not send, and inventing "Today, 09:40" for
+           an assignment nobody recorded is the kind of detail that reads as
+           precision and is a guess. */
+        var when = i === 0 ? fmtWhen(d.createdAt) : '';
+
+        return '<div class="tl-row' + (done ? ' is-done' : '') +
+            (now && !settled ? ' is-now' : '') + (settled ? ' is-done' : '') + '">' +
+          '<span class="tl-index">' + (i + 1 < 10 ? '0' : '') + (i + 1) + '</span>' +
+          '<span class="tl-body">' +
+            '<span class="tl-labelrow">' +
+              '<span class="tl-label">' + esc(step.label) + '</span>' +
+              /* UNDERWAY, not merely active. The pulse marks ONE thing —
+                 this job is moving right now — and used anywhere else it
+                 becomes decoration and stops meaning anything. A booking in
+                 `awaiting_payment` is active, but nothing is happening on it:
+                 the work is finished and the ball is in the client's court,
+                 which is what the note below already says. */
+              (now && !settled && UNDERWAY.indexOf(d.stage) !== -1
+                ? '<span class="dot"></span>' : '') +
+            '</span>' +
+            (note ? '<span class="tl-note">' + esc(note) + '</span>' : '') +
+          '</span>' +
+          (when ? '<span class="tl-time">' + esc(when) + '</span>' : '') +
         '</div>';
-      }).join('');
+      }).join('') + '</div>';
       if (remote) {
         h += '<p class="hint" style="margin-top:10px">This job is delivered online, ' +
           'so there are no travel steps. Work starts when you give your professional ' +
@@ -1530,7 +1549,6 @@
     }
     if (!state.notifications.length) {
       return h + '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-bell') + '</div>' +
         '<div class="empty-title">Nothing yet</div>' +
         '<p class="empty-text">Updates about your bookings are kept here, so you can ' +
           'find one again even if you missed the alert.</p>' +
@@ -1602,7 +1620,7 @@
   function chatArea(openCode) {
     var thread = openCode ? threadPane(openCode) : null;
     // Only the phone gets a screen title; the desktop pane has its own header.
-    var head = openCode ? '' : subHead('EBUCHAT', 'Your conversations', 'bookings');
+    var head = openCode ? '' : tabHead('EBUCHAT', chatHeadCount());
     return head + P.chatShell({
       list: chatList(openCode),
       thread: thread,
@@ -1611,6 +1629,14 @@
       blankText: 'Pick a booking on the left to read it, or start a new message '
         + 'to the professional working on it.',
     });
+  }
+
+  /** "2 open · 1 closed", or what EBUCHAT is for before there is anything. */
+  function chatHeadCount() {
+    var list = state.conversations;
+    if (!list || !list.length) return 'Your conversations';
+    var open = list.filter(function (c) { return c.canSend; }).length;
+    return open + ' open · ' + (list.length - open) + ' closed';
   }
 
   function chatList(openCode) {
@@ -1623,7 +1649,6 @@
     }
     if (!state.conversations.length) {
       return '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
         '<div class="empty-title">No conversations yet</div>' +
         '<p class="empty-text">Once a professional is assigned to a booking, ' +
           'you can message them here.</p>' +
@@ -1648,7 +1673,7 @@
             (last ? (mine ? 'You: ' : '') + esc(last.body) : 'No messages yet') +
           '</span>' +
           '<span class="chat-bottom">' +
-            '<span class="chat-service">' + (c.isRemote ? '🌐 ' : '') + esc(c.service) + '</span>' +
+            '<span class="chat-service">' + (c.isRemote ? 'Remote · ' : '') + esc(c.service) + '</span>' +
             (!c.canSend ? '<span class="chat-closed">Closed</span>' : '') +
             (unread ? '<span class="chat-badge">' + esc(String(c.unread > 9 ? '9+' : c.unread)) + '</span>' : '') +
           '</span>' +
@@ -1692,7 +1717,6 @@
     h += '<div class="chat-body" id="chatBody" role="log" aria-live="polite" aria-label="Messages">';
     if (!msgs.length) {
       h += '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
         '<div class="empty-title">No messages yet</div>' +
         '<p class="empty-text">' +
           (t.canSend
@@ -1754,7 +1778,6 @@
 
   function errorBlock(msg, retryAttr) {
     return '<div class="empty">' +
-      '<div class="empty-circle">' + icon('i-globe') + '</div>' +
       '<div class="empty-title">Could not load this</div>' +
       '<p class="empty-text">' + esc(msg) + '</p>' +
       '<button class="btn btn-quiet btn-sm" style="margin-top:16px" ' + retryAttr + '>Try again</button>' +
@@ -1925,6 +1948,23 @@
    * means back, because a fixed destination is how you end up on Account after
    * leaving a screen you opened from Bookings.
    */
+  /**
+   * A TAB's masthead: the title, then one line of counts.
+   *
+   * NOT subHead(), which is what these screens used to use — and subHead
+   * carries a BACK ARROW, which is the wrong furniture on a tab twice over: a
+   * tab is not somewhere you came from, so there is nothing to go back to,
+   * and every other tab announces itself with a 40px title rather than a
+   * 19px bar. Mirrors the app, where Home, Bookings, EBUCHAT and Account all
+   * open exactly this way.
+   */
+  function tabHead(title, sub) {
+    return '<div class="mast">' +
+      '<h1 class="mast-title">' + esc(title) + '</h1>' +
+      (sub ? '<p class="mast-meta">' + esc(sub) + '</p>' : '') +
+    '</div><div class="rule is-strong"></div>';
+  }
+
   function subHead(title, sub, fallback) {
     return '<div class="detail-head">' +
       '<button class="icon-btn" data-back="' + esc(fallback || 'account') + '" aria-label="Back">' +
@@ -2206,18 +2246,28 @@
       }).join('') + '</div></div>';
     } else {
       h += '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-pin') + '</div>' +
         '<div class="empty-title">No saved addresses</div>' +
         '<p class="empty-text">Save the places you book for and they will be one tap away.</p>' +
       '</div>';
     }
 
+    /* LABELS ABOVE THE BOXES, not placeholders doing the job of one. A
+       placeholder disappears the moment somebody types, which is precisely
+       when they most want to check what they are filling in — and on a form
+       of three near-identical boxes that is the difference between "which one
+       was the state" and having to clear a field to find out. The rest of the
+       account already works this way; these three were the last placeholders
+       carrying a label. */
     h += '<form class="card" id="addrForm">' +
-      '<div class="group-title" style="margin:0 0 10px 0">Add an address</div>' +
-      '<input class="field" id="aLabel" maxlength="40" placeholder="Label (Home, Office…)" />' +
-      '<input class="field" id="aLine" maxlength="300" placeholder="Address" required style="margin-top:10px" />' +
-      '<input class="field" id="aState" maxlength="60" placeholder="State (optional)" style="margin-top:10px" />' +
-      '<button class="btn" type="submit" style="margin-top:14px">' + icon('i-plus') + ' Add address</button>' +
+      '<div class="group-title" style="margin:0 0 14px 0">Add an address</div>' +
+      '<label class="field-label" for="aLabel">Label</label>' +
+      '<input class="field" id="aLabel" maxlength="40" placeholder="Home, Office…" />' +
+      '<label class="field-label" for="aLine" style="margin-top:14px">Address</label>' +
+      '<input class="field" id="aLine" maxlength="300" placeholder="Street and area" required />' +
+      '<label class="field-label" for="aState" style="margin-top:14px">' +
+        'State <span class="auth-optional">(optional)</span></label>' +
+      '<input class="field" id="aState" maxlength="60" placeholder="Imo" />' +
+      '<button class="btn" type="submit" style="margin-top:18px">' + icon('i-plus') + ' Add address</button>' +
     '</form>';
 
     return h;
@@ -2390,7 +2440,6 @@
     var saved = captureInputs();
     viewEl.innerHTML = fn();
     restoreInputs(saved);
-    mountDecks(viewEl);
 
     // undefined is a real answer here: the screen belongs to no tab, so
     // nothing is selected. See TAB_FOR.
@@ -2438,13 +2487,12 @@
         state.notifUnread === 1 ? '1 new notification' : state.notifUnread + ' new notifications');
     }
 
-    /* HOME IS FULL-BLEED. The map has to reach all four edges — a map inside a
-       padded column with a header above it is a picture of a map — so Home
-       turns off the top bar and the reading column and takes the viewport.
-       Every other view keeps the normal chrome. The class goes on <body> so
-       the CSS can reach the shell, the header and the wrap, none of which are
-       inside #view. */
-    document.body.classList.toggle('map-home', state.view === 'home');
+    /* `map-home` is gone with the map. It made Home full-bleed and
+       scroll-locked so a fixed map could reach all four edges; Home is a feed
+       now and scrolls like every other screen. Leaving the class behind would
+       keep the tab bar pinned open on the one screen long enough to need it
+       out of the way — see autoHideTabs() in portal-chrome.js. */
+    document.body.classList.remove('map-home');
 
     // A conversation owns the screen on a phone: no top bar, no tab bar.
     // Only when one is actually open — the inbox is a normal page.

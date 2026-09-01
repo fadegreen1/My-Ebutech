@@ -24,6 +24,8 @@ const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
 // A URL that will never load, to prove a broken photo falls back to initials.
 const BROKEN = '/__no-such-photo.jpg';
 
+let UNVERIFIED = false;
+
 const CLIENT = {
   id: 'c1', fullName: 'Ada Okafor', email: 'ada@example.com', phone: '2348012345678',
   emailVerified: true, hasPassword: true, avatarUrl: null,
@@ -60,7 +62,12 @@ const TREE = [
     services: [ { _id: 'svc-ac', name: 'AC servicing', deliveryMode: 'inherit', isRemote: false } ] },
 ];
 
-app.get('/api/client/auth/me', (q, r) => r.json({ status: 'success', data: { client: CLIENT } }));
+app.get('/api/client/auth/me', (q, r) => r.json({
+  status: 'success',
+  // Spread, never mutate: CLIENT is shared with every other route and a
+  // toggled flag left on it would hand the next check a client nobody chose.
+  data: { client: UNVERIFIED ? Object.assign({}, CLIENT, { emailVerified: false }) : CLIENT },
+}));
 // The shape utils/travelEstimate.js emits: derived numbers and a ready-made
 // line, and NO coordinates in either direction. If a coordinate ever appears
 // here, scripts/check-eta.js is measuring the wrong thing.
@@ -137,11 +144,44 @@ app.get('/__live/:n', (q, r) => {
   LIVE_N = Number.isFinite(n) && n >= 0 ? n : null;
   r.json({ status: 'success', data: { live: LIVE_N } });
 });
+/* WHAT STAGE THE HERO IS IN is a second knob, because Home's hero renders
+   differently for each one and only the FIRST live booking is ever the hero.
+   Travelling gives the ETA figure; AT THE DOOR gives a headline and the
+   arrival-code cue — the two minutes that matter most to a client, and the
+   state a passive sweep could never reach.
+
+   `GET /__stage/:stage` retypes the first live booking; `/__stage/reset` puts
+   it back. It does NOT float a different booking to the front, which is what
+   a first cut tried: the arrived fixture (EBU-DOOR01) exists only in the
+   DETAIL responses, so there was nothing in the list to reorder and the
+   control silently did nothing. */
+let STAGE_OVERRIDE = null;
+app.get('/__stage/:stage', (q, r) => {
+  const ok = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress',
+    'completed', 'awaiting_payment', 'paid', 'closed'];
+  STAGE_OVERRIDE = ok.indexOf(q.params.stage) !== -1 ? q.params.stage : null;
+  r.json({ status: 'success', data: { stage: STAGE_OVERRIDE } });
+});
+
+/* AN UNVERIFIED EMAIL is a state, not an edge case: it is what every new
+   client sees until they click the link in their inbox, and Home's verify
+   prompt is the whole of what tells them so. The fixture's client is verified,
+   so nothing rendered that prompt and its markup read as dead. */
+app.get('/__unverified/:on', (q, r) => {
+  UNVERIFIED = q.params.on === '1' || q.params.on === 'true';
+  r.json({ status: 'success', data: { unverified: UNVERIFIED } });
+});
+
 app.get('/api/client/bookings', (q, r) => {
-  if (LIVE_N === null) return r.json({ status: 'success', data: BOOKINGS });
-  const live = BOOKINGS.filter((b) => b.stage !== 'closed').slice(0, LIVE_N);
+  // A copy, never a mutation: BOOKINGS is shared with every other route and a
+  // retyped stage left on it would hand the next check a fixture nobody chose.
+  const retype = (list) => (STAGE_OVERRIDE && list.length
+    ? [Object.assign({}, list[0], { stage: STAGE_OVERRIDE })].concat(list.slice(1))
+    : list);
+  const live = BOOKINGS.filter((b) => b.stage !== 'closed');
   const past = BOOKINGS.filter((b) => b.stage === 'closed');
-  return r.json({ status: 'success', data: live.concat(past) });
+  if (LIVE_N === null) return r.json({ status: 'success', data: retype(live).concat(past) });
+  return r.json({ status: 'success', data: retype(live).slice(0, LIVE_N).concat(past) });
 });
 app.get('/api/services/tree', (q, r) => r.json({ status: 'success', data: TREE }));
 app.get('/api/services/active-states', (q, r) => r.json({ status: 'success',
@@ -240,6 +280,8 @@ let THREAD = [
   { id: 'm1', from: 'worker', body: 'Morning. I have the brief - two questions before I start: do you have a logo file, and is the domain already registered?', authorName: 'Chidi Obi', createdAt: '2026-08-20T09:12:00Z' },
   { id: 'm2', from: 'client', body: 'Logo is coming today. Domain is ebutechglobal.com, already ours.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:40:00Z' },
 ];
+const THREAD_PRISTINE = JSON.parse(JSON.stringify(THREAD));
+
 app.get('/api/client/bookings/:code/messages', (q, r) => r.json({ status: 'success', data: {
   // EBU-ONSITE is the closed job, so its thread comes back read-only — the
   // same answer the real controller gives for a closed or cancelled stage.
@@ -376,7 +418,16 @@ app.post('/__reset', (q, r) => {
   // leaves the next run with no form to press. Same stale-stub trap as the
   // worker portal's job stages — see scripts/README.
   RATED = false;
-  THREAD = THREAD.filter(m => m.from === 'worker');
+  /* RESTORE, do not FILTER. This used to be
+       THREAD = THREAD.filter(m => m.from === 'worker')
+     which drops every client message — including the SEEDED one, which is
+     fixture data rather than something a run sent. So the first reset deleted
+     it permanently and the thread was worker-only for the rest of the
+     process's life: `.msg-mine` could never render, and the whole
+     client-side-bubble design read as dead CSS. Exactly the stale-stub trap
+     the comment above warns about, committed in the line trying to avoid it.
+     CLIENT two lines down already does this correctly. */
+  THREAD = JSON.parse(JSON.stringify(THREAD_PRISTINE));
   Object.assign(CLIENT, JSON.parse(JSON.stringify(CLIENT_PRISTINE)));
   ADDR_SEQ = 3;
   CNOTIFS = [
@@ -400,4 +451,21 @@ app.get('/account', (q, r) => r.render('pages/account', {
 app.get('/track', (q, r) => r.render('pages/track', {
   title: 'Track Your Booking', desc: '', active: '', mode: 'personal',
 }));
+/* The four auth pages. Locals mirror app.js's clientPage() exactly — a stub
+   that renders with different locals is measuring a page that does not exist
+   in production, which is how a missing `googleEnabled` would hide the Google
+   button here and ship it live. */
+const authPage = (view, title, desc, active) => (q, r) => r.render(view, {
+  title, desc, active, mode: 'personal', noindex: true,
+  googleEnabled: q.query.google !== '0',
+});
+app.get('/login', authPage('pages/login', 'Sign in | EBUTECH',
+  'Sign in to your EBUTECH account.', 'login'));
+app.get('/create-account', authPage('pages/create-account', 'Create your account | EBUTECH',
+  'Create an EBUTECH account to book verified professionals and track your jobs.', 'create-account'));
+app.get('/forgot-password', authPage('pages/forgot-password', 'Reset your password | EBUTECH',
+  'Reset your EBUTECH password.', 'login'));
+app.get('/verify-email', authPage('pages/verify-email', 'Verify your email | EBUTECH',
+  'Confirm your EBUTECH email address.', 'login'));
+
 app.listen(4601, () => console.log('stub on 4601'));
