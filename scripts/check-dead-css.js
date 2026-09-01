@@ -47,7 +47,7 @@ const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
    into the state the screen needs before it is measured. */
 const SCREENS = [
   '#/home', '#/bookings', '#/account', '#/book',
-  '#/categories', '#/category/cat-web', '#/search',
+  '#/categories', '#/category/cat-web', '#/search', '#/pro/EBU-WEB001',
   '#/profile', '#/addresses', '#/notifications', '#/security',
   '#/chats',
   // THE OPEN CONVERSATION, not just the inbox. Sweeping only '#/chats' proves

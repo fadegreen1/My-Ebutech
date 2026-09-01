@@ -64,7 +64,6 @@
     catalogue: null,       // null = not loaded
     catalogueError: null,
     states: null,          // { active: [...], all: [...] }
-    chatWho: null,         // the code whose "who is this" panel is expanded
     searchQ: '',           // what is typed on #/search
     searchAll: false,      // "Browse all services" was pressed
     book: { category: '', service: '', state: '', address: '', propertyType: '',
@@ -1733,35 +1732,109 @@
    * "No ratings yet" rather than a zero or an empty row of stars, both of
    * which read as a bad score rather than as no score.
    */
-  function whoPanel(w, cp, who, role) {
+  /**
+   * THE PROFESSIONAL — a screen of its own, reached from the chat header.
+   *
+   * WHY A SCREEN AND NOT A PANEL. The first version of this expanded in place
+   * under the header, which sounded considerate — the thread stays where it
+   * was — and read as an accordion bolted onto a conversation. Every chat app
+   * people already use does the other thing: tap who you are talking to in
+   * WhatsApp or Messenger and you get CONTACT INFO, a real screen with the
+   * photo large, the facts laid out and the actions at the bottom. That is
+   * the gesture everybody has, and a panel that half-covers the messages is
+   * not it.
+   *
+   * WHAT IS ON IT, and nothing else: the photo at a size worth looking at,
+   * the name, what they were assigned as, what other clients scored them, how
+   * many jobs they have finished, and the two things you can do about it.
+   * This is not a public profile — it is the answer to "who is about to come
+   * to my house", asked at the moment it occurs to you.
+   */
+  function viewPro() {
+    var code = state.param;
+    var t = state.thread[code];
+    var conv = (state.conversations || []).filter(function (c) { return c.id === code; })[0];
+    var cp = (conv && conv.counterpart) || {};
+    var w = (t && t.worker) || {};
+
+    var who = w.name || cp.name || '';
+    var role = w.profession || cp.profession || '';
+    var phone = w.phone || cp.phone || '';
+    var photo = w.photoUrl || cp.photoUrl || null;
     var rating = w.rating || cp.rating || null;
     var done = typeof w.jobsCompleted === 'number' ? w.jobsCompleted
       : (typeof cp.jobsCompleted === 'number' ? cp.jobsCompleted : null);
 
-    var facts = '';
-    if (rating && rating.count) {
-      facts += '<div class="stat">' +
-        '<div class="stat-v">' + esc(Number(rating.avg).toFixed(1)) + '</div>' +
-        '<div class="stat-l">' + rating.count + ' rating' + (rating.count === 1 ? '' : 's') + '</div>' +
-      '</div>';
-    } else {
-      facts += '<div class="stat"><div class="stat-v stat-sm">\u2014</div>' +
-        '<div class="stat-l">No ratings yet</div></div>';
-    }
-    if (done !== null) {
-      facts += '<div class="stat">' +
-        '<div class="stat-v">' + done + '</div>' +
-        '<div class="stat-l">Job' + (done === 1 ? '' : 's') + ' completed</div>' +
-      '</div>';
+    // Back goes to the CONVERSATION, not to the inbox: this screen was opened
+    // from a thread somebody is in the middle of.
+    var h = '<div class="detail-head">' +
+      '<button class="icon-btn" data-back-chat="' + esc(code) + '" aria-label="Back">' +
+        icon('i-back') + '</button>' +
+      '<div><div class="h1">Professional</div>' +
+        '<div class="small faint">' + esc(code || '') + '</div></div>' +
+    '</div>';
+
+    if (!t && !conv) {
+      return h + '<div class="skeleton skeleton-card"></div>';
     }
 
-    return '<div class="who">' +
-      '<div class="who-n">' + esc(who) + '</div>' +
-      (role ? '<div class="who-r">' + esc(role) + '</div>' : '') +
-      '<div class="stats">' + facts + '</div>' +
-      '<p class="hint who-note">Every EBUTECH professional is identity-checked ' +
-        'before their first job. Ask to see their EBUTECH ID at your door.</p>' +
+    /* THE PHOTO IS LARGE AND SQUARE. Large because this is the screen you
+       opened to look at somebody; square because rule 1 has one exception and
+       it is the client's OWN profile photo, not somebody else's. */
+    h += '<div class="pro-hero">' +
+      avatarHtml({ avatarUrl: photo, fullName: who }, 'avatar-hero') +
+      '<h1 class="pro-name">' + esc(who || 'Your professional') + '</h1>' +
+      (role ? '<div class="pro-role">' + esc(role) + '</div>' : '') +
+      '<span class="vchip">' + icon('i-check') + 'Verified by EBUTECH</span>' +
     '</div>';
+
+    /* THE FACTS. Rating is absent until somebody has actually given one — a
+       new professional shows "No ratings yet" rather than a zero or an empty
+       row of stars, both of which read as a bad score rather than as none. */
+    h += '<div class="rule is-strong"></div>' +
+      '<div class="pro-facts"><div class="stats">' +
+        (rating && rating.count
+          ? '<div class="stat"><div class="stat-v">' + esc(Number(rating.avg).toFixed(1)) + '</div>' +
+            '<div class="stat-l">' + rating.count + ' rating' +
+            (rating.count === 1 ? '' : 's') + '</div></div>'
+          : '<div class="stat"><div class="stat-v stat-sm">No ratings</div>' +
+            '<div class="stat-l">Not yet rated</div></div>') +
+        (done !== null
+          ? '<div class="stat"><div class="stat-v">' + done + '</div>' +
+            '<div class="stat-l">Job' + (done === 1 ? '' : 's') + ' completed</div></div>'
+          : '') +
+      '</div></div>';
+
+    // What you can DO about it, which is why anybody opens a contact screen.
+    h += '<div class="rule is-strong"></div>' +
+      '<button class="row" data-back-chat="' + esc(code) + '">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
+        '<span class="row-body"><span class="row-label">Message</span>' +
+          '<span class="row-hint">Back to your conversation</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>' +
+      (phone
+        ? '<a class="row" href="tel:' + esc(phone) + '">' +
+            '<span class="row-icon">' + icon('i-phone') + '</span>' +
+            '<span class="row-body"><span class="row-label">Call</span>' +
+              '<span class="row-hint">' + esc(phone) + '</span></span>' +
+            '<span class="row-chev">' + icon('i-chev') + '</span>' +
+          '</a>'
+        : '') +
+      '<button class="row" data-booking="' + esc(code) + '">' +
+        '<span class="row-icon">' + icon('i-jobs') + '</span>' +
+        '<span class="row-body"><span class="row-label">This booking</span>' +
+          '<span class="row-hint">' +
+            esc((conv && conv.service) || 'Track the job') + '</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+
+    h += '<div class="rule is-strong"></div>' +
+      '<p class="hint pro-note">Every EBUTECH professional is identity-checked ' +
+        'before their first job. Ask to see their EBUTECH ID at your door — it ' +
+        'is on the booking screen and it must match.</p>';
+
+    return h;
   }
 
   function threadPane(code) {
@@ -1774,36 +1847,26 @@
     var phone = w.phone || cp.phone || '';
     var photo = w.photoUrl || cp.photoUrl || null;
 
-    /* THE HEADER IS A BUTTON. Tapping who you are talking to opens what we
-       actually know about them — the full name, the profession they were
-       assigned for, their rating and how many jobs they have finished. That
-       last number is the one a client wants before letting somebody into
-       their house, and until now the only place any of it appeared was the
-       booking tracker, a screen away from the conversation where the question
-       actually occurs to you.
-
-       It expands in place rather than pushing a screen: the thread stays
-       exactly where it was, which matters when the reason you looked was a
-       message you are halfway through answering. */
-    var open = state.chatWho === code;
+    /* THE HEADER IS A BUTTON, and it opens a SCREEN — see viewPro(). Tapping
+       who you are talking to is the gesture everybody already has from
+       WhatsApp and Messenger, and what it opens there is contact info, not an
+       accordion over the messages. */
     var h = '<section class="chat-thread">' +
       '<div class="chat-head">' +
         '<button class="icon-btn chat-back" data-back="chats" aria-label="Back">' +
           icon('i-back') + '</button>' +
-        '<button class="chat-who" data-chat-who="' + esc(code) + '" ' +
-            'aria-expanded="' + (open ? 'true' : 'false') + '" ' +
+        '<button class="chat-who" data-pro="' + esc(code) + '" ' +
             'aria-label="About ' + esc(who) + '">' +
           P.avatar(who, photo, { small: true }) +
           '<span class="chat-head-body">' +
             '<span class="chat-head-name">' + esc(who) + '</span>' +
             (role ? '<span class="chat-head-role">' + esc(role) + '</span>' : '') +
           '</span>' +
-          '<span class="chat-who-chev' + (open ? ' is-open' : '') + '">' + icon('i-chev') + '</span>' +
+          '<span class="chat-who-chev">' + icon('i-chev') + '</span>' +
         '</button>' +
         (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
           icon('i-phone') + '</a>' : '') +
-      '</div>' +
-      (open ? whoPanel(w, cp, who, role) : '');
+      '</div>';
 
     if (state.threadError && !t) {
       return h + errorBlock(state.threadError, 'data-retry-chat') + '</section>';
@@ -2685,6 +2748,7 @@
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
     categories: viewCategories, category: viewCategory, search: viewSearch,
+    pro: viewPro,
     chats: viewChats, chat: viewChat, alerts: viewAlerts,
   };
 
@@ -2714,7 +2778,9 @@
     // EBUCHAT owns its own tab now, so it lights itself rather than borrowing
     // Bookings. A conversation keeps EBUCHAT lit for the same reason a booking
     // detail keeps Bookings lit: it is inside that tab's stack.
-    chats: 'chats', chat: 'chats',
+    // The professional's screen is opened from a conversation, so it is
+    // inside EBUCHAT's stack and keeps that tab lit.
+    chats: 'chats', chat: 'chats', pro: 'chats',
     account: 'account', profile: 'account', addresses: 'account',
     notifications: 'account', security: 'account',
     // `alerts` is DELIBERATELY absent. The notification feed is reached from
@@ -2880,6 +2946,13 @@
        client with a job in progress got a Home with no way to book anything
        at all. */
     if (view === 'home' && !state.catalogue) loadCatalogue().then(render);
+    /* The professional's screen reads the thread's `worker` — rating, jobs
+       completed, the photo. Arrived at by a refresh or a bookmark there is no
+       thread in memory, so it would render a name and nothing else. */
+    if (view === 'pro' && param) {
+      if (!state.thread[param]) loadThread(param).then(render);
+      if (!state.conversations) loadConversations().then(render);
+    }
     if (view === 'chats') {
       loadConversations().then(render);
     }
@@ -3056,13 +3129,13 @@
       return;
     }
 
-    var who = t.closest('[data-chat-who]');
-    if (who) {
-      var c = who.dataset.chatWho;
-      state.chatWho = state.chatWho === c ? null : c;
-      render();
-      return;
-    }
+    var proEl = t.closest('[data-pro]');
+    if (proEl) { go('pro', proEl.dataset.pro); return; }
+
+    // Back to the CONVERSATION rather than the inbox: this screen is only
+    // ever reached from a thread somebody is in the middle of.
+    var backChat = t.closest('[data-back-chat]');
+    if (backChat) { go('chat', backChat.dataset.backChat); return; }
 
     if (t.closest('[data-search-all]')) { state.searchAll = true; render(); return; }
     if (t.closest('[data-search-clear]')) {

@@ -245,6 +245,35 @@ through the function, which `scripts/check-cat-icons.js` does: it fails on a
 repeat, a wrong glyph, a glyph the sprite does not define, or the fallback
 doing more than one category's work.
 
+### Tapping who you are talking to opens a screen
+
+`#/pro/<code>`, reached from the EBUCHAT header. The photo large at the top,
+the name, the profession they were assigned for, their rating, how many jobs
+they have finished, and the three things you can do about it — message, call,
+or open the booking.
+
+**A screen, not a panel.** The first version expanded in place under the
+header, which sounded considerate (the thread stays where it was) and read as
+an accordion bolted onto a conversation. Every chat app people already use does
+the other thing: tap who you are talking to in WhatsApp or Messenger and you
+get contact info, a real screen. That is the gesture everybody has.
+
+Back goes to the **conversation**, not the inbox — this screen is only ever
+reached from a thread somebody is in the middle of.
+
+`rating` and `jobsCompleted` come from the thread endpoint and are **live**,
+read off the worker record rather than frozen onto the booking, so a
+professional who finishes another job shows it here without anybody refreshing
+a list. `jobsCompleted` is not new data: the field has been on the Worker model
+and incremented in `workerJobController.complete()` all along — it simply never
+left the server. Rating is **absent until somebody has actually given one**:
+"Not yet rated", never a zero or an empty row of stars, both of which read as a
+bad score rather than as no score.
+
+The screen shares the account masthead's gold wash. One construction for the
+two screens that are about a person — you, and them — rather than two separate
+exceptions to rule 2; `scripts/check-swiss.js` names it that way.
+
 ### Photos arrive at the size they are painted
 
 Uploads are reduced on the way in, but that cap is 1600px — right for a

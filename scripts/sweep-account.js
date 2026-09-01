@@ -40,6 +40,8 @@ const SCREENS = [
   ['#/categories', 'home'],
   ['#/category/cat-web', 'home'],
   ['#/search', 'home'],
+  // Opened from a conversation, so it is inside EBUCHAT's stack.
+  ['#/pro/EBU-WEB001', 'chats'],
   ['#/bookings', 'bookings'],
   ['#/booking/EBU-ROAD01', 'bookings'],   // on the way — the ETA line
   ['#/booking/EBU-DOOR01', 'bookings'],   // arrived — the arrival code

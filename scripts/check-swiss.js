@@ -46,6 +46,8 @@ const HASHES = [
   // Browse, one category, and search — the three screens that used to be
   // one shortcut straight to the booking form.
   '#/categories', '#/category/cat-web', '#/search',
+  // The professional's screen, reached from a chat header.
+  '#/pro/EBU-WEB001',
   '#/booking/EBU-ROAD01', '#/booking/EBU-DOOR01', '#/booking/EBU-BILL01',
   '#/booking/EBU-RATE01', '#/booking/EBU-PAST01', '#/booking/EBU-WEB001',
 ];
@@ -72,10 +74,21 @@ const ROUND_OK = [
   '.auth-google svg', '.auth-google svg *',
 ];
 
-/* The one gradient in the system: the account masthead's gold wash. Plus the
-   <select> arrow, which is a background-image because a wrapper element would
-   be one more node to keep aligned with a control the browser owns. */
-const GRADIENT_OK = ['.band', '.ident', 'select'];
+/* THE IDENTITY WASH — one construction, on the screens that are about a
+   person. A gold gradient falling out of the top of the block, earning its
+   place by doing what a card would otherwise do: marking the top of the
+   section without drawing a box around it.
+
+   It is on the account masthead (you) and the professional's screen (them),
+   and it is the same recipe both times rather than two separate exceptions.
+   If a third screen wants it, that is a sign the construction is now part of
+   the system and this comment should say so — not a reason to keep extending
+   a list of one-offs.
+
+   Plus the <select> arrow, which is a background-image because a wrapper
+   element would be one more node to keep aligned with a control the browser
+   owns, and which is a data: URI rather than a gradient in spirit. */
+const GRADIENT_OK = ['.band', '.ident', '.pro-hero', 'select'];
 
 const problems = [];
 

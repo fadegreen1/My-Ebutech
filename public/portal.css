@@ -2166,9 +2166,17 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="account"] .icon-btn:active { transform: none; background: rgba(255, 255, 255, 0.09); }
 /* The unread count on the top bar's bell. Square, gold, ground-coloured
    figure — an unread notification is something owed, which is one of the two
-   things rule 4 lets the accent mark. */
+   things rule 4 lets the accent mark.
+
+   THE RING IS A BORDER, NOT A SHADOW. The shared layer separates the badge
+   from the bell behind it with `box-shadow: 0 0 0 2px var(--bg)`, which is a
+   cut-out rather than a shadow in intent — but rule 2 does not have an
+   "in intent" clause, and a design rule with one is not a rule. A 2px border
+   in the ground colour does exactly the same job with a property this system
+   allows, which is what `.rw-unread` and `.chat-dot` already do. */
 [data-portal="account"] .bell-badge {
-  background: var(--gold); color: var(--on-gold); border: 0; border-radius: 0;
+  background: var(--gold); color: var(--on-gold); border-radius: 0;
+  border: 2px solid var(--bg); box-shadow: none;
   font-weight: 800;
 }
 
@@ -3066,26 +3074,47 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 4px 0; background: none; border: 0;
   font-family: inherit; color: var(--text); text-align: left; cursor: pointer;
 }
+/* A plain forward chevron: this pushes a screen, it does not expand. */
 [data-portal="account"] .chat-who-chev {
   flex: 0 0 auto; color: var(--n200); display: inline-flex;
-  transform: rotate(90deg);
-  transition: transform .18s ease;
 }
-[data-portal="account"] .chat-who-chev.is-open { transform: rotate(-90deg); }
 [data-portal="account"] .chat-who-chev svg { width: 15px; height: 15px; }
 
-/* Who this professional is. A ground under the header rather than a card —
-   it belongs to the bar it dropped out of, and a box here would float over a
-   conversation it is meant to be part of. */
-[data-portal="account"] .who {
-  padding: 18px var(--sp-wrap-x) 20px;
-  background: rgba(255, 255, 255, 0.035);
-  border-bottom: 1px solid var(--hair);
+/* ═══ THE PROFESSIONAL'S SCREEN ═══════════════════════════════════════════
+   Reached from the chat header — the same gesture WhatsApp and Messenger use
+   for contact info, and the same shape: the photo large at the top, the facts
+   under it, the actions at the bottom.
+
+   It shares the ACCOUNT MASTHEAD'S WASH (see .band). One construction for the
+   two screens that are about a person — you, and them — rather than two
+   separate exceptions to rule 2. scripts/check-swiss.js names it that way.
+
+   THE PHOTO IS SQUARE. Rule 1 has exactly one exception and it is the
+   client's OWN profile photo, not somebody else's. It is large because this
+   is the screen you opened in order to look at somebody. */
+[data-portal="account"] .pro-hero {
+  padding: 28px var(--sp-wrap-x) 26px;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  /* The one gradient in the system, doing what a card would otherwise do:
+     marking the top of the screen without drawing a box round it. */
+  background: linear-gradient(170deg,
+    rgba(242, 203, 87, 0.12) 0%,
+    rgba(242, 203, 87, 0.03) 48%,
+    rgba(242, 203, 87, 0) 100%);
 }
-[data-portal="account"] .who-n { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
-[data-portal="account"] .who-r { margin-top: 4px; font-size: 13px; color: var(--n300); }
-[data-portal="account"] .who .stats { margin-top: 16px; }
-[data-portal="account"] .who-note { margin-top: 14px; max-width: 46ch; }
+[data-portal="account"] .avatar-hero {
+  width: 132px; height: 132px; font-size: 44px;
+}
+[data-portal="account"] .pro-name {
+  margin: 20px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -.025em;
+  line-height: 1.1; color: var(--text);
+}
+[data-portal="account"] .pro-role { margin-top: 6px; font-size: 14px; color: var(--n300); }
+[data-portal="account"] .pro-hero .vchip { margin-top: 14px; }
+
+[data-portal="account"] .pro-facts { padding: 18px var(--sp-wrap-x); }
+[data-portal="account"] .pro-facts .stats { margin-top: 0; }
+[data-portal="account"] .pro-note { padding: 18px var(--sp-wrap-x) 8px; max-width: 52ch; }
 
 [data-portal="account"] .chat-body { padding: 12px var(--sp-wrap-x) 8px; }
 
