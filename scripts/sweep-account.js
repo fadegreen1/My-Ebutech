@@ -265,8 +265,28 @@ const SNAPSHOT = `({
 
       const before = await pg.evaluate(SNAPSHOT);
 
-      const els = await pg.$$('#view button, #view a[href], #view [role="button"]');
-      const el = els[c.i];
+      /* THE SAME FILTER, or the index means nothing.
+       *
+       * The enumeration above drops zero-size and disabled controls and THEN
+       * numbers what is left, so `c.i` indexes the FILTERED list. Re-finding
+       * with a bare $$ gives the UNFILTERED one, and a single hidden control
+       * anywhere on the screen shifts every index after it — so the sweep
+       * clicks one control and reports the finding under another's name.
+       *
+       * That is not hypothetical: the account's Home briefly rendered a
+       * hidden notification bell inside #view, and every press on that screen
+       * was attributed one control early. The symptom was a "DEAD CONTROL"
+       * report for a button that worked perfectly when pressed by hand —
+       * because what actually got clicked was the `tel:` link beside it. */
+      const live = [];
+      for (const cand of await pg.$$('#view button, #view a[href], #view [role="button"]')) {
+        const usable = await cand.evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && !e.disabled;
+        });
+        if (usable) live.push(cand);
+      }
+      const el = live[c.i];
       if (!el) { await ctx.close(); continue; }
 
       // Never actually sign out or delete an account mid-sweep.

@@ -2602,22 +2602,14 @@ button.pill:hover { border-color: var(--gold-line); }
    better than the app's, where you have to scroll back up to find the bell.
    Carrying both meant EBUTECH appeared twice on the same screen with two
    notification bells under it, which reads as a bug rather than as a system.
-   The bar keeps them; the masthead leads with what the screen is. */
-[data-portal="account"] .mast-top { display: none; }
+   The bar keeps them, the masthead leads with what the screen is, and the
+   markup for `.mast-top` is GONE rather than hidden — a zero-size button
+   inside #view silently mis-indexed the control sweep. */
 [data-portal="account"] .mast-greet {
   margin-top: 14px; font-size: 15px; font-weight: 400; color: var(--n300);
 }
 [data-portal="account"] .mast-title { margin-top: 6px; }
 [data-portal="account"] .mast .mast-title:first-child { margin-top: 14px; }
-[data-portal="account"] .mast-bell {
-  position: relative; width: 38px; height: 38px; margin-right: -8px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: none; border: 0; color: var(--text); cursor: pointer;
-}
-[data-portal="account"] .mast-bell svg { width: 20px; height: 20px; }
-[data-portal="account"] .mast-bell .dot {
-  position: absolute; top: 7px; right: 8px; width: 7px; height: 7px;
-}
 
 /* ── A block of content ────────────────────────────────────────────────────
    `.card` names most of the containers this page renders, and in this system

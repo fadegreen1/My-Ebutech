@@ -599,21 +599,20 @@
      screens read as one product rather than four pages. */
   function homeMast(c) {
     var named = c && c.fullName;
-    /* The eyebrow and the bell are rendered but hidden on this surface — the
-       sticky top bar already carries the wordmark and the notification bell,
-       and printing EBUTECH twice on one screen with two bells under it reads
-       as a bug rather than as a system. They stay in the markup because
-       #mapBellDot is the element the unread poller writes to, and because the
-       app's masthead is built exactly this way: if the bar is ever dropped on
-       a narrower surface, one CSS rule brings them back. */
+    /* NO EYEBROW, NO BELL. The app's masthead carries both because a native
+       screen has no chrome above it to hold them; this page has a sticky top
+       bar that is always reachable, which is strictly better than the app's,
+       where you have to scroll back up to find the bell. Rendering them here
+       printed EBUTECH twice on one screen with two bells under it.
+
+       They were briefly kept in the markup and hidden with CSS. That was
+       wrong twice: `#mapBellDot`'s only reader already guards with `if
+       (mapDot)`, so nothing needed it; and a zero-size <button> inside #view
+       silently mis-indexed scripts/sweep-account.js, which enumerates
+       controls filtered but re-finds them unfiltered — so every finding on
+       this screen was attributed to the wrong control. Markup rendered only
+       to be hidden is markup nobody can account for later. */
     return '<div class="mast">' +
-      '<div class="mast-top">' +
-        '<span class="eyebrow is-accent" style="letter-spacing:.15em">Ebutech</span>' +
-        '<button class="mast-bell" id="mapBell" aria-label="Notifications">' +
-          icon('i-bell') +
-          '<span class="dot" id="mapBellDot" hidden></span>' +
-        '</button>' +
-      '</div>' +
       (named
         ? '<div class="mast-greet">' + esc(greeting()) + ',</div>' +
           '<h1 class="mast-title">' + esc(firstName(c)) + '</h1>'

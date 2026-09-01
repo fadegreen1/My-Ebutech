@@ -122,16 +122,21 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   await pg.goto('http://localhost:4601/account#/booking/EBU-ROAD01', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1400);
 
+  /* `.tl-note`, not `.tl-eta`. The status timeline was rebuilt as a numbered
+     ruled ledger and the live travel line moved UNDER the label rather than
+     into the right-hand column — "about 18 min away · set off 09:12" in a
+     column of short timestamps wraps to three lines and breaks the ledger.
+     Same property, same place on screen, different element. */
   const acct = await pg.evaluate(() => {
-    const eta = document.querySelector('.tl-eta');
     const now = document.querySelector('.tl-row.is-now');
+    const eta = now ? now.querySelector('.tl-note') : null;
     return {
       eta: eta ? eta.textContent.trim() : null,
       // It must hang on the CURRENT step. On a finished job "about 6 km away"
       // is a fossil, and on a future step it is a promise.
-      onCurrentStep: !!(now && now.querySelector('.tl-eta')),
+      onCurrentStep: !!eta,
       currentLabel: now ? now.querySelector('.tl-label').textContent.trim() : '',
-      count: document.querySelectorAll('.tl-eta').length,
+      count: document.querySelectorAll('.tl-note').length,
       // The failure mode of a nested inline element: present, but zero-sized.
       w: eta ? Math.round(eta.getBoundingClientRect().width) : 0,
     };
@@ -168,29 +173,38 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   await pg.goto('http://localhost:4601/account#/home', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1500);
   const home = await pg.evaluate(() => {
-    /* Home is a map with a bottom sheet. With several jobs live the sheet is a
-       rail of .jc cards; with one it is a single .sh-pad block. Both carry the
-       same three claims, so both are read the same way. */
-    const cards = [...document.querySelectorAll('.jc')];
-    const single = document.querySelector('.sh-eta');
-    const card = cards.find((c) => /on the way/i.test(c.textContent || ''))
-      || (single && /on the way/i.test(document.querySelector('.sheet').textContent || '')
-          ? document.querySelector('.sheet') : null);
-    if (!card) return { cards: cards.length, card: false };
+    /* Home is a FEED now, not a map with a bottom sheet. The most urgent job
+       is one `.lv` hero and the rest are `.lrow` rows — there is no `.jc`
+       rail and no `.sh-pad` sheet, because the map and the sideways swipe
+       both went. The claims are unchanged: the ETA reaches the screen, it is
+       a headline, and the progress rail is drawn. */
+    const hero = document.querySelector('.lv');
+    const card = hero && /on the way/i.test(hero.textContent || '') ? hero : null;
+    if (!card) return { cards: document.querySelectorAll('.lv, .lrow').length, card: false };
 
-    // The figure: .jc-fig on a rail card, .sh-fig on the single-job sheet.
-    const fig = card.querySelector('.jc-fig') || card.querySelector('.sh-fig');
-    const unit = card.querySelector('.jc-u') || card.querySelector('.sh-unit');
+    const fig = card.querySelector('.lv-fig');
+    const unit = card.querySelector('.lv-unit');
+    /* THE CLASS IS THE STATE; the colour is presentation.
+     *
+     * This used to fall back to sniffing for `rgba(255,255,255,0.1…)` — "an
+     * unlit tick is the faint white track, anything else is progress". That
+     * hardcodes one palette's exact string, and the moment the account moved
+     * to the Swiss neutrals (`rgba(237,237,240,0.13)`) the fallback matched
+     * nothing, every tick counted as lit, and the check reported a rail that
+     * was drawing three of seven perfectly correctly.
+     *
+     * So the state is read from the class, and what is VERIFIED about the
+     * colour is the only thing a reader actually needs: that lit and unlit do
+     * not look the same. Which palette they use is not this check's business. */
     const ticks = [...card.querySelectorAll('.tk')];
-    const lit = ticks.filter((t) => {
-      const bg = getComputedStyle(t).backgroundColor;
-      // An unlit tick is the faint white track; anything else is progress.
-      return t.classList.contains('on') || t.classList.contains('now')
-        || !/rgba\(255,\s*255,\s*255,\s*0\.1/.test(bg);
-    }).length;
+    const lit = ticks.filter((t) => t.classList.contains('on') || t.classList.contains('now')).length;
+    const onBg = ticks.filter((t) => t.classList.contains('on') || t.classList.contains('now'))
+      .map((t) => getComputedStyle(t).backgroundColor)[0] || '';
+    const offBg = ticks.filter((t) => !t.classList.contains('on') && !t.classList.contains('now'))
+      .map((t) => getComputedStyle(t).backgroundColor)[0] || '';
     const r = fig ? fig.getBoundingClientRect() : null;
     return {
-      cards: cards.length || (single ? 1 : 0),
+      cards: document.querySelectorAll('.lv, .lrow').length,
       card: true,
       fig: fig ? fig.textContent.trim() : null,
       unit: unit ? unit.textContent.trim() : null,
@@ -198,6 +212,9 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
       px: fig ? Math.round(parseFloat(getComputedStyle(fig).fontSize)) : 0,
       ticks: ticks.length,
       lit,
+      onBg,
+      offBg,
+      sameColour: !!(onBg && offBg && onBg === offBg),
     };
   });
 
@@ -216,6 +233,10 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     else if (!home.lit) note("the home screen's progress rail shows no progress at all");
     else if (home.lit >= home.ticks) {
       note("the home screen's progress rail is fully lit on a job that is still on the way");
+    }
+    if (home.sameColour) {
+      note(`the home screen's rail draws lit and unlit steps in the same colour `
+         + `(${home.onBg}) — the progress it claims to show is invisible`);
     }
   }
 
@@ -276,54 +297,58 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     }
   }
 
-  /* ── The deck has to be swipeable, and it has to say where you are ────────
+  /* ── EVERY LIVE JOB HAS TO BE REACHABLE FROM HOME ───────────────────────
    *
-   * A carousel whose dots do not move is worse than no carousel: the second
-   * and third jobs are reachable, but nothing on screen says so or tells you
-   * you got there. The dots and the "n of m" are the entire affordance, so
-   * they are driven rather than inspected — scroll the rail the way a thumb
-   * would and read what the page says afterwards. */
+   * This used to check a swipeable deck: a rail of cards with dots and an
+   * "n of m" counter. That whole mechanism is gone. A rail hides its own
+   * length — with three jobs running, two were behind a horizontal gesture
+   * nothing announced — so Home now shows the most urgent job as a full hero,
+   * the next few as rows, and a link to Bookings for anything past that.
+   *
+   * The PROPERTY the deck check existed to protect is unchanged and is what
+   * is asserted here: a client with several jobs running can reach all of
+   * them from this screen. Only the mechanism moved, so only the selectors
+   * did. Nothing may be behind a gesture, and nothing may be simply absent.
+   */
   if (liveOnWire > 1) {
     await pg.goto('http://localhost:4601/account#/home', { waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1500);
-    const swipe = await pg.evaluate(async () => {
-      const rail = document.querySelector('[data-deck-rail]');
-      if (!rail) return { rail: false };
-      const before = (document.querySelector('[data-deck-count]') || {}).textContent;
-      const item = rail.firstElementChild;
-      const step = item ? item.getBoundingClientRect().width + 10 : rail.clientWidth;
-      rail.scrollLeft = step;                       // to the second card
-      await new Promise((r) => setTimeout(r, 400)); // let the rAF handler run
-      const dots = [...document.querySelectorAll('[data-deck-dots] .deck-dot')];
+    const reach = await pg.evaluate(() => {
+      const hero = document.querySelector('.lv');
+      const rows = [...document.querySelectorAll('.lrow')];
+      const more = document.querySelector('.more');
+      const codes = new Set();
+      if (hero) {
+        const c = hero.querySelector('[data-booking]');
+        if (c) codes.add(c.getAttribute('data-booking'));
+      }
+      rows.forEach((r) => codes.add(r.getAttribute('data-booking')));
       return {
-        rail: true,
-        before,
-        after: (document.querySelector('[data-deck-count]') || {}).textContent,
-        onIndex: dots.findIndex((d) => d.classList.contains('on')),
-        dots: dots.length,
-        // The rail must actually be scrollable, not just styled as if it were.
-        scrollable: rail.scrollWidth > rail.clientWidth + 1,
+        hero: !!hero,
+        rows: rows.length,
+        more: !!more,
+        reachable: [...codes].filter(Boolean).length,
+        /* Nothing on this screen may scroll sideways. That is the failure the
+           rail was: content off the right edge with no affordance saying so. */
+        sideways: [...document.querySelectorAll('#view *')].some((el) => {
+          const cs = getComputedStyle(el);
+          return /auto|scroll/.test(cs.overflowX) && el.scrollWidth > el.clientWidth + 1;
+        }),
       };
     });
 
-    if (!swipe.rail) {
-      note(`${liveOnWire} jobs are live but Home has no deck rail — the extra cards `
-         + 'cannot be reached');
-    } else {
-      if (!swipe.scrollable) {
-        note('the live deck does not scroll — the cards past the first are unreachable');
-      }
-      if (swipe.onIndex !== 1) {
-        note(`after swiping to the second card the lit dot is at index ${swipe.onIndex}, `
-           + 'expected 1 — the dots do not follow the rail');
-      }
-      /* The hint reads "1 of n" from the moment it renders and tracks the
-         rail from there. It must actually MOVE — a counter frozen on "1 of 3"
-         while you swipe is worse than no counter, because it looks like one. */
-      if (!/^2 of /.test(swipe.after || '')) {
-        note(`after swiping, the deck counter reads ${JSON.stringify(swipe.after)} `
-           + `(was ${JSON.stringify(swipe.before)}), expected "2 of ${liveOnWire}"`);
-      }
+    if (!reach.hero) {
+      note('several jobs are live but Home draws no hero — the most urgent one is not led with');
+    }
+    /* Reachable = the hero plus the rows, or a link to Bookings for the rest.
+       Either is fine; silently dropping a job is not. */
+    if (reach.reachable < liveOnWire && !reach.more) {
+      note(`${liveOnWire} jobs are live but Home reaches ${reach.reachable} of them `
+         + 'and offers no link to Bookings — the rest cannot be got to');
+    }
+    if (reach.sideways) {
+      note('something on Home scrolls sideways — content past the right edge with '
+         + 'nothing announcing it is the exact failure the swipe rail was');
     }
   }
 

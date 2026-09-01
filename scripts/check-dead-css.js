@@ -144,6 +144,10 @@ const EXPECTED_UNMATCHED = new Map([
 
   // Transient or failure states the fixture never reaches.
   ['[data-portal="account"] .btn.is-busy', 'only while a request is in flight'],
+  ['[data-portal="account"] .btn[disabled]', 'only while a request is in flight'],
+  // The duty switch on the booking form starts OFF, and a passive sweep never
+  // flips it. `.duty-knob` itself is proven; only the ON state is unreachable.
+  ['[data-portal="account"] .duty.is-on .duty-knob', 'the address toggle starts off'],
   ['[data-portal="account"] .skeleton', 'only before the first response lands'],
   ['[data-portal="account"] .skeleton-card', 'only before the first response lands'],
   ['[data-portal="account"] .field-error', 'only after a failed validation'],
