@@ -2839,6 +2839,24 @@
       t.setAttribute('aria-selected', String(!!tab && t.dataset.view === tab));
     });
 
+    /* THE TOP BAR MARKS ITSELF TOO. "Book a service" and the bell each lead
+       to one screen, and pressing either while already on that screen is
+       correctly a no-op — but nothing said so, to a screen reader or to
+       anybody else. `aria-current` is the right answer for both: it is what a
+       screen reader announces, and it is what tells a control sweep the
+       difference between a button that is deliberately inert here and one
+       that is broken. */
+    var cta = document.querySelector('.topbar [data-go="book"]');
+    if (cta) {
+      if (state.view === 'book') cta.setAttribute('aria-current', 'page');
+      else cta.removeAttribute('aria-current');
+    }
+    var bell = document.getElementById('bellBtn');
+    if (bell) {
+      if (state.view === 'alerts') bell.setAttribute('aria-current', 'page');
+      else bell.removeAttribute('aria-current');
+    }
+
     /* A badge should mean "something needs you", and now that EBUCHAT has its
        own tab each badge counts the thing its OWN tab is about:
          · EBUCHAT  — unread messages, which are literally waiting on a reply
@@ -3016,6 +3034,28 @@
 
   var bellBtn = document.getElementById('bellBtn');
   if (bellBtn) bellBtn.addEventListener('click', function () { go('alerts'); });
+
+  /* THE TOP BAR IS NOT INSIDE #view.
+   *
+   * Every other data-go on this page is handled by a listener delegated on
+   * `viewEl`, because #view is replaced wholesale on every render and a
+   * listener bound to an element inside it would die with the element. The
+   * top bar is chrome: it is rendered once by the EJS shell and never
+   * replaced, so it is nowhere near that listener.
+   *
+   * "Book a service" was an <a href="/book-a-service"> — a hard link out to
+   * the public marketing form — and turning it into a data-go button moved it
+   * from working-but-wrong to not working at all, because nothing was
+   * listening. Its own listener, on the bar that survives. */
+  var topbar = document.querySelector('.topbar');
+  if (topbar) {
+    topbar.addEventListener('click', function (e) {
+      var el = e.target.closest('[data-go]');
+      if (!el) return;
+      e.preventDefault();
+      go(el.dataset.go);
+    });
+  }
 
   /* Home's bell is inside #view, so it is re-rendered on every render() and a
      listener bound to the element itself would die with it. Delegated instead,

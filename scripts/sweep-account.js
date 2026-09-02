@@ -31,6 +31,16 @@ const PHONE = { viewport: { width: 390, height: 800 }, isMobile: true, hasTouch:
 const NARROW = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
 
 /* Every screen the account can be on, and which tab should light for it. */
+/* Every pressable thing on the page, chrome included. ONE constant, because
+   the enumeration pass and the click pass have to agree exactly — see the
+   note on filtering below for what happens when they do not. The tab bar's
+   own buttons are excluded: pressing "Bookings" navigates, which is correct
+   and would be reported on every screen as a change nobody asked for. */
+const SELECTOR = [
+  '#view button', '#view a[href]', '#view [role="button"]',
+  '.topbar button', '.topbar a[href]',
+].join(', ');
+
 const SCREENS = [
   ['#/home', 'home'],
   // The browse flow: what Home's tiles and search field open now, instead
@@ -240,8 +250,15 @@ const SNAPSHOT = `({
     const pg0 = await ctx0.newPage();
     await pg0.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
     await pg0.waitForTimeout(1400);
+    /* CHROME COUNTS. This used to enumerate `#view` only, so the top bar and
+       the tab bar were never pressed by any sweep — and that is exactly where
+       the bug hid: "Book a service" was turned from a hard link into a
+       data-go button, and nothing was listening, because every other data-go
+       on the page is delegated on #view and the top bar is not inside it. A
+       control sweep that skips the chrome is a control sweep with a hole in
+       the one place a page has controls that are never re-rendered. */
     const controls = await pg0.$$eval(
-      '#view button, #view a[href], #view [role="button"]',
+      SELECTOR,
       (els) => els
         .filter((e) => {
           const r = e.getBoundingClientRect();
@@ -288,7 +305,7 @@ const SNAPSHOT = `({
        * report for a button that worked perfectly when pressed by hand —
        * because what actually got clicked was the `tel:` link beside it. */
       const live = [];
-      for (const cand of await pg.$$('#view button, #view a[href], #view [role="button"]')) {
+      for (const cand of await pg.$$(SELECTOR)) {
         const usable = await cand.evaluate((e) => {
           const r = e.getBoundingClientRect();
           return r.width > 0 && r.height > 0 && !e.disabled;
