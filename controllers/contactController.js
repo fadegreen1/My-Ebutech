@@ -24,6 +24,7 @@ const { travelView } = require('../utils/travelEstimate');
 const { notifyWorker, notifyBooking } = require('../utils/push');
 const { sendSms } = require('../utils/sms');
 const escapeRegex = require('../utils/escapeRegex');
+const { pricingView } = require('../utils/platformFee');
 
 // Human-friendly tracking code, e.g. "EBU-K7M2QP". Ambiguous characters
 // (0/O, 1/I/L) are omitted so it's easy to read out and type.
@@ -360,6 +361,11 @@ exports.trackInquiry = async (req, res, next) => {
         travel: travelView(inquiry.travel),
         assignedWorker: worker,
         // Payment (safe subset) so the tracker can show the pay screen.
+        /* WHAT THE MONEY IS MADE OF. `null` on a booking completed before the
+           breakdown existed, and on one not completed at all — both clients
+           check for the object and fall back to the single amount, so a
+           half-populated object would render three empty money rows. */
+        pricing: pricingView(inquiry),
         payment: inquiry.payment && inquiry.payment.status && inquiry.payment.status !== 'none' ? {
           status: inquiry.payment.status,
           amount: inquiry.payment.amount,

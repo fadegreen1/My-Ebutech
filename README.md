@@ -408,6 +408,41 @@ nothing needs it — the worker block at the foot of `portal.css` is scoped to
 `[data-portal]` like the rest, because a duty switch and an earnings hero are
 shapes the account simply does not have rather than a second design.
 
+### The price a client pays, and where each part of it comes from
+
+A completed booking carries a `pricing` breakdown as well as its total:
+
+| | |
+|---|---|
+| Service fee | the professional's labour and travel — **typed by the worker** |
+| Materials | parts they supplied — **typed by the worker**, 0 if none |
+| Platform | EBUTECH's fee — **computed, never submitted** |
+| Total | the sum — **computed, never submitted** |
+
+**`utils/platformFee.js` is the only place the percentages exist.** Banded on
+the service fee alone (materials are passed through untaxed): 1% under
+₦100,000, 2% to ₦499,999, 1.2% from ₦500,000 up. The top band is a volume
+discount and the steps are cliffs — ₦499,999 pays ₦10,000 and ₦500,000 pays
+₦6,000 — both deliberate, both written down in that file so a future session
+reads them as decisions rather than as an off-by-one.
+
+The bands are served on `GET /api/app-config` as `pricing.platformRates`, so
+the worker portal and the app both show the total adding up as a worker types.
+**That preview is never the charge**: the server recomputes from the two
+submitted figures and stores its own answer, so a client on a stale config
+previews wrong and still bills right.
+
+`POST /api/worker/jobs/:id/complete` takes `{ serviceFee, materials,
+materialsNote }`. It still accepts the old `{ amount }` — a build already on a
+phone sends that, and refusing it would leave a worker standing in a client's
+house unable to bill until they found a store update.
+
+**This is not the payout engine.** `utils/payoutEngine.js` stays confidential;
+this file is public by design, because a fee somebody is charged and cannot see
+is what makes a marketplace feel like it is taking something.
+
+Verify with `node scripts/check-price-breakdown.js`.
+
 ### Running the checks
 
     sh scripts/stubs.sh        # account 4601, worker 4602, admin 4603

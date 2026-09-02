@@ -2573,6 +2573,93 @@ Both were invisible in review and neither failed anything:
   custom property but never the attribute — so the entire lifecycle rendered in
   one grey. En route, at your door and paid were visually identical.
 
+### THE PRICE, ITEMISED — ✅ BUILT
+
+The app asked for this (its own `docs/BACKEND-REQUESTS.md`, "The price,
+itemised"), and it is live. `pricing` is on the booking and on every surface
+that already carried `payment`:
+
+- `GET /api/contact/track/:code` — the public tracker
+- `GET /api/client/bookings` — the signed-in client's list
+- `GET /api/worker/jobs` and `/jobs/:id` — the worker's own record of what
+  they billed
+
+```js
+pricing: {
+  serviceFee:    Number,   // the professional's labour and travel
+  materials:     Number,   // parts they supplied. 0 on a job that needed none
+  materialsNote: String,   // what those parts were, in their own words
+  platformFee:   Number,   // EBUTECH's fee — SERVER-SET
+  total:         Number,   // the only figure anyone is asked to pay
+  currency:      'NGN',
+}
+```
+
+`null` on a booking completed before this existed and on one not completed at
+all — never a half-populated object, which both clients would render as three
+empty money rows. The single `payment.amount` remains correct either way, so
+nothing had to be released in step.
+
+**`quotedAmount` is unchanged and is still the total.** Payments, the admin
+record, the receipt and the payout engine all read it; `pricing` was added
+alongside rather than replacing it, which is why none of them needed touching.
+
+#### What the worker submits
+
+`POST /api/worker/jobs/:id/complete` now takes **two** figures:
+
+```js
+{ serviceFee: 48000, materials: 5000, materialsNote: 'Tap and washers' }
+```
+
+`{ amount: 53000 }` is **still accepted** and is read as a service fee with no
+materials. That is not indecision: a build already on a phone sends the old
+shape, and refusing it would strand a worker mid-job — standing in a client's
+house, unable to bill — until they found a store update.
+
+`platformFee` and `total` are **never read from the body**, whatever is sent. A
+worker who can set the platform fee can set it to zero; a total that arrives
+pre-added is a total nobody has checked against its parts, and it is the figure
+a client is charged.
+
+#### The platform fee
+
+Banded on the **service fee alone**, never on materials — charging a percentage
+on parts would mean EBUTECH earning more the more expensive a tap somebody
+needed, which is not a service being provided.
+
+| Service fee | Rate | Example |
+|---|---|---|
+| under ₦100,000 | 1% | ₦50,000 → ₦500 |
+| ₦100,000 – ₦499,999 | 2% | ₦350,000 → ₦7,000 |
+| ₦500,000 and up | 1.2% | ₦750,000 → ₦9,000 |
+
+The top band is a **volume discount** and the steps are **cliffs**, both
+deliberately: ₦499,999 pays ₦10,000 and ₦500,000 pays ₦6,000. Nobody's total
+falls as their job grows — the service fee rises far faster than the step — but
+EBUTECH's cut of a large contract is proportionally smaller. Recorded here and
+in `utils/platformFee.js` so it reads as the decision it is.
+
+**One place: `utils/platformFee.js`.** It is served to both clients on
+`GET /api/app-config` as `pricing.platformRates`, so a worker watches the total
+add up as they type. That preview is never the charge — the server recomputes
+from the two submitted figures and stores its own answer, so a client running a
+stale config previews wrong and still bills right.
+
+**This is not the payout engine.** `utils/payoutEngine.js` stays confidential
+(CLAUDE.md rule 3); this file is public by design, because a fee somebody is
+charged and cannot see is what makes a marketplace feel like it is taking
+something. Nothing here goes near the payout formula's weights or its signals,
+and workers still see USD totals on their own earnings screens.
+
+Verified by `node scripts/check-price-breakdown.js`: the bands including both
+worked examples, that a submitted fee or total is ignored, that materials do
+not move the rate, that nothing bills at ₦0, that the website's live preview
+matches the server to the naira across eight cases typed into the real form,
+and that the legacy `{ amount }` path still bills.
+
+---
+
 ### 4. Both portals are dark-only
 
 `/account` and `/worker/dashboard` each force `data-theme="dark"` and a

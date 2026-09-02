@@ -3952,6 +3952,55 @@ button.pill:hover { border-color: var(--gold-line); }
 /* A row that is an offer rather than a setting. */
 [data-portal] .row-prompt { background: var(--gold-soft); }
 
+/* ── The price, itemised ───────────────────────────────────────────────────
+   ONE BLOCK, TWO AUDIENCES, and that is the whole design of it. The worker
+   sees it filling in as they type; the client sees the finished thing on the
+   booking they are paying. Same markup, same rules, same figures — because a
+   worker who is shown one total and a client who is charged another is the
+   worst bug this product could have, and the surest way to avoid it is for
+   there to be one drawing of it.
+
+   NO BOX. A price breakdown is a small table and this system draws a table
+   with air and one hairline before the total, not with a border round the
+   outside. */
+[data-portal] .price-form { margin-top: 4px; }
+[data-portal] .price-sum { margin-top: 22px; }
+
+[data-portal] .money-row {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; padding: 7px 0;
+}
+[data-portal] .money-label { font-size: 14px; color: var(--n400); min-width: 0; }
+[data-portal] .money-note {
+  display: block; margin-top: 2px;
+  font-size: 11.5px; color: var(--n200); line-height: 1.4;
+}
+[data-portal] .money-value {
+  flex: 0 0 auto;
+  font-size: 14px; font-weight: 600; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+/* The last line, and the only figure anyone is actually asked to pay. Weight
+   and size carry it (rule 3) — it is not gold, because nothing is owed until
+   the client is asked, and on the client's own screen the Pay button is the
+   thing the accent belongs to. */
+[data-portal] .money-row.is-total { align-items: baseline; padding-top: 12px; }
+[data-portal] .money-row.is-total .money-label {
+  font-size: 15px; font-weight: 800; color: var(--text);
+}
+[data-portal] .money-row.is-total .money-value {
+  font-size: 22px; font-weight: 800; letter-spacing: -.02em;
+}
+/* The hairline above the total, and nothing else in the block. */
+[data-portal] .price-sum .rule,
+[data-portal] .price-block .rule { margin: 8px 0 0; }
+
+/* On the client's booking, the same block with the section's own gutter. */
+[data-portal] .price-block { padding: 22px var(--sp-wrap-x); }
+[data-portal] .price-none {
+  font-size: 13px; color: var(--n300); line-height: 1.5; max-width: 46ch;
+}
+
 /* A line that STATES the next step rather than offering it — the button under
    it is the control. Same construction as the account's arrival-code cue, with
    the affordances taken off. */

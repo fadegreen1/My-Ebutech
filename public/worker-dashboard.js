@@ -42,6 +42,12 @@
 
   // ── State ────────────────────────────────────────────────────────────────
   var state = {
+    /* WHAT THE WORKER HAS TYPED INTO A PRICE FORM, keyed by job id. In state
+       rather than read off the DOM at submit time, because #view is replaced
+       wholesale on every render — including the background refresh that fires
+       on every tab-return — and the field most likely to be half-filled is the
+       one that decides what a client is charged. */
+    priceDraft: {},
     view: 'home',
     worker: null,
     jobs: null,        // null = not loaded yet, [] = loaded and empty
@@ -463,6 +469,44 @@
       .then(function (r) { return r.json(); })
       .then(function (d) { state.config = (d && d.data) || null; })
       .catch(function () {});
+  }
+
+  /* ── The price a worker is building ──────────────────────────────────────
+     THE PERCENTAGES ARE NOT IN THIS FILE. They come from /api/app-config,
+     which is the same source utils/platformFee.js computes from on the server
+     — two copies of a percentage is how a worker is shown one figure and their
+     client is charged another.
+
+     AND THIS IS ONLY EVER A PREVIEW. The server recomputes the fee and the
+     total from the two figures actually submitted and stores its own answer,
+     so a stale config shows a stale preview and still bills correctly. */
+  function platformRateFor(serviceFee) {
+    var bands = (state.config && state.config.pricing && state.config.pricing.platformRates) || [];
+    var n = Number(serviceFee);
+    if (!bands.length || !isFinite(n) || n <= 0) return null;
+    for (var i = 0; i < bands.length; i++) {
+      if (n >= bands[i].from) return bands[i].rate;
+    }
+    return bands[bands.length - 1].rate;
+  }
+
+  /** `{ service, materials, platform, total }` in whole naira, or null while
+   *  the service fee is empty or nonsense — there is nothing to preview yet. */
+  function previewPrice(serviceRaw, materialsRaw) {
+    var service = Number(String(serviceRaw == null ? '' : serviceRaw).trim());
+    var matsTxt = String(materialsRaw == null ? '' : materialsRaw).trim();
+    var materials = matsTxt === '' ? 0 : Number(matsTxt);
+    if (!isFinite(service) || service <= 0) return null;
+    if (!isFinite(materials) || materials < 0) return null;
+    var rate = platformRateFor(service);
+    if (rate == null) return null;
+    service = Math.round(service);
+    materials = Math.round(materials);
+    var platform = Math.round(service * rate);
+    return {
+      service: service, materials: materials, platform: platform,
+      total: service + materials + platform,
+    };
   }
 
   // ── Derived ──────────────────────────────────────────────────────────────
@@ -986,17 +1030,81 @@
                '<p class="hint">Scan the QR in the client\'s message, or ask them for the 6-digit code, then validate before starting.</p>';
       case 'in_progress':
         return (j.arrivalValidated ? '<p class="hint hint-ok">✓ Arrival validated — work started</p>' : '') +
-               '<div class="inline-form">' +
-                 '<input class="field" type="number" min="1" step="1" inputmode="numeric" ' +
-                   'placeholder="Agreed amount (₦)" data-amount="' + id + '" aria-label="Agreed amount in naira" />' +
-                 '<button class="btn" data-action="complete" data-id="' + id + '">Job done</button>' +
-               '</div>' +
-               '<p class="hint">Enter the agreed amount. EBUTECH collects the payment from the client — never take cash into your own account.</p>';
+               priceForm(j, id);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
                  (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>' +
                '<p class="hint">Payment is handled by EBUTECH. Your earnings appear under Earnings.</p>';
     }
+  }
+
+  /* ── What the client is asked to pay ─────────────────────────────────────
+     TWO FIGURES, TYPED, and everything else worked out. A worker knows what
+     their labour was worth and what they spent on parts; they do not know what
+     EBUTECH's fee is on this particular job, and asking them to add three
+     numbers on a phone in somebody's kitchen is how a client gets billed for a
+     transposed digit.
+
+     THE TOTAL ADDS UP AS THEY TYPE, in the client's own format, so the figure
+     they are about to send is on screen before they send it. That is also what
+     catches the transposed digit: ₦480,000 and ₦48,000 read almost the same in
+     a text box and not at all the same on a total line.
+
+     THE PLATFORM LINE IS NOT AN INPUT and is drawn as a fact, not a field. */
+  function priceForm(j, id) {
+    var draft = state.priceDraft[j.id] || {};
+    var p = previewPrice(draft.service, draft.materials);
+
+    return '<div class="price-form">' +
+      '<label class="field-label" for="svc-' + id + '">Service fee (your labour)</label>' +
+      '<input class="field" type="number" min="1" step="1" inputmode="numeric" ' +
+        'id="svc-' + id + '" data-service="' + id + '" ' +
+        'placeholder="0" aria-label="Your service fee in naira" ' +
+        'value="' + esc(draft.service || '') + '" />' +
+
+      '<label class="field-label" for="mat-' + id + '" style="margin-top:14px">' +
+        'Materials <span class="faint">— leave empty if none</span></label>' +
+      '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' +
+        'id="mat-' + id + '" data-materials="' + id + '" ' +
+        'placeholder="0" aria-label="Cost of materials in naira" ' +
+        'value="' + esc(draft.materials || '') + '" />' +
+
+      '<label class="field-label" for="note-' + id + '" style="margin-top:14px">' +
+        'What were the materials? <span class="faint">— optional</span></label>' +
+      '<input class="field" type="text" maxlength="200" ' +
+        'id="note-' + id + '" data-materials-note="' + id + '" ' +
+        'placeholder="Tap, washers, 2m of pipe" aria-label="What the materials were" ' +
+        'value="' + esc(draft.note || '') + '" />' +
+
+      /* The sum, live. Rendered even before anything is typed, so the shape of
+         what the client will see is visible from the start rather than
+         appearing only once it is too late to reconsider. */
+      '<div class="price-sum" aria-live="polite">' +
+        '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
+        moneyRow('Service fee', p ? naira(p.service) : '—') +
+        moneyRow('Materials', p ? naira(p.materials) : '—') +
+        moneyRow('Platform', p ? naira(p.platform) : '—',
+                 "EBUTECH's fee for running the job") +
+        '<div class="rule"></div>' +
+        moneyRow('Total', p ? naira(p.total) : '—', null, true) +
+      '</div>' +
+
+      '<button class="btn" style="margin-top:16px" data-action="complete" data-id="' + id + '"' +
+        (p ? '' : ' disabled') + '>Job done</button>' +
+      '<p class="hint">EBUTECH collects this from the client and pays you ' +
+        'afterwards — never take cash or a transfer into your own account.</p>' +
+    '</div>';
+  }
+
+  /** One line of the breakdown. `total` makes it the last one: heavier, larger,
+   *  and the only figure anyone is actually asked to pay. */
+  function moneyRow(label, value, note, total) {
+    return '<div class="money-row' + (total ? ' is-total' : '') + '">' +
+      '<span class="money-label">' + esc(label) +
+        (note ? '<span class="money-note">' + esc(note) + '</span>' : '') +
+      '</span>' +
+      '<span class="money-value">' + esc(value) + '</span>' +
+    '</div>';
   }
 
   // Remote jobs: accept → the client is sent a start code → enter it → done.
@@ -1021,13 +1129,7 @@
                'for their start code. Entering it starts the job.</p>';
       case 'in_progress':
         return '<p class="hint hint-ok">✓ Start code validated — work started</p>' +
-               '<div class="inline-form">' +
-                 '<input class="field" type="number" min="1" step="1" inputmode="numeric" ' +
-                   'placeholder="Agreed amount (₦)" data-amount="' + id + '" aria-label="Agreed amount in naira" />' +
-                 '<button class="btn" data-action="complete" data-id="' + id + '">Job done</button>' +
-               '</div>' +
-               '<p class="hint">Enter the agreed amount. EBUTECH collects the payment from the ' +
-               'client — never take money into your own account.</p>';
+               priceForm(j, id);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
                  (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>' +
@@ -1694,10 +1796,18 @@
   // The background refresh runs on a timer, so anything a worker is halfway
   // through typing — an arrival code, an amount, a message to the client — is
   // in the path of it.
-  var KEEP_INPUTS = 'input[data-code], input[data-amount], input[data-payout-acct], input[data-payout-pin], #chatBox';
+  /* `data-amount` is gone — the price form keeps its VALUES in
+     state.priceDraft, which survives a render outright. These are listed
+     anyway so the CARET survives too: a background refresh fires on every
+     tab-return, and being sent back to the start of a half-typed figure is
+     how a transposed digit gets billed. */
+  var KEEP_INPUTS = 'input[data-code], input[data-service], input[data-materials], '
+    + 'input[data-materials-note], input[data-payout-acct], input[data-payout-pin], #chatBox';
   function inputKey(el) {
     if (el.hasAttribute('data-code')) return 'c:' + el.getAttribute('data-code');
-    if (el.hasAttribute('data-amount')) return 'a:' + el.getAttribute('data-amount');
+    if (el.hasAttribute('data-service')) return 's:' + el.getAttribute('data-service');
+    if (el.hasAttribute('data-materials')) return 'm:' + el.getAttribute('data-materials');
+    if (el.hasAttribute('data-materials-note')) return 'n:' + el.getAttribute('data-materials-note');
     // The payout form. The background refresh fires on a timer, and a
     // half-typed account number or PIN is squarely in the path of it.
     if (el.hasAttribute('data-payout-acct')) return 'py-acct';
@@ -1994,6 +2104,38 @@
     });
   }
 
+  /* Typing in a price field updates the draft and repaints THE SUM ONLY.
+     A full render() would replace #view and take the caret with it, which on a
+     numeric keypad means the next digit lands at the start of the number. */
+  viewEl.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || !el.dataset) return;
+    var id = el.dataset.service || el.dataset.materials || el.dataset.materialsNote;
+    if (!id) return;
+
+    var d = state.priceDraft[id] || (state.priceDraft[id] = {});
+    if (el.dataset.service != null) d.service = el.value;
+    if (el.dataset.materials != null) d.materials = el.value;
+    if (el.dataset.materialsNote != null) d.note = el.value;
+
+    var form = el.closest('.price-form');
+    if (!form) return;
+    var sum = form.querySelector('.price-sum');
+    var done = form.querySelector('[data-action="complete"]');
+    var p = previewPrice(d.service, d.materials);
+    if (sum) {
+      sum.innerHTML = '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
+        moneyRow('Service fee', p ? naira(p.service) : '—') +
+        moneyRow('Materials', p ? naira(p.materials) : '—') +
+        moneyRow('Platform', p ? naira(p.platform) : '—',
+                 "EBUTECH's fee for running the job") +
+        '<div class="rule"></div>' +
+        moneyRow('Total', p ? naira(p.total) : '—', null, true);
+    }
+    // Nothing to bill until there is a service fee, so the button says so.
+    if (done) done.disabled = !p;
+  });
+
   viewEl.addEventListener('click', function (e) {
     var goEl = e.target.closest('[data-go]');
     if (goEl) { go(goEl.dataset.go); return; }
@@ -2119,24 +2261,37 @@
     }
 
     if (action === 'complete') {
-      var amtInput = viewEl.querySelector('[data-amount="' + cssEscape(id) + '"]');
-      var raw = String((amtInput && amtInput.value) || '').trim();
-      var amount = Number(raw);
-      // An empty box is Number('') === 0, so "greater than zero" is the check
-      // that matters: without it a mis-tap completes the job at zero naira and
-      // the client is billed nothing.
-      if (!raw || !isFinite(amount) || amount <= 0) {
-        setJobMsg(id, 'Enter the agreed amount.', 'error');
+      var d = state.priceDraft[id] || {};
+      var p = previewPrice(d.service, d.materials);
+      /* An empty box is Number('') === 0, so "greater than zero" is the check
+         that matters: without it a mis-tap completes the job at zero naira and
+         the client is billed nothing. previewPrice() returns null for that and
+         for anything else that is not money. */
+      if (!p) { setJobMsg(id, 'Enter your service fee for this job.', 'error'); return; }
+      if (p.service > 100000000 || p.materials > 100000000) {
+        setJobMsg(id, 'That amount looks too large. Please check it.', 'error');
         return;
       }
-      if (amount > 100000000) { setJobMsg(id, 'That amount looks too large.', 'error'); return; }
+      /* THE FIGURE, ONCE, FORMATTED, before it becomes a charge. ₦480,000 and
+         ₦48,000 read almost the same in a text box; on a confirmation line
+         they do not, and this is the last place a slipped digit can be caught. */
       sheet({
         title: 'Complete this job?',
-        text: 'The client will be asked to pay ' + naira(amount) + '. This cannot be undone.',
+        text: 'The client will be asked to pay ' + naira(p.total) + ' — '
+          + naira(p.service) + ' service'
+          + (p.materials ? ' + ' + naira(p.materials) + ' materials' : '')
+          + ' + ' + naira(p.platform) + ' platform. This cannot be undone.',
         confirm: 'Yes, job done',
       }).then(function (ok) {
         if (ok === null) return;
-        run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + '/complete', 'POST', { amount: amount }));
+        /* The two figures, not the total. The server recomputes the fee and
+           the sum from these and stores its own answer — a total that arrives
+           pre-added is a total nobody checked against its parts. */
+        run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + '/complete', 'POST', {
+          serviceFee: p.service,
+          materials: p.materials,
+          materialsNote: (d.note || '').trim() || undefined,
+        }).then(function (r) { delete state.priceDraft[id]; return r; }));
       });
       return;
     }

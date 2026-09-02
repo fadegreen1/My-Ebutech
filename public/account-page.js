@@ -1296,6 +1296,15 @@
     h += arrivalSection(code, d, remote);
     h += chatLink(code, d);
 
+    /* WHAT THE MONEY IS MADE OF, above the payment block rather than inside it.
+       A client asked to pay ₦56,000 with no breakdown has to take the number on
+       trust, and the one question they always have — what am I paying for? —
+       had no answer on this screen. It is the SAME markup the professional
+       fills in on their side (`.money-row` in portal.css), so the figures a
+       worker was shown as they typed and the figures their client is charged
+       cannot come apart. */
+    h += priceBlock(d);
+
     // Payment.
     if (d.payment && d.payment.status && d.payment.status !== 'none') {
       var paid = d.payment.status === 'paid';
@@ -1454,6 +1463,52 @@
    * tracker a few times would otherwise lock themselves out of the one thing
    * they needed.
    */
+  /**
+   * The price, itemised — or an honest line saying it is not itemised yet.
+   *
+   * `pricing` is null on a booking completed before the breakdown existed and
+   * on one not completed at all. Rather than invent three rows, say the one
+   * true thing and let the payment block below show the figure that IS real.
+   * The app does exactly this in app/(client)/booking/[code].tsx.
+   */
+  function priceBlock(d) {
+    var p = d && d.pricing;
+    var owed = d && ['completed', 'awaiting_payment', 'paid', 'closed'].indexOf(d.stage) !== -1;
+    if (!p && !owed) return '';
+
+    if (!p) {
+      return '<div class="rule is-strong"></div>' +
+        '<div class="price-block">' +
+          '<div class="eyebrow" style="margin-bottom:12px">Price breakdown</div>' +
+          '<p class="price-none">Your professional has quoted this job. The itemised ' +
+            'breakdown appears here once they submit it.</p>' +
+        '</div>';
+    }
+
+    return '<div class="rule is-strong"></div>' +
+      '<div class="price-block">' +
+        '<div class="eyebrow" style="margin-bottom:12px">Price breakdown</div>' +
+        moneyRow('Service fee', naira(p.serviceFee),
+                 "Your professional's labour and travel") +
+        moneyRow('Materials', naira(p.materials || 0), p.materialsNote || null) +
+        moneyRow('Platform', naira(p.platformFee || 0),
+                 'What EBUTECH charges for running the job') +
+        '<div class="rule"></div>' +
+        moneyRow('Total', naira(p.total), null, true) +
+      '</div>';
+  }
+
+  /** One line of the breakdown. `total` makes it the last one: heavier, larger,
+   *  and the only figure anyone is actually asked to pay. */
+  function moneyRow(label, value, note, total) {
+    return '<div class="money-row' + (total ? ' is-total' : '') + '">' +
+      '<span class="money-label">' + esc(label) +
+        (note ? '<span class="money-note">' + esc(note) + '</span>' : '') +
+      '</span>' +
+      '<span class="money-value">' + esc(value) + '</span>' +
+    '</div>';
+  }
+
   function arrivalSection(code, d, remote) {
     var wanted = remote
       ? (d.stage === 'assigned' && d.startCodeSent)

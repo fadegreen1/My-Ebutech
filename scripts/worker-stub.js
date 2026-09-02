@@ -25,7 +25,23 @@ let JOBS = [
     state: 'Imo', address: '23 Mbaise Road, New Owerri', propertyType: 'Duplex',
     message: 'Two ceiling fans not working.',
     stageTimes: {}, createdAt: '2026-08-21T08:00:00Z' },
+  /* A job PARKED AT `in_progress`, which nothing in the fixture reached
+     before. It is the only stage that renders the price form — the two
+     figures, the live total and the button that bills a client — so without
+     it every rule for the most consequential screen in the portal was
+     unproven and read as dead CSS. */
+  { id: 'j-billing', trackingCode: 'EBU-BILL', stage: 'in_progress', status: 'in-progress',
+    isRemote: false, accepted: true, arrivalValidated: true, unreadMessages: 0,
+    client: { name: 'Ngozi Eze', phone: '2348034567890' },
+    service: { category: 'Plumbing', specific: 'Leaking kitchen tap' },
+    state: 'Imo', address: '7 Wetheral Road, Owerri', propertyType: 'Bungalow',
+    message: 'Kitchen tap dripping and the cupboard underneath is damp.',
+    stageTimes: { acceptedAt: '2026-08-22T08:10:00Z', startedAt: '2026-08-22T09:05:00Z' },
+    createdAt: '2026-08-22T08:00:00Z' },
 ];
+/** The fixture as written, so /__reset can put each job back where it started
+ *  rather than where the last check left it. */
+const JOBS_PRISTINE = JSON.parse(JSON.stringify(JOBS));
 const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">'
   + '<rect width="96" height="96" fill="#1FA45C"/></svg>');
@@ -128,7 +144,20 @@ app.get('/__payout/:state', (q, r) => {
   r.json({ ok: true, payout: PAYOUT });
 });
 app.get('/api/worker/earnings', (q, r) => r.json({ status: 'success', data: { totalUsd: 0, paidJobs: 0, payouts: [] } }));
-app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: { support: {}, links: {}, features: {} } }));
+app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: {
+  support: {}, links: {}, features: {},
+  /* The platform-fee bands, same shape and same values as app.js serves. The
+     price form's live total is dead without them, so a fixture missing them
+     would have every check measuring an empty breakdown. */
+  pricing: {
+    currency: 'NGN',
+    platformRates: [
+      { from: 500000, rate: 0.012 },
+      { from: 100000, rate: 0.02 },
+      { from: 0, rate: 0.01 },
+    ],
+  },
+} }));
 
 app.patch('/api/worker/jobs/:id/accept', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
@@ -155,6 +184,29 @@ app.patch('/api/worker/jobs/:id/on-my-way', (q, r) => {
 });
 let SENT_POSITION = false;
 app.get('/__sent-position', (q, r) => r.json({ sent: SENT_POSITION }));
+/* The real controller computes the fee and the total from the two figures and
+   NEVER reads them from the body; the fixture does the same, so a check that
+   submits a platform fee proves it is ignored rather than proving nothing. */
+app.post('/api/worker/jobs/:id/complete', (q, r) => {
+  const j = JOBS.find((x) => x.id === q.params.id);
+  if (!j) return r.status(404).json({ status: 'fail', message: 'No such job.' });
+  const service = Math.round(Number(q.body.serviceFee != null ? q.body.serviceFee : q.body.amount));
+  const materials = Math.round(Number(q.body.materials || 0));
+  if (!Number.isFinite(service) || service <= 0) {
+    return r.status(400).json({ status: 'fail', message: 'Enter your service fee for this job (in Naira).' });
+  }
+  const rate = service >= 500000 ? 0.012 : (service >= 100000 ? 0.02 : 0.01);
+  const platform = Math.round(service * rate);
+  j.stage = 'awaiting_payment';
+  j.pricing = {
+    serviceFee: service, materials, platformFee: platform,
+    materialsNote: (q.body.materialsNote || '').trim() || null,
+    total: service + materials + platform, currency: 'NGN',
+  };
+  j.quotedAmount = j.pricing.total;
+  r.json({ status: 'success', message: 'Job complete.', data: j });
+});
+
 app.post('/api/worker/jobs/:id/validate', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
   j.stage = 'in_progress'; j.arrivalValidated = true; r.json({ status: 'success', data: j });
@@ -189,16 +241,22 @@ app.post('/api/worker/jobs/:id/messages', (q, r) => {
 });
 // Put the stub back to a known state. The checks call this first, so a run
 // measures this build rather than what the previous run left behind.
-app.post('/__reset', (q, r) => {
+/* GET as well as POST. The node-side checks POST it; a check driving a real
+   browser navigates to it, and a 404 there resets nothing while looking like
+   it worked. */
+app.all('/__reset', (q, r) => {
   AVAILABLE = true; AVAIL_AT = null;
   SENT_POSITION = false;
-  // Jobs are mutated in place by the lifecycle routes, so a re-run would start
-  // from wherever the last one left off — a job already `en_route` has no
-  // "I'm on my way" button to press.
-  JOBS.forEach((j) => {
-    j.stage = 'assigned'; j.accepted = false; j.arrivalValidated = false;
-    j.travel = null; j.startCodeSent = false; j.stageTimes = {};
-  });
+  /* Jobs are mutated in place by the lifecycle routes, so a re-run would start
+     from wherever the last one left off — a job already `en_route` has no
+     "I'm on my way" button to press.
+
+     RESTORED FROM A SNAPSHOT, not forced to `assigned`. Forcing them was fine
+     while every fixture job started there; it is wrong the moment one does
+     not. `j-billing` is parked at `in_progress` because that is the only
+     stage that renders the price form, and a reset that dragged it back to
+     `assigned` would delete the fixture it exists to be. */
+  JOBS = JSON.parse(JSON.stringify(JOBS_PRISTINE));
   THREAD = THREAD.filter(m => m.from === 'client');
   NOTIFS = [
     { id: 'x1', type: 'job_assigned', title: 'New job', body: 'You have been assigned a job.',

@@ -268,6 +268,15 @@ app.get('/api/contact/track/:code', (q, r) => {
       : { name: 'Chidi Obi', profession: remote ? 'Software Developer' : 'Electrician',
           phone: '2348019999999', verificationCode: 'EBU-VC-4471',
           rating: { avg: 4.9, count: 37 }, photoUrl: PHOTO },
+    /* THE PRICE, ITEMISED. On the billed booking and the paid one, so both the
+       "here is what you owe" and the "here is what you paid" paths render it —
+       and deliberately NOT on EBU-PAST01, which stands in for a booking
+       completed before the breakdown existed and must still render from the
+       single amount alone. */
+    pricing: (c === 'EBU-BILL01' || c === 'EBU-RATE01')
+      ? { serviceFee: 20000, materials: 4800, materialsNote: 'Tap, washers and 2m of pipe',
+          platformFee: 200, total: 25000, currency: 'NGN' }
+      : null,
     payment: c === 'EBU-BILL01'
       ? { status: 'pending', amount: 25000,
           virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },

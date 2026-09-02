@@ -113,6 +113,41 @@
   `/jobs`, `/support`, `/book`, the old `*.html` portals…) now 301.
   Portals moved to clean URLs: `/admin`, `/admin/dashboard`,
   `/admin/reset-password`, `/worker`, `/worker/dashboard`.
+- ✅ **The price is itemised, and the worker types two figures of it.** A
+  client asked to pay ₦56,000 with no breakdown has to take the number on
+  trust, and the one question they always have — *what am I paying for?* — had
+  no answer on the screen. It has three lines now:
+
+  | | |
+  |---|---|
+  | Service fee | the professional's labour and their travel |
+  | Materials | parts they supplied, with a note saying what |
+  | Platform | what EBUTECH charges for running the job |
+
+  The worker types the first two when they finish. **Everything else is worked
+  out server-side** in `utils/platformFee.js`, banded on the service fee alone:
+  1% under ₦100,000, 2% to ₦499,999, 1.2% from ₦500,000 up — a volume discount
+  on large contracts, with deliberate steps rather than a smooth curve.
+  Materials are never taxed: a percentage on parts would mean EBUTECH earning
+  more the more expensive a tap somebody needed.
+
+  **`platformFee` and `total` are never read from a request body.** A worker
+  who can set the platform fee can set it to zero, and a total that arrives
+  pre-added is a total nobody has checked against its parts — and it is the
+  figure a client is charged.
+
+  **Still ONE payment to EBUTECH** (rule 3). The split is a description of that
+  payment, never three, and it is what lets the payout engine tell which part
+  was ever the worker's. `utils/platformFee.js` is public by design and shares
+  nothing with the confidential `utils/payoutEngine.js`; workers still see USD
+  totals on their own earnings screens.
+
+  The bands are served on `GET /api/app-config`, so both clients show the total
+  adding up as a worker types — a preview, never the charge. A build already on
+  a phone that still sends one figure is read as a service fee with no
+  materials rather than refused, because refusing it would strand a worker
+  mid-job with no way to bill.
+
 - ✅ **Both signed-in portals are designed surfaces, dark only.** `/account`
   is the client's home in the product and `/worker/dashboard` is the worker's,
   and neither is a settings page. Both force `data-theme="dark"` plus a

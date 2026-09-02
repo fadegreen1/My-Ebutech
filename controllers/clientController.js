@@ -17,6 +17,7 @@ const { avatarUrl } = require('../utils/cloudinary');
 const logger = require('../utils/logger');
 const { isExpoPushToken } = require('../utils/push');
 const { travelView } = require('../utils/travelEstimate');
+const { pricingView } = require('../utils/platformFee');
 
 function escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -65,7 +66,7 @@ exports.myBookings = async (req, res, next) => {
       // `travel` is selected, `travel.from` is NOT — the coordinate half of it
       // is `select: false` on the model and stays unloaded, so there is nothing
       // here for travelView() to leak even by accident.
-      .select('trackingCode stage status isRemote serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount payment review travel');
+      .select('trackingCode stage status isRemote serviceCategory serviceGroup specificService state address createdAt updatedAt appointmentDate assignedWorker quotedAmount pricing payment review travel');
 
     // The assigned professional's face and live rating, for the booking list.
     // `assignedWorker` freezes name/profession/phone at assignment time and
@@ -134,6 +135,8 @@ exports.myBookings = async (req, res, next) => {
           };
         })() : null,
         amount: b.quotedAmount || null,
+        // What that amount is made of. Null until the professional submits it.
+        pricing: pricingView(b),
         paymentStatus: (b.payment && b.payment.status) || 'none',
         rated: !!(b.review && b.review.ratedAt),
       })),

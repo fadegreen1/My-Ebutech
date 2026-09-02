@@ -41,6 +41,7 @@ const arrivalQr = require('../utils/arrivalQr');
 const { unreadByBooking } = require('./jobMessageController');
 const { readPoint } = require('../utils/geo');
 const { estimate, travelView } = require('../utils/travelEstimate');
+const { priceBreakdown, platformRate, pricingView, MAX_NAIRA } = require('../utils/platformFee');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -72,6 +73,11 @@ function jobView(j) {
     message: j.message,
     preferredDate: j.preferredDate,
     quotedAmount: j.quotedAmount,
+    /* What that total is made of, for a worker checking a job they have
+       already billed. NOT payout information — this is the client-facing
+       price in naira, which the worker themselves typed. Their earnings are a
+       different number, in USD, on a different screen (CLAUDE.md rule 3). */
+    pricing: pricingView(j),
     // Which lifecycle this job runs. The client apps branch on this rather
     // than guessing from the category name.
     isRemote: !!j.isRemote,
@@ -531,27 +537,88 @@ exports.validateArrival = async (req, res, next) => {
   }
 };
 
-/** POST /api/worker/jobs/:id/complete   { amount }   in_progress → completed */
+/**
+ * POST /api/worker/jobs/:id/complete   in_progress → completed
+ *
+ * Body, in the order of preference the worker's client will actually send:
+ *
+ *   { serviceFee, materials, materialsNote }   the itemised price
+ *   { amount }                                 the old single figure
+ *
+ * BOTH ARE ACCEPTED, and that is not indecision. A mobile app is only updated
+ * when somebody takes the update from a store, so for as long as an old build
+ * is on any phone in Nigeria, `{ amount }` is what that phone will send when a
+ * worker finishes a job. Refusing it would strand them mid-job at the one
+ * moment they cannot walk away from — standing in a client's house, unable to
+ * bill.
+ *
+ * `{ amount }` KEEPS ITS OLD MEANING EXACTLY: it is the TOTAL, and the booking
+ * gets no breakdown. It is tempting to read it as a service fee and add the
+ * platform fee on top — but that old build's own confirmation dialog told the
+ * worker "the client will be asked to pay ₦47,500", and the worker said that
+ * number out loud to somebody standing next to them. Adding ₦475 to it after
+ * the fact would make the app a liar in the client's kitchen. Decomposing it
+ * the other way is no better: it would invent a service fee and a fee split
+ * that neither party ever agreed to.
+ *
+ * So `pricing` stays null on those jobs, which is exactly the case both
+ * clients were built to handle — they show the single total and say the
+ * itemised breakdown appears once the professional submits one. An old build
+ * never collected one, and the honest thing is to say so.
+ *
+ * WHAT THE BODY NEVER CARRIES is `platformFee` or `total`. Both are computed in
+ * utils/platformFee.js from the two typed figures and nothing else. A worker
+ * who can set the platform fee can set it to zero; a total that arrives
+ * pre-added is a total nobody has checked against its parts, and it is the
+ * figure the client is charged.
+ */
 exports.complete = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
     if (job.stage !== 'in_progress') {
       return next(new AppError('You can only complete a job that is in progress.', 409));
     }
-    // Must be POSITIVE, not merely non-negative. Zero used to pass here, and the
-    // app's own check (`n >= 0`) let an EMPTY amount box through as 0 — so a
-    // worker could tap "Job done" with nothing typed, and the client would be
-    // emailed and texted a request to pay ₦0, with a Paystack charge raised for
-    // nothing. A genuinely free callout is an admin decision, not the result of
-    // an empty field.
-    const amount = Number((req.body && req.body.amount) != null ? req.body.amount : NaN);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) {
-      return next(new AppError('Enter the agreed amount for the job (in Naira).', 400));
+
+    const body = req.body || {};
+    const legacy = body.serviceFee == null && body.amount != null;
+
+    /* Must be POSITIVE, not merely non-negative. Zero used to pass here, and
+       the app's own check (`n >= 0`) let an EMPTY amount box through as 0, so
+       a worker could tap "Job done" with nothing typed and the client would be
+       emailed and texted a request to pay ₦0, with a Paystack charge raised
+       for nothing. A genuinely free callout is an admin decision, not the
+       result of an empty field. */
+    let pricing = null;
+    let total;
+
+    if (legacy) {
+      // The old single figure, unchanged in meaning: it IS the total, and the
+      // booking gets no breakdown. See the note above the function.
+      const amount = Number(body.amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_NAIRA) {
+        return next(new AppError('Enter the agreed amount for the job (in Naira).', 400));
+      }
+      total = Math.round(amount);
+    } else {
+      const priced = priceBreakdown({
+        serviceFee: body.serviceFee,
+        materials: body.materials,
+        materialsNote: body.materialsNote,
+      });
+      if (!priced.ok) return next(new AppError(priced.message, 400));
+      pricing = Object.assign({}, priced.pricing, {
+        platformRate: platformRate(priced.pricing.serviceFee),
+      });
+      total = priced.pricing.total;
     }
 
     job.stage = 'completed';
     job.status = statusForStage('completed');
-    job.quotedAmount = Math.round(amount);
+    if (pricing) job.pricing = pricing;
+    // The total, in the field everything downstream already reads: payments,
+    // the admin record, the receipt, the payout engine. Adding `pricing`
+    // alongside rather than replacing this is why none of them had to change.
+    job.quotedAmount = total;
     job.stageTimes = job.stageTimes || {};
     job.stageTimes.completedAt = new Date();
     if (!job.completedAt) job.completedAt = job.stageTimes.completedAt; // legacy field
@@ -560,7 +627,11 @@ exports.complete = async (req, res, next) => {
     // Count the completed job toward the worker's record (feeds ranking).
     Worker.updateOne({ _id: req.worker._id }, { $inc: { jobsCompleted: 1 } }).catch(() => {});
 
-    logger.info(`Job ${job.trackingCode}: COMPLETED by ${req.worker.workerNumber}, amount ₦${job.quotedAmount}`);
+    logger.info(`Job ${job.trackingCode}: COMPLETED by ${req.worker.workerNumber}, `
+      + (pricing
+        ? `service ₦${pricing.serviceFee} + materials ₦${pricing.materials} `
+          + `+ platform ₦${pricing.platformFee} = ₦${total}`
+        : `amount ₦${total} (no breakdown — older client)`));
 
     let message = 'Job marked complete.';
     if (paystackEnabled()) {

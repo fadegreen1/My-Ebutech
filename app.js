@@ -597,6 +597,23 @@ app.get('/api/app-config', (req, res) => {
       // Every public destination, absolute and ready to open.
       links: siteConfig.absoluteLinks(req),
 
+      /* THE PLATFORM FEE BANDS, so a worker can watch the total add up as they
+         type rather than finding out what they billed after they billed it.
+         Served rather than hardcoded in either client for the obvious reason:
+         two copies of a percentage is how a worker is shown one figure and a
+         client is charged another.
+
+         THE PREVIEW IS NEVER THE CHARGE. Whatever a client computes from these
+         is a courtesy; the server recomputes the fee and the total from the
+         two figures the worker submits (utils/platformFee.js) and stores its
+         own answer. A client that is out of date shows a stale preview and
+         still bills correctly. */
+      pricing: {
+        currency: 'NGN',
+        // Highest floor first, the same order the server evaluates them in.
+        platformRates: platformRates.map((b) => ({ from: b.from, rate: b.rate })),
+      },
+
       legal: siteConfig.LEGAL_DOCS.map((d) => ({
         key: d.key,
         title: d.title,
@@ -753,6 +770,7 @@ app.get('/api/ping', (req, res) => {
 
 // ── Arrival QR image (signed; only the client's emailed link works) ──────────
 const arrivalQr = require('./utils/arrivalQr');
+const { RATES: platformRates } = require('./utils/platformFee');
 app.get('/api/qr/arrival/:id', async (req, res) => {
   try {
     if (!/^[a-f\d]{24}$/i.test(req.params.id) || !arrivalQr.verify(req.params.id, req.query.t)) {

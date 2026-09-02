@@ -239,7 +239,44 @@ const contactInquirySchema = new mongoose.Schema(
     },
     // Amount the worker enters at completion (the agreed price). Payment is
     // collected to EBUTECH via Paystack.
+    //
+    // STILL THE TOTAL, and still the field everything downstream reads —
+    // payments, the admin record, the payout engine, the receipt. `pricing`
+    // below is what that total is MADE OF, added alongside rather than
+    // replacing it, so nothing that already works had to be rewritten and a
+    // booking from before the breakdown existed still renders.
     quotedAmount: { type: Number, min: 0, default: null },
+
+    // ── What the money is made of ────────────────────────────────────────────
+    // A client asked to pay ₦56,000 with no breakdown has to take the number on
+    // trust, and the one question they always have — what am I paying for? —
+    // has no answer on the screen. Three lines answer it, and they also answer
+    // a question EBUTECH has at payout time: whose money is this?
+    //
+    // The worker types TWO of these; `platformFee` and `total` are computed
+    // server-side in utils/platformFee.js and are never read from a request
+    // body. A worker who can set the platform fee can set it to zero, and a
+    // total that arrives pre-added is a total nobody checked against its parts.
+    //
+    // ALL OF IT IS STILL COLLECTED BY EBUTECH through Paystack — this is a
+    // description of ONE payment, never three (CLAUDE.md rule 3). The split
+    // exists so the payout engine can tell which part was ever the worker's
+    // (serviceFee + materials) and which was always EBUTECH's.
+    //
+    // Every field is nullable: a booking completed before this existed has
+    // `pricing: null` and both clients fall back to the single total.
+    pricing: {
+      serviceFee: { type: Number, min: 0, default: null },   // labour + travel
+      materials: { type: Number, min: 0, default: 0 },       // parts supplied
+      materialsNote: { type: String, trim: true, maxlength: 200, default: null },
+      platformFee: { type: Number, min: 0, default: null },  // EBUTECH's fee
+      // The rate that produced platformFee, stored rather than re-derived: the
+      // bands can change, and a receipt has to keep saying what was actually
+      // charged on the day.
+      platformRate: { type: Number, min: 0, default: null },
+      total: { type: Number, min: 0, default: null },        // == the sum
+      currency: { type: String, default: 'NGN' },
+    },
 
     // ── Payment (Paystack — settles to the EBUTECH company account) ──────────
     // Money NEVER goes to a worker directly. A per-job reference + (optionally)
