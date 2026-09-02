@@ -68,6 +68,65 @@ app.delete('/api/worker/notifications/:id', (q, r) => {
 
 app.get('/api/worker/auth/me', (q, r) => r.json({ status: 'success', data: { worker: Object.assign({}, WORKER, { isAvailable: AVAILABLE, availabilityChangedAt: AVAIL_AT }) } }));
 app.get('/api/worker/jobs', (q, r) => r.json({ status: 'success', data: JOBS }));
+/* THE PAYOUT ACCOUNT. Missing before, so `#/payout` never got past its
+   skeleton — and every rule for the intro block, the account card, the
+   confirm-the-name step and the error line came back as dead CSS from
+   scripts/check-dead-css.js, which was reporting a screen the fixture could
+   not render rather than CSS nobody uses. */
+/* THE SHAPE IS `data.payout`, NOT `data`. Read off payoutView() in
+   controllers/workerPayoutAccountController.js rather than guessed — the first
+   version of this fixture returned the account at `data` and the screen sat on
+   its skeleton for ever, which is a fixture that lies rather than a bug. */
+const SET_UP = {
+  status: 'verified',
+  country: 'NG',
+  method: 'bank_transfer_ng',
+  bankName: 'Guaranty Trust Bank',
+  accountLast4: '2515',
+  accountName: 'CHIDI OBI',
+  holdUntil: null,
+  verifiedAt: '2026-02-14T09:12:00Z',
+  updatedAt: '2026-02-14T09:12:00Z',
+  isSetUp: true,
+};
+const NOT_SET_UP = {
+  status: 'not_started', country: 'NG', method: 'bank_transfer_ng',
+  bankName: null, accountLast4: null, accountName: null,
+  holdUntil: null, verifiedAt: null, updatedAt: null, isSetUp: false,
+};
+let PAYOUT = SET_UP;
+app.get('/api/worker/payout', (q, r) =>
+  r.json({ status: 'success', data: { payout: PAYOUT, paystackReady: true } }));
+app.get('/api/worker/payout/banks', (q, r) => r.json({ status: 'success', results: 3, data: [
+  { code: '058', name: 'Guaranty Trust Bank' },
+  { code: '044', name: 'Access Bank' },
+  { code: '057', name: 'Zenith Bank' },
+] }));
+/* Resolving a number against the bank's own record is the step that stops a
+   worker being paid into somebody else's account, so the fixture answers with
+   a name to confirm rather than silently succeeding. */
+app.post('/api/worker/payout/resolve', (q, r) => r.json({
+  status: 'success', data: { accountName: 'CHIDI OBI', matchesYou: true },
+}));
+app.post('/api/worker/payout', (q, r) => {
+  PAYOUT = Object.assign({}, SET_UP, {
+    accountLast4: String(q.body.accountNumber || '').slice(-4) || SET_UP.accountLast4,
+  });
+  r.json({ status: 'success', data: { payout: PAYOUT } });
+});
+/* Fixture knobs, sticky — a check that sets one must put it back.
+   `/__payout/none` is what a worker who has never been paid sees, and the only
+   state that renders the "set up where you get paid" prompt; `/__payout/hold`
+   is a payout paused, the only state that renders the notice block. */
+app.get('/__payout/:state', (q, r) => {
+  if (q.params.state === 'none') PAYOUT = NOT_SET_UP;
+  else if (q.params.state === 'hold') {
+    PAYOUT = Object.assign({}, SET_UP, {
+      holdUntil: new Date(Date.now() + 36e5 * 30).toISOString(),
+    });
+  } else PAYOUT = SET_UP;
+  r.json({ ok: true, payout: PAYOUT });
+});
 app.get('/api/worker/earnings', (q, r) => r.json({ status: 'success', data: { totalUsd: 0, paidJobs: 0, payouts: [] } }));
 app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: { support: {}, links: {}, features: {} } }));
 
@@ -152,5 +211,9 @@ app.post('/__reset', (q, r) => {
   r.json({ ok: true });
 });
 
+/* The sign-in page as well as the dashboard. It was missing, so /worker
+   answered "Cannot GET /worker" and every render pass over the portal had a
+   hole in it exactly where a worker starts. */
+app.get('/worker', (q, r) => r.sendFile(path.join(ROOT, 'public', 'worker-login.html')));
 app.get('/worker/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'worker-dashboard.html')));
 app.listen(4602, () => console.log('worker stub on 4602'));

@@ -32,16 +32,42 @@ const SIZES = [
   { w: 1440, h: 900, name: 'laptop' },
 ];
 
-const SCREENS = process.argv[2]
-  ? [[process.argv[2], 'one']]
-  : [
+/* WHICH PORTAL. Both signed-in areas are on the same design now, and both
+   have the same two layouts to break independently, so the pass takes either:
+
+     node scripts/shots-account-sizes.js                 account, its screens
+     node scripts/shots-account-sizes.js worker          worker, its screens
+     node scripts/shots-account-sizes.js '#/home'        one account screen
+     node scripts/shots-account-sizes.js worker '#/jobs' one worker screen  */
+const PORTALS = {
+  account: {
+    url: 'http://localhost:4601/account',
+    screens: [
       ['#/home', 'home'],
       ['#/bookings', 'bookings'],
       ['#/account', 'account'],
       ['#/booking/EBU-ROAD01', 'detail'],
       ['#/chats', 'chats'],
       ['#/book', 'book'],
-    ];
+    ],
+  },
+  worker: {
+    url: 'http://localhost:4602/worker/dashboard',
+    screens: [
+      ['#/home', 'home'],
+      ['#/jobs', 'jobs'],
+      ['#/earnings', 'earnings'],
+      ['#/account', 'account'],
+      ['#/id', 'idcard'],
+      ['#/chats', 'chats'],
+    ],
+  },
+};
+
+const argv = process.argv.slice(2);
+const which = PORTALS[argv[0]] ? argv.shift() : 'account';
+const PORTAL = PORTALS[which];
+const SCREENS = argv[0] ? [[argv[0], 'one']] : PORTAL.screens;
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -59,12 +85,20 @@ const SCREENS = process.argv[2]
       hasTouch: size.w < 1024,
       isMobile: size.w < 1024,
     });
+    /* The worker portal renders nothing without a session: no token, no tab
+       bar, and every screen is the same sign-in page — a pass that compared
+       six identical sign-in pages would happily report all six as fine. */
+    if (which === 'worker') {
+      await ctx.addInitScript(() => {
+        try { localStorage.setItem('ebutech_worker_token', 'stub-token'); } catch (e) { /* private mode */ }
+      });
+    }
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
 
     for (const [hash, name] of SCREENS) {
-      await page.goto('http://localhost:4601/account' + hash, { waitUntil: 'networkidle' });
+      await page.goto(PORTAL.url + hash, { waitUntil: 'networkidle' });
       await page.waitForTimeout(500);
 
       /* A page that scrolls SIDEWAYS is the failure this pass exists to
@@ -98,7 +132,7 @@ const SCREENS = process.argv[2]
       }, NO_CARET);
       small.forEach((s) => problems.push(`${name} @${size.w}: input below the 16px floor — ${s}`));
 
-      await page.screenshot({ path: `${OUT}/${name}@${size.w}.png` });
+      await page.screenshot({ path: `${OUT}/${which}-${name}@${size.w}.png` });
     }
     errors.forEach((e) => problems.push(`@${size.w}: page error — ${e}`));
     await ctx.close();
@@ -110,6 +144,6 @@ const SCREENS = process.argv[2]
     console.log('\nISSUES:\n - ' + problems.join('\n - ') + '\n');
     process.exit(1);
   }
-  console.log(`\nOK: ${SCREENS.length} screens × ${SIZES.length} sizes, no sideways scroll,`);
+  console.log(`\nOK: ${which} — ${SCREENS.length} screens × ${SIZES.length} sizes, no sideways scroll,`);
   console.log(`    no input under 16px, no page errors. Shots in ${OUT}\n`);
 })();

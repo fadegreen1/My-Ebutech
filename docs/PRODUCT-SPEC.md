@@ -113,16 +113,22 @@
   `/jobs`, `/support`, `/book`, the old `*.html` portals…) now 301.
   Portals moved to clean URLs: `/admin`, `/admin/dashboard`,
   `/admin/reset-password`, `/worker`, `/worker/dashboard`.
-- ✅ **The customer account is a designed surface, dark only.** `/account` is
-  the client's home in the product, not a settings page, so it is treated as
-  one. It forces `data-theme="dark"` + `data-portal="account"` before first
-  paint and has **no theme toggle** — the design does not survive a light
-  ground, and a switch that quietly downgrades it is worse than no switch. The
-  worker portal keeps its toggle (a worker is outdoors at night); everything
-  account-only is scoped to `[data-portal="account"]` so none of it can reach
-  them.
-- ✅ **The website's client side and the app are ONE design.** The account and
-  the four auth pages run the Swiss system from the app's
+- ✅ **Both signed-in portals are designed surfaces, dark only.** `/account`
+  is the client's home in the product and `/worker/dashboard` is the worker's,
+  and neither is a settings page. Both force `data-theme="dark"` plus a
+  `data-portal` value before first paint and neither has a theme toggle — the
+  design does not survive a light ground, and a switch that quietly downgrades
+  it is worse than no switch.
+
+  The worker portal kept a toggle for a while, defended on the grounds that a
+  worker is outdoors at night. That is an argument FOR this ground rather than
+  for a switch, and it is gone. `data-portal` is now an **opt-in, not a name**:
+  the Swiss layer is scoped to `[data-portal]`, and the value (`"account"` or
+  `"worker"`) exists only so a rule can address one portal on the rare occasion
+  it has to.
+- ✅ **The website and the app are ONE design, on both sides.** The customer
+  account, the four client auth pages, the worker portal and the worker
+  sign-in page all run the Swiss system from the app's
   `src/components/swiss.tsx`, ported into the layer at the foot of
   `portal.css`: **no corner radius** (one exception — the client's own profile
   photo is a circle, because a face is not a container), **no shadows and no
@@ -136,8 +142,16 @@
   language, since deleted there. The rule that matters going forward: **the
   app is the source of the design, and the website follows it.** Someone who
   books on the phone and pays on a laptop must not feel they have moved
-  between two products. The worker portal is still on the old system and is
-  the next piece of work.
+  between two products.
+
+  **And neither must a worker and the client they are serving.** The worker
+  portal came across second, after the app's worker side did, and the two
+  moves were the same move for the same reason: a professional standing in
+  somebody's doorway with the EBUTECH portal open, and the client three feet
+  away with the EBUTECH app open, were looking at two different companies.
+  Widening the scope from `[data-portal="account"]` to `[data-portal]`, rather
+  than copying the layer, is what stops them coming apart again — there is one
+  design, and both portals are inside it.
 
   Two structural consequences, both of which outlive the styling:
 

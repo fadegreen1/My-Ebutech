@@ -104,13 +104,17 @@ Bottom tabs on phones, a left rail from 900px up.
 
 | Area | Files | Theme |
 |---|---|---|
-| Worker portal | `public/worker-dashboard.{html,js}` | light/dark, toggle, `ebutech_worker_theme` |
+| Worker portal | `public/worker-{login,dashboard}.{html,js}` | **dark only, no toggle** |
 | Customer account | `views/pages/account.ejs` + `public/account-page.js` | **dark only, no toggle** |
 
-**The customer account is dark, full stop**, and it is now the **same design
-as the mobile app** — the Swiss system in the app's `src/components/swiss.tsx`,
-ported line for line into the layer at the foot of `portal.css`, scoped to
-`[data-portal="account"]` so none of it can reach the worker.
+**Both are dark, full stop**, and both are the **same design as the mobile
+app** — the Swiss system in the app's `src/components/swiss.tsx`, ported line
+for line into the layer at the foot of `portal.css`, scoped to
+`[data-portal]`.
+
+`data-portal` is an **opt-in, not a name**: a page that sets it — to
+`"account"` or to `"worker"` — is on this design, and the value only exists so
+a rule can address one portal on the rare occasion it has to.
 
 Four rules carry it, and breaking any one stops it being this design:
 
@@ -133,16 +137,27 @@ app's OLD language (`gloss.tsx`, since deleted). The app moved; this followed,
 because someone who books on the phone and pays on a laptop should not feel
 they have moved between two products.
 
-`data-theme="dark"` and `data-portal="account"` are set in
-`views/partials/account-shell-head.ejs` before first paint. The worker portal
-keeps its light/dark toggle and the old system until it is brought over too.
+`data-theme="dark"` and `data-portal` are set before first paint —
+in `views/partials/account-shell-head.ejs` and
+`views/partials/auth-shell-head.ejs` for the client, and inline in
+`public/worker-dashboard.html` and `public/worker-login.html` for the worker —
+so navigating never flashes white.
+
+**The worker portal's theme toggle is gone**, and that is the one deliberate
+loss in bringing it across. The argument for keeping it was that a worker is
+outdoors at night, which is an argument FOR this ground rather than for a
+switch: half the design's vocabulary does not survive a light one (a faint gold
+wash between two gold rules is a smudge on white), and a toggle that quietly
+downgrades the design is worse than not having one. A stale
+`ebutech_worker_theme` left in somebody's browser cannot put them back on a
+light ground — `scripts/check-worker-unregressed.js` asserts exactly that.
 
 Type in the account is **Archivo alone**, not Archivo over Plex. A Swiss system
 is one grotesque at three weights, and pairing a display face with a text face
 is what made every screen read as two designs stacked. It is also load-bearing:
 Plex's variable face stops at **700**, so half the weight scale would silently
-round down and the hierarchy would flatten. Archivo runs 100–900. The marketing
-site and the worker portal keep the pairing.
+round down and the hierarchy would flatten. Archivo runs 100–900. Both portals
+are on it; the marketing site keeps the pairing.
 
 Both are self-hosted from `public/fonts/`, three ranges per family — `latin`,
 `latin-ext`, `vietnamese` — with Google's own `unicode-range` values. All three
@@ -360,20 +375,38 @@ positioned against it ends up under the keys. Do not "simplify" this back.
 composer holds text, the composer cleared only after a message is stored, the
 tab badge counting unread messages rather than live bookings).
 
-A change to `portal.css` lands on both areas — that is the point, and it is
-also the risk, because the account is now a heavily designed surface and the
-worker is not. The scoping is one typo wide, so it is asserted rather than
-assumed: **`node scripts/check-worker-unregressed.js`** loads every worker
-screen in both themes and fails if `data-portal` ever reads `account` there, if
-the worker's theme choice stops being honoured, or if a switch loses its
-visible off state. It seeds a worker token first — without one every screen is
-the same "Cannot GET" error page, and a run that compares two identical error
-pages will report that nothing changed.
+A change to `portal.css` lands on both areas, and that is now the point rather
+than the risk: one design, two portals, no way for either to drift. The layer
+used to be scoped to `[data-portal="account"]` precisely so it could NOT reach
+the worker — that separation was right while only one side had been redesigned,
+and removing it is what finished the job. Widening the scope rather than
+copying the layer is the whole reason the two cannot come apart again.
 
-Anything specific to one area belongs behind its scope: `[data-portal="account"]`
-for the account's Swiss layer, the worker's own rules for the worker. The
-worker portal is still on the light/dark system and keeps its toggle; bringing
-it over is the next piece of work.
+It is asserted rather than assumed:
+
+- **`node scripts/check-worker-unregressed.js`** loads every worker screen and
+  fails if `data-portal` is ever missing, if the ground is ever light (it seeds
+  a stale `ebutech_worker_theme`, which is the realistic way somebody ends up
+  there), if a `#themeBtn` comes back, if the duty switch loses a readable
+  state, or if the sign-in page shows more than one of its three forms at once.
+  It seeds a worker token first — without one every screen is the same sign-in
+  page, and a run that compares six identical pages will report that nothing
+  changed.
+- **`node scripts/check-swiss.js`** walks every rendered element on 21 account
+  screens, 4 auth pages, 9 worker screens and the worker sign-in page, asking
+  the browser what it actually painted, and fails on any radius, shadow or
+  gradient outside a documented exception. It reads computed styles rather than
+  CSS text on purpose: a rule in the shared layer inherited into the Swiss
+  scope is invisible to grep, and that is exactly the case that matters.
+- **`node scripts/shots-account-sizes.js worker`** renders the worker portal at
+  five real device widths (the same pass the account gets — pass no argument
+  for that one).
+
+Anything genuinely specific to one portal belongs behind the value:
+`[data-portal="worker"]` or `[data-portal="account"]`. In practice almost
+nothing needs it — the worker block at the foot of `portal.css` is scoped to
+`[data-portal]` like the rest, because a duty switch and an earnings hero are
+shapes the account simply does not have rather than a second design.
 
 ### Running the checks
 
@@ -386,8 +419,9 @@ and `scripts/shots.js` take screenshots when the question is "does this look
 right" rather than "does this hold".
 
 **`scripts/shots-account-sizes.js`** is the one that covers the claim "it works
-on desktop, phone and tablet", because that is a claim about three different
-LAYOUTS rather than three widths of one: below 900px the navigation is a bar
+on desktop, phone and tablet", for either portal (`node
+scripts/shots-account-sizes.js worker`), because that is a claim about three
+different LAYOUTS rather than three widths of one: below 900px the navigation is a bar
 across the bottom, above it the same element is a rail down the left, and the
 two break independently. It walks six screens across five real devices (360
 Android, 390 iPhone, 834 iPad portrait, 1024 iPad landscape, 1440 laptop) and
@@ -395,8 +429,8 @@ fails on a page that scrolls sideways — invisible in a screenshot, because the
 overflowing element is off the right edge of the very image you are looking
 at — on a caret input under the 16px floor, and on any page error.
 
-**`scripts/check-dead-css.js`** walks every rule scoped to
-`[data-portal="account"]` and reports selectors that match nothing on any
+**`scripts/check-dead-css.js`** walks every rule scoped to `[data-portal]`
+across **both portals** and reports selectors that match nothing on any
 screen. It is what catches CSS written against markup you were holding in your
 head: the Swiss port shipped a `.money-row` block, a `.pro-*` block and a
 `.field input` selector that between them styled precisely nothing, because
@@ -484,8 +518,8 @@ a JS template string — `scripts/check-type-floors.js` fails the build if you d
 
 **A design layer can also be wrong by matching nothing.** Run
 `node scripts/check-dead-css.js`: it walks every selector scoped to
-`[data-portal="account"]` across every account screen and reports any that
-never matches an element. Two ways that happened here, both invisible in a
+`[data-portal]` across every screen in both portals and reports any that never
+matches an element. Two ways that happened here, both invisible in a
 screenshot review because what you see is a plausible screen — a rule written
 for a class the markup does not have (`.screen-sub`), and a rule narrower than
 the markup (`.pill-stage[data-stage]`, where the account's `stagePill()` sets

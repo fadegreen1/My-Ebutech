@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * check-swiss.js — are the account's first two design rules actually true?
+ * check-swiss.js — are the first two design rules actually true?
  *
  * WHY THIS EXISTS
  * ---------------
- * The customer account runs the same Swiss system as the mobile app, and two
- * of its four rules are absolute enough to be machine-checkable:
+ * BOTH SIGNED-IN PORTALS — the customer account and the worker portal — run
+ * the same Swiss system as the mobile app, and two of its four rules are
+ * absolute enough to be machine-checkable:
  *
  *   1. NO CORNER RADIUS. Not on avatars, not on tags, not on buttons, not on
  *      the switch. One exception, the same one the app makes: the client's own
@@ -16,13 +17,17 @@
  *      section without drawing a box around it.
  *
  * A design rule nobody can measure is a preference, and this one has a
- * specific way of rotting: `portal.css` is SHARED with the worker portal,
- * which is still on the rounded light/dark system. Every radius in that shared
- * layer reads a `--radius-*` token, and the account scope sets all of them to
- * 0 — so the whole portal squares in one move. The failure mode is a component
- * that HARDCODES `border-radius: 8px` instead of reading a token: it is
- * invisible in review, it looks fine on the worker side, and it is the one
- * rounded thing on an account screen.
+ * specific way of rotting. `portal.css` has a shared layer under a Swiss layer
+ * scoped to `[data-portal]`; every radius in the shared layer reads a
+ * `--radius-*` token and the Swiss scope sets all of them to 0, so a portal
+ * squares in one move. The failure mode is a component that HARDCODES
+ * `border-radius: 8px` instead of reading a token: it is invisible in review
+ * and it is the one rounded thing on the screen.
+ *
+ * BOTH PORTALS, because the worker's came across second and the whole reason
+ * for widening the scope rather than copying the layer was that one design
+ * cannot drift from itself. Checking only the account would let the worker
+ * portal rot silently, which is the exact situation this replaced.
  *
  * COMPUTED STYLES, NOT CSS TEXT. Reading portal.css for `border-radius` would
  * miss exactly the case that matters — a rule in the shared layer above,
@@ -37,9 +42,20 @@ const { chromium } = require('playwright-core');
 
 const BASE = process.env.ACCOUNT_BASE || 'http://localhost:4601/account';
 const ORIGIN = BASE.replace(/\/account$/, '');
+const WORKER = process.env.WORKER_BASE || 'http://localhost:4602/worker/dashboard';
+const WORKER_ORIGIN = WORKER.replace(/\/worker\/dashboard$/, '');
 const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
 
-/** Every screen, plus the four auth pages, which are the same design. */
+/** Every worker screen, plus its sign-in page. A SEEDED TOKEN IS NOT
+ *  OPTIONAL: without one every screen is the same sign-in page, and a run
+ *  that audits six copies of one page will happily report all six as clean. */
+const WORKER_HASHES = [
+  '#/home', '#/jobs', '#/earnings', '#/account',
+  '#/id', '#/chats', '#/chat/job-remote', '#/notifications', '#/payout',
+];
+const WORKER_PAGES = ['/worker'];
+
+/** Every account screen, plus the four auth pages, which are the same design. */
 const HASHES = [
   '#/home', '#/bookings', '#/account', '#/book', '#/profile', '#/addresses',
   '#/notifications', '#/security', '#/chats', '#/chat/EBU-WEB001', '#/alerts',
@@ -100,8 +116,8 @@ const problems = [];
   const page = await ctx.newPage();
   page.on('pageerror', (e) => problems.push(`page error: ${e.message || e}`));
 
-  const audit = async (label) => {
-    const found = await page.evaluate(({ roundOk, gradOk }) => {
+  const audit = async (label, on) => {
+    const found = await (on || page).evaluate(({ roundOk, gradOk }) => {
       const out = [];
       const nameOf = (el) => el.tagName.toLowerCase()
         + (el.id ? `#${el.id}` : '')
@@ -152,6 +168,35 @@ const problems = [];
     await page.waitForTimeout(500);
     await audit(p);
   }
+  await ctx.close();
+
+  // ── The worker portal, in its own context so the token is seeded ──
+  const wctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  });
+  await wctx.addInitScript(() => {
+    try { localStorage.setItem('ebutech_worker_token', 'stub-token'); } catch (e) { /* private mode */ }
+  });
+  const wpage = await wctx.newPage();
+  wpage.on('pageerror', (e) => problems.push(`page error: ${e.message || e}`));
+
+  for (const hash of WORKER_HASHES) {
+    await wpage.goto(WORKER + hash, { waitUntil: 'domcontentloaded' });
+    await wpage.waitForTimeout(700);
+    /* The seeded token has to have taken, or the audit is auditing a sign-in
+       page. The tab bar is the tell: it is only rendered once a session
+       exists, and the sign-in page has none. */
+    const signedIn = await wpage.$$eval('.tabs .tab', (els) => els.length > 0);
+    if (!signedIn) {
+      problems.push(`worker ${hash}  NOT SIGNED IN — nothing below this proves anything`);
+    }
+    await audit(`worker ${hash}`, wpage);
+  }
+  for (const p of WORKER_PAGES) {
+    await wpage.goto(WORKER_ORIGIN + p, { waitUntil: 'domcontentloaded' });
+    await wpage.waitForTimeout(500);
+    await audit(`worker ${p}`, wpage);
+  }
 
   await browser.close();
 
@@ -164,6 +209,7 @@ const problems = [];
     process.exit(1);
   }
   console.log('\n  Swiss OK — nothing rounded, shadowed or gradient-filled across');
-  console.log(`  ${HASHES.length} account screens and ${PAGES.length} auth pages,`);
+  console.log(`  ${HASHES.length} account screens, ${PAGES.length} auth pages,`);
+  console.log(`  ${WORKER_HASHES.length} worker screens and ${WORKER_PAGES.length} worker sign-in page,`);
   console.log('  bar the documented exceptions.\n');
 })();

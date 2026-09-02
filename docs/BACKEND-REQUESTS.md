@@ -143,9 +143,11 @@ Two things a future app change should NOT assume:
    which the app has no equivalent of. `scripts/shots-account-sizes.js` covers
    phone, tablet and laptop; the app's own checks do not have to.
 
-The worker portal is still on the old light/dark system and keeps its theme
-toggle. Bringing it over is the next piece of work, and it is why the Swiss
-layer is scoped to `[data-portal="account"]` rather than applied globally.
+The worker portal is on the same layer now. It was scoped to
+`[data-portal="account"]` while only the client side had been redesigned; the
+scope widened to `[data-portal]` when the worker portal came across, so a page
+opts in by setting the attribute and the value only names which portal it is.
+Both are dark-only and neither has a theme toggle.
 
 ---
 
@@ -2571,17 +2573,20 @@ Both were invisible in review and neither failed anything:
   custom property but never the attribute — so the entire lifecycle rendered in
   one grey. En route, at your door and paid were visually identical.
 
-### 4. The account is dark-only now; the worker portal is not
+### 4. Both portals are dark-only
 
-`/account` forces `data-theme="dark"` and `data-portal="account"` before first
-paint and has **no theme toggle**. It is a single designed surface (gold on
-near-black, gradient edges, gradient numerals) and half of that vocabulary does
-not survive a light ground. The worker portal keeps its toggle — a worker is
-outdoors at night. Everything account-only is scoped to
-`[data-portal="account"]` in `portal.css` so none of it reaches the worker.
+`/account` and `/worker/dashboard` each force `data-theme="dark"` and a
+`data-portal` value before first paint, and neither has a theme toggle. They
+are single designed surfaces and half the vocabulary — a faint gold ground
+between two gold rules, above all — does not survive a light ground.
 
-The app's client section should follow the website here; the app's worker
-section should not.
+*(This entry originally said the worker portal kept its toggle, on the grounds
+that a worker is outdoors at night. That is an argument for this ground rather
+than for a switch, and the toggle is gone. The Swiss layer is scoped to
+`[data-portal]` now, not to `[data-portal="account"]`.)*
+
+Both sides of the app should follow the website here — and by the time you read
+this, both do.
 
 ---
 

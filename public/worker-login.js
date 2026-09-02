@@ -9,9 +9,27 @@
   var setupForm = document.getElementById('setupForm');
   var msg = document.getElementById('msg');
 
+  /* THE ANSWER, IN THE SYSTEM'S ONE CONSTRUCTION FOR IT: a faint ground
+     between two rules — red when something went wrong, gold when a link was
+     sent. `hidden` rather than a class of its own, so an empty message takes
+     no space rather than leaving a bordered strip with nothing in it. */
   function setMsg(text, type) {
     msg.textContent = text || '';
-    msg.className = 'auth-msg' + (type ? ' ' + type : '');
+    msg.hidden = !text;
+    msg.className = type === 'success' ? 'auth-note' : 'auth-alert';
+  }
+
+  /* Show one of the three forms. `hidden` rather than style.display, because
+     the markup declares its initial state with the attribute and mixing the
+     two means a form can end up hidden by one and shown by the other. */
+  function show(form) {
+    [loginForm, setupForm, document.getElementById('requestForm')].forEach(function (f) {
+      if (f) f.hidden = f !== form;
+    });
+    var toSetup = document.getElementById('needPinLink');
+    var toLogin = document.getElementById('backToLogin');
+    if (toSetup) toSetup.hidden = form !== loginForm;
+    if (toLogin) toLogin.hidden = form === loginForm;
   }
 
   function go() { location.href = '/worker/dashboard'; }
@@ -37,8 +55,7 @@
   }
 
   if (setupToken) {
-    loginForm.style.display = 'none';
-    setupForm.style.display = 'block';
+    show(setupForm);
     setupForm.addEventListener('submit', function (e) {
       e.preventDefault();
       var pin = document.getElementById('newPin').value;
@@ -59,10 +76,10 @@
 
     // Toggle to the "set up my PIN" view and back.
     document.getElementById('needPinLink').addEventListener('click', function (e) {
-      e.preventDefault(); setMsg(''); loginForm.style.display = 'none'; requestForm.style.display = 'block';
+      e.preventDefault(); setMsg(''); show(requestForm);
     });
     document.getElementById('backToLogin').addEventListener('click', function (e) {
-      e.preventDefault(); setMsg(''); requestForm.style.display = 'none'; loginForm.style.display = 'block';
+      e.preventDefault(); setMsg(''); show(loginForm);
     });
 
     // Request a setup link (stays on the page and shows a generic confirmation).

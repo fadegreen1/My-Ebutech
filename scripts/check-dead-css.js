@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-dead-css.js — does every rule in the account gloss actually hit anything?
+ * check-dead-css.js — does every rule in the Swiss layer actually hit anything?
  *
  * WHY THIS EXISTS
  * ---------------
@@ -16,8 +16,15 @@
  *      at your door and paid looked identical, and nothing anywhere failed.
  *
  * Neither shows up in a screenshot review, because what you see is a plausible
- * screen. So: walk every rule scoped to [data-portal="account"], visit every
- * account screen, and report any selector that never matches an element.
+ * screen. So: walk every rule scoped to [data-portal], visit every screen in
+ * BOTH portals, and report any selector that never matches an element.
+ *
+ * BOTH PORTALS, because the layer covers both. It used to be scoped to
+ * `[data-portal="account"]` and swept the account alone; the worker portal
+ * came across onto the same layer, bringing ~340 lines of new rules with it —
+ * a duty switch, job blocks, an earnings hero, a credential, a payout account
+ * — and a sweep that only walked the account would have reported every one of
+ * them as dead while proving nothing about them.
  *
  * IT CANNOT BE A HARD FAILURE for every miss. Some rules are legitimately
  * state-dependent — an error card, a disabled control, a stage this fixture
@@ -33,7 +40,15 @@ const { chromium } = require('playwright-core');
 
 const CSS = path.join(__dirname, '..', 'public', 'portal.css');
 const BASE = process.env.ACCOUNT_BASE || 'http://localhost:4601/account';
+const WORKER = process.env.WORKER_BASE || 'http://localhost:4602/worker/dashboard';
 const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
+
+/** Every worker screen, plus its sign-in page. */
+const WORKER_SCREENS = [
+  '#/home', '#/jobs', '#/earnings', '#/account', '#/id',
+  '#/chats', '#/chat/job-remote', '#/notifications', '#/payout',
+];
+const WORKER_PAGES = ['/worker'];
 
 /* Every screen the account can show, including the states the fixture only
    reaches through a code. A rule can only be proven live if something renders
@@ -96,24 +111,24 @@ const STATES = [
 /* Selectors that are allowed to match nothing, each with the state that would
    bring it to life. Anything not on this list and not matched is a finding. */
 const EXPECTED_UNMATCHED = new Map([
-  ['[data-portal="account"] .btn:hover', 'hover state'],
+  ['[data-portal] .btn:hover', 'hover state'],
 
-  ['[data-portal="account"] .tab[aria-selected="true"]', 'set at runtime by render()'],
-  ['[data-portal="account"] body.tabs-hidden .tabs', 'only while scrolled down'],
-  ['[data-portal="account"] .jc-rail-x::-webkit-scrollbar', 'pseudo-element'],
+  ['[data-portal] .tab[aria-selected="true"]', 'set at runtime by render()'],
+  ['[data-portal] body.tabs-hidden .tabs', 'only while scrolled down'],
+  ['[data-portal] .jc-rail-x::-webkit-scrollbar', 'pseudo-element'],
   // querySelector cannot return a pseudo-element, so these can never match
   // however real they are. Both are the ambient washes behind the account.
-  ['[data-portal="account"] body::before', 'pseudo-element'],
-  ['[data-portal="account"] body::after', 'pseudo-element'],
-  ['[data-portal="account"] .band::after', 'pseudo-element'],
-  ['[data-portal="account"] .sheet::before', 'pseudo-element'],
-  ['[data-portal="account"] .sheet > *', 'child combinator on a rendered parent'],
-  ['[data-portal="account"] .isearch:hover', 'hover state'],
-  ['[data-portal="account"] .cat:hover', 'hover state'],
-  ['[data-portal="account"] .row-b:hover', 'hover state'],
-  ['[data-portal="account"] .jc:hover', 'hover state'],
+  ['[data-portal] body::before', 'pseudo-element'],
+  ['[data-portal] body::after', 'pseudo-element'],
+  ['[data-portal] .band::after', 'pseudo-element'],
+  ['[data-portal] .sheet::before', 'pseudo-element'],
+  ['[data-portal] .sheet > *', 'child combinator on a rendered parent'],
+  ['[data-portal] .isearch:hover', 'hover state'],
+  ['[data-portal] .cat:hover', 'hover state'],
+  ['[data-portal] .row-b:hover', 'hover state'],
+  ['[data-portal] .jc:hover', 'hover state'],
   // Shown only to a client whose email is not confirmed; the fixture's is.
-  ['[data-portal="account"] .vchip-off', 'unverified email only'],
+  ['[data-portal] .vchip-off', 'unverified email only'],
 
   /* ── Added with the Swiss layer ──────────────────────────────────────────
      Everything below is a state a passive sweep cannot enter, a pseudo-element
@@ -124,97 +139,153 @@ const EXPECTED_UNMATCHED = new Map([
   // Pointer and keyboard states. Nothing is hovered, focused or pressed
   // during a sweep, and simulating all three on every control would be a
   // browser-behaviour test, not a dead-CSS one.
-  ['[data-portal="account"] :focus-visible', 'keyboard focus only'],
-  ['[data-portal="account"] .icon-btn:hover', 'hover state'],
-  ['[data-portal="account"] .icon-btn:active', 'active state'],
-  ['[data-portal="account"] .btn:active', 'active state'],
-  ['[data-portal="account"] .btn-quiet:hover', 'hover state'],
-  ['[data-portal="account"] .row:hover', 'hover state'],
-  ['[data-portal="account"] .row:active', 'active state'],
-  ['[data-portal="account"] .row-b:hover', 'hover state'],
-  ['[data-portal="account"] .chat-row:hover', 'hover state'],
-  ['[data-portal="account"] .lrow:hover', 'hover state'],
-  ['[data-portal="account"] .prompt:hover', 'hover state'],
-  ['[data-portal="account"] .chat-input:focus', 'focus state'],
-  ['[data-portal="account"] .tab:hover', 'hover state'],
-  ['[data-portal="account"] .rail-toggle:hover', 'hover state'],
-  ['[data-portal="account"] ::placeholder', 'pseudo-element'],
-  ['[data-portal="account"] .dot::after', 'pseudo-element'],
-  ['[data-portal="account"] .tab[aria-selected="true"]::before', 'pseudo-element'],
-  ['[data-portal="account"] .group-body .row + .row::before', 'pseudo-element'],
+  ['[data-portal] :focus-visible', 'keyboard focus only'],
+  ['[data-portal] .icon-btn:hover', 'hover state'],
+  ['[data-portal] .icon-btn:active', 'active state'],
+  ['[data-portal] .btn:active', 'active state'],
+  ['[data-portal] .btn-quiet:hover', 'hover state'],
+  ['[data-portal] .row:hover', 'hover state'],
+  ['[data-portal] .row:active', 'active state'],
+  ['[data-portal] .row-b:hover', 'hover state'],
+  ['[data-portal] .chat-row:hover', 'hover state'],
+  ['[data-portal] .lrow:hover', 'hover state'],
+  ['[data-portal] .prompt:hover', 'hover state'],
+  ['[data-portal] .chat-input:focus', 'focus state'],
+  ['[data-portal] .tab:hover', 'hover state'],
+  ['[data-portal] .rail-toggle:hover', 'hover state'],
+  ['[data-portal] ::placeholder', 'pseudo-element'],
+  ['[data-portal] .dot::after', 'pseudo-element'],
+  ['[data-portal] .tab[aria-selected="true"]::before', 'pseudo-element'],
+  ['[data-portal] .group-body .row + .row::before', 'pseudo-element'],
 
   // Transient or failure states the fixture never reaches.
-  ['[data-portal="account"] .btn.is-busy', 'only while a request is in flight'],
-  ['[data-portal="account"] .btn[disabled]', 'only while a request is in flight'],
+  ['[data-portal] .btn.is-busy', 'only while a request is in flight'],
+  ['[data-portal] .btn[disabled]', 'only while a request is in flight'],
   // The duty switch on the booking form starts OFF, and a passive sweep never
   // flips it. `.duty-knob` itself is proven; only the ON state is unreachable.
-  ['[data-portal="account"] .duty.is-on .duty-knob', 'the address toggle starts off'],
-  ['[data-portal="account"] .skeleton', 'only before the first response lands'],
-  ['[data-portal="account"] .skeleton-card', 'only before the first response lands'],
-  ['[data-portal="account"] .field-error', 'only after a failed validation'],
-  ['[data-portal="account"] .msg-failed', 'only when a send fails'],
-  ['[data-portal="account"] .msg-retry', 'only when a send fails'],
-  ['[data-portal="account"] .avatar.is-pending', 'only before a worker is assigned'],
-  ['[data-portal="account"] .rw-ava.is-pending', 'only before a worker is assigned'],
-  ['[data-portal="account"] .chat-row.is-open', 'two-pane desktop only; this sweep is 390px'],
-  ['[data-portal="account"] .chat-closed-bar', 'only on a finished job'],
+  ['[data-portal] .duty.is-on .duty-knob', 'the address toggle starts off'],
+  ['[data-portal] .skeleton', 'only before the first response lands'],
+  ['[data-portal] .skeleton-card', 'only before the first response lands'],
+  ['[data-portal] .field-error', 'only after a failed validation'],
+  ['[data-portal] .msg-failed', 'only when a send fails'],
+  ['[data-portal] .msg-retry', 'only when a send fails'],
+  ['[data-portal] .avatar.is-pending', 'only before a worker is assigned'],
+  ['[data-portal] .rw-ava.is-pending', 'only before a worker is assigned'],
+  ['[data-portal] .chat-row.is-open', 'two-pane desktop only; this sweep is 390px'],
+  ['[data-portal] .chat-closed-bar', 'only on a finished job'],
 
   // Variants no current screen uses, kept because the vocabulary is shared
   // with the app and the next screen to need one should not reinvent it.
-  ['[data-portal="account"] .eyebrow.is-sm', 'used by the owed row only, which needs an unpaid job'],
-  ['[data-portal="account"] .pill.is-accent', 'alias of .tag.is-accent, which is live'],
-  ['[data-portal="account"] .tag.is-outline', 'third tag tone, unused so far'],
-  ['[data-portal="account"] .btn-auto', 'set inline on the bookings empty state'],
-  ['[data-portal="account"] .card-gold + .card', 'needs two adjacent cards, one gold'],
-  ['[data-portal="account"] .tk.now', 'the ticks mark done, not current'],
-  ['[data-portal="account"] .more', 'needs more than four live jobs'],
-  ['[data-portal="account"] .more svg', 'needs more than four live jobs'],
+  ['[data-portal] .eyebrow.is-sm', 'used by the owed row only, which needs an unpaid job'],
+  ['[data-portal] .pill.is-accent', 'alias of .tag.is-accent, which is live'],
+  ['[data-portal] .tag.is-outline', 'third tag tone, unused so far'],
+  ['[data-portal] .btn-auto', 'set inline on the bookings empty state'],
+  ['[data-portal] .card-gold + .card', 'needs two adjacent cards, one gold'],
+  ['[data-portal] .tk.now', 'the ticks mark done, not current'],
+  ['[data-portal] .more', 'needs more than four live jobs'],
+  ['[data-portal] .more svg', 'needs more than four live jobs'],
 
   /* Guards, not styles. The map, the sheet and the swipe rail are gone from
      the markup; these rules exist so a browser holding a CACHED copy of the
      old account-page.js cannot paint half of the deleted design over the new
      one. A blank screen is recoverable; a hybrid of two design systems is
      not. They are expected to match nothing — that is the point. */
-  ['[data-portal="account"] .mapg', 'guard against a cached old script'],
-  ['[data-portal="account"] .mapchrome', 'guard against a cached old script'],
-  ['[data-portal="account"] .grab', 'guard against a cached old script'],
-  ['[data-portal="account"] .deck-dots', 'guard against a cached old script'],
-  ['[data-portal="account"] .jc-rail-x', 'guard against a cached old script'],
-  ['[data-portal="account"] .sheet', 'guard against a cached old script'],
-  ['[data-portal="account"] .tl-dot', 'guard against a cached old script'],
-  ['[data-portal="account"] .tl-line', 'guard against a cached old script'],
+  ['[data-portal] .mapg', 'guard against a cached old script'],
+  ['[data-portal] .mapchrome', 'guard against a cached old script'],
+  ['[data-portal] .grab', 'guard against a cached old script'],
+  ['[data-portal] .deck-dots', 'guard against a cached old script'],
+  ['[data-portal] .jc-rail-x', 'guard against a cached old script'],
+  ['[data-portal] .sheet', 'guard against a cached old script'],
+  ['[data-portal] .tl-dot', 'guard against a cached old script'],
+  ['[data-portal] .tl-line', 'guard against a cached old script'],
 
   // Desktop-only, and this sweep runs at 390px on purpose — mobile matters
   // most, and shots-account-sizes.js is what covers the rail.
-  [':root[data-portal="account"][data-rail="mini"] .tab', 'desktop rail, collapsed'],
+  [':root[data-portal][data-rail="mini"] .tab', 'desktop rail, collapsed'],
 
   // The auth pages: pointer/keyboard states and pseudo-elements, same as
   // above, plus the one card that is only on screen while /auth/me resolves.
-  ['[data-portal="account"] .auth-back:hover', 'hover state'],
-  ['[data-portal="account"] .auth-label-link:hover', 'hover state'],
-  ['[data-portal="account"] .auth-input:focus', 'focus state'],
-  ['[data-portal="account"] .auth-input::placeholder', 'pseudo-element'],
-  ['[data-portal="account"] .auth-pw-toggle:hover', 'hover state'],
-  ['[data-portal="account"] .auth-google:hover', 'hover state'],
-  ['[data-portal="account"] .auth-or::before', 'pseudo-element'],
-  ['[data-portal="account"] .auth-or::after', 'pseudo-element'],
-  ['[data-portal="account"] .auth-submit:disabled', 'only while a request is in flight'],
-  ['[data-portal="account"] .auth-loading', 'only while /auth/me is resolving'],
-  ['[data-portal="account"] .auth-spinner', 'only while /auth/me is resolving'],
-  ['[data-portal="account"] .field:focus', 'focus state'],
-  ['[data-portal="account"] select:focus', 'focus state'],
-  ['[data-portal="account"] textarea:focus', 'focus state'],
-  ['[data-portal="account"] .field::placeholder', 'pseudo-element'],
-  ['[data-portal="account"] .srch-in::placeholder', 'pseudo-element'],
+  ['[data-portal] .auth-back:hover', 'hover state'],
+  ['[data-portal] .auth-label-link:hover', 'hover state'],
+  ['[data-portal] .auth-input:focus', 'focus state'],
+  ['[data-portal] .auth-input::placeholder', 'pseudo-element'],
+  ['[data-portal] .auth-pw-toggle:hover', 'hover state'],
+  ['[data-portal] .auth-google:hover', 'hover state'],
+  ['[data-portal] .auth-or::before', 'pseudo-element'],
+  ['[data-portal] .auth-or::after', 'pseudo-element'],
+  ['[data-portal] .auth-submit:disabled', 'only while a request is in flight'],
+  ['[data-portal] .auth-loading', 'only while /auth/me is resolving'],
+  ['[data-portal] .auth-spinner', 'only while /auth/me is resolving'],
+  ['[data-portal] .field:focus', 'focus state'],
+  ['[data-portal] select:focus', 'focus state'],
+  ['[data-portal] textarea:focus', 'focus state'],
+  ['[data-portal] .field::placeholder', 'pseudo-element'],
+  ['[data-portal] .srch-in::placeholder', 'pseudo-element'],
   // The value column on a settings row. Deliberately unused today — the
   // counts came off those rows because the stats strip above already gives
   // them — and kept for a row whose figure is NOT already on the screen.
-  ['[data-portal="account"] .row-value', 'no settings row carries a value today'],
-  ['[data-portal="account"] textarea::placeholder', 'pseudo-element'],
+  ['[data-portal] .row-value', 'no settings row carries a value today'],
+
+  /* ── THE WORKER PORTAL ────────────────────────────────────────────────
+     Its screens have more states behind an action than the account's do,
+     because a job lifecycle IS a sequence of states, and the fixture parks
+     every job at the start of it. */
+
+  // Hover and disabled.
+  ['[data-portal] .btn-ghost:hover', 'hover state'],
+  ['[data-portal] .duty:hover', 'hover state'],
+  ['[data-portal] .duty:disabled', 'only while the availability change is in flight'],
+  ['[data-portal] .job-row .val a:hover', 'hover state'],
+  ['[data-portal] .notif-x:hover', 'hover state'],
+  ['[data-portal] .lv-cue.is-static:hover', 'hover state'],
+
+  // Guards against a cached old script, exactly as the account has: a stale
+  // bundle must not paint half the deleted design over the new one.
+  ['[data-portal] .tile-icon', 'guard against a cached old script'],
+  ['[data-portal] .idcard-logo', 'guard against a cached old script'],
+
+  // Later in the lifecycle than the fixture goes. Every job in the stub is
+  // `assigned`, so nothing is travelling, at a door, being worked on, or
+  // finished — and the controls for those stages do not exist yet.
+  ['[data-portal] .mast-live', 'needs a job actually moving, not merely assigned'],
+  ['[data-portal] .lv-cue.is-static', 'the lead job is unanswered, so the cue is suppressed'],
+  ['[data-portal] .hint-ok', 'after accepting, arriving or validating'],
+  ['[data-portal] .hint-error', 'after a failed action'],
+  ['[data-portal] .inline-form', 'the code and amount boxes, at arrived / in progress'],
+  ['[data-portal] .inline-form .field', 'the code and amount boxes, at arrived / in progress'],
+  ['[data-portal] .inline-form .btn', 'the code and amount boxes, at arrived / in progress'],
+  ['[data-portal] .btn-block', 'the payout form, which needs the form open'],
+  ['[data-portal] .card.is-focus', '2.2s after arriving at Jobs from the job on Home'],
+
+  // Money the fixture has none of.
+  ['[data-portal] .earn-processing', 'needs a payout in flight'],
+  ['[data-portal] .payout-row', 'needs at least one payout'],
+  ['[data-portal] .payout-amt', 'needs at least one payout'],
+  ['[data-portal] .payout-row.is-done .payout-amt', 'needs a payout already paid'],
+  ['[data-portal] .payout-figure', 'the old home payout figure; kept as a cached-script guard'],
+  ['[data-portal] .row-prompt', 'only when the payout account is NOT set up'],
+
+  // Behind a real interaction.
+  ['[data-portal] .scan-frame', 'only while the camera is open'],
+  ['[data-portal] .scan-tip', 'only while the camera is open'],
+  ['[data-portal] .scan-close', 'only while the camera is open'],
+  ['[data-portal] .sheet-head', 'only while a confirm sheet is open'],
+  ['[data-portal] .sheet-title', 'only while a confirm sheet is open'],
+  ['[data-portal] .sheet-actions', 'only while a confirm sheet is open'],
+  ['[data-portal] .sheet-actions .btn', 'only while a confirm sheet is open'],
+  ['[data-portal] .notif.is-unread', 'the feed is marked read by the request that lists it'],
+  ['[data-portal] .idcard-photo img', 'only once the worker has uploaded a photo'],
+  ['[data-portal] .py-confirm', 'only after a resolve returns a name to confirm'],
+  ['[data-portal] .py-confirm-label', 'only after a resolve returns a name to confirm'],
+  ['[data-portal] .py-confirm-name', 'only after a resolve returns a name to confirm'],
+  ['[data-portal] .py-confirm-warn', 'only after a resolve returns a name to confirm'],
+  ['[data-portal] .py-confirm-ok', 'only after a resolve returns a name to confirm'],
+  ['[data-portal] .py-err', 'only after a failed resolve'],
+  ['[data-portal] textarea::placeholder', 'pseudo-element'],
 ]);
 
 /** Split a rule's selector list and keep only the account-scoped parts. */
-function accountSelectors(cssText) {
+function scopedSelectors(cssText) {
   const out = new Set();
   // Strip comments first, then walk rule heads. A real parser is overkill for
   // one stylesheet we control, but comments contain braces and selectors.
@@ -226,16 +297,16 @@ function accountSelectors(cssText) {
     if (!head || head.startsWith('@')) continue;
     head.split(',').forEach((sel) => {
       const s = sel.trim().replace(/\s+/g, ' ');
-      if (s.includes('[data-portal="account"]')) out.add(s);
+      if (s.includes('[data-portal]')) out.add(s);
     });
   }
   return [...out];
 }
 
 (async () => {
-  const selectors = accountSelectors(fs.readFileSync(CSS, 'utf8'));
+  const selectors = scopedSelectors(fs.readFileSync(CSS, 'utf8'));
   if (!selectors.length) {
-    console.error('check-dead-css: found no account-scoped selectors — is portal.css intact?');
+    console.error('check-dead-css: found no [data-portal] selectors — is portal.css intact?');
     process.exit(1);
   }
 
@@ -316,6 +387,71 @@ function accountSelectors(cssText) {
     if (past) { await past.click(); await page.waitForTimeout(500); }
   });
 
+  /* ── The worker portal ──────────────────────────────────────────────────
+     A separate context, because every screen needs a seeded session token —
+     without one they are all the same sign-in page and the sweep proves
+     nothing about any of them. */
+  const wctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  });
+  await wctx.addInitScript(() => {
+    try { localStorage.setItem('ebutech_worker_token', 'stub-token'); } catch (e) { /* private mode */ }
+  });
+  const wpage = await wctx.newPage();
+  wpage.on('pageerror', (e) => pageErrs.push('worker: ' + e.message));
+
+  const wvisit = async (where, extra) => {
+    const url = where.startsWith('#') ? WORKER + where
+      : WORKER.replace(/\/worker\/dashboard$/, '') + where;
+    await wpage.goto(url, { waitUntil: 'domcontentloaded' });
+    await wpage.waitForTimeout(1400);
+    if (extra) await extra();
+    const hits = await wpage.evaluate((sels) => {
+      const hit = [];
+      const bad = [];
+      sels.forEach((sel) => {
+        try { if (document.querySelector(sel)) hit.push(sel); }
+        catch (e) { bad.push(sel + ' — ' + e.message); }
+      });
+      return { hit, bad };
+    }, selectors);
+    hits.hit.forEach((sel) => matched.add(sel));
+    hits.bad.forEach((sel) => { if (!invalid.includes(sel)) invalid.push(sel); });
+  };
+
+  for (const hash of WORKER_SCREENS) await wvisit(hash);
+  for (const page_ of WORKER_PAGES) await wvisit(page_);
+
+  /* The two other sign-in modes, each a click away and each carrying markup
+     that exists nowhere else. */
+  await wvisit('/worker', async () => {
+    const link = await wpage.$('#needPinLink');
+    if (link) { await link.click(); await wpage.waitForTimeout(300); }
+  });
+
+  /* THE PAYOUT ACCOUNT IN ITS OTHER TWO STATES. A ROUTE IS NOT A STATE here
+     either: `#/payout` is three different screens — an intro for a worker who
+     has never set one up, the account card once they have, and a notice when
+     payouts are on hold — and walking the route once only ever proves one. */
+  const wOrigin = WORKER.replace(/\/worker\/dashboard$/, '');
+  for (const [knob, click] of [['none', null], ['hold', null], ['none', 'open']]) {
+    await wpage.goto(`${wOrigin}/__payout/${knob}`, { waitUntil: 'domcontentloaded' });
+    await wvisit('#/payout', click === 'open' ? async () => {
+      // The form itself, which is behind a tap and carries the bank select,
+      // the account-number field and the confirm-the-name step.
+      const btn = await wpage.$('[data-payout-open]');
+      if (btn) { await btn.click(); await wpage.waitForTimeout(500); }
+    } : undefined);
+  }
+
+  /* PUT IT BACK. The knob is sticky server-side, so a run that ends mid-state
+     leaves the stub lying to every later check and screenshot. */
+  try {
+    await wpage.goto(`${wOrigin}/__payout/set`, { waitUntil: 'domcontentloaded' });
+  } catch (e) { /* the stub is already gone; nothing to reset */ }
+
+  await wctx.close();
+
   /* PUT THE FIXTURE BACK. /__live/n is sticky server-side, so a run that ends
      mid-state leaves the stub lying to every later check and screenshot — the
      bookings list came out empty for a run that had nothing to do with this
@@ -330,8 +466,8 @@ function accountSelectors(cssText) {
   const dead = selectors.filter((s) => !matched.has(s) && !EXPECTED_UNMATCHED.has(s));
   const explained = selectors.filter((s) => !matched.has(s) && EXPECTED_UNMATCHED.has(s));
 
-  console.log(`\n  ${selectors.length} account-scoped selectors, `
-    + `${matched.size} matched, ${explained.length} expected-unmatched\n`);
+  console.log(`\n  ${selectors.length} [data-portal] selectors across both portals, `
+    + `${matched.size} matched,\n  ${explained.length} expected-unmatched\n`);
 
   if (invalid.length) {
     console.log('  SELECTORS THE BROWSER REJECTED:');
@@ -351,6 +487,6 @@ function accountSelectors(cssText) {
   }
 
   const bad = dead.length + invalid.length + pageErrs.length;
-  console.log('  ' + (bad ? `${bad} problem(s)` : 'every account rule styles something real') + '\n');
+  console.log('  ' + (bad ? `${bad} problem(s)` : 'every rule in the Swiss layer styles something real, in both portals') + '\n');
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

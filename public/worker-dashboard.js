@@ -30,7 +30,6 @@
   var P = window.EbuPortal;
 
   var TOKEN_KEY = 'ebutech_worker_token';
-  var THEME_KEY = 'ebutech_worker_theme';
   var RAIL_KEY = 'ebutech_worker_rail';
 
   var token = null;
@@ -183,6 +182,17 @@
     return 'Good evening';
   }
 
+  /** "Mar 2026" — how long they have been with EBUTECH, short enough for a
+   *  stat tile. Em dash when the server did not send a joining date. */
+  function sinceMonth(iso) {
+    if (!iso) return '—';
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('en-NG', { month: 'short', year: 'numeric' });
+    } catch (e) { return '—'; }
+  }
+
   function firstName(full) {
     return String(full || '').trim().split(/\s+/)[0] || 'there';
   }
@@ -282,34 +292,11 @@
     toLogin();
   }
 
-  // ── Theme ────────────────────────────────────────────────────────────────
-  // Three states: an explicit 'light'/'dark' stamped on <html>, or nothing at
-  // all, which means "follow the device". The button cycles the two explicit
-  // ones, since a worker reaching for it wants a specific look.
-  function currentTheme() {
-    var t = document.documentElement.getAttribute('data-theme');
-    if (t === 'light' || t === 'dark') return t;
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-
-  function applyTheme(t) {
-    document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
-    syncThemeButton();
-  }
-
-  function syncThemeButton() {
-    var dark = currentTheme() === 'dark';
-    var use = document.querySelector('#themeBtn use');
-    if (use) use.setAttribute('href', dark ? '#i-sun' : '#i-moon');
-    var btn = document.getElementById('themeBtn');
-    if (btn) btn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
-  }
-
-  document.getElementById('themeBtn').addEventListener('click', function () {
-    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
-  });
-  syncThemeButton();
+  /* THERE IS NO THEME SWITCH ANY MORE. The portal is dark, full stop, like
+     the customer account and like the app — see the note in the <head> of
+     worker-dashboard.html for why an outdoor worker is an argument FOR this
+     ground rather than for a toggle. What used to be here: currentTheme(),
+     applyTheme(), a top-bar button and an Appearance row in Preferences. */
 
   // ── Sheets (confirm / prompt), replacing window.confirm and prompt ───────
   function closeSheet(el) {
@@ -523,104 +510,165 @@
     var hasRating = !!(w.rating && w.rating.count);
     var h = '';
 
-    h += '<div class="row row-static" style="padding:0 0 18px;gap:12px">' +
-      '<div class="row-body">' +
-        '<div class="small dim">' + esc(greeting()) + ',</div>' +
-        '<div class="display">' + esc(firstName(w.fullName)) + '</div>' +
-      '</div>' +
-      '<button class="icon-btn" style="width:46px;height:46px;padding:0;border:none;background:none" ' +
-        'data-go="account" aria-label="Your account">' + avatarHtml(w.photoUrl, w.fullName) + '</button>' +
+    /* THE MASTHEAD, built exactly like the customer account's: greeting, name,
+       section rule. No avatar and no bell — the top bar above this carries the
+       wordmark and the bell already, and rendering them here printed EBUTECH
+       twice on one screen. The avatar that used to sit on the right was a
+       46px initials block floating beside a 40px name with nothing to align
+       to; Account is one tap away in the bar. */
+    h += '<div class="mast">' +
+      '<div class="mast-greet">' + esc(greeting()) + ',</div>' +
+      '<h1 class="mast-title">' + esc(firstName(w.fullName)) + '</h1>' +
     '</div>';
+    h += '<div class="rule is-strong"></div>';
 
     h += dutyToggle();
+    h += '<div class="rule is-strong"></div>';
 
     if (state.jobsError) {
-      h += '<p class="hint" style="color:var(--danger);margin-bottom:12px">' + esc(state.jobsError) + '</p>';
-    }
-
-    // 1. Needs a decision — the client is waiting on it, so it outranks all.
-    if (d.needsDecision) {
-      var n = d.needsDecision;
-      h += '<div class="card card-gold" data-open="' + esc(n.id) + '" style="cursor:pointer">' +
-        '<div class="job-head">' +
-          '<span class="pill pill-gold"><span class="pill-dot"></span>New assignment</span>' +
-        '</div>' +
-        '<div class="job-service">' + esc(n.service && (n.service.specific || n.service.category) || 'Service request') + '</div>' +
-        '<div class="job-meta">' + esc(placeLine(n)) + '</div>' +
-        '<button class="btn" style="margin-top:14px" data-open="' + esc(n.id) + '">' +
-          'Accept or decline ' + icon('i-arrow') + '</button>' +
-      '</div>';
-    }
-
-    // 2. The job under way.
-    if (d.inProgress) {
-      var p = d.inProgress;
-      h += '<div class="card" data-open="' + esc(p.id) + '" style="cursor:pointer">' +
-        '<div class="eyebrow" style="color:var(--gold-deep)">' + esc(NEXT_ACTION[p.stage] || 'In progress') + '</div>' +
-        '<div class="job-service" style="margin-top:4px">' +
-          esc(p.service && (p.service.specific || p.service.category) || 'Service request') + '</div>' +
-        '<div class="job-meta">' + esc((p.client && p.client.name) || '') +
-          (p.address ? ' · ' + esc(p.address) : '') + '</div>' +
-        '<button class="btn btn-quiet" style="margin-top:14px" data-open="' + esc(p.id) + '">' +
-          'Continue ' + icon('i-arrow') + '</button>' +
-      '</div>';
-    }
-
-    if (!d.needsDecision && !d.inProgress) {
       h += '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-check') + '</div>' +
+        '<div class="empty-title">Could not load your jobs</div>' +
+        '<p class="empty-text">You are offline, or we could not reach EBUTECH. ' +
+          'Anything assigned to you is still assigned.</p>' +
+        '<button class="btn btn-quiet btn-auto" data-action="reload">Try again</button>' +
+      '</div><div class="rule is-strong"></div>';
+    }
+
+    /* ONE LOUD THING, NEVER TWO. A job waiting on an answer outranks one
+       already moving, so it leads; whichever is left becomes an ordinary row.
+       Two blocks bracketed in gold would make neither of them the answer to
+       "what do I do now". */
+    var lead = d.needsDecision || d.inProgress;
+    var second = d.needsDecision ? d.inProgress : null;
+
+    if (lead) {
+      h += '<div class="sec"><span class="eyebrow is-accent">' +
+        (d.needsDecision ? 'Needs your answer' : 'Happening now') + '</span></div>';
+      h += homeLead(lead, !!d.needsDecision);
+      if (second) h += homeSecond(second);
+      if (d.active.length > (second ? 2 : 1)) {
+        h += '<button class="more" data-go="jobs">' +
+          '<span>See all ' + d.active.length + ' active jobs</span>' + icon('i-arrow') +
+        '</button>';
+      }
+      h += '<div class="rule is-strong"></div>';
+    } else if (!state.jobsError) {
+      /* LEFT ALIGNED, no medallion. A centred icon in a circle makes an
+         ordinary quiet morning look like something has gone wrong. */
+      h += '<div class="empty">' +
         '<div class="empty-title">Nothing needs you right now</div>' +
         '<p class="empty-text">New jobs in ' + esc(w.state || 'your area') +
-          ' will appear here as soon as EBUTECH assigns one to you.</p>' +
-      '</div>';
+          ' appear here as soon as EBUTECH assigns one to you' +
+          (w.isAvailable === false ? ', though you are marked off duty' : '') + '.</p>' +
+      '</div><div class="rule is-strong"></div>';
     }
 
-    // 3. Today.
-    h += '<div class="tiles">' +
-      tile('i-calendar', String(d.todayCount), 'Today') +
-      tile('i-jobs', String(d.active.length), 'Active jobs') +
-    '</div>';
-
-    // 4. Standing.
-    h += '<button class="card" data-go="earnings" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;font-family:inherit;color:inherit">' +
-      '<span style="flex:1">' +
-        '<span class="eyebrow" style="display:block">Next payout (estimated)</span>' +
-        // Class, not an inline font-size. The literal 27px here was the single
-        // largest thing in either portal and it survived the type-scale pass
-        // untouched, because a size written in a JS string is invisible to
-        // anything that reads the stylesheet. Sizes live in portal.css.
-        '<span class="payout-figure">' + usd(e.estimatedNextPayoutUsd) + '</span>' +
-        '<span class="small dim" style="display:block;margin-top:2px">' +
+    /* WHAT IS OWED — the second and last claim the accent has on this screen.
+       A faint gold strip rather than a block between rules: the job above is
+       what is LIVE and outranks it. */
+    h += '<button class="prompt" data-go="earnings">' +
+      '<span class="prompt-ic">' + icon('i-wallet') + '</span>' +
+      '<span class="prompt-b">' +
+        '<span class="eyebrow is-sm">Next payout · estimated</span>' +
+        '<span class="prompt-s" style="margin-top:5px">' +
           (e.estimatedFromJobs
             ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'
             : 'Complete a job to start earning') +
         '</span>' +
       '</span>' +
-      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      /* "—" when earnings have not loaded, never "$0.00". A real zero and a
+         failed request are different facts, and printing money we are not
+         sure about is how a worker concludes they have not been paid. */
+      '<span class="prompt-amt">' +
+        (state.earnings ? usd(e.estimatedNextPayoutUsd) : '—') +
+      '</span>' +
     '</button>';
 
+    h += '<div class="rule is-strong"></div>';
+
+    h += '<div class="sec"><span class="eyebrow">Where you stand</span></div>';
     h += '<div class="tiles">' +
-      tile('i-star', hasRating ? w.rating.avg.toFixed(1) : '—',
+      tile(String(d.todayCount), 'Booked today') +
+      tile(String(d.active.length), 'Active now') +
+    '</div>';
+    h += '<div class="tiles" style="margin-top:10px">' +
+      tile(hasRating ? w.rating.avg.toFixed(1) : '—',
            hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews yet') +
-      tile('i-check', String(w.jobsCompleted || 0), 'Jobs completed') +
+      tile(String(w.jobsCompleted || 0), 'Jobs completed') +
     '</div>';
 
     // A missing photo is a trust gap at the client's door, so it is nudged
     // here rather than left buried in the account tab.
     if (!w.photoUrl) {
-      h += '<button class="card card-gold" data-go="account" style="display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;font-family:inherit;color:inherit;margin-top:2px">' +
-        '<span style="color:var(--gold-deep);flex:0 0 auto">' + icon('i-camera') + '</span>' +
-        '<span class="small dim" style="flex:1">Add your profile photo. Clients see it before they open the door.</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>';
+      h += '<div class="rule is-strong" style="margin-top:22px"></div>' +
+        '<button class="prompt" data-go="account">' +
+          '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
+          '<span class="prompt-b">' +
+            '<span class="prompt-t">Add your profile photo</span>' +
+            '<span class="prompt-s">Clients see it before they open the door.</span>' +
+          '</span>' +
+          '<span class="row-chev">' + icon('i-chev') + '</span>' +
+        '</button>';
     }
 
     return h;
   }
 
-  function tile(ic, value, label) {
+  /** The lead job, in the system's construction for the loudest thing on a
+   *  screen: content on the ground under an accent eyebrow, closed by the one
+   *  gold control. Same shape as the account's live booking. */
+  function homeLead(j, needsDecision) {
+    var name = (j.service && (j.service.specific || j.service.category)) || 'Service request';
+    var who = [(j.client && j.client.name), placeLine(j)].filter(Boolean).join(' · ');
+    var moving = ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
+
+    return '<div class="lv"><div class="lv-body">' +
+      '<div class="lv-top">' +
+        '<span class="tag' + (needsDecision ? ' is-accent' : '') + '">' +
+          (moving ? '<span class="dot"></span>' : '') +
+          esc(STAGE_LABEL[j.stage] || j.stage) +
+        '</span>' +
+        (j.trackingCode ? '<span class="lv-code">' + esc(j.trackingCode) + '</span>' : '') +
+      '</div>' +
+      '<div class="lv-head">' + esc(name) + '</div>' +
+      (who ? '<div class="lv-sub">' + esc(who) + '</div>' : '') +
+      // What to do next, in the worker's words rather than the state
+      // machine's. "in_progress" is a stage; "finish and enter the amount" is
+      // an instruction.
+      /* The next step, in the worker's words rather than the state machine's:
+         "in_progress" is a stage, "finish and enter the amount" is an
+         instruction. NOT a control — the button under it is — and NOT shown
+         on an unanswered job, where it would print "Accept or decline" twice,
+         once as a line and once as the button directly beneath it. */
+      (needsDecision ? '' :
+        '<div class="lv-cue is-static">' +
+          icon('i-arrow') + '<span>' + esc(NEXT_ACTION[j.stage] || 'Open the job') + '</span>' +
+        '</div>') +
+      '<button class="btn" style="margin-top:16px" data-job-focus="' + esc(j.id) + '">' +
+        (needsDecision ? 'Accept or decline ' : 'Continue ') + icon('i-arrow') +
+      '</button>' +
+    '</div></div>';
+  }
+
+  /** The other live job, as a row. Countable and openable — it does not need
+   *  to be readable from across the room. */
+  function homeSecond(j) {
+    var name = (j.service && (j.service.specific || j.service.category)) || 'Service request';
+    return '<button class="row" data-job-focus="' + esc(j.id) + '">' +
+      '<span class="row-body">' +
+        '<span class="row-label">' + esc(name) + '</span>' +
+        '<span class="row-hint">' + esc((j.client && j.client.name) || placeLine(j) || 'Assigned to you') + '</span>' +
+      '</span>' +
+      '<span class="tag">' + esc(STAGE_LABEL[j.stage] || j.stage) + '</span>' +
+      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+    '</button>';
+  }
+
+  /* A figure and what it counts. NO ICON: a gold glyph above every figure is
+     four accents on one screen (rule 4), and it says nothing the label
+     underneath does not already say. */
+  function tile(value, label) {
     return '<div class="tile">' +
-      '<span class="tile-icon">' + icon(ic) + '</span>' +
       '<span class="tile-value">' + esc(value) + '</span>' +
       '<span class="tile-label">' + esc(label) + '</span>' +
     '</div>';
@@ -717,7 +765,6 @@
 
     if (!state.notifications.length) {
       return h + '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-bell') + '</div>' +
         '<div class="empty-title">Nothing yet</div>' +
         '<p class="empty-text">Anything EBUTECH tells you about a job is kept here, ' +
           'so you can find it again even if you missed the alert.</p>' +
@@ -777,28 +824,61 @@
 
   function viewJobs() {
     var d = derived();
-    var h = '<h1 class="screen-title">Your jobs</h1>';
+    var w = state.worker || {};
+    var live = d.active.filter(function (j) {
+      return ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
+    }).length;
+
+    /* THE SAME MASTHEAD THE ACCOUNT USES — a 40px title and one line under it,
+       and NO brand eyebrow: the sticky top bar above already carries EBUTECH,
+       and printing it twice on one screen reads as a bug rather than as a
+       system. `live` counts only what is genuinely MOVING — travelling, at
+       the door, or being worked on. A job sitting in "payment due" is active
+       but nothing is happening on it, and calling that live would make the
+       number mean nothing within a week. */
+    var h = '<div class="mast">' +
+      '<h1 class="mast-title">Jobs</h1>' +
+      '<p class="mast-meta">' +
+        (live ? '<span class="mast-live"><span class="dot"></span>' + live + ' live now</span> · ' : '') +
+        esc([w.profession, w.state, w.workerNumber].filter(Boolean).join(' · ')) +
+      '</p>' +
+    '</div>';
+    h += '<div class="rule is-strong"></div>';
 
     if (state.jobsError) {
-      h += '<p class="hint" style="color:var(--danger);margin-bottom:12px">' + esc(state.jobsError) + '</p>';
-    }
-    if (!d.all.length) {
-      return h + '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-jobs') + '</div>' +
-        '<div class="empty-title">No jobs yet</div>' +
-        '<p class="empty-text">Jobs assigned to you will appear here. Keep your ' +
-          'phone nearby so you can accept quickly.</p>' +
+      h += '<div class="empty">' +
+        '<div class="empty-title">Could not load your jobs</div>' +
+        '<p class="empty-text">' + esc(state.jobsError) + ' Nothing has been lost — ' +
+          'anything assigned to you is still assigned.</p>' +
+        '<button class="btn btn-quiet btn-auto" data-action="reload">Try again</button>' +
       '</div>';
+      if (!d.all.length) return h;
     }
 
     // EBUCHAT sits with the jobs it is about, above the list, where an unread
-    // count is visible without opening anything.
-    var unread = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
+    // count is visible without opening anything. A ROW, not a full-width
+    // button: it is a destination, and a gold-outlined block at the top of a
+    // list competes with the job underneath it.
     if ((state.conversations || []).length) {
-      h += '<button class="btn btn-quiet" data-action="chats" style="width:100%;margin-bottom:14px">' +
-        icon('i-chat') + ' EBUCHAT' +
-        (unread ? ' <span class="seg-count">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
+      var unread = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
+      h += '<button class="row" data-action="chats" style="border-bottom:1px solid var(--hair)">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">EBUCHAT</span>' +
+          '<span class="row-hint">' + esc(chatRowHint()) + '</span>' +
+        '</span>' +
+        (unread ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
       '</button>';
+    }
+
+    if (!d.all.length) {
+      return h + '<div class="empty">' +
+        '<div class="empty-title">No jobs yet</div>' +
+        '<p class="empty-text">Jobs assigned to you appear here the moment EBUTECH ' +
+          'gives you one, and you are told about it. Keep your phone nearby so you ' +
+          'can accept quickly.</p>' +
+      '</div>';
     }
 
     return h + d.all.map(jobCard).join('');
@@ -825,12 +905,20 @@
     }
     rows += row('Details', j.message);
 
-    return '<div class="card" data-job="' + esc(j.id) + '">' +
+    /* THE GOLD GROUND GOES TO THE JOB THAT IS WAITING ON AN ANSWER, and to
+       nothing else on this screen. A client is waiting on that one; the rest
+       are a record. Accepting is a timestamp rather than a stage, so it is
+       `accepted` that decides, not the stage name. */
+    var waiting = j.stage === 'assigned' && !j.accepted;
+
+    return '<div class="card' + (waiting ? ' card-gold' : '') + '" data-job="' + esc(j.id) + '">' +
       '<div class="job-head">' +
         '<div style="min-width:0">' +
+          (j.service && j.service.category
+            ? '<span class="eyebrow is-accent is-sm">' + esc(j.service.category) + '</span>'
+            : '') +
           '<div class="job-service">' + esc(j.service && (j.service.specific || j.service.category) || 'Service') + '</div>' +
-          '<div class="job-meta">' + esc((j.service && j.service.category) || '') +
-            (j.trackingCode ? ' · ' + esc(j.trackingCode) : '') + '</div>' +
+          (j.trackingCode ? '<div class="job-meta">' + esc(j.trackingCode) + '</div>' : '') +
         '</div>' +
         stagePill(j.stage) +
       '</div>' +
@@ -849,8 +937,8 @@
   function chatLink(j) {
     var id = esc(j.id);
     var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
-    return '<button class="btn btn-quiet" data-action="chat" data-id="' + id + '" ' +
-      'style="margin-top:10px">' + icon('i-chat') + ' Message ' +
+    return '<button class="btn btn-quiet btn-sm btn-auto" data-action="chat" data-id="' + id + '" ' +
+      'style="margin-top:14px">' + icon('i-chat') + ' Message ' +
       esc(String((j.client && j.client.name) || 'the client').split(' ')[0]) +
       (unread ? ' <span class="seg-count">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
     '</button>';
@@ -985,7 +1073,6 @@
     }
     if (!state.conversations.length) {
       return '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
         '<div class="empty-title">No conversations yet</div>' +
         '<p class="empty-text">When you are assigned a job, you can message the ' +
           'client here.</p>' +
@@ -1072,7 +1159,6 @@
     h += '<div class="chat-body" id="chatBody" role="log" aria-live="polite" aria-label="Messages">';
     if (!msgs.length) {
       h += '<div class="empty">' +
-        '<div class="empty-circle">' + icon('i-chat') + '</div>' +
         '<div class="empty-title">No messages yet</div>' +
         '<p class="empty-text">' +
           (canSend
@@ -1107,10 +1193,11 @@
     if (!e) {
       if (state.earningsError) {
         return h + '<div class="empty">' +
-          '<div class="empty-circle">' + icon('i-wallet') + '</div>' +
           '<div class="empty-title">Could not load your earnings</div>' +
-          '<p class="empty-text">' + esc(state.earningsError) + '</p>' +
-          '<button class="btn btn-quiet btn-sm" style="margin-top:16px" data-retry-earnings>Try again</button>' +
+          '<p class="empty-text">' + esc(state.earningsError) + ' Nothing has been ' +
+            'lost — your payouts are recorded on your account whether or not this ' +
+            'screen can reach them.</p>' +
+          '<button class="btn btn-quiet btn-auto" data-retry-earnings>Try again</button>' +
         '</div>';
       }
       return h + '<div class="skeleton skeleton-card"></div>';
@@ -1122,35 +1209,57 @@
     var hasRating = !!(e.rating && e.rating.count);
 
     h += '<div class="earn-hero">' +
-      '<div class="eyebrow" style="color:var(--gold-deep)">Estimated earnings (unpaid jobs)</div>' +
-      '<div class="earn-amount">' + usd(e.estimatedNextPayoutUsd) + '</div>' +
-      '<div class="earn-sub">From ' + (e.estimatedFromJobs || 0) + ' completed &amp; paid job' +
-        (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout.</div>' +
-      (procTotal > 0 ? '<div class="earn-processing">' + usd(procTotal) + ' is being processed</div>' : '') +
+      '<span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
+      '<span class="earn-amount">' + usd(e.estimatedNextPayoutUsd) + '</span>' +
+      '<span class="earn-sub">From ' + (e.estimatedFromJobs || 0) + ' completed and paid job' +
+        (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout.</span>' +
+      (procTotal > 0
+        ? '<div class="earn-processing">' +
+            '<span class="tag is-accent"><span class="dot"></span>On its way</span>' +
+            '<span>' + usd(procTotal) + ' across ' + processing.length + ' payout' +
+              (processing.length === 1 ? '' : 's') + ' being processed</span>' +
+          '</div>'
+        : '') +
     '</div>';
 
+    /* Three counts, on one row. The third used to sit alone underneath with a
+       `grid-template-columns` override on a flex container, which does
+       nothing — so it stretched the full width and left a hole beside it. */
+    h += '<div class="sec"><span class="eyebrow">Where you stand</span></div>';
     h += '<div class="tiles">' +
-      tile('i-check', String(e.jobsCompleted || 0), 'Jobs done') +
-      tile('i-star', hasRating ? e.rating.avg.toFixed(1) : '—', 'Rating') +
-    '</div>';
-    h += '<div class="tiles" style="grid-template-columns:1fr">' +
-      tile('i-wallet', String(e.lifetimeJobsPaid || 0), 'Paid jobs, lifetime') +
+      tile(String(e.jobsCompleted || 0), 'Jobs done') +
+      tile(hasRating ? e.rating.avg.toFixed(1) : '—',
+           hasRating ? e.rating.count + ' review' + (e.rating.count === 1 ? '' : 's') : 'No reviews yet') +
+      tile(String(e.lifetimeJobsPaid || 0), 'Paid jobs') +
     '</div>';
 
+    /* A RECORD, drawn the way the booking timeline is: an index column, a
+       fixed date column, figures that line up. That is also what makes it
+       checkable line by line against a bank statement, which is the only
+       reason a worker opens it. */
     if (payouts.length) {
-      h += '<div class="group"><div class="group-title">Payout history</div><div class="group-body" style="padding:4px 15px">';
-      h += payouts.map(function (p) {
-        var label = p.status === 'paid' ? 'Paid' : (p.status === 'processing' ? 'Processing' : 'Pending');
-        var color = p.status === 'paid' ? 'var(--success)'
-          : (p.status === 'processing' ? 'var(--gold-deep)' : 'var(--text-faint)');
-        return '<div class="payout-row">' +
-          '<span><span style="display:block">' + esc(fmtDate(p.paidAt || p.createdAt)) + '</span>' +
-          '<span class="small faint">' + (p.jobs || 0) + ' job' + (p.jobs === 1 ? '' : 's') + '</span></span>' +
-          '<span style="text-align:right"><span class="payout-amt" style="display:block">' + usd(p.amountUsd) + '</span>' +
-          '<span class="small" style="color:' + color + '">' + esc(label) + '</span></span>' +
+      h += '<div class="rule is-strong" style="margin-top:22px"></div>';
+      h += '<div class="sec" style="display:flex;align-items:baseline;justify-content:space-between">' +
+        '<span class="eyebrow">Payout history</span>' +
+        (payouts.length > 12 ? '<span class="small faint">Last 12 of ' + payouts.length + '</span>' : '') +
+      '</div>';
+      h += payouts.slice(0, 12).map(function (p, i) {
+        var done = p.status === 'paid';
+        var moving = p.status === 'processing';
+        return '<div class="payout-row' + (done ? ' is-done' : '') + '">' +
+          '<span class="tl-index">' + (i + 1 < 10 ? '0' : '') + (i + 1) + '</span>' +
+          '<span class="row-body">' +
+            '<span class="row-label">' + (esc(fmtDate(p.paidAt || p.createdAt)) || 'Scheduled') + '</span>' +
+            '<span class="row-hint">' + (p.jobs || 0) + ' job' + (p.jobs === 1 ? '' : 's') + '</span>' +
+          '</span>' +
+          '<span style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:6px">' +
+            '<span class="payout-amt">' + usd(p.amountUsd) + '</span>' +
+            '<span class="tag' + (done ? '' : ' is-accent') + '">' +
+              (moving ? '<span class="dot"></span>' : '') + esc(p.status) +
+            '</span>' +
+          '</span>' +
         '</div>';
       }).join('');
-      h += '</div></div>';
     }
 
     /* Where the money goes. Prompted, not buried, when it is not set up:
@@ -1172,7 +1281,11 @@
       ]);
     }
 
-    h += '<p class="hint" style="text-align:center">Payouts are processed periodically and reach your account within 2 business days.</p>';
+    h += '<p class="hint" style="padding:0 var(--sp-wrap-x);margin-top:26px">' +
+      'Payouts are processed periodically and reach your account within two ' +
+      'business days. Never accept payment from a client directly — every ' +
+      'EBUTECH job is paid to the company, and your earnings are paid out to ' +
+      'you separately.</p>';
     return h;
   }
 
@@ -1188,31 +1301,74 @@
     var cfg = state.config || {};
     var support = cfg.support || {};
     var agreement = (cfg.legal || []).filter(function (d) { return d.key === 'worker_agreement'; })[0];
-    var h = '<h1 class="screen-title">Account</h1>';
+    /* THE SAME MASTHEAD THE CUSTOMER ACCOUNT HAS — a gold wash falling out of
+       the top of the screen, the portrait in its gold ring, the name and trade
+       beside it, then a strip of figures. Two people looking at their EBUTECH
+       account should be looking at the same screen; only the rows differ,
+       because only their work does.
 
-    // Identity.
-    h += '<div style="text-align:center;padding:6px 0 20px">' +
-      '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
-        'style="border:none;background:none;padding:0;cursor:pointer">' +
-        avatarHtml(w.photoUrl, w.fullName, 'avatar-lg') +
-        '<span class="avatar-edit-badge">' +
-          (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) +
+       It was CENTRED: a square initials block, a centred name, a centred role
+       and a centred hint, stacked down the middle with nothing to align to.
+       The circle is rule 1's one exception, made here for the reason it is
+       made on the client side — everything else in this system is a container
+       that a rectangle describes honestly, and a face is not a container. The
+       worker's ID CARD photo stays square, because there it is the photograph
+       on a credential rather than a portrait of you. */
+    var h = '<div class="band">' +
+      '<div class="band-id">' +
+        '<span class="avatar-wrap">' +
+          '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
+            'style="border:none;background:none;padding:0;cursor:pointer">' +
+            avatarHtml(w.photoUrl, w.fullName, 'avatar-lg') +
+            '<span class="avatar-edit-badge">' +
+              (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) +
+            '</span>' +
+          '</button>' +
         '</span>' +
-      '</button>' +
-      '<div class="h1" style="margin-top:14px">' + esc(w.fullName || 'Professional') + '</div>' +
-      '<div class="small dim" style="margin-top:2px">' + esc(w.profession || 'Professional') +
-        (w.state ? ' · ' + esc(w.state) : '') + '</div>' +
-      (!w.photoUrl
-        ? '<p class="hint" style="margin-top:10px">Add a photo. Your client sees it before they open the door.</p>'
-        : '') +
+        '<div class="band-b">' +
+          '<div class="band-n">' + esc(w.fullName || 'Professional') + '</div>' +
+          '<div class="band-e">' +
+            esc([w.profession || 'Professional', w.state].filter(Boolean).join(' · ')) +
+          '</div>' +
+          '<div class="band-e" style="color:var(--n200);letter-spacing:.06em">' +
+            esc(w.workerNumber || '') + '</div>' +
+          // Verified by EBUTECH — the whole proposition, and the one thing on
+          // this screen a client is trusting.
+          '<span class="vchip">' + icon('i-check') + ' Verified professional</span>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="stats">' +
+        '<div class="stat"><div class="stat-v">' +
+          (hasRating ? esc(w.rating.avg.toFixed(1)) : '—') + '</div>' +
+          '<div class="stat-l">' +
+            (hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews') +
+          '</div></div>' +
+        '<div class="stat"><div class="stat-v">' + (w.jobsCompleted || 0) + '</div>' +
+          '<div class="stat-l">Jobs done</div></div>' +
+        /* "Mar 2026", not "March 2026" — a stat tile is a third of 390px minus
+           padding, about 118px, and the long month name does not fit one. The
+           Worker Number went under the name for the same reason: its label
+           truncated to "Worker Num…" here, which is worse than useless. */
+        '<div class="stat"><div class="stat-v stat-sm">' + esc(sinceMonth(w.createdAt)) + '</div>' +
+          '<div class="stat-l">Joined</div></div>' +
+      '</div>' +
     '</div>';
 
-    // Standing.
-    h += '<div class="tiles">' +
-      tile('i-star', hasRating ? w.rating.avg.toFixed(1) : '—',
-           hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews yet') +
-      tile('i-check', String(w.jobsCompleted || 0), 'Jobs completed') +
-    '</div>';
+    if (!w.photoUrl) {
+      h += '<button class="prompt" id="photoPrompt">' +
+        '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
+        '<span class="prompt-b">' +
+          '<span class="prompt-t">Add your profile photo</span>' +
+          '<span class="prompt-s">Clients see it before they open the door.</span>' +
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }
+
+    /* NO SECOND STAT STRIP. Rating and jobs-completed are in the band above,
+       and the same number twice on one screen reads as two facts — a reader
+       who notices they match has learnt nothing for the effort of checking. */
 
     // Work.
     h += group('Work', [
@@ -1231,19 +1387,12 @@
       w.state ? rowStatic('i-pin', 'Area', w.state) : '',
     ]);
 
-    // Preferences — the theme lives here as well as in the top bar, because
-    // that is where someone looks for it. Notification switches sit alongside
-    // it so the portal offers the same control the app does; they are enforced
-    // server-side at send time, so turning one off really does stop the push.
-    var dark = currentTheme() === 'dark';
+    // Preferences. The notification switches are enforced server-side at send
+    // time, so turning one off really does stop the push — the same control
+    // the app offers. (An Appearance row lived here too, until the portal
+    // became dark-only.)
     var prefs = w.notificationPrefs || {};
     h += group('Preferences', [
-      '<button class="row" data-theme-toggle>' +
-        '<span class="row-icon row-icon-gold">' + icon(dark ? 'i-moon' : 'i-sun') + '</span>' +
-        '<span class="row-body"><span class="row-label">Appearance</span>' +
-        '<span class="row-hint">' + (dark ? 'Dark' : 'Light') + ' · tap to switch</span></span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>',
       prefRow('newJobs', 'New job assignments',
               'When EBUTECH assigns you a job', prefs.newJobs !== false),
       prefRow('payouts', 'Payouts',
@@ -1345,15 +1494,19 @@
   function viewPayout() {
     var p = state.payout;
     var f = state.payoutForm;
-    var h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
-        '<h1 class="h1">Payout account</h1>' +
-        '<button class="btn btn-quiet btn-sm" data-go="earnings">Done</button>' +
-      '</div>';
+    /* The shared pushed-screen header, so this owns the same gutter every
+       other screen does. It was a bare flex row with no padding, which put the
+       title hard against the left edge. */
+    var h = '<div class="detail-head">' +
+        '<button class="icon-btn" data-go="earnings" aria-label="Back to earnings">' +
+          icon('i-back') + '</button>' +
+        '<h1 class="h1" style="flex:1;min-width:0">Payout account</h1>' +
+      '</div>' +
+      '<div class="rule is-strong"></div>';
 
     if (!p) {
       if (state.payoutError) {
         return h + '<div class="empty">' +
-          '<div class="empty-circle">' + icon('i-wallet') + '</div>' +
           '<div class="empty-title">Could not load your payout account</div>' +
           '<p class="empty-text">' + esc(state.payoutError) + '</p>' +
           '<button class="btn btn-quiet btn-sm" style="margin-top:16px" data-retry-payout>Try again</button>' +
@@ -1474,27 +1627,46 @@
 
   function viewId() {
     var w = state.worker || {};
-    return '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">' +
-        '<h1 class="h1">My EBUTECH ID</h1>' +
-        '<button class="btn btn-quiet btn-sm" data-go="account">Done</button>' +
+    /* The shared pushed-screen header, so this owns the same gutter every
+       other screen does. It was a bare flex row with no padding, which put
+       "My EBUTECH ID" hard against the left edge and the Done button hard
+       against the right. */
+    return '<div class="detail-head">' +
+        '<button class="icon-btn" data-go="account" aria-label="Back to your account">' +
+          icon('i-back') + '</button>' +
+        '<h1 class="h1" style="flex:1;min-width:0">My EBUTECH ID</h1>' +
       '</div>' +
+      '<div class="rule is-strong"></div>' +
       '<div class="idcard">' +
-        '<div class="idcard-logo"><img src="/images/logo36.png" alt="" /></div>' +
         '<div class="idcard-word">EBUTECH</div>' +
-        avatarHtml(w.photoUrl, w.fullName, 'avatar-lg idcard-photo') +
-        '<div class="idcard-name">' + esc(w.fullName || 'Professional') + '</div>' +
-        '<div class="idcard-role">' + esc(w.profession || 'Professional') +
-          (w.state ? ' · ' + esc(w.state) : '') + '</div>' +
+        '<div class="idcard-id">' +
+          avatarHtml(w.photoUrl, w.fullName, 'avatar-lg idcard-photo') +
+          '<div class="idcard-b">' +
+            '<span class="eyebrow is-accent is-sm">Verified professional</span>' +
+            '<div class="idcard-name">' + esc(w.fullName || 'Professional') + '</div>' +
+            '<div class="idcard-role">' +
+              esc([w.profession || 'Professional', w.state].filter(Boolean).join(' · ')) + '</div>' +
+            '<div class="idcard-num">' + esc(w.workerNumber || '') + '</div>' +
+          '</div>' +
+        '</div>' +
         '<div class="idcard-code-label">Verification code</div>' +
         '<div class="idcard-code">' + esc(w.verificationCode || '—') + '</div>' +
-        '<p class="idcard-hint">Show this to your client. It matches the code EBUTECH ' +
-          'sent them and proves you are the professional they are expecting.</p>' +
       '</div>' +
-      '<div class="notice">' +
-        '<span class="notice-icon">' + icon('i-shield') + '</span>' +
-        '<span class="notice-text">Your client will also give you a 6-digit arrival code ' +
-          'to enter. Never ask them to pay you directly, and never share your PIN with ' +
-          'anyone, including someone claiming to be from EBUTECH.</span>' +
+      '<p class="idcard-hint">Show this to your client. It matches the code EBUTECH ' +
+        'emailed them when you set off, and proves you are the professional they ' +
+        'are expecting.</p>' +
+      '<div class="rule is-strong" style="margin-top:24px"></div>' +
+      /* A PLAIN ROW, not a second gold block. One gold construction per
+         screen, and on this one the gold belongs to the code. */
+      '<div class="row row-static" style="align-items:flex-start">' +
+        '<span class="row-icon">' + icon('i-shield') + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">Their code, then yours</span>' +
+          '<span class="row-hint" style="white-space:normal">Your client will also give ' +
+            'you a 6-digit arrival code to enter on the job. Never ask them to pay you ' +
+            'directly, and never share your PIN with anyone — including someone claiming ' +
+            'to be from EBUTECH.</span>' +
+        '</span>' +
       '</div>';
   }
 
@@ -1608,8 +1780,6 @@
     P.bindAvatars(viewEl);
     var form = document.getElementById('chatForm');
     if (form) P.composer(form, function () { sendChat(form); });
-
-    syncThemeButton();
   }
 
   /**
@@ -1810,6 +1980,20 @@
     });
   });
 
+  /* Scroll a job block into view on the Jobs screen and mark it, so arriving
+     from Home lands on the job you tapped rather than at the top of a list.
+     After render(), because the block does not exist until the view swaps. */
+  function focusJob(id) {
+    if (!id) return;
+    requestAnimationFrame(function () {
+      var el = viewEl.querySelector('[data-job="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+      if (!el) return;
+      el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      el.classList.add('is-focus');
+      setTimeout(function () { el.classList.remove('is-focus'); }, 2200);
+    });
+  }
+
   viewEl.addEventListener('click', function (e) {
     var goEl = e.target.closest('[data-go]');
     if (goEl) { go(goEl.dataset.go); return; }
@@ -1844,12 +2028,6 @@
     if (e.target.closest('[data-payout-check]')) { checkPayoutAccount(); return; }
     if (e.target.closest('[data-payout-save]')) { savePayoutAccount(); return; }
 
-    if (e.target.closest('[data-theme-toggle]')) {
-      applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
-      render();
-      return;
-    }
-
     if (e.target.closest('[data-signout]')) {
       sheet({
         title: 'Sign out?',
@@ -1862,11 +2040,15 @@
       return;
     }
 
-    if (e.target.closest('#photoBtn')) { photoInput.click(); return; }
+    if (e.target.closest('#photoBtn, #photoPrompt')) { photoInput.click(); return; }
 
-    // Tapping a home card opens the Jobs view where its actions live.
-    var open = e.target.closest('[data-open]');
-    if (open && !e.target.closest('[data-action]')) { go('jobs'); return; }
+    /* Home leads with a job; its buttons live on Jobs. Tapping it used to
+       just `go('jobs')` and drop the worker at the top of a list that can be
+       a dozen long — so on a busy day the "Accept or decline" they tapped put
+       them somewhere they had to go looking. Now the Jobs view scrolls that
+       job into view and outlines it for a moment. */
+    var focus = e.target.closest('[data-job-focus]');
+    if (focus) { go('jobs'); focusJob(focus.dataset.jobFocus); return; }
 
     var row = e.target.closest('[data-chat]');
     if (row) { go('chat', row.dataset.chat); return; }
@@ -1886,6 +2068,12 @@
     var action = btn.dataset.action;
 
     if (action === 'scan') { scanQr(id); return; }
+    if (action === 'reload') {
+      state.jobsError = null;
+      render();                                  // show the skeleton again
+      loadJobs().then(render);
+      return;
+    }
     if (action === 'duty') { toggleDuty(); return; }
     if (action === 'back') { goBack(btn.dataset.fallback); return; }
     if (action === 'retry-notifs') {
