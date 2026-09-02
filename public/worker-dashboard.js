@@ -1165,6 +1165,32 @@
     });
   }
 
+  /** Everything about a conversation worth matching a search against. */
+  function chatHaystack(c) {
+    var cp = c.counterpart || {};
+    return [cp.name, c.service, c.category, c.code]
+      .filter(Boolean).join(' ').toLowerCase();
+  }
+
+  /** Redraw the list in place — a full render() would replace #view and take
+   *  the caret with it on every keystroke. */
+  function paintChatList() {
+    var list = document.querySelector('.chat-list');
+    if (!list) { render(); return; }
+    var next = document.createElement('div');
+    next.innerHTML = chatList(state.view === 'chat' ? state.param : null);
+    var replacement = next.firstElementChild;
+    if (!replacement) { render(); return; }
+    var box = list.querySelector('#chatQ');
+    var caret = box ? box.selectionStart : null;
+    list.replaceWith(replacement);
+    var again = document.getElementById('chatQ');
+    if (again && caret !== null) {
+      again.focus();
+      try { again.setSelectionRange(caret, caret); } catch (e) { /* type=search */ }
+    }
+  }
+
   function chatList(openId) {
     if (state.convError && !(state.conversations || []).length) {
       return '<div class="card"><p class="hint hint-error">' + esc(state.convError) + '</p>' +
@@ -1181,7 +1207,34 @@
       '</div>';
     }
 
-    return '<div class="chat-list">' + state.conversations.map(function (c) {
+    /* SEARCH — the client's name, the service, or the booking code. Filters
+       what is already loaded (the whole inbox arrives in one call), so typing
+       is instant. A worker with thirty jobs behind them cannot otherwise find
+       the one they need to look back at. */
+    var q = String(state.chatQuery || '').trim().toLowerCase();
+    var shown = q ? state.conversations.filter(function (c) {
+      return chatHaystack(c).indexOf(q) !== -1;
+    }) : state.conversations;
+
+    var box = '<div class="chat-search">' +
+      icon('i-search') +
+      '<input class="chat-search-in" id="chatQ" type="search" ' +
+        'placeholder="Search a client, service or code" ' +
+        'aria-label="Search your conversations" value="' + esc(state.chatQuery || '') + '" />' +
+      (q ? '<button class="chat-search-x" data-chat-clear aria-label="Clear search">'
+        + icon('i-close') + '</button>' : '') +
+    '</div>';
+
+    if (!shown.length) {
+      return '<div class="chat-list">' + box +
+        '<div class="empty" style="padding-top:32px">' +
+          '<div class="empty-title">Nothing matches “' + esc(state.chatQuery) + '”</div>' +
+          '<p class="empty-text">Search by the client\'s name, the service, or the ' +
+            'booking code.</p>' +
+        '</div></div>';
+    }
+
+    return '<div class="chat-list">' + box + shown.map(function (c) {
       var last = c.lastMessage;
       var mine = last && last.from === 'worker';
       var unread = c.unread > 0;
@@ -1274,6 +1327,13 @@
     }
     h += '</div>';
 
+    /* The countdown, while the thread is still open. A composer that quietly
+       vanishes is worse than one that says when it will. */
+    if (canSend && t && t.closesAt) {
+      var closing = P.closesLine(t.closesAt);
+      if (closing) h += '<div class="chat-closing">' + esc(closing) + '</div>';
+    }
+
     if (canSend) {
       h += '<form class="chat-composer" id="chatForm">' +
         '<textarea class="chat-input" id="chatBox" rows="1" maxlength="2000" ' +
@@ -1282,8 +1342,17 @@
           (state.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button>' +
       '</form>';
     } else {
+      /* WHY it is read-only, not just that it is. "This job is finished" was
+         true of a closed job and is now also true four hours after a completed
+         one — two different things a reader would want told apart. */
+      /* The THREAD's stage first. A conversation opened from a notification
+         has no job loaded beside it, and `job.stage` is then undefined — which
+         happens to fall through to the four-hour sentence, so a cancelled
+         booking would have been told the wrong reason with nothing to show
+         for it. The thread response carries its own stage; the job is the
+         fallback for a build that has not deployed yet. */
       h += '<div class="chat-closed-bar">' +
-        'This job is finished. The conversation is kept as a record.</div>';
+        esc(P.closedReason((t && t.stage) || (job && job.stage))) + '</div>';
     }
 
     return h + '</section>';
@@ -1801,10 +1870,11 @@
      anyway so the CARET survives too: a background refresh fires on every
      tab-return, and being sent back to the start of a half-typed figure is
      how a transposed digit gets billed. */
-  var KEEP_INPUTS = 'input[data-code], input[data-service], input[data-materials], '
+  var KEEP_INPUTS = '#chatQ, input[data-code], input[data-service], input[data-materials], '
     + 'input[data-materials-note], input[data-payout-acct], input[data-payout-pin], #chatBox';
   function inputKey(el) {
     if (el.hasAttribute('data-code')) return 'c:' + el.getAttribute('data-code');
+    if (el.id === 'chatQ') return 'chatq';
     if (el.hasAttribute('data-service')) return 's:' + el.getAttribute('data-service');
     if (el.hasAttribute('data-materials')) return 'm:' + el.getAttribute('data-materials');
     if (el.hasAttribute('data-materials-note')) return 'n:' + el.getAttribute('data-materials-note');
@@ -2109,6 +2179,11 @@
      numeric keypad means the next digit lands at the start of the number. */
   viewEl.addEventListener('input', function (e) {
     var el = e.target;
+    if (el && el.id === 'chatQ') {
+      state.chatQuery = el.value;
+      paintChatList();
+      return;
+    }
     if (!el || !el.dataset) return;
     var id = el.dataset.service || el.dataset.materials || el.dataset.materialsNote;
     if (!id) return;
@@ -2191,6 +2266,14 @@
        job into view and outlines it for a moment. */
     var focus = e.target.closest('[data-job-focus]');
     if (focus) { go('jobs'); focusJob(focus.dataset.jobFocus); return; }
+
+    if (e.target.closest('[data-chat-clear]')) {
+      state.chatQuery = '';
+      paintChatList();
+      var qBox = document.getElementById('chatQ');
+      if (qBox) qBox.focus();
+      return;
+    }
 
     var row = e.target.closest('[data-chat]');
     if (row) { go('chat', row.dataset.chat); return; }

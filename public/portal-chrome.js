@@ -415,6 +415,36 @@
     box.style.height = Math.min(box.scrollHeight, 140) + 'px';
   }
 
+  /* ── When a job thread stops accepting messages ──────────────────────────
+     A job thread exists to get one job done. Four hours after the work is
+     completed it becomes a record — see OPEN_AFTER_COMPLETION_MS in
+     controllers/jobMessageController.js, which is where the rule actually
+     lives. THE SERVER DECIDES; this only phrases what it decided, so a client
+     is told before the composer goes rather than by finding it gone. */
+
+  /** "closes at 14:20", "closes tomorrow at 09:05", or '' when nothing is
+   *  scheduled — a live job has no closing time. */
+  function closesLine(closesAt) {
+    if (!closesAt) return '';
+    var at = new Date(closesAt);
+    if (isNaN(at.getTime())) return '';
+    var mins = Math.round((at.getTime() - Date.now()) / 60000);
+    if (mins <= 0) return '';
+    if (mins < 60) return 'This conversation closes in ' + mins + ' minute' + (mins === 1 ? '' : 's') + '.';
+    var sameDay = at.toDateString() === new Date().toDateString();
+    return 'This conversation closes ' + (sameDay ? 'at ' : 'tomorrow at ')
+      + clockOf(closesAt) + '.';
+  }
+
+  /** Why a thread is read-only. `stage` distinguishes a job that was closed
+   *  or cancelled from one that simply finished four hours ago. */
+  function closedReason(stage) {
+    if (stage === 'cancelled') return 'This booking was cancelled. The conversation is kept as a record.';
+    if (stage === 'closed') return 'This job is closed. The conversation is kept as a record.';
+    return 'This conversation closed four hours after the job was completed. '
+      + 'It is kept as a record — contact EBUTECH if you still need something.';
+  }
+
   window.EbuPortal = {
     rail: rail,
     viewport: viewport,
@@ -432,5 +462,7 @@
     scrollToEnd: scrollToEnd,
     composer: composer,
     autogrow: autogrow,
+    closesLine: closesLine,
+    closedReason: closedReason,
   };
 })();

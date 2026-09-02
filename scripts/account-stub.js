@@ -291,15 +291,34 @@ let THREAD = [
 ];
 const THREAD_PRISTINE = JSON.parse(JSON.stringify(THREAD));
 
-app.get('/api/client/bookings/:code/messages', (q, r) => r.json({ status: 'success', data: {
-  // EBU-ONSITE is the closed job, so its thread comes back read-only — the
-  // same answer the real controller gives for a closed or cancelled stage.
-  messages: q.params.code === 'EBU-ONSITE' ? [] : THREAD, unread: 0,
-  canSend: q.params.code !== 'EBU-ONSITE',
-  // The header's "who is this" panel reads these. A stub that omits them
-  // renders an empty panel and the check measures a screen nobody ships.
-  worker: { name: 'Chidi Obi', profession: 'Software Developer', phone: '2348019999999',
-            photoUrl: PHOTO, rating: { avg: 4.9, count: 37 }, jobsCompleted: 41 } } }));
+/* The three states a thread can be in, which are three different screens:
+ *
+ *   open and on the clock — the four-hour window is running down, so the
+ *     composer is live AND carries the countdown above it;
+ *   shut because the job was closed  — one sentence;
+ *   shut because the four hours ran out — a different sentence.
+ *
+ * `closesAt` is computed per request rather than hardcoded: a fixed timestamp
+ * is in the past by tomorrow, and the check would then be asserting against a
+ * countdown that had silently stopped rendering. */
+const THREAD_STATE = {
+  'EBU-ONSITE': { canSend: false, stage: 'closed', closesAt: null },
+  'EBU-TIMEUP': { canSend: false, stage: 'completed', closesAt: () => Date.now() - 90 * 60000 },
+  DEFAULT: { canSend: true, stage: 'completed', closesAt: () => Date.now() + 40 * 60000 },
+};
+
+app.get('/api/client/bookings/:code/messages', (q, r) => {
+  const s = THREAD_STATE[q.params.code] || THREAD_STATE.DEFAULT;
+  r.json({ status: 'success', data: {
+    messages: s.canSend ? THREAD : [], unread: 0,
+    canSend: s.canSend,
+    stage: s.stage,
+    closesAt: typeof s.closesAt === 'function' ? new Date(s.closesAt()).toISOString() : s.closesAt,
+    // The header's "who is this" panel reads these. A stub that omits them
+    // renders an empty panel and the check measures a screen nobody ships.
+    worker: { name: 'Chidi Obi', profession: 'Software Developer', phone: '2348019999999',
+              photoUrl: PHOTO, rating: { avg: 4.9, count: 37 }, jobsCompleted: 41 } } });
+});
 app.post('/api/client/bookings/:code/messages', (q, r) => {
   const m = { id: 'm' + (THREAD.length + 1), from: 'client', body: q.body.body,
               authorName: 'Ada Okafor', createdAt: new Date().toISOString() };
@@ -331,18 +350,34 @@ app.delete('/api/client/notifications/:id', (q, r) => {
 });
 
 app.get('/api/client/conversations', (q, r) => r.json({ status: 'success', data: [
+  /* Completed, inside the four-hour window — so the row is live AND the thread
+     carries a countdown. The row and THREAD_STATE.DEFAULT agree on purpose: a
+     fixture that says one thing in the inbox and another in the conversation
+     is a fixture that teaches the next reader the wrong thing. */
   { id: 'EBU-REMOTE', code: 'EBU-REMOTE', jobId: 'j1', service: 'Website build',
-    category: 'Web Development', stage: 'in_progress', isRemote: true,
+    category: 'Web Development', stage: 'completed', isRemote: true,
     counterpart: { name: 'Chidi Obi', profession: 'Frontend Developer', phone: '2348019999999',
                    photoUrl: PHOTO },
     lastMessage: { body: 'Logo is coming today.', from: 'client', createdAt: '2026-08-24T10:00:00Z' },
-    unread: 2, canSend: true, updatedAt: '2026-08-24T10:00:00Z' },
+    unread: 2, canSend: true, closesAt: new Date(Date.now() + 40 * 60000).toISOString(),
+    updatedAt: '2026-08-24T10:00:00Z' },
   { id: 'EBU-ONSITE', code: 'EBU-ONSITE', jobId: 'j2', service: 'Fan repairs',
     category: 'Electrical Services', stage: 'closed', isRemote: false,
     counterpart: { name: 'Uche Nwosu', profession: 'Electrician', phone: '2348020000000',
                    photoUrl: BROKEN },
     lastMessage: { body: 'All done, thanks.', from: 'worker', createdAt: '2026-08-10T15:00:00Z' },
     unread: 0, canSend: false, updatedAt: '2026-08-10T15:00:00Z' },
+  // Completed, still open on the books, but the four hours ran out. A row that
+  // is shut for a reason the STAGE does not explain — which is the case the
+  // closed-thread copy exists for, and the one an inbox is most likely to get
+  // wrong by reading `stage` instead of `canSend`.
+  { id: 'EBU-TIMEUP', code: 'EBU-TIMEUP', jobId: 'j3', service: 'Bathroom leak',
+    category: 'Plumbing', stage: 'completed', isRemote: false,
+    counterpart: { name: 'Musa Bello', profession: 'Plumber', phone: '2348030000000',
+                   photoUrl: null },
+    lastMessage: { body: 'Thank you, all sorted.', from: 'client', createdAt: '2026-08-22T18:00:00Z' },
+    unread: 0, canSend: false, closesAt: new Date(Date.now() - 90 * 60000).toISOString(),
+    updatedAt: '2026-08-22T18:00:00Z' },
 ] }));
 
 /* ── Profile, addresses and preferences ──────────────────────────────────────

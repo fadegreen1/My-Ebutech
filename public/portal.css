@@ -3196,6 +3196,50 @@ button.pill:hover { border-color: var(--gold-line); }
   border-top: 1px solid var(--hair); color: var(--n200); font-size: 12.5px;
 }
 
+/* ── Searching your own conversations ──────────────────────────────────────
+   A bar at the top of the inbox, not a magnifying glass that expands into
+   one: the list can be thirty long and the box has to be visible before
+   somebody wonders whether there is one. Square, hairlined, 16px inside —
+   below that iOS zooms the page on focus.
+
+   IT SEARCHES THREADS THAT EXIST, never a directory of professionals. See the
+   note in account-page.js: a directory would be an oracle for who works for
+   EBUTECH, and a channel for arranging a job off the platform. */
+[data-portal] .chat-search {
+  display: flex; align-items: center; gap: 11px;
+  padding: 11px var(--sp-wrap-x);
+  border-bottom: 1px solid var(--hair);
+}
+[data-portal] .chat-search > svg {
+  width: 17px; height: 17px; flex: 0 0 auto; color: var(--n200);
+}
+[data-portal] .chat-search-in {
+  flex: 1; min-width: 0;
+  background: none; border: 0; padding: 0;
+  color: var(--text); font-family: inherit; font-size: var(--fs-input);
+}
+[data-portal] .chat-search-in:focus { outline: none; }
+[data-portal] .chat-search-in::placeholder { color: var(--n200); }
+/* The browser's own clear affordance, removed: it is a grey circle in a design
+   with no circles, and it sits where our own square control goes. */
+[data-portal] .chat-search-in::-webkit-search-cancel-button { display: none; }
+[data-portal] .chat-search-x {
+  flex: 0 0 auto; width: 30px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: 0; border-radius: 0;
+  color: var(--n300); cursor: pointer;
+}
+[data-portal] .chat-search-x:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+[data-portal] .chat-search-x svg { width: 15px; height: 15px; }
+
+/* The countdown, above a composer that is still open. Quiet — it is a notice,
+   not a warning, and a thread with four hours left should not look urgent. */
+[data-portal] .chat-closing {
+  padding: 10px var(--sp-wrap-x);
+  border-top: 1px solid var(--hair);
+  font-size: 12px; color: var(--n300); text-align: center;
+}
+
 /* ═══ THE ACCOUNT TAB ═════════════════════════════════════════════════════ */
 
 /* THE ONE GRADIENT IN THE SYSTEM, and it earns its place by doing what a card

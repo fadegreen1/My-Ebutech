@@ -67,7 +67,9 @@ const DESK = { viewport: { width: 1280, height: 860 } };
 
   // ── The inbox ──
   const rows = await pg.$$eval('.chat-row', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-  if (rows.length !== 2) note(`inbox rendered ${rows.length} rows, expected 2`);
+  // Three fixtures: one live, one closed by stage, one whose four-hour window
+  // ran out. See THREAD_STATE in scripts/account-stub.js.
+  if (rows.length !== 3) note(`inbox rendered ${rows.length} rows, expected 3`);
   const photos = await pg.$$eval('.chat-row img.chat-photo', (els) => els.length);
   if (photos !== 1) {
     note(`inbox shows ${photos} photos — one row has a real photo, one has a broken URL that must fall back to initials`);
@@ -223,8 +225,11 @@ const DESK = { viewport: { width: 1280, height: 860 } };
     note('leaving a conversation did not bring the top bar and tabs back: ' + chromeVisible.bodyClass);
   }
 
-  // A closed conversation says so instead of offering a composer.
-  await pg.click('.chat-row:nth-child(2)');
+  /* A closed conversation says so instead of offering a composer.
+     BY INDEX, NOT :nth-child. The search box is the list's first child, so
+     `.chat-row:nth-child(2)` is the FIRST row — this used to open the live
+     conversation and assert it was closed. */
+  await (await pg.$$('.chat-row'))[1].click();
   await pg.waitForTimeout(700);
   const closed = await pg.$$eval('.chat-closed-bar', (els) => els.length);
   const composerOnClosed = await pg.$$eval('.chat-composer', (els) => els.length);

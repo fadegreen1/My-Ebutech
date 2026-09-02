@@ -1730,6 +1730,36 @@
     return open + ' open · ' + (list.length - open) + ' closed';
   }
 
+  /** Everything about a conversation worth matching a search against: who it
+   *  is with, what it is about, and its booking code. Lower-cased once here
+   *  rather than per keystroke per row. */
+  /** Redraw the conversation list in place — see the note on the input
+   *  listener. Falls back to a full render when the list is not on screen
+   *  (a phone showing an open thread has no list to patch). */
+  function paintChatList() {
+    var list = document.querySelector('.chat-list');
+    if (!list) { render(); return; }
+    var open = state.view === 'chat' ? state.param : null;
+    var next = document.createElement('div');
+    next.innerHTML = chatList(open);
+    var replacement = next.firstElementChild;
+    if (!replacement) { render(); return; }
+    var box = list.querySelector('#chatQ');
+    var caret = box ? box.selectionStart : null;
+    list.replaceWith(replacement);
+    var again = document.getElementById('chatQ');
+    if (again && caret !== null) {
+      again.focus();
+      try { again.setSelectionRange(caret, caret); } catch (e) { /* type=search */ }
+    }
+  }
+
+  function chatHaystack(c) {
+    var cp = c.counterpart || {};
+    return [cp.name, cp.profession, c.service, c.category, c.code]
+      .filter(Boolean).join(' ').toLowerCase();
+  }
+
   function chatList(openCode) {
     if (state.convError && !(state.conversations || []).length) {
       return errorBlock(state.convError, 'data-retry-chats');
@@ -1746,7 +1776,42 @@
       '</div>';
     }
 
-    return '<div class="chat-list">' + state.conversations.map(function (c) {
+    /* SEARCH YOUR OWN CONVERSATIONS — the professional's name, the service, or
+       the booking code.
+
+       DELIBERATELY NOT A DIRECTORY. This filters threads that already exist;
+       it does not let a client look up professionals they have never booked.
+       That would be an oracle for who works for EBUTECH (CLAUDE.md rule 7),
+       and it would open a channel for arranging a job — and a payment — off
+       the platform, which is what rule 3 and the whole arrival-code mechanism
+       exist to prevent. A conversation here is always ABOUT a job.
+
+       Filtered on what is already loaded rather than round-tripping: the whole
+       inbox arrives in one call, so typing is instant and works offline. */
+    var q = String(state.chatQuery || '').trim().toLowerCase();
+    var shown = q ? state.conversations.filter(function (c) {
+      return chatHaystack(c).indexOf(q) !== -1;
+    }) : state.conversations;
+
+    var box = '<div class="chat-search">' +
+      icon('i-search') +
+      '<input class="chat-search-in" id="chatQ" type="search" ' +
+        'placeholder="Search a professional, service or code" ' +
+        'aria-label="Search your conversations" value="' + esc(state.chatQuery || '') + '" />' +
+      (q ? '<button class="chat-search-x" data-chat-clear aria-label="Clear search">'
+        + icon('i-close') + '</button>' : '') +
+    '</div>';
+
+    if (!shown.length) {
+      return '<div class="chat-list">' + box +
+        '<div class="empty" style="padding-top:32px">' +
+          '<div class="empty-title">Nothing matches “' + esc(state.chatQuery) + '”</div>' +
+          '<p class="empty-text">Search by the professional\'s name, the service, ' +
+            'or the booking code.</p>' +
+        '</div></div>';
+    }
+
+    return '<div class="chat-list">' + box + shown.map(function (c) {
       var last = c.lastMessage;
       var mine = last && last.from === 'client';
       var unread = c.unread > 0;
@@ -1946,6 +2011,13 @@
     }
     h += '</div>';
 
+    /* The countdown, while the thread is still open. A composer that quietly
+       vanishes is worse than one that says when it will. */
+    if (t.canSend && t.closesAt) {
+      var closing = P.closesLine(t.closesAt);
+      if (closing) h += '<div class="chat-closing">' + esc(closing) + '</div>';
+    }
+
     if (t.canSend) {
       h += '<form class="chat-composer" id="chatForm">' +
         '<textarea class="chat-input" id="chatBox" rows="1" maxlength="2000" ' +
@@ -1954,8 +2026,10 @@
           (state.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button>' +
       '</form>';
     } else {
-      h += '<div class="chat-closed-bar">' +
-        'This job is finished. The conversation is kept as a record.</div>';
+      /* WHY it is read-only, not just that it is. "This job is finished" was
+         true of a closed job and is now also true four hours after a completed
+         one — two different things a reader would want told apart. */
+      h += '<div class="chat-closed-bar">' + esc(P.closedReason(t.stage)) + '</div>';
     }
 
     return h + '</section>';
@@ -3163,6 +3237,14 @@
       return;
     }
 
+    /* EBUCHAT's search, for the same reason and by the same method: patch the
+       list, leave the box and its caret alone. */
+    if (e.target.id === 'chatQ') {
+      state.chatQuery = e.target.value;
+      paintChatList();
+      return;
+    }
+
     var f = e.target.closest('[data-book]');
     if (!f) return;
     var key = f.dataset.book;
@@ -3237,6 +3319,14 @@
       state.searchQ = ''; state.searchAll = false; render();
       var box = document.getElementById('srchQ');
       if (box) box.focus();
+      return;
+    }
+
+    if (t.closest('[data-chat-clear]')) {
+      state.chatQuery = '';
+      paintChatList();
+      var qBox = document.getElementById('chatQ');
+      if (qBox) qBox.focus();
       return;
     }
 

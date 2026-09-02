@@ -51,7 +51,9 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
   if (lit !== 'jobs') note(`EBUCHAT lights the "${lit}" tab, expected jobs`);
 
   const rows = await pg.$$eval('.chat-row', (els) => els.length);
-  if (rows !== 2) note(`inbox rendered ${rows} rows, expected 2`);
+  // Three fixtures: live, closed by stage, and closed by the four-hour window.
+  // See THREAD_STATE in scripts/worker-stub.js.
+  if (rows !== 3) note(`inbox rendered ${rows} rows, expected 3`);
   const photos = await pg.$$eval('.chat-row img.chat-photo', (els) => els.length);
   if (photos !== 1) note(`inbox shows ${photos} photos — one real, one broken URL that must fall back to initials`);
 
@@ -134,8 +136,9 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
   }));
   if (!backChrome.topbar || !backChrome.tabs) note('leaving a conversation did not bring the shell back');
 
-  // A closed job is read-only.
-  await pg.click('.chat-row:nth-child(2)');
+  /* A closed job is read-only. By index, not :nth-child — the search box is
+     the list's first child, so `.chat-row:nth-child(2)` is the FIRST row. */
+  await (await pg.$$('.chat-row'))[1].click();
   await pg.waitForTimeout(800);
   if (!(await pg.$$eval('.chat-closed-bar', (e) => e.length))) note('a closed job does not say the thread is read-only');
   if (await pg.$$eval('.chat-composer', (e) => e.length)) note('a closed job still offers a composer');

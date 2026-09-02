@@ -34,6 +34,74 @@ const PAGE_LIMIT = 200;
 const CLOSED_STAGES = ['closed', 'cancelled'];
 
 /**
+ * HOW LONG A THREAD STAYS OPEN AFTER THE WORK IS FINISHED.
+ *
+ * A job thread exists to get one job done. Left open indefinitely it becomes a
+ * private line between a client and a professional who met through EBUTECH —
+ * which is how the next job gets arranged off-platform, how a payment gets
+ * asked for directly (CLAUDE.md rule 3, and the one thing the arrival code and
+ * the payment flow both exist to prevent), and how a worker ends up being
+ * messaged at eleven at night about a tap they fixed in March.
+ *
+ * Four hours from COMPLETION is the window: long enough to say "you left the
+ * cupboard door open" or "thank you", short enough that the thread does not
+ * become a relationship EBUTECH cannot see the far end of.
+ *
+ * ONE PLACE. The two `canSend` sites and both clients' copy all resolve
+ * through `threadOpen()` below — a rule written twice is a rule that will
+ * disagree with itself, and this one decides whether somebody standing in a
+ * kitchen can still reach the person who was just in it.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * THE KNOWN HOLE, STATED SO NOBODY REDISCOVERS IT AS A BUG REPORT.
+ *
+ * The clock is anchored on `completedAt` — the moment the worker marks the work
+ * done — because that is the rule as it was asked for. But `completedAt` is
+ * also the moment the client is first shown the itemised bill and asked to pay:
+ * completed → awaiting_payment → paid → closed. A client who finishes work at
+ * six, goes back to their evening and pays at eleven loses the thread at ten,
+ * with ₦5,000 of materials on a bill and nobody left to ask about it. That is
+ * the one hour of the job's life when a client is most likely to have a
+ * question, and it is the hour this rule can take away.
+ *
+ * If that turns out to bite, the fix is one line in `threadOpen()`: hold the
+ * window open while `stage === 'awaiting_payment'`, and start the four hours
+ * from `stageTimes.paidAt` instead. Everything else — both clients' copy, the
+ * countdown, `closesAt` — follows from this function and needs no change.
+ * ─────────────────────────────────────────────────────────────────────────────
+ */
+const OPEN_AFTER_COMPLETION_MS = 4 * 60 * 60 * 1000;
+
+/**
+ * Can this booking's thread still be written to?
+ *
+ * Needs `stage` and `stageTimes.completedAt` on the booking — every query that
+ * feeds this must select them, or a thread closes four hours after the epoch.
+ */
+function threadOpen(booking) {
+  if (!booking) return false;
+  if (CLOSED_STAGES.includes(booking.stage)) return false;
+  const done = booking.stageTimes && booking.stageTimes.completedAt;
+  if (!done) return true;                       // not finished: still a live job
+  const at = new Date(done).getTime();
+  if (!Number.isFinite(at)) return true;        // unreadable stamp: stay open
+  return Date.now() - at < OPEN_AFTER_COMPLETION_MS;
+}
+
+/** When a thread closes, or null while the job is still running. Sent to both
+ *  clients so they can say "closes at 14:20" rather than only "closed". */
+function threadClosesAt(booking) {
+  const done = booking && booking.stageTimes && booking.stageTimes.completedAt;
+  if (!done) return null;
+  const at = new Date(done).getTime();
+  if (!Number.isFinite(at)) return null;
+  return new Date(at + OPEN_AFTER_COMPLETION_MS).toISOString();
+}
+
+exports.threadOpen = threadOpen;
+exports.OPEN_AFTER_COMPLETION_MS = OPEN_AFTER_COMPLETION_MS;
+
+/**
  * The booking-ownership rule for a signed-in client. Deliberately identical to
  * clientController.bookingQuery — if the two ever disagree, a client can see a
  * booking in one place and not the other, which reads as data loss.
@@ -178,7 +246,15 @@ exports.workerList = async (req, res, next) => {
       data: {
         messages,
         unread: 0,
-        canSend: !CLOSED_STAGES.includes(job.stage),
+        canSend: threadOpen(job),
+        // When it stops accepting messages, so a client is told before it
+        // happens rather than by a composer that has quietly gone.
+        closesAt: threadClosesAt(job),
+        // WHY it is shut, not just that it is. A cancelled booking and a job
+        // that ran its four hours out are two different sentences to read, and
+        // a thread opened straight from a push has no inbox row to read a
+        // stage off. One field spares both clients a second request.
+        stage: job.stage || 'requested',
         client: {
           name: job.name || null,
           phone: job.phone || null,
@@ -195,8 +271,14 @@ exports.workerList = async (req, res, next) => {
 exports.workerSend = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
-    if (CLOSED_STAGES.includes(job.stage)) {
-      return next(new AppError('This job is closed, so the thread is read-only now.', 409));
+    if (!threadOpen(job)) {
+      return next(new AppError(
+        CLOSED_STAGES.includes(job.stage)
+          ? 'This job is closed, so the thread is read-only now.'
+          : 'This conversation closed four hours after the job was completed. '
+            + 'Contact EBUTECH support if you still need something.',
+        409,
+      ));
     }
     const body = readBody(req);
 
@@ -268,7 +350,9 @@ exports.clientList = async (req, res, next) => {
         messages,
         unread: 0,
         // The thread needs someone on the other end of it.
-        canSend: !!assigned && !CLOSED_STAGES.includes(booking.stage),
+        canSend: !!assigned && threadOpen(booking),
+        closesAt: threadClosesAt(booking),
+        stage: booking.stage || 'requested',
         /* WHO YOU ARE TALKING TO, in full. The header used to carry a name
            and a profession and nothing else, so a client messaging somebody
            who is about to come to their house had no way to see how many jobs
@@ -302,8 +386,14 @@ exports.clientList = async (req, res, next) => {
 exports.clientSend = async (req, res, next) => {
   try {
     const booking = await loadOwnBooking(req);
-    if (CLOSED_STAGES.includes(booking.stage)) {
-      return next(new AppError('This job is closed, so the thread is read-only now.', 409));
+    if (!threadOpen(booking)) {
+      return next(new AppError(
+        CLOSED_STAGES.includes(booking.stage)
+          ? 'This job is closed, so the thread is read-only now.'
+          : 'This conversation closed four hours after the job was completed. '
+            + 'Contact EBUTECH support if you still need something.',
+        409,
+      ));
     }
     if (!booking.assignedWorker || !booking.assignedWorker.id) {
       return next(new AppError('You can message your professional once one is assigned.', 409));
@@ -410,7 +500,8 @@ async function buildInbox(bookings, side) {
         unread: unreadBy.get(String(b._id)) || 0,
         // Read-only once the job is done, so the UI can say so up front rather
         // than after someone has typed a message.
-        canSend: !CLOSED_STAGES.includes(b.stage),
+        canSend: threadOpen(b),
+        closesAt: threadClosesAt(b),
         // Sorting key: a thread with no messages yet still belongs in the list,
         // ordered by when the job started.
         updatedAt: (last && last.createdAt) || b.updatedAt || b.createdAt,
@@ -435,7 +526,7 @@ exports.clientConversations = async (req, res, next) => {
     const bookings = await ContactInquiry.find({ $or: or })
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
+      .select('trackingCode stage stageTimes isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'client');
@@ -451,7 +542,7 @@ exports.workerConversations = async (req, res, next) => {
     const bookings = await ContactInquiry.find({ 'assignedWorker.id': req.worker._id })
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
+      .select('trackingCode stage stageTimes isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'worker');

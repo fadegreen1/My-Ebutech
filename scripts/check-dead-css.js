@@ -157,6 +157,13 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .dot::after', 'pseudo-element'],
   ['[data-portal] .tab[aria-selected="true"]::before', 'pseudo-element'],
   ['[data-portal] .group-body .row + .row::before', 'pseudo-element'],
+  // EBUCHAT's search box. The field itself and its clear button ARE swept —
+  // #/chats is visited with a query typed into it — but a focus ring and two
+  // pseudo-elements are things querySelector cannot return.
+  ['[data-portal] .chat-search-in:focus', 'focus state'],
+  ['[data-portal] .chat-search-in::placeholder', 'pseudo-element'],
+  ['[data-portal] .chat-search-in::-webkit-search-cancel-button', 'pseudo-element'],
+  ['[data-portal] .chat-search-x:hover', 'hover state'],
 
   // Transient or failure states the fixture never reaches.
   ['[data-portal] .btn.is-busy', 'only while a request is in flight'],
@@ -378,6 +385,14 @@ function scopedSelectors(cssText) {
     if (box) { await box.type('clean'); await page.waitForTimeout(400); }
   });
 
+  /* EBUCHAT's inbox with something typed into its search. The clear button
+     only exists once there is a query to clear, so a passive sweep of #/chats
+     never sees it — and neither does anything else. */
+  await visit('#/chats', async () => {
+    const box = await page.$('#chatQ');
+    if (box) { await box.type('chidi'); await page.waitForTimeout(400); }
+  });
+
   /* And the Past tab, which is a click rather than a route: it is where the
      date group headers live, and they exist nowhere else. */
   await page.goto(BASE + '#/bookings', { waitUntil: 'domcontentloaded' });
@@ -421,6 +436,13 @@ function scopedSelectors(cssText) {
 
   for (const hash of WORKER_SCREENS) await wvisit(hash);
   for (const page_ of WORKER_PAGES) await wvisit(page_);
+
+  // The worker's half of the same thing: the search clear button exists only
+  // once something has been typed.
+  await wvisit('#/chats', async () => {
+    const box = await wpage.$('#chatQ');
+    if (box) { await box.type('ada'); await wpage.waitForTimeout(400); }
+  });
 
   /* The two other sign-in modes, each a click away and each carrying markup
      that exists nowhere else. */

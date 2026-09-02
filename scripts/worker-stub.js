@@ -212,25 +212,50 @@ app.post('/api/worker/jobs/:id/validate', (q, r) => {
   j.stage = 'in_progress'; j.arrivalValidated = true; r.json({ status: 'success', data: j });
 });
 app.get('/api/worker/conversations', (q, r) => r.json({ status: 'success', data: [
+  /* Completed, inside the four-hour window — live row, and a countdown in the
+     thread. The row agrees with THREAD_STATE.DEFAULT below on purpose. */
   { id: 'j-remote', code: 'EBU-REMOTE', jobId: 'j-remote', service: 'Website build',
-    category: 'Web Development', stage: 'assigned', isRemote: true,
+    category: 'Web Development', stage: 'completed', isRemote: true,
     counterpart: { name: 'Ada Okafor', phone: '2348012345678', photoUrl: PHOTO },
     lastMessage: { body: 'Also the domain is ebutechglobal.com.', from: 'client', createdAt: '2026-08-24T09:05:00Z' },
-    unread: 2, canSend: true, updatedAt: '2026-08-24T09:05:00Z' },
+    unread: 2, canSend: true, closesAt: new Date(Date.now() + 40 * 60000).toISOString(),
+    updatedAt: '2026-08-24T09:05:00Z' },
   { id: 'j-onsite', code: 'EBU-ONSITE', jobId: 'j-onsite', service: 'Fan repairs',
     category: 'Electrical Services', stage: 'closed', isRemote: false,
     counterpart: { name: 'Uche Nwosu', phone: '2348023456789', photoUrl: BROKEN },
     lastMessage: { body: 'Thanks, all working.', from: 'client', createdAt: '2026-08-11T12:00:00Z' },
     unread: 0, canSend: false, updatedAt: '2026-08-11T12:00:00Z' },
+  // Completed and still on the books, but the four-hour window has run out.
+  // A row shut for a reason its STAGE does not explain — the case an inbox
+  // gets wrong by reading `stage` instead of `canSend`.
+  { id: 'j-timeup', code: 'EBU-TIMEUP', jobId: 'j-timeup', service: 'Bathroom leak',
+    category: 'Plumbing', stage: 'completed', isRemote: false,
+    counterpart: { name: 'Musa Bello', phone: '2348030000000', photoUrl: null },
+    lastMessage: { body: 'Thank you, all sorted.', from: 'client', createdAt: '2026-08-22T18:00:00Z' },
+    unread: 0, canSend: false, closesAt: new Date(Date.now() - 90 * 60000).toISOString(),
+    updatedAt: '2026-08-22T18:00:00Z' },
 ] }));
+
+/* The three states a thread can be in — open on the clock, shut by stage, shut
+ * by the four hours running out — which are three different screens. `closesAt`
+ * is computed per request: a hardcoded stamp is in the past by tomorrow, and
+ * the check would then assert against a countdown that had stopped rendering. */
+const THREAD_STATE = {
+  'j-onsite': { canSend: false, stage: 'closed', closesAt: null },
+  'j-timeup': { canSend: false, stage: 'completed', closesAt: () => Date.now() - 90 * 60000 },
+  DEFAULT: { canSend: true, stage: 'completed', closesAt: () => Date.now() + 40 * 60000 },
+};
 
 app.get('/api/worker/jobs/:id/messages', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
   if (j) j.unreadMessages = 0;
+  const s = THREAD_STATE[q.params.id] || THREAD_STATE.DEFAULT;
   r.json({ status: 'success', data: {
-    messages: q.params.id === 'j-remote' ? THREAD : [], unread: 0,
-    canSend: q.params.id !== 'j-onsite',
-    client: q.params.id === 'j-remote'
+    messages: s.canSend ? THREAD : [], unread: 0,
+    canSend: s.canSend,
+    stage: s.stage,
+    closesAt: typeof s.closesAt === 'function' ? new Date(s.closesAt()).toISOString() : s.closesAt,
+    client: s.canSend
       ? { name: 'Ada Okafor', phone: '2348012345678', photoUrl: PHOTO }
       : { name: 'Uche Nwosu', phone: '2348023456789', photoUrl: BROKEN },
   } });

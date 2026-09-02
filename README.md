@@ -349,6 +349,29 @@ EBUCHAT itself is one surface across four clients (website account, website
 worker portal, and both sides of the app), sharing the `/messages` and
 `/conversations` endpoints.
 
+The inbox **searches** as you type — name, profession, service, category or
+booking code — over the conversations already loaded, so it is instant and works
+offline. It filters threads that exist; it is not a directory, and never lets
+anyone look up a professional they have not booked (rules 3 and 7).
+
+A thread **closes four hours after the job is completed**
+(`threadOpen()` in `controllers/jobMessageController.js` — one rule, one place).
+The responses carry `canSend`, `closesAt` and `stage`, so both clients show a
+countdown above the composer before it happens and say *why* afterwards:
+cancelled, closed, and "the four hours ran out" are three different sentences,
+identical word for word in `public/portal-chrome.js` and the app's
+`ChatScreen.tsx`. Any query feeding the rule must select `stage stageTimes` —
+a projection that forgets it makes the rule fail open and silently stop
+existing. Verify with `node scripts/check-chat-window.js`.
+
+**Management reads conversations from the database, not the admin portal.**
+`node scripts/create-conversation-view.js` creates a read-only MongoDB view
+called `conversations` — one row per conversation, newest activity first, the
+whole thread inline, plus the client, the worker and their worker number. A
+view cannot be written to, so reading can never become editing. Re-run it if
+the four-hour window ever changes: Mongo stores the pipeline as it was created.
+Verify with `node scripts/check-conversation-view.js`.
+
 On a **phone** a conversation takes the whole screen: the top bar and tab bar
 go while you are in one. On a **desktop** the list and the conversation sit side
 by side, and EBUCHAT is the one view that escapes the 620px reading column.

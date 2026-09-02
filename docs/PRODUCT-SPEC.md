@@ -492,6 +492,41 @@ sides of the app render the same conversation from the same two endpoints
 (`/messages`, `/conversations`). On the website they share one set of CSS rules.
 Adding a client must not mean inventing a fifth way to draw a message.
 
+**Finding a conversation.** The inbox filters as you type — the other person's
+name, their profession, the service, the category, the booking code — over what
+is already loaded, so it is instant and works with no signal. It searches
+*threads that exist*; it is **not a directory**, and a client cannot use it to
+look up professionals they have never booked. That would be an oracle for who
+works for EBUTECH (rule 7) and a channel for arranging the next job — and its
+payment — off the platform (rule 3).
+
+**A thread closes four hours after the job is completed.** One rule, one
+function: `threadOpen()` in `controllers/jobMessageController.js`. A job thread
+exists to get one job done; left open indefinitely it becomes a private line
+between two people who met through EBUTECH, which is how the next job gets
+arranged off-platform and how a payment gets asked for directly. Four hours is
+long enough to say "you left the cupboard door open", short enough that the
+thread does not become a relationship EBUTECH cannot see the far end of. Both
+clients show a countdown before it happens, and a shut thread says *why* —
+cancelled, closed, or the window spent are three different sentences. The rule
+**fails open**: an unreadable `completedAt` leaves the thread available.
+
+*Known limitation, deliberately kept rather than hidden:* the clock starts at
+completion, which is also when the client is first shown the bill. A client who
+pays five hours later loses the thread first. The one-line alternative — anchor
+on `paidAt` — is recorded in the controller.
+
+**Management can read every conversation, from the database.** A MongoDB view
+called `conversations` (`scripts/create-conversation-view.js`) — one row per
+conversation, newest activity first, the whole thread inline. A view **cannot
+be written to**, so reading can never become editing. It is deliberately not a
+screen in the admin portal: a list of everyone's private messages behind a tab
+in a dashboard that stays logged in becomes something people read casually.
+Two gaps remain and are stated in the script: database access is
+all-or-nothing (the fix is a read-only user granted `find` on the view alone),
+and nobody is logged reading it, which under the NDPA is the part that is hard
+to answer for.
+
 **Rules that come from the rest of the product:**
 - The thread is a **record**. A closed job keeps its conversation, read-only,
   and says so — it is what settles a dispute about what was agreed.

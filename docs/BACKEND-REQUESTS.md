@@ -1903,7 +1903,8 @@ GET /api/worker/conversations
     "counterpart": { "name": "Chidi Obi", "profession": "Frontend Developer", "phone": "…" },
     "lastMessage": { "body": "…", "from": "worker", "createdAt": "…" },
     "unread": 1,
-    "canSend": true,           // false once closed/cancelled
+    "canSend": true,           // false once closed/cancelled, or 4h after completion
+    "closesAt": "…",           // when the 4h window shuts; null if no clock is running
     "updatedAt": "…"           // sort key
 }] }
 ```
@@ -1914,8 +1915,9 @@ can be opened without a second lookup.
 
 Two aggregates total (last message, unread counts), not a query per row.
 Bookings with no assigned worker are excluded: there is nobody on the other end,
-so it would be a row you cannot open. Closed jobs stay listed but come back
-`canSend: false`, so the UI can say so before someone types.
+so it would be a row you cannot open. Closed jobs — and jobs whose four-hour
+window has run out (NEW-22) — stay listed but come back `canSend: false`, so the
+UI can say so before someone types.
 
 Scoped by the same rule as the bookings list. An account with no email and no
 *verified* phone matches nothing rather than everything.
@@ -2745,3 +2747,143 @@ finished one. That is what makes one live job findable in a list of twelve
 without it shouting. The stage colours themselves are unchanged
 (`--stage-*` in `portal.css`); a warm ramp was tried and reverted, because
 three simultaneous jobs then became three shades of the same gold.
+
+---
+
+## NEW-22 — EBUCHAT: search, the four-hour window, and a `conversations` view ✅ BUILT
+
+Three things, all shipped on both portals and both halves of the app.
+
+### 1. Search your own conversations
+
+The inbox filters as you type — the professional's name, their profession, the
+service, the category, or the booking code. Client and worker both, website and
+app both.
+
+Filtered on what is **already loaded**, not round-tripped: the whole inbox
+arrives in one call, so typing is instant and it works with no signal. No new
+endpoint, no contract change — the app's `ChatInbox.tsx` and the website's
+`chatHaystack()`/`paintChatList()` do the same thing over the same array.
+
+**Deliberately NOT a worker directory.** This searches threads that already
+exist; it does not let a client look up professionals they have never booked.
+That would be an oracle for who works for EBUTECH (**rule 7**), and it would
+open a channel for arranging the next job — and its payment — off the platform,
+which is what **rule 3** and the whole arrival-code mechanism exist to prevent.
+A conversation in EBUCHAT is always *about a job*.
+
+### 2. A thread closes four hours after the job is completed
+
+A job thread exists to get one job done. Left open it becomes a private line
+between a client and a professional who met through EBUTECH.
+
+One rule, one place: `threadOpen(booking)` in `controllers/jobMessageController.js`.
+
+```
+open  ⟺  stage ∉ { closed, cancelled }
+         ∧ (no stageTimes.completedAt  ∨  now − completedAt < 4h)
+```
+
+**It fails OPEN.** A missing, null or unparseable `completedAt` leaves the
+thread open. Cutting a client off from somebody standing in their house because
+a date did not parse is much worse than four extra hours of thread.
+
+**Two new fields on the wire.** Both thread endpoints and both conversation
+lists now carry them:
+
+```jsonc
+{
+  "canSend": true,
+  "closesAt": "2026-09-02T14:20:00.000Z",  // null when no clock is running
+  "stage": "completed"                     // thread endpoints only — see below
+}
+```
+
+- `closesAt` — when the window shuts, while it is still open. Both clients show
+  a countdown above the composer (`This conversation closes in 40 minutes.` /
+  `…closes at 14:20.`). A composer that quietly vanishes is the product taking
+  something away without saying so.
+- `stage` on the **thread** endpoints (it was already on the inbox rows) so a
+  shut thread can say *why*. Three different sentences, identical word for word
+  in `public/portal-chrome.js` and the app's `ChatScreen.tsx`:
+
+  | reason | copy |
+  |---|---|
+  | `cancelled` | This booking was cancelled. The conversation is kept as a record. |
+  | `closed` | This job is closed. The conversation is kept as a record. |
+  | window spent | This conversation closed four hours after the job was completed. It is kept as a record — contact EBUTECH if you still need something. |
+
+Both POST guards refuse with **409** and name which of the two reasons it was.
+
+**Every query feeding the rule must `.select('… stage stageTimes …')`.** A
+projection that forgets `stageTimes` makes `completedAt` undefined, the rule
+fails open by design, and the feature silently stops existing with nothing
+logged. `scripts/check-chat-window.js` asserts this.
+
+**Known hole, stated rather than discovered later.** The clock is anchored on
+`completedAt`, which is also the moment the client is first shown the itemised
+bill (`completed → awaiting_payment → paid → closed`). A client who finishes at
+six, goes back to their evening and pays at eleven loses the thread at ten —
+with materials on a bill and nobody to ask about them. If that bites, the fix
+is one line in `threadOpen()`: hold the window open while
+`stage === 'awaiting_payment'` and start the four hours from `stageTimes.paidAt`.
+Everything else follows from that function.
+
+### 3. `conversations` — a read-only view, in the database
+
+`node scripts/create-conversation-view.js` creates a MongoDB **view** named
+`conversations`: one document per EBUCHAT conversation, denormalised, newest
+activity first, with the whole thread inline in order.
+
+```
+db.conversations.find({ code: 'EBU-AB12CD' })
+db.conversations.find({ 'worker.number': 'EBU-W-014' }).limit(20)
+db.conversations.find({ threadOpen: true }).limit(20)
+```
+
+Each row: the booking (code, service, category, stage, remote), the client
+(name, phone, email), the worker (id, **worker number**, name, profession,
+phone), the shape of the conversation (`messageCount`, `fromClient`,
+`fromWorker`, `unread`, `startedAt`, `lastMessageAt`, `lastMessageFrom`,
+`lastActivityAt`), whether it is still a channel (`completedAt`, `closesAt`,
+`threadOpen` — the *same* four-hour rule, imported, not restated), and
+`messages[]` — `{ at, from, author, body, readByOtherSide }`.
+
+**Why a view and not a collection.** A view cannot be written to: Mongo refuses
+inserts, updates and deletes on one by construction, not by permission. It also
+holds no data, so it can never drift from the messages it shows.
+
+**Why not a screen in the admin portal.** A list of everyone's private messages
+behind a tab in a dashboard that stays logged in becomes something people read
+casually. Monitoring should be possible without being ambient.
+
+**Two gaps this does not close, and both are real:**
+
+1. **Database access is all-or-nothing.** Whoever can open Atlas to read this
+   can also edit a payout or drop a collection. The fix is a database user
+   granted `find` on this view and nothing else — the exact role is printed by
+   the script (`READ_ONLY_ROLE`).
+2. **Nobody is logged.** A Compass query leaves no record of who read whose
+   messages. Under the NDPA these are personal data.
+
+**Re-run the script when the four-hour window changes** — Mongo stores the
+pipeline as it was at creation, so an old view keeps saying four hours after
+the API has moved on. Nothing can detect that without a database to look at.
+
+### Checks
+
+- `scripts/check-chat-window.js` — the rule over 11 states, 5 degraded inputs
+  that must all stay open, the `.select()` projections, `canSend`/`closesAt`
+  agreement on all six thread responses, both POST guards, the three screens
+  rendered in a real browser on both portals, and the app's copy compared word
+  for word against the website's. All 8 faults it claims to catch verified by
+  re-introducing each one.
+- `scripts/check-conversation-view.js` — the pipeline as a document, since
+  there is no Mongo in the dev environment: collection names read off the
+  models, every field path resolved against a schema, the view's aggregation
+  expression for `threadOpen`/`closesAt` **evaluated** and compared against the
+  API's JavaScript over 13 states, nothing confidential projected (rules 3
+  and 4), no `$out`/`$merge`, and the sort. 10 faults verified.
+- `scripts/create-conversation-view.js` verifies itself against the real
+  database when run: reads the view back, asserts the ordering, and proves a
+  write is refused.
