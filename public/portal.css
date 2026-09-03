@@ -4147,13 +4147,19 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .price-form { margin-top: 4px; }
 [data-portal] .price-sum { margin-top: 22px; }
 
+/* ROOM BETWEEN THE LINES. At 7px these sat as a solid block of text: three
+   figures a client is checking against a total, run together closely enough
+   that the eye has to do the separating. 13px gives each line its own space
+   without turning four rows into a scroll. Same figures as the app's
+   MoneyRow — one breakdown, two clients, one rhythm. */
 [data-portal] .money-row {
   display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 16px; padding: 7px 0;
+  gap: 16px; padding: 13px 0;
 }
 [data-portal] .money-label { font-size: 14px; color: var(--n400); min-width: 0; }
+/* The note clears the next label now instead of nearly touching it. */
 [data-portal] .money-note {
-  display: block; margin-top: 2px;
+  display: block; margin-top: 4px;
   font-size: 11.5px; color: var(--n200); line-height: 1.4;
 }
 [data-portal] .money-value {
