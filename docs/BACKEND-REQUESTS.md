@@ -3158,3 +3158,76 @@ Folding the ledger is still safe for the same reason it always was — the answe
 is on the screen, in the place that owns it. `check-account-layout.js` asserts
 exactly that now: the pill is present and says the stage, and the Status header
 does **not** repeat it.
+
+---
+
+## NEW-26 — A job counts when it is PAID, and a booking-detail pass ✅ BUILT
+
+### `jobsCompleted` was counting work nobody had paid for
+
+`Worker.jobsCompleted` was incremented the moment the **worker** marked a job
+complete. That is the worker's own claim that they finished — the client had
+not yet agreed to it with money. So a professional who finished two jobs that
+were still awaiting payment advertised **"2 jobs completed"** on their public
+profile, and that number is what a client reads when deciding whether to let
+somebody into their house.
+
+The increment moved to `paymentController`, where the stage becomes `paid`.
+Three properties make it safe there and are asserted:
+
+- **One site only.** Two increment paths would double-count a single job.
+- **After the "already paid" early return.** Paystack retries webhooks; the
+  handler is idempotent because a job already `paid` returns before this, and
+  the counter is only safe downstream of that.
+- **After `job.save()`.** A failed write must not leave a worker credited for a
+  payment the booking does not record.
+
+**Counts recorded before this are still wrong**, in the flattering direction.
+`node scripts/recount-jobs-completed.js` reports them; `--apply` writes the
+fix. It is a **dry run by default** — it rewrites a number on every
+professional's public profile, so it should be read before it is run.
+
+What counts as a paid job:
+
+```
+payment.status === 'paid'   OR   stage is 'paid' or 'closed'      (never 'cancelled')
+```
+
+Both arms, not just the first: a job can be closed as settled by an admin with
+no Paystack record behind it — cash reconciled off-platform, or work from
+before payments were wired. Counting only `payment.status` would erase work
+those professionals really did and really were paid for, which is the same
+unfairness as the bug pointing the other way.
+
+Every surface that shows the number — the chat header, the client's "view
+professional" screen, the public tracker, the admin record, the worker's own
+profile — reads the stored field, so all of them follow at once.
+
+Verified by `scripts/check-jobs-completed.js` (no browser, no database): the
+one increment site and its position relative to both the replay guard and the
+save; the recount's rule over nine bookings including the reported case; and
+that no surface derives its own count. All 7 faults verified by
+re-introducing each.
+
+### Booking detail, phone and tablet
+
+- **The nav bar is a nav bar.** The arrow sits on the left edge and "Bookings"
+  is centred on the *screen* — it used to sit beside the arrow, which centres
+  it on whatever is left over. Measured at 390/760/1280: title centre and page
+  centre agree exactly.
+- **The booking code is copyable.** It is the thing support asks for, the
+  tracker takes and a bank reference wants, and it could only be read off the
+  screen and retyped — which is how an O becomes a 0. One tap, through the same
+  `data-copy` handler the virtual account number already uses. It moved out of
+  the nav bar onto the job card, because it belongs to the booking rather than
+  to the screen.
+- **The Status block is shorter** — but the row keeps the 40px tap floor.
+  Shrinking the row to 36px was the obvious way to do it and
+  `check-type-floors.js` caught it; the height came out of the card's padding
+  instead (`.card-status`), which is where most of it was.
+- **"Materials" → "Material used"**, on the client's bill *and* on the worker's
+  price form. One figure with two names is how a query starts.
+- **The service fee's sub-line is gone.** "Your professional's labour and
+  travel" is what a service fee *is*, so it read as filler under a figure
+  people are checking — and it pushed the line that carries real information,
+  the note saying what the materials were, further down.

@@ -1263,9 +1263,15 @@
   function viewBooking() {
     var code = state.param;
     var d = state.detail[code];
-    var h = '<div class="detail-head">' +
-      '<button class="icon-btn" data-back="bookings" aria-label="Back">' + icon('i-back') + '</button>' +
-      '<div><div class="h1">Booking</div><div class="small faint">' + esc(code || '') + '</div></div>' +
+    /* A NAV BAR: the arrow on the left edge, the title CENTRED on the screen.
+       It used to sit beside the arrow, which centres it on whatever is left
+       over rather than on the page. The code moves out of here entirely — it
+       is on the job card below with a copy button, where it is a thing you
+       take rather than a subtitle. */
+    var h = '<div class="detail-head is-nav">' +
+      '<button class="icon-btn" data-back="bookings" aria-label="Back to bookings">' +
+        icon('i-back') + '</button>' +
+      '<div class="h1 detail-title">Bookings</div>' +
     '</div>';
 
     if (state.detailError) return h + errorBlock(state.detailError, 'data-retry-detail');
@@ -1285,6 +1291,17 @@
         '</div>' +
         stagePill(d.stage) +
       '</div>' +
+      /* THE CODE IS THE THING PEOPLE ARE ASKED FOR — by support, by the
+         tracker, as a bank reference — and it could only be read off the
+         screen and retyped, which is how an O becomes a 0. One tap copies it,
+         through the same `data-copy` handler the virtual account number uses.
+         It sits here rather than in the nav bar because it belongs to this
+         booking, not to the screen. */
+      '<button class="code-copy" data-copy="' + esc(code || '') + '" ' +
+          'aria-label="Copy booking code ' + esc(code || '') + '">' +
+        '<span class="code-copy-t">' + esc(code || '') + '</span>' +
+        icon('i-copy') +
+      '</button>' +
       (d.appointmentDate
         ? '<div class="job-rows"><div class="job-row"><span class="lbl">Scheduled</span>' +
           '<span class="val">' + esc(fmtDate(d.appointmentDate)) + '</span></div></div>'
@@ -1340,7 +1357,7 @@
       var openDefault = FINISHED_STAGES.indexOf(d.stage) === -1;
       var open = state.statusOpen[code] === undefined ? openDefault : state.statusOpen[code];
 
-      h += '<div class="card">' +
+      h += '<div class="card card-status' + (open ? ' is-open' : '') + '">' +
         '<button class="status-head" data-status="' + esc(code) + '" ' +
             'aria-expanded="' + (open ? 'true' : 'false') + '">' +
           /* THE STAGE IS NOT REPEATED HERE. It is already the pill in the job
@@ -1696,9 +1713,12 @@
     return '<div class="rule is-strong"></div>' +
       '<div class="price-block">' +
         '<div class="eyebrow" style="margin-bottom:12px">Price breakdown</div>' +
-        moneyRow('Service fee', naira(p.serviceFee),
-                 "Your professional's labour and travel") +
-        moneyRow('Materials', naira(p.materials || 0), p.materialsNote || null) +
+        /* No sub-line on the service fee. "Your professional's labour and
+           travel" is what a service fee IS, so it read as filler under a
+           figure people are checking — and it pushed the line that DOES carry
+           information, the note saying what the materials were, further down. */
+        moneyRow('Service fee', naira(p.serviceFee)) +
+        moneyRow('Material used', naira(p.materials || 0), p.materialsNote || null) +
         moneyRow('Platform', naira(p.platformFee || 0),
                  'What EBUTECH charges for running the job') +
         '<div class="rule"></div>' +

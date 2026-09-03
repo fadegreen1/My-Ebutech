@@ -7,6 +7,10 @@
 'use strict';
 
 const ContactInquiry = require('../models/ContactInquiry');
+/* The worker's public job count moves here from the completion handler — a job
+   is "done" when it is PAID, not when the worker says so. See the note at the
+   increment. */
+const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
@@ -280,6 +284,28 @@ exports.handleWebhook = async (req, res) => {
       job.payment.receiptNumber = `EBR-${ym}-${tail}`;
     }
     await job.save();
+
+    /* THE WORKER'S JOB COUNT, HERE AND NOWHERE ELSE.
+     *
+     * It used to be incremented when the WORKER marked the job complete, which
+     * is their own claim that they finished — the client had not yet agreed to
+     * it with money. So a professional's public profile advertised jobs nobody
+     * had paid for, and that number is what a client reads when they are
+     * deciding whether to let somebody into their house.
+     *
+     * Safe against a replayed webhook because this whole block is: a job
+     * already `paid` returns long before here, so the counter cannot be moved
+     * twice by one payment. Fire-and-forget, like the notifications below — a
+     * failed statistic must never roll back a payment that really did arrive.
+     *
+     * Counts that predate this rule are wrong in the same direction. Fix them
+     * with `node scripts/recount-jobs-completed.js`, which recomputes each
+     * worker's total from the jobs actually paid for. */
+    const settledWorker = job.assignedWorker && job.assignedWorker.id;
+    if (settledWorker) {
+      Worker.updateOne({ _id: settledWorker }, { $inc: { jobsCompleted: 1 } })
+        .catch((e) => logger.warn(`jobsCompleted increment failed for ${job.trackingCode}: ${e.message}`));
+    }
 
     logger.info(`Payment CONFIRMED for job ${job.trackingCode} (₦${job.payment.amount}, ${job.payment.channel})`);
 

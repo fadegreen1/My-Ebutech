@@ -1063,7 +1063,10 @@
         'value="' + esc(draft.service || '') + '" />' +
 
       '<label class="field-label" for="mat-' + id + '" style="margin-top:14px">' +
-        'Materials <span class="faint">— leave empty if none</span></label>' +
+        // The same words the client is shown on their bill. A worker typing
+        // under "Materials" and a client reading "Material used" is one figure
+        // with two names, which is how a query starts.
+        'Material used <span class="faint">— leave empty if none</span></label>' +
       '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' +
         'id="mat-' + id + '" data-materials="' + id + '" ' +
         'placeholder="0" aria-label="Cost of materials in naira" ' +
@@ -1082,7 +1085,7 @@
       '<div class="price-sum" aria-live="polite">' +
         '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
         moneyRow('Service fee', p ? naira(p.service) : '—') +
-        moneyRow('Materials', p ? naira(p.materials) : '—') +
+        moneyRow('Material used', p ? naira(p.materials) : '—') +
         moneyRow('Platform', p ? naira(p.platform) : '—',
                  "EBUTECH's fee for running the job") +
         '<div class="rule"></div>' +
@@ -2201,7 +2204,7 @@
     if (sum) {
       sum.innerHTML = '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
         moneyRow('Service fee', p ? naira(p.service) : '—') +
-        moneyRow('Materials', p ? naira(p.materials) : '—') +
+        moneyRow('Material used', p ? naira(p.materials) : '—') +
         moneyRow('Platform', p ? naira(p.platform) : '—',
                  "EBUTECH's fee for running the job") +
         '<div class="rule"></div>' +

@@ -2688,6 +2688,39 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .detail-head .icon-btn { width: 40px; height: 40px; }
 
+/* A NAV BAR: arrow on the left edge, title centred on the SCREEN.
+   `position: relative` + an absolutely placed arrow, so the title centres on
+   the page rather than on the space left over beside the button — which is
+   what a flex row would do, and what it looked like. */
+[data-portal] .detail-head.is-nav { position: relative; justify-content: center; }
+[data-portal] .detail-head.is-nav .icon-btn {
+  position: absolute; left: calc(var(--sp-wrap-x) - 8px);
+}
+[data-portal] .detail-title {
+  margin: 0; text-align: center;
+  /* Clear of the arrow at both ends, so a long title never runs under it. */
+  padding: 0 44px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* The booking code, as something you TAKE rather than something you read.
+   Quiet until it is hovered or focused: it is a utility on a screen whose job
+   is the booking, not a call to action. */
+[data-portal] .code-copy {
+  display: inline-flex; align-items: center; gap: 7px;
+  margin-top: 12px; padding: 6px 0;
+  min-height: var(--tap);
+  background: none; border: 0; border-radius: 0;
+  font-family: inherit; color: var(--n300); cursor: pointer;
+}
+[data-portal] .code-copy-t {
+  font-size: 12px; font-weight: 700; letter-spacing: .12em;
+  font-variant-numeric: tabular-nums;
+}
+[data-portal] .code-copy svg { width: 15px; height: 15px; }
+[data-portal] .code-copy:hover,
+[data-portal] .code-copy:focus-visible { color: var(--text); }
+
 /* Anything still rendering a bare .screen-title owns its gutter, so a screen
    that has not been given a full masthead is never flush to the glass. */
 [data-portal] .seg { margin: 16px var(--sp-wrap-x) 0; }
@@ -3030,6 +3063,14 @@ button.pill:hover { border-color: var(--gold-line); }
    question most people open this screen to ask.
 
    Square, flat, no fill: it is a heading you can press, not a button. */
+/* THE ROW KEEPS THE 40px TAP FLOOR. Shortening it to 36 was the obvious way to
+   take height out of this block and it is the wrong one: scripts/check-type-
+   floors.js caught it, and the floor is there because a control people press
+   on a phone has a minimum size whatever the layout wants.
+
+   The height came out of the CARD instead, which is where most of it was — an
+   18px band above and below a 40px row is nearly half the block. See
+   `.card-status` below. */
 [data-portal] .status-head {
   display: flex; align-items: center; gap: 12px;
   width: 100%; margin: 0; padding: 0 var(--sp-wrap-x);
@@ -3037,6 +3078,14 @@ button.pill:hover { border-color: var(--gold-line); }
   background: none; border: 0; border-radius: 0;
   font-family: inherit; text-align: left; cursor: pointer;
 }
+
+/* The Status card, tightened. When the ledger is folded this card is one row,
+   and it was carrying a full card's padding around it — a band of empty ground
+   between the job header and the price, on the screen where the price is what
+   the client came back for. Padding only; the row itself is untouched. */
+[data-portal] .card-status { padding-top: 8px; padding-bottom: 8px; }
+/* Open, the ledger needs its own air back underneath the header. */
+[data-portal] .card-status.is-open { padding-bottom: 16px; }
 [data-portal] .status-head .group-title { margin: 0; flex: 0 0 auto; }
 /* Empty on purpose: it pushes the chevron to the far edge so the whole row is
    the target. The stage used to sit here and was removed — it is already the

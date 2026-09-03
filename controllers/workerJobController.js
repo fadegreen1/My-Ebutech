@@ -635,8 +635,12 @@ exports.complete = async (req, res, next) => {
     if (!job.completedAt) job.completedAt = job.stageTimes.completedAt; // legacy field
     await job.save();
 
-    // Count the completed job toward the worker's record (feeds ranking).
-    Worker.updateOne({ _id: req.worker._id }, { $inc: { jobsCompleted: 1 } }).catch(() => {});
+    /* THE JOB COUNT IS NOT INCREMENTED HERE. It moved to the moment payment is
+       CONFIRMED — see paymentController, where the stage becomes `paid`.
+       "Completed" is the worker's own claim that they finished; the client has
+       not yet agreed to it with money. Counting here meant a worker's public
+       profile advertised jobs nobody had paid for, and it is the number a
+       client reads when deciding whether to let somebody into their house. */
 
     logger.info(`Job ${job.trackingCode}: COMPLETED by ${req.worker.workerNumber}, `
       + (pricing

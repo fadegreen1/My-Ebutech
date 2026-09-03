@@ -164,6 +164,10 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .chat-search-in::placeholder', 'pseudo-element'],
   ['[data-portal] .chat-search-in::-webkit-search-cancel-button', 'pseudo-element'],
   ['[data-portal] .chat-search-x:hover', 'hover state'],
+  // The booking code's copy button. The button itself IS swept; these two are
+  // a pointer and a keyboard state, which a passive sweep never enters.
+  ['[data-portal] .code-copy:hover', 'hover state'],
+  ['[data-portal] .code-copy:focus-visible', 'focus state'],
 
   // Transient or failure states the fixture never reaches.
   ['[data-portal] .btn.is-busy', 'only while a request is in flight'],
