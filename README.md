@@ -372,6 +372,12 @@ view cannot be written to, so reading can never become editing. Re-run it if
 the four-hour window ever changes: Mongo stores the pipeline as it was created.
 Verify with `node scripts/check-conversation-view.js`.
 
+**`docs/DATABASE-ACCESS.md` is the runbook** — how to create the view from a
+laptop (Render's free tier has no shell), how to grant somebody the view and
+nothing else, the Atlas trap where a project invitation silently overrides the
+database role you just built, and why payout edits must go through the admin
+dashboard rather than Compass.
+
 On a **phone** a conversation takes the whole screen: the top bar and tab bar
 go while you are in one. On a **desktop** the list and the conversation sit side
 by side, and EBUCHAT is the one view that escapes the 620px reading column.
