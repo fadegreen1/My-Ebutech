@@ -3038,14 +3038,11 @@ button.pill:hover { border-color: var(--gold-line); }
   font-family: inherit; text-align: left; cursor: pointer;
 }
 [data-portal] .status-head .group-title { margin: 0; flex: 0 0 auto; }
-/* The stage takes the middle and pushes the chevron to the edge. Normal case,
-   not caps: it is a value, and the label beside it is already the caps one. */
-[data-portal] .status-now {
-  flex: 1; min-width: 0;
-  font-size: 13px; font-weight: 600; color: var(--text);
-  text-transform: none; letter-spacing: -.01em;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+/* Empty on purpose: it pushes the chevron to the far edge so the whole row is
+   the target. The stage used to sit here and was removed — it is already the
+   pill at the top of the same screen, and saying "Payment due" twice on one
+   screen reads as two facts until you work out it is one. */
+[data-portal] .status-spacer { flex: 1; min-width: 0; }
 [data-portal] .status-chev {
   flex: 0 0 auto; display: inline-flex; color: var(--n300);
   transition: transform .18s ease;

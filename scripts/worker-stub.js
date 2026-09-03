@@ -83,7 +83,29 @@ app.delete('/api/worker/notifications/:id', (q, r) => {
 });
 
 app.get('/api/worker/auth/me', (q, r) => r.json({ status: 'success', data: { worker: Object.assign({}, WORKER, { isAvailable: AVAILABLE, availabilityChangedAt: AVAIL_AT }) } }));
-app.get('/api/worker/jobs', (q, r) => r.json({ status: 'success', data: JOBS }));
+/* WHETHER THIS JOB'S THREAD STILL ACCEPTS MESSAGES.
+ *
+ * Derived per request rather than written onto each fixture, because the stub
+ * MUTATES stages as a check drives a job through its lifecycle — a static
+ * `chat: { canSend: true }` would go on saying yes after a check completed the
+ * job, which is precisely the case the field exists to catch.
+ *
+ * Same rule as the server's threadOpen(): shut once closed or cancelled, and
+ * four hours after completion. */
+const FOUR_HOURS = 4 * 60 * 60 * 1000;
+function chatFor(j) {
+  const done = j.stageTimes && j.stageTimes.completedAt;
+  const shut = ['closed', 'cancelled'].indexOf(j.stage) !== -1
+    || (done && Date.now() - new Date(done).getTime() >= FOUR_HOURS);
+  return {
+    canSend: !shut,
+    closesAt: done ? new Date(new Date(done).getTime() + FOUR_HOURS).toISOString() : null,
+  };
+}
+const withChat = (j) => Object.assign({}, j, { chat: chatFor(j) });
+
+app.get('/api/worker/jobs', (q, r) =>
+  r.json({ status: 'success', data: JOBS.map(withChat) }));
 /* THE PAYOUT ACCOUNT. Missing before, so `#/payout` never got past its
    skeleton — and every rule for the intro block, the account card, the
    confirm-the-name step and the error line came back as dead CSS from
@@ -163,7 +185,7 @@ app.patch('/api/worker/jobs/:id/accept', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
   j.accepted = true;
   if (j.isRemote) j.startCodeSent = true;
-  r.json({ status: 'success', data: j });
+  r.json({ status: 'success', data: withChat(j) });
 });
 app.patch('/api/worker/jobs/:id/on-my-way', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
@@ -180,7 +202,7 @@ app.patch('/api/worker/jobs/:id/on-my-way', (q, r) => {
         source: 'google', updatedAt: new Date().toISOString(), line: 'About 18 min away' }
     : { startedAt: new Date().toISOString(), distanceKm: null, etaMinutes: null,
         source: null, updatedAt: new Date().toISOString(), line: 'On the way' };
-  r.json({ status: 'success', data: j });
+  r.json({ status: 'success', data: withChat(j) });
 });
 let SENT_POSITION = false;
 app.get('/__sent-position', (q, r) => r.json({ sent: SENT_POSITION }));
@@ -209,7 +231,7 @@ app.post('/api/worker/jobs/:id/complete', (q, r) => {
 
 app.post('/api/worker/jobs/:id/validate', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
-  j.stage = 'in_progress'; j.arrivalValidated = true; r.json({ status: 'success', data: j });
+  j.stage = 'in_progress'; j.arrivalValidated = true; r.json({ status: 'success', data: withChat(j) });
 });
 app.get('/api/worker/conversations', (q, r) => r.json({ status: 'success', data: [
   /* Completed, inside the four-hour window — live row, and a countdown in the

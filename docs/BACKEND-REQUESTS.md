@@ -3124,3 +3124,37 @@ and would fold a booking that had only just been placed.
 - **`scripts/account-stub.js`** — seven categories, and `/__reset` answers GET
   as well as POST (a browser-driven check navigates to it; a 404 there resets
   nothing while looking like it worked).
+
+---
+
+## NEW-25 — `chat` on the worker's job payload, and one less duplicated stage ✅ BUILT
+
+### `GET /api/worker/jobs` now carries `chat`
+
+```jsonc
+{ "chat": { "canSend": true, "closesAt": "2026-09-03T14:20:00.000Z" } }
+```
+
+Same shape and the same `threadOpen()` the client's tracker carries (NEW-23).
+The worker app's Message button had no way to know EBUCHAT shuts four hours
+after completion, so it offered a button whose send the API would refuse — the
+mirror image of the fault fixed on the client side. A worker and their client
+now read the same field and cannot disagree about whether there is a
+conversation to open.
+
+`scripts/worker-stub.js` derives it per request rather than writing it onto
+each fixture: the stub mutates stages as a check drives a job through its
+lifecycle, so a static `canSend: true` would go on saying yes after a check
+completed the job — precisely the case the field exists to catch.
+
+### The stage is no longer printed twice on a booking
+
+The Status header carried the current stage, and so does the pill in the job
+header a few hundred pixels above it. One screen saying "Payment due" twice
+reads as two different facts until you work out that it is one. The header
+keeps the label and the chevron; the pill keeps the stage.
+
+Folding the ledger is still safe for the same reason it always was — the answer
+is on the screen, in the place that owns it. `check-account-layout.js` asserts
+exactly that now: the pill is present and says the stage, and the Status header
+does **not** repeat it.

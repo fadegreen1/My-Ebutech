@@ -38,7 +38,7 @@ const { initiatePaymentForJob } = require('./paymentController');
 const { sendSms } = require('../utils/sms');
 const { notifyBooking } = require('../utils/push');
 const arrivalQr = require('../utils/arrivalQr');
-const { unreadByBooking } = require('./jobMessageController');
+const { unreadByBooking, threadOpen, threadClosesAt } = require('./jobMessageController');
 const { readPoint } = require('../utils/geo');
 const { estimate, travelView } = require('../utils/travelEstimate');
 const { priceBreakdown, platformRate, pricingView, MAX_NAIRA } = require('../utils/platformFee');
@@ -85,6 +85,17 @@ function jobView(j) {
     // Whether the client's start code has been issued yet. On a remote job the
     // worker needs to know the client has something to read out to them.
     startCodeSent: !!(j.arrival && j.arrival.sentAt),
+    /* WHETHER THIS THREAD STILL ACCEPTS MESSAGES.
+       EBUCHAT shuts four hours after completion, and no stage on this payload
+       says so on its own — `completed` is both the hour after the work and the
+       week after it. Same shape and the same `threadOpen()` the client's
+       tracker carries, so the worker's Message button and the client's cannot
+       disagree about whether there is a conversation to open. Without it the
+       worker app offered a button whose send the API would refuse. */
+    chat: {
+      canSend: threadOpen(j),
+      closesAt: threadClosesAt(j),
+    },
     // Has this worker confirmed they're taking the job? The stage stays
     // 'assigned' either way — accepting is a timestamp, not a new stage, so
     // nothing downstream had to change.

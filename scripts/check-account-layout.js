@@ -162,6 +162,9 @@ const SIZES = [
         label: head ? (head.textContent || '').replace(/\s+/g, ' ').trim() : '',
         open: head ? head.getAttribute('aria-expanded') === 'true' : null,
         ledger: !!(tl && tl.offsetHeight > 0),
+        // The stage, where it actually belongs: the job header at the top.
+        pill: (document.querySelector('.pill-stage') || {}).textContent
+          ? document.querySelector('.pill-stage').textContent.trim() : '',
         moneyTop: money ? Math.round(money.getBoundingClientRect().top + window.scrollY) : null,
         viewport: window.innerHeight,
       };
@@ -185,8 +188,17 @@ const SIZES = [
     bad('the Status ledger is still open at awaiting_payment — it pushes the bill '
       + 'and the pay button below the fold, which is what the client came back for');
   }
-  if (!/Payment due|Work complete/.test(done.label)) {
-    bad(`a folded Status reads "${done.label}" — folding must hide the history, not the answer`);
+  /* FOLDING HIDES THE HISTORY, NEVER THE ANSWER — and the answer lives in the
+     stage pill at the top of the screen, not on this header. It was on both
+     for a while, a few hundred pixels apart saying the same words, which reads
+     as two facts until you work out it is one. So the assertion is that the
+     pill is there and says the stage, and that the header does NOT repeat it. */
+  if (!done.pill) {
+    bad('a folded Status leaves no stage anywhere on the screen — the job header pill is gone');
+  }
+  if (done.label.replace(/Status/i, '').trim()) {
+    bad(`the Status header reads "${done.label}" — the stage is already the pill above it, `
+      + 'and one screen saying "Payment due" twice reads as two different facts');
   }
 
   // The measurement that matters: the bill has to come up the screen.

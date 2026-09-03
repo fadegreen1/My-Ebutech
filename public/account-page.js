@@ -1343,8 +1343,14 @@
       h += '<div class="card">' +
         '<button class="status-head" data-status="' + esc(code) + '" ' +
             'aria-expanded="' + (open ? 'true' : 'false') + '">' +
+          /* THE STAGE IS NOT REPEATED HERE. It is already the pill in the job
+             header at the top of this screen, and the two sat a few hundred
+             pixels apart saying the same words — "Payment due" twice on one
+             screen reads as two different facts until you work out that it is
+             one. Folding the ledger is still safe for the same reason: the
+             answer is on the screen, in the place that owns it. */
           '<span class="group-title" style="margin:0">Status</span>' +
-          '<span class="status-now">' + esc(STAGE_LABEL[d.stage] || d.stage || '') + '</span>' +
+          '<span class="status-spacer"></span>' +
           '<span class="status-chev' + (open ? ' is-open' : '') + '">' + icon('i-chev') + '</span>' +
         '</button>';
       if (!open) h += '</div>';
