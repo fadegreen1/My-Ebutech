@@ -158,7 +158,7 @@ app.get('/__live/:n', (q, r) => {
 let STAGE_OVERRIDE = null;
 app.get('/__stage/:stage', (q, r) => {
   const ok = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress',
-    'completed', 'awaiting_payment', 'paid', 'closed'];
+    'completed', 'awaiting_payment', 'paid', 'closed', 'cancelled'];
   STAGE_OVERRIDE = ok.indexOf(q.params.stage) !== -1 ? q.params.stage : null;
   r.json({ status: 'success', data: { stage: STAGE_OVERRIDE } });
 });
@@ -230,6 +230,15 @@ const STAGES = {
   // second and third cards would open a detail screen that disagreed with the
   // card the client just tapped.
   'EBU-WORK01': 'in_progress', 'EBU-WEB001': 'in_progress',
+  /* COMPLETED, AND ITS FOUR HOURS ARE UP. The one fixture where the stage and
+     the chat disagree — `completed` looks live, the thread is shut — which is
+     the only way to catch a screen that decides whether to offer "Message your
+     professional" from the stage instead of from `chat.canSend`. It is also in
+     the conversations list, shut there too. */
+  'EBU-TIMEUP': 'completed',
+  // A SECOND rateable booking — see the note on `rateable` below. One is not
+  // enough to catch a rating that follows the client from job to job.
+  'EBU-RATE02': 'closed',
 };
 assertCodes(Object.keys(STAGES), 'the STAGES map');
 /* Every live job in the list must also have a stage here, or tapping its card
@@ -249,7 +258,17 @@ app.get('/api/contact/track/:code', (q, r) => {
   // screen without inventing a code per stage. The bug that prompted this was
   // "tap a pending or former job and it just keeps loading", and the reason
   // nothing caught it is that this stub only ever answered four stages.
-  const stage = q.query.stage || STAGES[c] || 'in_progress';
+  /* THE DETAIL SCREEN HONOURS `/__stage/:s` TOO.
+     It used to retype only the bookings LIST, so a check could put a card at
+     the door and then open it to find a detail screen at a different stage —
+     and there was no way at all to drive the detail through the lifecycle from
+     a browser, because `?stage=` rides on the API call and the account does
+     not send it. Walking one booking from `requested` to `closed` is the only
+     way to see what a screen still shows after it has stopped being useful,
+     which is what scripts/check-stale-ui.js does.
+
+     Sticky, like the other knobs: reset with /__stage/reset. */
+  const stage = q.query.stage || STAGE_OVERRIDE || STAGES[c] || 'in_progress';
   const remote = q.query.remote != null
     ? q.query.remote === '1'
     : (!STAGES[c] && c !== 'EBU-ONSITE');
@@ -262,6 +281,23 @@ app.get('/api/contact/track/:code', (q, r) => {
     createdAt: new Date().toISOString(),
     travel: c === 'EBU-ROAD01' ? TRAVEL : null,
     startCodeSent: remote,
+    /* CAN THIS BOOKING STILL BE MESSAGED. The real tracker computes it with
+       threadOpen(); here it is stated per fixture, and the point of the table
+       is that it does NOT simply track `stage`:
+
+         requested            no worker yet, so nobody to message
+         closed / cancelled   shut by stage
+         EBU-TIMEUP           COMPLETED, and shut — the four hours ran out.
+                              This is the row that catches a screen deciding
+                              from the stage instead of from the server. */
+    chat: {
+      canSend: stage !== 'requested'
+        && ['closed', 'cancelled'].indexOf(stage) === -1
+        && c !== 'EBU-TIMEUP',
+      closesAt: c === 'EBU-TIMEUP'
+        ? new Date(Date.now() - 90 * 60000).toISOString()
+        : (stage === 'completed' ? new Date(Date.now() + 40 * 60000).toISOString() : null),
+    },
     // A PENDING booking has no professional yet. The real API sends null here,
     // and the detail screen had never been handed one.
     assignedWorker: stage === 'requested' ? null
@@ -282,7 +318,13 @@ app.get('/api/contact/track/:code', (q, r) => {
           virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
           checkoutUrl: 'https://checkout.paystack.com/stub' }
       : ((c === 'EBU-RATE01' || c === 'EBU-PAST01') ? { status: 'paid', amount: 25000 } : null),
-    rateable: c === 'EBU-RATE01', rated: c === 'EBU-RATE01' ? RATED : false } });
+    /* TWO rateable bookings, not one. With a single one there was no way to
+       leave a half-picked rating on one job and open another — which is the
+       whole shape of the bug where `state.rateStars` followed the client to a
+       different professional. RATE02 is deliberately never rated, so its form
+       is always fresh. */
+    rateable: c === 'EBU-RATE01' || c === 'EBU-RATE02',
+    rated: c === 'EBU-RATE01' ? RATED : false } });
 });
 
 let THREAD = [

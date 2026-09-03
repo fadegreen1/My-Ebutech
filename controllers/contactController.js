@@ -25,6 +25,11 @@ const { notifyWorker, notifyBooking } = require('../utils/push');
 const { sendSms } = require('../utils/sms');
 const escapeRegex = require('../utils/escapeRegex');
 const { pricingView } = require('../utils/platformFee');
+/* The four-hour EBUCHAT window, from the file that owns it. Required rather
+   than restated: a tracker that disagreed with the messaging endpoints about
+   whether a thread is open would offer a client a row the API then refuses.
+   One-directional — jobMessageController does not require this file back. */
+const { threadOpen, threadClosesAt } = require('./jobMessageController');
 
 // Human-friendly tracking code, e.g. "EBU-K7M2QP". Ambiguous characters
 // (0/O, 1/I/L) are omitted so it's easy to read out and type.
@@ -360,6 +365,29 @@ exports.trackInquiry = async (req, res, next) => {
         // and a ready-made line ever leave.
         travel: travelView(inquiry.travel),
         assignedWorker: worker,
+
+        /* HAS THE CLIENT BEEN GIVEN A START CODE YET.
+           A boolean, never the code — the code itself is gated behind
+           proof of the booking's email or phone (rule 4), and this endpoint is
+           openable by anyone holding the tracking code, the assigned worker
+           included. The worker's own job payload already carries this same
+           flag, so it is not a secret; it is what lets the account decide
+           whether to offer a remote client the "Ready to start" panel. It was
+           missing, so that panel never rendered on a real remote booking —
+           only against a stub that was more generous than the server. */
+        startCodeSent: !!(inquiry.arrival && inquiry.arrival.sentAt),
+
+        /* CAN THIS BOOKING STILL BE TALKED ABOUT.
+           EBUCHAT closes four hours after completion (jobMessageController).
+           Without this the account went on offering "Message your
+           professional" on a thread the API would refuse to accept a message
+           into — a row that leads to a dead end is worse than no row.
+           `closesAt` is here so the account can warn before it goes rather
+           than only after. */
+        chat: {
+          canSend: !!(inquiry.assignedWorker && inquiry.assignedWorker.id) && threadOpen(inquiry),
+          closesAt: threadClosesAt(inquiry),
+        },
         // Payment (safe subset) so the tracker can show the pay screen.
         /* WHAT THE MONEY IS MADE OF. `null` on a booking completed before the
            breakdown existed, and on one not completed at all — both clients

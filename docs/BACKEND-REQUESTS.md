@@ -2887,3 +2887,148 @@ the API has moved on. Nothing can detect that without a database to look at.
 - `scripts/create-conversation-view.js` verifies itself against the real
   database when run: reads the view back, asserts the ordering, and proves a
   write is refused.
+
+---
+
+## NEW-23 — Nothing on a booking outlives its stage ✅ BUILT
+
+A booking screen accumulates. Every block on it was the right thing to show at
+the moment it was written, and then stayed for the rest of the booking's life.
+You only see it by sitting with one booking from `requested` to `closed`, which
+no manual pass and no screenshot ever does.
+
+### The cause: one helper answering two questions
+
+`isActive()` in `account-page.js` was being used for both of these, and they are
+not the same question:
+
+| | |
+|---|---|
+| `isActive(b)` | is this booking still open **business**? At `awaiting_payment`, **yes** — money is owed. |
+| `working(b)` | is a **professional** still involved? At `awaiting_payment`, **no**. At `completed`, no. They finished and left. |
+
+**The rule, now stated once next to `working()`:** anything about the PERSON —
+face, EBUTECH ID, phone, a way to message them — belongs to the second
+question. Anything about the job as BUSINESS — price, payment, rating, rebook —
+belongs to the first. A block added to that screen has to say which it is.
+
+`WORKING_STAGES = ['assigned', 'en_route', 'arrived', 'in_progress']`
+`CHECKABLE_STAGES = ['assigned', 'en_route', 'arrived']`
+
+### What that fixed
+
+- **"Your professional"** now ends when the work does. It was showing on a paid,
+  closed job.
+- **The EBUTECH ID** ends one step earlier, at `checkable()`. It is a door
+  check — "ask to see this before you let anyone in" — so it is spent the
+  moment work starts, and leaving it up turns an instruction into decoration.
+- **The Call button** was on `isActive()`, which includes `awaiting_payment` —
+  the one stage where a client most wants to ring about the bill and the one
+  where they must not. Money goes to EBUTECH (**rule 3**); a phone call between
+  a client and a professional about an invoice is the conversation the payment
+  flow exists to prevent.
+- **The Home hero's professional strip** had the same face, phone and message
+  button, and Home counts `awaiting_payment` as live — correctly, for the
+  booking; wrongly, for the person.
+- **"Message …"** now renders on `chat.canSend` (below), not on a stage guess.
+
+### New on `GET /api/contact/track/:code`
+
+```jsonc
+{
+  "startCodeSent": true,          // has the client been given a start code
+  "chat": {
+    "canSend": true,              // threadOpen() — the SAME rule the POST refuses on
+    "closesAt": "2026-09-03T14:20:00.000Z"
+  }
+}
+```
+
+- **`chat`** — EBUCHAT shuts four hours after completion (NEW-22) and no stage
+  says so on its own: `completed` is both the hour after the work and the week
+  after it. The account was offering "Message Chidi" into a thread the API had
+  already closed, so the send failed *after* the message was typed. Computed by
+  the same `threadOpen()`/`threadClosesAt()` the messaging endpoints use —
+  `contactController` requires them from `jobMessageController` rather than
+  restating the rule.
+- **`startCodeSent`** — a boolean, **never the code** (rule 4 is untouched; the
+  code itself still needs proof of the booking's email or phone). It was
+  missing entirely, so the account's remote "Ready to start" panel — which
+  reads `d.startCodeSent` — **never rendered on a real booking**. Nothing
+  caught it because `scripts/account-stub.js` supplied the field and the server
+  did not: *the stub was more generous than the API*.
+
+### More of the same family
+
+**A cancelled booking still asked for money.** A job priced and then cancelled
+kept its itemised breakdown *and* its outstanding payment request — so "Nothing
+further will happen on it" was followed by a total and a Make payment button.
+Both are now barred at `cancelled`; a payment already *taken* stays visible,
+because that one is the receipt.
+
+**The booking detail never refreshed.** `enterView` fetched only when the cache
+was empty (`if (!state.detail[param])`), so a booking opened a second time was
+served from a copy taken the first time, and the screen whose entire job is to
+say where the professional has got to froze at whatever it said on first open.
+`visibilitychange` reloaded the client, the bookings list and the unread badge —
+but not the detail screen actually on show, so a client who put their phone down
+while somebody was on the way came back to the stage they left. Now: always
+re-fetch on entry (what is cached still paints instantly, so nothing flashes),
+`visibilitychange` includes the open booking, and `startDetailPoll()` keeps a
+booking in `WORKING_STAGES` current every 20s — same self-cancelling shape as
+`startThreadPoll`. Nothing polls past `in_progress`: those transitions happen
+because somebody does something, and come back through `visibilitychange`.
+
+**"Invalid Date" and "₦NaN" could reach the screen.** `fmtDate`,
+`fmtMonthYearShort` and `fmtMonthYear` were wrapped in try/catch, which never
+fired: `new Date('nonsense')` does not throw, it returns an Invalid Date whose
+`.toLocaleDateString()` is the literal string `"Invalid Date"`. `fmtWhen`
+already tested `isNaN`; the other three did not. One `asDate()` helper now.
+`naira()` renders nothing rather than `₦NaN` — two letters where an amount
+should be is worse than a gap somebody can ask about.
+
+### Two more bugs the audit turned up
+
+**Going back from the form lost the category.** `readHash()` upper-cased EVERY
+parameter, from when a booking code was the only one this app took. A category
+is addressed by its Mongo ObjectId — lowercase hex — so back produced an id
+matching nothing and the screen said "That category is gone". It only bit on
+the way *back*: `go()` sets the param directly and never round-trips it. Now
+only `booking` and `chat` params are upper-cased, and codes stay
+case-insensitive.
+
+**A rating followed the client to the next job.** `state.rateStars` is one
+number for the whole app, cleared only after a successful submit. Pick four
+stars, leave without submitting, open another rateable booking: four stars lit,
+Submit enabled, one tap from rating a professional nobody meant to rate at a
+score nobody chose — and that score decides who EBUTECH sends next time. Now
+read through `state.rateStarsFor`, the idiom `rateBusy` and `arrivalErrorFor`
+already used.
+
+### Copy: "Pay by card" → "Make payment"
+
+On both the account and the public tracker, with a line under it: *Card,
+transfer, USSD or bank — choose on the next screen.* The Paystack page behind
+that button takes all four, and in Nigeria the card is the least of them.
+Naming one method told a client without a working card that the button was not
+for them, and sent them looking for a route already on the other side of it.
+
+### Checks
+
+- **`scripts/check-stale-ui.js`** (new) — drives ONE booking through all ten
+  stages and asserts, per block, the window it may appear in. **Both
+  directions**: a block outside its window is a finding, and so is one missing
+  inside it, because "hide it everywhere" passes a staleness check without
+  fixing anything. Plus the chat row against `chat.canSend` on four bookings
+  (including `EBU-TIMEUP` — completed, four hours spent, so the stage still
+  looks live), the Home hero, the star leak, and the payment copy on both
+  surfaces. All 10 faults verified by re-introducing each one.
+- **`scripts/check-navigation.js`** — gained a round-trip section: browse → a
+  category → a service → the form → **back**, then a refresh on the same URL,
+  then a lower-case booking code in the address bar. Written as the journey
+  rather than as a unit test of `readHash`, because that is how it was found.
+- **`scripts/account-stub.js`** — `/__stage/:s` now retypes the DETAIL screen as
+  well as the list (it could only retype the list, so nothing could drive the
+  detail through the lifecycle from a browser); `cancelled` added to it;
+  `chat` served per fixture; `EBU-TIMEUP` and a second rateable `EBU-RATE02`
+  added.

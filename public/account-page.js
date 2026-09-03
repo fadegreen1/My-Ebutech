@@ -54,8 +54,12 @@
     arrivalBusy: null,
     arrivalError: null,
     arrivalErrorFor: null,
-    // The rating being composed. One at a time — you are looking at one job.
+    /* The rating being composed, and WHICH BOOKING it is for. "One at a time —
+       you are looking at one job" was true of the screen and not of the state:
+       the stars stayed picked when you left, so the next rateable job opened
+       pre-rated. `rateStarsFor` is what ties them to one booking. */
     rateStars: 0,
+    rateStarsFor: null,
     rateBusy: null,
     rateError: null,
     // Book-a-service, held in state rather than read off the DOM: this view
@@ -86,6 +90,8 @@
     threadError: null,
     sending: false,
     threadTimer: null,
+    // The poll that keeps an open, MOVING booking honest — see startDetailPoll.
+    detailTimer: null,
     chatDraft: '',
   };
 
@@ -98,30 +104,45 @@
 
   function naira(n) {
     if (n == null || n === '') return '';
-    return '₦' + Number(n || 0).toLocaleString('en-NG');
+    // Anything unparseable renders NOTHING, not "₦NaN". A price is the one
+    // thing on this screen a client acts on, and two letters where the amount
+    // should be is worse than an empty space they can ask about.
+    var v = Number(n);
+    return isFinite(v) ? '₦' + v.toLocaleString('en-NG') : '';
+  }
+
+  /**
+   * A parsed date, or null.
+   *
+   * THE try/catch WAS NOT DOING WHAT IT LOOKED LIKE IT WAS DOING.
+   * `new Date('nonsense')` does not throw — it returns an Invalid Date, and
+   * `.toLocaleDateString()` on one returns the literal string "Invalid Date".
+   * So a malformed or missing timestamp rendered those two words into the
+   * screen, in the place a date belongs, and the catch never fired. `fmtWhen`
+   * already tested `isNaN`; these three did not. One helper now, so they
+   * cannot disagree again.
+   */
+  function asDate(iso) {
+    if (!iso) return null;
+    var d = new Date(iso);
+    return isNaN(d.getTime()) ? null : d;
   }
 
   function fmtDate(iso) {
-    if (!iso) return '';
-    try {
-      return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
-    } catch (e) { return ''; }
+    var d = asDate(iso);
+    return d ? d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   }
 
   /** "Mar 2026" — the short form, for places that are a tile rather than a
       sentence. fmtMonthYear() keeps the long name for prose. */
   function fmtMonthYearShort(iso) {
-    if (!iso) return '';
-    try {
-      return new Date(iso).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' });
-    } catch (e) { return ''; }
+    var d = asDate(iso);
+    return d ? d.toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }) : '';
   }
 
   function fmtMonthYear(iso) {
-    if (!iso) return '';
-    try {
-      return new Date(iso).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' });
-    } catch (e) { return ''; }
+    var d = asDate(iso);
+    return d ? d.toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }) : '';
   }
 
   function greeting() {
@@ -412,6 +433,42 @@
     }, 12000);
   }
 
+  function stopDetailPoll() {
+    if (state.detailTimer) { clearInterval(state.detailTimer); state.detailTimer = null; }
+  }
+
+  /**
+   * Keep an OPEN, MOVING booking up to date while somebody is watching it.
+   *
+   * `state.detail[code]` was fetched once and then cached for the life of the
+   * session, and `enterView` only fetched when the cache was empty. So a client
+   * watching the screen while their electrician drives to them saw the stage
+   * pill, the progress ledger and the ETA line freeze at whatever they were the
+   * first time the booking was opened — on a screen whose entire job is to say
+   * where the professional has got to. Leaving and coming back did not help:
+   * the cache answered again.
+   *
+   * ONLY WHILE IT IS MOVING. A booking at `awaiting_payment` or `closed` is not
+   * going to change on its own, and a poll on every past job would be a request
+   * every twenty seconds for a screen nothing can happen on. Same shape as
+   * `startThreadPoll` above: it checks it is still the screen on show and stops
+   * itself otherwise, so leaving the view cannot leave a timer running.
+   */
+  function startDetailPoll(code) {
+    stopDetailPoll();
+    state.detailTimer = setInterval(function () {
+      if (state.view !== 'booking' || state.param !== code) { stopDetailPoll(); return; }
+      var d = state.detail[code];
+      /* WORKING_STAGES, not UNDERWAY: `assigned → en_route` is the transition a
+         client is most often sitting there waiting for, and UNDERWAY starts one
+         step later. Everything past `in_progress` changes because somebody does
+         something — completing, paying — and those come back through
+         visibilitychange rather than needing a clock. */
+      if (d && WORKING_STAGES.indexOf(d.stage) === -1) { stopDetailPoll(); return; }
+      loadDetail(code).then(render);
+    }, 20000);
+  }
+
   function loadConfig() {
     return fetch('/api/app-config', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
@@ -513,6 +570,43 @@
   }
 
   function isActive(b) { return ACTIVE_STAGES.indexOf(b.stage) !== -1; }
+
+  /* ── WHAT STILL EARNS ITS PLACE, AND WHEN ────────────────────────────────
+   *
+   * A booking screen accumulates. Every block on it was the right thing to
+   * show at the moment it was written, and then stayed on screen for the rest
+   * of the booking's life. So a finished job ended up offering an EBUTECH ID
+   * to check at a door nobody is coming to, a Call button to a professional
+   * who has gone home, and a "Message …" row into a thread the API had
+   * already closed four hours earlier.
+   *
+   * The cause was one conflation. `isActive()` was answering two questions:
+   *
+   *   isActive(b)  — is this booking still open BUSINESS?  At
+   *                  `awaiting_payment`, yes: money is owed on it.
+   *   working(b)   — is a PROFESSIONAL still involved in it?  At
+   *                  `awaiting_payment`, no. At `completed`, no. The work is
+   *                  finished and they have left.
+   *
+   * Anything about the person — their face, their ID, their phone number, a
+   * way to message them — belongs to the second question. Anything about the
+   * job as a piece of business — the price, the payment, the rating, rebooking
+   * — belongs to the first. A new block added to this screen has to say which
+   * it is, and use the matching helper.
+   *
+   * (The chat is the one that cannot be derived from the stage alone: it shuts
+   * four hours after completion, so the server sends `chat.canSend` and the
+   * screen renders that. See `chatLink()`.)
+   */
+  var WORKING_STAGES = ['assigned', 'en_route', 'arrived', 'in_progress'];
+  function working(b) { return WORKING_STAGES.indexOf(b && b.stage) !== -1; }
+
+  /* An ID you check somebody against is a thing you need BEFORE you let them
+   * in, not a souvenir afterwards. Once work has started they are already
+   * inside and the check has happened — on a remote job, likewise, once they
+   * have the start code the identity question is settled. */
+  var CHECKABLE_STAGES = ['assigned', 'en_route', 'arrived'];
+  function checkable(b) { return CHECKABLE_STAGES.indexOf(b && b.stage) !== -1; }
 
   function stagePill(stage) {
     return '<span class="pill pill-stage" style="--stage-c: var(--stage-' + esc(stage) +
@@ -737,7 +831,12 @@
             '</button>'
           : '') +
 
-        (w && w.name ? liveHeroPro(b, w) : '') +
+        /* The professional strip — face, phone, message — only while one is
+           actually working on this. A booking sits in `awaiting_payment` on
+           this hero for as long as it takes somebody to pay, and it was
+           offering a call and a message to a person who finished and left.
+           `working()` rather than `isActive()`; see the note by that helper. */
+        (w && w.name && working(b) ? liveHeroPro(b, w) : '') +
 
         '<div class="tks">' + ticks + '</div>' +
         '<div class="tks-cap">' +
@@ -1259,8 +1358,14 @@
       h += '</div>';
     }
 
-    // The professional — the face and the code the customer checks at the door.
-    if (d.assignedWorker && d.assignedWorker.name) {
+    /* The professional — the face and the code the customer checks at the door.
+       ONLY WHILE ONE IS WORKING ON THIS. Everything in this card is about a
+       person who is on their way, at the door, or in the room: recognising
+       them, checking their ID against them, calling them. Once the work is
+       finished none of that is true any more, and the two blocks that still
+       name them — the rating card and "Book … again" — carry the name where
+       it is actually needed. See the note by `working()`. */
+    if (d.assignedWorker && d.assignedWorker.name && working({ stage: d.stage })) {
       var w = d.assignedWorker;
       h += '<div class="card">' +
         '<div class="group-title" style="margin:0 0 12px 0">Your professional</div>' +
@@ -1275,7 +1380,11 @@
               : '') +
           '</div>' +
         '</div>' +
-        (w.verificationCode
+        /* The ID goes one step before the card does. It is a door check —
+           "ask to see this before you let anyone in" — so it is spent the
+           moment work starts, and leaving it up turns an instruction into
+           decoration. See `checkable()`. */
+        (w.verificationCode && checkable({ stage: d.stage })
           ? '<div class="verify-box">' +
               '<div class="small faint">Their EBUTECH ID</div>' +
               '<div class="verify-code">' + esc(w.verificationCode) + '</div>' +
@@ -1286,7 +1395,14 @@
                 : 'Ask to see this before you let anyone in. It must match.') + '</p>' +
             '</div>'
           : '') +
-        (w.phone && isActive({ stage: d.stage })
+        /* Calling used to be offered through `awaiting_payment` too, which is
+           the one stage where a client most wants to ring somebody and the one
+           where they must not: the work is done, the money is owed to EBUTECH,
+           and a phone call about a bill between a client and a professional is
+           exactly the conversation the payment flow exists to prevent. The
+           card no longer renders at all by then, and this is the second lock
+           on it. */
+        (w.phone && working({ stage: d.stage })
           ? '<a class="btn btn-quiet" style="margin-top:12px" href="tel:' + esc(w.phone) + '">' +
             icon('i-phone') + ' Call ' + esc(w.name.split(' ')[0]) + '</a>'
           : '') +
@@ -1305,8 +1421,13 @@
        cannot come apart. */
     h += priceBlock(d);
 
-    // Payment.
-    if (d.payment && d.payment.status && d.payment.status !== 'none') {
+    /* Payment. NOT ON A CANCELLED BOOKING, unless it was already paid — an
+       outstanding request on a cancelled job would put a "Make payment" button
+       under the words "Nothing further will happen on it", which is how a
+       client ends up paying for work nobody is going to do. A payment already
+       taken stays visible: that one they need, for the receipt. */
+    if (d.payment && d.payment.status && d.payment.status !== 'none'
+        && (!cancelled || d.payment.status === 'paid')) {
       var paid = d.payment.status === 'paid';
       h += '<div class="card">' +
         '<div class="group-title" style="margin:0 0 8px 0">Payment</div>' +
@@ -1371,10 +1492,18 @@
       '</div>';
     }
     if (p.checkoutUrl) {
-      // Paystack's own hosted page, so this one genuinely does leave: a card
-      // form must live on the processor's origin, never ours.
+      /* Paystack's own hosted page, so this one genuinely does leave: a card
+         form must live on the processor's origin, never ours.
+
+         "PAY BY CARD" WAS WRONG ABOUT WHAT IS BEHIND IT. That page offers
+         card, bank transfer, USSD and a direct bank debit — and in Nigeria the
+         card is the least of those. Naming one method told a client without a
+         working card that this button was not for them, and sent them looking
+         for a route that was already on the other side of it. */
       out += '<a class="btn" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
-        'href="' + esc(p.checkoutUrl) + '">Pay by card ' + icon('i-arrow') + '</a>';
+        'href="' + esc(p.checkoutUrl) + '">Make payment ' + icon('i-arrow') + '</a>' +
+        '<p class="hint" style="margin-top:8px">Card, transfer, USSD or bank — ' +
+          'choose on the next screen.</p>';
     }
     if (!out) {
       out = '<p class="hint" style="margin-top:10px">Payment details are being prepared. ' +
@@ -1385,7 +1514,20 @@
 
   /* ── Rating, inside the account ───────────────────────────────────────── */
   function rateCard(code) {
-    var picked = state.rateStars || 0;
+    /* THE STARS BELONG TO ONE BOOKING, and `state.rateStars` is a single
+       number shared by the whole app.
+     *
+     * Tap four stars on one job, leave without submitting, open another
+     * rateable job: the second form opened with four stars already lit and
+     * Submit already enabled. One more tap and somebody has rated a
+     * professional they never meant to rate, at a score they never chose —
+     * and that score decides who EBUTECH sends next time, so it is not a
+     * cosmetic leak.
+     *
+     * Read through the code the stars were picked FOR, the same idiom
+     * `rateBusy` and `arrivalErrorFor` already use here. Nothing has to
+     * remember to reset it: a different booking simply does not match. */
+    var picked = state.rateStarsFor === code ? (state.rateStars || 0) : 0;
     var stars = '';
     for (var i = 1; i <= 5; i += 1) {
       // The fill is cumulative (every star up to the choice looks lit), but the
@@ -1413,7 +1555,9 @@
   }
 
   function submitRating(code) {
-    if (!state.rateStars) return;
+    // The stars on screen, not a number left over from another booking — the
+    // same guard rateCard() renders through.
+    if (!state.rateStars || state.rateStarsFor !== code) return;
     var box = document.querySelector('[data-rate-comment]');
     var comment = box ? String(box.value || '').trim() : '';
     state.rateBusy = code;
@@ -1472,6 +1616,12 @@
    * The app does exactly this in app/(client)/booking/[code].tsx.
    */
   function priceBlock(d) {
+    /* NOTHING IS OWED ON A CANCELLED BOOKING. A job priced and then cancelled
+       kept its breakdown — so the screen that says "Nothing further will happen
+       on it" was followed by an itemised bill and a total. Whatever the reason
+       for the cancellation, presenting somebody with a price for work that is
+       not going to happen is the wrong sentence to put under that one. */
+    if (d && d.stage === 'cancelled') return '';
     var p = d && d.pricing;
     var owed = d && ['completed', 'awaiting_payment', 'paid', 'closed'].indexOf(d.stage) !== -1;
     if (!p && !owed) return '';
@@ -1592,8 +1742,24 @@
   // The booking page links into the conversation rather than embedding it. A
   // thread wedged into a tracker fights for the same scroll as the progress
   // and the payment, and a long one buries both.
+  /**
+   * "Message <name>", while there is still a thread to message into.
+   *
+   * THE SERVER DECIDES, and it has to: EBUCHAT shuts four hours after the job
+   * is completed, and no stage on this payload says so on its own —
+   * `completed` is both the hour after the work and the week after it. So the
+   * tracker sends `chat.canSend`, computed by the same `threadOpen()` the
+   * messaging endpoints refuse on, and this renders that.
+   *
+   * Offering the row anyway was the worst version of this: a client taps
+   * "Message Chidi", types out a question about the bill, and the send is
+   * rejected. The conversation is still readable in EBUCHAT, which is where a
+   * record belongs — it just is not advertised from a booking as if it were
+   * still a way to reach somebody.
+   */
   function chatLink(code, d) {
     if (!d.assignedWorker) return '';
+    if (!(d.chat && d.chat.canSend)) return '';
     var unread = (state.unreadByCode && state.unreadByCode[code]) || 0;
     return '<button class="row row-chat" data-chat="' + esc(code) + '">' +
       '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
@@ -3062,8 +3228,18 @@
    */
   function enterView(view, param) {
     stopThreadPoll();
+    stopDetailPoll();
     if (view === 'booking' && param) {
-      if (!state.detail[param]) loadDetail(param).then(render);
+      /* ALWAYS re-fetch, not only when the cache is empty.
+         `if (!state.detail[param])` meant a booking opened a second time was
+         served from a copy taken the first time — so somebody who checked on
+         their job, went to Home, and came back was shown the stage it was at
+         several minutes ago. What is already cached still renders instantly
+         (viewBooking only draws a skeleton when there is nothing at all), so
+         this refreshes behind the screen rather than flashing it. */
+      loadDetail(param).then(render);
+      // And keep it live while it is moving — see startDetailPoll.
+      startDetailPoll(param);
       // Only the unread badge is needed here now; the conversation itself
       // lives in EBUCHAT.
       if (!state.conversations) loadConversations().then(render);
@@ -3142,13 +3318,27 @@
     var v = parts[0] || 'home';
     if (!VIEWS[v]) v = 'home';
     var p = parts[1] ? decodeURIComponent(parts[1]) : null;
-    // A booking code is the only parameter this app takes, so anything that is
-    // not one is dropped rather than passed into a request.
     if (v === 'booking' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }
     // A conversation is addressed by booking code too, so anything else is
     // dropped rather than passed into a request.
     if (v === 'chat' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
-    return { view: v, param: p ? String(p).toUpperCase() : null };
+
+    /* UPPER-CASE THE BOOKING CODES, AND ONLY THOSE.
+     *
+     * A booking code is case-insensitive — somebody typing `ebu-ab12cd` into
+     * the address bar should land on their booking — so those are normalised.
+     *
+     * This used to upper-case EVERY parameter, from when a booking code was
+     * the only one this app took. `#/category/<id>` carries a Mongo ObjectId,
+     * which is LOWERCASE HEX: upper-casing it produced an id that matches no
+     * category, and the screen said "That category is gone".
+     *
+     * It only bit on the way BACK, which is what made it look like a
+     * navigation bug rather than a parsing one: go('category', id) sets the
+     * param directly and renders fine, and it is only popstate — browse, open
+     * a service, then press back — and a refresh that re-read the hash. */
+    var CODE_PARAM = { booking: 1, chat: 1 };
+    return { view: v, param: p ? (CODE_PARAM[v] ? String(p).toUpperCase() : String(p)) : null };
   }
 
   window.addEventListener('popstate', function () {
@@ -3355,6 +3545,9 @@
     var star = t.closest('[data-star]');
     if (star) {
       state.rateStars = Number(star.dataset.star) || 0;
+      // WHICH booking these stars are for. Without it they follow you to the
+      // next rateable job — see the note in rateCard().
+      state.rateStarsFor = state.param;
       state.rateError = null;
       // Full render is right here: picking a star lights the ones below it and
       // enables the submit button, and the comment box is empty at this point
@@ -3840,9 +4033,14 @@
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && state.client) {
-      Promise.all([
-        loadClient().catch(function () {}), loadBookings(), loadNotifUnread(),
-      ]).then(render);
+      var jobs = [loadClient().catch(function () {}), loadBookings(), loadNotifUnread()];
+      /* AND THE BOOKING BEING LOOKED AT. This refreshed the list and the badge
+         but not the detail screen on show — so a client who put their phone
+         down while a professional was on the way, and picked it up when the
+         doorbell went, came back to the same stage they left. The one screen
+         they were actually watching was the one that did not update. */
+      if (state.view === 'booking' && state.param) jobs.push(loadDetail(state.param));
+      Promise.all(jobs).then(render);
     }
   });
 })();

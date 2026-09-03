@@ -315,7 +315,12 @@
     return '<div class="track-card track-pay">' +
 availableAmount(p) +
       acct +
-      (p.checkoutUrl ? '<a class="btn btn-primary pay-btn" href="' + esc(p.checkoutUrl) + '">Pay securely online</a>' : '') +
+      // The same words as the account's button (`payDetails` in
+      // account-page.js). It is the same action against the same Paystack
+      // page, and a client who sees one surface today and the other tomorrow
+      // should not have to work out whether they are the same thing.
+      (p.checkoutUrl ? '<a class="btn btn-primary pay-btn" href="' + esc(p.checkoutUrl) + '">Make payment</a>' +
+        '<p class="pay-note">Card, transfer, USSD or bank — choose on the next screen.</p>' : '') +
       '<p class="pay-warn">Pay only this amount, only to the EBUTECH account or secure link above. Never pay a worker or a personal account directly.</p>' +
     '</div>';
   }

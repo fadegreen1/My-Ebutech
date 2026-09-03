@@ -472,6 +472,28 @@ is what makes a marketplace feel like it is taking something.
 
 Verify with `node scripts/check-price-breakdown.js`.
 
+### Nothing on a booking outlives its stage
+
+`isActive()` in `account-page.js` answers "is this booking still open
+**business**?" — which is true at `awaiting_payment`, because money is owed.
+`working()` answers a different question: "is a **professional** still
+involved?" — which is false there, and false at `completed`.
+
+Anything about the PERSON (their face, their EBUTECH ID, their phone, a way to
+message them) belongs to `working()`. Anything about the job as BUSINESS
+(price, payment, rating, rebook) belongs to `isActive()`. Conflating them left
+a finished job offering an ID to check at a door nobody was coming to, and a
+Call button at `awaiting_payment` — the one stage where a client most wants to
+ring about the bill and the one where they must not (rule 3).
+
+The chat row is the exception that cannot be derived from a stage at all: it
+shuts four hours after completion, so the tracker sends `chat.canSend` and the
+screen renders that. `GET /api/contact/track/:code` carries `chat` and
+`startCodeSent` for exactly this. Verify with
+`node scripts/check-stale-ui.js` — it walks one booking through all ten stages
+and asserts both directions, because hiding a block everywhere passes a
+staleness check without fixing anything.
+
 ### Running the checks
 
     sh scripts/stubs.sh        # account 4601, worker 4602, admin 4603

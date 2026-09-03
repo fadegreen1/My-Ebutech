@@ -98,7 +98,12 @@ function threadClosesAt(booking) {
   return new Date(at + OPEN_AFTER_COMPLETION_MS).toISOString();
 }
 
+/* Exported so every surface answers the same question with the same function.
+   The tracker (`contactController.trackInquiry`) uses both to tell the account
+   whether the "Message your professional" row still leads anywhere — a row
+   offering something the API will refuse is worse than no row. */
 exports.threadOpen = threadOpen;
+exports.threadClosesAt = threadClosesAt;
 exports.OPEN_AFTER_COMPLETION_MS = OPEN_AFTER_COMPLETION_MS;
 
 /**
