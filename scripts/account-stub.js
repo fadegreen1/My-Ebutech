@@ -60,6 +60,23 @@ const TREE = [
                 { _id: 'svc-ten', name: 'End of tenancy clean', deliveryMode: 'inherit', isRemote: false } ] },
   { _id: 'cat-ac', name: 'AC and Refrigeration', segments: [], deliveryMode: 'onsite', isRemote: false,
     services: [ { _id: 'svc-ac', name: 'AC servicing', deliveryMode: 'inherit', isRemote: false } ] },
+  /* SEVEN, WHICH IS WHAT PRODUCTION HAS, AND SIX WAS NOT ENOUGH.
+     Home's browse takes `slice(0, 7)` and adds a "More" tile, so a full
+     catalogue draws EIGHT tiles — and eight in a three-column grid leaves one
+     cell empty. The grid's hairlines are the container background showing
+     through 1px gaps, so that empty cell painted a solid grey block on every
+     screen wide enough for three columns.
+
+     With five categories the fixture drew six tiles, which divides evenly into
+     both two and three columns, so the bug could not appear here at all. The
+     stub was quietly rendering a nicer grid than the product. */
+  { _id: 'cat-cctv', name: 'CCTV and Security Systems', segments: [], deliveryMode: 'onsite', isRemote: false,
+    services: [ { _id: 'svc-cctv', name: 'CCTV installation', deliveryMode: 'inherit', isRemote: false } ] },
+  { _id: 'cat-solar', name: 'Solar and Inverters', segments: [], deliveryMode: 'onsite', isRemote: false,
+    services: [ { _id: 'svc-inv', name: 'Inverter installation', deliveryMode: 'inherit', isRemote: false },
+                { _id: 'svc-batt', name: 'Battery installation', deliveryMode: 'inherit', isRemote: false } ] },
+  { _id: 'cat-furn', name: 'Furniture and Interior', segments: [], deliveryMode: 'onsite', isRemote: false,
+    services: [ { _id: 'svc-fit', name: 'Fitted wardrobe', deliveryMode: 'inherit', isRemote: false } ] },
 ];
 
 app.get('/api/client/auth/me', (q, r) => r.json({
@@ -500,8 +517,15 @@ app.post('/api/client/me/photo', (q, r) =>
 app.post('/api/client/devices', (q, r) => r.json({ status: 'success' }));
 app.delete('/api/client/devices/:token', (q, r) => r.json({ status: 'success' }));
 
-// See the note in worker-stub.js — a run must mean the same thing every time.
-app.post('/__reset', (q, r) => {
+/* See the note in worker-stub.js — a run must mean the same thing every time.
+ *
+ * GET AS WELL AS POST. The node-side checks POST it; a check driving a real
+ * browser navigates to it, and a 404 there resets nothing while looking like
+ * it worked. Exactly the trap the worker stub already documents: rating
+ * EBU-RATE01 in one check left the next one with no form to press, and it
+ * reported "this check cannot run" rather than a wrong answer only because
+ * that guard happened to be there. */
+app.all('/__reset', (q, r) => {
   // Rating is one-way in the real API too, so a run that rates EBU-RATE01
   // leaves the next run with no form to press. Same stale-stub trap as the
   // worker portal's job stages — see scripts/README.

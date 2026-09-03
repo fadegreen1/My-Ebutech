@@ -3032,3 +3032,95 @@ for them, and sent them looking for a route already on the other side of it.
   detail through the lifecycle from a browser); `cancelled` added to it;
   `chat` served per fixture; `EBU-TIMEUP` and a second rateable `EBU-RATE02`
   added.
+
+---
+
+## NEW-24 — Three measurements the account got wrong ✅ BUILT
+
+All three were reported from a real screen and every existing check walked past
+them, because each is a **measurement** and the checks were asking about
+presence.
+
+### 1. The search bar sat 24px left of everything else
+
+`.isearch` is drawn full-bleed with a negative side margin. **`width: 100%`
+does not stretch into a negative margin — it keeps the padded column's width
+and SLIDES.** So the bar was flush with the category tiles on the left and 48px
+short of them on the right.
+
+`.lv-cue` (the gold arrival cue) had the identical fault, and an earlier
+`width: auto` "fix" on it never worked: **a `<button>` is a form control and
+Chrome sizes one to its content whatever `display: flex` says.** That left the
+cue 260px wide in a 760px column — still live until now.
+
+Both now state the width as what it is — `calc(100% + var(--sp-wrap-x) * 2)` —
+with the margin beside it in the same rule. The inline `style="margin:…"` came
+out of `account-page.js`: half a measurement in a template and half in a
+stylesheet is how they drifted.
+
+### 2. An empty grid cell painted a grey block
+
+The browse grid drew its hairlines the cheap way: a container painted `--hair`
+showing through `gap: 1px`. Invisible while the last row is full; a solid
+rectangle when it is not. Home shows seven categories plus a **More** tile —
+eight tiles, which leaves one cell empty in a three-column grid, on every
+screen wide enough for three columns.
+
+Each tile now carries its own top and left rule and the container is just
+background, so an incomplete row paints nothing **at any tile count and any
+number of columns**. That is the property that matters: the next category an
+admin adds must not be able to bring it back.
+
+**The stub could not reproduce it.** Five categories drew six tiles, which
+divides evenly into both two and three columns — so the fixture rendered a
+nicer grid than the product. It now carries seven, like production.
+
+### 3. "Progress" → "Status", and it folds once the work is done
+
+Ten ruled entries is the right amount of room while somebody is on their way —
+it is the screen, and watching it is the point. It is the wrong amount the
+moment the work is finished, because what the client wants then is directly
+underneath it: the price breakdown and the button that pays it. They had to
+scroll past the whole record to reach what they came back for.
+
+- **Folds automatically** from `completed` onward (`FINISHED_STAGES`), open
+  before that — including `requested`, where there is no bill competing for the
+  space and folding would hide the only content on the screen.
+- **Reopens on a tap**, remembered per booking in `state.statusOpen[code]`.
+- **The header carries the current stage either way**, so folding hides the
+  history and never the answer: *"Status · Work complete"* is the whole
+  question most people open the screen to ask.
+- **"Status", not "Progress".** A progress bar is a thing that fills up; a
+  status is a thing you check. This is the second.
+
+Measured: the price block moves from **1166px to 398px** on an 800px screen.
+
+### A third predicate, and why there are three
+
+`account-page.js` now distinguishes three questions that were being answered by
+one helper:
+
+| | true when |
+|---|---|
+| `isActive(b)` | the booking is still open **business** — includes `awaiting_payment` |
+| `working(b)` | a **professional** is still involved — `assigned`…`in_progress` |
+| `FINISHED_STAGES` | the **work is over** — `completed` onward |
+
+The Status fold is the third, not the second: `working()` starts at `assigned`
+and would fold a booking that had only just been placed.
+
+### Checks
+
+- **`scripts/check-account-layout.js`** (new) — measures, rather than asking
+  what exists: full-bleed blocks share both edges with the grid at three
+  widths; an empty grid cell's painted colour equals the page ground (asserted
+  as the property, plus a guard that the fixture actually *produces* an empty
+  cell, or the check proves nothing); and the price block's scroll position
+  folded vs open. 8 faults verified by re-introducing each.
+- **`scripts/check-stale-ui.js`** — its block table now separates the Status
+  **header** (every non-cancelled stage) from the **ledger** (open stages
+  only), and it resets the stub first: rating is one-way, so any earlier check
+  that pressed Submit left it with no rating form.
+- **`scripts/account-stub.js`** — seven categories, and `/__reset` answers GET
+  as well as POST (a browser-driven check navigates to it; a 404 there resets
+  nothing while looking like it worked).

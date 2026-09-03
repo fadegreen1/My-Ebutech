@@ -92,6 +92,11 @@
     threadTimer: null,
     // The poll that keeps an open, MOVING booking honest — see startDetailPoll.
     detailTimer: null,
+    /* Whether the Status ledger is open, PER BOOKING. Absent means "whatever
+       the stage says" — open while somebody is working, folded away after. A
+       client who opens it on a finished job keeps it open on that job only,
+       which is the useful memory; nothing leaks to the next booking. */
+    statusOpen: {},
     chatDraft: '',
   };
 
@@ -608,6 +613,13 @@
   var CHECKABLE_STAGES = ['assigned', 'en_route', 'arrived'];
   function checkable(b) { return CHECKABLE_STAGES.indexOf(b && b.stage) !== -1; }
 
+  /* The work is over. Distinct from both of the above: a professional stopped
+     being involved at `completed`, but the BOOKING is still open business
+     until it is paid. This is the line the Status ledger folds on — from here
+     the screen is about money, and ten ruled entries between the client and
+     the pay button is ten entries in the way. */
+  var FINISHED_STAGES = ['completed', 'awaiting_payment', 'paid', 'closed', 'cancelled'];
+
   function stagePill(stage) {
     return '<span class="pill pill-stage" style="--stage-c: var(--stage-' + esc(stage) +
       ', var(--text-dim))">' + esc(STAGE_LABEL[stage] || stage) + '</span>';
@@ -942,7 +954,10 @@
     return '<div class="sec" style="padding-bottom:0">' +
       // #/search, not #/book. Tapping a search field and landing on a form
       // is the single most confusing thing this screen did.
-      '<button class="isearch" data-go="search" style="margin:0 calc(var(--sp-wrap-x) * -1)">' +
+      // The full-bleed pull lives in .isearch now, with the width that matches
+      // it — half a measurement here and half in the stylesheet is how the bar
+      // ended up 48px short on one side.
+      '<button class="isearch" data-go="search">' +
         icon('i-search') +
         '<span class="isearch-ph">Fan repairs, leaking tap, deep clean…</span>' +
       '</button>' +
@@ -1297,8 +1312,44 @@
          of lading than to a progress bar, which is honest, because a booking
          IS a record of what was agreed and what has happened since. Same
          component as the app's, in the same order, with the same widths. */
-      h += '<div class="card"><div class="group-title" style="margin:0 0 12px 0">Progress</div>';
-      h += '<div class="tl">' + journey.map(function (step, i) {
+      /* STATUS, AND IT FOLDS AWAY ONCE THE JOB STOPS MOVING.
+       *
+       * Ten ruled entries is the right amount of room while a professional is
+       * on their way — it is the screen, and watching it is the point. It is
+       * the wrong amount of room the moment the work is finished, because what
+       * a client wants then is directly underneath it: what they are being
+       * charged, and the button that pays it. They had to scroll past the
+       * whole record to reach the one thing they came back for.
+       *
+       * So it collapses on its own when nobody is working on the job any more
+       * (`working()` — the same line that decides whether the professional's
+       * card is still relevant), and opens on a tap. The header carries the
+       * current stage either way, so collapsing hides the history and never
+       * the answer: "Status · Work complete" is the whole question most people
+       * are asking.
+       *
+       * "Status", not "Progress". A progress bar is a thing that fills up; a
+       * status is a thing you check. This is the second. */
+      /* OPEN UNTIL THE WORK IS FINISHED — not `working()`.
+         `working()` starts at `assigned`, which would fold the ledger on a
+         booking that has only just been placed. There is no bill on that
+         screen competing for the space, so folding buys nothing and hides the
+         only thing on it: a client who has just booked and wants to know what
+         happens next. The rule is the one that was asked for — it folds when
+         the job is done and the money comes into view. */
+      var openDefault = FINISHED_STAGES.indexOf(d.stage) === -1;
+      var open = state.statusOpen[code] === undefined ? openDefault : state.statusOpen[code];
+
+      h += '<div class="card">' +
+        '<button class="status-head" data-status="' + esc(code) + '" ' +
+            'aria-expanded="' + (open ? 'true' : 'false') + '">' +
+          '<span class="group-title" style="margin:0">Status</span>' +
+          '<span class="status-now">' + esc(STAGE_LABEL[d.stage] || d.stage || '') + '</span>' +
+          '<span class="status-chev' + (open ? ' is-open' : '') + '">' + icon('i-chev') + '</span>' +
+        '</button>';
+      if (!open) h += '</div>';
+      if (open) {
+      h += '<div class="tl" style="margin-top:12px">' + journey.map(function (step, i) {
         var done = i < idx, now = i === idx;
         var settled = now && (d.stage === 'paid' || d.stage === 'closed');
 
@@ -1356,6 +1407,7 @@
           'your start code.</p>';
       }
       h += '</div>';
+      }  // end: the ledger only renders while Status is open
     }
 
     /* The professional — the face and the code the customer checks at the door.
@@ -3541,6 +3593,21 @@
 
     var arr = t.closest('[data-arrival]');
     if (arr) { fetchArrivalCode(arr.dataset.arrival); return; }
+
+    /* Open or fold the Status ledger. Read the CURRENT state the same way
+       viewBooking does — through the stage default — so the first tap on a
+       finished booking opens it rather than doing nothing. */
+    var st = t.closest('[data-status]');
+    if (st) {
+      var sc = st.dataset.status;
+      var dd = state.detail[sc];
+      var wasOpen = state.statusOpen[sc] === undefined
+        ? FINISHED_STAGES.indexOf(dd && dd.stage) === -1
+        : state.statusOpen[sc];
+      state.statusOpen[sc] = !wasOpen;
+      render();
+      return;
+    }
 
     var star = t.closest('[data-star]');
     if (star) {

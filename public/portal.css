@@ -2783,8 +2783,15 @@ button.pill:hover { border-color: var(--gold-line); }
    `width: 100%` pinned the box to the CONTENT width and then shifted the whole
    thing 18px left, so it bled past the left edge and stopped 18px short of the
    right one. It is a flex container, so auto fills. */
+/* The arrival cue, full-bleed like .isearch and for the same reason — see the
+   long note there. `width: auto` was the previous attempt at this and it does
+   not work on a BUTTON: Chrome sizes a form control to its content whatever
+   `display: flex` says, so the gold bar was 260px of "Show your arrival code"
+   floating in a 760px column instead of the band across the card it is drawn
+   as. The width is stated as the column plus both pulls. */
 [data-portal] .lv-cue {
-  display: flex; align-items: center; gap: 10px; width: auto;
+  display: flex; align-items: center; gap: 10px;
+  width: calc(100% + var(--sp-wrap-x) * 2);
   margin-top: 16px; padding: 13px var(--sp-wrap-x);
   margin-left: calc(var(--sp-wrap-x) * -1); margin-right: calc(var(--sp-wrap-x) * -1);
   background: var(--gold-soft);
@@ -2885,17 +2892,41 @@ button.pill:hover { border-color: var(--gold-line); }
    A grid of categories, each a hairline box. No counts on the tiles: a
    number next to "Electrical" tells a client how many rows are in our
    database, which is our business and not theirs. */
+/* THE HAIRLINES COME FROM THE TILES, NOT FROM A BACKGROUND BEHIND THEM.
+ *
+ * This grid used to draw its lines the cheap way: `gap: 1px` over a container
+ * painted `--hair`, so the background showed through the seams. It looks
+ * identical while the last row is full — and paints a SOLID GREY BLOCK in
+ * every cell that has no tile in it the moment it is not.
+ *
+ * Which is not a rare state. Home shows seven categories plus a More tile;
+ * eight tiles in a three-column grid leave one cell empty, so every screen
+ * wide enough for three columns had an ash rectangle sitting in the grid. It
+ * survived because the fixture had five categories — six tiles, which divides
+ * evenly into both two and three columns — so the stub drew a nicer grid than
+ * the product did.
+ *
+ * Now each tile carries its own top and left rule and the container is just
+ * background. An incomplete row paints nothing, at ANY tile count and any
+ * number of columns, which is the property that matters: the next category
+ * the admin adds must not be able to bring this back. */
 [data-portal] .cats {
   display: grid; grid-template-columns: repeat(2, 1fr);
-  gap: 1px; background: var(--hair);
+  gap: 0; background: var(--bg);
   border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
 }
 [data-portal] .cat {
   display: flex; align-items: center; gap: 12px;
   padding: 16px var(--sp-wrap-x);
-  background: var(--bg); border: 0; text-align: left;
+  background: var(--bg); text-align: left;
+  border: 0;
+  /* Between rows and between columns. The container already draws the outer
+     top and bottom, so the first row and the first column drop theirs. */
+  border-top: 1px solid var(--hair); border-left: 1px solid var(--hair);
   font-family: inherit; color: var(--text); cursor: pointer; min-height: 62px;
 }
+[data-portal] .cat:nth-child(-n+2) { border-top: 0; }
+[data-portal] .cat:nth-child(2n+1) { border-left: 0; }
 [data-portal] .cat:hover { background: rgba(255, 255, 255, 0.04); }
 [data-portal] .cat-ic {
   width: 34px; height: 34px; flex: 0 0 auto;
@@ -2905,10 +2936,28 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .cat-ic svg { width: 18px; height: 18px; }
 [data-portal] .cat-t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; min-width: 0; }
 
-/* The search box that opens Book a service. */
+/* The search box that opens Book a service.
+ *
+ * IT BLEEDS TO THE SCREEN EDGES, and the width says so out loud.
+ *
+ * It used to be `width: 100%` with the pull applied as an inline style on the
+ * element (`margin: 0 calc(var(--sp-wrap-x) * -1)`). A fixed 100% width does
+ * not stretch into a negative margin — it stays the width of the padded column
+ * and SLIDES LEFT instead. So the bar sat flush with the category tiles on the
+ * left and fell 48px short of them on the right: out of line with everything
+ * above and below it, which is exactly what it looked like.
+ *
+ * `width: auto` is the fix for a div and NOT for this: a <button> is a form
+ * control, and Chrome sizes one to its content whatever `display: flex` says.
+ * That shrank the bar to the width of its placeholder text.
+ *
+ * So the width is stated as what it actually is — the column plus both pulls —
+ * and the margin lives here beside it rather than in a template, so the two
+ * halves of one measurement cannot drift apart again. */
 [data-portal] .isearch {
-  display: flex; align-items: center; gap: 11px; width: 100%;
-  margin: 0; padding: 15px var(--sp-wrap-x);
+  display: flex; align-items: center; gap: 11px;
+  width: calc(100% + var(--sp-wrap-x) * 2);
+  margin: 0 calc(var(--sp-wrap-x) * -1); padding: 15px var(--sp-wrap-x);
   background: rgba(255, 255, 255, 0.05);
   border: 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
   border-radius: 0; text-align: left; font-family: inherit; cursor: pointer;
@@ -2973,6 +3022,41 @@ button.pill:hover { border-color: var(--gold-line); }
    WIDTHS ARE FIXED, not intrinsic. The index and time columns are hard
    widths so every row's label starts and ends on the same two verticals; a
    ledger whose columns drift is just a list. */
+/* ── The Status header, which folds the ledger away ────────────────────────
+   A whole row, tappable across its width, carrying three things: the label,
+   the stage it is at, and which way it is about to go. The stage is on the
+   header rather than only inside the ledger so that folding it hides the
+   HISTORY and never the ANSWER — "Status · Work complete" is the whole
+   question most people open this screen to ask.
+
+   Square, flat, no fill: it is a heading you can press, not a button. */
+[data-portal] .status-head {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; margin: 0; padding: 0 var(--sp-wrap-x);
+  min-height: var(--tap);
+  background: none; border: 0; border-radius: 0;
+  font-family: inherit; text-align: left; cursor: pointer;
+}
+[data-portal] .status-head .group-title { margin: 0; flex: 0 0 auto; }
+/* The stage takes the middle and pushes the chevron to the edge. Normal case,
+   not caps: it is a value, and the label beside it is already the caps one. */
+[data-portal] .status-now {
+  flex: 1; min-width: 0;
+  font-size: 13px; font-weight: 600; color: var(--text);
+  text-transform: none; letter-spacing: -.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+[data-portal] .status-chev {
+  flex: 0 0 auto; display: inline-flex; color: var(--n300);
+  transition: transform .18s ease;
+}
+[data-portal] .status-chev svg { width: 16px; height: 16px; }
+/* Down when the ledger is open, so the chevron points at what it controls. */
+[data-portal] .status-chev.is-open { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .status-chev { transition: none; }
+}
+
 [data-portal] .tl { padding: 0 var(--sp-wrap-x); }
 [data-portal] .tl-row {
   display: flex; align-items: flex-start; gap: 14px;
@@ -3552,8 +3636,15 @@ button.pill:hover { border-color: var(--gold-line); }
     --sp-wrap-x: 24px;
     --fs-display: 46px;
   }
-  /* Three across once there is room; the tile stops being a wide, empty bar. */
+  /* Three across once there is room; the tile stops being a wide, empty bar.
+     The row/column rules move with the column count — see the note by .cats.
+     Order matters and they are all the same specificity: put the left rule
+     back on every odd tile (the two-column rule above took it off) before
+     taking it off the first of each three. */
   [data-portal] .cats { grid-template-columns: repeat(3, 1fr); }
+  [data-portal] .cat:nth-child(-n+3) { border-top: 0; }
+  [data-portal] .cat:nth-child(2n+1) { border-left: 1px solid var(--hair); }
+  [data-portal] .cat:nth-child(3n+1) { border-left: 0; }
   [data-portal] .empty { padding-top: 72px; }
 }
 

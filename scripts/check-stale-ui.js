@@ -88,11 +88,23 @@ const BLOCKS = [
     why: 'it is the code for the person standing at the door, in the minute they are there',
   },
   {
-    name: 'the Progress ledger',
-    sel: '.tl',
+    /* The header is on every booking that has a journey at all. Folding the
+       ledger must never take this with it: it carries the current stage, which
+       is the question most people open the screen to ask. */
+    name: 'the Status header',
+    sel: '.status-head',
     when: STAGES.filter((s) => s !== 'cancelled'),
     why: 'a cancelled booking gets a plain statement instead — walking somebody '
        + 'through steps that will never happen is worse than saying so',
+  },
+  {
+    /* The ledger itself folds once the work is done, so the price and the pay
+       button are not ten ruled entries down the page. Open before that. */
+    name: 'the Status ledger',
+    sel: '.tl',
+    when: ['requested', 'assigned', 'en_route', 'arrived', 'in_progress'],
+    why: 'once the work is finished the screen is about money, and the record '
+       + 'in front of the bill is the record in the way — it folds, and reopens on a tap',
   },
   {
     name: 'the cancelled notice',
@@ -118,6 +130,11 @@ async function blocksOn(pg) {
   const browser = await chromium.launch({ executablePath: EXEC });
   const ctx = await browser.newContext(PHONE);
   const pg = await ctx.newPage();
+  /* PUT THE FIXTURE BACK FIRST. Rating is one-way, here and in the real API,
+     so any earlier check that pressed Submit on EBU-RATE01 leaves this one
+     with no rating form and section 5 testing nothing. A check that depends on
+     fixture state has to set it, not hope. */
+  await pg.goto(`${ORIGIN}/__reset`, { waitUntil: 'domcontentloaded' }).catch(() => {});
   const pageErrs = [];
   pg.on('pageerror', (e) => pageErrs.push('PAGEERROR ' + e.message));
   pg.on('console', (m) => { if (m.type() === 'error' && !/404|favicon|no-such-photo/.test(m.text())) pageErrs.push(m.text()); });
