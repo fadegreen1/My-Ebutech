@@ -3474,3 +3474,122 @@ about this section has actually arrived.
 a short list now and at 700px tall it scrolls under 400px, so those tests were
 measuring the end-of-page rule instead of the hide threshold. `check-dead-css`
 sweeps the three new routes.
+
+---
+
+## NEW-30 — EBUPAY is real: a wallet, a ledger, and four failsafes ✅ BUILT (backend + website)
+
+**This is the money subsystem.** Read `utils/wallet.js`'s header before
+touching any of it — every rule lives there, and this section is the contract
+the app reads.
+
+### The shape
+
+| | |
+|---|---|
+| `models/Wallet.js` | one per client. `balanceKobo` is a **cache**; the ledger is the truth. |
+| `models/WalletEntry.js` | append-only ledger, signed amounts in **kobo**, `reference` uniquely indexed. |
+| `utils/wallet.js` | the engine. **Nothing else in the codebase may move a balance.** |
+| `controllers/walletController.js` | the HTTP surface: whose money, what the job costs, giving it back. |
+
+### The four failsafes
+
+1. **The balance moves only under a condition, atomically.** A debit is one
+   `findOneAndUpdate` with `balanceKobo: { $gte: amount }` **in the filter**.
+   The naive read-then-write is the bug in the brief: two requests both read
+   ₦2,000, both decide ₦1,500 is affordable, and EBUTECH has paid ₦3,000 out of
+   ₦2,000. There is no read-then-write in the engine.
+2. **Every movement claims a reference before it touches a balance.**
+   `JOB:<code>` for a payment, `PSK:<paystack ref>` for a top-up,
+   `REV:<ref>` for a reversal. A replayed webhook, a double-tapped Pay button
+   and two phones on one account all lose that race in the database.
+3. **The amount is never the client's to decide.** `payJob` recomputes from the
+   job; the request body's opinion is not read.
+4. **A debit that does not settle a job is given back.** There is no
+   transaction spanning the wallet and the job, so it is compensated instead —
+   and `reverse()` refuses to reverse anything that never posted, because that
+   would mint money.
+
+Plus reconciliation: `deriveBalanceKobo()` sums the ledger and
+`scripts/check-wallet.js` fails on any drift from the cached balance.
+
+### Endpoints (all behind `protectClient`)
+
+```
+GET   /api/client/wallet             → { balance, balanceKobo, currency, status,
+                                         hasPin, lifetimeFunded, lifetimeSpent,
+                                         funding: { accountNumber, bankName,
+                                                    accountName } | null,
+                                         minimumTopUp }
+GET   /api/client/wallet/entries?limit=50
+                                     → [{ id, kind, amount (SIGNED), balanceAfter,
+                                          status, jobCode, channel, note, at }]
+      kind: topup | payment | refund | reversal | adjustment
+      status: pending | posted | failed
+POST  /api/client/wallet/funding-account   → the wallet view, with `funding` set.
+                                         Idempotent. 503 when Paystack has no key.
+POST  /api/client/wallet/pin  { pin, currentPin? }
+                                     → the wallet view. `currentPin` REQUIRED
+                                       once a PIN exists. 400 on a weak PIN,
+                                       401 wrong, 429 locked.
+POST  /api/client/wallet/pay  { code, pin }
+      200 { paid: true, receiptNumber, wallet }   — or { alreadyPaid: true }
+      402 INSUFFICIENT_FUNDS { shortfall, wallet } | WALLET_FROZEN
+      428 PIN_REQUIRED    (no PIN set yet)
+      401 PIN_WRONG { message carries tries left } · 429 PIN_LOCKED
+      409 no bill yet · 404 not your booking
+```
+
+### Funding
+
+Tap Add money → a Paystack **dedicated virtual account** is created for the
+wallet and shown. The client transfers any amount; the signed webhook credits
+what actually arrived. **No amount field**: asking "how much?" first creates an
+expectation the transfer then has to match, and a mismatch is the pending-limbo
+this avoids.
+
+**The wallet's Paystack customer is deliberately its own**, created against a
+`you+ebupay@…` alias. Paystack keys customers by email and gives each one
+dedicated account, so a wallet created against the plain address would be handed
+the SAME account number as that client's per-job virtual account — and an
+inbound transfer would be genuinely ambiguous. The webhook matches a top-up on
+the **receiver account number**, before any job fallback, and
+`createFundingAccount` refuses to store a number that already belongs to a job.
+
+### One settle path
+
+`paymentController.settleJobAsPaid(job, { channel, gatewayReference, req })` is
+now the ONE way a job becomes paid — card, transfer and EBUPAY all end there,
+so the receipt number, the worker's `jobsCompleted`, the emails and both push
+notifications are identical however the client paid. It is idempotent and it
+**throws** rather than swallowing, because the EBUPAY caller has already taken
+the money and needs to know to give it back.
+
+### Still open
+
+- **No push on a top-up.** `utils/push.js` addresses a client by BOOKING (a
+  booking can be placed with no account), and a top-up belongs to no booking.
+  Reaching "this client's devices" needs a helper that shares the addressing
+  rule `notifyBooking` and `jobMessageController.clientOwns` already use —
+  worth doing, not worth a fourth copy of that rule written in a hurry.
+- **Withdrawal is not built and should not be** until somebody has thought
+  about fraud: paying money OUT to a client is a different regulatory posture
+  from collecting it.
+- **`pending` ledger entries** are a crash between claiming a reference and
+  moving the balance — milliseconds wide. `check-wallet.js` reports any that
+  survive; a sweeper that reconciles them automatically is not built.
+
+### Verified
+
+`scripts/check-wallet.js` — ten scenarios against the real engine, including
+**twenty concurrent payments against a balance covering three** (exactly three
+post, the balance lands on zero). `scripts/verify-wallet.js` rewrites the engine
+**seven** ways — starting with the read-then-write from the brief — and requires
+the check to fail on every one. All seven caught.
+
+There is no MongoDB in the build environment, so those run against an in-memory
+harness that reproduces the three database behaviours the engine depends on
+(atomic `findOneAndUpdate`, a unique index, and real interleaving). That proves
+the engine given those behaviours; it does not prove MongoDB provides them,
+which is documented behaviour we rely on. Named here so the scope is not
+mistaken.

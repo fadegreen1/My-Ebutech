@@ -142,44 +142,48 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
   await go('#/home-settings');
   {
     const rows = await labels(pg);
-    for (const want of ['Payment due', 'Book again', 'Browse services']) {
+    for (const want of ['Live bookings', 'Payment due', 'Book again']) {
       check(rows.includes(want), `"${want}" is here`,
         `"${want}" is missing from Homepage settings`);
     }
+    /* THE CATEGORY GRID IS NOT SWITCHABLE. It is how somebody who does not
+       know what to search for gets started — the product's front door rather
+       than a section competing for space. */
+    check(!rows.includes('Browse services'),
+      'the category grid is not offered as a switch',
+      'Browse services is switchable again');
 
     const switches = await pg.$$eval('input[data-home-pref]', (els) =>
       els.map((e) => e.dataset.homePref + ':' + (e.checked ? 'on' : 'off')));
-    check(switches.join(',') === 'owed:on,again:on,browse:on',
+    check(switches.join(',') === 'live:on,owed:on,again:on',
       'all three switches default on',
       `switches read "${switches.join(',')}", expected all three on by default`);
 
-    /* EACH SWITCH SHOWS THE THING IT SWITCHES. Three names alone ask somebody
-       to hold a picture of their own Home screen in their head and match
-       against it. */
+    /* NO PREVIEW THUMBNAILS. Each switch briefly carried a miniature of the
+       Home section it controls — an icon block, a gold eyebrow and grey bars.
+       The intent was choosing by looking; what it produced was three abstract
+       boxes of rectangles that had to be decoded before they explained
+       anything, and a reader who has to work out what a picture means is worse
+       off than one reading three plain words. */
     const previews = await pg.$$eval('.pv', (e) => e.length);
-    check(previews === 3, 'each switch has a preview of what it shows',
-      `${previews} previews for 3 switches — a name alone is not a picture`);
-
-    /* AND THE PREVIEW CARRIES NO DATA. A miniature with an invented ₦ figure
-       and a made-up professional's name is indistinguishable from a real
-       booking at a glance, which is the one thing a settings screen must never
-       look like. */
-    const pvText = await pg.$$eval('.pv', (els) =>
-      els.map((e) => e.innerText.trim()).join(' '));
-    check(!/₦|\d/.test(pvText), 'the previews carry no figures or names',
-      `a preview shows "${pvText}" — that reads as a real booking, not as a layout`);
+    check(previews === 0, 'no abstract preview boxes',
+      `${previews} preview boxes are back — they had to be decoded to be read`);
   }
 
   console.log('\n2c. Payment settings and Legal are behind their own rows');
   {
     await go('#/payment-settings');
     const pay = await labels(pg);
-    check(pay.join('|') === 'EBUPAY', 'Payment settings is the EBUPAY row and nothing else',
+    /* THE PIN, NOT A DOOR TO THE WALLET. EBUPAY is already a tab, permanently
+       in the bar, so a row pushing to it was a second way to reach somewhere
+       one tap away and left this screen with nothing of its own. */
+    check(pay.length === 1 && /payment PIN/i.test(pay[0]),
+      `Payment settings is the PIN and nothing else ("${pay[0]}")`,
       `Payment settings reads "${pay.join(' · ')}"`);
     const payWords = await pg.evaluate(() =>
       (document.querySelector('#view').innerText.match(/\S+/g) || []).length);
-    check(payWords <= 18, `${payWords} words`,
-      `${payWords} words on Payment settings — it explained how paying already works`);
+    check(payWords <= 40, `${payWords} words`,
+      `${payWords} words on Payment settings`);
 
     await go('#/legal');
     const docs = await pg.$$eval('#view a.row', (e) => e.length);
@@ -192,33 +196,43 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
      perfectly and Home could ignore it. */
   {
     await go('#/home');
-    const before = await pg.$$eval('.cats .cat', (e) => e.length);
-    check(before > 0, `Home shows ${before} category tiles to begin with`,
-      'Home shows no category tiles at all — this check cannot prove anything');
+    const before = await pg.$$eval('[class*="lv-"]', (e) => e.length);
+    check(before > 0, `Home shows the live-job block to begin with (${before} parts)`,
+      'Home shows no live job at all — this check cannot prove anything');
 
     await go('#/home-settings');
-    await pg.click('input[data-home-pref="browse"]');
+    await pg.click('input[data-home-pref="live"]');
     await pg.waitForTimeout(200);
 
     await go('#/home');
-    const after = await pg.$$eval('.cats .cat', (e) => e.length);
-    check(after === 0, 'switching Browse off removes the grid from Home',
-      `Browse is switched off and Home still paints ${after} tiles — the switch does nothing`);
+    const after = await pg.$$eval('[class*="lv-"]', (e) => e.length);
+    check(after === 0, 'switching Live bookings off removes it from Home',
+      `Live bookings is off and Home still paints ${after} parts of it — the switch does nothing`);
+
+    /* AND THE CATEGORY GRID DID NOT MOVE. Measured HERE, with the switch off,
+       not after it is restored: a grid wrongly gated on this preference looks
+       perfectly normal once the switch is back on, so checking at the end
+       proves nothing. The grid is not switchable at all — it is the product's
+       front door — so nothing anybody does on that screen may take it away. */
+    const gridWhileOff = await pg.$$eval('.cats .cat', (e) => e.length);
+    check(gridWhileOff > 0, `the category grid is untouched by it (${gridWhileOff} tiles)`,
+      'turning Live bookings off also removed the category grid — the grid is not switchable');
 
     // And it SURVIVES a reload, which is the difference between a preference
     // and a thing that resets the moment somebody closes the tab.
     await go('#/home');
-    const afterReload = await pg.$$eval('.cats .cat', (e) => e.length);
+    const afterReload = await pg.$$eval('[class*="lv-"]', (e) => e.length);
     check(afterReload === 0, 'and it survives a reload',
       'the preference was forgotten on reload — it is not being stored');
 
     await go('#/home-settings');
-    await pg.click('input[data-home-pref="browse"]');
+    await pg.click('input[data-home-pref="live"]');
     await pg.waitForTimeout(200);
     await go('#/home');
-    const restored = await pg.$$eval('.cats .cat', (e) => e.length);
-    check(restored === before, 'switching it back on brings the grid back',
-      `switched back on and Home paints ${restored} tiles, expected ${before}`);
+    const restored = await pg.$$eval('[class*="lv-"]', (e) => e.length);
+    check(restored === before, 'switching it back on brings it back',
+      `switched back on and Home paints ${restored} parts, expected ${before}`);
+
   }
 
   /* ── 3. Customer care ───────────────────────────────────────────────── */
@@ -254,30 +268,71 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       'tapping a question did not open it — nineteen answers are unreachable');
   }
 
-  /* ── 4. EBUPAY ──────────────────────────────────────────────────────── */
+  /* ── 4. EBUPAY, the wallet ───────────────────────────────────────────
+   *
+   * It was a placeholder saying COMING SOON. It is a real wallet now, and the
+   * things that can go wrong are different: a balance that renders as zero
+   * while it loads, a PIN prompt that does not appear on a wallet without one,
+   * an activity list that hides a failed attempt.
+   */
   console.log('\n4. EBUPAY');
   await go('#/ebupay');
   {
     const text = await pg.evaluate(() => document.querySelector('#view').innerText);
-    check(/coming soon/i.test(text), 'it says it is not built yet',
-      'the EBUPAY tab does not say it is unbuilt — a wallet with no balance reads as lost money');
-    check(!/₦/.test(text), 'no invented figure',
-      'the EBUPAY tab shows an amount, and there is no balance on the server to show');
-    check(/bookings/i.test(text), 'it points at the screen that does take payment today',
-      'the EBUPAY tab is a poster with no way out');
 
-    /* THREE ELEMENTS, AND NOTHING ELSE. The page carried feature steps, a
-       paragraph on paying today and a safety note — all true, none of it
-       built, which reads as a brochure for a product that does not exist. The
-       word count is the test: prose creeps back one sentence at a time. */
-    const words = text.trim().split(/\s+/).filter(Boolean).length;
-    check(words <= 12, `${words} words on the whole screen`,
-      `${words} words on EBUPAY — the marketing copy has come back`);
+    /* THE BALANCE IS THE SCREEN. Somebody opened this to see one number. */
+    const amount = await pg.$eval('.wal-amount', (e) => e.textContent.trim()).catch(() => null);
+    check(/₦/.test(amount || ''), `the balance is shown (${amount})`,
+      'no balance on the EBUPAY screen');
+    /* AND IT IS THE SERVER'S FIGURE, not a zero this screen invented while it
+       waited. A wallet that flashes ₦0.00 has told somebody their money is
+       gone, for one frame. */
+    check(!/^₦\s*0(\.00)?$/.test(amount || ''), 'and it is not a placeholder zero',
+      'the balance rendered as ₦0 against a funded wallet');
+
+    const size = await pg.$eval('.wal-amount', (e) => parseFloat(getComputedStyle(e).fontSize))
+      .catch(() => 0);
+    check(size >= 36, `it is set large enough to be the point of the screen (${Math.round(size)}px)`,
+      `the balance renders at ${Math.round(size)}px — it is the reason somebody opened this`);
+
+    const acts = await pg.$$eval('.wal-act', (els) => els.map((e) => e.innerText.trim()));
+    check(acts.length === 2, `two actions under the thumb: ${acts.join(' · ')}`,
+      `${acts.length} actions on the wallet, expected 2`);
+
+    check(/activity/i.test(text), 'the ledger is on the screen',
+      'no activity list — a balance with no history cannot answer "where did it go"');
+    const rows = await pg.$$eval('.wal-row', (e) => e.length);
+    check(rows >= 3, `${rows} movements listed`, `${rows} movements listed, expected the fixture's 3`);
+
+    /* A WALLET WITH NO PIN SAYS SO. Without a PIN nothing can be paid from
+       the balance, and a client discovering that at the moment they try to pay
+       has been let down by this screen. */
+    const prompt = await pg.$('[data-pin-set]');
+    check(Boolean(prompt), 'a wallet with no PIN prompts for one',
+      'no PIN prompt on a wallet that cannot pay for anything yet');
 
     const lit = await pg.$$eval('.tab[aria-selected="true"] span', (e) =>
       e.map((x) => x.textContent.trim())[0]);
     check(lit === 'EBUPAY', 'the EBUPAY tab lights itself',
       `the lit tab on #/ebupay is "${lit}"`);
+  }
+
+  /* ── 4b. Adding money hands over an account number ────────────────────── */
+  console.log('\n4b. Adding money');
+  {
+    await go('#/ebupay');
+    await pg.click('[data-fund]');
+    await pg.waitForTimeout(700);
+    const acct = await pg.$eval('.wal-acct-no', (e) => e.textContent.replace(/\s+/g, ''))
+      .catch(() => null);
+    check(/^\d{10}$/.test(acct || ''), `a 10-digit account number to transfer to (${acct})`,
+      'no account number in the Add money sheet — there is nothing to transfer to');
+    /* NO AMOUNT FIELD, deliberately: the client transfers what they like and
+       the webhook credits what actually arrived. Asking "how much?" first
+       creates an expectation the transfer then has to match. */
+    const fields = await pg.$$eval('.sheet input', (e) => e.length).catch(() => 0);
+    check(fields === 0, 'and no amount to commit to first',
+      'the Add money sheet asks for an amount the transfer would then have to match');
   }
 
   /* ── 5. Five tabs, in the brief's order, each reaching its view ──────── */
@@ -369,12 +424,15 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       `EBUCHAT renders at ${Math.round(caps)}px against Bookings' ${Math.round(plain)}px `
       + '— it reads as a heading that failed to load, not as an optical correction');
 
-    /* And EBUPAY, which is the whole of its screen, is bigger still. */
+    /* EBUPAY HAS NO SCREEN TITLE, and that is right: the balance IS the
+       screen, so a heading above it would be a second thing competing with
+       the one number somebody opened the tab for. It is set larger than any
+       screen title. */
     await go('#/ebupay');
-    const pay = await pg.$eval('.mast-title', (e) => parseFloat(getComputedStyle(e).fontSize));
-    check(pay > plain, `EBUPAY renders at ${Math.round(pay)}px, larger than a screen title`,
-      `EBUPAY renders at ${Math.round(pay)}px against a ${Math.round(plain)}px screen title `
-      + '— on an otherwise empty screen it floats rather than fills');
+    const pay = await pg.$eval('.wal-amount', (e) => parseFloat(getComputedStyle(e).fontSize));
+    check(pay > plain, `the balance renders at ${Math.round(pay)}px, larger than a screen title`,
+      `the balance renders at ${Math.round(pay)}px against a ${Math.round(plain)}px screen `
+      + 'title — it is the reason somebody opened the tab');
   }
 
   /* Any JS error at all invalidates everything above: a screen that threw

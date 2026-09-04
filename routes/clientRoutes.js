@@ -10,6 +10,7 @@ const auth = require('../controllers/clientAuthController');
 const client = require('../controllers/clientController');
 const jobMessages = require('../controllers/jobMessageController');
 const notifications = require('../controllers/notificationController');
+const wallet = require('../controllers/walletController');
 const { protectClient } = require('../middleware/clientAuth');
 const { uploadClientAvatar } = require('../middleware/avatarUpload');
 
@@ -131,6 +132,44 @@ router.post('/bookings/:code/messages', protectClient, jobMessages.clientSend);
 router.post('/addresses', protectClient, client.addAddress);
 router.delete('/addresses/:id', protectClient, client.deleteAddress);
 router.patch('/addresses/:id/default', protectClient, client.setDefaultAddress);
+
+/* ── EBUPAY ──────────────────────────────────────────────────────────────────
+ *
+ * The client's prepaid balance. Every route is behind protectClient — there is
+ * no such thing as an anonymous wallet — and the two that move money or guess
+ * at a PIN carry their own limiter on top.
+ *
+ * DECLARED ABOVE `/:code`, like the notification feed above it, or "wallet" is
+ * read as a booking code.
+ */
+
+/* A PIN is four digits: ten thousand possibilities, which an unthrottled
+   endpoint hands over in under a minute. The wallet locks itself after 5 wrong
+   tries (utils/wallet.js), and this stops the same attacker walking a hundred
+   wallets in parallel from one address. */
+const walletPinLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/* Creating a funding account calls Paystack twice. It is idempotent, so the
+   limit is about not hammering a third party rather than about correctness. */
+const walletSetupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: { status: 'fail', message: 'Please try again in a little while.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+router.get('/wallet', protectClient, wallet.getWallet);
+router.get('/wallet/entries', protectClient, wallet.getEntries);
+router.post('/wallet/funding-account', walletSetupLimiter, protectClient, wallet.createFundingAccount);
+router.post('/wallet/pin', walletPinLimiter, protectClient, wallet.setPin);
+router.post('/wallet/pay', walletPinLimiter, protectClient, wallet.payJob);
 
 // ── Push devices ────────────────────────────────────────────────────────────
 router.post('/devices', protectClient, client.registerDevice);

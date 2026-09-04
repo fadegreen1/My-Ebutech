@@ -27,12 +27,12 @@ const F = {
    was never injected and a "caught" result would be meaningless. */
 const FAULTS = [
   ['a Home switch that changes nothing',
-    'js', '(hp.browse ? homeBrowse() : \'\') +', 'homeBrowse() +'],
+    'js', "(hp.live ? homeLive(live) : '') +", 'homeLive(live) +'],
   ['the preference never written',
     'js', 'window.localStorage.setItem(HOME_PREF_KEY, JSON.stringify(next));', 'void next;'],
   ['a preference defaulting to off',
-    'js', "var out = { owed: true, again: true, browse: true };",
-    "var out = { owed: true, again: true, browse: false };"],
+    'js', "var out = { owed: true, again: true, live: true };",
+    "var out = { owed: true, again: true, live: false };"],
   ['a moved row left behind on the account',
     'js', "h += group('App', [",
     "h += group('Help', [rowBtn('i-chat', 'Chat on WhatsApp', '', 'data-invite')]);\n    h += group('App', ["],
@@ -53,10 +53,17 @@ const FAULTS = [
   ['the Settings row losing its gear',
     'js', "rowBtn('i-gear', 'Settings', '', 'data-go=\"settings\"')",
     "rowBtn('i-cog', 'Settings', '', 'data-go=\"settings\"')"],
-  /* The previews gone, leaving three bare names to match against a screen you
-     cannot see from here. */
-  ['Homepage settings losing its previews',
-    'js', "          homePreview(p.key) +\n", ""],
+  /* THE PREVIEW BOXES COMING BACK. Three abstract boxes of rectangles that
+     had to be decoded before they explained anything — a reader who has to
+     work out what a picture means is worse off than one reading three plain
+     words. */
+  ['the abstract preview boxes returning',
+    'js', "'<div class=\"group\"><div class=\"group-body\">' +\n      HOME_PREF_LABELS.map",
+    "'<div class=\"group\"><div class=\"group-body\">' +\n      '<div class=\"pv\"></div>' +\n      HOME_PREF_LABELS.map"],
+  /* The category grid switchable again — it is the product's front door. */
+  ['the category grid made switchable again',
+    'js', "      homeBrowse() +\n      homePlace(c);",
+    "      (hp.live ? homeBrowse() : '') +\n      homePlace(c);"],
   ['the tabs in the wrong order',
     'ejs', '<button class="tab" role="tab" data-view="ebupay" aria-selected="false">',
     '<button class="tab" role="tab" data-view="zzz" aria-selected="false">'],
@@ -83,10 +90,20 @@ const FAULTS = [
     'css', '[data-portal] body[data-view="ebupay"] .topbar,\n[data-portal] body[data-view="account"] .topbar {',
     '[data-portal] body[data-view="ebupay"] .topbar {'],
 
-  // Marketing prose creeping back onto a screen for an unbuilt feature.
-  ['EBUPAY growing copy again',
-    'js', "'<h1 class=\"mast-title is-caps is-pay\">EBUPAY</h1>' +",
-    "'<h1 class=\"mast-title is-caps is-pay\">EBUPAY</h1>' +\n      '<p class=\"hint\">Top up once and pay for services straight from your EBUTECH balance, with no account number to copy and no waiting for a transfer to land.</p>' +"],
+  /* THE WALLET SHOWING A NUMBER IT INVENTED. A balance that renders zero while
+     the real one is still in flight has told somebody their money is gone. */
+  ['the balance falling back to a locally invented zero',
+    'js', "'<div class=\"wal-amount\">' + esc(naira(w.balance)) + '</div>' +",
+    "'<div class=\"wal-amount\">' + esc(naira(0)) + '</div>' +"],
+  /* The wallet never fetched, so the screen renders its loading state forever
+     — which is what happens if the view is dropped from enterView(). */
+  ['the wallet never loaded on arrival',
+    'js', "    if (view === 'ebupay') {\n      Promise.all([loadWallet(), loadWalletEntries()]).then(render);\n    }",
+    "    if (view === 'never-ebupay') {\n      Promise.all([loadWallet(), loadWalletEntries()]).then(render);\n    }"],
+  /* The PIN prompt gone from a wallet that cannot pay for anything yet. */
+  ['no PIN prompt on a wallet with no PIN',
+    'js', "    if (!w.hasPin) {\n      h += '<button class=\"row row-prompt\" data-pin-set>' +",
+    "    if (false) {\n      h += '<button class=\"row row-prompt\" data-pin-set>' +"],
 ];
 
 const original = {};

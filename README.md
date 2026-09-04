@@ -653,14 +653,29 @@ that re-renders wholesale on every poll. `captureInputs()` now carries an open
 without that, an answer somebody is halfway through reading snaps shut when the
 bookings poll comes back.
 
-**EBUPAY is a tab, and it says it is not built.** No ledger, no balance, no
-server behind either. The screen is three things, centred, and nothing else: a
-COMING SOON badge, the word EBUPAY set large enough to be the page, and the way
-through to the booking that takes payment today. It briefly carried three
-feature steps, a paragraph on paying today and a payment-safety note — all
-true, none of it built, and together it read as a brochure for a product that
-does not exist. A wallet reading ₦0.00 is worse than one saying "not yet": it
-reads as money somebody has lost.
+**EBUPAY is a real wallet now.** A client funds a balance by transfer and pays
+for any job from it. The screen is the balance first and enormous, two actions
+under the thumb, then the ledger — the order the crypto wallets get right, in
+this system's own flat square gold-on-black rather than their glass.
+
+The money subsystem is `models/Wallet.js`, `models/WalletEntry.js` (append-only,
+kobo, uniquely-indexed `reference`) and **`utils/wallet.js`, which is the only
+file in this repo allowed to move a balance**. Its header carries the four
+failsafes; the short version is that a debit is one atomic conditional update
+with `balanceKobo: { $gte: amount }` in the FILTER, so a ₦2,000 balance cannot
+pay for a ₦5,000 job even with twenty payments racing, and every movement claims
+a uniquely-indexed reference before it touches money, so replays and double taps
+collapse to one.
+
+`paymentController.settleJobAsPaid()` is now the ONE way a job becomes paid —
+card, transfer and EBUPAY all end there, so the receipt, the worker's job count
+and the notifications are identical however the client paid.
+
+Verify with `node scripts/check-wallet.js` (ten scenarios, including twenty
+concurrent payments against a balance covering three) and
+`node scripts/verify-wallet.js`, which rewrites the engine seven ways —
+starting with the read-then-write everybody writes first — and requires the
+check to fail on each. Full contract in `docs/BACKEND-REQUESTS.md` (NEW-30).
 
 ### The top bar gives way on three screens
 

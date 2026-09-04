@@ -187,6 +187,10 @@ const EXPECTED_UNMATCHED = new Map([
   // itself IS swept on #/home-settings; querySelector cannot return the ::after
   // that draws the mark in it.
   ['[data-portal] .pv-tile::after', 'pseudo-element'],
+  // The wallet balance before its first response — a few hundred milliseconds
+  // on the very first open, and gone by the time a sweep could photograph it.
+  ['[data-portal] .wal-amount.is-loading', 'only before the first response lands'],
+  ['[data-portal] .wal-act:not(.is-primary):hover', 'hover state'],
   // The bare back arrow's pointer state.
   ['[data-portal] .detail-head .icon-btn:hover', 'hover state'],
 
@@ -417,6 +421,27 @@ function scopedSelectors(cssText) {
     const box = await page.$('#chatQ');
     if (box) { await box.type('chidi'); await page.waitForTimeout(400); }
   });
+
+  /* THE TWO EBUPAY SHEETS. Adding money and setting a PIN are sheets rather
+     than screens — one account number and three fields are not worth a route
+     and a back stack — so a sweep that only walks hashes never sees either,
+     and reports every rule that styles them as dead. */
+  const openThenClose = async (opener) => {
+    const el = await page.$(opener);
+    if (el) { await el.click(); await page.waitForTimeout(600); }
+  };
+  /* CLOSED AGAIN AFTERWARDS. `visit` navigates by hash, which does not reload
+     the page — so a sheet left open stays open, its backdrop swallows every
+     later click, and the next visit times out on an element it can see
+     perfectly well. */
+  const closeSheet = async () => {
+    const x = await page.$('.sheet-backdrop [data-x]');
+    if (x) { await x.click(); await page.waitForTimeout(400); }
+  };
+  await visit('#/ebupay', () => openThenClose('[data-fund]'));
+  await closeSheet();
+  await visit('#/ebupay', () => openThenClose('[data-pin-set]'));
+  await closeSheet();
 
   /* An OPEN FAQ answer. Customer care's questions are <details>, so half the
      rules that style them — the full-strength question, the rotated chevron,

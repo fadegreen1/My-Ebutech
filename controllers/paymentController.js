@@ -11,6 +11,11 @@ const ContactInquiry = require('../models/ContactInquiry');
    is "done" when it is PAID, not when the worker says so. See the note at the
    increment. */
 const Worker = require('../models/Worker');
+/* EBUPAY: a transfer into a wallet's dedicated virtual account is a top-up,
+   and the webhook is where it is recognised. The engine owns every rule about
+   moving the balance — see the header of utils/wallet.js. */
+const Wallet = require('../models/Wallet');
+const walletEngine = require('../utils/wallet');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
@@ -224,6 +229,51 @@ exports.handleWebhook = async (req, res) => {
     if (!event || event.event !== 'charge.success' || !event.data) return;
     const reference = event.data.reference;
 
+    /* ── EBUPAY TOP-UP, CHECKED FIRST AND MATCHED ON THE ACCOUNT NUMBER ────
+     *
+     * A transfer into a wallet's dedicated virtual account is a top-up, and
+     * the account number it landed in is the only unambiguous thing about it —
+     * a DVA transfer carries Paystack's own reference, not ours, so there is
+     * nothing else to match on that could not also describe a job payment.
+     *
+     * FIRST, because the job fallback further down matches on customer code
+     * plus amount, which is loose enough to claim a top-up that happens to
+     * equal an outstanding bill. Specific matches go before loose ones.
+     *
+     * The wallet's Paystack customer is deliberately a different customer from
+     * any job's (see walletController.createFundingAccount), so these two
+     * populations of account numbers cannot overlap. */
+    const receiver = (event.data.authorization
+        && event.data.authorization.receiver_bank_account_number)
+      || (event.data.metadata && event.data.metadata.receiver_account_number)
+      || null;
+    if (receiver) {
+      const w = await Wallet.findOne({ 'funding.accountNumber': String(receiver) });
+      if (w) {
+        await walletEngine.credit({
+          walletId: w._id,
+          clientId: w.client,
+          amountKobo: Number(event.data.amount) || 0,
+          // Paystack's reference is globally unique, so this is the
+          // idempotency key: three deliveries of one transfer credit once.
+          reference: `PSK:${event.data.reference || event.data.id}`,
+          kind: 'topup',
+          channel: event.data.channel || 'bank_transfer',
+          note: 'Money added to EBUPAY',
+          gatewayReference: String(event.data.reference || event.data.id || ''),
+        }).catch((e) => logger.error(`EBUPAY top-up credit failed: ${e.message}`));
+
+        /* NO PUSH ON A TOP-UP YET, deliberately rather than by omission.
+           `utils/push.js` addresses a client by BOOKING (a booking can be
+           placed with no account at all), and a top-up belongs to no booking —
+           so there is no existing helper that reaches "this client's devices"
+           and inventing one here would duplicate the addressing rule that
+           notifyBooking and jobMessageController.clientOwns already share.
+           It is written up in docs/BACKEND-REQUESTS.md as its own ask. */
+        return;
+      }
+    }
+
     // 1. Match by our per-job reference (payments made via the checkout link).
     let job = reference ? await ContactInquiry.findOne({ 'payment.reference': reference }) : null;
 
@@ -267,85 +317,117 @@ exports.handleWebhook = async (req, res) => {
       return;
     }
 
-    job.payment.status = 'paid';
-    job.payment.paidAt = new Date();
-    job.payment.channel = event.data.channel;
-    job.payment.gatewayReference = String(event.data.reference || event.data.id || '');
-    job.stage = 'paid';
-    job.stageTimes = job.stageTimes || {};
-    job.stageTimes.paidAt = job.payment.paidAt;
-    // Issue the receipt number once, at the moment payment is confirmed, so it
-    // is stable for the client's records and any later dispute.
-    if (!job.payment.receiptNumber) {
-      const d = job.payment.paidAt;
-      const ym = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0');
-      const tail = String(job.trackingCode || '').replace(/^EBU-/, '') ||
-        String(job._id).slice(-6).toUpperCase();
-      job.payment.receiptNumber = `EBR-${ym}-${tail}`;
-    }
-    await job.save();
-
-    /* THE WORKER'S JOB COUNT, HERE AND NOWHERE ELSE.
-     *
-     * It used to be incremented when the WORKER marked the job complete, which
-     * is their own claim that they finished — the client had not yet agreed to
-     * it with money. So a professional's public profile advertised jobs nobody
-     * had paid for, and that number is what a client reads when they are
-     * deciding whether to let somebody into their house.
-     *
-     * Safe against a replayed webhook because this whole block is: a job
-     * already `paid` returns long before here, so the counter cannot be moved
-     * twice by one payment. Fire-and-forget, like the notifications below — a
-     * failed statistic must never roll back a payment that really did arrive.
-     *
-     * Counts that predate this rule are wrong in the same direction. Fix them
-     * with `node scripts/recount-jobs-completed.js`, which recomputes each
-     * worker's total from the jobs actually paid for. */
-    const settledWorker = job.assignedWorker && job.assignedWorker.id;
-    if (settledWorker) {
-      Worker.updateOne({ _id: settledWorker }, { $inc: { jobsCompleted: 1 } })
-        .catch((e) => logger.warn(`jobsCompleted increment failed for ${job.trackingCode}: ${e.message}`));
-    }
-
-    logger.info(`Payment CONFIRMED for job ${job.trackingCode} (₦${job.payment.amount}, ${job.payment.channel})`);
-
-    if (emailEnabled()) {
-      const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
-      sendClientPaymentReceiptEmail({ name: job.name, email: job.email, amount: job.payment.amount, trackUrl })
-        .catch((e) => logger.error(`Receipt email failed: ${e.message}`));
-      sendClientRatingRequest({
-        name: job.name, email: job.email,
-        workerName: job.assignedWorker && job.assignedWorker.name,
-        rateUrl: trackUrl,
-      }).catch((e) => logger.error(`Rating request (post-payment) failed: ${e.message}`));
-    }
-
-    // Tell the worker the money landed, and nudge the client to rate.
-    if (job.assignedWorker && job.assignedWorker.id) {
-      notifyWorker(job.assignedWorker.id, {
-        title: 'Payment received',
-        // NO TRACKING CODE IN THE BODY. It was `Client paid for ${trackingCode}`,
-        // which put a bearer credential on a lock screen: anyone who glances at
-        // a worker's phone in a bus can read the code and open
-        // GET /api/contact/track/:code, which hands back the client's service
-        // and state AND the worker's own name, phone and verification code.
-        //
-        // The identifier already travels in `data`, where the app reads it and
-        // nobody else sees it. Rule 5.
-        body: 'A client has paid for one of your jobs.',
-        data: { type: 'payment_confirmed', jobId: String(job._id) },
-      }).catch(() => {});
-    }
-    notifyBooking(job, {
-      title: 'EBUTECH',
-      body: 'Payment confirmed — thank you. Tap to rate your professional.',
-      data: { type: 'payment_confirmed', code: job.trackingCode },
-    }).catch(() => {});
+    await settleJobAsPaid(job, {
+      channel: event.data.channel,
+      gatewayReference: String(event.data.reference || event.data.id || ''),
+      req,
+    });
   } catch (err) {
     logger.error(`Webhook processing error: ${err.message}`);
     // 200 was already sent; nothing else to do.
   }
 };
+
+/**
+ * SETTLE A JOB AS PAID — the single path, whatever rail the money came down.
+ *
+ * Card, bank transfer to the per-job virtual account, and EBUPAY all end here.
+ * That is the point of it: this function issues the receipt number, moves the
+ * stage, increments the worker's job count, emails the receipt and the rating
+ * request, and fires both push notifications. Two settle paths would be two
+ * chances to forget one of those, and the one that gets forgotten is always
+ * the receipt or the worker's count — the two a client and a worker notice.
+ *
+ * IT IS IDEMPOTENT. A job already `paid` returns immediately, so a replayed
+ * webhook, or a webhook that arrives after an EBUPAY payment already settled
+ * the same job, changes nothing and cannot double-count the worker.
+ *
+ * It THROWS on failure rather than swallowing, because the EBUPAY caller has
+ * already taken the client's money by the time it calls this and needs to know
+ * to give it back. The webhook caller has its own try/catch, since there is
+ * nobody left to tell.
+ */
+async function settleJobAsPaid(job, { channel, gatewayReference, req } = {}) {
+  if (job.payment && job.payment.status === 'paid') return job; // idempotent
+
+  job.payment = job.payment || {};
+  job.payment.status = 'paid';
+  job.payment.paidAt = new Date();
+  job.payment.channel = channel;
+  job.payment.gatewayReference = String(gatewayReference || '');
+  job.stage = 'paid';
+  job.stageTimes = job.stageTimes || {};
+  job.stageTimes.paidAt = job.payment.paidAt;
+  // Issue the receipt number once, at the moment payment is confirmed, so it
+  // is stable for the client's records and any later dispute.
+  if (!job.payment.receiptNumber) {
+    const d = job.payment.paidAt;
+    const ym = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0');
+    const tail = String(job.trackingCode || '').replace(/^EBU-/, '') ||
+      String(job._id).slice(-6).toUpperCase();
+    job.payment.receiptNumber = `EBR-${ym}-${tail}`;
+  }
+  await job.save();
+
+  /* THE WORKER'S JOB COUNT, HERE AND NOWHERE ELSE.
+   *
+   * It used to be incremented when the WORKER marked the job complete, which
+   * is their own claim that they finished — the client had not yet agreed to
+   * it with money. So a professional's public profile advertised jobs nobody
+   * had paid for, and that number is what a client reads when they are
+   * deciding whether to let somebody into their house.
+   *
+   * Safe against a replayed webhook because this whole block is: a job
+   * already `paid` returns long before here, so the counter cannot be moved
+   * twice by one payment. Fire-and-forget, like the notifications below — a
+   * failed statistic must never roll back a payment that really did arrive.
+   *
+   * Counts that predate this rule are wrong in the same direction. Fix them
+   * with `node scripts/recount-jobs-completed.js`, which recomputes each
+   * worker's total from the jobs actually paid for. */
+  const settledWorker = job.assignedWorker && job.assignedWorker.id;
+  if (settledWorker) {
+    Worker.updateOne({ _id: settledWorker }, { $inc: { jobsCompleted: 1 } })
+      .catch((e) => logger.warn(`jobsCompleted increment failed for ${job.trackingCode}: ${e.message}`));
+  }
+
+  logger.info(`Payment CONFIRMED for job ${job.trackingCode} (₦${job.payment.amount}, ${job.payment.channel})`);
+
+  if (emailEnabled()) {
+    const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
+    sendClientPaymentReceiptEmail({ name: job.name, email: job.email, amount: job.payment.amount, trackUrl })
+      .catch((e) => logger.error(`Receipt email failed: ${e.message}`));
+    sendClientRatingRequest({
+      name: job.name, email: job.email,
+      workerName: job.assignedWorker && job.assignedWorker.name,
+      rateUrl: trackUrl,
+    }).catch((e) => logger.error(`Rating request (post-payment) failed: ${e.message}`));
+  }
+
+  // Tell the worker the money landed, and nudge the client to rate.
+  if (job.assignedWorker && job.assignedWorker.id) {
+    notifyWorker(job.assignedWorker.id, {
+      title: 'Payment received',
+      // NO TRACKING CODE IN THE BODY. It was `Client paid for ${trackingCode}`,
+      // which put a bearer credential on a lock screen: anyone who glances at
+      // a worker's phone in a bus can read the code and open
+      // GET /api/contact/track/:code, which hands back the client's service
+      // and state AND the worker's own name, phone and verification code.
+      //
+      // The identifier already travels in `data`, where the app reads it and
+      // nobody else sees it. Rule 5.
+      body: 'A client has paid for one of your jobs.',
+      data: { type: 'payment_confirmed', jobId: String(job._id) },
+    }).catch(() => {});
+  }
+  notifyBooking(job, {
+    title: 'EBUTECH',
+    body: 'Payment confirmed — thank you. Tap to rate your professional.',
+    data: { type: 'payment_confirmed', code: job.trackingCode },
+  }).catch(() => {});
+
+  return job;
+}
 
 /**
  * POST /api/admin/inquiries/:id/request-payment  (admin)
@@ -370,3 +452,8 @@ exports.requestPayment = async (req, res, next) => {
 };
 
 exports.initiatePaymentForJob = initiatePaymentForJob;
+/* The ONE way a job becomes paid, whichever rail the money came down. EBUPAY
+   calls it after debiting a balance; the webhook calls it after Paystack
+   confirms a card or a transfer. Anything else that ever settles a job must
+   call this and not reimplement it. */
+exports.settleJobAsPaid = settleJobAsPaid;

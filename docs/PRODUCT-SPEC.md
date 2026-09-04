@@ -667,14 +667,25 @@ chat window (§8b), that the arrival code is the client's and never the worker's
 change to any of those rules is a change to this spec, to both client files,
 and to `docs/BACKEND-REQUESTS.md` — in one commit.**
 
-**EBUPAY is a tab with an honest screen, not a balance.** There is no ledger on
-the server (see §5 and the EBUPAY design in the app repo's
-`docs/BACKEND-REQUESTS.md`), so the screen is three things and nothing else on
-both surfaces: a COMING SOON badge, the word EBUPAY set large enough to be the
-page, and the way through to the booking that takes payment today. A wallet
-reading ₦0.00 is worse than one saying "not yet": it reads as money somebody
-has lost — and a page of feature copy for something unbuilt is a brochure
-nobody believes.
+**EBUPAY is a real prepaid balance.** A client transfers money to a Paystack
+dedicated virtual account that belongs to their wallet; a signed webhook credits
+what arrived; they pay for any job from the balance, PIN-gated. Rule 3 is
+untouched — every naira in a wallet is already in the EBUTECH Paystack account,
+so paying a job from it settles an EBUTECH invoice against EBUTECH-held funds
+and moves nothing outward. The payout engine still pays workers afterwards.
+
+**The money rules live in one file, `utils/wallet.js`, and nothing else in the
+codebase may move a balance.** A debit is one atomic conditional update with the
+balance test in the FILTER; every movement claims a uniquely-indexed reference
+before it touches money; the amount is recomputed from the job and never read
+from the request; a debit that fails to settle its job is compensated back. The
+ledger is append-only and re-derives the cached balance, so drift is provable
+rather than discovered from a client. Contract and failsafes:
+`docs/BACKEND-REQUESTS.md` NEW-30.
+
+Withdrawal is deliberately **not** built: paying money out to a client is a
+different regulatory posture from collecting it and needs bank verification, a
+limit, an audit trail and almost certainly a manual review step.
 
 **A screen may take the chrome away, and three do.** On the website the shared
 top bar — wordmark, "Book a service", bell — is dropped in part on EBUCHAT (the

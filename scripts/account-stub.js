@@ -237,6 +237,68 @@ app.get('/api/app-config', (q, r) => r.json({
   },
 }));
 
+/* ── EBUPAY ───────────────────────────────────────────────────────────────
+ *
+ * THE SAME SHAPE walletController.walletView() and entryView() return, key for
+ * key. A stub thinner than the server is a fixture that cannot fail — that
+ * lesson was learned here once already, when /api/app-config served
+ * `{support:{}, links:{}}` and every row depending on it rendered nowhere in
+ * any check for months.
+ *
+ * The money rules themselves are NOT modelled here: they live in
+ * utils/wallet.js and are proven by scripts/check-wallet.js against the real
+ * engine. This stub exists so the SCREEN can be driven. */
+let WALLET = {
+  balance: 24500, balanceKobo: 2450000, currency: 'NGN', status: 'active',
+  hasPin: false, lifetimeFunded: 40000, lifetimeSpent: 15500,
+  funding: null, minimumTopUp: 100,
+};
+let WALLET_ENTRIES = [
+  /* A REFUSED ATTEMPT. Kept in the fixture because it is kept in the product:
+     a client who tried to pay and could not is a thing support has to be able
+     to see, and it is the only row that renders struck through. */
+  { id: 'we4', kind: 'payment', amount: -52000, balanceAfter: null, status: 'failed',
+    jobCode: 'EBU-RATE01', channel: 'ebupay', note: 'Payment for Rewiring',
+    at: '2026-09-01T09:20:00.000Z' },
+  { id: 'we3', kind: 'payment', amount: -15500, balanceAfter: 24500, status: 'posted',
+    jobCode: 'EBU-BILL01', channel: 'ebupay', note: 'Payment for Deep clean',
+    at: '2026-08-30T10:12:00.000Z' },
+  { id: 'we2', kind: 'topup', amount: 30000, balanceAfter: 40000, status: 'posted',
+    jobCode: null, channel: 'bank_transfer', note: 'Money added to EBUPAY',
+    at: '2026-08-28T08:41:00.000Z' },
+  { id: 'we1', kind: 'topup', amount: 10000, balanceAfter: 10000, status: 'posted',
+    jobCode: null, channel: 'bank_transfer', note: 'Money added to EBUPAY',
+    at: '2026-08-21T17:05:00.000Z' },
+];
+app.get('/api/client/wallet', (q, r) => r.json({ status: 'success', data: WALLET }));
+app.get('/api/client/wallet/entries', (q, r) => r.json({ status: 'success', data: WALLET_ENTRIES }));
+app.post('/api/client/wallet/funding-account', (q, r) => {
+  WALLET.funding = {
+    accountNumber: '9903471182', bankName: 'Wema Bank', accountName: 'EBUTECH / ADA OKAFOR',
+  };
+  r.status(201).json({ status: 'success', data: WALLET });
+});
+app.post('/api/client/wallet/pin', (q, r) => {
+  const pin = String((q.body && q.body.pin) || '');
+  if (!/^\d{4}$/.test(pin)) {
+    return r.status(400).json({ status: 'fail', message: 'Your PIN must be 4 digits.' });
+  }
+  WALLET.hasPin = true;
+  r.json({ status: 'success', data: WALLET });
+});
+app.post('/api/client/wallet/pay', (q, r) => {
+  if (!WALLET.hasPin) {
+    return r.status(428).json({ status: 'fail', code: 'PIN_REQUIRED', message: 'Create a payment PIN first.' });
+  }
+  r.json({ status: 'success', data: { paid: true, wallet: WALLET } });
+});
+app.all('/__wallet/:state', (q, r) => {
+  if (q.params.state === 'empty') { WALLET.balance = 0; WALLET.balanceKobo = 0; WALLET_ENTRIES = []; }
+  if (q.params.state === 'nopin') WALLET.hasPin = false;
+  if (q.params.state === 'pin') WALLET.hasPin = true;
+  r.json({ ok: true });
+});
+
 let LAST_BOOKING = null;
 app.post('/api/contact', (q, r) => {
   LAST_BOOKING = q.body;

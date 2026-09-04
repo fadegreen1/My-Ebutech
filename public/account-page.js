@@ -305,6 +305,13 @@
             '<button class="icon-btn" data-x aria-label="Close">' + icon('i-close') + '</button>' +
           '</div>' +
           (opts.text ? '<p class="hint">' + esc(opts.text) + '</p>' : '') +
+          /* `html` is markup THIS FILE builds — an account number to copy, a
+             pair of PIN fields. It is never user input and never a server
+             string: everything variable inside it goes through esc() at the
+             call site, exactly as it does everywhere else that composes
+             markup here. `text` remains the escaped path for plain sentences,
+             and callers should reach for it first. */
+          (opts.html ? '<div class="sheet-body">' + opts.html + '</div>' : '') +
           (opts.input
             ? '<div style="margin-top:14px"><input class="field" data-in placeholder="' +
               esc(opts.placeholder || '') + '" maxlength="200" /></div>'
@@ -472,6 +479,24 @@
       if (d && WORKING_STAGES.indexOf(d.stage) === -1) { stopDetailPoll(); return; }
       loadDetail(code).then(render);
     }, 20000);
+  }
+
+  /* ── EBUPAY ───────────────────────────────────────────────────────────────
+   *
+   * The wallet is loaded lazily — only when a screen that shows money asks for
+   * it. Home does not, Bookings does not, and fetching a balance on every page
+   * load spends a client's data to render nothing.
+   */
+  function loadWallet() {
+    return api('GET', CLIENT + '/wallet')
+      .then(function (d) { state.wallet = (d && d.data) || null; })
+      .catch(function () { state.wallet = null; });
+  }
+
+  function loadWalletEntries() {
+    return api('GET', CLIENT + '/wallet/entries?limit=50')
+      .then(function (d) { state.walletEntries = (d && d.data) || []; })
+      .catch(function () { state.walletEntries = []; });
   }
 
   function loadConfig() {
@@ -687,20 +712,19 @@
     var owed = all.filter(function (b) { return b.stage === 'awaiting_payment'; });
 
     /* THREE OF THESE SECTIONS ARE THE CLIENT'S TO SWITCH OFF — Account →
-       Settings → Home. A live job and the way to book one are deliberately
-       not: hiding a professional who is on their way to your house is not a
-       preference anybody means to express, and a Home with no way to book
-       anything from it is not a Home. */
+       Settings → Homepage settings. Searching, booking and the category grid
+       are not: a Home you cannot book from is not a Home, and the grid is how
+       somebody who does not know what to search for gets started. */
     var hp = getHomePrefs();
 
     return homeMast(c) +
       '<div class="rule is-strong"></div>' +
       homeVerify(c) +
-      homeLive(live) +
+      (hp.live ? homeLive(live) : '') +
       (hp.owed ? homeOwed(owed) : '') +
       homeBook() +
       (hp.again ? homeAgain(all) : '') +
-      (hp.browse ? homeBrowse() : '') +
+      homeBrowse() +
       homePlace(c);
   }
 
@@ -714,15 +738,28 @@
    * phone to this page it becomes an account field and one endpoint, and that
    * ask is written up in docs/BACKEND-REQUESTS.md rather than guessed at here.
    */
-  var HOME_PREF_KEY = 'ebutech_home_prefs_v1';
-  var HOME_PREF_DEFAULTS = { owed: true, again: true, browse: true };
+  /* v2: `browse` went away and `live` arrived. The key is BUMPED rather than
+     migrated, because getHomePrefs() merges over the defaults — a v1 blob read
+     under the v2 shape would carry a `browse` nobody reads and quietly mean
+     "live: true" regardless. Bumping is the honest version of that: everybody
+     starts once from the new defaults, which are all on.
+
+     THE CATEGORY GRID IS NO LONGER SWITCHABLE and a LIVE JOB now is, which
+     reverses what this file used to say. The grid is how somebody who does not
+     know what to search for gets started — the product's front door rather
+     than a section competing for space. A live card, meanwhile, is dead weight
+     for somebody who books weekly and tracks from the booking screen, and they
+     are better placed than we are to say so. Bookings still lists every live
+     job either way. */
+  var HOME_PREF_KEY = 'ebutech_home_prefs_v2';
+  var HOME_PREF_DEFAULTS = { owed: true, again: true, live: true };
   var HOME_PREF_LABELS = [
+    { key: 'live', ic: 'i-bolt', label: 'Live bookings',
+      hint: 'A job that is happening right now' },
     { key: 'owed', ic: 'i-receipt', label: 'Payment due',
-      hint: 'Bookings you still owe for, at the top of Home' },
+      hint: 'Bookings you still owe for' },
     { key: 'again', ic: 'i-repeat', label: 'Book again',
-      hint: 'Professionals from jobs you have already had done' },
-    { key: 'browse', ic: 'i-more', label: 'Browse services',
-      hint: 'The grid of categories' },
+      hint: 'Professionals you have used before' },
   ];
 
   /**
@@ -738,7 +775,7 @@
    * diagnose from the screen.
    */
   function getHomePrefs() {
-    var out = { owed: true, again: true, browse: true };
+    var out = { owed: true, again: true, live: true };
     try {
       var raw = window.localStorage.getItem(HOME_PREF_KEY);
       if (!raw) return out;
@@ -3183,86 +3220,65 @@
 
   /* ── Homepage settings ────────────────────────────────────────────────────
    *
-   * EACH SWITCH SHOWS THE THING IT SWITCHES. Three rows reading "Payment due",
-   * "Book again", "Browse services" ask somebody to hold a picture of their
-   * own Home screen in their head and match three names against it. The
-   * miniature above each switch is that picture, so the choice is made by
-   * looking rather than by remembering.
-   *
-   * The previews are STRUCTURE, not data: the real labels that appear on Home
-   * ("Payment due", "Book") plus bars where the content goes. A preview
-   * carrying an invented ₦ figure and a made-up professional's name would be
-   * indistinguishable from a real booking at a glance, which is the one thing
-   * a settings screen must never look like.
+   * NO PREVIEW THUMBNAILS. Each switch briefly carried a miniature of the Home
+   * section it controls — an icon block, a gold eyebrow and grey bars standing
+   * in for the content. The intent was that you would choose by looking rather
+   * than by remembering. What it produced was three abstract boxes of
+   * rectangles that had to be DECODED before they explained anything, and a
+   * reader who has to work out what a picture means is worse off than one
+   * reading three plain words. A label and one line of plain English do it.
    */
-  function homePreview(key) {
-    if (key === 'owed') {
-      return '<div class="pv pv-gold" aria-hidden="true">' +
-        '<span class="pv-sq is-gold"></span>' +
-        '<span class="pv-lines">' +
-          '<span class="pv-caps">Payment due</span>' +
-          '<span class="pv-bar" style="width:58%"></span>' +
-        '</span>' +
-        '<span class="pv-bar is-gold" style="width:15%"></span>' +
-      '</div>';
-    }
-    if (key === 'again') {
-      return '<div class="pv" aria-hidden="true">' +
-        '<span class="pv-sq"></span>' +
-        '<span class="pv-lines">' +
-          '<span class="pv-bar" style="width:44%"></span>' +
-          '<span class="pv-bar is-dim" style="width:30%"></span>' +
-        '</span>' +
-        '<span class="pv-chip">Book</span>' +
-      '</div>';
-    }
-    return '<div class="pv pv-grid" aria-hidden="true">' +
-      '<span class="pv-tile"></span><span class="pv-tile"></span>' +
-      '<span class="pv-tile"></span><span class="pv-tile"></span>' +
-    '</div>';
-  }
-
   function viewHomeSettings() {
     var hp = getHomePrefs();
     return subHead('Homepage settings', '', 'settings') +
       '<p class="hint sec-hint">Choose what shows on your Home screen.</p>' +
+      '<div class="group"><div class="group-body">' +
       HOME_PREF_LABELS.map(function (p) {
-        return '<div class="group"><div class="group-body pv-card">' +
-          homePreview(p.key) +
-          '<label class="row pv-row">' +
-            '<span class="row-body"><span class="row-label">' + esc(p.label) + '</span></span>' +
-            '<span class="switch">' +
-              '<input type="checkbox" data-home-pref="' + esc(p.key) + '"' +
-                (hp[p.key] ? ' checked' : '') + ' />' +
-              '<span class="switch-track"><span class="switch-thumb"></span></span>' +
-            '</span>' +
-          '</label>' +
-        '</div></div>';
+        return '<label class="row" style="cursor:pointer">' +
+          '<span class="row-icon">' + icon(p.ic) + '</span>' +
+          '<span class="row-body"><span class="row-label">' + esc(p.label) + '</span>' +
+          '<span class="row-hint" style="white-space:normal">' + esc(p.hint) + '</span></span>' +
+          '<span class="switch">' +
+            '<input type="checkbox" data-home-pref="' + esc(p.key) + '"' +
+              (hp[p.key] ? ' checked' : '') + ' />' +
+            '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+          '</span>' +
+        '</label>';
       }).join('') +
-      '<p class="hint sec-hint">A job happening right now always shows.</p>';
+      '</div></div>' +
+      '<p class="hint sec-hint">Searching, booking a service and the category grid always show.</p>';
   }
 
   /* ── Payment settings ─────────────────────────────────────────────────────
    *
-   * One row, because there is one thing. It carried two sentences explaining
-   * that a job is paid for from its own booking — which is where the client
-   * already pays every time, so it was telling them something they had done
-   * before they got here.
+   * THE PIN, NOT A DOOR TO THE WALLET. This was one row that pushed to the
+   * EBUPAY tab — which is already a tab, permanently in the bar, so the row
+   * was a second way to reach a destination one tap away and this screen had
+   * nothing of its own on it.
+   *
+   * What belongs here is the thing you SET about paying: the 4-digit PIN that
+   * authorises a payment from your EBUPAY balance. It is the one control that
+   * stands between somebody holding an unlocked phone and the money in it.
    */
   function viewPaymentSettings() {
+    var w = state.wallet || {};
+    var hasPin = !!w.hasPin;
     return subHead('Payment settings', '', 'settings') +
       '<div class="group"><div class="group-body">' +
-        '<button class="row" data-go="ebupay">' +
-          '<span class="row-icon row-icon-gold">' + icon('i-wallet') + '</span>' +
-          '<span class="row-body"><span class="row-label">EBUPAY</span>' +
-          // Wrapping, not ellipsis: `.row-hint` clips by default, and the
-          // longer version of this line lost its last two words to a "…".
-          '<span class="row-hint" style="white-space:normal">Pay any job from your ' +
-          'balance</span></span>' +
-          '<span class="tag">Soon</span>' +
+        '<button class="row" data-pin-set>' +
+          '<span class="row-icon">' + icon('i-key') + '</span>' +
+          '<span class="row-body"><span class="row-label">' +
+            (hasPin ? 'Change your payment PIN' : 'Create a payment PIN') + '</span>' +
+          '<span class="row-hint" style="white-space:normal">' +
+            (hasPin
+              ? 'Asked for every payment from your EBUPAY balance'
+              : 'Four digits, asked for every payment from your balance') +
+          '</span></span>' +
+          (hasPin ? '' : '<span class="tag is-accent">Set up</span>') +
           '<span class="row-chev">' + icon('i-chev') + '</span>' +
         '</button>' +
-      '</div></div>';
+      '</div></div>' +
+      '<p class="hint sec-hint">Card and bank transfer need no PIN — your bank asks for its own.</p>';
   }
 
   /* The documents are whatever /api/app-config lists — never a hardcoded path
@@ -3448,12 +3464,197 @@
    * When EBUPAY is real this becomes the balance, the top-up button and the
    * ledger. The route, the tab and the icon are already here for it.
    */
+  /* ── EBUPAY, the wallet ───────────────────────────────────────────────────
+   *
+   * A PHANTOM-SHAPED SCREEN IN EBUTECH'S OWN LANGUAGE. What the crypto wallets
+   * get right, and what is borrowed here, is the ORDER: the number first and
+   * enormous, the two things you can do with it directly under your thumb, and
+   * the history below the fold. Nothing else competes — no cards, no
+   * dashboard, no six-tile grid of features.
+   *
+   * What is NOT borrowed is the styling. Phantom is a purple gradient full of
+   * rounded glass; this is the same shape in the flat, square, gold-on-black
+   * system every other EBUTECH screen is drawn in, so it reads as part of the
+   * product rather than as a wallet somebody bolted on.
+   *
+   * THE BALANCE IS SERVER-COMPUTED AND NEVER GUESSED. It comes from
+   * GET /api/client/wallet, which reads the wallet the ledger re-derives. This
+   * screen never adds or subtracts anything — the one place a client's money is
+   * arithmetic'd is utils/wallet.js on the server.
+   */
   function viewEbupay() {
-    return '<div class="pay-empty">' +
-      '<span class="tag">Coming soon</span>' +
-      '<h1 class="mast-title is-caps is-pay">EBUPAY</h1>' +
-      '<button class="btn btn-quiet btn-auto" data-go="bookings">Go to my bookings</button>' +
+    var w = state.wallet;
+    var entries = state.walletEntries || [];
+
+    // Before the first response. A wallet screen that flashes ₦0.00 and then
+    // corrects itself has told somebody their money is gone, for one frame.
+    if (!w) {
+      return '<div class="wal-head">' +
+        '<span class="eyebrow">EBUPAY</span>' +
+        '<div class="wal-amount is-loading">&nbsp;</div>' +
+      '</div><div class="rule is-strong"></div>' +
+        '<div class="skeleton skeleton-card"></div>';
+    }
+
+    var h = '<div class="wal-head">' +
+      '<span class="eyebrow">EBUPAY balance</span>' +
+      '<div class="wal-amount">' + esc(naira(w.balance)) + '</div>' +
+      (w.status !== 'active'
+        ? '<span class="tag">On hold</span>'
+        : '<div class="wal-sub">Available to spend on any EBUTECH job</div>') +
     '</div>';
+
+    /* THE TWO ACTIONS, side by side and identically weighted. Funding is the
+       gold one because it is the thing a new wallet needs; paying is reached
+       from the booking that is being paid for, which is where somebody is when
+       they decide to. */
+    h += '<div class="wal-actions">' +
+      '<button class="wal-act is-primary" data-fund>' +
+        icon('i-plus') + '<span>Add money</span>' +
+      '</button>' +
+      '<button class="wal-act" data-go="bookings">' +
+        icon('i-receipt') + '<span>Pay a job</span>' +
+      '</button>' +
+    '</div>';
+
+    if (!w.hasPin) {
+      h += '<button class="row row-prompt" data-pin-set>' +
+        '<span class="row-icon row-icon-gold">' + icon('i-key') + '</span>' +
+        '<span class="row-body"><span class="row-label">Create your payment PIN</span>' +
+        '<span class="row-hint" style="white-space:normal">Four digits, asked for every ' +
+        'payment from your balance</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }
+
+    h += '<div class="rule is-strong"></div>';
+
+    /* THE HISTORY. Every movement, signed, with a running balance — which is
+       what makes a ledger answer "where did my ₦5,000 go" rather than merely
+       showing a number that changed. */
+    h += '<div class="sec"><span class="eyebrow">Activity</span></div>';
+    if (!entries.length) {
+      h += '<div class="empty"><p class="hint" style="text-align:center;padding:8px 18px 24px">' +
+        'Nothing yet. Money you add and jobs you pay for will show here.</p></div>';
+    } else {
+      h += entries.map(function (e) {
+        var out = e.amount < 0;
+        var failed = e.status === 'failed';
+        return '<div class="row row-static wal-row">' +
+          '<span class="row-icon' + (out || failed ? '' : ' row-icon-gold') + '">' +
+            icon(WAL_ICON[e.kind] || 'i-receipt') + '</span>' +
+          '<span class="row-body">' +
+            /* A REFUSED ATTEMPT IS NOT A PAYMENT. Labelling it "Job paid" and
+               explaining in the second line that it was not is the row
+               contradicting itself, and the second line is the one that gets
+               clipped. The label carries it. */
+            '<span class="row-label">' +
+              esc(failed ? 'Payment refused' : (WAL_LABEL[e.kind] || 'Movement')) +
+            '</span>' +
+            '<span class="row-hint">' +
+              esc(fmtDate(e.at)) + (e.jobCode ? ' · ' + esc(e.jobCode) : '') +
+            '</span>' +
+          '</span>' +
+          '<span class="wal-delta' + (failed ? ' is-void' : (out ? ' is-out' : ' is-in')) + '">' +
+            (out ? '−' : '+') + esc(naira(Math.abs(e.amount))) +
+          '</span>' +
+        '</div>';
+      }).join('');
+    }
+
+    return h;
+  }
+
+  var WAL_LABEL = {
+    topup: 'Money added', payment: 'Job paid', refund: 'Refunded',
+    reversal: 'Returned to your balance', adjustment: 'Adjustment',
+  };
+  var WAL_ICON = {
+    topup: 'i-plus', payment: 'i-receipt', refund: 'i-repeat',
+    reversal: 'i-repeat', adjustment: 'i-cog',
+  };
+
+  /* ── Adding money ─────────────────────────────────────────────────────────
+   *
+   * NO AMOUNT FIELD, and that is the design rather than an omission. The
+   * client is given a bank account number that belongs to their wallet and
+   * transfers whatever they like to it; the webhook credits what actually
+   * arrived. Asking "how much?" first would create an expectation the transfer
+   * then has to match, and a mismatch between the two is exactly the kind of
+   * pending-payment limbo this avoids entirely.
+   */
+  function fundSheet() {
+    var w = state.wallet;
+    if (w && w.funding) return showFundingAccount(w.funding);
+
+    return api('POST', CLIENT + '/wallet/funding-account')
+      .then(function (d) {
+        state.wallet = (d && d.data) || state.wallet;
+        render();
+        if (state.wallet && state.wallet.funding) return showFundingAccount(state.wallet.funding);
+        toast('Could not set up your funding account.', 'error');
+      })
+      .catch(function (e) { toast(e.message, 'error'); });
+  }
+
+  function showFundingAccount(f) {
+    return sheet({
+      title: 'Add money to EBUPAY',
+      text: 'Transfer any amount to this account. It is yours alone, and your '
+        + 'balance updates as soon as the money lands.',
+      html: '<div class="wal-acct">' +
+        '<div class="wal-acct-bank">' + esc(f.bankName || 'Bank') + '</div>' +
+        '<div class="wal-acct-no" data-copy="' + esc(f.accountNumber) + '">' +
+          esc(f.accountNumber) + icon('i-copy') +
+        '</div>' +
+        '<div class="wal-acct-name">' + esc(f.accountName || 'EBUTECH') + '</div>' +
+      '</div>',
+      confirm: 'Done',
+      cancel: 'Close',
+    });
+  }
+
+  /* ── The PIN ──────────────────────────────────────────────────────────────
+   *
+   * Typed twice on creation, because a PIN nobody can remember locks a client
+   * out of their own money and there is no "forgot my PIN" that is not itself
+   * an attack surface. Changing one asks for the old one first — otherwise the
+   * PIN is a lock whose key is printed on the door.
+   */
+  function pinSheet() {
+    var w = state.wallet || {};
+    var changing = !!w.hasPin;
+
+    return sheet({
+      title: changing ? 'Change your payment PIN' : 'Create your payment PIN',
+      text: 'Four digits. You will be asked for it every time you pay from your EBUPAY balance.',
+      html: (changing
+        ? '<label class="lbl" for="pinOld">Current PIN</label>' +
+          '<input class="field" id="pinOld" type="password" inputmode="numeric" ' +
+            'autocomplete="off" maxlength="4" placeholder="••••" />'
+        : '') +
+        '<label class="lbl" for="pinNew">' + (changing ? 'New PIN' : 'PIN') + '</label>' +
+        '<input class="field" id="pinNew" type="password" inputmode="numeric" ' +
+          'autocomplete="off" maxlength="4" placeholder="••••" />' +
+        '<label class="lbl" for="pinAgain">Type it again</label>' +
+        '<input class="field" id="pinAgain" type="password" inputmode="numeric" ' +
+          'autocomplete="off" maxlength="4" placeholder="••••" />',
+      confirm: changing ? 'Change PIN' : 'Create PIN',
+    }).then(function (okPressed) {
+      if (okPressed === null) return;
+      var oldPin = (document.getElementById('pinOld') || {}).value;
+      var a = (document.getElementById('pinNew') || {}).value || '';
+      var b = (document.getElementById('pinAgain') || {}).value || '';
+      // Read before the sheet closes; the elements are gone afterwards.
+      if (a !== b) { toast('Those two PINs are not the same.', 'error'); return; }
+      return api('POST', CLIENT + '/wallet/pin', { pin: a, currentPin: oldPin })
+        .then(function (d) {
+          state.wallet = (d && d.data) || state.wallet;
+          render();
+          toast(changing ? 'PIN changed.' : 'PIN created.', 'ok');
+        })
+        .catch(function (e) { toast(e.message, 'error'); });
+    });
   }
 
   // ── Security ─────────────────────────────────────────────────────────────
@@ -3745,6 +3946,15 @@
     if (view === 'book' && !state.catalogue) {
       Promise.all([loadCatalogue(), loadStates()]).then(render);
     }
+    /* EBUPAY. Loaded on arrival and RE-loaded every time — a balance is the
+       one number on this account that another device, or a transfer that
+       landed while the tab sat open, can change without this page doing
+       anything. A stale balance is the one thing a wallet must not show.
+       Payment settings needs the wallet too, for whether a PIN exists. */
+    if (view === 'ebupay') {
+      Promise.all([loadWallet(), loadWalletEntries()]).then(render);
+    }
+    if (view === 'payment-settings') loadWallet().then(render);
     /* Browse, one category, and search all read the same tree. Without this
        they render their "Loading services…" gate and stay on it, because
        nothing else on those screens fetches. */
@@ -3973,6 +4183,12 @@
     if (backEl) { goBack(backEl.dataset.back); return; }
 
     if (t.closest('[data-action="at-here"]')) { toggleAtAddress(); return; }
+
+    /* EBUPAY. Both open a sheet rather than a screen: adding money is one
+       account number to copy, and a PIN is three fields — neither is worth a
+       route, a back stack and a screen somebody has to leave. */
+    if (t.closest('[data-fund]')) { fundSheet(); return; }
+    if (t.closest('[data-pin-set]')) { pinSheet(); return; }
 
     var goEl = t.closest('[data-go]');
     if (goEl) {
