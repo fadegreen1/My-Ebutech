@@ -178,6 +178,17 @@ html, body {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  /* MIN-WIDTH: 0, and it is load-bearing.
+     A flex item defaults to `min-width: auto`, which means "never shrink below
+     your content". The workers table is `min-width: max-content` — deliberately,
+     so its columns do not crush — and it sits inside `.table-scroll`, which is
+     `overflow-x: auto` and exists to absorb exactly that. But `auto` here let
+     the table's width climb all the way up this column instead: at 1280 the
+     content ran to 1402px and the whole ADMIN PAGE scrolled sideways, taking
+     the sidebar and the header with it, while the scroll container that was
+     supposed to handle it sat there unused. Zero lets this column shrink to
+     the space it actually has, and the table scrolls inside its own box. */
+  min-width: 0;
 }
 
 .content-header {

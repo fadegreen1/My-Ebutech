@@ -1409,6 +1409,69 @@ Form's cascading dropdowns:
 
 ---
 
+### Client Endpoints (`/api/client`)
+
+The signed-in customer's whole surface — the website account at `/account` and
+the mobile app both live on it. **This section was missing entirely**, which
+made the API Reference read as complete while omitting about thirty routes, the
+money among them.
+
+`protectClient` means the `client_jwt` HttpOnly cookie or an
+`Authorization: Bearer` token. Rule 7 applies to every route marked ⚖︎: the
+answer is identical whether or not the account exists, so none of them can be
+used to find out who has one.
+
+#### Getting in
+
+| Method | URL | Description |
+|---|---|---|
+| POST | `/auth/register` | Create an account |
+| POST | `/auth/login` | Email + password |
+| POST | `/auth/forgot-password` ⚖︎ | Emails a reset link |
+| POST | `/auth/reset-password` | Consume that link |
+| POST | `/auth/request-otp` ⚖︎ | Phone OTP |
+| POST | `/auth/verify-otp` | Consume the OTP |
+| POST | `/auth/google`, `/auth/google/exchange` | Google sign-in |
+| GET | `/auth/google/start`, `/auth/google/callback` | The redirect pair, for the website |
+| GET | `/auth/me` | The signed-in client |
+| POST | `/auth/logout` | Clears the cookie |
+
+#### Who they are
+
+| Method | URL | Description |
+|---|---|---|
+| PATCH | `/me` | Name, phone, place |
+| POST | `/me/photo` | Avatar (multipart) |
+| PATCH | `/me/notifications` | What they want to be told about |
+| DELETE | `/me` | Delete the account — **this path is fixed**, Apple requires it |
+| POST | `/auth/verify-email/request` ⚖︎ · `/confirm` · GET `/link` | Email verification |
+| POST | `/addresses` · DELETE `/addresses/:id` · PATCH `/addresses/:id/default` | Saved addresses |
+| POST | `/devices` · DELETE `/devices` (or `/devices/:token`) | Push tokens. The token goes in the BODY — URLs end up in access logs |
+
+#### Their work
+
+| Method | URL | Description |
+|---|---|---|
+| GET | `/bookings` ⚖︎ | Every booking on this account |
+| GET | `/conversations` | The EBUCHAT inbox, one call |
+| GET · POST | `/bookings/:code/messages` | One job's thread |
+| GET | `/notifications` · `/notifications/unread` · DELETE `/notifications/:id` | The in-app feed |
+
+#### EBUPAY
+
+Full contract, failsafes and error codes: `docs/BACKEND-REQUESTS.md` NEW-30.
+Every route below is behind `protectClient`, and the limiters key on the
+**account** rather than the address — see the note earlier in this file.
+
+| Method | URL | Description |
+|---|---|---|
+| GET | `/wallet` | Balance, PIN state, funding account |
+| GET | `/wallet/entries?limit=50` | The ledger, signed |
+| POST | `/wallet/funding-account` | The dedicated account, if Paystack has issued one. Idempotent, 200 either way |
+| POST | `/wallet/topup { amount }` | A checkout. Credits nothing — the webhook does |
+| POST | `/wallet/pin { pin, currentPin? }` | 403 on a wrong PIN, never 401 |
+| POST | `/wallet/pay { code, pin }` | **No amount** — the server reads it off the job |
+
 ### Admin Endpoints (require JWT)
 
 All admin routes need the header: `Authorization: Bearer <token>`

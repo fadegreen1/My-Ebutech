@@ -154,6 +154,26 @@ function world({ jobs = 2, amount = 100000, beforeWrite = null } = {}) {
     isActive: true,
     rating: { avg: 4.6, count: 12 },
     flags: {},
+    /* A WORKER WHO CAN ACTUALLY BE PAID.
+     *
+     * This fixture predates payout accounts, and when they arrived
+     * `runPayouts` grew a `payoutBlockReason(worker)` gate in front of the
+     * claim — a worker with no account is skipped, keeping their jobs
+     * unsettled for the next run. This worker had no `payout` at all, so every
+     * run produced nothing, `w.payouts[0]` was undefined, and the whole check
+     * died on `p._id` before its first assertion.
+     *
+     * It has been failing that way ever since — a race check on real money,
+     * green-lit by nobody, silently not running. The fixture has an account
+     * now; `holdUntil` in the past because a change inside 48 hours is itself a
+     * block, and that rule has its own coverage in check-payout-account.js. */
+    payout: {
+      status: 'verified',
+      accountLast4: '4567',
+      bankName: 'Wema Bank',
+      accountName: 'Chidi Okonkwo',
+      holdUntil: new Date(Date.now() - 72 * 60 * 60 * 1000),
+    },
   };
 
   const payouts = [];
@@ -538,6 +558,33 @@ async function staleDuplicateCleanup() {
 /* ═════════════════════════════════════════════════════════════════════════ */
 (async () => {
   sourceOrder();
+
+  /* ── THE FIXTURE STILL PRODUCES A PAYOUT ────────────────────────────────
+   *
+   * Asserted FIRST, and on its own, because this check died silently for
+   * months without it. `runPayouts` grew a gate — a worker with no payout
+   * account is skipped — and this file's worker had none, so every run
+   * produced nothing and the first scenario threw on `payouts[0]._id` before
+   * reaching a single assertion. From the outside that reads as a broken
+   * script, not as "the money checks are not running", and it is the second
+   * one that matters.
+   *
+   * A fixture that can no longer reach the code under test is the most
+   * expensive kind of check failure, because everything downstream of it stops
+   * meaning anything while still looking like it is there. */
+  {
+    const w = world({ jobs: 2 });
+    await invoke(w.ctrl.runPayouts, { days: 30 });
+    ok(w.payouts.length === 1,
+      `the fixture produced ${w.payouts.length} payout(s), expected 1 — every scenario `
+      + 'below runs against nothing, and this check has been proving nothing at all. '
+      + 'Most likely runPayouts gained a precondition the fixture worker does not meet.');
+    if (!w.payouts.length) {
+      console.log(`\nISSUES:\n - ${errs.join('\n - ')}\n`);
+      process.exit(1);
+    }
+  }
+
   await singleRun();
   await concurrentRuns();
   await partialClaim();

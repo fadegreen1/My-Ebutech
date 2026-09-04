@@ -3307,11 +3307,12 @@ for, and this is the first time the copy a client reads depends on it.
 
 ### EBUPAY
 
-Unchanged as an ask (see the EBUPAY section in the app repo's
-`docs/BACKEND-REQUESTS.md` for the ledger design). What changed is where it
-lands: it is a TAB with a real screen on both surfaces now, marked COMING SOON,
-so the server side arrives in one file per client rather than replacing a
-stubbed row.
+**Superseded — EBUPAY is built.** This entry described the tab as a COMING SOON
+placeholder waiting for a server side, which is what it was when this was
+written and has not been since NEW-30 below: a real wallet, a real ledger and
+two funding rails. Left in place rather than deleted because the entries around
+it are a record of what was asked for and when, but read NEW-30 for what
+actually exists.
 
 ### Verified
 
@@ -3379,8 +3380,11 @@ means BACK, whichever door you came in by) is unchanged.
 
 Both surfaces. It carried three feature steps, a paragraph on paying today and
 a payment-safety note; all true, none built, and together a brochure for a
-product that does not exist. What is left is a COMING SOON badge, the wordmark
-at a size that fills the screen, and the button to Bookings.
+product that does not exist. What was left was a COMING SOON badge, the
+wordmark at a size that fills the screen, and the button to Bookings.
+
+**And then it was built.** The three elements are now the BALANCE, two actions
+and the ledger — same discipline, real content. See NEW-30.
 
 Both checks now count what the screen says — rendered text on the app, words on
 the website — because prose comes back one sentence at a time and every
