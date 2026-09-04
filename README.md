@@ -334,11 +334,21 @@ a guess.
 
 ### EBUCHAT has its own tab
 
-The tab bar is **four icon-only tabs** — Home, Bookings, EBUCHAT, Account — in
-the pattern X uses: no labels under the icons on a phone. Four 10px words
-compete with the content and add nothing a house, a briefcase, a speech bubble
-and a person do not already say; the labels stay in the markup for screen
-readers and come back on the desktop rail.
+The tab bar is **five labelled tabs** — **Home · Chat · Bookings · EBUPAY ·
+Account** — in that order, identical to the app's. Chat sits second because a
+reply waiting for you is the most time-sensitive thing in the product:
+somebody is standing in your kitchen asking a question. Bookings is third
+because it is where you go on purpose rather than because you were pinged, and
+money and identity end the row, which is where every app people already use
+puts them.
+
+Labels came back with the fifth tab. They were removed once, in the pattern X
+uses, on the argument that four 10px words add nothing four clear icons do not
+already say. That argument does not survive a fifth: a wallet and a briefcase
+are not self-evident beside each other, and EBUPAY is a name nobody can guess
+from a glyph. The label reads **Chat**, not EBUCHAT — the screen still titles
+itself EBUCHAT, but five letters of brand in ten-point caps cost more than they
+carry.
 
 Messaging was a row inside Bookings, which meant a waiting reply took two taps
 and a badge on somebody else's tab to find. Each tab now badges its own thing:
@@ -552,6 +562,67 @@ EBUTECH ID uses — both sit on that screen at once and they are opposite things
 one you check against the person in front of you, one you give them.
 
 Verify with `node scripts/check-booking-actions.js`.
+
+### The account is three screens, split by what a row IS
+
+`/account` carried fourteen rows in one column — personal details, addresses,
+history, notifications, security, invites, WhatsApp, email, safety, and however
+many legal documents `/api/app-config` returns. Everything in the product was
+reachable from it and nothing was findable in it: there was no shape to scan,
+so you scrolled past what you wanted twice before recognising it.
+
+| Screen | Holds | The test |
+|---|---|---|
+| **Account** (`#/account`) | personal details · saved addresses · booking history · notifications · Settings · Customer care · invite · sign out | a fact about the PERSON |
+| **Settings** (`#/settings`) | sign-in and security · notification settings · **what Home shows** · payment + EBUPAY · Terms and legal notices | a LEVER — changing it changes what the product does |
+| **Customer care** (`#/care`) | WhatsApp · email support · safety · a **19-question FAQ** | a LIFELINE — something is wrong |
+
+That is the line every app people already use draws, and it is why somebody can
+find a setting in one they have never opened before. It mirrors the app screen
+for screen (`app/(client)/settings.tsx`, `app/(client)/customer-care.tsx`), and
+"Notifications" on the account is the **feed** in both — choosing what we tell
+you about is a lever, so it lives in Settings.
+
+**What Home shows is the client's.** Three switches in Settings — payment due,
+book again, browse — held in `localStorage` under `ebutech_home_prefs_v1`, the
+same key and shape the app uses (`src/homePrefs.ts`). All default ON: a
+preferences screen full of things already switched off has hidden features from
+somebody who never asked it to. Stored values are merged over the defaults on
+read, so a switch added in a later build does not arrive off for people who
+already have the old set. A live job and the way to book one are deliberately
+not switchable — hiding a professional who is on their way to your house is not
+a preference anybody means to express.
+
+It is **per device, not per account**, and that is a decision rather than an
+omission: it changes nothing the server does and nothing anybody would miss if
+a browser cleared it. The moment it needs to follow somebody from their phone
+to this page it becomes an account field and one endpoint — written up in
+`docs/BACKEND-REQUESTS.md` rather than guessed at.
+
+**The FAQ answers the product's real behaviour**, not reassurance: the
+four-hour chat window, why the arrival code is given to the client and never to
+the worker (rule 4), that the platform fee comes off the service fee and never
+off materials, that EBUTECH collects every payment and pays the professional
+afterwards (rule 3). The same nineteen answers are in the app. **If one of
+those rules changes on the server, two files are wrong** — say so in
+`docs/BACKEND-REQUESTS.md` when you move one.
+
+The questions are native `<details>`: keyboard-operable for free, reachable by
+the browser's own Find-in-page even while closed, and no JavaScript on a page
+that re-renders wholesale on every poll. `captureInputs()` now carries an open
+`<details>` across a re-render the same way it carries a half-typed form —
+without that, an answer somebody is halfway through reading snaps shut when the
+bookings poll comes back.
+
+**EBUPAY is a tab, and it says it is not built.** No ledger, no balance, no
+server behind either. The screen explains what it will do and sends anybody who
+opened it because they owe money to the booking that takes payment today. A
+wallet reading ₦0.00 is worse than one saying "not yet": it reads as money
+somebody has lost.
+
+Verify with `node scripts/check-dead-css.js` (which now sweeps all three new
+routes and opens an FAQ answer, so the rules that style the open state are
+proven rather than assumed) and `node scripts/check-navigation.js`.
 
 ### The bottom tabs get out of the way
 

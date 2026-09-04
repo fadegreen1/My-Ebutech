@@ -2732,6 +2732,56 @@ button.pill:hover { border-color: var(--gold-line); }
 /* A section head inside a screen — an eyebrow with air above it. */
 [data-portal] .sec { padding: 20px var(--sp-wrap-x) 10px; }
 
+/* ═══ CUSTOMER CARE ═══════════════════════════════════════════════════════
+   ONE QUESTION AT A TIME.
+
+   Native <details>, not a scripted accordion — it is keyboard-operable for
+   free, the browser's own Find-in-page reaches inside a CLOSED answer, and it
+   needs no JavaScript, which matters on a page whose whole view re-renders
+   every time a background poll comes back.
+
+   The question goes to full strength when it opens: it is the heading of the
+   answer underneath it then, not one item in a list of many. */
+[data-portal] .faq { border-bottom: 1px solid var(--hair); }
+[data-portal] .group-body > .faq:last-child { border-bottom: none; }
+[data-portal] .faq-q {
+  display: flex; align-items: center; gap: 12px;
+  min-height: var(--tap); padding: 15px var(--sp-wrap-x);
+  cursor: pointer; list-style: none;
+  font-size: 14.5px; font-weight: 700; line-height: 1.35; color: var(--n500);
+}
+/* Safari draws its own disclosure triangle unless BOTH of these are set. */
+[data-portal] .faq-q::-webkit-details-marker { display: none; }
+[data-portal] .faq-q::marker { content: ''; }
+[data-portal] .faq[open] > .faq-q { color: var(--text); }
+[data-portal] .faq-chev {
+  margin-left: auto; flex: 0 0 auto; display: inline-flex; color: var(--n200);
+  transition: transform .16s ease, color .16s ease;
+}
+[data-portal] .faq-chev svg { width: 15px; height: 15px; }
+[data-portal] .faq[open] > .faq-q .faq-chev { transform: rotate(90deg); color: var(--gold); }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .faq-chev { transition: none; }
+}
+[data-portal] .faq-a {
+  padding: 0 44px 17px var(--sp-wrap-x);
+  font-size: 13.5px; line-height: 1.6; color: var(--n300);
+}
+/* The chevron sits in the question's right gutter, so the answer stops short
+   of it rather than running under it. On a phone that gutter is most of the
+   line, so it comes back to the normal wrap. */
+@media (max-width: 420px) {
+  [data-portal] .faq-a { padding-right: var(--sp-wrap-x); }
+}
+
+/* ═══ EBUPAY ══════════════════════════════════════════════════════════════
+   Three things it will do, before it does any of them. Same row anatomy as
+   everything else — icon block, label, hint — so the screen reads as part of
+   the account rather than as a landing page bolted onto it. */
+[data-portal] .pay-step { display: flex; align-items: flex-start; gap: 14px; }
+[data-portal] .pay-step .row-icon { margin-top: 1px; }
+[data-portal] .pay-step .row-body { display: flex; flex-direction: column; min-width: 0; }
+
 /* ═══ HOME ════════════════════════════════════════════════════════════════
    A FEED, led by whatever is live.
 

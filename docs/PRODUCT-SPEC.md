@@ -624,6 +624,49 @@ So "build the full app" is mostly: build the shared API + web portal now; add
 the native client later against the same endpoints. Avoid duplicating logic in
 the client.
 
+### 10a. The client surface is ONE design, in two runtimes
+
+The website account and the mobile app are not two products that happen to look
+alike — they are the same screens, in the same order, with the same words. When
+one moves, the other moves in the same session.
+
+**Five tabs, one order: Home · Chat · Bookings · EBUPAY · Account.** Chat is
+second because a reply waiting for you is the most time-sensitive thing in the
+product; money and identity end the row.
+
+**The account is three screens, split by what a row IS:**
+
+| | holds | the test |
+|---|---|---|
+| **Account** | personal details · addresses · booking history · notifications (the feed) · Settings · Customer care · invite | a fact about the PERSON |
+| **Settings** | sign-in and security · notification settings · what Home shows · payment + EBUPAY · terms and legal notices | a LEVER: changing it changes what the product does |
+| **Customer care** | the FAQ · WhatsApp · email support · safety | a LIFELINE: something is wrong |
+
+That is the line every app people already use draws, which is why somebody can
+find a setting in one they have never opened before.
+
+**What Home shows is the client's choice** — payment due, book again, browse —
+held per device (`ebutech_home_prefs_v1`, same key on both surfaces), all
+defaulting ON. A live job and the way to book one are deliberately not
+switchable: hiding a professional who is on their way to your house is not a
+preference anybody means to express. It becomes an account field the moment it
+needs to follow somebody between the two; the contract for that is drafted in
+`docs/BACKEND-REQUESTS.md` (NEW-27).
+
+**The FAQ states this document's rules to clients in writing** — the four-hour
+chat window (§8b), that the arrival code is the client's and never the worker's
+(§4), that the platform fee comes off the service fee and never off materials
+(§5), that EBUTECH collects every payment and pays the professional afterwards
+(§5, §7). Those answers are duplicated in two client files by necessity. **A
+change to any of those rules is a change to this spec, to both client files,
+and to `docs/BACKEND-REQUESTS.md` — in one commit.**
+
+**EBUPAY is a tab with an honest screen, not a balance.** There is no ledger on
+the server (see §5 and the EBUPAY design in the app repo's
+`docs/BACKEND-REQUESTS.md`); the screen says so and points at the booking that
+takes payment today. A wallet reading ₦0.00 is worse than one saying "not yet":
+it reads as money somebody has lost.
+
 ---
 
 ## 11. Phased build plan

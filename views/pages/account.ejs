@@ -78,6 +78,8 @@
     <g id="i-building"><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2M10 21v-3h4v3" /></g>
     <g id="i-gauge"><path d="M3.5 17a9 9 0 1 1 17 0" /><path d="m12 13 4-4" /><circle cx="12" cy="17" r="1.6" /></g>
     <g id="i-more"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></g>
+    <g id="i-wallet"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a1 1 0 0 1 1 1v2" /><rect x="3" y="8" width="18" height="11" rx="1.5" /><path d="M16 13.5h2" /></g>
+    <g id="i-help"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7" /><path d="M12 17.3h.01" /></g>
   </defs>
 </svg>
 
@@ -90,21 +92,30 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-home" /></svg>
       <span>Home</span>
     </button>
+    <!-- CHAT IS SECOND, and it is the app's order — Home · Chat · Bookings ·
+         EBUPAY · Account. A reply waiting for you is the most time-sensitive
+         thing in the product: somebody is standing in your kitchen asking a
+         question. Bookings is third because it is where you go on purpose
+         rather than because you were pinged; money and identity end the row,
+         which is where every app people already use puts them.
+
+         The label reads "Chat", not "EBUCHAT". The screen still titles itself
+         EBUCHAT — that is its name — but a tab label is read at a glance in
+         ten-point caps, and five letters of brand there cost more than they
+         carry. -->
+    <button class="tab" role="tab" data-view="chats" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat" /></svg>
+      <span>Chat</span>
+      <span class="tab-badge" id="chatsBadge" hidden></span>
+    </button>
     <button class="tab" role="tab" data-view="bookings" aria-selected="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-jobs" /></svg>
       <span>Bookings</span>
       <span class="tab-badge" id="bookingsBadge" hidden></span>
     </button>
-    <!-- EBUCHAT is its own tab, not a row inside Bookings. Messaging is a place
-         people go directly and repeatedly — burying it one level down meant a
-         waiting reply needed two taps and a badge on somebody else's tab to be
-         found at all. The label is still in the markup for screen readers and
-         for the desktop rail; the phone bar hides it (see .tabs in portal.css)
-         because at four tabs a 10px word under each icon is noise, not help. -->
-    <button class="tab" role="tab" data-view="chats" aria-selected="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat" /></svg>
-      <span>EBUCHAT</span>
-      <span class="tab-badge" id="chatsBadge" hidden></span>
+    <button class="tab" role="tab" data-view="ebupay" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet" /></svg>
+      <span>EBUPAY</span>
     </button>
     <button class="tab" role="tab" data-view="account" aria-selected="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-person" /></svg>

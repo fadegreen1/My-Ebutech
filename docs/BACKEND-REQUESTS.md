@@ -3231,3 +3231,91 @@ re-introducing each.
   travel" is what a service fee *is*, so it read as filler under a figure
   people are checking — and it pushed the line that carries real information,
   the note saying what the materials were, further down.
+
+---
+
+## NEW-27 — The account splits into three, and gets a fifth tab ✅ BUILT (website + app)
+
+**No API change. Nothing to wire.** This is here because two things below WILL
+need the server later, and because one of them makes this file the record of a
+promise the FAQ now makes to clients in writing.
+
+### What changed on both surfaces
+
+`/account` (and `app/(client)/(tabs)/account.tsx`) carried fourteen rows in one
+column on the website and nineteen in the app. Everything in the product was
+reachable from them and nothing was findable in them. Split by what a row IS:
+
+| | Website | App |
+|---|---|---|
+| facts about the person | `#/account` | `(tabs)/account.tsx` |
+| levers | `#/settings` (new) | `settings.tsx` (new) |
+| lifelines | `#/care` (new) | `customer-care.tsx` (new) |
+| the wallet | `#/ebupay` (new tab) | `(tabs)/ebupay.tsx` (new tab) |
+
+The tab bar is five on both, in one order: **Home · Chat · Bookings · EBUPAY ·
+Account**, labelled.
+
+"Notifications" on the account is the **feed** on both surfaces now
+(`#/alerts`, `/(client)/alerts`); notification *settings* moved into Settings,
+because choosing what we tell you about is a lever.
+
+### Coming: Home preferences may need to be an account field
+
+Three switches — payment due, book again, browse — decide which sections Home
+renders. They live in `localStorage` / AsyncStorage under the same key on both
+surfaces (`ebutech_home_prefs_v1`), all default ON, and stored values are
+merged over the defaults on read so a switch added later does not arrive off
+for existing users.
+
+**Per device on purpose.** They change nothing the server does, nothing another
+client would need to agree with, and nothing anybody would miss if a browser
+cleared them. But there are now TWO independent copies of the same preference
+for one person, and the moment somebody notices their phone and the website
+disagree, this is the ask:
+
+```
+GET   /api/client/me                → client.homePrefs { owed, again, browse }
+PATCH /api/client/me/home-prefs     { owed?, again?, browse? } → { client }
+```
+
+Same shape as `me/notifications`. Absent/`undefined` must mean ON, not off —
+both clients already merge over defaults and would otherwise hide three
+sections from every existing account the day the field ships.
+
+### The FAQ is now a second place the rules are written down
+
+`public/account-page.js` (`FAQS`) and `app/(client)/customer-care.tsx` carry
+the same nineteen answers, and they describe what this backend actually does:
+
+- **the four-hour chat window** — `threadOpen()` in `jobMessageController.js`,
+  and that it closes counted from completion;
+- **the arrival code is the client's, never the worker's** (rule 4) — and it
+  says so to clients in as many words, including "give it only to the person
+  actually standing at your door";
+- **the platform fee is worked out from the service fee only, never from
+  materials**;
+- **EBUTECH collects every payment and pays the professional afterwards**
+  (rule 3) — and that anyone asking for money to a personal account is
+  breaking our rules;
+- **a receipt number does not change**;
+- **cancellation is possible up until work starts**.
+
+**If any of those changes, both client files are wrong and nothing will fail to
+say so.** Write the change here when you make it — that is what this file is
+for, and this is the first time the copy a client reads depends on it.
+
+### EBUPAY
+
+Unchanged as an ask (see the EBUPAY section in the app repo's
+`docs/BACKEND-REQUESTS.md` for the ledger design). What changed is where it
+lands: it is a TAB with a real screen on both surfaces now, marked COMING SOON,
+so the server side arrives in one file per client rather than replacing a
+stubbed row.
+
+### Verified
+
+`node scripts/check-dead-css.js` — extended to sweep `#/settings`, `#/care` and
+`#/ebupay`, and to OPEN an FAQ answer, so the rules that style the open state
+are proven rather than assumed. Plus the usual suite: navigation,
+account-layout, swiss, type-floors, tab-autohide, stale-ui, booking-actions.

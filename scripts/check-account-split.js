@@ -1,0 +1,234 @@
+// The account is three screens now, and this drives all three for real.
+//
+// `/account` carried fourteen rows in one column. It was split by what a row
+// IS — Account (facts about you), Settings (levers), Customer care (lifelines)
+// — plus a fifth tab, EBUPAY. Five things about that arrangement are invisible
+// until somebody opens the page, and every one of them breaks silently:
+//
+//   1. A HOME SWITCH THAT CHANGES NOTHING. Settings renders three switches for
+//      what Home shows. If Home does not READ one, the switch moves, persists,
+//      and does absolutely nothing — the worst failure here, because it looks
+//      like it worked. This is the one check that can prove the whole loop:
+//      flip it, go to Home, and look. The app's equivalent can only assert on
+//      source (`scripts/check-account-shape.js` there); a browser can watch it
+//      happen.
+//
+//   2. A ROW THAT MOVED AND STAYED. Ten rows moved off the account. Left
+//      behind as well as added, the split has not happened — the account is
+//      still long and the same row now exists twice.
+//
+//   3. A TAB WITH NO VIEW. `data-view="ebupay"` with no `ebupay` in VIEWS is a
+//      tab that renders an empty screen and lights nothing.
+//
+//   4. AN FAQ THAT WILL NOT OPEN. The questions are <details>, so if the
+//      summary is ever wrapped in something that swallows the click, nineteen
+//      answers become unreachable with no error anywhere.
+//
+//   5. A WALLET SHOWING A FIGURE. There is no balance on the server. A ₦0.00
+//      on the EBUPAY tab reads as money somebody has lost.
+//
+// Run: node scripts/check-account-split.js         (needs the stub on 4601)
+
+const { chromium } = require('playwright-core');
+
+const BASE = 'http://localhost:4601/account';
+const EXEC = '/opt/pw-browsers/chromium';
+
+let failures = 0;
+const ok = (m) => console.log(`  ok    ${m}`);
+const bad = (m) => { console.log(`  FAIL  ${m}`); failures += 1; };
+const check = (cond, good, ill) => (cond ? ok(good) : bad(ill));
+
+/** Every row label on the current screen, flattened. */
+const labels = (pg) => pg.$$eval('.row-label', (els) =>
+  els.map((e) => e.textContent.trim()));
+
+(async () => {
+  const br = await chromium.launch({ executablePath: EXEC });
+  const ctx = await br.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  });
+  const pg = await ctx.newPage();
+  const jsErrs = [];
+  pg.on('pageerror', (e) => jsErrs.push(e.message));
+
+  const go = async (hash) => {
+    await pg.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1300);
+  };
+
+  /* ── 1. The account is short, and the split happened ─────────────────── */
+  console.log('\n1. The account screen');
+  await go('#/account');
+  {
+    const rows = await labels(pg);
+    const groups = await pg.$$eval('.group-title', (els) =>
+      els.map((e) => e.textContent.trim()));
+
+    check(groups.join(' · ') === 'You · App · Share',
+      'three groups: You · App · Share',
+      `groups are "${groups.join(' · ')}", expected "You · App · Share"`);
+
+    for (const want of ['Personal details', 'Saved addresses', 'Booking history',
+      'Notifications', 'Settings', 'Customer care', 'Invite a friend']) {
+      check(rows.includes(want), `"${want}" is here`, `"${want}" is missing from the account`);
+    }
+
+    /* MOVED, and gone. Each of these is now on Settings or Customer care;
+       finding one here as well means the same row exists in two places. */
+    for (const gone of ['Sign-in and security', 'Chat on WhatsApp', 'Email support',
+      'Safety', 'Notification settings']) {
+      check(!rows.includes(gone), `"${gone}" has moved off the account`,
+        `"${gone}" is still on the account as well as where it moved to`);
+    }
+
+    check(rows.length <= 9, `${rows.length} rows`,
+      `${rows.length} rows on the account — the split was supposed to leave it short`);
+  }
+
+  /* ── 2. Settings, and the loop that actually matters ─────────────────── */
+  console.log('\n2. Settings, and whether its switches reach Home');
+  await go('#/settings');
+  {
+    const rows = await labels(pg);
+    for (const want of ['Sign-in and security', 'Notification settings', 'EBUPAY',
+      'Payment due', 'Book again', 'Browse services']) {
+      check(rows.includes(want), `"${want}" is on Settings`, `"${want}" is missing from Settings`);
+    }
+    const groups = await pg.$$eval('.group-title', (els) => els.map((e) => e.textContent.trim()));
+    check(groups.includes('Terms and legal notices'),
+      'the legal group reads "Terms and legal notices"',
+      `no "Terms and legal notices" group — groups are "${groups.join(' · ')}"`);
+
+    const switches = await pg.$$eval('input[data-home-pref]', (els) =>
+      els.map((e) => e.dataset.homePref + ':' + (e.checked ? 'on' : 'off')));
+    check(switches.join(',') === 'owed:on,again:on,browse:on',
+      'all three Home switches default on',
+      `switches read "${switches.join(',')}", expected all three on by default`);
+  }
+
+  /* THE LOOP. Turn Browse off in Settings, walk to Home, and look for the
+     category grid. Nothing about this is provable from source: the switch
+     could persist perfectly and Home could ignore it. */
+  {
+    await go('#/home');
+    const before = await pg.$$eval('.cats .cat', (e) => e.length);
+    check(before > 0, `Home shows ${before} category tiles to begin with`,
+      'Home shows no category tiles at all — this check cannot prove anything');
+
+    await go('#/settings');
+    await pg.click('input[data-home-pref="browse"]');
+    await pg.waitForTimeout(200);
+
+    await go('#/home');
+    const after = await pg.$$eval('.cats .cat', (e) => e.length);
+    check(after === 0, 'switching Browse off removes the grid from Home',
+      `Browse is switched off and Home still paints ${after} tiles — the switch does nothing`);
+
+    // And it SURVIVES a reload, which is the difference between a preference
+    // and a thing that resets the moment somebody closes the tab.
+    await go('#/home');
+    const afterReload = await pg.$$eval('.cats .cat', (e) => e.length);
+    check(afterReload === 0, 'and it survives a reload',
+      'the preference was forgotten on reload — it is not being stored');
+
+    await go('#/settings');
+    await pg.click('input[data-home-pref="browse"]');
+    await pg.waitForTimeout(200);
+    await go('#/home');
+    const restored = await pg.$$eval('.cats .cat', (e) => e.length);
+    check(restored === before, 'switching it back on brings the grid back',
+      `switched back on and Home paints ${restored} tiles, expected ${before}`);
+  }
+
+  /* ── 3. Customer care ───────────────────────────────────────────────── */
+  console.log('\n3. Customer care');
+  await go('#/care');
+  {
+    const rows = await labels(pg);
+    for (const want of ['Chat on WhatsApp', 'Email support', 'Safety']) {
+      check(rows.includes(want), `"${want}" is here`, `"${want}" is missing from Customer care`);
+    }
+
+    const qs = await pg.$$eval('.faq', (e) => e.length);
+    check(qs >= 15, `${qs} questions`, `only ${qs} questions — the FAQ is not rendering`);
+
+    /* THE HUMANS ABOVE THE QUESTIONS. Somebody with a real problem should not
+       scroll past nineteen questions that are not theirs to find the way out. */
+    const talkFirst = await pg.evaluate(() => {
+      const talk = document.querySelector('.group-title');
+      const faq = document.querySelector('.faq');
+      if (!talk || !faq) return null;
+      return talk.compareDocumentPosition(faq) & Node.DOCUMENT_POSITION_FOLLOWING ? true : false;
+    });
+    check(talkFirst === true, '"Talk to us" comes before the questions',
+      'the FAQ is above the ways to reach a person');
+
+    // An answer is hidden until its question is opened, and opening it works.
+    const shut = await pg.$eval('.faq', (e) => e.open);
+    check(shut === false, 'answers start closed', 'an answer is open before anybody asked');
+    await pg.click('.faq > .faq-q');
+    await pg.waitForTimeout(250);
+    const opened = await pg.$eval('.faq', (e) => e.open && e.innerText.trim().length > 80);
+    check(opened, 'tapping a question reveals its answer',
+      'tapping a question did not open it — nineteen answers are unreachable');
+  }
+
+  /* ── 4. EBUPAY ──────────────────────────────────────────────────────── */
+  console.log('\n4. EBUPAY');
+  await go('#/ebupay');
+  {
+    const text = await pg.evaluate(() => document.querySelector('#view').innerText);
+    check(/coming soon/i.test(text), 'it says it is not built yet',
+      'the EBUPAY tab does not say it is unbuilt — a wallet with no balance reads as lost money');
+    check(!/₦/.test(text), 'no invented figure',
+      'the EBUPAY tab shows an amount, and there is no balance on the server to show');
+    check(/bookings/i.test(text), 'it points at the screen that does take payment today',
+      'the EBUPAY tab is a poster with no way out');
+
+    const lit = await pg.$$eval('.tab[aria-selected="true"] span', (e) =>
+      e.map((x) => x.textContent.trim())[0]);
+    check(lit === 'EBUPAY', 'the EBUPAY tab lights itself',
+      `the lit tab on #/ebupay is "${lit}"`);
+  }
+
+  /* ── 5. Five tabs, in the brief's order, each reaching its view ──────── */
+  console.log('\n5. The tab bar');
+  {
+    const tabs = await pg.$$eval('.tab', (els) => els.map((e) => ({
+      view: e.dataset.view,
+      label: (e.querySelector('span') || {}).textContent || '',
+    })));
+    check(tabs.map((t) => t.view).join(',') === 'home,chats,bookings,ebupay,account',
+      'five tabs, in order: Home · Chat · Bookings · EBUPAY · Account',
+      `tab order is ${tabs.map((t) => t.view).join(' · ')}`);
+    check(tabs.map((t) => t.label.trim()).join(',') === 'Home,Chat,Bookings,EBUPAY,Account',
+      'each one is labelled as the brief named it',
+      `labels are ${tabs.map((t) => t.label.trim()).join(' · ')}`);
+
+    /* A tab whose view is missing from VIEWS renders an empty screen. */
+    for (const t of tabs) {
+      await go('#/' + t.view);
+      const n = await pg.evaluate(() => document.querySelector('#view').innerText.trim().length);
+      check(n > 60, `"${t.view}" renders a screen`,
+        `"${t.view}" renders ${n} characters — the view is missing from VIEWS`);
+    }
+  }
+
+  /* Any JS error at all invalidates everything above: a screen that threw
+     halfway through can still satisfy a selector count. */
+  console.log('\n6. Nothing threw');
+  check(jsErrs.length === 0, 'no page errors',
+    `page errors: ${jsErrs.slice(0, 3).join(' | ')}`);
+
+  await br.close();
+
+  console.log(
+    failures === 0
+      ? '\nAccount split OK — three screens, ten rows moved and none left behind,\n'
+        + 'the Home switches genuinely change Home and survive a reload, the FAQ\n'
+        + 'opens, EBUPAY is honest, and all five tabs reach a real view.\n'
+      : `\n${failures} problem(s).\n`,
+  );
+  process.exit(failures === 0 ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });

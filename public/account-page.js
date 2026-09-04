@@ -686,15 +686,78 @@
     var live = all.filter(function (b) { return UNDERWAY.indexOf(b.stage) !== -1; });
     var owed = all.filter(function (b) { return b.stage === 'awaiting_payment'; });
 
+    /* THREE OF THESE SECTIONS ARE THE CLIENT'S TO SWITCH OFF — Account →
+       Settings → Home. A live job and the way to book one are deliberately
+       not: hiding a professional who is on their way to your house is not a
+       preference anybody means to express, and a Home with no way to book
+       anything from it is not a Home. */
+    var hp = getHomePrefs();
+
     return homeMast(c) +
       '<div class="rule is-strong"></div>' +
       homeVerify(c) +
       homeLive(live) +
-      homeOwed(owed) +
+      (hp.owed ? homeOwed(owed) : '') +
       homeBook() +
-      homeAgain(all) +
-      homeBrowse() +
+      (hp.again ? homeAgain(all) : '') +
+      (hp.browse ? homeBrowse() : '') +
       homePlace(c);
+  }
+
+  /* ── What this client wants on their Home ────────────────────────────────
+   *
+   * PER DEVICE, in localStorage, exactly as the app holds it (src/homePrefs.ts)
+   * — same key, same shape, same defaults. It is a display preference, not a
+   * fact about a person: it changes nothing the server does, nothing another
+   * client would need to agree with, and nothing anybody would miss if a
+   * browser cleared it. The moment it needs to FOLLOW somebody from their
+   * phone to this page it becomes an account field and one endpoint, and that
+   * ask is written up in docs/BACKEND-REQUESTS.md rather than guessed at here.
+   */
+  var HOME_PREF_KEY = 'ebutech_home_prefs_v1';
+  var HOME_PREF_DEFAULTS = { owed: true, again: true, browse: true };
+  var HOME_PREF_LABELS = [
+    { key: 'owed', ic: 'i-receipt', label: 'Payment due',
+      hint: 'Bookings you still owe for, at the top of Home' },
+    { key: 'again', ic: 'i-repeat', label: 'Book again',
+      hint: 'Professionals from jobs you have already had done' },
+    { key: 'browse', ic: 'i-more', label: 'Browse services',
+      hint: 'The grid of categories' },
+  ];
+
+  /**
+   * MERGED OVER THE DEFAULTS, never returned raw. A build that adds a fourth
+   * section writes a fourth key; a browser holding the old three would
+   * otherwise give `undefined` for it — falsy, therefore OFF — and the new
+   * section would arrive hidden for every existing client without anybody
+   * choosing that.
+   *
+   * Everything on show if the read fails. localStorage THROWS rather than
+   * returning null in a locked-down browser (Safari with cookies blocked), and
+   * a Home missing three sections because of that is a bug nobody could
+   * diagnose from the screen.
+   */
+  function getHomePrefs() {
+    var out = { owed: true, again: true, browse: true };
+    try {
+      var raw = window.localStorage.getItem(HOME_PREF_KEY);
+      if (!raw) return out;
+      var saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return out;
+      Object.keys(HOME_PREF_DEFAULTS).forEach(function (k) {
+        if (typeof saved[k] === 'boolean') out[k] = saved[k];
+      });
+    } catch (e) { /* unreadable, corrupt, or blocked — show everything */ }
+    return out;
+  }
+
+  function setHomePref(key, on) {
+    var next = getHomePrefs();
+    next[key] = !!on;
+    try {
+      window.localStorage.setItem(HOME_PREF_KEY, JSON.stringify(next));
+    } catch (e) { /* best-effort: losing a display preference is not worth a banner */ }
+    return next;
   }
 
   /** Stages where something is genuinely in motion. */
@@ -2322,9 +2385,8 @@
   // ── Account hub ──────────────────────────────────────────────────────────
   function viewAccount() {
     var c = state.client || {};
-    var cfg = state.config || {};
-    var support = cfg.support || {};
-    var links = cfg.links || {};
+    // `support` and `links` moved with the rows that used them — the support
+    // ones to viewCare(), the legal documents to viewSettings().
     var h = '';
 
     /* THE IDENTITY BAND — a warm surface at the top of a cold screen.
@@ -2395,14 +2457,35 @@
 
        The value column stays in rowBtn() for a row where the figure is NOT
        already on the screen. There is not one on this screen today. */
-    h += group('Your account', [
+    /* ── THE SPLIT, BY WHAT A ROW *IS* ────────────────────────────────────
+     *
+     * This screen carried fourteen rows in one column — details, addresses,
+     * history, notifications, security, invites, WhatsApp, email, safety, and
+     * however many legal documents the config holds. Everything was reachable
+     * from it and nothing was findable in it: no shape to scan, so you
+     * scrolled past what you wanted twice before recognising it.
+     *
+     *   here     things that ARE you — your details, your addresses, what you
+     *            have booked, what we have told you.
+     *   Settings things that CHANGE how the app behaves — a password, what we
+     *            notify you about, what Home shows, how you pay, the terms.
+     *   Care     things that help when something is WRONG — the questions,
+     *            and the ways to reach a person.
+     *
+     * That is the line every app people already use draws, and it is why
+     * somebody can find a setting in one they have never opened before. It
+     * mirrors the app exactly (app/(client)/(tabs)/account.tsx) — the same
+     * three destinations, the same names, the same order.
+     *
+     * "Notifications" here is the FEED, matching the app: what we have told
+     * you. Choosing what we tell you about is a lever, so it is in Settings. */
+    h += group('You', [
       rowBtn('i-person', 'Personal details', 'Name, email, phone', 'data-go="profile"'),
       rowBtn('i-pin', 'Saved addresses',
              addrN ? 'Home, work, anywhere you book for' : 'Save a place for faster booking',
              'data-go="addresses"'),
       rowBtn('i-jobs', 'Booking history', 'Everything you have booked', 'data-go="bookings"'),
-      rowBtn('i-bell', 'Notifications', 'Choose what we tell you about', 'data-go="notifications"'),
-      rowBtn('i-key', 'Sign-in and security', 'Password and connected accounts', 'data-go="security"'),
+      rowBtn('i-bell', 'Notifications', 'Everything we have told you', 'data-go="alerts"'),
     ]);
 
     // The Appearance row is gone. The account is one designed dark surface
@@ -2412,24 +2495,20 @@
     // sits there doing nothing is worse still. The WORKER portal keeps its
     // toggle: a worker is outdoors at night and has a real reason to want it.
 
-    var supportRows = [];
-    supportRows.push(rowBtn('i-gift', 'Invite a friend',
-      'Send them a verified professional, not a guess', 'data-invite'));
-    if (support.whatsapp) {
-      supportRows.push(rowExt('i-chat', 'Chat on WhatsApp', support.phone || '', support.whatsapp));
-    }
-    if (support.email) {
-      supportRows.push(rowExt('i-mail', 'Email support', support.email,
-        'mailto:' + String(support.email).replace(/[^A-Za-z0-9@._+-]/g, '')));
-    }
-    supportRows.push(rowExt('i-shield', 'Safety', 'How we verify every professional',
-      links.standards || '/community-standards'));
-    h += group('Help and safety', supportRows);
+    /* Two rows carrying ten. Both are named for what somebody would be looking
+       FOR rather than for what is inside them: nobody goes hunting for "Help
+       and safety", they go looking for support. */
+    h += group('App', [
+      rowBtn('i-cog', 'Settings', 'Password, notifications, your Home screen, payment',
+             'data-go="settings"'),
+      rowBtn('i-help', 'Customer care', 'Answers to the usual questions, and a way to reach us',
+             'data-go="care"'),
+    ]);
 
-    var legalRows = (cfg.legal || []).map(function (d) {
-      return rowExt('i-doc', d.title, '', d.url);
-    });
-    if (legalRows.length) h += group('Legal', legalRows);
+    h += group('Share', [
+      rowBtn('i-gift', 'Invite a friend',
+             'Send them a verified professional, not a guess', 'data-invite'),
+    ]);
 
     h += '<div class="group"><div class="group-body">' +
       rowLink('i-globe', 'Back to the website', '', '/home') +
@@ -3064,6 +3143,289 @@
     '</label>';
   }
 
+  /* ── Settings ─────────────────────────────────────────────────────────────
+   *
+   * Everything that CHANGES how the account behaves, in one place, mirroring
+   * app/(client)/settings.tsx row for row. A row belongs here if changing it
+   * changes what the product does; it belongs on the account if it is simply
+   * a fact about the person.
+   */
+  function viewSettings() {
+    var cfg = state.config || {};
+    var h = subHead('Settings', 'How EBUTECH behaves for you');
+
+    h += group('Sign in', [
+      rowBtn('i-key', 'Sign-in and security', 'Password, connected accounts, your email',
+             'data-go="security"'),
+    ]);
+
+    h += group('Notifications', [
+      rowBtn('i-bell', 'Notification settings', 'Choose what we tell you about',
+             'data-go="notifications"'),
+    ]);
+
+    /* SWITCHES, not a row that opens another screen. There are three of them
+       and each is one line — a whole screen to hold three switches is a screen
+       somebody has to travel to and back from for a change whose effect they
+       could have seen immediately. */
+    var hp = getHomePrefs();
+    h += '<div class="group"><div class="group-title">Home</div>' +
+      '<p class="hint" style="margin:0 0 8px">What appears on your Home screen. A job that is ' +
+      'happening right now always shows, and so does the way to book a new one.</p>' +
+      '<div class="group-body">' +
+      HOME_PREF_LABELS.map(function (p) {
+        return '<label class="row" style="cursor:pointer">' +
+          '<span class="row-icon">' + icon(p.ic) + '</span>' +
+          '<span class="row-body"><span class="row-label">' + esc(p.label) + '</span>' +
+          '<span class="row-hint" style="white-space:normal">' + esc(p.hint) + '</span></span>' +
+          '<span class="switch">' +
+            '<input type="checkbox" data-home-pref="' + esc(p.key) + '"' +
+              (hp[p.key] ? ' checked' : '') + ' />' +
+            '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+          '</span>' +
+        '</label>';
+      }).join('') +
+      '</div></div>';
+
+    /* PAYMENT. No switch, because there is nothing to switch yet — it states
+       how paying works today and points at the tab that will change it. A
+       settings screen that stays silent about money sends people hunting for a
+       preference that does not exist. */
+    h += '<div class="group"><div class="group-title">Payment</div>' +
+      '<p class="hint" style="margin:0 0 8px">Every job is paid for from its own booking, to the ' +
+      'EBUTECH account — by transfer, card, USSD or bank. There is nothing to set up.</p>' +
+      '<div class="group-body">' +
+        '<button class="row" data-go="ebupay">' +
+          '<span class="row-icon row-icon-gold">' + icon('i-wallet') + '</span>' +
+          '<span class="row-body"><span class="row-label">EBUPAY</span>' +
+          '<span class="row-hint" style="white-space:normal">Top up once, pay for services from ' +
+          'your balance</span></span>' +
+          '<span class="tag">Soon</span>' +
+          '<span class="row-chev">' + icon('i-chev') + '</span>' +
+        '</button>' +
+      '</div></div>';
+
+    /* LEGAL, here rather than on the account: nobody browses to terms, they go
+       looking for them, and this is where people look. The documents are
+       whatever /api/app-config lists — never a hardcoded path (rule 1). */
+    var legalRows = (cfg.legal || []).map(function (d) {
+      return rowExt('i-doc', d.title, '', d.url);
+    });
+    if (legalRows.length) h += group('Terms and legal notices', legalRows);
+
+    return h;
+  }
+
+  /* ── Customer care ────────────────────────────────────────────────────────
+   *
+   * ONE DOOR. Help used to be three unrelated rows scattered down a long list —
+   * WhatsApp, email, and a Safety page about verification — so somebody with a
+   * problem had to know which of them was the right one before they could
+   * start.
+   *
+   * THE HUMANS COME FIRST, THE FAQ SECOND, and on this surface that ordering
+   * matters more than it does in the app: a browser has no back gesture people
+   * trust, so scrolling past twenty questions to find a phone number is a
+   * worse trip here than on a phone.
+   *
+   * THE ANSWERS ARE THE PRODUCT'S REAL BEHAVIOUR, not reassurance — the
+   * four-hour chat window, where the arrival code comes from, why a payment
+   * goes to EBUTECH. THEY ARE THE SAME NINETEEN ANSWERS AS THE APP
+   * (app/(client)/customer-care.tsx). If a rule below stops being true, the
+   * behaviour changed and BOTH files are wrong.
+   */
+  var FAQS = [
+    { title: 'Booking a service', items: [
+      ['How do I book a professional?',
+       'Tap Book a service on Home, choose what you need, tell us where and when, and send '
+       + 'it. EBUTECH assigns a verified professional to you — you do not pick one from a '
+       + 'list, because we match on who is genuinely available, close to you and rated for '
+       + 'that work.'],
+      ['How long before someone is assigned?',
+       'Usually within a few hours during working hours. You get a notification the moment '
+       + 'it happens, and their name, photo and rating appear on your booking. If nobody has '
+       + 'been assigned by the time you need them, message us.'],
+      ['Can I ask for the same professional again?',
+       'Yes. On a finished booking, tap "Book them again". It is a REQUEST rather than a '
+       + 'booking — they may be busy or working elsewhere that day — so we will tell you if '
+       + 'we have to send somebody else.'],
+      ['Can I cancel?',
+       'Yes, from the booking, up until the professional starts work. Once work has started '
+       + 'the job has to be settled with us rather than cancelled.'],
+    ] },
+    { title: 'When they arrive', items: [
+      ['How do I know the person at my door is really from EBUTECH?',
+       'Every professional has an EBUTECH ID. It is on your booking while they are on their '
+       + 'way and at your door — ask to see theirs and check it matches. If it does not, do '
+       + 'not let them in, and tell us.'],
+      ['What is the arrival code for?',
+       'It is a 6-digit code we give YOU, not them. Work cannot officially start until you '
+       + 'hand it over, so nobody can claim a job they did not do. Give it only to the person '
+       + 'actually standing at your door.'],
+      ['The job is remote — is there still a code?',
+       'Yes, and it does the same thing. Nobody is coming to a door, but the code is still '
+       + 'how you say you are happy for work to begin.'],
+    ] },
+    { title: 'Paying', items: [
+      ['How much will it cost?',
+       'You are not charged until the work is done. The professional then submits their '
+       + 'service fee and the cost of any materials, EBUTECH adds its platform fee, and you '
+       + 'see all three and the total on your booking before you pay anything.'],
+      ['What is the platform fee?',
+       'What EBUTECH charges for running the job — matching you with a vetted professional, '
+       + 'holding the payment, and standing behind the work. It is worked out from the '
+       + 'service fee only, never from materials.'],
+      ['How do I pay?',
+       'Bank transfer to the EBUTECH account on your booking, or tap Make payment for card, '
+       + 'transfer, USSD or a direct bank debit. Whichever you choose, the money goes to '
+       + 'EBUTECH.'],
+      ['Can I pay the professional directly?',
+       'No, and you should never be asked to. EBUTECH collects every payment and pays the '
+       + 'professional afterwards. Anyone asking you to send money to them personally, or to '
+       + 'any account other than the one on your booking, is breaking our rules — report it '
+       + 'in your rating and tell us.'],
+      ['Where is my receipt?',
+       'On the booking, once payment is confirmed. It carries a receipt number that does not '
+       + 'change, so it stands up later if anything is ever queried.'],
+    ] },
+    { title: 'Messages and afterwards', items: [
+      ['Why can I no longer message my professional?',
+       'A job’s conversation closes four hours after the work is completed. It stays '
+       + 'readable in EBUCHAT as the record of what was agreed — you just cannot send '
+       + 'anything new. If something comes up after that, contact us rather than the '
+       + 'professional.'],
+      ['Why does the conversation close at all?',
+       'A job thread exists to get one job done. Left open it becomes a private line where '
+       + 'the next job gets arranged off the platform — which means no record, no protection '
+       + 'for you, and no way for us to stand behind the work.'],
+      ['The work was not right. What now?',
+       'Tell us before you rate, while the details are fresh. Your rating and any flag on it '
+       + 'go to EBUTECH and count against that professional, but a rating is not a complaint '
+       + '— message us and we will deal with it properly.'],
+      ['Does my rating actually do anything?',
+       'Yes. It decides who we send next time, for you and for everybody else. Flags for '
+       + 'payment diversion or rudeness are reviewed by hand.'],
+    ] },
+    { title: 'Your account', items: [
+      ['Can I sign in with my email and a password?',
+       'Yes, once you have set one — Settings, then Sign-in and security. Accounts created '
+       + 'with Google do not have one until you do.'],
+      ['How do I stop getting so many notifications?',
+       'Settings, then Notification settings. You can switch off offers and keep the ones '
+       + 'about your own jobs.'],
+      ['How do I delete my account?',
+       'Settings, then Sign-in and security, at the bottom. It is permanent, and it removes '
+       + 'your bookings and addresses with it.'],
+    ] },
+  ];
+
+  function viewCare() {
+    var cfg = state.config || {};
+    var support = cfg.support || {};
+    var links = cfg.links || {};
+    var h = subHead('Customer care', 'Answers, and a way to reach a person');
+
+    var rows = [];
+    if (support.whatsapp) {
+      rows.push(rowExt('i-chat', 'Chat on WhatsApp',
+        support.phone || 'Usually the fastest way', support.whatsapp));
+    }
+    if (support.email) {
+      // Sanitise rather than percent-encode: encoding the '@' breaks the
+      // address in some mail clients.
+      rows.push(rowExt('i-mail', 'Email support', support.email,
+        'mailto:' + String(support.email).replace(/[^A-Za-z0-9@._+-]/g, '') +
+        '?subject=' + encodeURIComponent('EBUTECH support')));
+    }
+    rows.push(rowExt('i-shield', 'Safety', 'How we verify every professional',
+      links.standards || '/community-standards'));
+    h += group('Talk to us', rows);
+
+    /* <details>, not a scripted accordion. It is keyboard-operable, findable
+       by the browser's own Find-in-page, and needs no JavaScript at all — and
+       its open state survives this page's wholesale re-render because
+       captureInputs() carries it, the same way it carries a half-typed form. */
+    h += FAQS.map(function (g, gi) {
+      return '<div class="group"><div class="group-title">' + esc(g.title) + '</div>' +
+        '<div class="group-body">' +
+        g.items.map(function (item, i) {
+          return '<details class="faq" id="faq-' + gi + '-' + i + '">' +
+            '<summary class="faq-q">' + esc(item[0]) +
+              '<span class="faq-chev">' + icon('i-chev') + '</span></summary>' +
+            '<div class="faq-a">' + esc(item[1]) + '</div>' +
+          '</details>';
+        }).join('') +
+        '</div></div>';
+    }).join('');
+
+    h += '<p class="hint" style="text-align:center;padding:0 10px">' +
+      'EBUTECH will never email or text you a payment link, and will never ask for your card ' +
+      'details, your PIN or a password. If a message claims to be from us and does either, ' +
+      'it is not from us.</p>';
+
+    return h;
+  }
+
+  /* ── EBUPAY ───────────────────────────────────────────────────────────────
+   *
+   * EBUPAY IS NOT BUILT. There is no balance, no top-up and no server behind
+   * either, and this screen says so in the first line rather than pretending
+   * otherwise with a ₦0.00 that reads as a bug or, worse, as money somebody
+   * has lost.
+   *
+   * A tab that leads somewhere honest. What it must never be is a tab that
+   * opens a blank screen, or one that takes a tap and shows an alert — both
+   * read as broken. When EBUPAY is real this becomes the balance, the top-up
+   * button and the ledger; the route and the tab are already here for it.
+   */
+  var EBUPAY_STEPS = [
+    ['i-plus', 'Top up once',
+     'Move money into your EBUTECH balance with a card, a transfer or USSD — the same ways '
+     + 'you pay for a booking now.'],
+    ['i-bolt', 'Pay in one tap',
+     'No account number to copy and no waiting for a transfer to land. A booking is paid '
+     + 'from your balance the moment you confirm it.'],
+    ['i-receipt', 'One place for every receipt',
+     'Every top-up and every job you have paid for, in one running list you can show '
+     + 'anybody who asks.'],
+  ];
+
+  function viewEbupay() {
+    var h = '<div class="mast">' +
+      '<span class="tag">Coming soon</span>' +
+      '<h1 class="mast-title is-caps" style="margin-top:12px">EBUPAY</h1>' +
+      '<p class="mast-meta">Your EBUTECH balance, for paying without the transfer.</p>' +
+    '</div><div class="rule is-strong"></div>';
+
+    h += '<div class="sec">' + EBUPAY_STEPS.map(function (s, i) {
+      return '<div class="pay-step"' + (i ? ' style="margin-top:22px"' : '') + '>' +
+        '<span class="row-icon row-icon-gold">' + icon(s[0]) + '</span>' +
+        '<span class="row-body"><span class="row-label">' + esc(s[1]) + '</span>' +
+        '<span class="row-hint" style="white-space:normal">' + esc(s[2]) + '</span></span>' +
+      '</div>';
+    }).join('') + '</div>';
+
+    /* The part that stops this being a poster. Somebody who opened this tab
+       because they owe money on a job needs the screen that TAKES the money,
+       not an explanation of a screen that one day will. */
+    h += '<div class="rule is-strong"></div>' +
+      '<div class="sec">' +
+        '<span class="eyebrow">Until then</span>' +
+        '<p class="hint" style="margin-top:10px">Pay for each job from its booking — bank ' +
+        'transfer to the account shown there, or card, USSD and bank on the payment page. ' +
+        'Nothing about how you pay today changes when EBUPAY arrives.</p>' +
+        '<button class="btn btn-quiet" style="margin-top:14px" data-go="bookings">' +
+          'Go to my bookings</button>' +
+      '</div>';
+
+    h += '<div class="rule is-strong"></div>' +
+      '<p class="hint" style="padding:18px 10px 0">EBUTECH collects every payment. We will ' +
+      'never ask you to send money to a professional directly or to a personal account — and ' +
+      'that will still be true when EBUPAY is here.</p>';
+
+    return h;
+  }
+
   // ── Security ─────────────────────────────────────────────────────────────
   function viewSecurity() {
     var c = state.client || {};
@@ -3120,6 +3482,7 @@
     home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
+    settings: viewSettings, care: viewCare, ebupay: viewEbupay,
     categories: viewCategories, category: viewCategory, search: viewSearch,
     pro: viewPro,
     chats: viewChats, chat: viewChat, alerts: viewAlerts,
@@ -3154,7 +3517,12 @@
     // The professional's screen is opened from a conversation, so it is
     // inside EBUCHAT's stack and keeps that tab lit.
     chats: 'chats', chat: 'chats', pro: 'chats',
+    // EBUPAY is a tab of its own now, so it lights itself.
+    ebupay: 'ebupay',
     account: 'account', profile: 'account', addresses: 'account',
+    // Settings and Customer care are reached FROM the account and are inside
+    // its stack, so they keep it lit — as do the screens inside Settings.
+    settings: 'account', care: 'account',
     notifications: 'account', security: 'account',
     // `alerts` is DELIBERATELY absent. The notification feed is reached from
     // the bell in the top bar, so it belongs to no tab and lights none.
@@ -3176,6 +3544,14 @@
       }
       if (el === active) saved.focusId = el.id;
     });
+    /* An open <details> is state a person put there too. This page re-renders
+       wholesale on every background refresh, so without this an FAQ answer
+       somebody is halfway through reading snaps shut the moment the bookings
+       poll comes back — which reads as the page closing itself. */
+    saved.open = {};
+    viewEl.querySelectorAll('details[id]').forEach(function (el) {
+      saved.open[el.id] = el.open;
+    });
     return saved;
   }
 
@@ -3186,6 +3562,9 @@
         else el.value = saved.values[el.id];
       }
       if (saved.focusId === el.id) el.focus();
+    });
+    viewEl.querySelectorAll('details[id]').forEach(function (el) {
+      if (saved.open && saved.open[el.id] !== undefined) el.open = saved.open[el.id];
     });
   }
 
@@ -3463,6 +3842,16 @@
 
   // ── Interactions ─────────────────────────────────────────────────────────
   viewEl.addEventListener('change', function (e) {
+    /* HOME PREFERENCES FIRST, and they never touch the network. They are a
+       per-device display choice in localStorage, so there is nothing to fail
+       and nothing to roll back — no disabled state, no toast, no request. The
+       switch is the whole interaction. */
+    var home = e.target.closest('input[data-home-pref]');
+    if (home) {
+      setHomePref(home.dataset.homePref, home.checked);
+      return;
+    }
+
     var box = e.target.closest('input[data-pref]');
     if (!box) return;
     var key = box.dataset.pref;

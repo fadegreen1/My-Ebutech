@@ -203,7 +203,39 @@ app.get('/api/client/bookings', (q, r) => {
 app.get('/api/services/tree', (q, r) => r.json({ status: 'success', data: TREE }));
 app.get('/api/services/active-states', (q, r) => r.json({ status: 'success',
   data: { active: ['Imo', 'Lagos', 'Rivers'], all: ['Abia','Anambra','Enugu','Imo','Lagos','Rivers','Yobe'] } }));
-app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: { support: {}, links: {}, features: {} } }));
+/* THE REAL SHAPE, not an empty one.
+ *
+ * This served `{ support: {}, links: {}, features: {} }` for months, and every
+ * row that depends on any of it — WhatsApp, email support, the safety link,
+ * and every legal document — therefore rendered NOWHERE in any check. A
+ * fixture thinner than the server is a fixture that cannot fail: the checks
+ * were passing over markup they had never once seen.
+ *
+ * The values are fake; the KEYS and the shape mirror app.js's /api/app-config
+ * exactly (`support.{email,phone,whatsapp}`, `links.standards`,
+ * `legal[].{key,title,url}`). If that endpoint gains a key a client reads,
+ * add it here in the same commit or the next check proves nothing about it. */
+app.get('/api/app-config', (q, r) => r.json({
+  status: 'success',
+  data: {
+    configVersion: 1,
+    support: {
+      email: 'support@example.test',
+      phone: '+234 000 000 0000',
+      whatsapp: 'https://wa.me/2340000000000',
+      companyName: 'EBUTECH (stub)',
+    },
+    links: {
+      home: 'http://localhost:4601/home',
+      standards: 'http://localhost:4601/community-standards',
+    },
+    legal: [
+      { key: 'terms', title: 'Terms of service', url: 'http://localhost:4601/terms' },
+      { key: 'privacy', title: 'Privacy policy', url: 'http://localhost:4601/privacy' },
+    ],
+    features: {},
+  },
+}));
 
 let LAST_BOOKING = null;
 app.post('/api/contact', (q, r) => {

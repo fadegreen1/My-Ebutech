@@ -64,6 +64,12 @@ const SCREENS = [
   '#/home', '#/bookings', '#/account', '#/book',
   '#/categories', '#/category/cat-web', '#/search', '#/pro/EBU-WEB001',
   '#/profile', '#/addresses', '#/notifications', '#/security',
+  // The account's two doors, and the wallet tab. Settings holds the only
+  // switches outside Notifications; Customer care holds the only <details> in
+  // the product; EBUPAY is the only screen built from `.pay-step`. None of
+  // their markup exists anywhere else, so leaving them out of this sweep
+  // reports every rule that styles them as dead.
+  '#/settings', '#/care', '#/ebupay',
   '#/chats',
   // THE OPEN CONVERSATION, not just the inbox. Sweeping only '#/chats' proves
   // the list and nothing else, so every rule for a message bubble, the thread
@@ -168,6 +174,11 @@ const EXPECTED_UNMATCHED = new Map([
   // a pointer and a keyboard state, which a passive sweep never enters.
   ['[data-portal] .code-copy:hover', 'hover state'],
   ['[data-portal] .code-copy:focus-visible', 'focus state'],
+  // Customer care's questions ARE swept, and one is opened during the sweep
+  // so `.faq[open]` is proven. These two only suppress the browser's own
+  // disclosure triangle, and querySelector cannot return a pseudo-element.
+  ['[data-portal] .faq-q::-webkit-details-marker', 'pseudo-element'],
+  ['[data-portal] .faq-q::marker', 'pseudo-element'],
 
   // Transient or failure states the fixture never reaches.
   ['[data-portal] .btn.is-busy', 'only while a request is in flight'],
@@ -395,6 +406,15 @@ function scopedSelectors(cssText) {
   await visit('#/chats', async () => {
     const box = await page.$('#chatQ');
     if (box) { await box.type('chidi'); await page.waitForTimeout(400); }
+  });
+
+  /* An OPEN FAQ answer. Customer care's questions are <details>, so half the
+     rules that style them — the full-strength question, the rotated chevron,
+     the answer itself — exist only once one is opened. A passive sweep sees
+     nineteen closed summaries and reports the open state as dead. */
+  await visit('#/care', async () => {
+    const q = await page.$('.faq > .faq-q');
+    if (q) { await q.click(); await page.waitForTimeout(300); }
   });
 
   /* And the Past tab, which is a click rather than a route: it is where the
