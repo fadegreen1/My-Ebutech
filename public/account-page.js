@@ -3369,61 +3369,32 @@
   /* ── EBUPAY ───────────────────────────────────────────────────────────────
    *
    * EBUPAY IS NOT BUILT. There is no balance, no top-up and no server behind
-   * either, and this screen says so in the first line rather than pretending
-   * otherwise with a ₦0.00 that reads as a bug or, worse, as money somebody
+   * either, and this screen says so in its first line rather than pretending
+   * otherwise with a ₦0.00 — which reads as a bug or, worse, as money somebody
    * has lost.
    *
-   * A tab that leads somewhere honest. What it must never be is a tab that
-   * opens a blank screen, or one that takes a tap and shows an alert — both
-   * read as broken. When EBUPAY is real this becomes the balance, the top-up
-   * button and the ledger; the route and the tab are already here for it.
+   * THREE ELEMENTS, AND THAT IS THE WHOLE SCREEN. It briefly carried three
+   * feature steps, a paragraph on how to pay today, and a payment-safety note.
+   * All of it was true and none of it had been built, so it read as a brochure
+   * for a product that does not exist — the tone every unfinished feature
+   * reaches for and nobody believes. What it says now is what is actually
+   * known: it is coming, it is called EBUPAY, and here is the screen that
+   * takes money today. The top bar is hidden here too (see portal.css), so
+   * there is nothing else on the page at all.
+   *
+   * The button is not decoration: somebody who opened this tab because they
+   * owe money on a job needs the screen that TAKES the money, and a tab that
+   * dead-ends is the one thing this must never be.
+   *
+   * When EBUPAY is real this becomes the balance, the top-up button and the
+   * ledger. The route, the tab and the icon are already here for it.
    */
-  var EBUPAY_STEPS = [
-    ['i-plus', 'Top up once',
-     'Move money into your EBUTECH balance with a card, a transfer or USSD — the same ways '
-     + 'you pay for a booking now.'],
-    ['i-bolt', 'Pay in one tap',
-     'No account number to copy and no waiting for a transfer to land. A booking is paid '
-     + 'from your balance the moment you confirm it.'],
-    ['i-receipt', 'One place for every receipt',
-     'Every top-up and every job you have paid for, in one running list you can show '
-     + 'anybody who asks.'],
-  ];
-
   function viewEbupay() {
-    var h = '<div class="mast">' +
+    return '<div class="pay-empty">' +
       '<span class="tag">Coming soon</span>' +
-      '<h1 class="mast-title is-caps" style="margin-top:12px">EBUPAY</h1>' +
-      '<p class="mast-meta">Your EBUTECH balance, for paying without the transfer.</p>' +
-    '</div><div class="rule is-strong"></div>';
-
-    h += '<div class="sec">' + EBUPAY_STEPS.map(function (s, i) {
-      return '<div class="pay-step"' + (i ? ' style="margin-top:22px"' : '') + '>' +
-        '<span class="row-icon row-icon-gold">' + icon(s[0]) + '</span>' +
-        '<span class="row-body"><span class="row-label">' + esc(s[1]) + '</span>' +
-        '<span class="row-hint" style="white-space:normal">' + esc(s[2]) + '</span></span>' +
-      '</div>';
-    }).join('') + '</div>';
-
-    /* The part that stops this being a poster. Somebody who opened this tab
-       because they owe money on a job needs the screen that TAKES the money,
-       not an explanation of a screen that one day will. */
-    h += '<div class="rule is-strong"></div>' +
-      '<div class="sec">' +
-        '<span class="eyebrow">Until then</span>' +
-        '<p class="hint" style="margin-top:10px">Pay for each job from its booking — bank ' +
-        'transfer to the account shown there, or card, USSD and bank on the payment page. ' +
-        'Nothing about how you pay today changes when EBUPAY arrives.</p>' +
-        '<button class="btn btn-quiet" style="margin-top:14px" data-go="bookings">' +
-          'Go to my bookings</button>' +
-      '</div>';
-
-    h += '<div class="rule is-strong"></div>' +
-      '<p class="hint" style="padding:18px 10px 0">EBUTECH collects every payment. We will ' +
-      'never ask you to send money to a professional directly or to a personal account — and ' +
-      'that will still be true when EBUPAY is here.</p>';
-
-    return h;
+      '<h1 class="mast-title is-caps is-pay">EBUPAY</h1>' +
+      '<button class="btn btn-quiet btn-auto" data-go="bookings">Go to my bookings</button>' +
+    '</div>';
   }
 
   // ── Security ─────────────────────────────────────────────────────────────
@@ -3583,6 +3554,14 @@
     var saved = captureInputs();
     viewEl.innerHTML = fn();
     restoreInputs(saved);
+
+    /* WHICH SCREEN THIS IS, on the body, so the SHELL can respond to it.
+       The top bar lives outside #view and is the same element on every screen,
+       so a screen that wants less of it has no other way to say so — see the
+       `body[data-view]` rules in portal.css. One attribute, set in one place;
+       anything else would mean the bar and the view disagreeing about where
+       you are. */
+    document.body.dataset.view = state.view;
 
     // undefined is a real answer here: the screen belongs to no tab, so
     // nothing is selected. See TAB_FOR.

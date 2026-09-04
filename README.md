@@ -615,14 +615,52 @@ without that, an answer somebody is halfway through reading snaps shut when the
 bookings poll comes back.
 
 **EBUPAY is a tab, and it says it is not built.** No ledger, no balance, no
-server behind either. The screen explains what it will do and sends anybody who
-opened it because they owe money to the booking that takes payment today. A
-wallet reading ₦0.00 is worse than one saying "not yet": it reads as money
-somebody has lost.
+server behind either. The screen is three things, centred, and nothing else: a
+COMING SOON badge, the word EBUPAY set large enough to be the page, and the way
+through to the booking that takes payment today. It briefly carried three
+feature steps, a paragraph on paying today and a payment-safety note — all
+true, none of it built, and together it read as a brochure for a product that
+does not exist. A wallet reading ₦0.00 is worse than one saying "not yet": it
+reads as money somebody has lost.
 
-Verify with `node scripts/check-dead-css.js` (which now sweeps all three new
-routes and opens an FAQ answer, so the rules that style the open state are
-proven rather than assumed) and `node scripts/check-navigation.js`.
+### The top bar gives way on three screens
+
+The top bar — the EBUTECH wordmark, "Book a service", the bell — is one element
+shared by every screen, so a screen that needs less of it says so through
+`document.body.dataset.view` and a `body[data-view]` rule in `portal.css`,
+rather than rendering its own.
+
+- **EBUCHAT** drops the wordmark and keeps the controls. EBUCHAT is the title
+  directly below it and carries the brand in its own name, so the bar was
+  saying "EBU" twice in a row, in two sizes, three lines apart.
+- **EBUPAY and the account** lose the bar entirely. Both are screens somebody
+  arrived at on purpose — one is a placeholder that has to be read in a glance,
+  the other opens with a face and a name. The bell costs nothing on the
+  account: Notifications is a row on that screen now.
+
+The element survives so its `env(safe-area-inset-top)` padding still holds
+content out of a notch; only its contents, height and border go.
+
+### One CSS bug worth remembering: `em` on `font-size`
+
+EBUCHAT's title was reported from a real phone as "barely visible", and it was:
+about **10px**, in an `<h1>`, above a screen of conversations. The rule said
+`font-size: .74em` on `.mast-title.is-caps`, written to mean "74% of the 40px
+this element is already set to". That is not what `em` means — in `font-size`
+it resolves against the **parent**, which here is a plain wrapper inheriting
+the 14px body size. The comment above it argued at length for an optical
+correction the browser never applied.
+
+It is `calc(var(--fs-display) * .95)` now, and `check-account-split.js`
+**measures** the rendered size against another screen's title rather than
+asserting about the stylesheet — the only kind of check that could have caught
+it.
+
+Verify with `node scripts/check-account-split.js` (which drives all three new
+screens, flips a Home switch and watches Home change, and measures both
+titles), `node scripts/check-dead-css.js` (which sweeps the new routes and
+opens an FAQ answer, so the rules that style the open state are proven rather
+than assumed) and `node scripts/check-navigation.js`.
 
 ### The bottom tabs get out of the way
 

@@ -47,6 +47,27 @@ const FAULTS = [
   ['an FAQ answer that cannot be opened',
     'css', '[data-portal] .faq-q {\n  display: flex;',
     '[data-portal] .faq-q {\n  pointer-events: none;\n  display: flex;'],
+
+  /* THE ONE THAT WAS ACTUALLY SHIPPED. `em` in `font-size` resolves against
+     the PARENT, so this reads as "74% of 40px" and renders about 10px. It is
+     invisible in review and looks, on a phone, like a heading that failed to
+     load — which is how it was reported. Only a measurement catches it. */
+  ['an all-caps title sized in `em` against its parent',
+    'css', 'font-size: calc(var(--fs-display) * .95);', 'font-size: .74em;'],
+
+  // The shell cannot tell which screen it is on, so no per-view rule applies.
+  ['the body no longer carrying the current view',
+    'js', 'document.body.dataset.view = state.view;', 'void state.view;'],
+
+  // The top bar comes back on a screen that asked for none of it.
+  ['the top bar returning to the account',
+    'css', '[data-portal] body[data-view="ebupay"] .topbar,\n[data-portal] body[data-view="account"] .topbar {',
+    '[data-portal] body[data-view="ebupay"] .topbar {'],
+
+  // Marketing prose creeping back onto a screen for an unbuilt feature.
+  ['EBUPAY growing copy again',
+    'js', "'<h1 class=\"mast-title is-caps is-pay\">EBUPAY</h1>' +",
+    "'<h1 class=\"mast-title is-caps is-pay\">EBUPAY</h1>' +\n      '<p class=\"hint\">Top up once and pay for services straight from your EBUTECH balance, with no account number to copy and no waiting for a transfer to land.</p>' +"],
 ];
 
 const original = {};

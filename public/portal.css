@@ -2178,6 +2178,41 @@ button.pill:hover { border-color: var(--gold-line); }
   font-size: 13px; font-weight: 800;
   letter-spacing: .18em; color: var(--gold);
 }
+
+/* ── THE BAR GIVES WAY ON THREE SCREENS ───────────────────────────────────
+   The top bar is one element shared by every screen, so a screen that needs
+   less of it says so here rather than rendering its own — see
+   `document.body.dataset.view` in account-page.js.
+
+   EBUCHAT: the wordmark goes and the controls stay. EBUCHAT is the title
+   directly below it and carries the brand in its own name, so the bar was
+   saying "EBU" twice in a row, in two sizes, three lines apart.
+
+   EBUPAY and the account: the whole bar goes. Both are screens somebody
+   arrived at on purpose — one is a placeholder that has to be read in one
+   glance, the other opens with a face and a name — and neither is helped by a
+   brand, a booking CTA and a bell above it. The bell loses nothing on the
+   account: Notifications is a row on that screen now.
+
+   The ELEMENT survives so its `env(safe-area-inset-top)` padding still holds
+   the content out of a notch. Only its contents, its height and its border
+   go. Hidden with `display:none`, never `visibility` — a control you cannot
+   see must not be tabbable or announced either. */
+[data-portal] body[data-view="chats"] .topbar-brand,
+[data-portal] body[data-view="chat"] .topbar-brand { display: none; }
+
+[data-portal] body[data-view="ebupay"] .topbar,
+[data-portal] body[data-view="account"] .topbar {
+  min-height: 0;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: 0;
+  border-bottom: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+[data-portal] body[data-view="ebupay"] .topbar > *,
+[data-portal] body[data-view="account"] .topbar > * { display: none; }
 [data-portal] .icon-btn {
   width: var(--tap); height: var(--tap);
   background: none; border: 1px solid var(--rule); color: var(--text);
@@ -2642,16 +2677,36 @@ button.pill:hover { border-color: var(--gold-line); }
    The bar keeps them, the masthead leads with what the screen is, and the
    markup for `.mast-top` is GONE rather than hidden — a zero-size button
    inside #view silently mis-indexed the control sweep. */
-/* EBUCHAT IS SET SMALLER THAN THE OTHER TITLES, and it is the one word on
-   this screen that has to be. The display size is tuned for a word like
-   "Bookings" — eight letters, mixed case, with descenders and counters giving
-   the eye somewhere to rest. EBUCHAT is seven CAPITALS with none of that, so
-   at the same nominal size it renders visually far larger and takes most of a
-   phone's width before anything is said. Sized by what it looks like rather
-   than by what the token says, which is what a type scale is for. */
+/* AN ALL-CAPS TITLE IS SET A SHADE SMALLER, and only a shade.
+   The display size is tuned for a word like "Bookings" — mixed case, with
+   descenders and counters giving the eye somewhere to rest. EBUCHAT is seven
+   CAPITALS with none of that, so at the same nominal size it renders visually
+   a little larger.
+
+   `calc()`, NOT `em`, AND THAT IS THE WHOLE BUG. This rule read
+   `font-size: .74em`, written to mean "74% of the 40px this element is
+   already set to". It does not mean that: `em` in `font-size` resolves
+   against the PARENT's font-size, not the element's own. The parent is a
+   plain `.mast` inheriting the 14px body size, so EBUCHAT rendered at about
+   10px — body copy, in an <h1>, above a screen of conversations. Reported
+   from a real phone as "barely visible", which is exactly what it was; the
+   optical argument in this comment was describing a size the browser never
+   used. Now it is a fraction of the token, so what it says is what renders. */
 [data-portal] .mast-title.is-caps {
-  font-size: .74em;
-  letter-spacing: -.01em;
+  font-size: calc(var(--fs-display) * .95);
+  letter-spacing: -.015em;
+}
+
+/* EBUPAY IS THE PAGE, so it is set like one.
+   That screen is a placeholder with three things on it — a badge, this word,
+   and the way to the screen that actually takes money. With the top bar gone
+   too there is nothing else competing, and a 40px title floating in an empty
+   screen reads as a page that failed to finish loading rather than as one
+   that is deliberately quiet. It scales with the viewport so it fills a
+   narrow phone without wrapping on a wide one. */
+[data-portal] .mast-title.is-pay {
+  font-size: clamp(46px, 15vw, 68px);
+  letter-spacing: -.03em;
 }
 
 [data-portal] .mast-greet {
@@ -2775,12 +2830,25 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 /* ═══ EBUPAY ══════════════════════════════════════════════════════════════
-   Three things it will do, before it does any of them. Same row anatomy as
-   everything else — icon block, label, hint — so the screen reads as part of
-   the account rather than as a landing page bolted onto it. */
-[data-portal] .pay-step { display: flex; align-items: flex-start; gap: 14px; }
-[data-portal] .pay-step .row-icon { margin-top: 1px; }
-[data-portal] .pay-step .row-body { display: flex; flex-direction: column; min-width: 0; }
+   A badge, a word, and a way out — nothing else, and the top bar is hidden
+   here too. It is CENTRED and vertically placed rather than stacked at the
+   top: three elements pinned to the top of an otherwise empty screen read as
+   a page that stopped loading, whereas the same three in the middle read as a
+   page that is deliberately quiet.
+
+   `min-height` is measured off the viewport minus the tab bar, so the block
+   sits in the optical centre of what is actually visible rather than of a
+   document that is shorter than the screen. */
+[data-portal] .pay-empty {
+  min-height: calc(100svh - var(--nav-h) - env(safe-area-inset-bottom) - 40px);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 22px;
+  padding: 40px var(--sp-wrap-x);
+  text-align: center;
+}
+/* The title is the page. It has nothing to align to, so it centres with the
+   rest rather than keeping the left edge every other screen title holds. */
+[data-portal] .pay-empty .mast-title { text-align: center; }
 
 /* ═══ HOME ════════════════════════════════════════════════════════════════
    A FEED, led by whatever is live.

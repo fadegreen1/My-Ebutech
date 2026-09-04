@@ -186,6 +186,14 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
     check(/bookings/i.test(text), 'it points at the screen that does take payment today',
       'the EBUPAY tab is a poster with no way out');
 
+    /* THREE ELEMENTS, AND NOTHING ELSE. The page carried feature steps, a
+       paragraph on paying today and a safety note — all true, none of it
+       built, which reads as a brochure for a product that does not exist. The
+       word count is the test: prose creeps back one sentence at a time. */
+    const words = text.trim().split(/\s+/).filter(Boolean).length;
+    check(words <= 12, `${words} words on the whole screen`,
+      `${words} words on EBUPAY — the marketing copy has come back`);
+
     const lit = await pg.$$eval('.tab[aria-selected="true"] span', (e) =>
       e.map((x) => x.textContent.trim())[0]);
     check(lit === 'EBUPAY', 'the EBUPAY tab lights itself',
@@ -206,18 +214,92 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       'each one is labelled as the brief named it',
       `labels are ${tabs.map((t) => t.label.trim()).join(' · ')}`);
 
-    /* A tab whose view is missing from VIEWS renders an empty screen. */
+    /* A tab whose view is missing from VIEWS renders an EMPTY screen, which is
+       what this catches. The bar is low on purpose: EBUPAY is deliberately
+       seven words, and how much each screen should say is section 4's job,
+       not this one's. */
     for (const t of tabs) {
       await go('#/' + t.view);
       const n = await pg.evaluate(() => document.querySelector('#view').innerText.trim().length);
-      check(n > 60, `"${t.view}" renders a screen`,
+      check(n > 20, `"${t.view}" renders a screen`,
         `"${t.view}" renders ${n} characters — the view is missing from VIEWS`);
     }
   }
 
+  /* ── 6. The top bar, and how big a title actually renders ────────────
+   *
+   * MEASURED, not asserted about the stylesheet. Both of these were reported
+   * from a real phone rather than found in review, and neither is visible in
+   * the source: `.mast-title.is-caps` was set to .74em on an optical argument
+   * that turned out to be wrong by eye, and the top bar is a shared element
+   * three screens do not want. A rule that stops applying — a renamed view, a
+   * `body[data-view]` that stops being set — leaves both looking exactly as
+   * they did before it was fixed. */
+  console.log('\n6. The top bar, and the size a title renders at');
+  {
+    const barOn = async (hash) => {
+      await go(hash);
+      return pg.evaluate(() => {
+        const vis = (el) => !!el && getComputedStyle(el).display !== 'none' && el.offsetHeight > 0;
+        const bar = document.querySelector('.topbar');
+        return {
+          view: document.body.dataset.view || null,
+          brand: vis(document.querySelector('.topbar-brand')),
+          book: vis(document.querySelector('.topbar [data-go="book"]')),
+          bell: vis(document.getElementById('bellBtn')),
+          barH: bar ? Math.round(bar.getBoundingClientRect().height) : -1,
+        };
+      });
+    };
+
+    const home = await barOn('#/home');
+    check(home.view === 'home', 'the body carries the current view',
+      `body[data-view] is "${home.view}" on #/home — the shell cannot tell which screen it is on`);
+    check(home.brand && home.book && home.bell,
+      'Home keeps the whole bar',
+      'Home has lost part of the top bar, which was not the ask');
+
+    const chats = await barOn('#/chats');
+    check(!chats.brand, 'EBUCHAT drops the EBUTECH wordmark',
+      'the EBUTECH wordmark is still above EBUCHAT');
+    check(chats.book && chats.bell, 'and keeps Book a service and the bell',
+      'EBUCHAT lost the bar controls, which were meant to stay');
+
+    for (const hash of ['#/ebupay', '#/account']) {
+      const s = await barOn(hash);
+      check(!s.brand && !s.book && !s.bell, `${hash} has no bar furniture at all`,
+        `${hash} still shows${s.brand ? ' the wordmark' : ''}`
+        + `${s.book ? ' Book a service' : ''}${s.bell ? ' the bell' : ''}`);
+      /* The ELEMENT stays — it carries env(safe-area-inset-top), which is what
+         holds content out of a notch — but it must not still be 56px of
+         chrome with nothing in it. */
+      check(s.barH <= 8, `${hash} collapses the empty bar (${s.barH}px)`,
+        `${hash} leaves ${s.barH}px of empty top bar`);
+    }
+
+    /* THE SIZE, in pixels, against a title on another screen. A ratio rather
+       than an absolute: the display token can move, and what matters is that
+       EBUCHAT is not visibly the runt beside "Bookings". */
+    await go('#/bookings');
+    const plain = await pg.$eval('.mast-title', (e) => parseFloat(getComputedStyle(e).fontSize));
+    await go('#/chats');
+    const caps = await pg.$eval('.mast-title', (e) => parseFloat(getComputedStyle(e).fontSize));
+    check(caps / plain >= 0.9,
+      `EBUCHAT renders at ${Math.round(caps)}px against Bookings' ${Math.round(plain)}px`,
+      `EBUCHAT renders at ${Math.round(caps)}px against Bookings' ${Math.round(plain)}px `
+      + '— it reads as a heading that failed to load, not as an optical correction');
+
+    /* And EBUPAY, which is the whole of its screen, is bigger still. */
+    await go('#/ebupay');
+    const pay = await pg.$eval('.mast-title', (e) => parseFloat(getComputedStyle(e).fontSize));
+    check(pay > plain, `EBUPAY renders at ${Math.round(pay)}px, larger than a screen title`,
+      `EBUPAY renders at ${Math.round(pay)}px against a ${Math.round(plain)}px screen title `
+      + '— on an otherwise empty screen it floats rather than fills');
+  }
+
   /* Any JS error at all invalidates everything above: a screen that threw
      halfway through can still satisfy a selector count. */
-  console.log('\n6. Nothing threw');
+  console.log('\n7. Nothing threw');
   check(jsErrs.length === 0, 'no page errors',
     `page errors: ${jsErrs.slice(0, 3).join(' | ')}`);
 

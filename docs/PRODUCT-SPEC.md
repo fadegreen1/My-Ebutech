@@ -663,9 +663,17 @@ and to `docs/BACKEND-REQUESTS.md` — in one commit.**
 
 **EBUPAY is a tab with an honest screen, not a balance.** There is no ledger on
 the server (see §5 and the EBUPAY design in the app repo's
-`docs/BACKEND-REQUESTS.md`); the screen says so and points at the booking that
-takes payment today. A wallet reading ₦0.00 is worse than one saying "not yet":
-it reads as money somebody has lost.
+`docs/BACKEND-REQUESTS.md`), so the screen is three things and nothing else on
+both surfaces: a COMING SOON badge, the word EBUPAY set large enough to be the
+page, and the way through to the booking that takes payment today. A wallet
+reading ₦0.00 is worse than one saying "not yet": it reads as money somebody
+has lost — and a page of feature copy for something unbuilt is a brochure
+nobody believes.
+
+**A screen may take the chrome away, and three do.** On the website the shared
+top bar — wordmark, "Book a service", bell — is dropped in part on EBUCHAT (the
+wordmark only; the title below already says EBU) and entirely on EBUPAY and the
+account. The app has no equivalent bar, so only the website carries the rule.
 
 ---
 

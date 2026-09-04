@@ -94,10 +94,14 @@ const litTab = (pg) => pg.evaluate(() => {
        + 'not to a fixed destination');
   }
 
-  // Same screen, different door: from Account you must land back on Account.
+  /* Same screen, different door: from Account you must land back on Account.
+     The door itself changed — the account hides the top bar entirely now, so
+     the feed is reached from its own "Notifications" row rather than from the
+     bell. The property under test is the same one and it is the point of this
+     check: back means BACK, whichever way you came in. */
   await pg.click('[data-view="account"]');
   await pg.waitForTimeout(600);
-  await pg.click('#bellBtn');
+  await pg.click('.row[data-go="alerts"]');
   await pg.waitForTimeout(700);
   await pg.click('[data-back]');
   await pg.waitForTimeout(700);

@@ -3319,3 +3319,78 @@ stubbed row.
 `#/ebupay`, and to OPEN an FAQ answer, so the rules that style the open state
 are proven rather than assumed. Plus the usual suite: navigation,
 account-layout, swiss, type-floors, tab-autohide, stale-ui, booking-actions.
+
+---
+
+## NEW-28 — Chrome comes off three screens, and a 10px `<h1>` ✅ BUILT (website + app)
+
+**No API change.** Recorded because one of these was a real rendering bug that
+survived a full design pass, a dead-CSS sweep and a type-floor check, and the
+technique that finally caught it is worth reusing.
+
+### `em` on `font-size` resolves against the PARENT
+
+EBUCHAT's screen title was reported from a phone as "barely visible". It was:
+about **10px**, in an `<h1>`. The rule was
+
+```css
+[data-portal] .mast-title.is-caps { font-size: .74em; }
+```
+
+written to mean "74% of the 40px this element is already set to". `em` in
+`font-size` does not mean that — it resolves against the parent's computed
+size, and the parent is a plain wrapper inheriting the 14px body. The long
+comment above the rule argued for an optical correction the browser never
+applied, which is worse than no comment: it made the number look considered.
+
+Now `calc(var(--fs-display) * .95)`, and `scripts/check-account-split.js`
+**measures the rendered size** against another screen's title rather than
+reading the stylesheet. Assertions about CSS source cannot catch a unit that
+resolves somewhere unexpected; only `getComputedStyle` can.
+
+Worth knowing for anything else in these stylesheets: `em` on `font-size` is
+correct for something sized relative to the text AROUND it (an inline code
+chip, an "(optional)" marker) and wrong for an element that already sets its
+own size.
+
+### The top bar gives way on three screens
+
+The bar — EBUTECH wordmark, "Book a service", bell — is one element shared by
+every screen. `render()` now writes `document.body.dataset.view`, and
+`portal.css` keys off it:
+
+| screen | wordmark | Book a service | bell |
+|---|---|---|---|
+| Home, Bookings, everything else | ✓ | ✓ | ✓ |
+| EBUCHAT (`#/chats`, `#/chat`) | — | ✓ | ✓ |
+| EBUPAY, Account | — | — | — |
+
+The `.topbar` ELEMENT survives on EBUPAY and the account so its
+`env(safe-area-inset-top)` padding still holds content out of a notch; its
+contents, height, border and blur are dropped. Hidden with `display:none`, so
+nothing invisible stays tabbable or announced.
+
+The bell disappearing from the account loses nothing: Notifications is a row on
+that screen since NEW-27. `scripts/check-navigation.js` was updated to reach
+the feed through that row rather than the bell — the property it tests (back
+means BACK, whichever door you came in by) is unchanged.
+
+### EBUPAY is three elements
+
+Both surfaces. It carried three feature steps, a paragraph on paying today and
+a payment-safety note; all true, none built, and together a brochure for a
+product that does not exist. What is left is a COMING SOON badge, the wordmark
+at a size that fills the screen, and the button to Bookings.
+
+Both checks now count what the screen says — rendered text on the app, words on
+the website — because prose comes back one sentence at a time and every
+addition looks reasonable on its own.
+
+### Verified
+
+`scripts/check-account-split.js` gained a measurement section (bar furniture
+per screen, collapsed bar height, and both title sizes in px);
+`scripts/verify-account-split.js` breaks the arrangement **twelve** ways
+including re-introducing the `em` bug, and catches all of them. dead-css,
+navigation, account-layout, swiss, type-floors, tab-autohide, stale-ui,
+booking-actions and chat-account all pass.
