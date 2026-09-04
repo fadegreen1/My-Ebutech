@@ -34,10 +34,29 @@ const FAULTS = [
     'js', "var out = { owed: true, again: true, browse: true };",
     "var out = { owed: true, again: true, browse: false };"],
   ['a moved row left behind on the account',
-    'js', "h += group('Share', [",
-    "h += group('Help', [rowBtn('i-chat', 'Chat on WhatsApp', '', 'data-invite')]);\n    h += group('Share', ["],
+    'js', "h += group('App', [",
+    "h += group('Help', [rowBtn('i-chat', 'Chat on WhatsApp', '', 'data-invite')]);\n    h += group('App', ["],
   ['the old "Terms and legal" wording',
-    'js', "group('Terms and legal notices', legalRows)", "group('Terms and legal', legalRows)"],
+    'js', "rowBtn('i-doc', 'Terms and legal notices', '', 'data-go=\"legal\"')",
+    "rowBtn('i-doc', 'Terms and legal', '', 'data-go=\"legal\"')"],
+
+  /* SETTINGS HOLDING ITS OWN CONTENTS AGAIN — the failure this restructure
+     fixed. A list of doors becomes a page of everything the moment one door's
+     contents are inlined back into it. */
+  ['the Home switches back inline on Settings',
+    'js', "return subHead('Settings') + group('', [",
+    "return subHead('Settings') + viewHomeSettings() + group('', ["],
+  ['the legal documents back open on Settings',
+    'js', "rowBtn('i-doc', 'Terms and legal notices', '', 'data-go=\"legal\"'),",
+    "rowBtn('i-doc', 'Terms and legal notices', '', 'data-go=\"legal\"'),\n    ]) + group('Legal', ((state.config||{}).legal||[]).map(function (d) { return rowExt('i-doc', d.title, '', d.url); })) + group('', ["],
+  /* The Settings row drawn as a sun again. */
+  ['the Settings row losing its gear',
+    'js', "rowBtn('i-gear', 'Settings', '', 'data-go=\"settings\"')",
+    "rowBtn('i-cog', 'Settings', '', 'data-go=\"settings\"')"],
+  /* The previews gone, leaving three bare names to match against a screen you
+     cannot see from here. */
+  ['Homepage settings losing its previews',
+    'js', "          homePreview(p.key) +\n", ""],
   ['the tabs in the wrong order',
     'ejs', '<button class="tab" role="tab" data-view="ebupay" aria-selected="false">',
     '<button class="tab" role="tab" data-view="zzz" aria-selected="false">'],

@@ -639,11 +639,17 @@ product; money and identity end the row.
 | | holds | the test |
 |---|---|---|
 | **Account** | personal details · addresses · booking history · notifications (the feed) · Settings · Customer care · invite | a fact about the PERSON |
-| **Settings** | sign-in and security · notification settings · what Home shows · payment + EBUPAY · terms and legal notices | a LEVER: changing it changes what the product does |
+| **Settings** | a list of five doors and nothing else: sign-in and security · notification settings · homepage settings · payment settings · terms and legal notices | a LEVER: changing it changes what the product does |
 | **Customer care** | the FAQ · WhatsApp · email support · safety | a LIFELINE: something is wrong |
 
 That is the line every app people already use draws, which is why somebody can
 find a setting in one they have never opened before.
+
+**Settings holds doors, never their contents.** It shipped once with the Home
+switches, two explanatory paragraphs and every legal document open on it at
+once — the account's own failure repeated one level down. Each subject is now a
+screen behind its own row, on both surfaces. The rule generalises: if a settings
+row's contents are longer than its label, they belong behind it.
 
 **What Home shows is the client's choice** — payment due, book again, browse —
 held per device (`ebutech_home_prefs_v1`, same key on both surfaces), all

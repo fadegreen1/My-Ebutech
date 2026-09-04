@@ -2479,7 +2479,7 @@
      *
      * "Notifications" here is the FEED, matching the app: what we have told
      * you. Choosing what we tell you about is a lever, so it is in Settings. */
-    h += group('You', [
+    h += group('Me', [
       rowBtn('i-person', 'Personal details', 'Name, email, phone', 'data-go="profile"'),
       rowBtn('i-pin', 'Saved addresses',
              addrN ? 'Home, work, anywhere you book for' : 'Save a place for faster booking',
@@ -2498,20 +2498,21 @@
     /* Two rows carrying ten. Both are named for what somebody would be looking
        FOR rather than for what is inside them: nobody goes hunting for "Help
        and safety", they go looking for support. */
+    /* Two rows carrying ten. Both are named for what somebody would be looking
+       FOR rather than for what is inside them: nobody goes hunting for "Help
+       and safety", they go looking for support. `i-gear` and not `i-cog` —
+       `i-cog` is a circle with eight straight rays, which is a sun, and a
+       Settings row drawn as a sun does not read as settings. */
     h += group('App', [
-      rowBtn('i-cog', 'Settings', 'Password, notifications, your Home screen, payment',
-             'data-go="settings"'),
-      rowBtn('i-help', 'Customer care', 'Answers to the usual questions, and a way to reach us',
-             'data-go="care"'),
+      rowBtn('i-gear', 'Settings', '', 'data-go="settings"'),
+      rowBtn('i-help', 'Customer care', '', 'data-go="care"'),
+      rowBtn('i-gift', 'Invite a friend', '', 'data-invite'),
     ]);
 
-    h += group('Share', [
-      rowBtn('i-gift', 'Invite a friend',
-             'Send them a verified professional, not a guess', 'data-invite'),
-    ]);
-
+    /* "BACK TO THE WEBSITE" IS GONE. This IS the website — the account is a
+       page on it, not an app embedded in it — so the row offered to take
+       somebody from where they were to where they already were. */
     h += '<div class="group"><div class="group-body">' +
-      rowLink('i-globe', 'Back to the website', '', '/home') +
       '<button class="row row-danger" data-signout>' +
         '<span class="row-icon" style="color:var(--danger)">' + icon('i-logout') + '</span>' +
         '<span class="row-body"><span class="row-label">Sign out</span></span>' +
@@ -2519,16 +2520,18 @@
     '</div></div>';
 
     h += '<p class="hint" style="text-align:center;padding:0 10px">' +
-      'EBUTECH will never email or text you a payment link, and will never ask ' +
-      'for your password. Every payment happens here or in the app.</p>';
+      'EBUTECH will never ask you for your password or a payment link.</p>';
 
     return h;
   }
 
+  /* `title` is optional. A settings list that is obviously one list does not
+     need a word above it saying so — the screen title already did. */
   function group(title, rows) {
     var body = rows.filter(Boolean).join('');
     if (!body) return '';
-    return '<div class="group"><div class="group-title">' + esc(title) + '</div>' +
+    return '<div class="group">' +
+      (title ? '<div class="group-title">' + esc(title) + '</div>' : '') +
       '<div class="group-body">' + body + '</div></div>';
   }
 
@@ -3150,70 +3153,126 @@
    * changes what the product does; it belongs on the account if it is simply
    * a fact about the person.
    */
+  /* ── Settings ─────────────────────────────────────────────────────────────
+   *
+   * A LIST OF DOORS, AND NOTHING ELSE. This screen previously held the doors
+   * AND their contents: three switches, a paragraph about how payment works,
+   * a second paragraph about Home, and every legal document — all open at
+   * once, stacked down one scroll. Nothing was findable because everything was
+   * already there, which is the same failure the account itself had, one level
+   * down.
+   *
+   * Every settings screen anybody already uses works the other way: a short
+   * column of labelled rows, each opening a screen that holds one subject.
+   * That is what makes a setting findable in an app you have never opened —
+   * you scan five words, not five paragraphs.
+   *
+   * NO HINTS UNDER THE LABELS. Five rows that each say plainly what they are
+   * do not need explaining, and a second line under every one turns a list you
+   * scan into a page you read.
+   */
   function viewSettings() {
-    var cfg = state.config || {};
-    var h = subHead('Settings', 'How EBUTECH behaves for you');
-
-    h += group('Sign in', [
-      rowBtn('i-key', 'Sign-in and security', 'Password, connected accounts, your email',
-             'data-go="security"'),
+    return subHead('Settings') + group('', [
+      rowBtn('i-key', 'Sign-in and security', '', 'data-go="security"'),
+      rowBtn('i-bell', 'Notification settings', '', 'data-go="notifications"'),
+      rowBtn('i-home', 'Homepage settings', '', 'data-go="home-settings"'),
+      rowBtn('i-wallet', 'Payment settings', '', 'data-go="payment-settings"'),
+      rowBtn('i-doc', 'Terms and legal notices', '', 'data-go="legal"'),
     ]);
+  }
 
-    h += group('Notifications', [
-      rowBtn('i-bell', 'Notification settings', 'Choose what we tell you about',
-             'data-go="notifications"'),
-    ]);
+  /* ── Homepage settings ────────────────────────────────────────────────────
+   *
+   * EACH SWITCH SHOWS THE THING IT SWITCHES. Three rows reading "Payment due",
+   * "Book again", "Browse services" ask somebody to hold a picture of their
+   * own Home screen in their head and match three names against it. The
+   * miniature above each switch is that picture, so the choice is made by
+   * looking rather than by remembering.
+   *
+   * The previews are STRUCTURE, not data: the real labels that appear on Home
+   * ("Payment due", "Book") plus bars where the content goes. A preview
+   * carrying an invented ₦ figure and a made-up professional's name would be
+   * indistinguishable from a real booking at a glance, which is the one thing
+   * a settings screen must never look like.
+   */
+  function homePreview(key) {
+    if (key === 'owed') {
+      return '<div class="pv pv-gold" aria-hidden="true">' +
+        '<span class="pv-sq is-gold"></span>' +
+        '<span class="pv-lines">' +
+          '<span class="pv-caps">Payment due</span>' +
+          '<span class="pv-bar" style="width:58%"></span>' +
+        '</span>' +
+        '<span class="pv-bar is-gold" style="width:15%"></span>' +
+      '</div>';
+    }
+    if (key === 'again') {
+      return '<div class="pv" aria-hidden="true">' +
+        '<span class="pv-sq"></span>' +
+        '<span class="pv-lines">' +
+          '<span class="pv-bar" style="width:44%"></span>' +
+          '<span class="pv-bar is-dim" style="width:30%"></span>' +
+        '</span>' +
+        '<span class="pv-chip">Book</span>' +
+      '</div>';
+    }
+    return '<div class="pv pv-grid" aria-hidden="true">' +
+      '<span class="pv-tile"></span><span class="pv-tile"></span>' +
+      '<span class="pv-tile"></span><span class="pv-tile"></span>' +
+    '</div>';
+  }
 
-    /* SWITCHES, not a row that opens another screen. There are three of them
-       and each is one line — a whole screen to hold three switches is a screen
-       somebody has to travel to and back from for a change whose effect they
-       could have seen immediately. */
+  function viewHomeSettings() {
     var hp = getHomePrefs();
-    h += '<div class="group"><div class="group-title">Home</div>' +
-      '<p class="hint" style="margin:0 0 8px">What appears on your Home screen. A job that is ' +
-      'happening right now always shows, and so does the way to book a new one.</p>' +
-      '<div class="group-body">' +
+    return subHead('Homepage settings', '', 'settings') +
+      '<p class="hint sec-hint">Choose what shows on your Home screen.</p>' +
       HOME_PREF_LABELS.map(function (p) {
-        return '<label class="row" style="cursor:pointer">' +
-          '<span class="row-icon">' + icon(p.ic) + '</span>' +
-          '<span class="row-body"><span class="row-label">' + esc(p.label) + '</span>' +
-          '<span class="row-hint" style="white-space:normal">' + esc(p.hint) + '</span></span>' +
-          '<span class="switch">' +
-            '<input type="checkbox" data-home-pref="' + esc(p.key) + '"' +
-              (hp[p.key] ? ' checked' : '') + ' />' +
-            '<span class="switch-track"><span class="switch-thumb"></span></span>' +
-          '</span>' +
-        '</label>';
+        return '<div class="group"><div class="group-body pv-card">' +
+          homePreview(p.key) +
+          '<label class="row pv-row">' +
+            '<span class="row-body"><span class="row-label">' + esc(p.label) + '</span></span>' +
+            '<span class="switch">' +
+              '<input type="checkbox" data-home-pref="' + esc(p.key) + '"' +
+                (hp[p.key] ? ' checked' : '') + ' />' +
+              '<span class="switch-track"><span class="switch-thumb"></span></span>' +
+            '</span>' +
+          '</label>' +
+        '</div></div>';
       }).join('') +
-      '</div></div>';
+      '<p class="hint sec-hint">A job happening right now always shows.</p>';
+  }
 
-    /* PAYMENT. No switch, because there is nothing to switch yet — it states
-       how paying works today and points at the tab that will change it. A
-       settings screen that stays silent about money sends people hunting for a
-       preference that does not exist. */
-    h += '<div class="group"><div class="group-title">Payment</div>' +
-      '<p class="hint" style="margin:0 0 8px">Every job is paid for from its own booking, to the ' +
-      'EBUTECH account — by transfer, card, USSD or bank. There is nothing to set up.</p>' +
-      '<div class="group-body">' +
+  /* ── Payment settings ─────────────────────────────────────────────────────
+   *
+   * One row, because there is one thing. It carried two sentences explaining
+   * that a job is paid for from its own booking — which is where the client
+   * already pays every time, so it was telling them something they had done
+   * before they got here.
+   */
+  function viewPaymentSettings() {
+    return subHead('Payment settings', '', 'settings') +
+      '<div class="group"><div class="group-body">' +
         '<button class="row" data-go="ebupay">' +
           '<span class="row-icon row-icon-gold">' + icon('i-wallet') + '</span>' +
           '<span class="row-body"><span class="row-label">EBUPAY</span>' +
-          '<span class="row-hint" style="white-space:normal">Top up once, pay for services from ' +
-          'your balance</span></span>' +
+          // Wrapping, not ellipsis: `.row-hint` clips by default, and the
+          // longer version of this line lost its last two words to a "…".
+          '<span class="row-hint" style="white-space:normal">Pay any job from your ' +
+          'balance</span></span>' +
           '<span class="tag">Soon</span>' +
           '<span class="row-chev">' + icon('i-chev') + '</span>' +
         '</button>' +
       '</div></div>';
+  }
 
-    /* LEGAL, here rather than on the account: nobody browses to terms, they go
-       looking for them, and this is where people look. The documents are
-       whatever /api/app-config lists — never a hardcoded path (rule 1). */
-    var legalRows = (cfg.legal || []).map(function (d) {
-      return rowExt('i-doc', d.title, '', d.url);
-    });
-    if (legalRows.length) h += group('Terms and legal notices', legalRows);
-
-    return h;
+  /* The documents are whatever /api/app-config lists — never a hardcoded path
+     (rule 1). They open in a new tab, so the account survives reading them. */
+  function viewLegal() {
+    var docs = (state.config || {}).legal || [];
+    return subHead('Terms and legal notices', '', 'settings') +
+      (docs.length
+        ? group('', docs.map(function (d) { return rowExt('i-doc', d.title, '', d.url); }))
+        : '<p class="hint sec-hint">Could not load the documents. Please try again.</p>');
   }
 
   /* ── Customer care ────────────────────────────────────────────────────────
@@ -3454,6 +3513,8 @@
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
     settings: viewSettings, care: viewCare, ebupay: viewEbupay,
+    'home-settings': viewHomeSettings, 'payment-settings': viewPaymentSettings,
+    legal: viewLegal,
     categories: viewCategories, category: viewCategory, search: viewSearch,
     pro: viewPro,
     chats: viewChats, chat: viewChat, alerts: viewAlerts,
@@ -3494,6 +3555,7 @@
     // Settings and Customer care are reached FROM the account and are inside
     // its stack, so they keep it lit — as do the screens inside Settings.
     settings: 'account', care: 'account',
+    'home-settings': 'account', 'payment-settings': 'account', legal: 'account',
     notifications: 'account', security: 'account',
     // `alerts` is DELIBERATELY absent. The notification feed is reached from
     // the bell in the top bar, so it belongs to no tab and lights none.

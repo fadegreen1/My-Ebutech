@@ -88,8 +88,16 @@ const barTop = (pg) => pg.evaluate(() => {
     return { ctx, pg };
   };
 
+  /* THE LONG ACCOUNT SCREEN IS `#/care`, NOT `#/account`.
+     Every one of these tests needs a screen with real scroll under it — the
+     gesture has to travel far enough to leave the always-show end zone. The
+     account itself used to be that screen; it is a short list now (fourteen
+     rows became eight, and the rows got shorter), so at 700px tall it scrolls
+     under 400px and these tests were measuring the end-of-page rule instead of
+     the threshold. Customer care carries nineteen questions and will not
+     shrink. */
   for (const [who, url, worker] of [
-    ['account', 'http://localhost:4601/account#/account', false],
+    ['account', 'http://localhost:4601/account#/care', false],
     ['worker', 'http://localhost:4602/worker/dashboard#/jobs', true],
   ]) {
     const { ctx, pg } = await open(PHONE_SHORT, url, worker);
@@ -207,7 +215,7 @@ const barTop = (pg) => pg.evaluate(() => {
     // PHONE_SHORT, for the same reason the behaviour loop uses it: at 700px
     // tall the settings screen scrolls 305px, and a 300px drag lands inside
     // the always-show end zone, so the setup could never hide the bar.
-    const { ctx, pg } = await open(PHONE_SHORT, 'http://localhost:4601/account#/account', false);
+    const { ctx, pg } = await open(PHONE_SHORT, 'http://localhost:4601/account#/care', false);
     await drag(pg, 300);
     if (!(await hidden(pg))) note('screen-change setup: could not get the bar hidden first');
 
@@ -239,7 +247,7 @@ const barTop = (pg) => pg.evaluate(() => {
     for (const [who, url, worker] of [
       ['account home', 'http://localhost:4601/account#/home', false],
       ['account bookings', 'http://localhost:4601/account#/bookings', false],
-      ['account settings', 'http://localhost:4601/account#/account', false],
+      ['account care', 'http://localhost:4601/account#/care', false],
       ['worker jobs', 'http://localhost:4602/worker/dashboard#/jobs', true],
     ]) {
       const { ctx, pg } = await open(PHONE, url, worker);
@@ -282,7 +290,7 @@ const barTop = (pg) => pg.evaluate(() => {
 
   /* ══ DESKTOP: the same element is a rail, and rails do not slide ═════════ */
   for (const [who, url, worker] of [
-    ['account', 'http://localhost:4601/account#/account', false],
+    ['account', 'http://localhost:4601/account#/care', false],
     ['worker', 'http://localhost:4602/worker/dashboard#/jobs', true],
   ]) {
     const { ctx, pg } = await open(DESK, url, worker);
@@ -323,7 +331,7 @@ const barTop = (pg) => pg.evaluate(() => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 590 }, isMobile: true, hasTouch: true });
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => pageErrs.push(e.message));
-    await pg.goto('http://localhost:4601/account#/account', { waitUntil: 'domcontentloaded' });
+    await pg.goto('http://localhost:4601/account#/care', { waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1300);
     await drag(pg, 300);                       // hide it as a phone
     if (!(await hidden(pg))) note('rotation setup: could not get the bar hidden first');

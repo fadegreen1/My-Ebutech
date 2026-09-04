@@ -2042,8 +2042,12 @@ button.pill:hover { border-color: var(--gold-line); }
   --sp-wrap-y: 0px;      /* the masthead owns its own top padding */
   --sp-card:   18px;
   --sp-gap:    0px;      /* air and rules separate, not margins between cards */
-  --sp-group:  26px;
-  --sp-row-y:  16px;
+  /* A SETTINGS ROW IS ~62px, NOT ~74px. 16px of padding around a 42px icon
+     block gave a 74px row, and a column of those reads as a stack of cards
+     rather than as a list you run your eye down. Every settings screen people
+     already use lands between 56 and 64. */
+  --sp-group:  22px;
+  --sp-row-y:  12px;
   --sp-row-x:  18px;
 
   --tap: 44px;
@@ -2511,12 +2515,29 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .row-static { cursor: default; }
 [data-portal] .row:hover { background: rgba(255, 255, 255, 0.05); }
 [data-portal] .row:active { background: rgba(255, 255, 255, 0.09); }
-/* The shared layer draws an inset hairline between settings rows with a
-   ::before. That was right for a list of filled cards; here the gap IS the
-   separator (see the note on .group above), and an inset rule under every row
-   turns six settings into a table. */
+/* ── ROWS IN A GROUP ARE JOINED ────────────────────────────────────────────
+   THE HAIRLINES ARE BACK, and this reverses a decision made here that turned
+   out to be wrong on a phone.
+
+   The argument was that the gap between rows is the separator, so a rule under
+   every one "turns six settings into a table". That holds for a list of filled
+   cards. It does not hold here: these rows have no fill, no border and no
+   shadow, so with the rule gone the only marks on the screen were a column of
+   42px grey icon squares floating in black at 74px intervals — six islands,
+   not one list. It was reported, accurately, as "scattered".
+
+   Full-bleed, not inset: an indented rule draws a second column edge that
+   nothing else on the screen lines up with.
+
+   The LAST row in a group has none, so the group still ends in air and the
+   space before the next group's title is what separates them. That is the part
+   the original note got right. */
 [data-portal] .group-body .row + .row::before { content: none; }
-[data-portal] .row + .row { border-top: 0; }
+[data-portal] .group-body .row + .row,
+[data-portal] .group-body .row + .row-static,
+[data-portal] .group-body .row-static + .row {
+  border-top: 1px solid var(--hair);
+}
 
 /* A button in the top bar sizes to its label. .btn is full-width by default
    because that is what it is on every screen it appears on — except this one,
@@ -2528,7 +2549,7 @@ button.pill:hover { border-color: var(--gold-line); }
 /* A SQUARE 42px block. Squaring it is the one change that makes this row
    belong beside a booking row rather than beside a settings app. */
 [data-portal] .row-icon {
-  width: 42px; height: 42px; flex: 0 0 auto;
+  width: 38px; height: 38px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
   background: rgba(255, 255, 255, 0.05);
   border: 0; border-radius: 0; color: var(--n500);
@@ -2741,7 +2762,20 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; align-items: center; gap: 14px;
   padding: 18px var(--sp-wrap-x) 16px;
 }
-[data-portal] .detail-head .icon-btn { width: 40px; height: 40px; }
+/* A BARE ARROW, NOT A BOXED BUTTON. Back is the most-used control on a
+   detail screen and the least in need of announcing: every app people already
+   use draws it as a naked glyph on the left edge. Boxed, it was the loudest
+   mark on the screen and it competed with the title beside it for the same
+   attention. The 40px tap target stays — it is the border that goes, not the
+   size. Pulled left over the gutter so the ARROW, not the box it used to sit
+   in, lines up with the content below it. */
+[data-portal] .detail-head .icon-btn {
+  width: 40px; height: 40px;
+  margin-left: -10px;
+  border: 0; background: none; color: var(--text);
+}
+[data-portal] .detail-head .icon-btn:hover { background: rgba(255, 255, 255, 0.06); }
+[data-portal] .detail-head .icon-btn svg { width: 22px; height: 22px; }
 
 /* A NAV BAR: arrow on the left edge, title centred on the SCREEN.
    `position: relative` + an absolutely placed arrow, so the title centres on
@@ -2828,6 +2862,92 @@ button.pill:hover { border-color: var(--gold-line); }
 @media (max-width: 420px) {
   [data-portal] .faq-a { padding-right: var(--sp-wrap-x); }
 }
+
+/* ═══ HOMEPAGE SETTINGS ═══════════════════════════════════════════════════
+   EACH SWITCH SHOWS THE THING IT SWITCHES.
+
+   Three rows reading "Payment due", "Book again", "Browse services" ask
+   somebody to hold a picture of their own Home screen in their head and match
+   three names against it. The miniature above each switch IS that picture, so
+   the choice is made by looking rather than by remembering.
+
+   STRUCTURE, NOT DATA. The real labels that appear on Home, plus bars where
+   the content goes. A preview carrying an invented ₦ figure and a made-up
+   professional's name would be indistinguishable from a real booking at a
+   glance, which is the one thing a settings screen must never look like — so
+   there is no number, no name, and no photograph anywhere in here. */
+/* INSET, AND BORDERED. Full-bleed, the "Payment due" preview was a gold band
+   running edge to edge with a gold eyebrow on it — which is exactly what a
+   real unpaid booking looks like on Home, three taps away. A thumbnail has to
+   read as a picture OF the thing, never as the thing, so it keeps a gutter on
+   both sides and a frame around it. */
+[data-portal] .pv-card { padding: 14px var(--sp-wrap-x) 0; }
+[data-portal] .pv {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--rule);
+  pointer-events: none;
+}
+[data-portal] .pv-gold { background: var(--gold-soft); border-color: var(--gold-soft); }
+
+[data-portal] .pv-sq {
+  width: 26px; height: 26px; flex: 0 0 auto;
+  background: rgba(255, 255, 255, 0.09);
+}
+[data-portal] .pv-sq.is-gold { background: var(--gold-soft); }
+
+[data-portal] .pv-lines {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;
+}
+[data-portal] .pv-caps {
+  font-size: 8px; font-weight: 800; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--gold);
+}
+/* Bars, not lorem text: a grey rectangle cannot be mistaken for a real
+   booking, and at this size real words would be unreadable anyway. */
+[data-portal] .pv-bar { height: 6px; background: var(--n100); }
+[data-portal] .pv-bar.is-dim { background: rgba(237, 237, 240, 0.16); }
+[data-portal] .pv-bar.is-gold { background: var(--gold); flex: 0 0 auto; }
+
+[data-portal] .pv-chip {
+  flex: 0 0 auto; padding: 4px 9px;
+  border: 1px solid var(--line);
+  font-size: 8.5px; font-weight: 800; letter-spacing: .06em; color: var(--gold);
+}
+
+/* Browse is a grid, so its preview is one. Four tiles is enough to read as
+   "a grid of categories" without pretending to be the real eight. */
+[data-portal] .pv-grid { gap: 7px; }
+[data-portal] .pv-tile {
+  flex: 1; height: 30px;
+  display: flex; align-items: flex-end; padding: 5px;
+  border: 1px solid var(--hair);
+  background: rgba(255, 255, 255, 0.02);
+}
+/* A gold mark in each tile. Four empty outlines read as four empty boxes —
+   as a placeholder for something that failed to load rather than as the
+   category grid they stand for. */
+[data-portal] .pv-tile::after {
+  content: ''; width: 9px; height: 4px; background: var(--gold); opacity: .55;
+}
+
+/* The switch sits UNDER its picture, so the label reads as the caption of the
+   thing above it rather than as another row in a list. It shares the
+   thumbnail's gutter — a caption indented differently from the picture it
+   captions is the kind of half-millimetre that makes a screen feel loose. */
+[data-portal] .pv-row {
+  min-height: var(--tap);
+  padding-left: 0; padding-right: 0;
+}
+[data-portal] .pv-row .row-label { font-size: 15px; }
+/* One hairline per block, at the bottom, so three previews read as three
+   things rather than as six stripes. */
+[data-portal] .group-body.pv-card { border-bottom: 1px solid var(--hair); padding-bottom: 2px; }
+
+/* A short line of guidance between blocks. `.hint` on its own is flush to the
+   glass; this gives it the screen gutter every other block owns. */
+[data-portal] .sec-hint { padding: 4px var(--sp-wrap-x) 14px; margin: 0; }
 
 /* ═══ EBUPAY ══════════════════════════════════════════════════════════════
    A badge, a word, and a way out — nothing else, and the top bar is hidden

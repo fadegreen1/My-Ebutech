@@ -65,14 +65,33 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
     const groups = await pg.$$eval('.group-title', (els) =>
       els.map((e) => e.textContent.trim()));
 
-    check(groups.join(' · ') === 'You · App · Share',
-      'three groups: You · App · Share',
-      `groups are "${groups.join(' · ')}", expected "You · App · Share"`);
+    check(groups.slice(0, 2).join(' · ') === 'Me · App',
+      'the first two groups are Me · App',
+      `groups are "${groups.join(' · ')}", expected to start "Me · App"`);
 
     for (const want of ['Personal details', 'Saved addresses', 'Booking history',
       'Notifications', 'Settings', 'Customer care', 'Invite a friend']) {
       check(rows.includes(want), `"${want}" is here`, `"${want}" is missing from the account`);
     }
+
+    /* THIS IS THE WEBSITE. The account is a page on it, not an app embedded in
+       it, so a row offering to take somebody back to the website took them
+       from where they were to where they already were. */
+    check(!rows.includes('Back to the website'),
+      'no "Back to the website" row',
+      '"Back to the website" is back — the account IS the website');
+
+    /* The Settings row is drawn with a GEAR. `i-cog` in this sprite is a
+       circle with eight straight rays, which is a sun; it is also the glyph
+       for the Mechanical & Hydraulics category, so its shape is spoken for. */
+    const gear = await pg.evaluate(() => {
+      const row = [...document.querySelectorAll('.row')]
+        .find((r) => (r.querySelector('.row-label') || {}).textContent === 'Settings');
+      const use = row && row.querySelector('use');
+      return use ? use.getAttribute('href') : null;
+    });
+    check(gear === '#i-gear', 'the Settings row is drawn with a gear',
+      `the Settings row draws "${gear}" — a settings row has to look like settings`);
 
     /* MOVED, and gone. Each of these is now on Settings or Customer care;
        finding one here as well means the same row exists in two places. */
@@ -86,37 +105,98 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       `${rows.length} rows on the account — the split was supposed to leave it short`);
   }
 
-  /* ── 2. Settings, and the loop that actually matters ─────────────────── */
-  console.log('\n2. Settings, and whether its switches reach Home');
+  /* ── 2. Settings is a LIST OF DOORS, not a page of contents ──────────
+   *
+   * It previously held the doors and their contents at once: three switches,
+   * two explanatory paragraphs and every legal document, stacked down one
+   * scroll. Nothing was findable because everything was already there — the
+   * same failure the account itself had, one level down. Every settings screen
+   * anybody already uses is a short column of labelled rows.
+   */
+  console.log('\n2. Settings is a list of doors');
   await go('#/settings');
   {
     const rows = await labels(pg);
-    for (const want of ['Sign-in and security', 'Notification settings', 'EBUPAY',
-      'Payment due', 'Book again', 'Browse services']) {
-      check(rows.includes(want), `"${want}" is on Settings`, `"${want}" is missing from Settings`);
+    const want = ['Sign-in and security', 'Notification settings', 'Homepage settings',
+      'Payment settings', 'Terms and legal notices'];
+    check(rows.join('|') === want.join('|'),
+      `five rows, and only five: ${want.join(' · ')}`,
+      `Settings reads "${rows.join(' · ')}"`);
+
+    /* NOTHING IS OPEN HERE. No switch, no legal document, no paragraph — each
+       belongs to the screen behind its own row. */
+    const open = await pg.evaluate(() => ({
+      switches: document.querySelectorAll('#view input[type="checkbox"]').length,
+      links: document.querySelectorAll('#view a.row').length,
+      words: (document.querySelector('#view').innerText.match(/\S+/g) || []).length,
+    }));
+    check(open.switches === 0, 'no switch is exposed on Settings',
+      `${open.switches} switches are open on Settings — they belong behind Homepage settings`);
+    check(open.links === 0, 'no legal document is exposed on Settings',
+      `${open.links} documents are listed on Settings — they belong behind their own row`);
+    check(open.words <= 20, `${open.words} words on the whole screen`,
+      `${open.words} words on Settings — a list you scan has turned into a page you read`);
+  }
+
+  console.log('\n2b. Homepage settings, and whether its switches reach Home');
+  await go('#/home-settings');
+  {
+    const rows = await labels(pg);
+    for (const want of ['Payment due', 'Book again', 'Browse services']) {
+      check(rows.includes(want), `"${want}" is here`,
+        `"${want}" is missing from Homepage settings`);
     }
-    const groups = await pg.$$eval('.group-title', (els) => els.map((e) => e.textContent.trim()));
-    check(groups.includes('Terms and legal notices'),
-      'the legal group reads "Terms and legal notices"',
-      `no "Terms and legal notices" group — groups are "${groups.join(' · ')}"`);
 
     const switches = await pg.$$eval('input[data-home-pref]', (els) =>
       els.map((e) => e.dataset.homePref + ':' + (e.checked ? 'on' : 'off')));
     check(switches.join(',') === 'owed:on,again:on,browse:on',
-      'all three Home switches default on',
+      'all three switches default on',
       `switches read "${switches.join(',')}", expected all three on by default`);
+
+    /* EACH SWITCH SHOWS THE THING IT SWITCHES. Three names alone ask somebody
+       to hold a picture of their own Home screen in their head and match
+       against it. */
+    const previews = await pg.$$eval('.pv', (e) => e.length);
+    check(previews === 3, 'each switch has a preview of what it shows',
+      `${previews} previews for 3 switches — a name alone is not a picture`);
+
+    /* AND THE PREVIEW CARRIES NO DATA. A miniature with an invented ₦ figure
+       and a made-up professional's name is indistinguishable from a real
+       booking at a glance, which is the one thing a settings screen must never
+       look like. */
+    const pvText = await pg.$$eval('.pv', (els) =>
+      els.map((e) => e.innerText.trim()).join(' '));
+    check(!/₦|\d/.test(pvText), 'the previews carry no figures or names',
+      `a preview shows "${pvText}" — that reads as a real booking, not as a layout`);
   }
 
-  /* THE LOOP. Turn Browse off in Settings, walk to Home, and look for the
-     category grid. Nothing about this is provable from source: the switch
-     could persist perfectly and Home could ignore it. */
+  console.log('\n2c. Payment settings and Legal are behind their own rows');
+  {
+    await go('#/payment-settings');
+    const pay = await labels(pg);
+    check(pay.join('|') === 'EBUPAY', 'Payment settings is the EBUPAY row and nothing else',
+      `Payment settings reads "${pay.join(' · ')}"`);
+    const payWords = await pg.evaluate(() =>
+      (document.querySelector('#view').innerText.match(/\S+/g) || []).length);
+    check(payWords <= 18, `${payWords} words`,
+      `${payWords} words on Payment settings — it explained how paying already works`);
+
+    await go('#/legal');
+    const docs = await pg.$$eval('#view a.row', (e) => e.length);
+    check(docs >= 2, `${docs} legal documents, on their own screen`,
+      `${docs} documents on #/legal — they were open on Settings before`);
+  }
+
+  /* THE LOOP. Turn Browse off, walk to Home, and look for the category grid.
+     Nothing about this is provable from source: the switch could persist
+     perfectly and Home could ignore it. */
   {
     await go('#/home');
     const before = await pg.$$eval('.cats .cat', (e) => e.length);
     check(before > 0, `Home shows ${before} category tiles to begin with`,
       'Home shows no category tiles at all — this check cannot prove anything');
 
-    await go('#/settings');
+    await go('#/home-settings');
     await pg.click('input[data-home-pref="browse"]');
     await pg.waitForTimeout(200);
 
@@ -132,7 +212,7 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
     check(afterReload === 0, 'and it survives a reload',
       'the preference was forgotten on reload — it is not being stored');
 
-    await go('#/settings');
+    await go('#/home-settings');
     await pg.click('input[data-home-pref="browse"]');
     await pg.waitForTimeout(200);
     await go('#/home');

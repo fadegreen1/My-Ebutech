@@ -3394,3 +3394,83 @@ per screen, collapsed bar height, and both title sizes in px);
 including re-introducing the `em` bug, and catches all of them. dead-css,
 navigation, account-layout, swiss, type-floors, tab-autohide, stale-ui,
 booking-actions and chat-account all pass.
+
+---
+
+## NEW-29 — Settings becomes a list of doors, and the list stops looking scattered ✅ BUILT (website + app)
+
+**No API change.** Recorded because it reverses two decisions written up in
+this file and in `README.md`, and a cold session reading the old notes would
+put them straight back.
+
+### Settings held its own contents
+
+NEW-27 split the account into Account / Settings / Customer care. Settings then
+made the same mistake one level down: it held the doors AND what was behind
+them — three Home switches, a paragraph on payment, a second on Home, and every
+legal document, all open at once down one scroll. Nothing was findable because
+everything was already there.
+
+It is five rows now, with no hints under the labels, and three new screens:
+
+| | website | app |
+|---|---|---|
+| the switches, each above a preview | `#/home-settings` | `home-settings.tsx` |
+| the EBUPAY row | `#/payment-settings` | `payment-settings.tsx` |
+| the legal documents | `#/legal` | `legal.tsx` (already existed) |
+
+**The rule, generalised:** if a settings row's contents are longer than its
+label, they belong behind it.
+
+### The previews are structure, never data
+
+Each Home switch now sits under a miniature of the section it turns on. They
+carry the real labels that appear on Home ("Payment due", "Book") and bars
+where the content goes — **no ₦ figure, no name, no photograph**, and both
+checks assert that. Full-bleed, the "Payment due" thumbnail was a gold band
+with a gold eyebrow on it, which is what a real unpaid booking looks like on
+Home three taps away; it is inset and framed so it reads as a picture *of* the
+section rather than as the section.
+
+### Reversed: rows in a group are joined again
+
+`README.md` and `portal.css` both argued that the gap between settings rows is
+the separator and that a hairline under each "turns six settings into a table".
+That holds for a list of filled cards. It does not hold in the Swiss layer,
+where rows have no fill, no border and no shadow — with the rule gone the only
+marks on screen were a column of grey icon squares floating in black at 74px
+intervals. Six islands, not one list, and it was reported as "scattered".
+
+Rows are ~62px (`--sp-row-y: 12px`, a 38px icon block), joined by a full-bleed
+hairline, with the last row in a group left open so the space before the next
+group's title still does the separating.
+
+### Smaller, in the same pass
+
+- **"You" → "Me"** on the account's first group.
+- **"Back to the website" is gone.** The account IS the website; the row took
+  somebody from where they were to where they already were.
+- **Invite a friend** joined the App group — its own group was a heading over
+  one row.
+- **The back arrow** on a detail screen is a bare glyph, not a boxed button.
+- **`i-gear`** is a new sprite icon for the Settings row. `i-cog` is a circle
+  with eight straight rays — a sun — and is also the glyph for the Mechanical &
+  Hydraulics and Generator categories, so its shape was already spoken for.
+- **EBUPAY's hint wraps** rather than ellipsing; `.row-hint` clips by default
+  and the longer line lost its last two words to a "…".
+
+### Verified
+
+`scripts/check-account-split.js` now asserts Settings exposes **no** switch,
+**no** legal document and ≤20 words, that Homepage settings has one preview per
+switch and no figures in them, and that Payment settings and Legal each stand
+alone. `scripts/verify-account-split.js` breaks the arrangement **sixteen**
+ways, including inlining each door's contents back onto Settings, and catches
+every one. `scripts/shot-account.js` is new: it photographs all seven screens at
+390×844 so the layout can be judged by looking, which is how every complaint
+about this section has actually arrived.
+
+`check-tab-autohide` was retargeted from `#/account` to `#/care`: the account is
+a short list now and at 700px tall it scrolls under 400px, so those tests were
+measuring the end-of-page rule instead of the hide threshold. `check-dead-css`
+sweeps the three new routes.

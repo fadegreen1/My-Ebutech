@@ -70,6 +70,10 @@ const SCREENS = [
   // their markup exists anywhere else, so leaving them out of this sweep
   // reports every rule that styles them as dead.
   '#/settings', '#/care', '#/ebupay',
+  // The three screens BEHIND Settings' rows. Settings is a list of doors now —
+  // the switches, the EBUPAY row and the legal documents each live one level
+  // down, and nothing that styles them exists anywhere else.
+  '#/home-settings', '#/payment-settings', '#/legal',
   '#/chats',
   // THE OPEN CONVERSATION, not just the inbox. Sweeping only '#/chats' proves
   // the list and nothing else, so every rule for a message bubble, the thread
@@ -179,6 +183,12 @@ const EXPECTED_UNMATCHED = new Map([
   // disclosure triangle, and querySelector cannot return a pseudo-element.
   ['[data-portal] .faq-q::-webkit-details-marker', 'pseudo-element'],
   ['[data-portal] .faq-q::marker', 'pseudo-element'],
+  // The gold mark inside each category tile in the Browse preview. The tile
+  // itself IS swept on #/home-settings; querySelector cannot return the ::after
+  // that draws the mark in it.
+  ['[data-portal] .pv-tile::after', 'pseudo-element'],
+  // The bare back arrow's pointer state.
+  ['[data-portal] .detail-head .icon-btn:hover', 'hover state'],
 
   // Transient or failure states the fixture never reaches.
   ['[data-portal] .btn.is-busy', 'only while a request is in flight'],

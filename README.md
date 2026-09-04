@@ -573,8 +573,8 @@ so you scrolled past what you wanted twice before recognising it.
 
 | Screen | Holds | The test |
 |---|---|---|
-| **Account** (`#/account`) | personal details · saved addresses · booking history · notifications · Settings · Customer care · invite · sign out | a fact about the PERSON |
-| **Settings** (`#/settings`) | sign-in and security · notification settings · **what Home shows** · payment + EBUPAY · Terms and legal notices | a LEVER — changing it changes what the product does |
+| **Account** (`#/account`) | **Me**: personal details · saved addresses · booking history · notifications. **App**: Settings · Customer care · invite. Then sign out. | a fact about the PERSON |
+| **Settings** (`#/settings`) | five rows and nothing else: sign-in and security · notification settings · homepage settings · payment settings · terms and legal notices | a LEVER — changing it changes what the product does |
 | **Customer care** (`#/care`) | WhatsApp · email support · safety · a **19-question FAQ** | a LIFELINE — something is wrong |
 
 That is the line every app people already use draws, and it is why somebody can
@@ -583,8 +583,47 @@ for screen (`app/(client)/settings.tsx`, `app/(client)/customer-care.tsx`), and
 "Notifications" on the account is the **feed** in both — choosing what we tell
 you about is a lever, so it lives in Settings.
 
-**What Home shows is the client's.** Three switches in Settings — payment due,
-book again, browse — held in `localStorage` under `ebutech_home_prefs_v1`, the
+#### Settings is a LIST OF DOORS
+
+It shipped once holding the doors *and* their contents: three Home switches, a
+paragraph about payment, a second about Home, and every legal document — all
+open at once, stacked down one scroll. Nothing was findable because everything
+was already there, which is the same failure the account itself had, one level
+down. Three screens came out of it:
+
+- `#/home-settings` — the switches, each above a **preview of the Home section
+  it turns on**;
+- `#/payment-settings` — the EBUPAY row;
+- `#/legal` — the documents.
+
+**The previews are structure, not data**: the real labels that appear on Home
+plus bars where the content goes, inset and framed so a thumbnail reads as a
+picture *of* the section. Full-bleed, the "Payment due" one was a gold band
+with a gold eyebrow on it — which is exactly what a real unpaid booking looks
+like on Home three taps away. There is no ₦ figure, no name and no photograph
+anywhere in them, and `check-account-split.js` asserts that.
+
+#### Rows in a group are joined
+
+The hairline between settings rows was removed once, on the argument that the
+gap between them is the separator and a rule under every row "turns six
+settings into a table". That holds for a list of filled cards. It does not hold
+here: these rows have no fill, no border and no shadow, so without the rule the
+only marks on screen were a column of grey icon squares floating in black at
+74px intervals — six islands, not one list, and it was reported as "scattered".
+Rows are ~62px now, joined by a full-bleed hairline, with the last row in a
+group left open so the space before the next group's title still separates
+them.
+
+Two smaller things in the same pass: the back arrow on a detail screen is a
+bare glyph rather than a boxed button, and the Settings row is drawn with
+`i-gear` — `i-cog` in this sprite is a circle with eight straight rays, which
+is a sun, and is also the glyph for the Mechanical & Hydraulics category, so
+its shape was spoken for.
+
+**What Home shows is the client's.** Three switches on `#/home-settings` —
+payment due, book again, browse — held in `localStorage` under
+`ebutech_home_prefs_v1`, the
 same key and shape the app uses (`src/homePrefs.ts`). All default ON: a
 preferences screen full of things already switched off has hidden features from
 somebody who never asked it to. Stored values are merged over the defaults on
