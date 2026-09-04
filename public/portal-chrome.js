@@ -361,6 +361,13 @@
         '</div>' +
         o.list +
       '</aside>' +
+      /* THE GRIP. Desktop only (hidden by CSS below the two-pane breakpoint) —
+         a phone shows one pane at a time and has nothing to divide. It is a
+         real control rather than decoration: `separator` with an aria-valuenow
+         so a keyboard can move it too, because a mouse-only resize is a resize
+         half the people reading this cannot do. */
+      '<div class="chat-grip" role="separator" aria-orientation="vertical" tabindex="0" ' +
+        'aria-label="Resize the conversation list"></div>' +
       (o.thread || '<div class="chat-blank">' +
         '<div class="empty-circle">' + (o.blankIcon || '') + '</div>' +
         '<div class="chat-blank-title">' + esc(o.blankTitle || 'Pick a conversation') + '</div>' +
@@ -445,8 +452,90 @@
       + 'It is kept as a record — contact EBUTECH if you still need something.';
   }
 
+  /* ── The EBUCHAT splitter ─────────────────────────────────────────────────
+   *
+   * DELEGATED AND IDEMPOTENT. Both portals re-render #view wholesale on every
+   * poll, so the grip element is destroyed and rebuilt constantly — a listener
+   * bound to it would die with the first refresh. These are bound once, to the
+   * document, and find the grip at the moment of the gesture.
+   *
+   * The width lives in a CSS custom property on the pane and in localStorage.
+   * Not in a JS variable: the pane is re-rendered from scratch, so anything
+   * held in memory would have to be re-applied after every render by whoever
+   * remembered to. A property read from storage on first paint is applied by
+   * the stylesheet itself.
+   */
+  var GRIP_KEY = 'ebutech_chat_side_w';
+  var GRIP_MIN = 220;
+  var GRIP_MAX = 560;
+
+  function clampGrip(px) { return Math.max(GRIP_MIN, Math.min(GRIP_MAX, Math.round(px))); }
+
+  function applyGrip(px) {
+    document.documentElement.style.setProperty('--chat-side-w', clampGrip(px) + 'px');
+    try { localStorage.setItem(GRIP_KEY, String(clampGrip(px))); } catch (e) { /* private mode */ }
+  }
+
+  function restoreGrip() {
+    try {
+      var v = parseInt(localStorage.getItem(GRIP_KEY), 10);
+      if (v) document.documentElement.style.setProperty('--chat-side-w', clampGrip(v) + 'px');
+    } catch (e) { /* nothing stored, or storage is blocked — the default holds */ }
+  }
+
+  function initChatGrip() {
+    restoreGrip();
+
+    var dragging = false;
+    var pane = null;
+
+    document.addEventListener('pointerdown', function (e) {
+      var grip = e.target.closest && e.target.closest('.chat-grip');
+      if (!grip) return;
+      pane = grip.closest('.chat-pane');
+      if (!pane) return;
+      dragging = true;
+      // Capture, so a fast drag that leaves the 6px grip keeps sending moves.
+      grip.setPointerCapture && grip.setPointerCapture(e.pointerId);
+      document.body.classList.add('is-resizing');
+      e.preventDefault();
+    });
+
+    document.addEventListener('pointermove', function (e) {
+      if (!dragging || !pane) return;
+      applyGrip(e.clientX - pane.getBoundingClientRect().left);
+    });
+
+    var stop = function () {
+      if (!dragging) return;
+      dragging = false;
+      pane = null;
+      document.body.classList.remove('is-resizing');
+    };
+    document.addEventListener('pointerup', stop);
+    document.addEventListener('pointercancel', stop);
+
+    /* KEYBOARD TOO. A splitter that only answers to a mouse is a splitter half
+       the people reading this cannot move. */
+    document.addEventListener('keydown', function (e) {
+      var grip = e.target.closest && e.target.closest('.chat-grip');
+      if (!grip) return;
+      var p = grip.closest('.chat-pane');
+      if (!p) return;
+      var side = p.querySelector('.chat-side');
+      if (!side) return;
+      var w = side.getBoundingClientRect().width;
+      if (e.key === 'ArrowLeft') { applyGrip(w - 24); e.preventDefault(); }
+      if (e.key === 'ArrowRight') { applyGrip(w + 24); e.preventDefault(); }
+      // Home/End snap to the two ends, so a keyboard can reach them in one press.
+      if (e.key === 'Home') { applyGrip(GRIP_MIN); e.preventDefault(); }
+      if (e.key === 'End') { applyGrip(GRIP_MAX); e.preventDefault(); }
+    });
+  }
+
   window.EbuPortal = {
     rail: rail,
+    initChatGrip: initChatGrip,
     viewport: viewport,
     autoHideTabs: autoHideTabs,
     chatMode: chatMode,

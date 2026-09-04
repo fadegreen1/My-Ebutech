@@ -1330,6 +1330,8 @@ button.pill:hover { border-color: var(--gold-line); }
    the breakpoint renders the wrong thing until something re-renders, and a
    phone rotated to landscape is exactly that resize. */
 .chat-pane { display: block; }
+/* One pane at a time on a phone, so there is nothing to divide. */
+.chat-grip { display: none; }
 .chat-pane.has-thread .chat-side { display: none; }
 .chat-pane:not(.has-thread) .chat-thread { display: none; }
 .chat-side-head { display: none; }   /* the phone has a screen title instead */
@@ -1508,12 +1510,40 @@ button.pill:hover { border-color: var(--gold-line); }
   }
   /* The list stays on screen with a conversation open, unlike the phone. */
   .chat-pane.has-thread .chat-side { display: flex; }
+  .chat-grip { display: block; }
 
+  /* RESIZABLE, and the width is a custom property so it survives the wholesale
+     re-render both portals do on every poll — a width held in a JS variable
+     would have to be re-applied by whoever remembered to, after every render.
+     portal-chrome.js writes it; the stylesheet reads it. */
   .chat-side {
-    flex: 0 0 320px; min-width: 0;
+    flex: 0 0 var(--chat-side-w, 320px); min-width: 0;
     display: flex; flex-direction: column;
-    border-right: 1px solid var(--border);
     background: var(--bg-elevated);
+  }
+
+  /* THE GRIP. Six pixels of hit area around a one-pixel line, which is what
+     makes it grabbable without making it look like a component. */
+  .chat-grip {
+    flex: 0 0 6px; align-self: stretch;
+    position: relative; cursor: col-resize;
+    background: none; border: 0; padding: 0;
+    touch-action: none;   /* or a drag scrolls the page on a touch laptop */
+  }
+  .chat-grip::before {
+    content: ''; position: absolute; inset: 0 auto 0 2px;
+    width: 1px; background: var(--border);
+    transition: background .12s ease, width .12s ease;
+  }
+  .chat-grip:hover::before,
+  .chat-grip:focus-visible::before { width: 2px; background: var(--gold); }
+  .chat-grip:focus-visible { outline: none; }
+  /* While dragging, the cursor stays a resize cursor everywhere and nothing
+     selects — without this a fast drag highlights the whole conversation. */
+  body.is-resizing { cursor: col-resize; user-select: none; }
+  body.is-resizing .chat-grip::before { width: 2px; background: var(--gold); }
+  @media (prefers-reduced-motion: reduce) {
+    .chat-grip::before { transition: none; }
   }
   .chat-side-head {
     display: block; flex: 0 0 auto;
@@ -2206,7 +2236,13 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] body[data-view="chat"] .topbar-brand { display: none; }
 
 [data-portal] body[data-view="ebupay"] .topbar,
-[data-portal] body[data-view="account"] .topbar {
+[data-portal] body[data-view="account"] .topbar,
+/* AND THE KEYPAD. `.pin-screen` is fixed and covers the whole viewport, so
+   the bar was still THERE underneath it — invisible, and every control on it
+   still focusable and clickable. A sweep found three dead controls on that
+   screen; a keyboard user would have found three links that appear to do
+   nothing while they are typing a PIN. */
+[data-portal] body[data-view="payment-pin"] .topbar {
   min-height: 0;
   padding-top: env(safe-area-inset-top);
   padding-bottom: 0;
@@ -2216,7 +2252,8 @@ button.pill:hover { border-color: var(--gold-line); }
   -webkit-backdrop-filter: none;
 }
 [data-portal] body[data-view="ebupay"] .topbar > *,
-[data-portal] body[data-view="account"] .topbar > * { display: none; }
+[data-portal] body[data-view="account"] .topbar > *,
+[data-portal] body[data-view="payment-pin"] .topbar > * { display: none; }
 [data-portal] .icon-btn {
   width: var(--tap); height: var(--tap);
   background: none; border: 1px solid var(--rule); color: var(--text);
@@ -2814,6 +2851,123 @@ button.pill:hover { border-color: var(--gold-line); }
    glass; this gives it the screen gutter every other block owns. */
 [data-portal] .sec-hint { padding: 4px var(--sp-wrap-x) 14px; margin: 0; }
 
+/* ═══ THE PAYMENT PIN ═════════════════════════════════════════════════════
+   A FULL SCREEN WITH A KEYPAD, the way a phone asks for its own lock PIN.
+
+   It was a sheet, and on a laptop and a tablet that floated over the account
+   with the page showing through — the wrong amount of seriousness by a mile
+   for the one screen in this product that handles a secret. A secret gets the
+   whole screen and nothing else on it.
+
+   `100dvh`, not `100vh`: on mobile Safari `vh` is the tallest the viewport
+   ever gets, so a full-height keypad measured that way pushes its bottom row
+   under the browser's own chrome — which on this screen is the delete key. */
+[data-portal] .pin-screen {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column; align-items: center;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 18px);
+  background: var(--bg);
+  overflow-y: auto;
+}
+[data-portal] .pin-top {
+  width: 100%; max-width: 380px;
+  display: flex; justify-content: flex-start;
+  padding: 10px var(--sp-wrap-x) 0;
+}
+[data-portal] .pin-x { border: 0; background: none; color: var(--n300); }
+
+/* THE FREE SPACE IS SPLIT, not dumped in one place. With only the pad pushed
+   to the floor, everything else stayed clamped to the ceiling and the screen
+   was a title, four dots, and 600px of black. An `auto` at both ends divides
+   the slack evenly: the close button on the ceiling, the title and dots a
+   third of the way down, the keys on the floor under a thumb. */
+[data-portal] .pin-head {
+  text-align: center; padding: 18px var(--sp-wrap-x) 0; max-width: 380px;
+  margin-top: auto;
+}
+[data-portal] .pin-lock {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 46px; height: 46px; margin-bottom: 18px;
+  background: var(--gold-soft); color: var(--gold);
+}
+[data-portal] .pin-lock svg { width: 21px; height: 21px; }
+[data-portal] .pin-title {
+  margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text);
+}
+[data-portal] .pin-sub {
+  margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--n300);
+}
+
+/* FOUR DOTS AND NOTHING ELSE. A PIN pad shows how many digits are in, never
+   which — so there is no field here to read back, shoulder-surf or autofill. */
+[data-portal] .pin-dots {
+  display: flex; gap: 18px; margin: 30px 0 0;
+}
+/* A SLOT, not a checkbox. Four empty outlined squares read as a form asking
+   you to tick something — the filled ground says "four things go here" and the
+   gold says how many are in. */
+[data-portal] .pin-dot {
+  width: 14px; height: 14px;
+  border: 1px solid var(--rule); background: var(--surface-strong);
+  transition: background .12s ease, border-color .12s ease;
+}
+[data-portal] .pin-dot.is-on { background: var(--gold); border-color: var(--gold); }
+[data-portal] .pin-dots.is-wrong .pin-dot { border-color: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .pin-dot { transition: none; }
+}
+/* Reserved whether or not there is an error, so the keypad does not jump up
+   the screen the moment somebody gets a digit wrong. */
+[data-portal] .pin-error {
+  min-height: 20px; margin: 14px 0 0;
+  font-size: 12.5px; color: var(--danger); text-align: center;
+}
+
+/* UNDER THE THUMB, not floating in the middle of the screen. `margin-top: auto`
+   pushes the pad to the bottom of the fixed-height screen and leaves the slack
+   ABOVE it, between the dots and the keys — which is where slack belongs on a
+   one-handed screen. It sat centred, with 400px of empty black under the last
+   row, which is the part of a phone a thumb actually reaches. */
+[data-portal] .pin-pad {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  width: 100%; max-width: 300px;
+  margin-top: auto; padding: 0 var(--sp-wrap-x);
+}
+/* 64px minimum. A keypad is aimed at with a thumb, in a hurry, and often
+   one-handed — the tap floor everything else in this product uses is a
+   MINIMUM, not a target.
+   NO BORDERS. Twelve outlined boxes is a calculator; a phone asking for its own
+   lock PIN draws the digits and nothing else, and the brief was "like inputing
+   your phone's pin". The tap target is unchanged — it is the whole cell, which
+   is what the press fill shows. */
+[data-portal] .pin-key {
+  min-height: 70px;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; background: none;
+  color: var(--text); font-family: inherit;
+  font-size: 27px; font-weight: 600; font-variant-numeric: tabular-nums;
+  cursor: pointer; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-portal] .pin-key:hover { background: rgba(255, 255, 255, 0.05); }
+[data-portal] .pin-key:active { background: rgba(255, 255, 255, 0.11); }
+[data-portal] .pin-key.is-blank { pointer-events: none; }
+[data-portal] .pin-del { color: var(--n300); }
+[data-portal] .pin-del svg { width: 22px; height: 22px; }
+[data-portal] .pin-busy {
+  margin-top: 18px; font-size: 12.5px; color: var(--n300);
+}
+
+/* On a laptop there is no thumb and no bottom edge to reach for, so the pad
+   stops hugging the floor of a 900px window and centres with everything else —
+   `margin-top: auto` is a phone rule, not a desktop one. */
+@media (min-width: 760px) {
+  [data-portal] .pin-screen { justify-content: center; }
+  [data-portal] .pin-head { margin-top: 0; }
+  [data-portal] .pin-pad { gap: 12px; margin-top: 10px; margin-bottom: auto; }
+}
+
 /* ═══ EBUPAY ══════════════════════════════════════════════════════════════
    THE NUMBER, THE TWO ACTIONS, THEN THE HISTORY.
 
@@ -2906,6 +3060,37 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .wal-acct-no svg { width: 17px; height: 17px; color: var(--gold); }
 [data-portal] .wal-acct-name { font-size: 12.5px; color: var(--n300); }
 
+/* ── EBUPAY on the booking being paid for ─────────────────────────────────
+   The first rail in the payment block, and the only one that finishes on this
+   screen: a transfer sends somebody to a banking app and a card sends them to
+   Paystack's, but a balance is four digits and done. So it leads, and the rule
+   under it separates "pay with what you already have" from "go and fetch it
+   from somewhere else". */
+[data-portal] .pay-rail { margin-top: 14px; }
+[data-portal] .pay-rail .btn svg { width: 17px; height: 17px; }
+/* Short of the bill. Quieter, because it is information rather than an
+   action — the action inside it is the small one. */
+[data-portal] .pay-rail.is-short {
+  padding: 14px; border: 1px solid var(--hair);
+}
+[data-portal] .pay-rail.is-short .btn { margin-top: 0; }
+
+/* Pay a job: the balance, above the list of what is owed. */
+[data-portal] .pay-bal {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 14px; padding: 14px var(--sp-wrap-x) 16px;
+  border-bottom: 1px solid var(--hair);
+}
+[data-portal] .pay-bal .lbl {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11px; font-weight: 800; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--n300);
+}
+[data-portal] .pay-bal .val {
+  font-size: var(--fs-figure); font-weight: var(--fw-figure);
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+
 /* The sheet's own body, for the markup a caller composes (an account number,
    a pair of PIN fields) as opposed to the plain sentence `text` renders. */
 [data-portal] .sheet-body { margin-top: 6px; }
@@ -2914,11 +3099,20 @@ button.pill:hover { border-color: var(--gold-line); }
   font-size: 11px; font-weight: 800; letter-spacing: .12em;
   text-transform: uppercase; color: var(--n300);
 }
-/* 16px minimum, or iOS zooms the page on focus — and a PIN field that zooms
-   the sheet off the screen is a PIN nobody can type. Tracked wide because
-   four dots with no spacing between them cannot be counted at a glance. */
-[data-portal] .sheet-body input.field {
-  width: 100%; font-size: 20px; letter-spacing: .5em; text-align: center;
+/* The sheet's own input, which is now an AMOUNT rather than a PIN — the PIN
+   moved to its own full screen. So the wide tracking is gone: it was there to
+   make four dots countable at a glance and it makes "5000" look like a serial
+   number. Big, centred and tabular, and never under 16px or iOS zooms the page
+   on focus and takes the sheet off the screen with it.
+
+   `.sheet [data-in]`, NOT `.sheet-body input.field`. sheet() renders `input`
+   as a SIBLING of `.sheet-body` — the body holds the caller's markup, the
+   input is its own block after it — so the descendant selector matched
+   nothing and none of this applied. It rendered at the plain 15px field size
+   for as long as it existed, and only check-dead-css noticed. */
+[data-portal] .sheet [data-in] {
+  width: 100%; font-size: 22px; text-align: center;
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em;
 }
 
 /* ═══ CUSTOMER CARE ═══════════════════════════════════════════════════════

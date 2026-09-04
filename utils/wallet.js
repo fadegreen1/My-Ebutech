@@ -221,8 +221,11 @@ async function debit({
         entry: existing,
         wallet: await Wallet.findById(walletId),
         duplicate: true,
-        reason: existing && existing.status !== 'posted'
-          ? (existing.failureReason || 'previous_attempt_failed') : null,
+        /* A duplicate that is not posted is an attempt still IN FLIGHT — a
+           double-tapped Pay button, or two phones on one account. It cannot be
+           a failed one any more: those hand their reference back (see the
+           failure branch below), so a failed attempt never blocks a retry. */
+        reason: existing && existing.status !== 'posted' ? 'attempt_in_flight' : null,
       };
     }
     throw e;
@@ -253,14 +256,36 @@ async function debit({
       : current.status !== 'active' ? 'frozen'
         : 'insufficient_funds';
 
+    /* AND IT GIVES THE REFERENCE BACK.
+     *
+     * This is the difference between a refusal and a life sentence. `JOB:<code>`
+     * is the idempotency key, and a failed attempt used to keep it — so a
+     * client whose balance was ₦500 short, or whose other phone spent the money
+     * a second earlier, could top up, tap Pay, and be refused for ever. The
+     * second attempt found the reference taken, returned `ok: false`, and the
+     * controller answered "you need ₦0 more in EBUPAY". That job was then
+     * unpayable from the balance by any means, permanently, and nothing on any
+     * screen could explain why.
+     *
+     * The claim only has to survive for the movement it guards. Nothing moved
+     * here, so the row is stamped with a reference of its own — unique because
+     * it carries the entry id — and `JOB:<code>` is free for a real attempt.
+     * The failed row STAYS in the ledger, because a client who tried to pay and
+     * could not is something support has to be able to see; the wallet screen
+     * already renders it struck through as "Payment refused".
+     *
+     * WHAT THIS DOES NOT RELEASE: a `pending` entry. A double-tapped Pay button
+     * leaves the first attempt pending while it is in flight, and the second
+     * must lose that race — releasing on failure only is what keeps both true. */
+    const failedReference = `${reference}:F:${entry._id}`;
     await WalletEntry.updateOne(
       { _id: entry._id },
-      { $set: { status: 'failed', failureReason: reason } },
+      { $set: { status: 'failed', failureReason: reason, reference: failedReference } },
     );
 
     logger.info(
       `EBUPAY debit REFUSED (${reason}) ₦${koboToNaira(amountKobo)} `
-      + `wallet ${walletId} [${reference}]`,
+      + `wallet ${walletId} [${reference}] — reference released for a retry`,
     );
     return { ok: false, entry, wallet: current, duplicate: false, reason };
   }

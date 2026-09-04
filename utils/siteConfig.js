@@ -68,6 +68,12 @@ const LINKS = {
   adminPortal: '/admin',
   workerPortal: '/worker',
   workerDashboard: '/worker/dashboard',
+  /* The signed-in client account. It was reachable for a long time without
+     being here, which was fine while nothing on the server ever LINKED to it —
+     and stopped being fine the moment EBUPAY needed a Paystack callback URL to
+     return somebody to their wallet. Rule 1: if it is a destination something
+     links to, it lives here and nowhere else. */
+  account: '/account',
 
   // Legal
   terms: '/terms',

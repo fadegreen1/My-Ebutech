@@ -677,6 +677,59 @@ concurrent payments against a balance covering three) and
 starting with the read-then-write everybody writes first — and requires the
 check to fail on each. Full contract in `docs/BACKEND-REQUESTS.md` (NEW-30).
 
+**Putting money in has two rails, and it needs both.** The dedicated virtual
+account is a Paystack feature that is an APPROVAL rather than a switch — and
+`POST /wallet/funding-account` treated it as guaranteed, so on a business
+without it the route threw and Add money answered *"Something went wrong. Please
+try again later."* for a feature that could never work. It answers 200 with
+`transfer: { available, reason }` now, and **`POST /wallet/topup { amount }`** is
+the rail that always works: a hosted checkout carrying an `EBUW-…` reference the
+webhook matches before anything else, so a top-up can never be confused with a
+job payment.
+
+**Spending it starts on the booking.** "Pay a job" opens `#/pay` — only the
+bookings at `awaiting_payment`, with the balance above them — and a row opens
+the booking, where the price breakdown is. There, EBUPAY leads the payment block
+when the balance covers the bill and shows the shortfall when it does not; the
+PIN is a full-screen keypad (`#/payment-pin`), and the request carries **only
+the code and the PIN** — never an amount.
+
+**A wrong PIN is a 403.** It was a 401, and `api()` signs a client out on any
+401, so mistyping four digits threw them to the login page and lost the booking
+they were paying for. Both halves are fixed: the server answers 403, and the
+client refuses to sign out on a 401 carrying a `PIN_*` code.
+
+**One gold button on a payment screen.** EBUPAY and the gateway were both
+full-width gold, which is two equally loud answers to "how do I pay" — and gold
+here means LIVE or OWED, not "a button". The gateway goes quiet while EBUPAY
+leads and takes the gold back when it is the only way to pay. The check
+measures what actually paints, so a `.btn-quiet` that stops being quiet in the
+stylesheet fails too.
+
+**An `EBUW-` top-up that cannot find its wallet stops.** It used to fall
+through into the job matching below it, whose second step matches on customer
+code plus amount — loose enough to settle a bill with somebody's top-up. It
+logs loudly instead and stays replayable by hand. `verify-wallet.js` patches
+the webhook as well as the engine now, because the engine behaves perfectly
+throughout that bug.
+
+**A refused payment can be retried after topping up.** It could not: a failed
+attempt kept the `JOB:<code>` reference that makes payment idempotent, so a
+client who was ₦500 short could add money, tap Pay, and be refused for ever —
+"you need ₦0 more in EBUPAY" — with that job unpayable from the balance
+permanently. A refusal restamps its row with a reference of its own and hands
+the job's key back; an attempt still *in flight* keeps it, because a second tap
+must lose that race.
+
+**The wallet's rate limiters key on the ACCOUNT, not the address.** Nigerian
+mobile carriers put thousands of subscribers behind a handful of NAT addresses,
+so an IP-keyed limiter on this surface refuses the twentieth person to open Add
+money that hour because nineteen strangers went first. They run *after*
+`protectClient` — before it there is no `req.client` and every account silently
+shares one bucket. `node scripts/check-wallet-limits.js` drives the real router
+with two accounts from one address; `verify-wallet-limits.js` breaks it five
+ways.
+
 ### The top bar gives way on three screens
 
 The top bar — the EBUTECH wordmark, "Book a service", the bell — is one element

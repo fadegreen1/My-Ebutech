@@ -245,14 +245,27 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
      saw one. The stub serves three on purpose; if this ever reads 1 again, the
      deck has been collapsed back to a single card. */
   const wired = await getJson(4601, '/api/client/bookings');
+  /* TWO COUNTS, because the two screens mean different things by "live" — and
+     conflating them is what this check did until a fixture with a bill on it
+     arrived and reported Home as broken for behaving exactly as designed.
+       · BOOKINGS marks a row live for anything still open, `awaiting_payment`
+         included: the job is not finished with you until it is paid.
+       · HOME shows only work that is HAPPENING — somebody travelling, at your
+         door, or working. A job waiting to be picked up, and a bill waiting to
+         be paid, are real but nothing is happening on them, and nine of those
+         turn Home into a queue. A bill has its own block on Home anyway.
+     Compare each screen against its own definition or the check is asserting
+     that one of them should be the other. */
   const ACTIVE = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress',
                   'completed', 'awaiting_payment'];
+  const UNDERWAY = ['en_route', 'arrived', 'in_progress'];
   const liveOnWire = (wired.data || []).filter((b) => ACTIVE.includes(b.stage)).length;
-  if (liveOnWire < 2) {
-    note(`the fixture only has ${liveOnWire} live booking(s) — it cannot prove that Home `
-       + 'shows more than one, which is the bug this exists to catch');
-  } else if (home.cards !== liveOnWire) {
-    note(`${liveOnWire} bookings are live on the wire but Home drew ${home.cards} live card(s) `
+  const underwayOnWire = (wired.data || []).filter((b) => UNDERWAY.includes(b.stage)).length;
+  if (underwayOnWire < 2) {
+    note(`the fixture only has ${underwayOnWire} booking(s) underway — it cannot prove that `
+       + 'Home shows more than one, which is the bug this exists to catch');
+  } else if (home.cards !== underwayOnWire) {
+    note(`${underwayOnWire} bookings are underway but Home drew ${home.cards} live card(s) `
        + '— a client with several jobs running can only see some of them');
   }
 
@@ -310,7 +323,7 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
    * them from this screen. Only the mechanism moved, so only the selectors
    * did. Nothing may be behind a gesture, and nothing may be simply absent.
    */
-  if (liveOnWire > 1) {
+  if (underwayOnWire > 1) {
     await pg.goto('http://localhost:4601/account#/home', { waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1500);
     const reach = await pg.evaluate(() => {
@@ -342,8 +355,8 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     }
     /* Reachable = the hero plus the rows, or a link to Bookings for the rest.
        Either is fine; silently dropping a job is not. */
-    if (reach.reachable < liveOnWire && !reach.more) {
-      note(`${liveOnWire} jobs are live but Home reaches ${reach.reachable} of them `
+    if (reach.reachable < underwayOnWire && !reach.more) {
+      note(`${underwayOnWire} jobs are underway but Home reaches ${reach.reachable} of them `
          + 'and offers no link to Bookings — the rest cannot be got to');
     }
     if (reach.sideways) {

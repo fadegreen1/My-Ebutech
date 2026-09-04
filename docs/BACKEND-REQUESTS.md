@@ -3513,6 +3513,25 @@ the app reads.
 Plus reconciliation: `deriveBalanceKobo()` sums the ledger and
 `scripts/check-wallet.js` fails on any drift from the cached balance.
 
+**A REFUSAL HANDS ITS REFERENCE BACK; AN ATTEMPT IN FLIGHT DOES NOT.** Failsafe
+2 claims `JOB:<code>` before the balance moves, and a *failed* attempt used to
+keep it — so a client who was ₦500 short, or whose other phone spent the money
+a second earlier, could top up, tap Pay and be refused for ever. The second
+call found the reference taken, returned `ok: false`, and the route answered
+"you need ₦0 more in EBUPAY". That job was then unpayable from the balance by
+any means, permanently, with nothing on any screen able to explain it.
+
+The claim only has to survive the movement it guards. Nothing moved, so the
+failed row is restamped `JOB:<code>:F:<entryId>` — unique, still in the ledger
+(support has to see a refusal, and the wallet screen renders it struck
+through), and `JOB:<code>` is free for a real attempt. A `pending` row is NOT
+released: a double-tapped Pay button leaves the first attempt pending while it
+is in flight, and the second must lose that race, because reporting success for
+a payment that has not happened yet would settle the job and leave it settled
+if the first attempt then failed. `check-wallet.js` drives both — refuse, top
+up, pay, and a duplicate that still cannot double-charge — and a duplicate
+arriving against a pending row.
+
 ### Endpoints (all behind `protectClient`)
 
 ```
@@ -3526,27 +3545,102 @@ GET   /api/client/wallet/entries?limit=50
                                           status, jobCode, channel, note, at }]
       kind: topup | payment | refund | reversal | adjustment
       status: pending | posted | failed
-POST  /api/client/wallet/funding-account   → the wallet view, with `funding` set.
-                                         Idempotent. 503 when Paystack has no key.
+POST  /api/client/wallet/funding-account
+      200 { data: <wallet view>, transfer: { available, reason? } }
+      ALWAYS 200 when the client is signed in and Paystack has keys. `transfer`
+      says whether there is an account number to give: `available: false` with
+      reason `not_configured` (no keys) or `not_enabled` (the business is not
+      approved for dedicated accounts). Idempotent.
+POST  /api/client/wallet/topup  { amount }        ← NEW
+      201 { checkoutUrl, reference }   reference is `EBUW-…`
+      400 below the minimum · 503 when Paystack has no key.
+      NOTHING IS CREDITED HERE. The balance moves only on the signed webhook.
 POST  /api/client/wallet/pin  { pin, currentPin? }
                                      → the wallet view. `currentPin` REQUIRED
                                        once a PIN exists. 400 on a weak PIN,
-                                       401 wrong, 429 locked.
+                                       403 PIN_WRONG, 429 PIN_LOCKED.
 POST  /api/client/wallet/pay  { code, pin }
       200 { paid: true, receiptNumber, wallet }   — or { alreadyPaid: true }
       402 INSUFFICIENT_FUNDS { shortfall, wallet } | WALLET_FROZEN
+      409 PAYMENT_IN_FLIGHT  ← a second tap while the first is still going
       428 PIN_REQUIRED    (no PIN set yet)
-      401 PIN_WRONG { message carries tries left } · 429 PIN_LOCKED
+      403 PIN_WRONG { message carries tries left } · 429 PIN_LOCKED
       409 no bill yet · 404 not your booking
 ```
 
-### Funding
+**Every wallet route is behind `protectClient`, and the limiters key on the
+ACCOUNT, not the address.** EBUTECH's clients are on Nigerian mobile carriers
+that put thousands of subscribers behind a handful of NAT addresses, so an
+IP-keyed limiter here means the twentieth person to open Add money in an hour
+is refused because nineteen strangers went first — a bug nobody can reproduce
+and everybody blames on the network. The IP key was also buying very little:
+to try a wallet's PIN you need a live session for that account, and the real
+brute-force defence is the wallet's own 5-try lockout. The limiters therefore
+run **after** `protectClient` — before it, `req.client` does not exist yet and
+every account on earth silently shares one bucket, which is the IP bug wearing
+the fix's clothes.
+
+Budgets, per account: **20 / 15 min** shared by `pin` and `pay` (sharing is
+deliberate — guesses spent on one must not be refreshed by moving to the
+other), **10 / hr** for `funding-account`, **30 / hr** for `topup` on its own.
+The card rail needs its own: it shared the setup budget, so a client retrying a
+declining card lost the ability to add money at all for an hour. Starting a
+checkout credits nothing, so that limit only protects Paystack.
+
+Proven by `scripts/check-wallet-limits.js`, which mounts the REAL router with
+stub controllers and drives two accounts from one address;
+`scripts/verify-wallet-limits.js` puts the routes back into each shape they
+have been in — IP-keyed, one shared budget, limiter before the guard, guard
+missing — and requires the check to fail on all five.
+
+**A WRONG PIN IS 403, NEVER 401 — and this is not pedantry about status codes.**
+It was 401, and both clients treat a 401 on any endpoint as "your session has
+expired" and send the person to the login screen, because for every other route
+that is exactly what it means. So a client who fat-fingered their payment PIN
+was **signed out**, losing the booking they were in the middle of paying for,
+with "Your session has expired" as the explanation. 401 is "we do not know who
+you are"; this is "we know exactly who you are and those four digits are
+wrong". Both clients additionally refuse to sign out on a 401 carrying
+`code: PIN_WRONG | PIN_LOCKED | PIN_REQUIRED` — two locks on one door, because
+the cost of getting it wrong is somebody's session.
+
+### Funding: two rails, and the one that always works
 
 Tap Add money → a Paystack **dedicated virtual account** is created for the
 wallet and shown. The client transfers any amount; the signed webhook credits
-what actually arrived. **No amount field**: asking "how much?" first creates an
-expectation the transfer then has to match, and a mismatch is the pending-limbo
-this avoids.
+what actually arrived. **No amount field on that rail**: asking "how much?"
+first creates an expectation the transfer then has to match, and a mismatch is
+the pending-limbo this avoids.
+
+**But a dedicated virtual account is an APPROVAL, not a switch.** This route
+treated it as guaranteed: on a business Paystack has not enabled DVA for,
+`createDedicatedAccount` threw, `next(e)` handed it to the generic handler, and
+the client read *"Something went wrong. Please try again later."* for a feature
+that was never going to work however many times they tried. That was the live
+state, and it is what `POST /wallet/topup` exists for — a hosted checkout for a
+stated amount, needing nothing but the keys. Both rails are offered in one
+sheet; when there is no account number the sheet says so plainly instead of
+failing.
+
+The checkout carries an **`EBUW-…` reference** with `metadata.walletId`, and the
+webhook matches that prefix **before** the receiver account number and before
+any job — so a top-up can never be mistaken for a job payment or the other way
+round. The same reference is the idempotency key when the credit is applied.
+
+**An `EBUW-` reference that cannot find its wallet STOPS.** It does not fall
+through to the job matching below it, and that is a failsafe rather than
+tidiness: step 2 of that matching is *customer code plus amount*, loose enough
+for a ₦25,000 top-up to settle a ₦25,000 bill nobody pointed it at — the money
+gone from the wallet's point of view and the job paid with it. It logs at error
+level with the reference, and the credit stays replayable by hand because
+`PSK:<ref>` is the idempotency key. The `receiver` branch deliberately DOES
+fall through: a per-job virtual account has a receiver number too, and falling
+through is how a direct transfer to a job gets matched.
+
+`scripts/verify-wallet.js` now patches **two** files for this reason — the
+engine, where a balance moves, and the webhook, where money arriving is decided
+to be one thing or the other. The engine behaves perfectly throughout that
+second bug, which is why one file was not enough.
 
 **The wallet's Paystack customer is deliberately its own**, created against a
 `you+ebupay@…` alias. Paystack keys customers by email and gives each one
@@ -3565,13 +3659,74 @@ notifications are identical however the client paid. It is idempotent and it
 **throws** rather than swallowing, because the EBUPAY caller has already taken
 the money and needs to know to give it back.
 
+**NOTHING MAY BE AWAITED AFTER `await job.save()` IN THAT FUNCTION.** Failsafe
+4 — debit, then reverse if the settle throws — is only correct while a throw
+means the job did *not* settle. Today it does: the save is the last await, and
+the worker's count, both emails and both pushes are fire-and-forget with their
+own `.catch()`. Add one `await sendReceipt(...)` after it and the failsafe
+inverts — a slow SMTP timeout on a job that really is paid hands the client
+their money back and leaves the job settled, EBUTECH absorbs the difference,
+and nothing reports a problem because the reversal looks like it worked.
+`scripts/check-wallet.js` asserts it structurally and `verify-wallet.js`
+injects a stray await to prove the assertion bites.
+
+### Spending it: where a payment starts
+
+**`#/pay` (website) and `/(client)/pay` (app)** — the "Pay a job" action opens a
+screen of bookings at `awaiting_payment`, with the balance above them and
+"EBUPAY covers this" on the rows it does. It used to be a shortcut into the
+whole Bookings list — every job the client has ever had, most of them paid.
+
+**A row opens the BOOKING; it does not pay from there.** The booking screen
+carries the price breakdown, so nobody pays a figure they have not seen what is
+behind, and it is the one place a payment is initiated — a second Pay button on
+a second screen is a second thing to keep in step with this API.
+
+On the booking, the EBUPAY rail leads the payment block (above the transfer
+account and the checkout) **when the balance covers the bill**; when it does
+not, it shows the balance, the shortfall and Add money, and offers no Pay
+button the server would refuse. The comparison is display only — the debit is
+the atomic conditional update in `utils/wallet.js`, so a balance read a minute
+ago, or one another device has since spent, cannot become an overdraft.
+
+**One gold button on the screen.** Both rails were full-width gold, eight
+inches apart — two equally loud answers to "how do I pay", and gold in this
+system means LIVE or OWED rather than "a button". The gateway steps down to the
+quiet treatment while EBUPAY leads, and takes the gold back when it is the only
+way to pay. Same condition on both surfaces, computed once per screen
+(`ebupayCovers`) so the rail and the button cannot disagree. The website check
+MEASURES what actually paints rather than reading class names, because
+`.btn-quiet` could stop being quiet in the stylesheet and the markup would
+still look right.
+
+**The PIN keypad is a keypad, not a calculator.** Bare digits with a press
+fill, no boxes; the pad sits on the floor of the screen under a thumb with the
+slack split above it, and centres instead on a laptop where there is no bottom
+edge to reach for.
+
+**The request carries no amount** — only `{ code, pin }`. The amount is read off
+the job (failsafe 3), and both check scripts assert the client never sends one.
+
+### Notifying a top-up
+
+`utils/push.js` gained **`notifyClient(clientId, message)`** — the first client
+notification not tied to a booking. It records to the in-app feed by
+email/phone10 (the Notification model addresses a client that way, and may have
+no account), respects `notificationPrefs`, and pushes to the account's devices.
+The webhook calls it on a credited top-up with `{ type: 'ebupay_topup' }` and,
+per rule 5, **no amount and no account number** — that renders on a locked
+screen in public; the figure is on the wallet screen after the tap.
+
+**The app draws it itself when it is open.** `IN_APP_TYPES` in `src/push.ts`
+lists the types whose OS banner is suppressed while the app is foregrounded
+(`handleNotification` only runs then), and `src/components/InAppNotice.tsx`
+renders an in-app banner instead — tappable through to EBUPAY. Backgrounded or
+shut, the OS notification arrives exactly as before. A type listed in
+`IN_APP_TYPES` with no in-app renderer would silently vanish whenever the app
+was open, so that list and that component move together.
+
 ### Still open
 
-- **No push on a top-up.** `utils/push.js` addresses a client by BOOKING (a
-  booking can be placed with no account), and a top-up belongs to no booking.
-  Reaching "this client's devices" needs a helper that shares the addressing
-  rule `notifyBooking` and `jobMessageController.clientOwns` already use —
-  worth doing, not worth a fourth copy of that rule written in a hurry.
 - **Withdrawal is not built and should not be** until somebody has thought
   about fraud: paying money OUT to a client is a different regulatory posture
   from collecting it.

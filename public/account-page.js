@@ -217,6 +217,9 @@
    */
   var REQUEST_TIMEOUT_MS = 20000;
 
+  // Failures that are ABOUT A PIN, not about the session — see the 401 guard.
+  var PIN_CODES = ['PIN_WRONG', 'PIN_LOCKED', 'PIN_REQUIRED'];
+
   function api(method, url, body) {
     var opts = { method: method, credentials: 'same-origin', headers: {} };
     if (body !== undefined) {
@@ -237,8 +240,30 @@
         clearTimeout(timer);
         var data = null;
         try { data = t ? JSON.parse(t) : null; } catch (e) {}
-        if (r.status === 401) { toLogin(); throw new Error('Your session has expired.'); }
-        if (!r.ok) throw new Error(friendly(data, r.status));
+        /* A 401 MEANS THE SESSION IS GONE — except when the server names
+           another reason. A wrong payment PIN used to answer 401, and this
+           line then signed the client out of their account for mistyping four
+           digits, losing the booking they were in the middle of paying for.
+           The server answers 403 for that now (walletController.payJob); this
+           list is the second lock on the same door, because the cost of
+           getting it wrong is somebody's session and the cost of the guard is
+           three strings. */
+        if (r.status === 401 && !(data && PIN_CODES.indexOf(data.code) !== -1)) {
+          toLogin(); throw new Error('Your session has expired.');
+        }
+        if (!r.ok) {
+          /* THE SERVER'S OWN CODE SURVIVES THE THROW, not just its sentence.
+             EBUPAY needs it: `PIN_WRONG` should leave somebody on the keypad
+             with three tries left, and `INSUFFICIENT_FUNDS` should take them
+             off it to go and add money — same HTTP failure, opposite screens,
+             and matching English error text to tell them apart is how a
+             reworded message silently changes what the UI does. */
+          var apiErr = new Error(friendly(data, r.status));
+          apiErr.status = r.status;
+          if (data && data.code) apiErr.code = data.code;
+          if (data && data.data) apiErr.data = data.data;
+          throw apiErr;
+        }
         return data;
       });
     }).catch(function (err) {
@@ -313,8 +338,11 @@
              and callers should reach for it first. */
           (opts.html ? '<div class="sheet-body">' + opts.html + '</div>' : '') +
           (opts.input
-            ? '<div style="margin-top:14px"><input class="field" data-in placeholder="' +
-              esc(opts.placeholder || '') + '" maxlength="200" /></div>'
+            ? '<div style="margin-top:14px"><input class="field" data-in ' +
+              // A numeric keypad for an amount, a normal one for a name. The
+              // attribute is optional so every existing caller is unchanged.
+              (opts.inputMode ? 'inputmode="' + esc(opts.inputMode) + '" ' : '') +
+              'placeholder="' + esc(opts.placeholder || '') + '" maxlength="200" /></div>'
             : '') +
           '<div class="sheet-actions">' +
             '<button class="btn' + (opts.danger ? ' btn-ghost' : '') + '" data-ok>' +
@@ -1614,7 +1642,7 @@
         // the single most important thing on it — and the account already has
         // every field it needs, because it loads the same tracker payload.
         (!paid
-          ? payDetails(d.payment) +
+          ? payDetails(d.payment, code) +
             '<p class="hint" style="margin-top:10px">EBUTECH collects every payment. ' +
             'Never pay a professional directly, and never send money to anyone who ' +
             'contacts you claiming to be from EBUTECH.</p>'
@@ -1645,11 +1673,25 @@
 
 
   /* ── Paying, inside the account ───────────────────────────────────────────
-   * Both routes EBUTECH offers: a per-job virtual account for a bank transfer,
-   * which is how most of Nigeria pays, and a card checkout for those who
-   * prefer it. Whichever the server supplied; usually both. */
-  function payDetails(p) {
+   * Every route EBUTECH offers, in the order a client should meet them:
+   * EBUPAY first (money already with us — one PIN and it is done), then a
+   * per-job virtual account for a bank transfer, which is how most of Nigeria
+   * pays, then a card checkout for those who prefer it. Whichever the server
+   * supplied; usually both of the last two. */
+  function payDetails(p, code) {
+    /* THE GATEWAY RAILS ARE COUNTED SEPARATELY from the EBUPAY one, because
+       the "being prepared" fallback below is about THEM. A wallet that cannot
+       cover the bill still renders a block — and folding that into `out` would
+       let it stand in for a virtual account Paystack has not issued yet, on
+       the one screen where the client needs to be told to wait. */
     var out = '';
+    /* ONE GOLD BUTTON ON A SCREEN, and when the balance covers the bill it is
+       the EBUPAY one. Both rails were full-width gold, which is two equally
+       loud answers to "how do I pay" stacked eight inches apart — and gold in
+       this system means LIVE or OWED, not "a button". The gateway steps down
+       to the quiet treatment when EBUPAY is leading, and takes the gold back
+       when it is the only way to pay. */
+    var walletLeads = ebupayCovers(p);
     if (p.virtualAccount && p.virtualAccount.accountNumber) {
       var v = p.virtualAccount;
       out += '<div class="pay-acct">' +
@@ -1675,7 +1717,8 @@
          card is the least of those. Naming one method told a client without a
          working card that this button was not for them, and sent them looking
          for a route that was already on the other side of it. */
-      out += '<a class="btn" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
+      out += '<a class="btn' + (walletLeads ? ' btn-quiet' : '') +
+        '" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
         'href="' + esc(p.checkoutUrl) + '">Make payment ' + icon('i-arrow') + '</a>' +
         '<p class="hint" style="margin-top:8px">Card, transfer, USSD or bank — ' +
           'choose on the next screen.</p>';
@@ -1684,7 +1727,76 @@
       out = '<p class="hint" style="margin-top:10px">Payment details are being prepared. ' +
         'Refresh in a moment, or check the email we sent you.</p>';
     }
-    return out;
+    return ebupayRail(p, code) + out;
+  }
+
+  /* ── EBUPAY, on the booking that is being paid for ────────────────────────
+   *
+   * THE RAIL FOR MONEY THAT IS ALREADY WITH US. A transfer takes a banking app
+   * and a minute; a card takes a hosted page and a leave-the-site. A balance
+   * takes four digits — so when it covers the bill it goes first and it is the
+   * gold one.
+   *
+   * IT NEVER DOES ARITHMETIC ON ANYBODY'S MONEY. The comparison here decides
+   * which of two blocks to draw and nothing else: the debit is a single atomic
+   * conditional update on the server (utils/wallet.js), so a balance this
+   * screen read a minute ago — or one another device has since spent — cannot
+   * turn into an overdraft. Worst case this offers a button that comes back
+   * "you need ₦x more", which is the failure we want out of the two.
+   *
+   * NOT SHOWN AT ALL WHEN THE WALLET HAS NOT LOADED. A rail that appears a
+   * second late, under a thumb already moving towards the account number, is
+   * worse than one that was never there.
+   */
+  /**
+   * Does the balance cover this bill?
+   *
+   * ONE FUNCTION, TWO READERS: the rail below draws from it, and payDetails
+   * uses it to decide whether the gateway button keeps the gold. Written twice
+   * it would eventually answer differently in the two places, and the visible
+   * result of that is two gold buttons or none.
+   */
+  function ebupayCovers(p) {
+    var w = state.wallet;
+    var amount = Number(p && p.amount) || 0;
+    if (!w || !amount || w.status !== 'active') return false;
+    return (Number(w.balance) || 0) >= amount;
+  }
+
+  function ebupayRail(p, code) {
+    var w = state.wallet;
+    var amount = Number(p && p.amount) || 0;
+    if (!w || !amount || !code) return '';
+    // A wallet on hold is a wallet with something wrong with it. Sending
+    // somebody into a PIN screen that will refuse them is not a payment route.
+    if (w.status !== 'active') return '';
+
+    var balance = Number(w.balance) || 0;
+    var enough = ebupayCovers(p);
+    var short = Math.max(0, amount - balance);
+
+    if (enough) {
+      return '<div class="pay-rail">' +
+        '<button class="btn" data-pay-wallet="' + esc(code) + '">' +
+          icon('i-wallet') + 'Pay ' + esc(naira(amount)) + ' with EBUPAY</button>' +
+        '<p class="hint" style="margin-top:8px">' +
+          'From your balance of ' + esc(naira(balance)) + '. ' +
+          (w.hasPin ? 'Your PIN confirms it.' : 'You will create your PIN first.') +
+        '</p>' +
+      '</div><div class="rule" style="margin:16px 0"></div>';
+    }
+
+    /* SHORT. Still worth a block: the client has money with us and needs to
+       know how much more, rather than discovering the balance is not enough
+       after typing a PIN. */
+    return '<div class="pay-rail is-short">' +
+      '<div class="job-row"><span class="lbl">' + icon('i-wallet', 'inline-ic') +
+        ' EBUPAY balance</span>' +
+        '<span class="val">' + esc(naira(balance)) + '</span></div>' +
+      '<p class="hint" style="margin:6px 0 10px">' +
+        esc(naira(short)) + ' short of this bill.</p>' +
+      '<button class="btn btn-quiet" data-fund>' + icon('i-plus') + 'Add money</button>' +
+    '</div><div class="rule" style="margin:16px 0"></div>';
   }
 
   /* ── Rating, inside the account ───────────────────────────────────────── */
@@ -3512,7 +3624,7 @@
       '<button class="wal-act is-primary" data-fund>' +
         icon('i-plus') + '<span>Add money</span>' +
       '</button>' +
-      '<button class="wal-act" data-go="bookings">' +
+      '<button class="wal-act" data-go="pay">' +
         icon('i-receipt') + '<span>Pay a job</span>' +
       '</button>' +
     '</div>';
@@ -3565,6 +3677,63 @@
     return h;
   }
 
+  /* ── Pay a job ────────────────────────────────────────────────────────────
+   *
+   * "Pay a job" used to be a shortcut into Bookings, which is the whole list —
+   * every job this client has ever had, most of them paid and closed, with the
+   * one they came here to settle somewhere in it. This screen is only the ones
+   * money is owed on.
+   *
+   * A ROW OPENS THE BOOKING; it does not pay from here. Two reasons, and the
+   * second is the important one: the booking screen carries the price
+   * breakdown, so nobody pays a figure they have not seen what is behind, and
+   * it is the ONE place a payment is initiated — a second Pay button on a
+   * second screen is a second thing to keep in step with the server.
+   */
+  function viewPay() {
+    var all = state.bookings || [];
+    var w = state.wallet;
+    var owed = all.filter(function (b) { return b.stage === 'awaiting_payment'; });
+
+    var h = subHead('Pay a job', 'Bookings waiting on payment', 'ebupay');
+
+    // The balance, quietly, because it is the question every row raises.
+    h += '<div class="pay-bal">' +
+      '<span class="lbl">' + icon('i-wallet', 'inline-ic') + ' EBUPAY balance</span>' +
+      '<span class="val">' + (w ? esc(naira(w.balance)) : '<span class="dim">—</span>') + '</span>' +
+    '</div>';
+
+    if (!state.bookings) {
+      return h + '<div class="skeleton skeleton-card"></div>';
+    }
+    if (!owed.length) {
+      return h + '<div class="empty">' +
+        '<p class="hint" style="text-align:center;padding:18px">Nothing to pay right now. ' +
+        'A booking appears here once your professional has finished and sent the bill.</p>' +
+        '<button class="btn btn-quiet" data-go="bookings">All bookings</button>' +
+      '</div>';
+    }
+
+    h += owed.map(function (b) {
+      var amt = Number(b.amount) || 0;
+      /* COVERED, on the row. Somebody with four unpaid jobs and ₦12,000 wants
+         to know which of them they can settle now without opening each one. */
+      var covered = w && amt && Number(w.balance || 0) >= amt;
+      return '<button class="row" data-booking="' + esc(b.code) + '">' +
+        '<span class="row-icon row-icon-gold">' + icon('i-receipt') + '</span>' +
+        '<span class="row-body">' +
+          '<span class="row-label">' + esc(serviceName(b)) + '</span>' +
+          '<span class="row-hint">' + esc(b.code) +
+            (covered ? ' · EBUPAY covers this' : '') + '</span>' +
+        '</span>' +
+        (amt ? '<span class="row-value amt">' + esc(naira(amt)) + '</span>' : '') +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }).join('');
+
+    return h;
+  }
+
   var WAL_LABEL = {
     topup: 'Money added', payment: 'Job paid', refund: 'Refunded',
     reversal: 'Returned to your balance', adjustment: 'Adjustment',
@@ -3576,12 +3745,24 @@
 
   /* ── Adding money ─────────────────────────────────────────────────────────
    *
-   * NO AMOUNT FIELD, and that is the design rather than an omission. The
-   * client is given a bank account number that belongs to their wallet and
-   * transfers whatever they like to it; the webhook credits what actually
-   * arrived. Asking "how much?" first would create an expectation the transfer
-   * then has to match, and a mismatch between the two is exactly the kind of
-   * pending-payment limbo this avoids entirely.
+   * TWO RAILS IN ONE SHEET, because neither can be relied on alone.
+   *
+   *   · A DEDICATED ACCOUNT NUMBER, with no amount attached: the client
+   *     transfers whatever they like and the webhook credits what actually
+   *     arrived. Asking "how much?" first creates an expectation the transfer
+   *     then has to match, and a mismatch is exactly the pending-payment limbo
+   *     this avoids. But a dedicated virtual account needs a Paystack feature
+   *     that is an APPROVAL rather than a switch, so on some businesses there
+   *     is no account number to give — which is precisely the state Add money
+   *     was in when it answered "Something went wrong. Please try again later."
+   *   · A CHECKOUT FOR A STATED AMOUNT, which needs nothing but the keys and
+   *     therefore always works. It carries an `EBUW-` reference the webhook
+   *     matches before anything else, so a top-up can never be confused with a
+   *     job payment.
+   *
+   * The amount field belongs to the second one only, and it is read by sheet()
+   * BEFORE the sheet closes — reading it afterwards is what made the PIN
+   * dialog post an empty PIN.
    */
   function fundSheet() {
     var w = state.wallet;
@@ -3591,70 +3772,330 @@
       .then(function (d) {
         state.wallet = (d && d.data) || state.wallet;
         render();
-        if (state.wallet && state.wallet.funding) return showFundingAccount(state.wallet.funding);
-        toast('Could not set up your funding account.', 'error');
+        return showFundingAccount(
+          state.wallet && state.wallet.funding,
+          (d && d.transfer) || null,
+        );
       })
       .catch(function (e) { toast(e.message, 'error'); });
   }
 
-  function showFundingAccount(f) {
-    return sheet({
-      title: 'Add money to EBUPAY',
-      text: 'Transfer any amount to this account. It is yours alone, and your '
-        + 'balance updates as soon as the money lands.',
-      html: '<div class="wal-acct">' +
+  var TRANSFER_UNAVAILABLE = {
+    not_configured: 'Bank transfer is not switched on yet. You can still add money by card below.',
+    not_enabled: 'A transfer account is not available on this account yet. Adding money by card works now.',
+  };
+
+  function showFundingAccount(f, transfer) {
+    var body = '';
+    if (f && f.accountNumber) {
+      body += '<div class="wal-acct">' +
         '<div class="wal-acct-bank">' + esc(f.bankName || 'Bank') + '</div>' +
         '<div class="wal-acct-no" data-copy="' + esc(f.accountNumber) + '">' +
           esc(f.accountNumber) + icon('i-copy') +
         '</div>' +
         '<div class="wal-acct-name">' + esc(f.accountName || 'EBUTECH') + '</div>' +
-      '</div>',
-      confirm: 'Done',
+      '</div>' +
+      '<p class="hint" style="margin-top:10px">Transfer any amount to this account. ' +
+        'It is yours alone, and your balance updates as soon as the money lands.</p>';
+    } else {
+      /* NO ACCOUNT NUMBER IS NOT AN ERROR HERE. Saying so plainly, with the
+         rail that does work directly underneath, is the difference between a
+         feature somebody can use and a screen they bounce off. */
+      body += '<p class="hint">' +
+        esc(TRANSFER_UNAVAILABLE[(transfer && transfer.reason)]
+          || 'Bank transfer is not available right now. Adding money by card works.') +
+      '</p>';
+    }
+
+    body += '<div class="rule" style="margin:18px 0 4px"></div>' +
+      '<span class="lbl">Or add it now</span>';
+
+    return sheet({
+      title: 'Add money to EBUPAY',
+      html: body,
+      input: true,
+      inputMode: 'numeric',
+      placeholder: 'Amount in ₦',
+      confirm: 'Add by card',
       cancel: 'Close',
+    }).then(function (v) {
+      // Closed, or the X: nothing to do — they came for the account number.
+      if (v === null) return null;
+      return startCardTopUp(v);
     });
+  }
+
+  /**
+   * The checkout rail. Hands off to Paystack and credits NOTHING here — the
+   * balance moves only when the signed webhook confirms the money arrived.
+   *
+   * SAME TAB, unlike the per-job checkout which opens a new one. This one has
+   * a callback that comes back to #/ebupay, so the round trip ends where it
+   * started; a new tab would leave somebody with two copies of their account
+   * and their balance updated on the one they are not looking at.
+   */
+  function startCardTopUp(raw) {
+    var amount = Number(String(raw || '').replace(/[^0-9.]/g, ''));
+    if (!amount || amount <= 0) {
+      /* PUT THE SHEET BACK. sheet() has already removed itself by the time
+         this runs, so a toast alone leaves somebody who tapped Add by card
+         with an empty field staring at the wallet, having to find the button
+         again to correct one thing. */
+      toast('Enter an amount to add by card.', 'error');
+      return fundSheet();
+    }
+    return api('POST', CLIENT + '/wallet/topup', { amount: amount })
+      .then(function (d) {
+        var url = d && d.data && d.data.checkoutUrl;
+        if (!url) {
+          toast('Could not start that payment. Please try again.', 'error');
+          return;
+        }
+        window.location.href = url;
+      })
+      .catch(function (e) { toast(e.message, 'error'); });
   }
 
   /* ── The PIN ──────────────────────────────────────────────────────────────
    *
-   * Typed twice on creation, because a PIN nobody can remember locks a client
-   * out of their own money and there is no "forgot my PIN" that is not itself
-   * an attack surface. Changing one asks for the old one first — otherwise the
-   * PIN is a lock whose key is printed on the door.
+   * A FULL SCREEN WITH A KEYPAD, the way a phone asks for its own lock PIN —
+   * not a dialog. Two reasons, and the second is the one that made it a bug
+   * rather than a preference:
+   *
+   *   1. On a laptop and a tablet the sheet floated over the account with the
+   *      page showing through it, which for the one screen in the product that
+   *      handles a secret is the wrong amount of seriousness by a mile.
+   *   2. IT DID NOT WORK. sheet() removes its markup and THEN resolves, so the
+   *      handler read `document.getElementById('pinNew')` after the element was
+   *      already gone, got null, and posted an empty PIN — so somebody who
+   *      typed four digits was told their PIN must be four digits. A screen
+   *      that owns its own state cannot have that class of bug.
+   *
+   * THREE STEPS, ONE AT A TIME: the current PIN (only when changing), the new
+   * one, then the same one again. A PIN nobody can remember locks a client out
+   * of their own money, and there is no "forgot my PIN" that is not itself an
+   * attack surface — so confirming is cheaper than every alternative. Changing
+   * asks for the old one first, or the PIN is a lock whose key is on the door.
    */
-  function pinSheet() {
-    var w = state.wallet || {};
-    var changing = !!w.hasPin;
+  var pin = { step: null, entry: '', first: '', current: '', busy: false, error: null };
 
-    return sheet({
-      title: changing ? 'Change your payment PIN' : 'Create your payment PIN',
-      text: 'Four digits. You will be asked for it every time you pay from your EBUPAY balance.',
-      html: (changing
-        ? '<label class="lbl" for="pinOld">Current PIN</label>' +
-          '<input class="field" id="pinOld" type="password" inputmode="numeric" ' +
-            'autocomplete="off" maxlength="4" placeholder="••••" />'
-        : '') +
-        '<label class="lbl" for="pinNew">' + (changing ? 'New PIN' : 'PIN') + '</label>' +
-        '<input class="field" id="pinNew" type="password" inputmode="numeric" ' +
-          'autocomplete="off" maxlength="4" placeholder="••••" />' +
-        '<label class="lbl" for="pinAgain">Type it again</label>' +
-        '<input class="field" id="pinAgain" type="password" inputmode="numeric" ' +
-          'autocomplete="off" maxlength="4" placeholder="••••" />',
-      confirm: changing ? 'Change PIN' : 'Create PIN',
-    }).then(function (okPressed) {
-      if (okPressed === null) return;
-      var oldPin = (document.getElementById('pinOld') || {}).value;
-      var a = (document.getElementById('pinNew') || {}).value || '';
-      var b = (document.getElementById('pinAgain') || {}).value || '';
-      // Read before the sheet closes; the elements are gone afterwards.
-      if (a !== b) { toast('Those two PINs are not the same.', 'error'); return; }
-      return api('POST', CLIENT + '/wallet/pin', { pin: a, currentPin: oldPin })
-        .then(function (d) {
-          state.wallet = (d && d.data) || state.wallet;
-          render();
-          toast(changing ? 'PIN changed.' : 'PIN created.', 'ok');
-        })
-        .catch(function (e) { toast(e.message, 'error'); });
+  function startPin(thenPay) {
+    var w = state.wallet || {};
+    pin = {
+      step: w.hasPin ? 'current' : 'new',
+      entry: '', first: '', current: '', busy: false, error: null,
+      changing: !!w.hasPin,
+      // Set FROM a payment attempt: come back and finish it once the PIN
+      // exists, rather than dropping somebody on the wallet screen having
+      // forgotten what they were in the middle of.
+      thenPay: thenPay || null,
+    };
+    go('payment-pin');
+  }
+
+  /**
+   * The SAME keypad, spending rather than setting.
+   *
+   * One screen for both because they are the same gesture and the same secret;
+   * a second pad drawn somewhere else is a second place for the dots, the
+   * lockout wording and the delete key to drift apart. `pin.step === 'pay'` is
+   * the only difference, and it is one branch in each of the two functions.
+   */
+  function startPayPin(code) {
+    var w = state.wallet || {};
+    var d = state.detail[code] || {};
+    var amount = (d.payment && d.payment.amount) || 0;
+
+    // No PIN yet: make one, then come straight back to this payment.
+    if (!w.hasPin) return startPin(code);
+
+    pin = {
+      step: 'pay', entry: '', first: '', current: '', busy: false, error: null,
+      changing: false, thenPay: null, code: code, amount: amount,
+    };
+    go('payment-pin');
+  }
+
+  var PIN_COPY = {
+    current: ['Enter your current PIN', 'So we know it is you changing it'],
+    new: ['Choose a PIN', 'Four digits, asked for every payment from your balance'],
+    again: ['Type it again', 'So a typo cannot lock you out of your own money'],
+  };
+
+  function viewPaymentPin() {
+    if (!pin.step) { pin.step = 'new'; }
+    var copy = pin.step === 'pay'
+      /* THE AMOUNT AND THE JOB, on the screen where the money actually leaves.
+         A keypad that says only "Enter your PIN" is a keypad somebody can be
+         talked into filling in for the wrong thing. */
+      ? ['Enter your PIN', 'Paying ' + naira(pin.amount) + ' for ' + pin.code]
+      : PIN_COPY[pin.step];
+
+    /* THE DOTS ARE THE ONLY FEEDBACK, and that is deliberate: a PIN pad shows
+       how many digits are in, never which. Four of them, filled left to right. */
+    var dots = '';
+    for (var i = 0; i < 4; i += 1) {
+      dots += '<span class="pin-dot' + (i < pin.entry.length ? ' is-on' : '') + '"></span>';
+    }
+
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+
+    return '<div class="pin-screen">' +
+      '<div class="pin-top">' +
+        '<button class="icon-btn pin-x" data-pin-cancel aria-label="Cancel">' + icon('i-close') + '</button>' +
+      '</div>' +
+      '<div class="pin-head">' +
+        '<span class="pin-lock">' + icon('i-key') + '</span>' +
+        '<h1 class="pin-title">' + esc(copy[0]) + '</h1>' +
+        '<p class="pin-sub">' + esc(copy[1]) + '</p>' +
+      '</div>' +
+      '<div class="pin-dots' + (pin.error ? ' is-wrong' : '') + '">' + dots + '</div>' +
+      '<p class="pin-error">' + (pin.error ? esc(pin.error) : '&nbsp;') + '</p>' +
+      '<div class="pin-pad">' +
+        keys.map(function (k) {
+          if (!k) return '<span class="pin-key is-blank"></span>';
+          if (k === 'del') {
+            return '<button class="pin-key pin-del" data-pin-key="del" aria-label="Delete">'
+              + icon('i-back') + '</button>';
+          }
+          return '<button class="pin-key" data-pin-key="' + k + '">' + k + '</button>';
+        }).join('') +
+      '</div>' +
+      (pin.busy ? '<p class="pin-busy">Saving…</p>' : '') +
+    '</div>';
+  }
+
+  /** One key press. The whole interaction is this function. */
+  function pinPress(key) {
+    if (pin.busy) return;
+    pin.error = null;
+
+    if (key === 'del') {
+      pin.entry = pin.entry.slice(0, -1);
+      render();
+      return;
+    }
+    if (pin.entry.length >= 4) return;
+    pin.entry += key;
+
+    if (pin.entry.length < 4) { render(); return; }
+
+    // Four in. Advance the step rather than making somebody press a button —
+    // a keypad that needs a Continue after the last digit is a keypad that has
+    // forgotten it is a keypad.
+    var got = pin.entry;
+    pin.entry = '';
+
+    // Spending. One request, and it is the server that decides everything —
+    // whose job it is, what it costs, whether the balance covers it.
+    if (pin.step === 'pay') { payWithPin(got); return; }
+
+    if (pin.step === 'current') { pin.current = got; pin.step = 'new'; render(); return; }
+    if (pin.step === 'new') { pin.first = got; pin.step = 'again'; render(); return; }
+
+    if (got !== pin.first) {
+      // Back to the start of the pair, not all the way out.
+      pin.step = 'new';
+      pin.first = '';
+      pin.error = 'Those did not match. Try again.';
+      render();
+      return;
+    }
+
+    pin.busy = true;
+    render();
+    api('POST', CLIENT + '/wallet/pin', {
+      pin: got,
+      currentPin: pin.changing ? pin.current : undefined,
+    }).then(function (d) {
+      state.wallet = (d && d.data) || state.wallet;
+      pin.busy = false;
+      toast(pin.changing ? 'PIN changed.' : 'PIN created.', 'ok');
+      // Straight back into the payment this PIN was created for, if there was
+      // one. `startPayPin` re-reads the fresh wallet, so hasPin is true now.
+      if (pin.thenPay) { startPayPin(pin.thenPay); return; }
+      go(pin.changing ? 'payment-settings' : 'ebupay');
+    }).catch(function (e) {
+      pin.busy = false;
+      /* BACK TO THE STEP THAT WAS WRONG. A weak PIN or a wrong current one are
+         different failures and neither should send somebody back to the top of
+         a three-step flow they have already half-completed. */
+      pin.step = /current/i.test(e.message) ? 'current' : 'new';
+      pin.first = '';
+      pin.error = e.message;
+      render();
     });
+  }
+
+  /**
+   * Spend the balance on one job.
+   *
+   * THE REQUEST CARRIES NO AMOUNT — only the job's code and the PIN. What the
+   * job costs is the server's to read off the job (walletController failsafe
+   * 3); a client that could name its own figure could name a smaller one.
+   *
+   * THREE ENDINGS, and which screen somebody lands on is the whole design:
+   *
+   *   · Paid, or already paid — back to the booking, which now says Paid and
+   *     offers the receipt. `alreadyPaid` is a SUCCESS: a double tap where the
+   *     first one worked must not be shown a failure.
+   *   · A wrong or locked PIN — STAY on the keypad. The error is about the
+   *     digits just typed and the fix is to type different ones.
+   *   · Anything else — off the keypad, because nothing typed here will fix a
+   *     balance that is short or a bill that has not been raised yet. Straight
+   *     back to the booking with the server's own sentence.
+   */
+  function payWithPin(entered) {
+    var code = pin.code;
+    pin.busy = true;
+    render();
+
+    api('POST', CLIENT + '/wallet/pay', { code: code, pin: entered })
+      .then(function (d) {
+        var data = (d && d.data) || {};
+        if (data.wallet) state.wallet = data.wallet;
+        pin.busy = false;
+        pin.step = null;
+        toast(data.alreadyPaid ? 'That booking is already paid.' : 'Paid — thank you.', 'ok');
+        /* REFETCH BEFORE LANDING, both of them. The booking still says
+           "Payment requested" in our cache and the ledger has a row it has
+           never seen — and arriving on a screen that contradicts the toast
+           that just fired is how somebody pays twice. */
+        go('booking', code);
+        Promise.all([loadDetail(code), loadBookings(), loadWalletEntries()]).then(render);
+      })
+      .catch(function (e) {
+        pin.busy = false;
+        if (e.code === 'PIN_WRONG' || e.code === 'PIN_LOCKED') {
+          pin.entry = '';
+          pin.error = e.message;
+          render();
+          return;
+        }
+        /* NO PIN AT ALL. `startPayPin` checks `hasPin` before opening this
+           screen, so reaching here means the wallet we read was stale — set on
+           another device, or read before one existed. The server's sentence
+           for it is a set of DIRECTIONS ("Account, then Settings, then Payment
+           settings"), which is the right answer for an API and the wrong one
+           for somebody already standing at the door with their finger on a
+           keypad. Become the create-a-PIN flow in place; `pin.thenPay` brings
+           them straight back to this payment once it is saved. */
+        if (e.code === 'PIN_REQUIRED') {
+          pin = {
+            step: 'new', entry: '', first: '', current: '',
+            busy: false, error: null, changing: false, thenPay: code,
+          };
+          render();
+          return;
+        }
+        /* A SHORT BALANCE COMES BACK WITH THE REAL ONE — take it, so the
+           booking they land on shows what they actually have rather than the
+           figure this screen was opened with. */
+        if (e.data && e.data.wallet) state.wallet = e.data.wallet;
+        pin.step = null;
+        toast(e.message, 'error');
+        go('booking', code);
+      });
   }
 
   // ── Security ─────────────────────────────────────────────────────────────
@@ -3713,8 +4154,9 @@
     home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
-    settings: viewSettings, care: viewCare, ebupay: viewEbupay,
+    settings: viewSettings, care: viewCare, ebupay: viewEbupay, pay: viewPay,
     'home-settings': viewHomeSettings, 'payment-settings': viewPaymentSettings,
+    'payment-pin': viewPaymentPin,
     legal: viewLegal,
     categories: viewCategories, category: viewCategory, search: viewSearch,
     pro: viewPro,
@@ -3750,13 +4192,17 @@
     // The professional's screen is opened from a conversation, so it is
     // inside EBUCHAT's stack and keeps that tab lit.
     chats: 'chats', chat: 'chats', pro: 'chats',
-    // EBUPAY is a tab of its own now, so it lights itself.
-    ebupay: 'ebupay',
+    // EBUPAY is a tab of its own now, so it lights itself. "Pay a job" is
+    // opened from it and is inside its stack.
+    ebupay: 'ebupay', pay: 'ebupay',
     account: 'account', profile: 'account', addresses: 'account',
     // Settings and Customer care are reached FROM the account and are inside
     // its stack, so they keep it lit — as do the screens inside Settings.
     settings: 'account', care: 'account',
     'home-settings': 'account', 'payment-settings': 'account', legal: 'account',
+    /* The PIN keypad lights NOTHING. It is a full-screen task with one way out
+       and one way on — a lit tab under it invites a tap that abandons a
+       half-entered secret. */
     notifications: 'account', security: 'account',
     // `alerts` is DELIBERATELY absent. The notification feed is reached from
     // the bell in the top bar, so it belongs to no tab and lights none.
@@ -3812,9 +4258,27 @@
     el.setAttribute('aria-label', label);
   }
 
-  function render() {
+  /**
+   * @param {{reset?: string[]}} [opts]
+   *   Field ids whose captured value must NOT be restored, because this render
+   *   was triggered by something that deliberately CHANGED them.
+   *
+   *   THIS IS THE FIX FOR A REAL BUG. captureInputs() saves what is in every
+   *   field, render replaces the markup, restoreInputs() puts the saved values
+   *   back — which is right for a background refresh landing while somebody is
+   *   half-way through typing, and exactly wrong when the state change IS the
+   *   point. Tapping a second saved address on the booking form set
+   *   state.book.address, rendered it, and then had the old address written
+   *   straight back over the top of it. The first tap appeared to work only
+   *   because captureInputs skips EMPTY fields, so there was nothing to
+   *   restore that time.
+   */
+  function render(opts) {
     var fn = VIEWS[state.view] || viewHome;
     var saved = captureInputs();
+    if (opts && opts.reset) {
+      opts.reset.forEach(function (id) { delete saved.values[id]; });
+    }
     viewEl.innerHTML = fn();
     restoreInputs(saved);
 
@@ -3936,15 +4400,34 @@
          several minutes ago. What is already cached still renders instantly
          (viewBooking only draws a skeleton when there is nothing at all), so
          this refreshes behind the screen rather than flashing it. */
-      loadDetail(param).then(render);
+      /* THE WALLET, BUT ONLY ON A BOOKING THAT OWES MONEY. The EBUPAY rail is
+         drawn from `state.wallet`, so without this a client arriving straight
+         at a booking — from a link, a push, a refresh — is offered the bank
+         account and the card and never the balance they already hold.
+         Chained after the detail rather than fired beside it, because whether
+         it is needed at all is a fact the detail carries. */
+      loadDetail(param).then(function () {
+        var d = state.detail[param];
+        var st = d && d.payment && d.payment.status;
+        if (st && st !== 'none' && st !== 'paid') return loadWallet();
+        return null;
+      }).then(render);
       // And keep it live while it is moving — see startDetailPoll.
       startDetailPoll(param);
       // Only the unread badge is needed here now; the conversation itself
       // lives in EBUCHAT.
       if (!state.conversations) loadConversations().then(render);
     }
-    if (view === 'book' && !state.catalogue) {
-      Promise.all([loadCatalogue(), loadStates()]).then(render);
+    /* THE TWO LOADS ARE INDEPENDENT, and gating both on the catalogue was a
+       bug people hit constantly: browsing a category loads the catalogue on its
+       own, so arriving at the form from Browse meant `!state.catalogue` was
+       already false and loadStates() never ran at all. The form rendered with
+       "Choose your state" and not one state under it, for the whole session. */
+    if (view === 'book') {
+      var need = [];
+      if (!state.catalogue) need.push(loadCatalogue());
+      if (!state.states) need.push(loadStates());
+      if (need.length) Promise.all(need).then(function () { render(); });
     }
     /* EBUPAY. Loaded on arrival and RE-loaded every time — a balance is the
        one number on this account that another device, or a transfer that
@@ -3955,6 +4438,12 @@
       Promise.all([loadWallet(), loadWalletEntries()]).then(render);
     }
     if (view === 'payment-settings') loadWallet().then(render);
+    /* Pay a job needs both halves and neither is guaranteed: the bookings list
+       is loaded at boot but a cold open on this screen has none, and the
+       balance decides which rows say "EBUPAY covers this". */
+    if (view === 'pay') {
+      Promise.all([loadWallet(), loadBookings()]).then(render);
+    }
     /* Browse, one category, and search all read the same tree. Without this
        they render their "Loading services…" gate and stay on it, because
        nothing else on those screens fetches. */
@@ -4184,11 +4673,23 @@
 
     if (t.closest('[data-action="at-here"]')) { toggleAtAddress(); return; }
 
-    /* EBUPAY. Both open a sheet rather than a screen: adding money is one
-       account number to copy, and a PIN is three fields — neither is worth a
-       route, a back stack and a screen somebody has to leave. */
+    /* EBUPAY. Adding money is a sheet — one account number to copy is not
+       worth a route and a back stack. The PIN and a payment are full screens,
+       because both are a secret being typed and neither should have the page
+       showing through it. */
     if (t.closest('[data-fund]')) { fundSheet(); return; }
-    if (t.closest('[data-pin-set]')) { pinSheet(); return; }
+    if (t.closest('[data-pin-set]')) { startPin(); return; }
+    var payEl = t.closest('[data-pay-wallet]');
+    if (payEl) { startPayPin(payEl.dataset.payWallet); return; }
+    var pk = t.closest('[data-pin-key]');
+    if (pk) { pinPress(pk.dataset.pinKey); return; }
+    if (t.closest('[data-pin-cancel]')) {
+      /* BACK WHERE THEY CAME FROM. Abandoning a payment returns to the
+         booking, not to the wallet — the booking is what they were doing. */
+      if (pin.step === 'pay' && pin.code) { go('booking', pin.code); return; }
+      go(pin.changing ? 'payment-settings' : 'ebupay');
+      return;
+    }
 
     var goEl = t.closest('[data-go]');
     if (goEl) {
@@ -4347,7 +4848,8 @@
         // one line of a form you still have to finish.
         if (a.state) state.book.state = a.state;
         if (a.propertyType) state.book.propertyType = a.propertyType;
-        render();
+        // The three fields this tap just set, so the restore does not undo it.
+        render({ reset: ['bkAddress', 'bkState', 'bkProperty'] });
       }
       return;
     }
@@ -4359,7 +4861,7 @@
 
     if (t.closest('[data-retry-catalogue]')) {
       state.catalogueError = null; render();
-      Promise.all([loadCatalogue(), loadStates()]).then(render);
+      Promise.all([loadCatalogue(), loadStates()]).then(function () { render(); });
       return;
     }
 
@@ -4748,6 +5250,8 @@
   P.rail(RAIL_KEY);
   P.viewport();
   P.autoHideTabs();
+  // The EBUCHAT splitter: delegated, so it survives every re-render.
+  P.initChatGrip();
 
   var start = readHash();
   loadClient()

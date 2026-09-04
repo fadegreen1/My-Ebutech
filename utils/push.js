@@ -331,11 +331,66 @@ async function findAccountTokens(phone, email) {
   }
 }
 
+/**
+ * Notify a CLIENT ACCOUNT directly — by account id, not by booking.
+ *
+ * WHY THIS DID NOT EXIST UNTIL NOW. Every client notification in this product
+ * has belonged to a booking, because a booking can be placed with no account
+ * at all — so `notifyBooking` addresses the booking and then, as a bonus,
+ * reaches the account behind it. EBUPAY is the first thing a client can do
+ * that belongs to no booking: money landing in a wallet has no job attached to
+ * it, and there was nothing here that could say so.
+ *
+ * It shares `record()` and the opt-out check with notifyBooking rather than
+ * reimplementing either, so a client who has switched a category off is
+ * respected the same way on both paths — that rule existing in two places is
+ * how one of them ends up wrong.
+ *
+ * Rule 5 still applies to the caller: the title and body render on a locked
+ * screen in public, so they carry no amount, no name and no account number.
+ */
+async function notifyClient(clientId, message) {
+  try {
+    if (!clientId) return { sent: 0 };
+    const Client = require('../models/Client');
+
+    const c = await Client.findById(clientId)
+      .select('+pushTokens notificationPrefs email phone isActive').lean();
+    if (!c || c.isActive === false) return { sent: 0 };
+
+    // The feed first, and independently of push: a client with notifications
+    // switched off at the OS level must still be able to find out what
+    // happened by opening the app.
+    /* ADDRESSED BY EMAIL AND PHONE, not by account id — because that is how
+       the Notification model addresses a client and how the client's feed
+       queries it (a client may have no account when the notification is
+       written). Writing a `client` field here would be a field the model does
+       not have and the feed would never read. */
+    record({
+      audience: 'client',
+      email: c.email ? String(c.email).trim().toLowerCase() : null,
+      phone10: String(c.phone || '').replace(/\D/g, '').slice(-10) || null,
+    }, message);
+
+    if (!pushEnabled()) return { sent: 0 };
+    if (optedOut(c.notificationPrefs, CLIENT_CATEGORY, message)) return { sent: 0 };
+
+    const tokens = (c.pushTokens || []).map((t) => t.token).filter(isExpoPushToken);
+    if (!tokens.length) return { sent: 0 };
+    return sendPush(tokens, message);
+  } catch (e) {
+    // Rule 6: a failed notification never rolls back the thing that happened.
+    logger.warn(`notifyClient failed for ${clientId}: ${e.message}`);
+    return { sent: 0 };
+  }
+}
+
 module.exports = {
   pushEnabled,
   isExpoPushToken,
   sendPush,
   notifyWorker,
   notifyBooking,
+  notifyClient,
   MAX_TOKENS_PER_BOOKING,
 };

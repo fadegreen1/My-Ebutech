@@ -317,7 +317,16 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       `the lit tab on #/ebupay is "${lit}"`);
   }
 
-  /* ── 4b. Adding money hands over an account number ────────────────────── */
+  /* ── 4b. Adding money: BOTH rails, and the one that has to work alone ───
+   *
+   * This was reported from the live site as "the add money endpoint doesn't
+   * work, it says something wrong try again later" — and the cause was that a
+   * dedicated virtual account needs a Paystack feature that is an APPROVAL
+   * rather than a switch. The route treated it as guaranteed, so on a business
+   * without it the whole sheet died. Both rails are checked here, and the
+   * second one is checked with the first one TURNED OFF, which is the state
+   * the live business was actually in.
+   */
   console.log('\n4b. Adding money');
   {
     await go('#/ebupay');
@@ -327,17 +336,261 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       .catch(() => null);
     check(/^\d{10}$/.test(acct || ''), `a 10-digit account number to transfer to (${acct})`,
       'no account number in the Add money sheet — there is nothing to transfer to');
-    /* NO AMOUNT FIELD, deliberately: the client transfers what they like and
-       the webhook credits what actually arrived. Asking "how much?" first
-       creates an expectation the transfer then has to match. */
-    const fields = await pg.$$eval('.sheet input', (e) => e.length).catch(() => 0);
-    check(fields === 0, 'and no amount to commit to first',
-      'the Add money sheet asks for an amount the transfer would then have to match');
+
+    /* THE TRANSFER RAIL STILL HAS NO AMOUNT ATTACHED — the client sends what
+       they like and the webhook credits what arrived. The field below it
+       belongs to the CARD rail, which is a checkout and cannot exist without
+       a figure. Two rails, one of them amountless, in one sheet. */
+    const amountField = await pg.$('.sheet input[data-in]');
+    check(Boolean(amountField), 'and an amount field for the card rail',
+      'no amount field — the card rail cannot start a checkout without one');
+    const mode = amountField && await amountField.getAttribute('inputmode');
+    check(mode === 'numeric', 'which opens a numeric keypad',
+      `the amount field asks for inputmode="${mode}" — a naira figure wants digits`);
+
+    await pg.click('.sheet [data-x]');
+    await pg.waitForTimeout(300);
+  }
+
+  console.log('\n4c. …and the card rail works with no transfer account at all');
+  {
+    // The live state: Paystack has not approved dedicated accounts for this
+    // business. Add money must still be a working feature.
+    await pg.goto('http://localhost:4601/__wallet/notransfer');
+    await go('#/ebupay');
+    await pg.click('[data-fund]');
+    await pg.waitForTimeout(700);
+
+    const acct = await pg.$('.wal-acct-no');
+    check(!acct, 'no account number is invented when Paystack has not issued one',
+      'an account number appeared for a business with no dedicated accounts');
+    const said = await pg.$eval('.sheet', (e) => e.innerText);
+    check(/card/i.test(said) && !/something went wrong/i.test(said),
+      'the sheet says so plainly and points at the card rail',
+      `the sheet reads "${said.replace(/\s+/g, ' ').slice(0, 90)}"`);
+
+    /* AN EMPTY AMOUNT PUTS THE SHEET BACK. sheet() removes its own markup
+       before it resolves, so a bare toast leaves somebody who tapped Add by
+       card with nothing typed staring at the wallet, having to find the button
+       again to correct one thing. */
+    await pg.click('.sheet [data-ok]');
+    await pg.waitForTimeout(900);
+    check(Boolean(await pg.$('.sheet input[data-in]')),
+      'an empty amount reopens the sheet rather than dumping you on the wallet',
+      'tapping Add by card with nothing typed closed the sheet and left it closed');
+
+    // And it genuinely starts a checkout: type an amount, tap, and the browser
+    // must actually leave for the gateway.
+    await pg.fill('.sheet input[data-in]', '5000');
+    await pg.click('.sheet [data-ok]');
+    await pg.waitForTimeout(900);
+    check(/__checkout/.test(pg.url()), `Add by card leaves for the gateway (${pg.url().split('/').pop()})`,
+      `Add by card went nowhere — still on ${pg.url()}`);
+
+    await pg.goto('http://localhost:4601/__wallet/transfer');
+  }
+
+  /* ── 4d. Paying a job from the balance ────────────────────────────────
+   *
+   * The whole point of the wallet, and the one flow where a mistake costs real
+   * money. Four things here are invisible from source:
+   *
+   *   · "Pay a job" used to be a shortcut into Bookings — every job ever, most
+   *     of them paid. It is its own screen of what is OWED now.
+   *   · The EBUPAY rail must appear on the booking, ABOVE the account number,
+   *     and only when the balance covers the bill.
+   *   · A wrong PIN must leave somebody ON the keypad; anything else must take
+   *     them off it.
+   *   · Paying must actually settle: balance down, ledger row, booking paid.
+   */
+  console.log('\n4d. Paying a job from the balance');
+  {
+    await pg.goto('http://localhost:4601/__wallet/reset');
+    /* CLICKED, not typed into the address bar. "Pay a job" used to be a
+       shortcut into Bookings — the whole list, every job ever, most of them
+       paid and closed — and navigating straight to #/pay would prove the
+       screen exists while leaving the button pointing anywhere at all. */
+    await go('#/ebupay');
+    await pg.click('.wal-act[data-go]');
+    await pg.waitForTimeout(900);
+    check(/#\/pay$/.test(pg.url()), 'the Pay a job action reaches its own screen',
+      `"Pay a job" went to ${pg.url().split('#').pop()} — the owed jobs are on #/pay`);
+    const owed = await pg.$$eval('#view .row[data-booking]', (els) => els.length);
+    check(owed >= 1, `${owed} booking waiting on payment`,
+      'the Pay a job screen lists nothing — it is filtering for the wrong stage');
+    const bal = await pg.$eval('.pay-bal .val', (e) => e.textContent.trim()).catch(() => '');
+    check(/₦/.test(bal), `the balance is on it (${bal})`, 'no balance on the Pay a job screen');
+
+    /* SHORT. The fixture's ₦24,500 does not cover a ₦25,000 bill, and the
+       booking must NOT offer a Pay button it knows will be refused. */
+    await go('#/booking/EBU-BILL01');
+    const shortRail = await pg.$('.pay-rail.is-short');
+    const payBtn = await pg.$('[data-pay-wallet]');
+    check(Boolean(shortRail) && !payBtn,
+      'a balance short of the bill offers Add money, not Pay',
+      payBtn ? 'a wallet ₦500 short still offers to pay the job' : 'no EBUPAY block at all on an unpaid booking');
+
+    /* COVERED. Same screen, funded wallet: now it leads, and it leads ABOVE
+       the account number — a balance is four digits and done, a transfer is a
+       banking app and a minute. */
+    await pg.goto('http://localhost:4601/__wallet/rich');
+    await pg.goto('http://localhost:4601/__wallet/pin');
+    await go('#/booking/EBU-BILL01');
+    const order = await pg.evaluate(() => {
+      const rail = document.querySelector('[data-pay-wallet]');
+      const acct = document.querySelector('.pay-acct');
+      if (!rail || !acct) return null;
+      return (rail.compareDocumentPosition(acct) & Node.DOCUMENT_POSITION_FOLLOWING) ? 'first' : 'after';
+    });
+    check(order === 'first', 'a funded wallet leads the payment block',
+      order === null ? 'the EBUPAY rail or the transfer block is missing' : 'EBUPAY is below the account number');
+
+    /* ONE GOLD BUTTON ON A SCREEN. Both rails were full-width gold, eight
+       inches apart — two equally loud answers to "how do I pay", and gold in
+       this system means LIVE or OWED rather than "a button". Measured, because
+       a class name proves nothing about what actually paints: `.btn-quiet`
+       could be dropped from the stylesheet and this would still read right in
+       the source. */
+    const golds = await pg.evaluate(() => {
+      /* THE BLOCK IS FOUND BY ITS RAILS, not by the word "Payment". Matching on
+         the text picked the booking's HEADER card, because the stage pill on an
+         unpaid job reads "Payment due" — so this counted the buttons in a card
+         that has none and reported zero. */
+      const rail = document.querySelector('#view [data-pay-wallet], #view .pay-rail, #view .pay-acct');
+      const block = (rail && rail.closest('.card')) || document.getElementById('view');
+      if (!block) return -1;
+      /* FILLED vs OUTLINED, which is the whole distinction: the primary is a
+         solid gold ground and every quieter button is transparent. Comparing
+         against the --gold hex would also pass on a button someone filled with
+         a different colour, which is not the property being defended. */
+      return [...block.querySelectorAll('.btn, [data-pay-wallet]')]
+        .filter((b) => {
+          const bg = getComputedStyle(b).backgroundColor.replace(/\s+/g, '');
+          return bg !== 'rgba(0,0,0,0)' && bg !== 'transparent';
+        }).length;
+    });
+    check(golds === 1, `one gold button on the payment block (${golds})`,
+      `${golds} gold buttons on the payment block — gold means LIVE or OWED, not "a button"`);
+
+    /* A WRONG PIN STAYS ON THE KEYPAD. */
+    await pg.click('[data-pay-wallet]');
+    await pg.waitForTimeout(500);
+    check(Boolean(await pg.$('.pin-screen')), 'tapping it opens the full-screen keypad',
+      'no keypad — the payment cannot be confirmed');
+    const said = await pg.$eval('.pin-sub', (e) => e.textContent);
+    check(/₦/.test(said) && /EBU-BILL01/.test(said),
+      `the keypad says what is being paid (${said})`,
+      `the keypad says "${said}" — it must name the amount and the job`);
+
+    for (const k of ['9', '9', '9', '9']) await pg.click(`[data-pin-key="${k}"]`);
+    await pg.waitForTimeout(700);
+    /* AND IT DOES NOT SIGN YOU OUT. This is the bug this section found: the
+       server answered 401 for a wrong PIN, and a 401 on this API means "your
+       session has expired" to the client, so mistyping four digits threw the
+       client to /login and lost the booking they were paying for. */
+    check(!/\/login/.test(pg.url()), 'a wrong PIN does not sign you out',
+      `a wrong PIN sent the client to ${pg.url()} — it was read as an expired session`);
+    check(Boolean(await pg.$('.pin-screen')), 'a wrong PIN leaves you on the keypad',
+      'a wrong PIN threw you off the keypad — the fix is to type different digits');
+    const err = await pg.$eval('.pin-error', (e) => e.textContent.trim()).catch(() => '');
+    check(/not right/i.test(err), `and says so (${err})`, `the wrong-PIN error reads "${err}"`);
+
+    /* THE RIGHT ONE PAYS, and everything downstream of it moves.
+       WATCH WHAT IS SENT. The amount is the SERVER'S to read off the job
+       (walletController failsafe 3) — a client that could name its own figure
+       could name a smaller one, and a request body carrying `amount` is the
+       shape of that bug however carefully the server ignores it today. */
+    let payBody = null;
+    pg.on('request', (r) => {
+      if (/\/wallet\/pay$/.test(r.url()) && r.method() === 'POST') {
+        try { payBody = JSON.parse(r.postData() || '{}'); } catch { payBody = {}; }
+      }
+    });
+    for (const k of ['1', '2', '3', '4']) await pg.click(`[data-pin-key="${k}"]`);
+    await pg.waitForTimeout(1600);
+    check(payBody && !('amount' in payBody),
+      `the payment names the job and the PIN, never a figure (${Object.keys(payBody || {}).join(', ')})`,
+      payBody ? 'the client sent its own amount with the payment' : 'no payment request was made at all');
+    check(!(await pg.$('.pin-screen')), 'the right PIN leaves the keypad',
+      'still on the keypad after a successful payment');
+    const after = await pg.evaluate(() => document.querySelector('#view').innerText);
+    check(/paid/i.test(after) && !/Bank transfer to/i.test(after),
+      'and the booking now reads as paid, with the rails gone',
+      'the booking still asks for money after it was paid');
+
+    await go('#/ebupay');
+    const spent = await pg.$eval('.wal-amount', (e) => e.textContent.trim());
+    check(!/90,000/.test(spent), `the balance came down (${spent})`,
+      `the balance is still ${spent} after paying ₦25,000`);
+    const ledger = await pg.evaluate(() => document.querySelector('#view').innerText);
+    check(/EBU-BILL01/.test(ledger), 'and the ledger carries the payment',
+      'nothing in the activity list mentions the job that was just paid');
+
+    await go('#/pay');
+    const left = await pg.$$eval('#view .row[data-booking]', (els) => els.length);
+    check(left === owed - 1, `Pay a job is down to ${left}`,
+      `Pay a job still lists ${left} of ${owed} — a paid job is still asking to be paid`);
+
+    /* ── AND A WALLET WITH NO PIN, REACHED WITH A THUMB ALREADY ON THE PAD ──
+     *
+     * `startPayPin` checks `hasPin` first, but it cannot guarantee it: the
+     * wallet it read may be stale, or the PIN may exist on another device. The
+     * server's 428 for that carries DIRECTIONS — "Account, then Settings, then
+     * Payment settings" — which is right for an API and wrong for somebody
+     * standing at the door. The screen has to become the create flow in place.
+     */
+    await pg.goto('http://localhost:4601/__wallet/reset');
+    await pg.goto('http://localhost:4601/__wallet/rich');
+
+    /* FIRST, THE ORDINARY PATH: no PIN yet, so tapping Pay must open the
+       CREATE pad rather than a pay pad that is going to be refused. */
+    await pg.goto('http://localhost:4601/__wallet/nopin');
+    await go('#/booking/EBU-BILL01');
+    const rail = await pg.$('[data-pay-wallet]');
+    if (rail) {
+      await rail.click();
+      await pg.waitForTimeout(600);
+      const t = await pg.$eval('.pin-title', (e) => e.textContent.trim()).catch(() => '');
+      check(/choose a pin/i.test(t),
+        'a wallet with no PIN opens the create pad, not a pay pad that will be refused',
+        `tapping Pay on a wallet with no PIN opened "${t}"`);
+    } else {
+      bad('the EBUPAY rail vanished before the no-PIN case could be driven');
+    }
+
+    /* THEN THE DISAGREEMENT, which is what the 428 handler is actually for:
+       the page holds a wallet saying a PIN exists and the server says it does
+       not. Without `/__wallet/stale` that branch is unreachable — the
+       client-side check above catches every case a knob can otherwise make. */
+    await pg.goto('http://localhost:4601/__wallet/stale');
+    await pg.goto(BASE + '#/booking/EBU-BILL01', { waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1500);
+    if (await pg.$('[data-pay-wallet]')) {
+      await pg.click('[data-pay-wallet]');
+      await pg.waitForTimeout(600);
+      for (const k of ['1', '2', '3', '4']) await pg.click(`[data-pin-key="${k}"]`);
+      await pg.waitForTimeout(1000);
+      const still = Boolean(await pg.$('.pin-screen'));
+      const title = still ? await pg.$eval('.pin-title', (e) => e.textContent.trim()) : '';
+      check(still && /choose a pin/i.test(title),
+        'a server that refuses for want of a PIN turns the pad into the create flow, in place',
+        still
+          ? `the pad says "${title}" — it should have become "Choose a PIN"`
+          : 'it left the keypad and read the server\'s directions out on the booking');
+    } else {
+      bad('the EBUPAY rail vanished before the stale-wallet case could be driven');
+    }
+
+    await pg.goto('http://localhost:4601/__wallet/reset');
   }
 
   /* ── 5. Five tabs, in the brief's order, each reaching its view ──────── */
   console.log('\n5. The tab bar');
   {
+    // BACK ON THE ACCOUNT FIRST. The section above ends on a stub knob, which
+    // is a JSON page with no tab bar on it — and every assertion here would
+    // then read "" and fail for the wrong reason.
+    await go('#/ebupay');
     const tabs = await pg.$$eval('.tab', (els) => els.map((e) => ({
       view: e.dataset.view,
       label: (e.querySelector('span') || {}).textContent || '',

@@ -2540,6 +2540,8 @@
   P.rail(RAIL_KEY);
   P.viewport();
   P.autoHideTabs();
+  // The EBUCHAT splitter: delegated, so it survives every re-render.
+  P.initChatGrip();
 
   var start = readHash();
   loadWorker()

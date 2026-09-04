@@ -66,6 +66,17 @@ const SCREENS = [
   ['#/notifications', 'account'],
   ['#/security', 'account'],
   ['#/alerts', null],          // reached from the bell: belongs to no tab
+  ['#/settings', 'account'],
+  ['#/care', 'account'],
+  ['#/home-settings', 'account'],
+  ['#/payment-settings', 'account'],
+  ['#/legal', 'account'],
+  ['#/ebupay', 'ebupay'],
+  ['#/pay', 'ebupay'],         // "Pay a job" — inside EBUPAY's stack
+  /* The keypad lights NOTHING, and that is the point: it is a full-screen task
+     with one way out and one way on, and a lit tab under it invites a tap that
+     abandons a half-entered secret. */
+  ['#/payment-pin', null],
 ];
 
 /**
@@ -75,8 +86,12 @@ const SCREENS = [
  */
 const ALLOWED_EXITS = {
   '/forgot-password': 'resetting a password is a signed-out flow by nature',
-  '/home': 'the "Back to the website" row, which is the one control here whose '
-         + 'entire purpose is to leave',
+  /* THE WORDMARK IN THE TOP BAR. This entry used to say it was for the "Back
+     to the website" ROW, and when that row was removed the allowance went with
+     it — which turned every screen carrying the top bar into a reported exit,
+     because the EBUTECH wordmark is a link to /home and always was. A logo
+     that goes home is the one exit nobody needs explaining. */
+  '/home': 'the EBUTECH wordmark in the top bar — a logo goes home',
 };
 
 /**

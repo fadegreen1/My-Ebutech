@@ -21,7 +21,7 @@ const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const paystack = require('../utils/paystack');
 const { sendSms } = require('../utils/sms');
-const { notifyWorker, notifyBooking } = require('../utils/push');
+const { notifyWorker, notifyBooking, notifyClient } = require('../utils/push');
 const {
   emailEnabled,
   sendClientPaymentRequestEmail,
@@ -229,26 +229,38 @@ exports.handleWebhook = async (req, res) => {
     if (!event || event.event !== 'charge.success' || !event.data) return;
     const reference = event.data.reference;
 
-    /* ── EBUPAY TOP-UP, CHECKED FIRST AND MATCHED ON THE ACCOUNT NUMBER ────
+    /* ── EBUPAY TOP-UP, CHECKED BEFORE ANYTHING ELSE ──────────────────────
      *
-     * A transfer into a wallet's dedicated virtual account is a top-up, and
-     * the account number it landed in is the only unambiguous thing about it —
-     * a DVA transfer carries Paystack's own reference, not ours, so there is
-     * nothing else to match on that could not also describe a job payment.
+     * Money can reach a wallet down two rails, and each is recognised by the
+     * most specific thing about it:
      *
-     * FIRST, because the job fallback further down matches on customer code
-     * plus amount, which is loose enough to claim a top-up that happens to
-     * equal an outstanding bill. Specific matches go before loose ones.
+     *   CARD / CHECKOUT — a transaction WE initialised, so it carries our own
+     *     `EBUW-…` reference and the wallet id in its metadata. No job
+     *     reference can ever look like that.
+     *   BANK TRANSFER — into the wallet's dedicated virtual account, which
+     *     carries Paystack's reference rather than ours, so the ACCOUNT NUMBER
+     *     it landed in is the only unambiguous thing about it.
      *
-     * The wallet's Paystack customer is deliberately a different customer from
-     * any job's (see walletController.createFundingAccount), so these two
+     * Both go before the job matching below, because the job fallback matches
+     * on customer code plus amount — loose enough to claim a top-up that
+     * happens to equal an outstanding bill. Specific matches first, always.
+     *
+     * A wallet's Paystack customer is deliberately a different customer from
+     * any job's (see walletController.createFundingAccount), so the two
      * populations of account numbers cannot overlap. */
+    const isTopUpRef = /^EBUW-/i.test(String(reference || ''));
+
     const receiver = (event.data.authorization
         && event.data.authorization.receiver_bank_account_number)
       || (event.data.metadata && event.data.metadata.receiver_account_number)
       || null;
-    if (receiver) {
-      const w = await Wallet.findOne({ 'funding.accountNumber': String(receiver) });
+
+    if (isTopUpRef || receiver) {
+      const w = isTopUpRef
+        ? await Wallet.findById(
+          (event.data.metadata && event.data.metadata.walletId) || null,
+        ).catch(() => null)
+        : await Wallet.findOne({ 'funding.accountNumber': String(receiver) });
       if (w) {
         await walletEngine.credit({
           walletId: w._id,
@@ -263,13 +275,42 @@ exports.handleWebhook = async (req, res) => {
           gatewayReference: String(event.data.reference || event.data.id || ''),
         }).catch((e) => logger.error(`EBUPAY top-up credit failed: ${e.message}`));
 
-        /* NO PUSH ON A TOP-UP YET, deliberately rather than by omission.
-           `utils/push.js` addresses a client by BOOKING (a booking can be
-           placed with no account at all), and a top-up belongs to no booking —
-           so there is no existing helper that reaches "this client's devices"
-           and inventing one here would duplicate the addressing rule that
-           notifyBooking and jobMessageController.clientOwns already share.
-           It is written up in docs/BACKEND-REQUESTS.md as its own ask. */
+        /* TELL THEM. Rule 5: this renders on a locked screen in a bus, so no
+           amount, no name, no account number — just that something arrived.
+           The figure is on the wallet screen after they tap in.
+
+           `notifyClient` is new: every other client notification in this
+           product belongs to a booking, and a top-up belongs to none. */
+        notifyClient(w.client, {
+          title: 'EBUTECH',
+          body: 'Money has been added to your EBUPAY balance.',
+          data: { type: 'ebupay_topup' },
+        }).catch(() => {});
+        return;
+      }
+
+      /* AN `EBUW-` REFERENCE NEVER BECOMES A JOB PAYMENT, even when the wallet
+         cannot be found. Falling through from here reaches the job matching
+         below, and step 2 of that matches on CUSTOMER CODE PLUS AMOUNT — loose
+         enough for a ₦25,000 top-up to settle a ₦25,000 bill that the client
+         never asked it to. The money would be gone from the wallet's point of
+         view and the job would be paid with it.
+
+         So: stop, and shout. A top-up whose `metadata.walletId` did not
+         resolve is money that arrived and has not been credited, which is a
+         person-must-look situation rather than one to guess at. The reference
+         is in the log and the credit is replayable — `PSK:<ref>` is the
+         idempotency key, so applying it later cannot double-credit.
+
+         The `receiver` branch deliberately does NOT do this: a per-job virtual
+         account also has a receiver number, and falling through IS how a
+         direct transfer to a job gets matched. */
+      if (isTopUpRef) {
+        logger.error(
+          `EBUPAY: top-up ${reference} has no resolvable wallet `
+          + `(metadata.walletId=${(event.data.metadata && event.data.metadata.walletId) || 'absent'}). `
+          + 'NOT applied to any job. Credit it by hand — the reference is the idempotency key.',
+        );
         return;
       }
     }

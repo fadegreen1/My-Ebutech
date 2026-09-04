@@ -138,6 +138,20 @@ const BOOKINGS = [
     worker: { name: 'Tunde Bello', profession: 'Web Developer', phone: '2348013333333',
               rating: { avg: 5, count: 8 } },
     travel: null, amount: 140000, paymentStatus: 'none', rated: false },
+  /* A BILL TO PAY, in the LIST and not only in the detail responses. It was
+     missing from here, and that hid two whole screens: Home's "Payment due"
+     block and the Pay a job page are both built by filtering this list for
+     `awaiting_payment`, so both rendered empty in every check and every
+     screenshot while looking, from the code, as though they were covered.
+     ₦25,000 against a fixture balance of ₦24,500 also puts EBUPAY 500 short of
+     it, which is the branch that is easy to get wrong and impossible to reach
+     with a wallet that covers everything. */
+  { code: 'EBU-BILL01', stage: 'awaiting_payment', status: 'completed', isRemote: false, unreadMessages: 0,
+    serviceCategory: 'Plumbing Services', service: 'Tap replacement', state: 'Imo',
+    address: '23 Mbaise Road', createdAt: '2026-08-24T09:00:00Z', updatedAt: '2026-08-24T14:20:00Z',
+    worker: { name: 'Musa Danladi', profession: 'Plumber', phone: '2348014444444',
+              rating: { avg: 4.7, count: 63 } },
+    travel: null, amount: 25000, paymentStatus: 'pending', rated: false },
   { code: 'EBU-PAST01', stage: 'closed', status: 'completed', isRemote: false, unreadMessages: 0,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
     address: '23 Mbaise Road', createdAt: '2026-06-01T09:00:00Z', updatedAt: '2026-06-01T15:00:00Z',
@@ -248,12 +262,13 @@ app.get('/api/app-config', (q, r) => r.json({
  * The money rules themselves are NOT modelled here: they live in
  * utils/wallet.js and are proven by scripts/check-wallet.js against the real
  * engine. This stub exists so the SCREEN can be driven. */
-let WALLET = {
+const WALLET_0 = {
   balance: 24500, balanceKobo: 2450000, currency: 'NGN', status: 'active',
   hasPin: false, lifetimeFunded: 40000, lifetimeSpent: 15500,
   funding: null, minimumTopUp: 100,
 };
-let WALLET_ENTRIES = [
+let WALLET = Object.assign({}, WALLET_0);
+const WALLET_ENTRIES_0 = [
   /* A REFUSED ATTEMPT. Kept in the fixture because it is kept in the product:
      a client who tried to pay and could not is a thing support has to be able
      to see, and it is the only row that renders struck through. */
@@ -270,14 +285,42 @@ let WALLET_ENTRIES = [
     jobCode: null, channel: 'bank_transfer', note: 'Money added to EBUPAY',
     at: '2026-08-21T17:05:00.000Z' },
 ];
+let WALLET_ENTRIES = WALLET_ENTRIES_0.slice();
 app.get('/api/client/wallet', (q, r) => r.json({ status: 'success', data: WALLET }));
 app.get('/api/client/wallet/entries', (q, r) => r.json({ status: 'success', data: WALLET_ENTRIES }));
+
+/* THE DEDICATED ACCOUNT IS OPTIONAL ON THE REAL ROUTE and so it is here:
+   `transfer: { available, reason }` rides alongside a 200 whether or not there
+   is an account number to give. The stub used to hand one back unconditionally,
+   which is why the "no transfer rail" copy — the exact state the live business
+   was in when Add money answered "Something went wrong" — had never rendered
+   once. `/__wallet/notransfer` puts the fixture in it. */
+let TRANSFER_OK = true;
 app.post('/api/client/wallet/funding-account', (q, r) => {
+  if (!TRANSFER_OK) {
+    return r.json({
+      status: 'success', data: WALLET, transfer: { available: false, reason: 'not_enabled' },
+    });
+  }
   WALLET.funding = {
     accountNumber: '9903471182', bankName: 'Wema Bank', accountName: 'EBUTECH / ADA OKAFOR',
   };
-  r.status(201).json({ status: 'success', data: WALLET });
+  r.json({ status: 'success', data: WALLET, transfer: { available: true } });
 });
+/* The rail that always works: a checkout for a stated amount. Mirrors the real
+   route's bounds so a check can drive the refusal as well as the success. */
+app.post('/api/client/wallet/topup', (q, r) => {
+  const amount = Number((q.body && q.body.amount) || 0);
+  if (!amount || amount < 100) {
+    return r.status(400).json({ status: 'fail', message: 'The smallest top-up is ₦100.' });
+  }
+  r.status(201).json({ status: 'success', data: {
+    checkoutUrl: `/__checkout?amount=${amount}`, reference: `EBUW-STUB-${amount}`,
+  } });
+});
+// Somewhere for the checkout redirect to land, so a check can prove the browser
+// actually left for it rather than silently staying put.
+app.get('/__checkout', (q, r) => r.send('<h1>Paystack stub checkout</h1>'));
 app.post('/api/client/wallet/pin', (q, r) => {
   const pin = String((q.body && q.body.pin) || '');
   if (!/^\d{4}$/.test(pin)) {
@@ -286,17 +329,95 @@ app.post('/api/client/wallet/pin', (q, r) => {
   WALLET.hasPin = true;
   r.json({ status: 'success', data: WALLET });
 });
+/* PAYING. The money rules are proven against the real engine in
+   check-wallet.js; what this models is the four ANSWERS the screen has to tell
+   apart — no PIN, wrong PIN, not enough money, paid — because each one lands
+   somebody on a different screen and a stub that only ever says "paid" cannot
+   catch a UI that treats them the same. */
+let PAID_CODES = [];
+/* THE STALE-WALLET CASE, which no combination of the other knobs can produce.
+   The page checks `hasPin` before opening the keypad, so a wallet reporting
+   false never reaches the server's 428 at all — the client-side branch takes
+   it into the create flow first, which is the path that should normally run.
+   The 428 handler exists for the case where the two DISAGREE: the page holds a
+   wallet saying a PIN exists and the server says it does not. `/__wallet/stale`
+   is that, and without it the handler is unreachable and untested. */
+let FORCE_PIN_REQUIRED = false;
 app.post('/api/client/wallet/pay', (q, r) => {
-  if (!WALLET.hasPin) {
+  const code = String((q.body && q.body.code) || '');
+  const pin = String((q.body && q.body.pin) || '');
+  if (!WALLET.hasPin || FORCE_PIN_REQUIRED) {
     return r.status(428).json({ status: 'fail', code: 'PIN_REQUIRED', message: 'Create a payment PIN first.' });
   }
-  r.json({ status: 'success', data: { paid: true, wallet: WALLET } });
+  if (PAID_CODES.indexOf(code) !== -1) {
+    return r.json({ status: 'success', data: { alreadyPaid: true, wallet: WALLET } });
+  }
+  // 1234 is the fixture's PIN. Anything else is wrong, which is the branch that
+  // has to leave somebody ON the keypad.
+  /* 403, matching the server. It answered 401 once, and 401 on this API means
+     "your session is gone" to both clients — so mistyping a payment PIN signed
+     the client out. The fixture has to carry the corrected code or the check
+     passes against a stub that is kinder than the thing it stands for. */
+  if (pin !== '1234') {
+    return r.status(403).json({
+      status: 'fail', code: 'PIN_WRONG', message: 'That PIN is not right. 4 tries left.',
+    });
+  }
+  const booking = BOOKINGS.filter((b) => b.code === code)[0];
+  const amount = booking ? Number(booking.amount || 0) : 0;
+  if (!amount) {
+    return r.status(409).json({ status: 'fail', message: 'This booking has no bill yet.' });
+  }
+  if (WALLET.balance < amount) {
+    return r.status(402).json({
+      status: 'fail', code: 'INSUFFICIENT_FUNDS',
+      message: `You need ₦${(amount - WALLET.balance).toLocaleString('en-NG')} more in EBUPAY.`,
+      data: { wallet: WALLET, shortfall: amount - WALLET.balance },
+    });
+  }
+  WALLET.balance -= amount;
+  WALLET.balanceKobo = WALLET.balance * 100;
+  WALLET.lifetimeSpent += amount;
+  PAID_CODES.push(code);
+  booking.stage = 'paid';
+  booking.paymentStatus = 'paid';
+  STAGES[code] = 'paid';
+  WALLET_ENTRIES.unshift({
+    id: `we-${code}`, kind: 'payment', amount: -amount, balanceAfter: WALLET.balance,
+    status: 'posted', jobCode: code, channel: 'ebupay', note: 'Payment for a booking',
+    at: new Date().toISOString(),
+  });
+  r.json({ status: 'success', data: { paid: true, receiptNumber: 'RCT-STUB-1', wallet: WALLET } });
 });
 app.all('/__wallet/:state', (q, r) => {
-  if (q.params.state === 'empty') { WALLET.balance = 0; WALLET.balanceKobo = 0; WALLET_ENTRIES = []; }
-  if (q.params.state === 'nopin') WALLET.hasPin = false;
-  if (q.params.state === 'pin') WALLET.hasPin = true;
-  r.json({ ok: true });
+  const s = q.params.state;
+  /* PAYING MUTATES THE FIXTURE — the balance drops, a ledger row appears and
+     EBU-BILL01 becomes paid, because that is what paying does. So there has to
+     be a way back, or the first check that pays hands every check after it a
+     fixture nobody chose. Same discipline as /__live and /__stage. */
+  if (s === 'reset') {
+    WALLET = Object.assign({}, WALLET_0);
+    WALLET_ENTRIES = WALLET_ENTRIES_0.slice();
+    PAID_CODES = [];
+    TRANSFER_OK = true;
+    FORCE_PIN_REQUIRED = false;
+    const bill = BOOKINGS.filter((b) => b.code === 'EBU-BILL01')[0];
+    if (bill) { bill.stage = 'awaiting_payment'; bill.paymentStatus = 'pending'; }
+    STAGES['EBU-BILL01'] = 'awaiting_payment';
+  }
+  if (s === 'empty') { WALLET.balance = 0; WALLET.balanceKobo = 0; WALLET_ENTRIES = []; }
+  if (s === 'nopin') WALLET.hasPin = false;
+  if (s === 'pin') WALLET.hasPin = true;
+  // The wallet SAYS it has a PIN and the server refuses anyway — see above.
+  if (s === 'stale') { WALLET.hasPin = true; FORCE_PIN_REQUIRED = true; }
+  if (s === 'unstale') FORCE_PIN_REQUIRED = false;
+  // Enough to cover the ₦25,000 bill, which the default fixture is 500 short of.
+  if (s === 'rich') { WALLET.balance = 90000; WALLET.balanceKobo = 9000000; }
+  if (s === 'notransfer') { TRANSFER_OK = false; WALLET.funding = null; }
+  if (s === 'transfer') TRANSFER_OK = true;
+  if (s === 'frozen') WALLET.status = 'frozen';
+  if (s === 'active') WALLET.status = 'active';
+  r.json({ ok: true, wallet: WALLET });
 });
 
 let LAST_BOOKING = null;
@@ -424,10 +545,16 @@ app.get('/api/contact/track/:code', (q, r) => {
       ? { serviceFee: 20000, materials: 4800, materialsNote: 'Tap, washers and 2m of pipe',
           platformFee: 200, total: 25000, currency: 'NGN' }
       : null,
+    /* PAID IS A STATE THIS FIXTURE CAN REACH NOW, not only one it can be born
+       in. Paying EBU-BILL01 from the wallet has to turn its detail screen into
+       the paid one — receipt, no rails — or a check could "pay" and never
+       notice the screen it landed on still asks for the money. */
     payment: c === 'EBU-BILL01'
-      ? { status: 'pending', amount: 25000,
-          virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
-          checkoutUrl: 'https://checkout.paystack.com/stub' }
+      ? (PAID_CODES.indexOf(c) !== -1
+        ? { status: 'paid', amount: 25000 }
+        : { status: 'pending', amount: 25000,
+            virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
+            checkoutUrl: 'https://checkout.paystack.com/stub' })
       : ((c === 'EBU-RATE01' || c === 'EBU-PAST01') ? { status: 'paid', amount: 25000 } : null),
     /* TWO rateable bookings, not one. With a single one there was no way to
        leave a half-picked rating on one job and open another — which is the

@@ -667,12 +667,31 @@ chat window (§8b), that the arrival code is the client's and never the worker's
 change to any of those rules is a change to this spec, to both client files,
 and to `docs/BACKEND-REQUESTS.md` — in one commit.**
 
-**EBUPAY is a real prepaid balance.** A client transfers money to a Paystack
-dedicated virtual account that belongs to their wallet; a signed webhook credits
-what arrived; they pay for any job from the balance, PIN-gated. Rule 3 is
-untouched — every naira in a wallet is already in the EBUTECH Paystack account,
-so paying a job from it settles an EBUTECH invoice against EBUTECH-held funds
-and moves nothing outward. The payout engine still pays workers afterwards.
+**EBUPAY is a real prepaid balance.** A client puts money in by transferring to
+a Paystack dedicated virtual account that belongs to their wallet, **or** by a
+hosted checkout for a stated amount; a signed webhook credits what arrived; they
+pay for any job from the balance, PIN-gated. Rule 3 is untouched — every naira
+in a wallet is already in the EBUTECH Paystack account, so paying a job from it
+settles an EBUTECH invoice against EBUTECH-held funds and moves nothing outward.
+The payout engine still pays workers afterwards.
+
+**Both funding rails exist because the first one cannot be relied on.** A
+dedicated virtual account needs a Paystack feature that is an approval rather
+than a switch; the checkout needs nothing but the keys. A wallet with only the
+first is a wallet nobody on an unapproved business can put money into, which is
+not a wallet.
+
+**Paying starts on the booking, not in the wallet.** "Pay a job" lists what is
+owed and each row opens its booking — the screen that carries the price
+breakdown, so nobody pays a figure without seeing what is behind it, and the one
+place a payment is initiated on either surface. Same on the app and the website,
+screen for screen.
+
+**Money landing is a notification, and which kind depends on where you are.**
+The app draws it as an in-app banner when it is open and lets the OS deliver it
+when it is not — the split the rest of the industry uses, and the reason a
+foreground push must not also raise a system banner. Rule 5 still governs the
+words: no amount, no account number, no names.
 
 **The money rules live in one file, `utils/wallet.js`, and nothing else in the
 codebase may move a balance.** A debit is one atomic conditional update with the

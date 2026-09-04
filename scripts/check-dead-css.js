@@ -74,6 +74,10 @@ const SCREENS = [
   // the switches, the EBUPAY row and the legal documents each live one level
   // down, and nothing that styles them exists anywhere else.
   '#/home-settings', '#/payment-settings', '#/legal',
+  /* The money path. `#/pay` is the only screen with `.pay-bal` on it, and the
+     keypad is the only thing in the product built from `.pin-*` — leave either
+     out and every rule that styles them is reported as dead. */
+  '#/pay', '#/payment-pin',
   '#/chats',
   // THE OPEN CONVERSATION, not just the inbox. Sweeping only '#/chats' proves
   // the list and nothing else, so every rule for a message bubble, the thread
@@ -150,6 +154,12 @@ const EXPECTED_UNMATCHED = new Map([
   // during a sweep, and simulating all three on every control would be a
   // browser-behaviour test, not a dead-CSS one.
   ['[data-portal] :focus-visible', 'keyboard focus only'],
+  ['[data-portal] .pin-key:active', 'active state'],
+  /* The only one here that is not a pointer state: `.pin-busy` exists between
+     the fourth digit and the server's answer, which against a local stub is a
+     handful of milliseconds. Catching it would mean racing the response, and a
+     sweep that has to win a race is a sweep that fails at random. */
+  ['[data-portal] .pin-busy', 'in flight between the last digit and the answer'],
   ['[data-portal] .icon-btn:hover', 'hover state'],
   ['[data-portal] .icon-btn:active', 'active state'],
   ['[data-portal] .btn:active', 'active state'],
@@ -440,8 +450,48 @@ function scopedSelectors(cssText) {
   };
   await visit('#/ebupay', () => openThenClose('[data-fund]'));
   await closeSheet();
-  await visit('#/ebupay', () => openThenClose('[data-pin-set]'));
-  await closeSheet();
+
+  /* ── THE KEYPAD, DRIVEN ────────────────────────────────────────────────
+   *
+   * The PIN used to be a sheet, opened here with the same helper as Add money.
+   * It is a full SCREEN now, so that click navigated away instead of opening
+   * anything and every `.pin-*` rule came back dead — which is how this was
+   * found rather than by anybody reading the file.
+   *
+   * And half of those rules are STATES, not markup: a filled dot exists only
+   * once a digit is in, and the wrong-PIN styling only after two entries
+   * disagree. So the sweep types: four digits to get past "Choose a PIN",
+   * four different ones to fail the confirm, and samples with the error up. */
+  const pressPin = async (keys) => {
+    for (const k of keys) {
+      // eslint-disable-next-line no-await-in-loop
+      const b = await page.$(`[data-pin-key="${k}"]`);
+      // eslint-disable-next-line no-await-in-loop
+      if (b) { await b.click(); await page.waitForTimeout(60); }
+    }
+  };
+
+  /* TWO VISITS, because the two states cannot both be on screen at once:
+     `pinPress` clears the error on every key, so a lit dot and the wrong-PIN
+     styling are mutually exclusive at sample time. `visit` accumulates into
+     the same matched set, so one screen sampled twice covers both. */
+  await visit('#/payment-pin', async () => {
+    await pressPin(['1']);                    // a dot lit → .pin-dot.is-on
+    await page.waitForTimeout(150);
+  });
+  await visit('#/payment-pin', async () => {
+    /* A REAL RELOAD FIRST. `visit` navigates by hash, and a hash that has not
+       changed is not a navigation at all — the keypad's `pin` object survives,
+       so the digit left in it from the visit above shifted this whole sequence
+       by one and the last press landed AFTER the mismatch, clearing the very
+       error this visit exists to sample. */
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1400);
+    await pressPin(['1', '2', '3', '4']);     // → "Type it again"
+    await page.waitForTimeout(200);
+    await pressPin(['9', '9', '9', '9']);     // mismatch → .pin-dots.is-wrong
+    await page.waitForTimeout(400);
+  });
 
   /* An OPEN FAQ answer. Customer care's questions are <details>, so half the
      rules that style them — the full-strength question, the rotated chevron,

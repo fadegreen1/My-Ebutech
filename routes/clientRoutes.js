@@ -143,13 +143,38 @@ router.patch('/addresses/:id/default', protectClient, client.setDefaultAddress);
  * read as a booking code.
  */
 
+/* ── KEYED BY ACCOUNT, NOT BY IP, AND THAT MATTERS HERE ────────────────────
+ *
+ * EBUTECH's clients are in Nigeria, on mobile carriers that put thousands of
+ * subscribers behind a handful of NAT addresses. An IP-keyed limiter on this
+ * surface means the twentieth MTN customer to open Add money that hour is told
+ * to come back later because nineteen strangers went first — and a limiter that
+ * locks out honest people at random is worse than none, because nobody can
+ * reproduce it.
+ *
+ * The IP key was also buying very little. Every route below is behind
+ * protectClient, so to try a wallet's PIN you need a live session for THAT
+ * account, which means you already hold it; the "one attacker, a hundred
+ * wallets" case it was written for needs a hundred stolen sessions. The real
+ * brute-force defence is the wallet's own lockout — 5 wrong tries and it shuts
+ * for 15 minutes (utils/wallet.js), per wallet, regardless of where from.
+ *
+ * So the limiters go AFTER protectClient and key on the account. `req.client`
+ * is guaranteed by then; the fallback exists only so a future route that
+ * forgets protectClient degrades to one shared bucket rather than to none.
+ */
+const byClient = (req) => (req.client && req.client._id
+  ? `c:${req.client._id}`
+  : 'anon');
+
 /* A PIN is four digits: ten thousand possibilities, which an unthrottled
-   endpoint hands over in under a minute. The wallet locks itself after 5 wrong
-   tries (utils/wallet.js), and this stops the same attacker walking a hundred
-   wallets in parallel from one address. */
+   endpoint hands over in under a minute. This is the belt to the wallet's own
+   braces, and it also covers the case the lockout does not — somebody hammering
+   `pay` on a wallet whose PIN they DO know. */
 const walletPinLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  keyGenerator: byClient,
   message: { status: 'fail', message: 'Too many attempts. Please try again in a few minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -160,6 +185,23 @@ const walletPinLimiter = rateLimit({
 const walletSetupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
+  keyGenerator: byClient,
+  message: { status: 'fail', message: 'Please try again in a little while.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/* THE CARD RAIL GETS ITS OWN, LOOSER BUDGET. It shared the setup limiter, and
+   sharing it made the whole feature fragile: opening Add money can spend one
+   funding-account call and every attempt to pay spends a topup, so somebody
+   whose card is declining twice runs out of "add money" for an hour on a
+   perfectly ordinary afternoon. Starting a checkout credits nothing — the
+   webhook does that — so the only thing this protects is Paystack's rate
+   limits, and 30 an hour is far past what a real person does. */
+const walletTopUpLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  keyGenerator: byClient,
   message: { status: 'fail', message: 'Please try again in a little while.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -167,9 +209,13 @@ const walletSetupLimiter = rateLimit({
 
 router.get('/wallet', protectClient, wallet.getWallet);
 router.get('/wallet/entries', protectClient, wallet.getEntries);
-router.post('/wallet/funding-account', walletSetupLimiter, protectClient, wallet.createFundingAccount);
-router.post('/wallet/pin', walletPinLimiter, protectClient, wallet.setPin);
-router.post('/wallet/pay', walletPinLimiter, protectClient, wallet.payJob);
+router.post('/wallet/funding-account', protectClient, walletSetupLimiter, wallet.createFundingAccount);
+/* The card rail. It only ever hands back a checkout URL — nothing is credited
+   until Paystack's signed webhook confirms the money actually arrived — so the
+   limit here is about not hammering Paystack, not about correctness. */
+router.post('/wallet/topup', protectClient, walletTopUpLimiter, wallet.startTopUp);
+router.post('/wallet/pin', protectClient, walletPinLimiter, wallet.setPin);
+router.post('/wallet/pay', protectClient, walletPinLimiter, wallet.payJob);
 
 // ── Push devices ────────────────────────────────────────────────────────────
 router.post('/devices', protectClient, client.registerDevice);

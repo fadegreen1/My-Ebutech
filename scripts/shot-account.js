@@ -22,6 +22,11 @@ const SCREENS = [
   ['legal', '#/legal'],
   ['care', '#/care'],
   ['ebupay', '#/ebupay'],
+  // The money path. The one screen a check can prove correct and still have
+  // look wrong, and the two before it that lead there.
+  ['pay', '#/pay'],
+  ['booking-owed', '#/booking/EBU-BILL01'],
+  ['payment-pin', '#/payment-pin'],
 ];
 
 (async () => {

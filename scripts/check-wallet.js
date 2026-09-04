@@ -238,9 +238,16 @@ async function reconciles(walletId, label) {
       `the refusal reason was "${res.reason}"`);
     check((await balanceOf(id)) === 2000 * NAIRA, 'not one kobo moved',
       `the balance changed to ₦${(await balanceOf(id)) / 100}`);
-    const entry = await WalletEntry.findOne({ reference: 'JOB:EBU-TEST01' });
-    check(entry && entry.status === 'failed', 'the attempt is recorded as failed',
+    /* Looked up by the WALLET, not by `JOB:EBU-TEST01`: a refusal hands that
+       reference back so the client can top up and pay after all (scenario 5),
+       and stamps the row with one of its own. The record still has to exist —
+       that is what is being checked — it simply is not under the key any more. */
+    const entry = await WalletEntry.findOne({ wallet: id, status: 'failed' });
+    check(entry && entry.jobCode === 'EBU-TEST01', 'the attempt is recorded as failed',
       'the refused attempt left no record — support cannot see it happened');
+    check(entry && !(await WalletEntry.findOne({ reference: 'JOB:EBU-TEST01' })),
+      'and it no longer holds the job\'s reference',
+      'the failed attempt still holds JOB:EBU-TEST01 — the client can never pay that job');
     await reconciles(id, 'after a refusal');
   }
 
@@ -337,25 +344,84 @@ async function reconciles(walletId, label) {
    * reference. If the client tops up and taps Pay again, the reference is
    * taken — and reporting `ok: true` because "that reference exists" would
    * settle a job nobody paid for. */
-  console.log('\n5. A retried payment that failed the first time is still refused');
+  console.log('\n5. A payment refused for want of money can be made after topping up');
   {
     const id = await freshWallet(1000);
     const first = await w.debit({
       walletId: id, clientId, amountKobo: 5000 * NAIRA, reference: 'JOB:RETRY',
     });
     check(first.ok === false, 'the first attempt fails', 'the first attempt should have failed');
+    check((await balanceOf(id)) === 1000 * NAIRA,
+      'and nothing moved',
+      `the balance moved to ₦${(await balanceOf(id)) / 100} on a refused payment`);
 
     await w.credit({ walletId: id, clientId, amountKobo: 9000 * NAIRA, reference: 'PSK:topup-retry' });
+
+    /* THE RETRY MUST WORK. A failed attempt used to KEEP the `JOB:<code>`
+       reference, so this second call found it taken and refused for ever — the
+       client had the money, owed the job, and the controller answered "you
+       need ₦0 more in EBUPAY". That job was unpayable from the balance by any
+       means, permanently, and no screen could explain why. */
     const second = await w.debit({
       walletId: id, clientId, amountKobo: 5000 * NAIRA, reference: 'JOB:RETRY',
     });
-    check(second.ok === false && second.duplicate === true,
-      'the retry under the same reference does NOT report success',
-      'a retry of a failed payment reported success — a job would settle unpaid');
-    check((await balanceOf(id)) === 10000 * NAIRA,
-      'and no money moved on the retry',
-      `the balance moved to ₦${(await balanceOf(id)) / 100}`);
-    await reconciles(id, 'after a retried failure');
+    check(second.ok === true && !second.duplicate,
+      'topping up and paying again works',
+      'a refused payment locked the job out of EBUPAY for ever — the reference was never released');
+    check((await balanceOf(id)) === 5000 * NAIRA,
+      'and it moves the money exactly once',
+      `the balance is ₦${(await balanceOf(id)) / 100}, expected ₦5,000`);
+
+    /* THE REFUSED ATTEMPT IS STILL THERE. Releasing the reference must not
+       delete the row: a client who tried to pay and could not is something
+       support has to be able to see, and the wallet screen renders it. */
+    const rows = await WalletEntry.find({ wallet: id });
+    const failed = rows.filter((e) => e.status === 'failed');
+    check(failed.length === 1 && /^JOB:RETRY:F:/.test(failed[0].reference),
+      'the refused attempt stays in the ledger, under a reference of its own',
+      `${failed.length} failed row(s) — the refusal must be visible, and must not hold JOB:RETRY`);
+
+    /* AND ONE SUCCESS IS STILL THE LIMIT. Releasing on failure must not have
+       loosened the rule the reference exists for. */
+    const third = await w.debit({
+      walletId: id, clientId, amountKobo: 5000 * NAIRA, reference: 'JOB:RETRY',
+    });
+    check(third.ok === true && third.duplicate === true,
+      'a third attempt is the same payment, not a second one',
+      'the job was debited twice — releasing on failure has broken idempotency');
+    check((await balanceOf(id)) === 5000 * NAIRA,
+      'and the balance is untouched by it',
+      `the balance is ₦${(await balanceOf(id)) / 100} after a duplicate — money moved twice`);
+
+    await reconciles(id, 'after a refusal, a top-up and a retry');
+
+    /* ── AND THE DOUBLE TAP, which is the other half of the same rule ────
+     *
+     * A refusal hands its reference back; an attempt still IN FLIGHT must not.
+     * Between claiming `JOB:<code>` and the balance moving there is a `pending`
+     * row, and a second tap arriving in that window has to LOSE — reporting
+     * success for a payment that has not happened yet would settle the job and
+     * then, if the first attempt goes on to fail, leave it settled and unpaid.
+     *
+     * Seeded directly rather than raced, because a race that reproduces once in
+     * a hundred runs is a check that passes for the wrong reason ninety-nine
+     * times. This is exactly the state a double tap produces. */
+    const id3 = await freshWallet(20000);
+    await WalletEntry.create({
+      wallet: id3, client: clientId, kind: 'payment',
+      amountKobo: -(5000 * NAIRA), reference: 'JOB:INFLIGHT',
+      channel: 'ebupay', status: 'pending',
+    });
+    const racer = await w.debit({
+      walletId: id3, clientId, amountKobo: 5000 * NAIRA, reference: 'JOB:INFLIGHT',
+    });
+    check(racer.ok === false && racer.duplicate === true,
+      'a second tap arriving mid-payment is refused, not reported as paid',
+      'a payment still in flight was reported as already paid — the job would settle '
+      + 'and stay settled even if the first attempt then failed');
+    check((await balanceOf(id3)) === 20000 * NAIRA,
+      'and nothing moved for it',
+      `the balance moved to ₦${(await balanceOf(id3)) / 100} on a duplicate`);
   }
 
   /* ══ 6. Reversal gives money back, and never mints it ══════════════════ */
@@ -378,14 +444,32 @@ async function reconciles(walletId, label) {
     await reconciles(id, 'after a reversal');
 
     /* REVERSING SOMETHING THAT NEVER POSTED WOULD MINT MONEY. A failed debit
-       moved nothing, so giving it "back" creates naira out of a failure. */
+       moved nothing, so giving it "back" creates naira out of a failure.
+       Addressed by the failed row's OWN reference, because a refusal hands
+       `JOB:<code>` back so the client can retry after topping up — see
+       scenario 5. This is the same guard, at the row that actually exists. */
     const id2 = await freshWallet(500);
     await w.debit({ walletId: id2, clientId, amountKobo: 9000 * NAIRA, reference: 'JOB:NEVER' });
-    const out = await w.reverse({ walletId: id2, clientId, originalReference: 'JOB:NEVER' });
+    const failedRow = await WalletEntry.findOne({ wallet: id2, status: 'failed' });
+    const out = await w.reverse({
+      walletId: id2, clientId, originalReference: failedRow.reference,
+    });
     check(out.skipped === true, 'reversing a payment that never happened is refused',
       'a failed debit was reversed — that creates money from nothing');
     check((await balanceOf(id2)) === 500 * NAIRA, 'and the balance is untouched',
       `the balance became ₦${(await balanceOf(id2)) / 100}`);
+
+    /* AND A REFERENCE THAT DOES NOT EXIST AT ALL THROWS, loudly. The only
+       caller is the compensating path in walletController, which reaches it
+       having ALREADY taken the client's money — a silent "nothing to do" there
+       would leave them short with no record of why. */
+    let threw = null;
+    await w.reverse({ walletId: id2, clientId, originalReference: 'JOB:NOSUCHTHING' })
+      .catch((e) => { threw = e; });
+    check(threw && threw.code === 'NO_ENTRY',
+      'and reversing a reference that never existed throws rather than shrugging',
+      'reversing an unknown reference passed quietly — the compensating path would '
+      + 'leave a client short with nothing in the log');
   }
 
   /* ══ 7. Amounts that are not amounts ═══════════════════════════════════ */
@@ -491,6 +575,50 @@ async function reconciles(walletId, label) {
       return /balanceKobo\s*:\s*[-+]?\s*(?!\{)/.test(fs.readFileSync(f, 'utf8'))
         && /\$inc[\s\S]{0,120}balanceKobo/.test(fs.readFileSync(f, 'utf8'));
     }).map((f) => path.relative(ROOT, f));
+    /* ── AN EBUW- REFERENCE NEVER BECOMES A JOB PAYMENT ─────────────────
+     *
+     * The webhook recognises a top-up first, then falls through to job
+     * matching — and step 2 of that matching is CUSTOMER CODE PLUS AMOUNT,
+     * which is loose enough for a ₦25,000 top-up to settle a ₦25,000 bill the
+     * client never pointed it at. The money would be gone from the wallet's
+     * point of view AND the job paid with it.
+     *
+     * So the top-up branch has to stop rather than fall through when it cannot
+     * resolve the wallet. Asserted on the source because there is no MongoDB
+     * here to run the webhook against — but the rule is a single early return,
+     * and its absence is the entire bug. */
+    const paySrc = fs.readFileSync(path.join(ROOT, 'controllers/paymentController.js'), 'utf8');
+
+    /* ── NOTHING IS AWAITED AFTER THE JOB IS SAVED AS PAID ───────────────
+     *
+     * Failsafe 4 says: if the debit succeeds and `settleJobAsPaid` throws, give
+     * the money back. That is only correct while a throw means the job did NOT
+     * settle — and today it does, because `await job.save()` is the last await
+     * in the function and everything after it (the worker's count, two emails,
+     * two pushes) is fire-and-forget with its own `.catch()`.
+     *
+     * Add one `await sendReceipt(...)` after that save and the failsafe
+     * inverts: a slow SMTP timeout on a job that really is paid hands the
+     * client their money back and leaves the job settled. EBUTECH eats it, and
+     * nothing anywhere reports a problem — the reversal looks like it worked.
+     *
+     * So the rule is structural and cheap to check: between `await job.save()`
+     * and the end of the function there are no awaits. */
+    {
+      const fn = (paySrc.match(/async function settleJobAsPaid[\s\S]*?\n\}\n/) || [''])[0];
+      const afterSave = fn.slice(fn.indexOf('await job.save()') + 1);
+      const strays = (afterSave.match(/\bawait\b/g) || []).length;
+      check(fn.includes('await job.save()') && strays === 0,
+        'settleJobAsPaid awaits nothing after the job is saved as paid',
+        `settleJobAsPaid has ${strays} await(s) after job.save() — a throw from one of them `
+        + 'reverses the client\'s money on a job that IS paid, and EBUTECH absorbs it');
+    }
+
+    check(/if \(isTopUpRef\) \{[\s\S]{0,600}?return;/.test(paySrc),
+      'an EBUW- top-up that cannot find its wallet stops, rather than falling through to a job',
+      'the webhook falls through from an unresolved top-up into job matching — '
+      + 'the amount fallback there could settle a job with somebody\'s top-up');
+
     check(offenders.length === 0,
       'only utils/wallet.js moves balanceKobo',
       `these also move a balance directly: ${offenders.join(', ')}`);

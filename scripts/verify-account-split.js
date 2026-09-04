@@ -104,6 +104,96 @@ const FAULTS = [
   ['no PIN prompt on a wallet with no PIN',
     'js', "    if (!w.hasPin) {\n      h += '<button class=\"row row-prompt\" data-pin-set>' +",
     "    if (false) {\n      h += '<button class=\"row row-prompt\" data-pin-set>' +"],
+
+  /* ── PAYING FROM THE BALANCE ────────────────────────────────────────────
+     The flow where a mistake costs real money, so every one of its rules gets
+     a fault. */
+
+  /* THE COSTLY ONE. Offer to pay a bill the balance cannot cover and the
+     client taps, types a PIN, and is refused — after being told they could.
+     The server would still refuse it, so no money is lost; what is lost is
+     any reason to trust the screen. */
+  /* Anchored on `ebupayCovers`, which is the ONE place the comparison lives —
+     the rail draws from it and payDetails decides the gold from it. The anchor
+     was `var enough = balance >= amount;` inside the rail, and extracting the
+     shared function left it matching nothing: the fault stopped being injected
+     and the line read as a pass until this verifier said "0 occurrences". */
+  ['a Pay button offered on a balance that cannot cover the bill',
+    'js', 'return (Number(w.balance) || 0) >= amount;', 'return true;'],
+
+  /* The fastest rail buried under the slowest. A balance is four digits; a
+     transfer is a banking app and a minute. */
+  ['EBUPAY pushed below the account number',
+    'js', 'return ebupayRail(p, code) + out;', 'return out + ebupayRail(p, code);'],
+
+  /* The rail never drawn at all, because the wallet is never fetched on the
+     one screen that needs it. Invisible in review — the markup is all still
+     there, `state.wallet` is simply always null. */
+  ['the wallet never loaded on an unpaid booking',
+    'js', "        if (st && st !== 'none' && st !== 'paid') return loadWallet();",
+    '        return null;'],
+
+  /* "Pay a job" back to being a shortcut into the whole bookings list. */
+  ['Pay a job pointing at every booking again',
+    'js', '<button class="wal-act" data-go="pay">', '<button class="wal-act" data-go="bookings">'],
+
+  /* The screen listing everything instead of what is owed — which also means
+     a job stays on it after it has been paid. */
+  ['Pay a job listing bookings that owe nothing',
+    'js', "var owed = all.filter(function (b) { return b.stage === 'awaiting_payment'; });\n\n    var h = subHead('Pay a job'",
+    "var owed = all.slice();\n\n    var h = subHead('Pay a job'"],
+
+  /* A WRONG PIN THAT THROWS YOU OFF THE KEYPAD. The one failure whose fix is
+     to type different digits, and the only one that should keep you there. */
+  ['a wrong PIN throwing you off the keypad',
+    'js', "        if (e.code === 'PIN_WRONG' || e.code === 'PIN_LOCKED') {", '        if (false) {'],
+
+  /* THE CLIENT NAMING ITS OWN PRICE. The server reads the amount off the job
+     and ignores the body, but a request that carries one is the shape of the
+     bug — and the next person to write a handler may not ignore it. */
+  ['the client sending its own amount with a payment',
+    'js', "api('POST', CLIENT + '/wallet/pay', { code: code, pin: entered })",
+    "api('POST', CLIENT + '/wallet/pay', { code: code, pin: entered, amount: 1 })"],
+
+  /* THE RAIL THAT ALWAYS WORKS, removed. Without the amount field there is no
+     card top-up — which is the exact state Add money was in when it answered
+     "Something went wrong. Please try again later." on a business Paystack had
+     not approved for dedicated accounts. */
+  ['the card rail losing its amount field',
+    'js', "      input: true,\n      inputMode: 'numeric',", '      input: false,'],
+
+  /* TWO GOLD BUTTONS ON A PAYMENT SCREEN. Both rails were full-width gold,
+     eight inches apart — two equally loud answers to "how do I pay", and gold
+     in this system means LIVE or OWED rather than "a button". Caught by
+     MEASURING what paints, so a `.btn-quiet` that stops being quiet in the
+     stylesheet fails too. */
+  ['the gateway button keeping the gold beside EBUPAY',
+    'js', "'<a class=\"btn' + (walletLeads ? ' btn-quiet' : '') +", "'<a class=\"btn' + (false ? ' btn-quiet' : '') +"],
+  /* And the class NAMED right while painting wrong. `[data-portal] .btn-quiet`
+     is what makes it transparent on this surface; without it the base rule
+     leaves a filled --surface button, which is a second solid block beside the
+     gold one. Only a measurement catches this — the markup is unchanged. */
+  ['btn-quiet losing its quiet in the stylesheet',
+    'css', '[data-portal] .btn-quiet {\n  background: none;',
+    '[data-portal] .btn-quiet {\n  background: var(--gold);'],
+
+  /* A WALLET WITH NO PIN SENT TO A PAD THAT WILL BE REFUSED. Four digits, a
+     round trip, and a sentence of directions — for a state the screen already
+     knew about before it opened. */
+  ['no PIN, and the pad opened to spend anyway',
+    'js', '    if (!w.hasPin) return startPin(code);', '    if (false) return startPin(code);'],
+
+  /* And the server's 428 read out verbatim on the booking. Its message is
+     DIRECTIONS ("Account, then Settings, then Payment settings") — the right
+     answer for an API, the wrong one for somebody with a finger on a keypad. */
+  ['the server\'s directions read out instead of becoming the create flow',
+    'js', "        if (e.code === 'PIN_REQUIRED') {", '        if (false) {'],
+
+  /* An empty amount closing the Add money sheet for good. sheet() removes its
+     own markup before it resolves, so there is nothing left to correct. */
+  ['an empty amount closing the sheet with nowhere to go back to',
+    'js', "      toast('Enter an amount to add by card.', 'error');\n      return fundSheet();",
+    "      toast('Enter an amount to add by card.', 'error');\n      return null;"],
 ];
 
 const original = {};

@@ -28,6 +28,10 @@ const WalletEntry = require('../models/WalletEntry');
 const wallet = require('../utils/wallet');
 const paystack = require('../utils/paystack');
 const logger = require('../utils/logger');
+/* Rule 1: the checkout's callback comes back to a path this file does not get
+   to invent. Both of these resolve it. */
+const baseUrl = require('../utils/baseUrl');
+const siteConfig = require('../utils/siteConfig');
 const { settleJobAsPaid } = require('./paymentController');
 
 /* ── Scoping ──────────────────────────────────────────────────────────────
@@ -130,12 +134,12 @@ exports.createFundingAccount = async (req, res, next) => {
     }
 
     if (!paystack.paystackEnabled()) {
-      // Rule 6: integrations degrade, never crash. Without keys the wallet is
-      // readable and simply cannot be funded yet — which is the truth, and is
-      // what the screen says.
-      return res.status(503).json({
-        status: 'fail',
-        message: 'Funding is not available yet. Please pay for this job by transfer or card.',
+      // Rule 6: integrations degrade, never crash. Without keys there is no
+      // funding at all — and saying so plainly beats a spinner.
+      return res.status(200).json({
+        status: 'success',
+        data: walletView(w),
+        transfer: { available: false, reason: 'not_configured' },
       });
     }
 
@@ -149,51 +153,153 @@ exports.createFundingAccount = async (req, res, next) => {
     const [local, domain] = email.split('@');
     const alias = `${local}+ebupay@${domain}`;
 
-    const customer = await paystack.createCustomer({
-      email: alias,
-      first_name: String(req.client.fullName || 'EBUTECH').split(' ')[0],
-      last_name: 'EBUPAY',
-      phone: req.client.phone || undefined,
-    });
-    const customerCode = customer && customer.customer_code;
-    if (!customerCode) throw new Error('Paystack did not return a customer code');
+    /* ── THE DEDICATED ACCOUNT IS BEST-EFFORT, NEVER REQUIRED ────────────
+     *
+     * THIS IS WHAT WAS BROKEN. A dedicated virtual account needs the DVA
+     * feature enabled on the Paystack business, which is an approval rather
+     * than a switch — and this route treated it as guaranteed, so on a
+     * business without it `createDedicatedAccount` threw, `next(e)` handed it
+     * to the generic handler, and the client read "Something went wrong.
+     * Please try again later." for a feature that was never going to work
+     * however many times they tried.
+     *
+     * `initiatePaymentForJob` had this right from the start: it wraps the same
+     * two calls in a try/catch and carries on, because the checkout link works
+     * regardless. EBUPAY now does the same — a wallet that cannot hand out an
+     * account number can still be funded by card, and says which it has.
+     */
+    let transfer = { available: false, reason: 'unavailable' };
+    try {
+      const nameParts = String(req.client.fullName || '').trim().split(/\s+/);
+      const customer = await paystack.createCustomer({
+        // camelCase — the helper maps these to Paystack's snake_case itself.
+        // Passing `first_name` here silently sent `undefined` for both names.
+        email: alias,
+        firstName: nameParts[0] || 'EBUTECH',
+        lastName: nameParts.slice(1).join(' ') || 'EBUPAY',
+        phone: req.client.phone || undefined,
+      });
+      const customerCode = customer && customer.customer_code;
+      if (!customerCode) throw new Error('Paystack returned no customer code');
 
-    const dva = await paystack.createDedicatedAccount({ customerCode });
-    const accountNumber = dva && dva.account_number;
-    if (!accountNumber) throw new Error('Paystack did not return an account number');
+      const dva = await paystack.createDedicatedAccount({ customerCode });
+      const accountNumber = dva && dva.account_number;
+      if (!accountNumber) throw new Error('Paystack returned no account number');
 
-    /* THE COLLISION GUARD. If this number is already a JOB's virtual account,
-       an inbound transfer cannot be attributed and we would have to guess.
-       Refuse to store it rather than create the ambiguity. */
-    const clash = await ContactInquiry.findOne({
-      'payment.bankAccount.accountNumber': accountNumber,
-    }).select('_id');
-    if (clash) {
-      logger.error(
-        `EBUPAY: refusing funding account ${accountNumber} for client ${req.client._id} — `
-        + 'it is already a job virtual account, so transfers could not be attributed.',
+      /* THE COLLISION GUARD. If this number is already a JOB's virtual
+         account, an inbound transfer cannot be attributed and we would have to
+         guess. Refuse to store it rather than create the ambiguity — and fall
+         through to the card rail, which is never ambiguous. */
+      const clash = await ContactInquiry.findOne({
+        'payment.bankAccount.accountNumber': accountNumber,
+      }).select('_id');
+      if (clash) {
+        throw new Error(`account ${accountNumber} already belongs to a job — transfers would be ambiguous`);
+      }
+
+      await Wallet.updateOne({ _id: w._id }, {
+        $set: {
+          'funding.customerCode': customerCode,
+          'funding.accountNumber': accountNumber,
+          'funding.bankName': (dva.bank && dva.bank.name) || null,
+          'funding.accountName': dva.account_name || null,
+          'funding.createdAt': new Date(),
+        },
+      });
+      transfer = { available: true };
+      logger.info(`EBUPAY funding account created for client ${req.client._id} (${accountNumber})`);
+    } catch (e) {
+      /* PAYSTACK'S OWN WORDING IN THE LOG. Without it every failure here looks
+         identical, and the two that matter need opposite answers: "this
+         business is not enabled for dedicated accounts" is EBUTECH's to fix
+         with Paystack, and "customer not found" is a bug in this code. */
+      logger.warn(
+        `EBUPAY: no dedicated account for client ${req.client._id} — `
+        + `${e.paystackMessage || e.message}${e.status ? ` (HTTP ${e.status})` : ''}. `
+        + 'Card top-up still works.',
       );
+      transfer = {
+        available: false,
+        reason: e.status === 400 || e.status === 403 ? 'not_enabled' : 'unavailable',
+      };
+    }
+
+    const fresh = await Wallet.findById(w._id);
+    res.status(200).json({ status: 'success', data: walletView(fresh), transfer });
+  } catch (e) {
+    logger.error(`EBUPAY funding account failed: ${e.message}`);
+    next(e);
+  }
+};
+
+/* ── POST /api/client/wallet/topup  { amount } ───────────────────────────
+ *
+ * THE RAIL THAT ALWAYS WORKS. A Paystack checkout for a stated amount — card,
+ * bank, transfer or USSD — needing no feature beyond the keys themselves. It
+ * exists because the dedicated virtual account above cannot be relied on, and
+ * a wallet nobody can put money into is not a wallet.
+ *
+ * IT CARRIES OUR OWN REFERENCE, `EBUW-…`, which is what makes it unambiguous:
+ * the webhook matches that prefix before it considers anything else, so a
+ * top-up can never be mistaken for a job payment or the other way round. The
+ * same reference is the idempotency key when the credit is finally applied.
+ *
+ * NOTHING IS CREDITED HERE. This hands back a checkout URL; the balance moves
+ * only when Paystack's signed webhook confirms the money actually arrived.
+ */
+exports.startTopUp = async (req, res, next) => {
+  try {
+    const w = await wallet.getOrCreateWallet(req.client._id);
+
+    if (!paystack.paystackEnabled()) {
       return res.status(503).json({
         status: 'fail',
-        message: 'We could not set up your funding account. Please try again later.',
+        message: 'Adding money is not available yet. You can still pay for a job by transfer or card.',
+      });
+    }
+    const email = String(req.client.email || '').trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Add an email to your account first — your receipt is sent to it.',
       });
     }
 
-    await Wallet.updateOne({ _id: w._id }, {
-      $set: {
-        'funding.customerCode': customerCode,
-        'funding.accountNumber': accountNumber,
-        'funding.bankName': (dva.bank && dva.bank.name) || null,
-        'funding.accountName': dva.account_name || null,
-        'funding.createdAt': new Date(),
-      },
+    /* THE AMOUNT IS THE CLIENT'S HERE, and that is the one place in this
+       subsystem where it is: they are choosing how much of their own money to
+       move IN. It is still bounded, because a naira figure typed where kobo
+       was expected is 100× too large. */
+    const naira = Number(req.body.amount);
+    const amountKobo = Math.round(naira * 100);
+    try {
+      wallet.assertAmount(amountKobo, 'amount');
+    } catch (e) {
+      return res.status(400).json({ status: 'fail', message: 'Enter an amount to add.' });
+    }
+    if (amountKobo < wallet.MIN_TOPUP_KOBO) {
+      return res.status(400).json({
+        status: 'fail',
+        message: `The smallest top-up is ₦${wallet.koboToNaira(wallet.MIN_TOPUP_KOBO).toLocaleString('en-NG')}.`,
+      });
+    }
+
+    const reference = `EBUW-${String(w._id).slice(-8)}-${Date.now().toString(36)}`.toUpperCase();
+    const init = await paystack.initializeTransaction({
+      email,
+      amountKobo,
+      reference,
+      metadata: { ebupay: true, walletId: String(w._id), clientId: String(req.client._id) },
+      // Rule 1: the path comes from siteConfig, never from a string here.
+      callbackUrl: `${baseUrl(req)}${siteConfig.LINKS.account}#/ebupay`,
     });
 
-    logger.info(`EBUPAY funding account created for client ${req.client._id} (${accountNumber})`);
-    const fresh = await Wallet.findById(w._id);
-    res.status(201).json({ status: 'success', data: walletView(fresh) });
+    logger.info(`EBUPAY top-up started: ${reference} (₦${naira}) for client ${req.client._id}`);
+    res.status(201).json({
+      status: 'success',
+      data: { checkoutUrl: init && init.authorization_url, reference },
+    });
   } catch (e) {
-    logger.error(`EBUPAY funding account failed: ${e.message}`);
+    logger.error(`EBUPAY top-up failed: ${e.paystackMessage || e.message}`);
     next(e);
   }
 };
@@ -209,8 +315,12 @@ exports.setPin = async (req, res, next) => {
     if (w.pinSetAt) {
       const check = await wallet.verifyPin(w._id, req.body.currentPin);
       if (!check.ok) {
-        return res.status(check.reason === 'locked' ? 429 : 401).json({
+        /* 403, NOT 401 — see payJob below. A wrong PIN is a refused action by
+           somebody who is signed in, and 401 means the session itself is gone.
+           Both clients sign a 401 out. */
+        return res.status(check.reason === 'locked' ? 429 : 403).json({
           status: 'fail',
+          code: check.reason === 'locked' ? 'PIN_LOCKED' : 'PIN_WRONG',
           message: check.reason === 'locked'
             ? 'Too many wrong tries. Try again in 15 minutes.'
             : 'That is not your current PIN.',
@@ -283,9 +393,17 @@ exports.payJob = async (req, res, next) => {
         message: 'Create a payment PIN first — Account, then Settings, then Payment settings.',
       });
     }
+    /* 403 FOR A WRONG PIN, NEVER 401, and this is not pedantry about status
+       codes. Both clients treat a 401 on any endpoint as "your session has
+       expired" and send the person to the login screen — because for every
+       other route that is exactly what it means. So a client who fat-fingered
+       their payment PIN was SIGNED OUT of their account, losing the booking
+       they were paying for, with "Your session has expired" as the
+       explanation. 401 is "we do not know who you are"; this is "we know
+       exactly who you are and those four digits are wrong", which is 403. */
     const pin = await wallet.verifyPin(w._id, req.body.pin);
     if (!pin.ok) {
-      return res.status(pin.reason === 'locked' ? 429 : 401).json({
+      return res.status(pin.reason === 'locked' ? 429 : 403).json({
         status: 'fail',
         code: pin.reason === 'locked' ? 'PIN_LOCKED' : 'PIN_WRONG',
         message: pin.reason === 'locked'
@@ -311,6 +429,21 @@ exports.payJob = async (req, res, next) => {
 
     if (!move.ok) {
       const fresh = await Wallet.findById(w._id);
+
+      /* A SECOND TAP ARRIVING MID-PAYMENT IS NOT A SHORTFALL. It lands in the
+         same `!ok` branch, and the shortfall arithmetic below then computes
+         ZERO — so a double tap answered "You need ₦0 more in EBUPAY", which
+         is both wrong and impossible to act on. It is the one refusal that
+         resolves itself: the first tap is still going through. */
+      if (move.reason === 'attempt_in_flight') {
+        return res.status(409).json({
+          status: 'fail',
+          code: 'PAYMENT_IN_FLIGHT',
+          message: 'That payment is already going through. Give it a moment.',
+          data: { wallet: walletView(fresh) },
+        });
+      }
+
       const shortKobo = Math.max(0, amountKobo - (fresh.balanceKobo || 0));
       return res.status(402).json({
         status: 'fail',

@@ -29,6 +29,10 @@ node scripts/check-chat-worker.js   # EBUCHAT: phone and desktop, worker side
 
 node scripts/check-payments.js      # the payment flow, against stubbed models
 node scripts/check-payout-race.js   # a job is paid exactly once, ever
+node scripts/check-wallet.js        # EBUPAY: a short balance cannot pay, ever
+node scripts/verify-wallet.js       #   …and eight money bugs it must catch
+node scripts/check-wallet-limits.js # EBUPAY's limiters, keyed by account not IP
+node scripts/verify-wallet-limits.js #  …and five ways that has been wrong
 node scripts/check-worker-auth.js   # how many guesses a worker's PIN survives
 node scripts/check-token-separation.js # can one kind of token open another door?
 node scripts/check-arrival-fraud.js # the arrival code reaches the client and nobody else
