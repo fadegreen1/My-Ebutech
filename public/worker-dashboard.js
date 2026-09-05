@@ -1369,7 +1369,7 @@
         return h + '<div class="empty">' +
           '<div class="empty-title">Could not load your earnings</div>' +
           '<p class="empty-text">' + esc(state.earningsError) + ' Nothing has been ' +
-            'lost — your payouts are recorded on your account whether or not this ' +
+            'lost. Your payouts are recorded on your account whether or not this ' +
             'screen can reach them.</p>' +
           '<button class="btn btn-quiet btn-auto" data-retry-earnings>Try again</button>' +
         '</div>';
@@ -1456,10 +1456,9 @@
     }
 
     h += '<p class="hint" style="padding:0 var(--sp-wrap-x);margin-top:26px">' +
-      'Payouts are processed periodically and reach your account within two ' +
-      'business days. Never accept payment from a client directly — every ' +
-      'EBUTECH job is paid to the company, and your earnings are paid out to ' +
-      'you separately.</p>';
+      'Payouts reach your account within two business days. Never take payment ' +
+      'from a client directly. Every job is paid to EBUTECH, and your earnings ' +
+      'come to you separately.</p>';
     return h;
   }
 
@@ -1717,9 +1716,9 @@
           '<div class="py-confirm-name">' + esc(f.accountName) + '</div>' +
           (f.matchesYou
             ? '<div class="py-confirm-ok">' + icon('i-check') + ' Matches your name</div>'
-            : '<div class="py-confirm-warn">This is not your name. That is fine if it is your ' +
-              'own account under a different spelling, or a family account — we will check it ' +
-              'before your first payout.</div>') +
+            : '<div class="py-confirm-warn">This is not your name. That is fine for your own ' +
+              'account under a different spelling, or a family account. We check it before ' +
+              'your first payout.</div>') +
         '</div>';
 
         h += '<label class="field-label" for="pyPin" style="margin-top:14px">Enter your PIN to confirm</label>' +
@@ -1836,10 +1835,10 @@
         '<span class="row-icon">' + icon('i-shield') + '</span>' +
         '<span class="row-body">' +
           '<span class="row-label">Their code, then yours</span>' +
-          '<span class="row-hint" style="white-space:normal">Your client will also give ' +
-            'you a 6-digit arrival code to enter on the job. Never ask them to pay you ' +
-            'directly, and never share your PIN with anyone — including someone claiming ' +
-            'to be from EBUTECH.</span>' +
+          '<span class="row-hint" style="white-space:normal">Your client gives you a ' +
+            '6-digit arrival code to enter on the job. Never ask them to pay you ' +
+            'directly. Never share your PIN, not even with someone claiming to be ' +
+            'from EBUTECH.</span>' +
         '</span>' +
       '</div>';
   }

@@ -86,9 +86,15 @@ const FAULTS = [
     'js', 'document.body.dataset.view = state.view;', 'void state.view;'],
 
   // The top bar comes back on a screen that asked for none of it.
+  /* THE BAR BACK ON THE ACCOUNT. EBUPAY, the account and the keypad each drop
+     the shared top bar; putting the account's selector back is the regression.
+     Anchored on the `> *` rule rather than on the block above it, because that
+     block grew a third selector when the keypad became a full screen and this
+     fault silently stopped applying — which is exactly the failure this file
+     exists to catch, caught on itself. */
   ['the top bar returning to the account',
-    'css', '[data-portal] body[data-view="ebupay"] .topbar,\n[data-portal] body[data-view="account"] .topbar {',
-    '[data-portal] body[data-view="ebupay"] .topbar {'],
+    'css', '[data-portal] body[data-view="ebupay"] .topbar > *,\n[data-portal] body[data-view="account"] .topbar > *,',
+    '[data-portal] body[data-view="ebupay"] .topbar > *,'],
 
   /* THE WALLET SHOWING A NUMBER IT INVENTED. A balance that renders zero while
      the real one is still in flight has told somebody their money is gone. */
@@ -194,6 +200,39 @@ const FAULTS = [
   ['an empty amount closing the sheet with nowhere to go back to',
     'js', "      toast('Enter an amount to add by card.', 'error');\n      return fundSheet();",
     "      toast('Enter an amount to add by card.', 'error');\n      return null;"],
+
+  /* ── Forgetting the PIN ─────────────────────────────────────────────── */
+
+  /* The row missing altogether, so a forgotten PIN is a wallet nobody can
+     spend from and no way back on the screen that owns the PIN. */
+  ['no way back from a forgotten PIN',
+    'js', '        (hasPin\n          ? \'<button class="row" data-pin-forgot>\'',
+    '        (false\n          ? \'<button class="row" data-pin-forgot>\''],
+
+  /* NOT DISABLED WHILE IT FLIES. One tap becomes two requests, the second
+     retires the first link, and the email somebody is about to open is dead
+     before they open it — with nothing anywhere saying so. */
+  ['the forgot row firing twice for one tap',
+    'js', '      if (forgotEl.disabled) return;\n      forgotEl.disabled = true;',
+    '      if (forgotEl.disabled) return;'],
+
+  /* The pad not setting itself up from the emailed token, so somebody arriving
+     from their inbox is asked for the current PIN — the one they are here
+     because they do not know. */
+  ['the emailed link opening an ordinary PIN change',
+    'js', '    if (state.param && pin.resetToken !== state.param) setupResetPin(state.param);',
+    '    if (false) setupResetPin(state.param);'],
+
+  /* A dead link leaving somebody on the keypad, typing into a pad that can
+     never succeed. */
+  ['a dead reset link leaving you on the keypad',
+    'js', "      if (e.code === 'RESET_LINK_DEAD') {", '      if (false) {'],
+
+  /* The spent token left in the address, so a refresh replays a dead link and
+     shows an error for something that worked perfectly. */
+  ['the spent token left in the address bar',
+    'js', "         normally again from Payment settings. */\n      if (pin.resetToken) { pin.resetToken = null; go('payment-settings'); return; }",
+    "         normally again from Payment settings. */\n      if (pin.resetToken) { return; }"],
 ];
 
 const original = {};

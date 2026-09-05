@@ -3389,8 +3389,20 @@
           (hasPin ? '' : '<span class="tag is-accent">Set up</span>') +
           '<span class="row-chev">' + icon('i-chev') + '</span>' +
         '</button>' +
+        /* FORGOT IT. Only offered once a PIN exists: a row that emails a
+           "change your PIN" link to somebody who has never made one is a row
+           that does nothing, and the endpoint behind it answers the same either
+           way on purpose, so the screen has to be the honest one. */
+        (hasPin
+          ? '<button class="row" data-pin-forgot>' +
+              '<span class="row-icon">' + icon('i-mail') + '</span>' +
+              '<span class="row-body"><span class="row-label">Forgot your PIN?</span>' +
+              '<span class="row-hint" style="white-space:normal">We email you a link to set a new one</span></span>' +
+              '<span class="row-chev">' + icon('i-chev') + '</span>' +
+            '</button>'
+          : '') +
       '</div></div>' +
-      '<p class="hint sec-hint">Card and bank transfer need no PIN — your bank asks for its own.</p>';
+      '<p class="hint sec-hint">Card and bank transfer need no PIN. Your bank asks for its own.</p>';
   }
 
   /* The documents are whatever /api/app-config lists — never a hardcoded path
@@ -3872,10 +3884,13 @@
    *      that owns its own state cannot have that class of bug.
    *
    * THREE STEPS, ONE AT A TIME: the current PIN (only when changing), the new
-   * one, then the same one again. A PIN nobody can remember locks a client out
-   * of their own money, and there is no "forgot my PIN" that is not itself an
-   * attack surface — so confirming is cheaper than every alternative. Changing
-   * asks for the old one first, or the PIN is a lock whose key is on the door.
+   * one, then the same one again. Confirming is cheap and a typo is not, so it
+   * asks twice. Changing asks for the old one first, or the PIN is a lock whose
+   * key is on the door.
+   *
+   * FORGETTING IT lands on this same pad with a token from the emailed link
+   * (`#/payment-pin/<token>`) instead of a current PIN. Same two steps, same
+   * dots, one different endpoint.
    */
   var pin = { step: null, entry: '', first: '', current: '', busy: false, error: null };
 
@@ -3916,6 +3931,22 @@
     go('payment-pin');
   }
 
+  /**
+   * Arriving on the emailed link.
+   *
+   * A COLD OPEN, always: the link is tapped in a mail app, so there is no pin
+   * state and nothing in memory. It is a pure setter rather than a go() so it
+   * can run at the top of the view — boot renders before enterView, and the
+   * pad must not flash "Choose a PIN" as a plain change before correcting
+   * itself. Idempotent on the token, so re-renders leave a half-typed PIN be.
+   */
+  function setupResetPin(token) {
+    pin = {
+      step: 'new', entry: '', first: '', current: '', busy: false, error: null,
+      changing: false, thenPay: null, resetToken: token,
+    };
+  }
+
   var PIN_COPY = {
     current: ['Enter your current PIN', 'So we know it is you changing it'],
     new: ['Choose a PIN', 'Four digits, asked for every payment from your balance'],
@@ -3923,6 +3954,7 @@
   };
 
   function viewPaymentPin() {
+    if (state.param && pin.resetToken !== state.param) setupResetPin(state.param);
     if (!pin.step) { pin.step = 'new'; }
     var copy = pin.step === 'pay'
       /* THE AMOUNT AND THE JOB, on the screen where the money actually leaves.
@@ -3930,6 +3962,11 @@
          talked into filling in for the wrong thing. */
       ? ['Enter your PIN', 'Paying ' + naira(pin.amount) + ' for ' + pin.code]
       : PIN_COPY[pin.step];
+    /* ARRIVED FROM THE EMAIL. "Choose a PIN" is right for a first one and
+       wrong here — somebody who followed a link because they forgot theirs
+       needs to see that this replaces it, not wonder whether they are about to
+       make a second PIN. */
+    if (pin.resetToken && pin.step === 'new') copy = ['Choose a new PIN', 'It replaces the one you forgot'];
 
     /* THE DOTS ARE THE ONLY FEEDBACK, and that is deliberate: a PIN pad shows
        how many digits are in, never which. Four of them, filled left to right. */
@@ -4004,23 +4041,43 @@
 
     pin.busy = true;
     render();
-    api('POST', CLIENT + '/wallet/pin', {
-      pin: got,
-      currentPin: pin.changing ? pin.current : undefined,
-    }).then(function (d) {
+    /* THE RESET SPENDS THE LINK instead of proving the old PIN. Same two steps
+       above this point; only the endpoint and what it is given differ. */
+    var save = pin.resetToken
+      ? api('POST', CLIENT + '/wallet/pin/reset', { token: pin.resetToken, pin: got })
+      : api('POST', CLIENT + '/wallet/pin', {
+        pin: got,
+        currentPin: pin.changing ? pin.current : undefined,
+      });
+    save.then(function (d) {
       state.wallet = (d && d.data) || state.wallet;
       pin.busy = false;
-      toast(pin.changing ? 'PIN changed.' : 'PIN created.', 'ok');
+      toast(pin.resetToken ? 'PIN changed.' : (pin.changing ? 'PIN changed.' : 'PIN created.'), 'ok');
+      /* THE TOKEN IS SPENT, so the link must stop being the address of this
+         screen — a refresh on a dead token is a scary error message for
+         something that worked. Clearing it also lets the pad be opened
+         normally again from Payment settings. */
+      if (pin.resetToken) { pin.resetToken = null; go('payment-settings'); return; }
       // Straight back into the payment this PIN was created for, if there was
       // one. `startPayPin` re-reads the fresh wallet, so hasPin is true now.
       if (pin.thenPay) { startPayPin(pin.thenPay); return; }
       go(pin.changing ? 'payment-settings' : 'ebupay');
     }).catch(function (e) {
       pin.busy = false;
+      /* A DEAD LINK IS NOT A RETRY. Every other failure here is worth another
+         go on the same screen; an expired or already-spent token is not, and
+         leaving somebody typing into a pad that can never succeed is the
+         cruellest version of this screen. Out, with the reason. */
+      if (e.code === 'RESET_LINK_DEAD') {
+        pin.resetToken = null;
+        toast(e.message, 'error');
+        go('payment-settings');
+        return;
+      }
       /* BACK TO THE STEP THAT WAS WRONG. A weak PIN or a wrong current one are
          different failures and neither should send somebody back to the top of
          a three-step flow they have already half-completed. */
-      pin.step = /current/i.test(e.message) ? 'current' : 'new';
+      pin.step = (!pin.resetToken && /current/i.test(e.message)) ? 'current' : 'new';
       pin.first = '';
       pin.error = e.message;
       render();
@@ -4679,6 +4736,19 @@
        showing through it. */
     if (t.closest('[data-fund]')) { fundSheet(); return; }
     if (t.closest('[data-pin-set]')) { startPin(); return; }
+    var forgotEl = t.closest('[data-pin-forgot]');
+    if (forgotEl) {
+      /* DISABLED WHILE IT FLIES. One tap is one email; a double tap mints a
+         second token and retires the first, so the link in the inbox somebody
+         is about to open would already be dead. */
+      if (forgotEl.disabled) return;
+      forgotEl.disabled = true;
+      api('POST', CLIENT + '/wallet/pin/forgot', {})
+        .then(function (d) { toast((d && d.message) || 'Check your email.', 'ok'); })
+        .catch(function (e) { toast(e.message || 'Could not send the link.', 'error'); })
+        .then(function () { forgotEl.disabled = false; });
+      return;
+    }
     var payEl = t.closest('[data-pay-wallet]');
     if (payEl) { startPayPin(payEl.dataset.payWallet); return; }
     var pk = t.closest('[data-pin-key]');
@@ -4687,6 +4757,9 @@
       /* BACK WHERE THEY CAME FROM. Abandoning a payment returns to the
          booking, not to the wallet — the booking is what they were doing. */
       if (pin.step === 'pay' && pin.code) { go('booking', pin.code); return; }
+      /* Abandoning a reset drops the token with it, so the pad cannot be
+         re-entered from a stale hash by the back button. */
+      if (pin.resetToken) { pin.resetToken = null; go('payment-settings'); return; }
       go(pin.changing ? 'payment-settings' : 'ebupay');
       return;
     }

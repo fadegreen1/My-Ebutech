@@ -15,10 +15,61 @@ const deviceController = require('../controllers/deviceController');
 const { uploadWorkerAvatar } = require('../middleware/avatarUpload');
 const { protectWorker } = require('../middleware/workerAuth');
 
-// Brute-force protection for worker sign-in + PIN setup.
+/* ── Brute-force protection, split three ways and keyed by WORKER ──────────
+ *
+ * One limiter used to cover sign-in, PIN setup and "email me a link", all
+ * sharing a single 15-per-15-minutes bucket keyed by IP. Two things wrong with
+ * that, and a worker setting up their account hits both at once:
+ *
+ *   · EBUTECH's workers are in Nigeria, on carriers that put thousands of
+ *     subscribers behind a handful of NAT addresses. IP-keyed, the sixteenth
+ *     person to try signing in from that address in a quarter of an hour is
+ *     refused because fifteen strangers went first — a lockout nobody can
+ *     reproduce and everybody blames on the network.
+ *   · ONE BUCKET FOR THREE DIFFERENT ACTS. A worker who mistypes their PIN a
+ *     few times has spent part of the budget they need to ask for a new link,
+ *     which is the one thing that would get them out of it.
+ *
+ * Keyed by the worker number where the request carries one, which is the thing
+ * being protected. Guessing a PIN across many accounts is what the per-worker
+ * lockout in workerAuthController is for — LOCK_AFTER failures and the account
+ * shuts regardless of where the attempts came from.
+ */
+const byWorker = (req) => {
+  const n = String((req.body && req.body.workerNumber) || '').trim().toUpperCase();
+  return /^EBW-[A-Z0-9]{8}$/.test(n) ? `w:${n}` : `ip:${req.ip}`;
+};
+
+/** Signing in. The per-worker lockout is the real defence; this is the ceiling. */
 const workerAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 15,
+  keyGenerator: byWorker,
+  message: { status: 'fail', message: 'Too many attempts. Please try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/* Asking for a setup link. It costs an email and reveals nothing, so it is
+   tighter than sign-in — but on its OWN budget, so a worker who has just
+   fumbled their PIN can still ask for the link that fixes it. */
+const workerSetupRequestLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 6,
+  keyGenerator: byWorker,
+  message: { status: 'fail', message: 'Too many requests. Please try again in a little while.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+/* SETTING the PIN from the link. It carries no worker number — only a 32-byte
+   token — so this one is keyed by address of necessity. It is also the least
+   guessable thing here, which is why the ceiling is generous: somebody typing
+   a new PIN, mistyping the confirmation, and typing it again must not be told
+   to come back in fifteen minutes. */
+const workerSetupPinLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
   message: { status: 'fail', message: 'Too many attempts. Please try again in 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -37,8 +88,8 @@ router.post('/auth/verify-email/request', emailGateLimiter, authController.reque
 router.post('/auth/verify-email/confirm', workerAuthLimiter, authController.confirmEmailVerification);
 
 // ── Auth ────────────────────────────────────────────────────────────────────
-router.post('/auth/setup-pin', workerAuthLimiter, authController.setupPin);
-router.post('/auth/request-setup', workerAuthLimiter, authController.requestSetup);
+router.post('/auth/setup-pin', workerSetupPinLimiter, authController.setupPin);
+router.post('/auth/request-setup', workerSetupRequestLimiter, authController.requestSetup);
 router.post('/auth/login', workerAuthLimiter, authController.login);
 router.get('/auth/me', protectWorker, authController.getMe);
 // The worker's own profile photo (multipart, field "photo").

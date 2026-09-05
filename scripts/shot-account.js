@@ -14,6 +14,11 @@ const fs = require('fs');
 const BASE = 'http://localhost:4601/account';
 const OUT = process.argv[2] || '/tmp/ebutech-shots';
 
+/* [name, hash, click?] — `click` is a selector pressed after the screen
+   settles, for the states that only exist AFTER an interaction. The Add money
+   sheet is the reason this exists: it was fully transparent, drawn straight
+   over the balance, and no assertion anywhere caught it because the markup was
+   perfect. Only a photograph showed it. */
 const SCREENS = [
   ['account', '#/account'],
   ['settings', '#/settings'],
@@ -22,11 +27,14 @@ const SCREENS = [
   ['legal', '#/legal'],
   ['care', '#/care'],
   ['ebupay', '#/ebupay'],
+  ['ebupay-add-money', '#/ebupay', '[data-fund]'],
   // The money path. The one screen a check can prove correct and still have
   // look wrong, and the two before it that lead there.
   ['pay', '#/pay'],
   ['booking-owed', '#/booking/EBU-BILL01'],
   ['payment-pin', '#/payment-pin'],
+  // The emailed reset link, opened cold — no pin state, straight to the pad.
+  ['payment-pin-reset', '#/payment-pin/STUBTOKEN'],
 ];
 
 (async () => {
@@ -38,9 +46,17 @@ const SCREENS = [
   });
   const pg = await ctx.newPage();
 
-  for (const [name, hash] of SCREENS) {
+  for (const [name, hash, click] of SCREENS) {
+    /* A HASH-ONLY CHANGE DOES NOT RELOAD. Same page, same module state, so a
+       screen photographed after another one inherits whatever that one left
+       behind — including a sheet still open. Reload every time. */
     await pg.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
+    await pg.reload({ waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1400);
+    if (click) {
+      await pg.click(click);
+      await pg.waitForTimeout(500);
+    }
     const file = path.join(OUT, name + '.png');
     await pg.screenshot({ path: file, fullPage: true });
     console.log('  ' + file);

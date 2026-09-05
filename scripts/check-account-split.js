@@ -172,23 +172,134 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
 
   console.log('\n2c. Payment settings and Legal are behind their own rows');
   {
+    /* WITH A PIN ALREADY SET. The fixture starts without one, and the "forgot
+       it" row is deliberately absent until one exists — a row offering to
+       email a "change your PIN" link to somebody who has never made one does
+       nothing. So the state has to be chosen here rather than inherited. */
+    await pg.evaluate(() => fetch('/__wallet/pin', { method: 'POST' }));
     await go('#/payment-settings');
+    await pg.reload({ waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1300);
     const pay = await labels(pg);
     /* THE PIN, NOT A DOOR TO THE WALLET. EBUPAY is already a tab, permanently
        in the bar, so a row pushing to it was a second way to reach somewhere
-       one tap away and left this screen with nothing of its own. */
-    check(pay.length === 1 && /payment PIN/i.test(pay[0]),
-      `Payment settings is the PIN and nothing else ("${pay[0]}")`,
+       one tap away and left this screen with nothing of its own. Two rows now:
+       set or change it, and the way back when it has been forgotten. */
+    check(pay.length === 2 && /payment PIN/i.test(pay[0]) && /forgot/i.test(pay[1]),
+      `Payment settings is the PIN and the way back ("${pay.join('" · "')}")`,
       `Payment settings reads "${pay.join(' · ')}"`);
     const payWords = await pg.evaluate(() =>
       (document.querySelector('#view').innerText.match(/\S+/g) || []).length);
-    check(payWords <= 40, `${payWords} words`,
+    check(payWords <= 45, `${payWords} words`,
       `${payWords} words on Payment settings`);
 
     await go('#/legal');
     const docs = await pg.$$eval('#view a.row', (e) => e.length);
     check(docs >= 2, `${docs} legal documents, on their own screen`,
       `${docs} documents on #/legal — they were open on Settings before`);
+  }
+
+  /* ── 2d. Forgetting the payment PIN ──────────────────────────────────────
+   *
+   * The whole journey, driven: ask for a link, open the link, set a PIN, and
+   * separately open a DEAD link. Three things here are invisible from source
+   * and each one strands somebody:
+   *
+   *   · The row must not fire twice for one tap. Each request retires the last
+   *     link, so a double-fire kills the link it just sent.
+   *   · Opening the emailed link cold must land on the keypad set up as a
+   *     RESET — no "current PIN" step, because not knowing it is the point.
+   *   · A dead link must take somebody OFF the keypad. Leaving them typing
+   *     into a pad that can never succeed is the cruellest version of it, and
+   *     nothing on screen would say so.
+   */
+  console.log('\n2d. Forgetting the payment PIN');
+  {
+    await pg.evaluate(() => fetch('/__wallet/pin', { method: 'POST' }));
+    await go('#/payment-settings');
+    await pg.reload({ waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1300);
+
+    // Count the requests the row actually makes.
+    const asks = [];
+    const onReq = (r) => { if (/wallet\/pin\/forgot/.test(r.url())) asks.push(r.url()); };
+    pg.on('request', onReq);
+    /* BOTH CLICKS IN ONE EVALUATE, synchronously. Two separate `pg.click`
+       calls are two round trips with actionability checks between them, and on
+       a local stub the first request finishes in that gap — so the button is
+       enabled again by the second click and the check measures nothing. A real
+       double-tap is two clicks inside the same tick, which is this. */
+    await pg.evaluate(() => {
+      const b = document.querySelector('[data-pin-forgot]');
+      b.click();
+      b.click();
+    });
+    await pg.waitForTimeout(900);
+    pg.off('request', onReq);
+
+    check(asks.length === 1,
+      'one tap is one email, even double-tapped',
+      `the row fired ${asks.length} requests — each one retires the last link, so the one `
+      + 'already in the inbox is dead before it is opened');
+
+    const said = await pg.evaluate(() => document.body.innerText);
+    check(/emailed you a link/i.test(said),
+      'and it says so, in the words the server chose',
+      'nothing on screen says an email went out');
+
+    /* THE LINK, OPENED COLD. A reload, because this is somebody arriving from
+       a mail app with no state at all — the case the pad has to set itself up
+       for on its own. */
+    await pg.goto(`${BASE}#/payment-pin/STUBTOKEN`, { waitUntil: 'domcontentloaded' });
+    await pg.reload({ waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1300);
+
+    const title = await pg.$eval('.pin-title', (e) => e.textContent.trim()).catch(() => '');
+    check(/new PIN/i.test(title),
+      `the emailed link opens the keypad as a reset ("${title}")`,
+      `the link opened on "${title}" — it must not ask for the current PIN, because not `
+      + 'knowing it is the reason somebody is here');
+    const keys = await pg.$$eval('[data-pin-key]', (e) => e.length);
+    check(keys === 11, `with the full keypad (${keys} keys)`, `${keys} keys on the pad`);
+
+    // Type it twice and land back on Payment settings with a PIN.
+    for (const d of ['7', '2', '8', '4', '7', '2', '8', '4']) {
+      // eslint-disable-next-line no-await-in-loop
+      await pg.click(`[data-pin-key="${d}"]`);
+    }
+    await pg.waitForTimeout(1200);
+    const landed = await pg.evaluate(() => location.hash);
+    check(/payment-settings/.test(landed),
+      'setting the new PIN lands back on Payment settings',
+      `after the reset the page is at "${landed}"`);
+    check(!/STUBTOKEN/.test(landed),
+      'and the spent token is gone from the address',
+      'the spent token is still in the URL — a refresh replays a dead link and shows an error '
+      + 'for something that worked');
+
+    /* THE DEAD LINK. Same URL, and the stub has now spent it. */
+    await pg.goto(`${BASE}#/payment-pin/STUBTOKEN`, { waitUntil: 'domcontentloaded' });
+    await pg.reload({ waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1300);
+    for (const d of ['7', '2', '8', '4', '7', '2', '8', '4']) {
+      // eslint-disable-next-line no-await-in-loop
+      await pg.click(`[data-pin-key="${d}"]`);
+    }
+    await pg.waitForTimeout(1200);
+    const afterDead = await pg.evaluate(() => location.hash);
+    check(/payment-settings/.test(afterDead),
+      'a dead link takes somebody off the keypad rather than leaving them typing',
+      `a spent link left the page at "${afterDead}" — the pad can never succeed from there`);
+    const stillSignedIn = await pg.evaluate(() => !/\/login/.test(location.pathname));
+    check(stillSignedIn,
+      'and it does not sign them out of the account they need to ask for a new one',
+      'a dead reset link signed the client out');
+
+    /* PUT THE FIXTURE BACK. This section is the only one that gives the wallet
+       a PIN, and section 4 is written against a wallet WITHOUT one — it checks
+       that a wallet nobody can pay from says so. Leaving the PIN behind makes
+       that assertion fail for a reason that has nothing to do with it. */
+    await pg.evaluate(() => fetch('/__wallet/reset', { method: 'POST' }));
   }
 
   /* THE LOOP. Turn Browse off, walk to Home, and look for the category grid.

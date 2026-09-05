@@ -60,6 +60,11 @@ function matches(doc, filter) {
       if ('$gte' in cond) return Number(value) >= cond.$gte;
       if ('$ne' in cond) return value !== cond.$ne;
       if ('$lt' in cond) return Number(value) < cond.$lt;
+      /* `$gt` arrived with the PIN reset, whose expiry is matched inside the
+         update's filter rather than read and then compared. Dates on both
+         sides, so both are coerced — `new Date() > new Date()` compares
+         objects by reference and is always false. */
+      if ('$gt' in cond) return Number(value) > Number(cond.$gt);
       return false;
     }
     return value === (ID_KEYS.has(key) ? idOf(cond) : cond);
@@ -550,12 +555,144 @@ async function reconciles(walletId, label) {
       'the PIN can be guessed without limit');
   }
 
-  /* ══ 10. No path writes a balance except these two ═════════════════════
+  /* ══ 10. Forgetting the PIN ════════════════════════════════════════════
+   *
+   * A reset link is a BYPASS of the one control between an unlocked phone and
+   * somebody's money, so it is held to the stricter set of rules: it opens one
+   * wallet, once, for half an hour, and the database never holds anything that
+   * would open a wallet at all.
+   */
+  console.log('\n10. Forgetting the PIN');
+  {
+    const id = await freshWallet(1000);
+    await w.setPin(id, '5391');
+
+    const { token } = await w.startPinReset(id);
+
+    /* ONLY THE HASH IS KEPT. A database dump, a log line or a backup that
+       carries the plaintext is a dump that opens wallets. */
+    const stored = Wallet.__docs.find((d) => idOf(d._id) === idOf(id));
+    check(stored.pinResetHash && stored.pinResetHash !== token
+      && JSON.stringify(stored).indexOf(token) === -1,
+    'the wallet stores a hash of the reset token and never the token itself',
+    'the plaintext reset token is stored on the wallet — a database dump opens wallets');
+
+    // A token from nowhere opens nothing.
+    check((await w.resetPinWithToken(id, 'f'.repeat(64), '7284')).ok === false,
+      'a made-up token is refused',
+      'a made-up token set a new PIN');
+    check((await w.resetPinWithToken(id, '', '7284')).ok === false,
+      'an empty token is refused',
+      'an empty token set a new PIN');
+    check((await w.verifyPin(id, '5391')).ok === true,
+      'and the old PIN still works after those refusals',
+      'a refused reset changed the PIN anyway');
+
+    /* ANOTHER WALLET'S TOKEN. The filter is scoped by `_id` as well as by the
+       hash, so a token minted for one wallet cannot be spent on another even
+       if somebody gets hold of it. */
+    {
+      const otherId = oid();
+      Wallet.__docs.push({
+        _id: otherId, client: oid(), balanceKobo: 0, currency: 'NGN',
+        status: 'active', lifetimeFundedKobo: 0, lifetimeSpentKobo: 0,
+      });
+      await w.setPin(otherId, '8462');
+      check((await w.resetPinWithToken(otherId, token, '7284')).ok === false,
+        "one wallet's reset token cannot set another wallet's PIN",
+        "a reset token opened a DIFFERENT client's wallet");
+      check((await w.verifyPin(otherId, '8462')).ok === true,
+        'and that other wallet keeps its own PIN',
+        "another wallet's PIN was changed by a token that was never minted for it");
+    }
+
+    // Now spend it for real.
+    check((await w.resetPinWithToken(id, token, '7284')).ok === true,
+      'the emailed token sets a new PIN',
+      'a valid reset token was refused');
+    check((await w.verifyPin(id, '7284')).ok === true
+      && (await w.verifyPin(id, '5391')).ok === false,
+    'the new PIN works and the old one does not',
+    'the PIN did not actually change');
+
+    /* ONCE. A link that keeps working is a link that keeps working for whoever
+       else can read that inbox, months later. */
+    check((await w.resetPinWithToken(id, token, '1937')).ok === false,
+      'the same link cannot be used a second time',
+      'a reset link still worked after it had been spent');
+
+    /* ASKING AGAIN RETIRES THE LAST ONE, which is why the UI must not fire two
+       requests for one tap: the link in the inbox would already be dead. */
+    {
+      const first = (await w.startPinReset(id)).token;
+      const second = (await w.startPinReset(id)).token;
+      check((await w.resetPinWithToken(id, first, '2648')).ok === false,
+        'asking for a second link retires the first',
+        'two reset links were live at once');
+      check((await w.resetPinWithToken(id, second, '2648')).ok === true,
+        'and the newest one works',
+        'the newest reset link did not work');
+    }
+
+    /* THIRTY MINUTES. Wound forward past the expiry rather than waiting. */
+    {
+      const { token: stale } = await w.startPinReset(id);
+      const doc = Wallet.__docs.find((d) => idOf(d._id) === idOf(id));
+      doc.pinResetExpires = new Date(Date.now() - 1000);
+      check((await w.resetPinWithToken(id, stale, '3715')).ok === false,
+        'an expired link is refused',
+        'an expired reset link still set a PIN');
+      check(w.PIN_RESET_TTL_MS <= 60 * 60 * 1000,
+        'the link lives an hour at most',
+        `a reset link lives ${w.PIN_RESET_TTL_MS / 60000} minutes — too long for a bypass `
+        + 'of the only control on the money');
+    }
+
+    /* THE LOCKOUT GOES WITH IT. Somebody who forgot their PIN has almost
+       certainly just spent five wrong tries proving it, and a reset that
+       leaves them locked out of the PIN they set this second is a fixed
+       problem that still reads as broken. */
+    {
+      for (let i = 0; i < w.PIN_MAX_ATTEMPTS; i += 1) await w.verifyPin(id, '0001');
+      check((await w.verifyPin(id, '2648')).reason === 'locked',
+        'five wrong tries lock the wallet, as before',
+        'the lockout did not engage');
+      const { token: fresh } = await w.startPinReset(id);
+      await w.resetPinWithToken(id, fresh, '9052');
+      const after = await w.verifyPin(id, '9052');
+      check(after.ok === true,
+        'and a reset clears the lockout, so the new PIN works immediately',
+        'the wallet stayed locked after a PIN reset — the client cannot use the PIN they just set');
+    }
+
+    /* A WEAK PIN IS STILL WEAK. The reset path must not be a way around the
+       shape rules the create path enforces. */
+    for (const weak of ['1234', '0000', '99', 'abcd']) {
+      const { token: t2 } = await w.startPinReset(id);
+      let threw = false;
+      try { await w.resetPinWithToken(id, t2, weak); } catch (e) { threw = /PIN/.test(e.code || ''); }
+      check(threw, `"${weak}" is refused on the reset path too`,
+        `"${weak}" was accepted as a PIN via the reset link`);
+    }
+
+    /* SETTING A PIN NORMALLY KILLS ANY LIVE LINK. Otherwise a client who
+       remembers their PIN and changes it still has a live bypass sitting in
+       their inbox, which is the opposite of what changing it was for. */
+    {
+      const { token: live } = await w.startPinReset(id);
+      await w.setPin(id, '6180');
+      check((await w.resetPinWithToken(id, live, '4429')).ok === false,
+        'changing the PIN the normal way retires any live reset link',
+        'a reset link survived the PIN being changed — the inbox still holds a way in');
+    }
+  }
+
+  /* ══ 11. No path writes a balance except these two ═════════════════════
    *
    * Source-level, and it is the rule the whole design rests on: if anything
    * else in the codebase learns to move `balanceKobo`, none of the checks
    * above cover it. */
-  console.log('\n10. Nothing outside the engine moves a balance');
+  console.log('\n11. Nothing outside the engine moves a balance');
   {
     const fs = require('fs');
     const files = [];

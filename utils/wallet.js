@@ -44,6 +44,7 @@
 
 'use strict';
 
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const Wallet = require('../models/Wallet');
@@ -384,8 +385,78 @@ async function setPin(walletId, pin) {
   const hash = await bcrypt.hash(clean, 12);
   await Wallet.updateOne(
     { _id: walletId },
-    { $set: { pinHash: hash, pinSetAt: new Date(), pinAttempts: 0 }, $unset: { pinLockedUntil: '' } },
+    {
+      $set: { pinHash: hash, pinSetAt: new Date(), pinAttempts: 0 },
+      /* ANY LIVE RESET LINK DIES HERE TOO. Somebody who remembers their PIN
+         and changes it normally must not leave an emailed bypass sitting in an
+         inbox behind them. */
+      $unset: { pinLockedUntil: '', pinResetHash: '', pinResetExpires: '' },
+    },
   );
+}
+
+/* ── Forgetting the PIN ───────────────────────────────────────────────────
+ *
+ * A one-time token, hashed here and mailed in plaintext, exactly like the
+ * account's own password reset. Two properties matter and both are enforced by
+ * the storage rather than by whoever calls this:
+ *
+ *   · ONLY THE HASH IS KEPT, so a database dump does not open anybody's
+ *     wallet, and a reset link cannot be recovered or resent — asking again
+ *     mints a new one and retires the last.
+ *   · IT EXPIRES SHORT. This is a bypass of the one control between an
+ *     unlocked phone and somebody's money; thirty minutes is long enough to
+ *     walk to an inbox and short enough that a forwarded email goes stale.
+ */
+const PIN_RESET_TTL_MS = 30 * 60 * 1000;
+
+function hashResetToken(raw) {
+  return crypto.createHash('sha256').update(String(raw)).digest('hex');
+}
+
+/** Mint a reset token. Returns the PLAINTEXT, which only the email ever sees. */
+async function startPinReset(walletId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await Wallet.updateOne({ _id: walletId }, {
+    $set: {
+      pinResetHash: hashResetToken(token),
+      pinResetExpires: new Date(Date.now() + PIN_RESET_TTL_MS),
+    },
+  });
+  return { token, expiresInMinutes: PIN_RESET_TTL_MS / 60000 };
+}
+
+/**
+ * Spend a reset token and set a new PIN.
+ *
+ * The token is matched IN THE FILTER together with its expiry, so an expired
+ * or wrong token matches no document and nothing is written — the same shape
+ * as the atomic debit, and for the same reason: a check followed by a separate
+ * write is a check somebody can race.
+ *
+ * Clears the lockout as well. A client who forgot their PIN has almost
+ * certainly just spent five wrong tries proving it, and leaving them locked
+ * out of a PIN they have this second reset is the sort of detail that turns a
+ * fixed problem back into a support call.
+ */
+async function resetPinWithToken(walletId, token, pin) {
+  const clean = assertPinShape(pin);
+  if (!token) return { ok: false, reason: 'no_token' };
+
+  const hash = await bcrypt.hash(clean, 12);
+  const res = await Wallet.updateOne(
+    {
+      _id: walletId,
+      pinResetHash: hashResetToken(token),
+      pinResetExpires: { $gt: new Date() },
+    },
+    {
+      $set: { pinHash: hash, pinSetAt: new Date(), pinAttempts: 0 },
+      $unset: { pinLockedUntil: '', pinResetHash: '', pinResetExpires: '' },
+    },
+  );
+  if (!res.matchedCount) return { ok: false, reason: 'bad_token' };
+  return { ok: true };
 }
 
 /**
@@ -443,4 +514,7 @@ module.exports = {
   setPin,
   verifyPin,
   assertPinShape,
+  startPinReset,
+  resetPinWithToken,
+  PIN_RESET_TTL_MS,
 };

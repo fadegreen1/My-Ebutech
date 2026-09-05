@@ -3860,6 +3860,48 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .sheet::before { content: none; }
 
+/* ── EXCEPT THE MODAL ONE, WHICH IS A DIFFERENT THING WITH THE SAME NAME ───
+ *
+ * THIS IS THE BUG BEHIND "the add money popup overlaps the balance", and
+ * behind the PIN dialog being see-through before it became its own screen.
+ *
+ * `.sheet` meant two things. One was the old Home idle PANEL, deleted with the
+ * rest of that design and neutralised by the rule above so no stale script
+ * could paint half of it back. The other is the MODAL that `sheet()` in
+ * account-page.js still renders — same class name, completely different job —
+ * and the neutraliser stripped its ground, its padding and its positioning
+ * along with the panel's. What was left floated over the wallet with no fill
+ * at all: the title, the account number and the buttons all sitting directly
+ * on top of the ledger rows, both legible and neither readable.
+ *
+ * Scoped through `.sheet-backdrop`, which only the modal ever has, so the
+ * neutraliser keeps doing its job and this wins on specificity without either
+ * rule needing to know about the other.
+ *
+ * Square, flat, solid: a bottom sheet on a phone, centred on a laptop. */
+[data-portal] .sheet-backdrop {
+  background: rgba(0, 0, 0, 0.72);
+  padding: 0;
+}
+[data-portal] .sheet-backdrop .sheet {
+  position: relative;
+  width: 100%; max-width: 520px;
+  background: var(--bg);
+  border: 0; border-top: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 22px var(--sp-wrap-x) calc(24px + env(safe-area-inset-bottom));
+  max-height: 88dvh; overflow-y: auto;
+  box-shadow: none;
+}
+@media (min-width: 760px) {
+  [data-portal] .sheet-backdrop { align-items: center; }
+  [data-portal] .sheet-backdrop .sheet {
+    border: 1px solid var(--rule);
+    max-height: 84dvh;
+    padding-bottom: 24px;
+  }
+}
+
 /* ── Three things that hardcoded a radius ─────────────────────────────────
    The shared layer squares in one move because every radius in it reads a
    `--radius-*` token, and this scope sets them all to 0. These three did not

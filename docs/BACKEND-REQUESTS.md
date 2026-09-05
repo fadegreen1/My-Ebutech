@@ -3563,6 +3563,16 @@ POST  /api/client/wallet/pin  { pin, currentPin? }
                                      → the wallet view. `currentPin` REQUIRED
                                        once a PIN exists. 400 on a weak PIN,
                                        403 PIN_WRONG, 429 PIN_LOCKED.
+POST  /api/client/wallet/pin/forgot                ← NEW
+      200 { status, message }  ALWAYS, and the SAME body whether or not a PIN
+      exists and whether or not the account has an email on it. Emails a
+      one-time link. The send is NOT awaited.
+POST  /api/client/wallet/pin/reset  { token, pin } ← NEW
+      200 → the wallet view.
+      400 RESET_LINK_DEAD   expired, already spent, or minted for another
+                            wallet. NEVER 401 — a 401 signs the client out of
+                            the account they need in order to ask for a new one.
+      400 on a weak PIN (the same shape rules as `pin`).
 POST  /api/client/wallet/pay  { code, pin }
       200 { paid: true, receiptNumber, wallet }   — or { alreadyPaid: true }
       402 INSUFFICIENT_FUNDS { shortfall, wallet } | WALLET_FROZEN
@@ -3584,9 +3594,15 @@ run **after** `protectClient` — before it, `req.client` does not exist yet and
 every account on earth silently shares one bucket, which is the IP bug wearing
 the fix's clothes.
 
-Budgets, per account: **20 / 15 min** shared by `pin` and `pay` (sharing is
-deliberate — guesses spent on one must not be refreshed by moving to the
-other), **10 / hr** for `funding-account`, **30 / hr** for `topup` on its own.
+Budgets, per account: **20 / 15 min** shared by `pin`, `pin/reset` and `pay`
+(sharing is deliberate — guesses spent on one must not be refreshed by moving
+to the other), **10 / hr** for `funding-account`, **30 / hr** for `topup` on its
+own, **5 / hr** for `pin/forgot`. Asking for a reset link is the tightest
+budget on the surface because one tap is one email, and because each new link
+retires the last: a client looping on that button empties their own inbox of
+working links. **Spending** the link is deliberately NOT on that budget — being
+rate-limited out of asking must not also lock somebody out of using the link
+they already have.
 The card rail needs its own: it shared the setup budget, so a client retrying a
 declining card lost the ability to add money at all for an hour. Starting a
 checkout credits nothing, so that limit only protects Paystack.
@@ -3607,6 +3623,80 @@ you are"; this is "we know exactly who you are and those four digits are
 wrong". Both clients additionally refuse to sign out on a 401 carrying
 `code: PIN_WRONG | PIN_LOCKED | PIN_REQUIRED` — two locks on one door, because
 the cost of getting it wrong is somebody's session.
+
+### The EBUPAY prompt: one card, and mostly silence
+
+Both surfaces show at most ONE card about EBUPAY, and the decision is the same
+decision on both. **No new endpoint** — every input is already on
+`GET /api/client/wallet` plus the bookings list. If the two implementations ever
+disagree, this section is the contract, and the app's version
+(`src/ebupayPrompt.ts`, with `scripts/check-prompt.js` and 12 injected faults) is
+the reference.
+
+**The five states**, in priority order:
+
+| state | when | says |
+|---|---|---|
+| `stranded` | `balance > 0 && !hasPin` | Set your payment PIN |
+| `short` | a bill is due and `balance < owedTotal` | Top up and pay in one tap |
+| `never-funded` | `lifetimeFunded === 0` | Pay for jobs in one tap |
+| `empty` | funded before, `balance === 0` | Your EBUPAY is empty |
+| — | money and a PIN, or `status !== 'active'` | nothing |
+
+`stranded` outranks everything: money that arrived and cannot be spent is the
+most urgent thing on the screen, and nothing said so before.
+
+**The rules about not nagging**, which are the point of the feature:
+
+1. One at a time, by that order.
+2. **Nothing before the client's first booking.** A wallet is for paying for
+   jobs; offering one to somebody who has never booked is an advert.
+3. **Closing it snoozes it 14 days.** Closing a card is an answer.
+4. **Three closes and it is retired for good** for that state.
+5. It disappears on its own when its state stops being true. Nothing has to be
+   dismissed to stop being shown.
+6. **`short` is exempt from 3 and 4.** It names a bill waiting right now, is
+   only true while that bill exists, and vanishes when it is paid. That is the
+   screen doing its job, not an advert.
+
+Dismissals are stored per device (AsyncStorage in the app, `localStorage` on the
+website) and **cleared on every sign-in and sign-out** — one person's "stop
+asking me" must not silence the wallet for the next person on the same phone.
+
+### Forgetting the PIN
+
+Four digits chosen once and asked for rarely is a thing people forget, and
+without a way back the money in the wallet is simply stuck. The way back is a
+link emailed to the address on the account — the same bar the account itself
+sits behind — and deliberately **not** a security question or a "confirm your
+card", because a second, weaker door beside the first only gives an attacker a
+choice.
+
+What both clients need to know:
+
+- The link is `<baseUrl>/account#/payment-pin/<token>`. The token is in the
+  **fragment**, so it never reaches a server: not our access log, not a proxy's,
+  not a `Referer` header on the way out. Anything that moves it into the path or
+  a query parameter undoes that, and `scripts/check-wallet-pin-reset.js` §2 goes
+  red if it does.
+- **30 minutes, one use, one wallet.** Asking again retires the previous link,
+  so a screen that fires two requests for one tap kills the link it just sent —
+  both surfaces disable the row while the request is in flight.
+- **Setting the PIN by any route kills a live link**, including a normal change
+  from Payment settings. Otherwise somebody who changed their PIN because they
+  were worried still has a bypass sitting in an inbox.
+- A reset **clears the lockout**. Somebody who forgot their PIN has usually just
+  spent five wrong tries proving it, and a reset that leaves them locked out is
+  a fixed problem that still reads as broken.
+- **`RESET_LINK_DEAD` is a code, not a sentence.** Both clients take the person
+  off the keypad on it rather than leaving them typing into a pad that can never
+  succeed; matching the English would break the moment the wording changes.
+
+**In the app**, the row lives in Payment settings and the link opens the website
+account. That is deliberate for now: a link that opens the app instead needs
+universal links, which need `IOS_APP_ID` and `ANDROID_CERT_SHA256` set on Render
+(still outstanding). The wallet is the same wallet either way, so the PIN set on
+the website is the PIN the app asks for.
 
 ### Funding: two rails, and the one that always works
 

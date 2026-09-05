@@ -215,6 +215,22 @@ router.post('/wallet/funding-account', protectClient, walletSetupLimiter, wallet
    limit here is about not hammering Paystack, not about correctness. */
 router.post('/wallet/topup', protectClient, walletTopUpLimiter, wallet.startTopUp);
 router.post('/wallet/pin', protectClient, walletPinLimiter, wallet.setPin);
+/* FORGOT THE PIN. Asking for the link sends an email, so it gets the tightest
+   budget on the wallet: a handful an hour is every honest use of it, and more
+   than that is either a loop in a client or somebody using our mail server to
+   post at an inbox. Spending the link is throttled with the other PIN routes —
+   the token is 32 random bytes and cannot be guessed, but the endpoint that
+   sets a PIN belongs in the same bucket as the rest of them. */
+const walletPinResetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyGenerator: byClient,
+  message: { status: 'fail', message: 'Please try again in a little while.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.post('/wallet/pin/forgot', protectClient, walletPinResetLimiter, wallet.forgotPin);
+router.post('/wallet/pin/reset', protectClient, walletPinLimiter, wallet.resetPin);
 router.post('/wallet/pay', protectClient, walletPinLimiter, wallet.payJob);
 
 // ── Push devices ────────────────────────────────────────────────────────────

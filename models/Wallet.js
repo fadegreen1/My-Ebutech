@@ -58,6 +58,21 @@ const walletSchema = new mongoose.Schema(
     pinAttempts: { type: Number, default: 0 },
     pinLockedUntil: Date,
 
+    /* FORGETTING IT. Four digits chosen once and asked for rarely is a thing
+       people forget, and without a way back the money in the wallet is simply
+       stuck — which is a support call at best and an abandoned balance at
+       worst. The way back is a link emailed to the address on the account,
+       exactly like the password reset next to it: hashed here so the database
+       never holds anything that would open the wallet, and short-lived because
+       a reset link is a bypass of the one control on the money.
+
+       DELIBERATELY NOT A SECURITY QUESTION or a "confirm your card". Proving
+       you can read the account's inbox is the same bar the account itself
+       sits behind, and adding a second, weaker bar beside it only gives an
+       attacker a choice of doors. */
+    pinResetHash: { type: String, select: false },
+    pinResetExpires: { type: Date, select: false },
+
     /* THE FUNDING ACCOUNT — a Paystack dedicated virtual account (NUBAN) that
        belongs to this wallet and nothing else. Money transferred to it is
        credited here.

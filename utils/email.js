@@ -1119,6 +1119,41 @@ const sendClientPasswordResetCode = async ({ name, email, code, minutes = 15 }) 
 };
 
 /* ══════════════════════════════════════════════════════════════════════
+   CLIENT — forgot your EBUPAY PIN
+
+   A LINK, NOT A CODE, and that is the difference from the reset above. A
+   six-digit code read out over the phone is a code somebody else can be
+   talked into reading out; a link only works in the inbox it landed in.
+   Since this is the one control between an unlocked phone and the money,
+   it is the stricter of the two mechanisms and the shorter-lived.
+
+   The token rides in the URL FRAGMENT (walletController builds it), which
+   browsers never send to a server. Nothing here may move it into the path
+   or the query — that would put it in access logs and Referer headers.
+   ══════════════════════════════════════════════════════════════════════ */
+const sendClientWalletPinResetEmail = async ({ name, email, resetUrl, minutes = 30 }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">EBUPAY</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Change your payment PIN</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name || 'there'}, use the button below to set a new EBUPAY PIN. The link expires in ${minutes} minutes and works once.
+    </p>
+    ${emailButton({ href: resetUrl, label: 'Set a new PIN' })}
+    <p style="margin:18px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Your balance is untouched until a new PIN is set. If you didn't ask for this, ignore this email and your current PIN keeps working. EBUTECH will never ask you for your PIN.
+    </p>`;
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'Change your EBUPAY payment PIN',
+    html: emailShell({ preheader: 'Set a new EBUPAY PIN', bodyHtml }),
+    text: `Hello ${name || 'there'},\n\nSet a new EBUPAY payment PIN here:\n${resetUrl}\n\nThe link expires in ${minutes} minutes and works once. If you didn't ask for this, ignore this email — your current PIN keeps working. EBUTECH will never ask you for your PIN.`,
+  });
+  logger.info(`EBUPAY PIN reset link sent to ${email}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
    CLIENT — welcome (sent when an account is created with email)
    ══════════════════════════════════════════════════════════════════════ */
 const sendClientWelcomeEmail = async ({ name, email }) => {
@@ -1174,6 +1209,7 @@ module.exports = {
   sendWorkerEmailVerification,
   sendClientEmailVerification,
   sendClientPasswordResetCode,
+  sendClientWalletPinResetEmail,
   sendClientWelcomeEmail,
   sendClientBookingsList,
   sendContactFormEmail,

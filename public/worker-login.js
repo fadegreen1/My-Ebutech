@@ -34,11 +34,35 @@
 
   function go() { location.href = '/worker/dashboard'; }
 
+  /* A CEILING ON EVERY REQUEST ON THIS PAGE.
+   *
+   * There was none, so a request that hung left the button reading "Please
+   * wait…", disabled, for as long as the connection stayed open — with no way
+   * to try again and nothing said. On a Nigerian mobile connection that is not
+   * an edge case, it is Tuesday. Twenty seconds, then an error somebody can
+   * act on. Same rule the client account has used for months. */
+  var REQUEST_TIMEOUT_MS = 20000;
+
+  function timedFetch(url, opts) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timedOut = false;
+    if (ctrl) opts.signal = ctrl.signal;
+    var timer = setTimeout(function () { timedOut = true; if (ctrl) ctrl.abort(); }, REQUEST_TIMEOUT_MS);
+    return fetch(url, opts).then(function (r) {
+      clearTimeout(timer);
+      return r;
+    }).catch(function (err) {
+      clearTimeout(timer);
+      if (timedOut) throw new Error('That took too long. Check your connection and try again.');
+      throw new Error('No connection. Check your network and try again.');
+    });
+  }
+
   function post(url, payload, btn, label) {
     btn.disabled = true;
     var original = btn.textContent;
     btn.textContent = 'Please wait…';
-    return fetch(url, {
+    return timedFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -89,12 +113,19 @@
       if (!num) return setMsg('Enter your Worker Number.', 'error');
       var btn = document.getElementById('requestBtn');
       btn.disabled = true; var orig = btn.textContent; btn.textContent = 'Sending…';
-      fetch('/api/worker/auth/request-setup', {
+      timedFetch('/api/worker/auth/request-setup', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workerNumber: num }),
       })
         .then(function (res) { return res.json(); })
         .then(function (d) { setMsg((d && d.message) || 'If that number is registered, a link has been sent.', 'success'); })
-        .catch(function () { setMsg('Could not send right now. Please try again.', 'error'); })
+        /* THE REAL REASON, not "try again". This swallowed every failure into
+           one sentence, which is what a worker saw several times over while the
+           route sat waiting on a mail server — and "please try again" is
+           precisely the wrong advice there, because each retry mints a new
+           setup token and kills the link the previous attempt may already have
+           sent. The route answers immediately now; if this still fails, the
+           message says whether it was the connection or the wait. */
+        .catch(function (err) { setMsg(err.message || 'Could not send right now.', 'error'); })
         .finally(function () { btn.disabled = false; btn.textContent = orig; });
     });
   }

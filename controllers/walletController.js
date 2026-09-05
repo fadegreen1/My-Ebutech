@@ -32,6 +32,7 @@ const logger = require('../utils/logger');
    to invent. Both of these resolve it. */
 const baseUrl = require('../utils/baseUrl');
 const siteConfig = require('../utils/siteConfig');
+const { emailEnabled, sendClientWalletPinResetEmail } = require('../utils/email');
 const { settleJobAsPaid } = require('./paymentController');
 
 /* ── Scoping ──────────────────────────────────────────────────────────────
@@ -330,6 +331,81 @@ exports.setPin = async (req, res, next) => {
 
     await wallet.setPin(w._id, req.body.pin);
     const fresh = await Wallet.findById(w._id);
+    res.status(200).json({ status: 'success', data: walletView(fresh) });
+  } catch (e) {
+    if (e.code === 'BAD_PIN' || e.code === 'WEAK_PIN') {
+      return res.status(400).json({ status: 'fail', message: e.message });
+    }
+    next(e);
+  }
+};
+
+/* ── POST /api/client/wallet/pin/forgot ──────────────────────────────────
+ *
+ * Emails a link that lets this client set a new PIN without knowing the old
+ * one. Behind protectClient, so it is already two factors: the session, and
+ * the inbox.
+ *
+ * The response NEVER says whether a PIN existed. A wallet with no PIN and a
+ * wallet whose owner forgot theirs answer identically — the alternative tells
+ * anyone holding an unlocked phone whether there is a PIN worth attacking.
+ */
+exports.forgotPin = async (req, res, next) => {
+  const generic = {
+    status: 'success',
+    message: 'If your EBUPAY wallet has a PIN, we have emailed you a link to change it.',
+  };
+  try {
+    const w = await wallet.getOrCreateWallet(req.client._id);
+    const email = String(req.client.email || '').trim().toLowerCase();
+
+    // No PIN, or no address to send to: same answer, no work.
+    if (!w.pinSetAt || !email) return res.status(200).json(generic);
+
+    const { token, expiresInMinutes } = await wallet.startPinReset(w._id);
+    /* Rule 1: the path comes from siteConfig. The token rides in the FRAGMENT,
+       which browsers never send to a server — so it stays out of access logs,
+       proxies and Referer headers on the way to the screen that spends it. */
+    const resetUrl = `${baseUrl(req)}${siteConfig.LINKS.account}#/payment-pin/${token}`;
+
+    /* Rule 6: not awaited. A mail provider having a slow minute must not make
+       this route time out — that is exactly what made the worker setup link
+       look broken. */
+    if (emailEnabled()) {
+      sendClientWalletPinResetEmail({
+        name: req.client.fullName, email, resetUrl, minutes: expiresInMinutes,
+      }).catch((e) => logger.error(`EBUPAY PIN reset email failed: ${e.message}`));
+    } else {
+      logger.warn('Email is not configured — no EBUPAY PIN reset link can be sent.');
+    }
+
+    logger.info(`EBUPAY PIN reset requested for client ${req.client._id}`);
+    res.status(200).json(generic);
+  } catch (e) {
+    logger.error(`EBUPAY forgotPin failed: ${e.message}`);
+    res.status(200).json(generic);
+  }
+};
+
+/* ── POST /api/client/wallet/pin/reset  { token, pin } ───────────────────
+ *
+ * Spend the emailed link. The token is matched together with its expiry inside
+ * the update's FILTER (utils/wallet.js), so there is no window between
+ * checking it and using it.
+ */
+exports.resetPin = async (req, res, next) => {
+  try {
+    const w = await wallet.getOrCreateWallet(req.client._id);
+    const out = await wallet.resetPinWithToken(w._id, req.body.token, req.body.pin);
+    if (!out.ok) {
+      return res.status(400).json({
+        status: 'fail',
+        code: 'RESET_LINK_DEAD',
+        message: 'That link has expired or has already been used. Ask for a new one from Payment settings.',
+      });
+    }
+    const fresh = await Wallet.findById(w._id);
+    logger.info(`EBUPAY PIN reset completed for client ${req.client._id}`);
     res.status(200).json({ status: 'success', data: walletView(fresh) });
   } catch (e) {
     if (e.code === 'BAD_PIN' || e.code === 'WEAK_PIN') {

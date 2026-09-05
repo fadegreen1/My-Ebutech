@@ -687,6 +687,15 @@ breakdown, so nobody pays a figure without seeing what is behind it, and the one
 place a payment is initiated on either surface. Same on the app and the website,
 screen for screen.
 
+**A PIN that cannot be recovered is a wallet that can be locked shut.** Four
+digits chosen once and asked for rarely is a thing people forget, so Payment
+settings emails a one-time link to the address on the account: 30 minutes, one
+use, one wallet, and dead the moment any route sets a PIN. The database holds
+only its hash, and the token travels in the URL fragment so it never reaches a
+server log. That is the same bar the account itself sits behind, which is the
+point — a security question or a "confirm your card" beside it would only give
+an attacker a choice of doors.
+
 **Money landing is a notification, and which kind depends on where you are.**
 The app draws it as an in-app banner when it is open and lets the OS deliver it
 when it is not — the split the rest of the industry uses, and the reason a

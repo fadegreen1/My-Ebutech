@@ -327,6 +327,40 @@ app.post('/api/client/wallet/pin', (q, r) => {
     return r.status(400).json({ status: 'fail', message: 'Your PIN must be 4 digits.' });
   }
   WALLET.hasPin = true;
+  RESET_TOKEN = null;   // any live link dies with a normal change, as on the server
+  r.json({ status: 'success', data: WALLET });
+});
+/* FORGETTING IT. The server's rules are proven in check-wallet-pin-reset.js;
+   what this models is the two ANSWERS the screen has to tell apart — a live
+   link, which lands somebody on the keypad, and a dead one, which must take
+   them OFF it rather than leaving them typing into a pad that cannot succeed.
+   `STUBTOKEN` is the live one so a check can drive `#/payment-pin/STUBTOKEN`
+   without going near an inbox. */
+let RESET_TOKEN = null;
+app.post('/api/client/wallet/pin/forgot', (q, r) => {
+  RESET_TOKEN = 'STUBTOKEN';
+  /* The SAME body whether or not there is a PIN — a stub that branches here is
+     a stub that would let an oracle through the check. */
+  r.json({
+    status: 'success',
+    message: 'If your EBUPAY wallet has a PIN, we have emailed you a link to change it.',
+  });
+});
+app.post('/api/client/wallet/pin/reset', (q, r) => {
+  const token = String((q.body && q.body.token) || '');
+  const pin = String((q.body && q.body.pin) || '');
+  if (!RESET_TOKEN || token !== RESET_TOKEN) {
+    return r.status(400).json({
+      status: 'fail',
+      code: 'RESET_LINK_DEAD',
+      message: 'That link has expired or has already been used. Ask for a new one from Payment settings.',
+    });
+  }
+  if (!/^\d{4}$/.test(pin)) {
+    return r.status(400).json({ status: 'fail', message: 'Your PIN must be 4 digits.' });
+  }
+  RESET_TOKEN = null;      // ONE USE.
+  WALLET.hasPin = true;
   r.json({ status: 'success', data: WALLET });
 });
 /* PAYING. The money rules are proven against the real engine in
@@ -401,6 +435,7 @@ app.all('/__wallet/:state', (q, r) => {
     PAID_CODES = [];
     TRANSFER_OK = true;
     FORCE_PIN_REQUIRED = false;
+    RESET_TOKEN = null;
     const bill = BOOKINGS.filter((b) => b.code === 'EBU-BILL01')[0];
     if (bill) { bill.stage = 'awaiting_payment'; bill.paymentStatus = 'pending'; }
     STAGES['EBU-BILL01'] = 'awaiting_payment';
@@ -417,6 +452,11 @@ app.all('/__wallet/:state', (q, r) => {
   if (s === 'transfer') TRANSFER_OK = true;
   if (s === 'frozen') WALLET.status = 'frozen';
   if (s === 'active') WALLET.status = 'active';
+  /* A live emailed link, without an inbox. `/__wallet/deadlink` is the other
+     half: the case where somebody opens yesterday's email, which is the branch
+     that has to take them off the keypad rather than leave them typing. */
+  if (s === 'link') { RESET_TOKEN = 'STUBTOKEN'; WALLET.hasPin = true; }
+  if (s === 'deadlink') RESET_TOKEN = null;
   r.json({ ok: true, wallet: WALLET });
 });
 

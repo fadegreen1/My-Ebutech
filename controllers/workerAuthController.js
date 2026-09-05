@@ -276,7 +276,15 @@ exports.setupPin = async (req, res, next) => {
     }).select('+setupTokenHash +setupTokenExpires');
 
     if (!worker) {
-      return next(new AppError('This setup link is invalid or has expired. Please ask EBUTECH to resend it.', 400));
+      /* NAME THE MOST LIKELY REASON. Only one setup link is live at a time —
+         the plaintext token is never stored, so asking for another one mints a
+         new one and retires the last. A worker who requested a link twice has
+         two emails and only the newer one works, and "invalid or expired" on
+         its own sends them looking for a fault that is not there. */
+      return next(new AppError(
+        'This setup link is no longer valid. If you asked for more than one, only the newest '
+        + 'email works — open that one. Otherwise request a new link.', 400,
+      ));
     }
     if (!worker.isActive) {
       return next(new AppError('This worker account is inactive. Please contact EBUTECH.', 403));
@@ -325,10 +333,39 @@ exports.requestSetup = async (req, res, next) => {
 
     const { setupToken } = await provisionWorkerLogin(worker);
     const setupUrl = `${baseUrl(req)}/worker?setup=${setupToken}`;
+
+    /* ── THE EMAIL IS NOT AWAITED, AND THAT IS THE BUG THIS FIXES ─────────
+     *
+     * It was, and it made this endpoint as slow as whatever the mail provider
+     * happened to be doing. On the SMTP path that is not a figure of speech:
+     * `sendViaSmtp` tries port 587, waits out a connection timeout, then tries
+     * 465 and waits again — which on a host that blocks outbound SMTP is the
+     * better part of a minute before this route has said anything at all. The
+     * browser or the platform gives up first, `worker-login.js` catches it and
+     * shows "Could not send right now. Please try again."
+     *
+     * The worker then tries again. And every attempt mints a FRESH setup token
+     * — the plaintext is never stored, so a resend cannot reuse the old one —
+     * which silently kills the link any earlier attempt may have already
+     * delivered. That is the reported symptom exactly: several errors, and
+     * then one that works, with dead links in the inbox behind it.
+     *
+     * Rule 6: integrations degrade, never block. The worker gets their answer
+     * as soon as the token is minted; the send happens behind it, and a
+     * failure is loud in the log rather than in their face. Every other
+     * controller in this file already does it this way. */
     if (emailEnabled()) {
-      await sendWorkerLoginSetupEmail({
+      sendWorkerLoginSetupEmail({
         name: worker.fullName, email: worker.email, workerNumber: worker.workerNumber, setupUrl,
-      }).catch((e) => logger.error(`Worker self-setup email failed: ${e.message}`));
+      }).catch((e) => logger.error(
+        `Worker self-setup email FAILED for ${worker.workerNumber}: ${e.message}. `
+        + 'They were told to check their inbox and nothing is coming.',
+      ));
+    } else {
+      logger.warn(
+        `Email is not configured — no setup link can reach ${worker.workerNumber}. `
+        + 'Set BREVO_API_KEY (or the SMTP vars) or no worker can ever set a PIN.',
+      );
     }
     logger.info(`Worker self-service setup link requested for ${worker.workerNumber}`);
     res.status(200).json(generic);

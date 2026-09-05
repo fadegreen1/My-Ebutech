@@ -165,7 +165,39 @@ async function burst(server, urlPath, who, n) {
       + 'by alternating between them');
   }
 
-  console.log('\n4. Every wallet route still needs a session');
+  console.log('\n4. Asking for a PIN reset link has its own, tighter budget');
+  {
+    /* ONE TAP IS ONE EMAIL. Everything else on this surface costs a database
+       round trip; this costs a message in somebody's inbox, so it is the one
+       wallet route where the budget is about not being a mail cannon. It must
+       run out well before the others, and running it out must not cost the
+       ability to spend the link that was already sent. */
+    const forgot = await burst(server, '/api/client/wallet/pin/forgot', 'ngozi', 8);
+    check(forgot > 0, `forgot is limited on its own (${forgot} refused of 8)`,
+      'the reset-link endpoint is unthrottled — one loop in a client is a mailbox full '
+      + 'of live links, and each one retires the last');
+
+    const resetAfter = await post(server, '/api/client/wallet/pin/reset', 'ngozi');
+    check(resetAfter !== 429,
+      'and spending it does not take the reset endpoint down with it',
+      'asking for links too often blocks SPENDING the link already in the inbox — '
+      + 'the client is locked out of the fix for the problem they have');
+  }
+
+  console.log('\n5. Spending a reset link draws on the PIN budget');
+  {
+    /* The endpoint that SETS a PIN belongs in the same bucket as the endpoints
+       that check one. The token cannot be guessed, but a route that writes a
+       PIN and has no throttle of its own is a route waiting for the next
+       weakness to arrive. */
+    await burst(server, '/api/client/wallet/pay', 'emeka', 25);
+    const resetAfter = await post(server, '/api/client/wallet/pin/reset', 'emeka');
+    check(resetAfter === 429,
+      'guesses spent on `pay` are not refreshed by moving to `pin/reset`',
+      'pin/reset has a budget of its own — twenty guesses becomes forty by switching to it');
+  }
+
+  console.log('\n6. Every wallet route still needs a session');
   {
     const { port } = server.address();
     /* THE REAL METHOD FOR EACH. Asking every route with POST let the two GET
@@ -177,6 +209,8 @@ async function burst(server, urlPath, who, n) {
       ['POST', 'wallet/funding-account'],
       ['POST', 'wallet/topup'],
       ['POST', 'wallet/pin'],
+      ['POST', 'wallet/pin/forgot'],
+      ['POST', 'wallet/pin/reset'],
       ['POST', 'wallet/pay'],
     ];
     for (const [method, p] of ROUTES) {

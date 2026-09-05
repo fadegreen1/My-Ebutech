@@ -1470,7 +1470,22 @@ Every route below is behind `protectClient`, and the limiters key on the
 | POST | `/wallet/funding-account` | The dedicated account, if Paystack has issued one. Idempotent, 200 either way |
 | POST | `/wallet/topup { amount }` | A checkout. Credits nothing — the webhook does |
 | POST | `/wallet/pin { pin, currentPin? }` | 403 on a wrong PIN, never 401 |
+| POST | `/wallet/pin/forgot` | Emails a one-time link. Same answer with a PIN and without |
+| POST | `/wallet/pin/reset { token, pin }` | Spends the link. 400 `RESET_LINK_DEAD` if it is stale or spent |
 | POST | `/wallet/pay { code, pin }` | **No amount** — the server reads it off the job |
+
+**The PIN reset link.** `POST /wallet/pin/forgot` mints a 32-byte token, stores
+only its SHA-256, and emails
+`<baseUrl>/account#/payment-pin/<token>` — the token is in the **fragment** on
+purpose, because browsers never send a fragment to a server, so the one string
+that opens a wallet stays out of access logs, proxy logs and `Referer` headers.
+It lives 30 minutes, works once, opens only the wallet it was minted for, and
+dies the moment the PIN is set by any route. The response is identical whether
+or not a PIN exists (rule 7), and the send is **not awaited** (rule 6) so a slow
+mail hop cannot make the route look broken. Proven by
+`scripts/check-wallet.js` §10, `scripts/check-wallet-pin-reset.js` and
+`scripts/check-wallet-limits.js`; `scripts/verify-wallet-pin-reset.js` injects
+18 faults and each one turns those red.
 
 ### Admin Endpoints (require JWT)
 
