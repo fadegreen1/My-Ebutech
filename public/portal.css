@@ -2180,7 +2180,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .stat-v,
 [data-portal] .row-value,
 [data-portal] .tl-time,
-[data-portal] .tl-index { font-variant-numeric: tabular-nums; }
 
 /* ═══ SHELL ═══════════════════════════════════════════════════════════════ */
 
@@ -3585,9 +3584,6 @@ button.pill:hover { border-color: var(--gold-line); }
 /* A finished job needs no special mark: `settled` already adds `is-done` to
    its last row, so it fills in the neutral ramp rather than in gold, which is
    exactly right — nothing on it is live and nothing is owed (rule 4). */
-/* Any leftover number markup must not draw half of the old design. */
-[data-portal] .tl-index { display: none; }
-
 /* The loader in front of the ledger, given roughly the height the steps will
    occupy so the card does not jump when they arrive. */
 [data-portal] .status-wait {
@@ -3674,8 +3670,12 @@ button.pill:hover { border-color: var(--gold-line); }
 /* Its own target, outside the one that navigates: a close inside a clickable
    row is a close that fires the row half the time. 34px is the smallest thing
    a thumb finds reliably. */
+/* 40, NOT 34. The app's copy of this can sit at 34 because it carries a
+   `hitSlop` that extends the touch area past the paint; there is no hitSlop on
+   the web, so the element itself has to be the target. `check-type-floors.js`
+   caught it at both phone widths, which is exactly what that floor is for. */
 [data-portal] .hp-x {
-  width: 34px; height: 34px; flex: 0 0 auto;
+  width: 40px; height: 40px; flex: 0 0 auto;
   display: flex; align-items: center; justify-content: center;
   background: none; border: 0; cursor: pointer; color: var(--n200);
 }

@@ -114,6 +114,13 @@ const STATES = [
      lines earlier quietly deciding the answer here. */
   ['#/home', '/__live/all'],
   ['#/home', '/__stage/arrived'],
+  /* THE LIT EBUPAY PROMPT. There are four prompt states and only one of them
+     is gold — a balance that will not cover a bill that is waiting. The
+     default fixture is the `stranded` one, so every `.hp.is-lit` rule read as
+     dead CSS until this drove the other. `/__wallet/pin` gives the wallet a
+     PIN, which takes `stranded` off the table and leaves `short` (the fixture
+     already owes ₦25,000 against ₦24,500). */
+  ['#/home', '/__wallet/pin'],
   ['#/home', '/__stage/reset'],
   /* The verify-email prompt: what every new client sees until they click the
      link in their inbox. The fixture's client is verified, so nothing on any
@@ -184,6 +191,9 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .chat-search-in::placeholder', 'pseudo-element'],
   ['[data-portal] .chat-search-in::-webkit-search-cancel-button', 'pseudo-element'],
   ['[data-portal] .chat-search-x:hover', 'hover state'],
+  // The EBUPAY prompt's close button. The button itself IS swept on #/home;
+  // this is its pointer state, which a passive sweep never enters.
+  ['[data-portal] .hp-x:hover', 'hover state'],
   // The booking code's copy button. The button itself IS swept; these two are
   // a pointer and a keyboard state, which a passive sweep never enters.
   ['[data-portal] .code-copy:hover', 'hover state'],
@@ -409,6 +419,23 @@ function scopedSelectors(cssText) {
      Some markup only exists after somebody presses something, and no amount
      of stub state will produce it. `visit` takes an `extra` callback for
      exactly this — press the thing, then measure. */
+
+  /* THE STATUS LOADER. Opening Status refetches the booking behind a spinner
+     for 1.5s, so `.status-wait` and `.status-spin` exist only inside that
+     window. Sampled at 400ms: long enough for the render, comfortably inside
+     the settle. A fixture cannot produce this — it is a state behind a tap and
+     a clock, which is exactly what `extra` is for. */
+  await visit('#/booking/EBU-BILL01', async () => {
+    const head = await page.$('[data-status]');
+    if (head) { await head.click(); await page.waitForTimeout(400); }
+  });
+  // And again, past the settle, so the ledger's own rules are sampled too.
+  await visit('#/booking/EBU-BILL01', async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1300);
+    const head = await page.$('[data-status]');
+    if (head) { await head.click(); await page.waitForTimeout(2000); }
+  });
 
   // The chat header's "who is this" panel: the professional's rating and how
   // many jobs they have finished. Closed until the header is tapped.

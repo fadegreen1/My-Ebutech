@@ -210,14 +210,35 @@ const SIZES = [
       + 'a client still has to scroll to find what they owe');
   }
 
-  // And it opens again on a tap, because the record does not go away.
+  /* And it opens again on a tap, because the record does not go away.
+   *
+   * TWO MEASUREMENTS NOW, and the first is the one that matters more. Opening
+   * Status refetches the booking behind a loader for 1.5s, so a single check
+   * 400ms after the tap found no ledger and reported the toggle broken — it
+   * was looking at the loader. Asserting only the ledger, after a long enough
+   * wait, would have hidden the opposite failure: a tap that shows NOTHING for
+   * a second and a half while it fetches. So: the tap is acknowledged
+   * immediately, and the ledger arrives after the settle. */
   await pg3.click('.status-head');
-  await pg3.waitForTimeout(400);
+  await pg3.waitForTimeout(300);
+  const acked = await pg3.evaluate(() => ({
+    open: document.querySelector('.status-head').getAttribute('aria-expanded') === 'true',
+    waiting: !!document.querySelector('.status-wait'),
+    ledger: !!document.querySelector('.tl'),
+  }));
+  if (!acked.open) bad('tapping Status did not mark the header expanded');
+  if (!acked.waiting && !acked.ledger) {
+    bad('tapping Status showed neither a loader nor the ledger — the tap looks ignored');
+  }
+
+  await pg3.waitForTimeout(1800);
   const reopened = await pg3.evaluate(() => ({
     open: document.querySelector('.status-head').getAttribute('aria-expanded') === 'true',
     ledger: !!document.querySelector('.tl'),
+    waiting: !!document.querySelector('.status-wait'),
   }));
   if (!reopened.open || !reopened.ledger) bad('tapping Status did not reopen the ledger');
+  if (reopened.waiting) bad('the Status loader is still up after the settle — it never resolves');
 
   await pg3.goto(`${ORIGIN}/__stage/reset`, { waitUntil: 'domcontentloaded' });
   if (errs.length) bad(`page errors — ${errs.slice(0, 3).join(' | ')}`);
