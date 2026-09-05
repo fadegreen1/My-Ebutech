@@ -118,10 +118,33 @@ a rule can address one portal on the rare occasion it has to.
 
 Four rules carry it, and breaking any one stops it being this design:
 
-1. **No corner radius.** `--radius-*` are all `0`. One exception, the same one
-   the app makes: the client's own profile photo is a circle. Everything else
-   is a container — a tag, a tile, a button — which a rectangle describes
-   honestly. A face is not a container.
+1. **A soft square, on a six-step scale.** `--radius-*` in the `[data-portal]`
+   block hold the only six curves the portals use, and they are the same six
+   numbers as `radius` in the app's `src/theme.ts`:
+
+   | token | value | for |
+   |---|---|---|
+   | `xs` | 4px | a mark, a tick, a checkbox: under ~12px |
+   | `sm` | 10px | controls under the thumb: inputs, icon tiles, small buttons |
+   | `md` | 14px | the workhorse: cards, tiles, buttons, bubbles, tabs |
+   | `lg` | 20px | blocks that own a screen: a sheet, the arrival code |
+   | `xl` | 24px | one step above `lg`; used by the marketing site's sheets, unused in the portals so far |
+   | `pill` | 999px | genuinely pill-shaped: a count badge, a switch, a dot |
+
+   **The curve rises with the box** — a 20px radius on a 24px badge is a
+   circle. **Never write a literal**: a hand-written `border-radius: 7px` is
+   the drift nobody catches in review and everybody feels on the screen, and
+   `check-swiss.js` fails on one.
+
+   **What stays square:** a full-bleed band — a row touching both edges of the
+   screen, a 2px rule, a progress rail. It has no corner of its own, so the
+   curve lands inside the device's edge and reads as a notch cut out of it. A
+   sheet anchored to the bottom gets its **top two corners only**; a
+   full-screen dimmer gets none.
+
+   **One shape carries meaning:** the client's own profile photo is a circle.
+   Everything else is a container — a tag, a tile, a button. A face is not a
+   container.
 2. **No shadows, no card fills.** Separation is a 1px hairline, a 2px rule, or
    air. Where something has to be the loudest thing on a screen — an arrival
    code, the current row of the status record — the construction is a faint
@@ -503,8 +526,9 @@ It is asserted rather than assumed:
   changed.
 - **`node scripts/check-swiss.js`** walks every rendered element on 21 account
   screens, 4 auth pages, 9 worker screens and the worker sign-in page, asking
-  the browser what it actually painted, and fails on any radius, shadow or
-  gradient outside a documented exception. It reads computed styles rather than
+  the browser what it actually painted, and fails on any radius that is not one
+  of the six scale values, and on any shadow or gradient outside a documented
+  exception. It reads computed styles rather than
   CSS text on purpose: a rule in the shared layer inherited into the Swiss
   scope is invisible to grep, and that is exactly the case that matters.
 - **`node scripts/shots-account-sizes.js worker`** renders the worker portal at

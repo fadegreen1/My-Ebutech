@@ -3842,3 +3842,124 @@ harness that reproduces the three database behaviours the engine depends on
 the engine given those behaviours; it does not prove MongoDB provides them,
 which is documented behaviour we rely on. Named here so the scope is not
 mistaken.
+
+---
+
+## NEW-31 — A radius scale on both surfaces, and the browse tiles stop repeating ✅ BUILT (website + app)
+
+Two UI changes, both of which the app and the website have to make together or
+a client sees two different products. **No API change; nothing here needs the
+backend.** It is written down because `--radius-*` in `public/portal.css` and
+`radius` in the app's `src/theme.ts` are now a shared contract, and the app's
+`scripts/check-swiss.js` reads this repo's CSS to prove they agree.
+
+### The scale
+
+Rule 1 of the design system used to be "no corner radius, anywhere". That was a
+real position and it held for a year, but across a whole product it read as
+severe rather than as disciplined, and severity is not what somebody wants from
+the screen that is about to take their money.
+
+| token | value | for |
+|---|---|---|
+| `xs` | 4px | a mark, a tick, a checkbox: under ~12px, where more rounds it into a blob |
+| `sm` | 10px | controls under the thumb: inputs, icon tiles, small buttons, avatars |
+| `md` | 14px | the workhorse: cards, tiles, buttons, bubbles, tabs |
+| `lg` | 20px | blocks that own a screen: a sheet, the ID card, the arrival code |
+| `xl` | 24px | the one step above `lg`; nothing in the portals or the app's Swiss screens needs it yet |
+| `pill` | 999px | genuinely pill-shaped and only that: a count badge, a switch, a dot |
+
+**The curve rises with the box.** A 20px radius on a 24px badge is a circle; a
+6px one on a full-width sheet is a rectangle with the corners filed off.
+Matching the curve to the size is what makes eight components read as one
+family, and it is the reason this is a scale rather than one number.
+
+The numbers live in exactly two places: the `[data-portal]` block in
+`public/portal.css` (near the marketing site's own, older tokens — do not
+confuse the two) and `radius` in the app's `src/theme.ts`. Nothing may write a
+literal. A hand-written `border-radius: 7px` is the drift nobody catches in
+review and everybody feels on the screen.
+
+### Where a curve does NOT go
+
+- **A full-bleed band stays square.** A row that touches both edges of the
+  screen has no corner of its own: the curve lands a few pixels inside the
+  device's own edge and reads as a notch cut out of it.
+
+  **The account is edge-to-edge at phone width**, which makes this most of the
+  page rather than an edge case: every block gives itself the screen gutter
+  internally (`.card` is `padding: 18px var(--sp-wrap-x)`), so it measures the
+  full 390px on a 390px viewport. `.card` and its variants, `.row` /
+  `.row-static`, `.row-b`, `.chat-row`, `.notif`, `.isearch` (which breaks out
+  of the gutter deliberately, with a negative margin), `.py-card`, the
+  `.earn-hero` and the `.idcard` are all bands and all square. The curve lands
+  on what is genuinely inset: the browse tiles, icon tiles, chips, inputs,
+  avatars, the wallet actions, buttons inside a card, the sheet.
+
+  This was not obvious by eye and was not caught by rendering the screens: a
+  14px radius on a block whose background matches the page is invisible until
+  the block gains a fill or a border, which only some states do. It took
+  measuring every painted element against the viewport width.
+
+  One thing was moved rather than squared. A `.btn` placed as a SIBLING of
+  those blocks, rather than inside one, had no gutter and ran the full width
+  of the phone ("Book Chidi again" on a finished job; the payout action).
+  `[data-portal] #view > .btn` now takes the same gutter its neighbours give
+  themselves, so it is inset and rounded — which is what the app does, and a
+  control that is flush on one surface and inset on the other is exactly the
+  drift this scale exists to prevent.
+- **An anchored sheet gets two corners, not four.** Its bottom edge is flush
+  with the bottom of the viewport, so rounding it rounds two corners that are
+  not there. `border-radius: var(--radius-lg) var(--radius-lg) 0 0`.
+- **A full-screen dimmer gets none.** There is nothing outside it to show
+  against.
+
+### The browse tiles
+
+A home tile is a quarter of the row, so it carries the **shortest true name**
+for its category and the category's own screen carries the full one: "CCTV" on
+the tile, "CCTV & Security Systems" at the top of the screen it opens. Nothing
+is hidden, and a client scanning eight tiles reads eight words rather than eight
+wrapped phrases.
+
+Home shows seven and a More, in this order: **Electrical · Web · Solar · CCTV ·
+AC · Interior · Furniture**. It is a preference applied to the LIVE catalogue,
+not a hardcoded list — a category the server does not send simply is not there,
+and one nobody listed still appears after the ones that are, so adding a
+category in the admin panel never makes it invisible.
+
+**The bug this fixes:** two tiles both read "Electrical". The label patterns are
+tested most-specific-first and `/electric/` had nothing above it, so "Industrial
+Electrical & Automation" matched it too — and the ordering ranked both on the
+same pattern, which put the pair side by side. `/interior/` above `/furnitur/`
+was the same bug one row down, turning "Furniture & Interior Services" into a
+second "Interior". Reordering fixes today's catalogue; a dedupe ladder (the
+short label, then the trimmed name, then the full name — first tile to claim a
+word keeps it) fixes the collision an admin creates tomorrow, which is the only
+version that stays fixed.
+
+### Also in this pass
+
+`.wal-amount` was `clamp(40px, 12vw, 58px)` and grew to 58px on a laptop while
+the app's balance sat at a flat 40. One client, two devices, two
+different-looking wallets. Now `clamp(34px, 10vw, 40px)`: the clamp stays
+because a 320px phone still has to fit ₦1,234,567.89, but it tops out where the
+app does.
+
+### Verified
+
+- `scripts/check-swiss.js` (this repo) — the `[data-portal]` tokens are the six
+  numbers above, and every `border-radius` in the portal resolves to one of them.
+- `scripts/check-swiss.js` §6 (app repo) — a registry of the full-bleed bands
+  that must stay square, plus a detector for sheets anchored to the bottom edge.
+  It also reads THIS repo's `portal.css` when the two are checked out side by
+  side, and says so rather than passing silently when they are not.
+- `scripts/verify-swiss-geometry.js` (app repo) — injects the twelve ways this
+  can regress (a curve on a full-bleed row, on the progress rail, on the dimmer;
+  all four corners on a sheet; the scale quietly changed on one surface; a
+  hand-written `7`) and requires the check to fail on every one. All twelve
+  caught.
+- `scripts/check-cat-icons.js` / the app's `check-category-icons.js` — assert
+  the seven labels and their order, that no two categories share a tile label,
+  and that adding a deliberately colliding category ("Electrical Maintenance",
+  "Interior Fittings") still produces a distinct row.

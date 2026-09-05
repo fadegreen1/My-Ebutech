@@ -1643,7 +1643,7 @@ button.pill:hover { border-color: var(--gold-line); }
 .at-here {
   margin: 14px 0 0; padding: 14px 0 0;
   background: none; border: none;
-  border-top: 1px solid var(--border); border-radius: 0;
+  border-top: 1px solid var(--border); border-radius: var(--radius-md);
 }
 .at-here.is-on { background: none; border-color: var(--border); }
 /* The base hint is one line with an ellipsis, because a worker's off-duty
@@ -1932,15 +1932,30 @@ button.pill:hover { border-color: var(--gold-line); }
 
    FOUR RULES CARRY IT, and breaking any one stops it being this design.
 
-     1. NO CORNER RADIUS. Not on avatars, not on tags, not on buttons, not on
-        the switch. --radius-* are all 0 and they mean it.
+     1. A SOFT SQUARE, ON A SIX-STEP SCALE. --radius-* below hold the only
+        curves this layer uses — xs 4, sm 10, md 14, lg 20, xl 24, pill — and
+        they are the same six numbers as `radius` in the app's src/theme.ts.
+        Nothing here writes a literal: a hand-written `border-radius: 7px` is
+        the drift nobody catches in review and everybody feels on the screen,
+        and scripts/check-swiss.js fails on one.
 
-        ONE EXCEPTION, the same one the app makes: the client's own profile
-        photo is a circle. Everything else here is a CONTAINER — a tag, a
-        tile, a button — which a rectangle describes honestly. A face is not a
-        container, and a square portrait of yourself reads as an ID card
-        rather than as you. The avatars in the BOOKING list stay square:
-        those anchor a dense row, which is a layout job, not a personal one.
+        THE CURVE RISES WITH THE BOX, which is why it is a scale and not one
+        number. The token block below says which size is for what, and why
+        this rule used to read NO CORNER RADIUS, ANYWHERE.
+
+        WHAT STAYS SQUARE, deliberately: a full-bleed band. A row that touches
+        both edges of the viewport (`.hp`, the owed rows), a 2px rule, a
+        progress rail. It has no corner of its own, so the curve lands inside
+        the device's edge and reads as a notch cut out of it. A sheet anchored
+        to the bottom gets its TOP TWO CORNERS only; the dimmer behind it gets
+        none.
+
+        ONE SHAPE CARRIES MEANING, the same one the app makes: the client's
+        own profile photo is a CIRCLE. Everything else here is a CONTAINER —
+        a tag, a tile, a button — and a face is not one; a square portrait of
+        yourself reads as an ID card rather than as you. The avatars in the
+        BOOKING list stay a rounded square: those anchor a dense row, which is
+        a layout job, not a personal one.
 
      2. NO SHADOWS, NO CARD FILLS. Separation is a 1px hairline, a 2px rule,
         or air. A card would put a box around something already grouped.
@@ -2014,16 +2029,45 @@ button.pill:hover { border-color: var(--gold-line); }
   --success-bg: rgba(111, 215, 155, 0.12);
   --info: #7FB3F5;
 
-  /* RULE 1, and it is not decorative. Every radius in the shared layer above
-     reads one of these tokens, so zeroing them here squares the entire
-     portal in one move — and any component that hardcodes a radius instead
-     of reading a token shows up immediately as the one rounded thing on the
-     screen. scripts/check-swiss.js fails the build on one. */
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-pill: 0px;
+  /* ── RULE 1, REWRITTEN: a soft square, not a sharp one ──────────────────
+   *
+   * This layer used to zero every radius. That was a real position — a Swiss
+   * system is a grid of rectangles and a sharp corner is the honest expression
+   * of one — but held for a whole app it reads as severe rather than as
+   * disciplined, and severity is not what a client wants from the screen that
+   * is about to take their money.
+   *
+   * So the rule is now a SCALE rather than a zero, and the scale is the design:
+   *
+   *   xs  4px   a mark, a tick, a checkbox. Anything under ~12px, where a
+   *             larger radius would round it into a blob.
+   *   sm 10px   controls and containers you touch: inputs, icon tiles, small
+   *             buttons, avatars, skeletons.
+   *   md 14px   the workhorse. Cards, rows, tiles, buttons, message bubbles,
+   *             tabs. Most of the app is this.
+   *   lg 20px   the few blocks that own a whole screen: a sheet, the ID card,
+   *             the arrival code, the auth card.
+   *   pill      genuinely pill-shaped things, and only those: a count badge,
+   *             a switch track, a dot.
+   *
+   * THE SCALE RISES WITH THE BOX, which is the whole reason it is a scale and
+   * not one number. A 20px radius on a 24px badge is a circle; a 6px radius on
+   * a full-width sheet is a rectangle with the corners filed off. Matching the
+   * curve to the size is what makes eight different components read as one
+   * family.
+   *
+   * ONE EXCEPTION SURVIVES from the old rule, and it is the same one: the
+   * client's own profile photo is a circle. A face is not a container.
+   *
+   * scripts/check-swiss.js enforces this scale — a radius that is not one of
+   * these tokens fails, which is the same guard the zero had, pointed at a
+   * different value. */
+  --radius-xs: 4px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
 
   /* RULE 2. Kept as tokens rather than deleted so the shared rules above
      that reference them resolve to nothing instead of to `undefined`. */
@@ -2128,7 +2172,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] :focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 
 /* ── The two weights ───────────────────────────────────────────────────────
@@ -2180,6 +2224,23 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .stat-v,
 [data-portal] .row-value,
 [data-portal] .tl-time,
+
+/* ── The radius on the containers that never declared one ─────────────────
+   The pass that converted `border-radius: 0` to the scale could only see rules
+   that SAID zero. These ten paint a background or draw a full border and simply
+   never mentioned a radius, so they stayed sharp among rounded neighbours —
+   found by measuring every boxed element on fourteen screens rather than by
+   reading the stylesheet, because that is the only way to find the ones nobody
+   wrote a rule about. Token follows the box, as everywhere else. */
+[data-portal] .lv-chat { border-radius: var(--radius-sm); }  /* 42x42 icon button on the live card */
+[data-portal] .cat { border-radius: var(--radius-md); }  /* a browse tile */
+[data-portal] .wal-act { border-radius: var(--radius-md); }  /* EBUPAY's two actions */
+[data-portal] .chat-head { border-radius: var(--radius-md); }  /* the conversation header */
+[data-portal] .pay-rail { border-radius: var(--radius-md); }  /* the EBUPAY block on a booking */
+[data-portal] .stat { border-radius: var(--radius-md); }  /* an account stat tile */
+[data-portal] .chat-composer { border-radius: var(--radius-md); }  /* the message composer */
+[data-portal] .hp-ic { border-radius: var(--radius-sm); }  /* the prompt's 36px icon tile */
+[data-portal] .strip-chip { border-radius: var(--radius-pill); }  /* the distance chip on the map strip */
 
 /* ═══ SHELL ═══════════════════════════════════════════════════════════════ */
 
@@ -2270,7 +2331,7 @@ button.pill:hover { border-color: var(--gold-line); }
    in the ground colour does exactly the same job with a property this system
    allows, which is what `.rw-unread` and `.chat-dot` already do. */
 [data-portal] .bell-badge {
-  background: var(--gold); color: var(--on-gold); border-radius: 0;
+  background: var(--gold); color: var(--on-gold); border-radius: var(--radius-pill);
   border: 2px solid var(--bg); box-shadow: none;
   font-weight: 800;
 }
@@ -2375,7 +2436,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] textarea {
   width: 100%; min-height: 48px; padding: 12px 14px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--rule); border-radius: 0;
+  border: 1px solid var(--rule); border-radius: var(--radius-sm);
   color: var(--text);
   font-family: inherit;
   /* The floor. See --fs-input. */
@@ -2395,7 +2456,7 @@ button.pill:hover { border-color: var(--gold-line); }
   letter-spacing: .12em; text-transform: uppercase; color: var(--n300);
 }
 [data-portal] .consent input[type="checkbox"] {
-  accent-color: var(--gold); border-radius: 0;
+  accent-color: var(--gold); border-radius: var(--radius-xs);
 }
 [data-portal] textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
 [data-portal] ::placeholder { color: var(--n200); }
@@ -2409,7 +2470,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .switch-track {
   width: 46px; height: 26px; padding: 2px; flex: 0 0 auto;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--rule); border-radius: 0;
+  border: 1px solid var(--rule); border-radius: var(--radius-pill);
   transition: background-color .17s ease, border-color .17s ease;
 }
 /* `.switch-thumb`, which is what the markup calls it. A first pass styled a
@@ -2417,7 +2478,7 @@ button.pill:hover { border-color: var(--gold-line); }
    stayed a white pill — one round corner in a design whose first rule is that
    there are none. */
 [data-portal] .switch-thumb {
-  width: 20px; height: 20px; border-radius: 0;
+  width: 20px; height: 20px; border-radius: var(--radius-pill);
   background: var(--n200); box-shadow: none;
   transition: transform .17s cubic-bezier(.33, 0, .2, 1), background-color .17s ease;
 }
@@ -2449,7 +2510,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .chip,
 [data-portal] .vchip {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 3px 10px; border-radius: 0;
+  padding: 3px 10px; border-radius: var(--radius-pill);
   background: rgba(237, 237, 240, 0.07); border: 1px solid transparent;
   color: var(--n500);
   font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: .02em;
@@ -2487,7 +2548,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .avatar-wrap,
 [data-portal] .rw-ava,
 [data-portal] .worker-photo {
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: var(--block);
   border: 0; box-shadow: none;
   color: var(--gold);
@@ -2544,7 +2605,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .row-static {
   display: flex; align-items: center; gap: 15px;
   padding: var(--sp-row-y) var(--sp-row-x);
-  background: none; border: 0; border-radius: 0;
+  background: none; border: 0;
   width: 100%; text-align: left;
   font-family: inherit; color: var(--text); cursor: pointer;
 }
@@ -2588,7 +2649,7 @@ button.pill:hover { border-color: var(--gold-line); }
   width: 38px; height: 38px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
   background: rgba(255, 255, 255, 0.05);
-  border: 0; border-radius: 0; color: var(--n500);
+  border: 0; border-radius: var(--radius-sm); color: var(--n500);
 }
 [data-portal] .row-icon svg { width: 19px; height: 19px; }
 /* Gold for the one or two rows in a section that are an OFFER rather than a
@@ -2622,7 +2683,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; align-items: flex-start; gap: 14px;
   padding: 16px var(--sp-wrap-x);
   background: none; border: 0; border-bottom: 1px solid var(--hair);
-  border-radius: 0; box-shadow: none;
+  box-shadow: none;
   width: 100%; text-align: left; font-family: inherit; color: var(--text);
   cursor: pointer;
 }
@@ -2660,7 +2721,7 @@ button.pill:hover { border-color: var(--gold-line); }
    (that professional messaged you) — and EBUCHAT's tab carries the count. */
 [data-portal] .rw-unread {
   position: absolute; top: -3px; right: -3px;
-  width: 12px; height: 12px; border-radius: 0;
+  width: 12px; height: 12px; border-radius: var(--radius-pill);
   background: var(--gold); border: 2px solid var(--bg);
 }
 [data-portal] .amt { font-size: 13px; font-weight: 800; color: var(--text); }
@@ -2676,7 +2737,7 @@ button.pill:hover { border-color: var(--gold-line); }
 /* A figure and what it counts. Square, hairlined, no fill. */
 [data-portal] .stats {
   display: flex; gap: 10px; margin-top: 20px;
-  background: none; border-radius: 0; overflow: visible;
+  background: none; border-radius: var(--radius-md); overflow: visible;
 }
 [data-portal] .stat {
   flex: 1 1 0; min-width: 0; padding: 13px 14px;
@@ -2714,7 +2775,7 @@ button.pill:hover { border-color: var(--gold-line); }
 
 /* A skeleton is a hairline box, not a shimmering rounded card. */
 [data-portal] .skeleton {
-  border-radius: 0; background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--hair);
 }
 [data-portal] .skeleton-card { height: 96px; margin: 0 var(--sp-wrap-x) 12px; }
@@ -2768,7 +2829,13 @@ button.pill:hover { border-color: var(--gold-line); }
    gutter and is separated from its neighbour by a hairline. Same markup, and
    the box is gone. */
 [data-portal] .card {
-  background: none; border: 0; border-radius: 0; box-shadow: none;
+  background: none; border: 0; box-shadow: none;
+  /* ZERO, NOT ABSENT. A card gives itself the screen gutter internally, so it
+     runs edge to edge and has no corner of its own — and the shared layer
+     above rounds `.card`, so simply not declaring one here leaves the shared
+     20px showing through. That is how it kept its curve through the first
+     pass of this change. */
+  border-radius: 0;
   padding: 18px var(--sp-wrap-x); margin: 0;
 }
 [data-portal] .card + .card { border-top: 1px solid var(--hair); }
@@ -2824,7 +2891,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: inline-flex; align-items: center; gap: 7px;
   margin-top: 12px; padding: 6px 0;
   min-height: var(--tap);
-  background: none; border: 0; border-radius: 0;
+  background: none; border: 0; border-radius: var(--radius-sm);
   font-family: inherit; color: var(--n300); cursor: pointer;
 }
 [data-portal] .code-copy-t {
@@ -2985,8 +3052,19 @@ button.pill:hover { border-color: var(--gold-line); }
   background:
     linear-gradient(180deg, var(--gold-soft) 0%, transparent 78%);
 }
+/* THE SAME NUMBER AS THE APP, and that is the whole sizing rule. It was
+   clamp(40px, 12vw, 58px) and grew to 58px on a laptop while the app's balance
+   sat at a flat 40 — one client, two devices, two different-looking wallets.
+   The clamp stays because a 320px phone still has to fit ₦1,234,567.89, but it
+   now tops out where the app does instead of overshooting it by half again.
+
+   40px is `--fs-display`, the size of a screen title — and EBUPAY is the one
+   screen with no title, which is what makes that right rather than timid: the
+   balance is not competing with a heading, it IS the heading. The clamp only
+   ever bites below a 334px viewport, where ₦1,234,567.89 would otherwise run
+   off the edge. */
 [data-portal] .wal-amount {
-  font-size: clamp(40px, 12vw, 58px);
+  font-size: clamp(34px, 12vw, 40px);
   font-weight: 800; letter-spacing: -.035em; line-height: 1.05;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -2996,7 +3074,7 @@ button.pill:hover { border-color: var(--gold-line); }
    itself has told somebody their money is gone, for one frame. */
 [data-portal] .wal-amount.is-loading {
   color: transparent; background: var(--surface-strong);
-  max-width: 62%; border-radius: 0;
+  max-width: 62%; border-radius: var(--radius-sm);
 }
 [data-portal] .wal-sub { font-size: 12.5px; color: var(--n300); margin-top: 10px; }
 
@@ -3280,7 +3358,7 @@ button.pill:hover { border-color: var(--gold-line); }
    "43% of what", and the honest answer is "three steps out of seven". */
 [data-portal] .tks { display: flex; gap: 4px; margin-top: 14px; }
 [data-portal] .tk {
-  flex: 1; height: 3px; border-radius: 0;
+  flex: 1; height: 3px; border-radius: var(--radius-xs);
   background: rgba(237, 237, 240, 0.13);
 }
 [data-portal] .tk.on,
@@ -3389,7 +3467,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .cat-ic {
   width: 34px; height: 34px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
-  background: rgba(255, 255, 255, 0.05); color: var(--n500); border-radius: 0;
+  background: rgba(255, 255, 255, 0.05); color: var(--n500); border-radius: var(--radius-sm);
 }
 [data-portal] .cat-ic svg { width: 18px; height: 18px; }
 [data-portal] .cat-t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; min-width: 0; }
@@ -3418,7 +3496,7 @@ button.pill:hover { border-color: var(--gold-line); }
   margin: 0 calc(var(--sp-wrap-x) * -1); padding: 15px var(--sp-wrap-x);
   background: rgba(255, 255, 255, 0.05);
   border: 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
-  border-radius: 0; text-align: left; font-family: inherit; cursor: pointer;
+  text-align: left; font-family: inherit; cursor: pointer;
 }
 [data-portal] .isearch svg { width: 18px; height: 18px; color: var(--n300); flex: 0 0 auto; }
 [data-portal] .isearch-ph { font-size: 15px; font-weight: 400; color: var(--n300); }
@@ -3437,7 +3515,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .srch-in {
   flex: 1; min-width: 0; min-height: 52px; padding: 14px 0;
-  background: none; border: 0; border-radius: 0;
+  background: none; border: 0; border-radius: var(--radius-sm);
   color: var(--text); font-family: inherit;
   /* The 16px floor. A search box below it zooms iOS on focus, and a zoomed
      page is where somebody stops searching. */
@@ -3500,7 +3578,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; align-items: center; gap: 12px;
   width: 100%; margin: 0; padding: 0 var(--sp-wrap-x);
   min-height: var(--tap);
-  background: none; border: 0; border-radius: 0;
+  background: none; border: 0; border-radius: var(--radius-md);
   font-family: inherit; text-align: left; cursor: pointer;
 }
 
@@ -3574,7 +3652,7 @@ button.pill:hover { border-color: var(--gold-line); }
    same rule the labels follow. */
 [data-portal] .tl-mark {
   width: 9px; height: 9px; margin: 3px 0; flex: 0 0 auto;
-  border: 1.5px solid var(--n100); background: transparent; border-radius: 0;
+  border: 1.5px solid var(--n100); background: transparent; border-radius: var(--radius-xs);
 }
 [data-portal] .tl-row.is-done .tl-mark { background: var(--n300); border-color: var(--n300); }
 [data-portal] .tl-row.is-now .tl-mark {
@@ -3693,7 +3771,7 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 20px var(--sp-wrap-x);
   background: var(--gold-soft);
   border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
-  border-left: 0; border-right: 0; border-radius: 0; box-shadow: none;
+  border-left: 0; border-right: 0; border-radius: var(--radius-lg); box-shadow: none;
   text-align: center;
 }
 [data-portal] .verify-code {
@@ -3721,13 +3799,13 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .chat-row.is-open { background: rgba(255, 255, 255, 0.05); }
 [data-portal] .chat-avatar,
 [data-portal] .chat-avatar img {
-  border-radius: 0; background: var(--block); color: var(--gold);
+  border-radius: var(--radius-sm); background: var(--block); color: var(--gold);
   font-weight: 800; border: 0;
 }
 /* Square, so the unread marker is a block in the corner rather than a
    crescent clipped by a circle. */
 [data-portal] .chat-dot {
-  border-radius: 0; width: 12px; height: 12px;
+  border-radius: var(--radius-pill); width: 12px; height: 12px;
   background: var(--gold); border: 2px solid var(--bg);
 }
 [data-portal] .chat-name {
@@ -3818,13 +3896,13 @@ button.pill:hover { border-color: var(--gold-line); }
 /* A day heading. The rounded pill was a container around two words; here the
    tracking does the same job with nothing around it. */
 [data-portal] .chat-day span {
-  background: none; padding: 0; border-radius: 0;
+  background: none; padding: 0; border-radius: var(--radius-pill);
   font-size: 10px; font-weight: 800; letter-spacing: .14em;
   text-transform: uppercase; color: var(--n200);
 }
 
 [data-portal] .msg {
-  border-radius: 0; padding: 11px 14px;
+  border-radius: var(--radius-md); padding: 11px 14px;
   background: rgba(255, 255, 255, 0.05); border: 0;
   border-left: 2px solid var(--rule);
 }
@@ -3849,12 +3927,12 @@ button.pill:hover { border-color: var(--gold-line); }
   border-top: 1px solid var(--hair); background: var(--bg);
 }
 [data-portal] .chat-input {
-  border-radius: 0; padding: 12px 14px;
+  border-radius: var(--radius-sm); padding: 12px 14px;
   background: rgba(255, 255, 255, 0.05); border: 1px solid var(--rule);
 }
 [data-portal] .chat-input:focus { border-color: var(--gold); }
 /* The one piece of gold on the screen, which is the point of reserving it. */
-[data-portal] .chat-send { border-radius: 0; }
+[data-portal] .chat-send { border-radius: var(--radius-pill); }
 [data-portal] .chat-closed-bar {
   border-top: 1px solid var(--hair); color: var(--n200); font-size: 12.5px;
 }
@@ -3889,7 +3967,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .chat-search-x {
   flex: 0 0 auto; width: 30px; height: 30px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: none; border: 0; border-radius: 0;
+  background: none; border: 0; border-radius: var(--radius-sm);
   color: var(--n300); cursor: pointer;
 }
 [data-portal] .chat-search-x:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
@@ -3916,7 +3994,7 @@ button.pill:hover { border-color: var(--gold-line); }
     rgba(242, 203, 87, 0.13) 0%,
     rgba(242, 203, 87, 0.03) 45%,
     rgba(242, 203, 87, 0) 100%);
-  border: 0; border-radius: 0; box-shadow: none;
+  border: 0; border-radius: var(--radius-md); box-shadow: none;
 }
 /* THE PORTRAIT SITS BESIDE THE NAME, and this rule is what makes it. It was
    lost in a merge: `.band-id` and a `.band::after` that no longer has any
@@ -3962,7 +4040,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .deck-dots,
 [data-portal] .jc-rail-x { display: none; }
 [data-portal] .sheet {
-  position: static; background: none; border: 0; border-radius: 0;
+  position: static; background: none; border: 0; border-radius: var(--radius-lg);
   box-shadow: none; padding: 0; transform: none;
 }
 [data-portal] .sheet::before { content: none; }
@@ -3995,7 +4073,7 @@ button.pill:hover { border-color: var(--gold-line); }
   width: 100%; max-width: 520px;
   background: var(--bg);
   border: 0; border-top: 1px solid var(--rule);
-  border-radius: 0;
+  border-radius: var(--radius-lg);
   padding: 22px var(--sp-wrap-x) calc(24px + env(safe-area-inset-bottom));
   max-height: 88dvh; overflow-y: auto;
   box-shadow: none;
@@ -4010,12 +4088,14 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 /* ── Three things that hardcoded a radius ─────────────────────────────────
-   The shared layer squares in one move because every radius in it reads a
-   `--radius-*` token, and this scope sets them all to 0. These three did not
-   read a token — they wrote `border-radius: 50%` / `10px` straight into the
-   rule — so they stayed round while everything around them squared, and each
-   was the one curved thing on its screen. Invisible in review, obvious in a
-   computed-style sweep: scripts/check-swiss.js is what found them.
+   The shared layer moves in one edit because every radius in it reads a
+   `--radius-*` token, and this scope defines them. These three did not read a
+   token — they wrote `border-radius: 50%` / `10px` straight into the rule — so
+   they sat at their own value while everything around them followed the
+   tokens, and each was the one wrong-shaped thing on its screen. Invisible in
+   review, obvious in a computed-style sweep: scripts/check-swiss.js is what
+   found them. (The tokens were all `0` when this was written and are now the
+   six-step scale; that is exactly the edit these three would have missed.)
 
    The duty knob is the second switch on the site (`.switch-thumb` is the
    other) and it belongs to the "I'm at this address now" toggle on the
@@ -4024,13 +4104,13 @@ button.pill:hover { border-color: var(--gold-line); }
    visible off state at all — and loses the drop shadow, which rule 2 does not
    allow and which a 1px hairline replaces. */
 [data-portal] .duty-knob {
-  border-radius: 0; box-shadow: none;
+  border-radius: var(--radius-pill); box-shadow: none;
   background: var(--n200);
 }
 [data-portal] .duty.is-on .duty-knob { background: var(--on-gold); }
-[data-portal] .duty-switch { border-radius: 0; }
-[data-portal] .chat-badge { border-radius: 0; }
-[data-portal] .notif-icon { border-radius: 0; }
+[data-portal] .duty-switch { border-radius: var(--radius-md); }
+[data-portal] .chat-badge { border-radius: var(--radius-pill); }
+[data-portal] .notif-icon { border-radius: var(--radius-sm); }
 
 /* ═══ THE AUTH PAGES ══════════════════════════════════════════════════════
    /login, /create-account, /forgot-password, /verify-email.
@@ -4071,7 +4151,7 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 0 var(--sp-wrap-x);
 }
 [data-portal] .auth-card {
-  background: none; border: 0; border-radius: 0; box-shadow: none;
+  background: none; border: 0; border-radius: var(--radius-lg); box-shadow: none;
   padding: 0; position: relative;
 }
 
@@ -4108,7 +4188,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .auth-alert,
 [data-portal] .auth-note {
   margin-bottom: 20px; padding: 13px 14px;
-  border-radius: 0; font-size: 13px; line-height: 1.45;
+  border-radius: var(--radius-md); font-size: 13px; line-height: 1.45;
 }
 [data-portal] .auth-alert {
   background: var(--danger-bg); color: var(--danger);
@@ -4147,7 +4227,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .auth-input {
   width: 100%; min-height: 52px; padding: 14px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--rule); border-radius: 0; box-shadow: none;
+  border: 1px solid var(--rule); border-radius: var(--radius-sm); box-shadow: none;
   color: var(--text); font-family: inherit;
   /* 16px is the floor: below it iOS zooms the page on focus, and a zoomed
      sign-in form is where people give up. */
@@ -4195,7 +4275,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; align-items: center; justify-content: center; gap: 11px;
   width: 100%; min-height: 52px; padding: 14px;
   background: #FFFFFF; color: #1F1F1F;
-  border: 0; border-radius: 0; box-shadow: none;
+  border: 0; border-radius: var(--radius-md); box-shadow: none;
   font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
 }
 [data-portal] .auth-google:hover { border-color: transparent; box-shadow: none; opacity: .92; }
@@ -4295,7 +4375,7 @@ button.pill:hover { border-color: var(--gold-line); }
     border-right: 2px solid var(--rule);
   }
   [data-portal] .tab {
-    gap: 14px; padding: 11px 14px; border-radius: 0;
+    gap: 14px; padding: 11px 14px; border-radius: var(--radius-md);
     font-size: 13px; font-weight: 700; letter-spacing: .02em; text-transform: none;
     min-height: 46px;
   }
@@ -4311,7 +4391,7 @@ button.pill:hover { border-color: var(--gold-line); }
     top: 0; bottom: 0; left: 0; right: auto; width: 2px; height: auto;
   }
   [data-portal] .rail-toggle {
-    border-radius: 0; border: 1px solid var(--rule); color: var(--n300);
+    border-radius: var(--radius-sm); border: 1px solid var(--rule); color: var(--n300);
   }
   [data-portal] .rail-toggle:hover {
     background: rgba(255, 255, 255, 0.05); color: var(--text);
@@ -4389,6 +4469,24 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .btn-ghost:hover { background: none; color: var(--text); opacity: 1; }
 [data-portal] .btn-block { width: 100%; }
 [data-portal] .btn-auto { width: auto; }
+
+/* ── A BUTTON THAT IS NOT INSIDE ANYTHING ─────────────────────────────────
+   Every block on these screens gives itself the screen gutter internally
+   (`.card` is `padding: 18px var(--sp-wrap-x)`), so a `.btn` inside one is
+   inset by 18px and its curve has a real corner to sit on. A button placed
+   as a SIBLING of those blocks — "Book Chidi again" on a finished job, the
+   payout screen's action — had no such parent and ran the full width of the
+   phone, where a 14px radius cuts two notches out of the screen's own edge.
+
+   The gutter is the fix rather than squaring the button: the app puts its
+   buttons inside a padded section and they are rounded, and a control that
+   is flush to both edges on one surface and inset on the other is the drift
+   this whole scale exists to prevent. */
+[data-portal] #view > .btn {
+  width: calc(100% - var(--sp-wrap-x) * 2);
+  margin-left: var(--sp-wrap-x);
+  margin-right: var(--sp-wrap-x);
+}
 /* Buttons stacked in a job block breathe; two gold blocks touching read as
    one control with a seam down it. */
 [data-portal] .job-actions .btn + .btn { margin-top: 10px; }
@@ -4402,7 +4500,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .duty {
   display: flex; align-items: center; gap: 16px; width: 100%;
   padding: 16px var(--sp-wrap-x);
-  background: none; border: 0; border-radius: 0;
+  background: none; border: 0; border-radius: var(--radius-md);
   text-align: left; font-family: inherit; color: var(--text); cursor: pointer;
 }
 [data-portal] .duty.is-on { background: none; border-color: transparent; }
@@ -4411,7 +4509,7 @@ button.pill:hover { border-color: var(--gold-line); }
 /* A square, not a dot. It is a state lamp, and everything here is square. */
 [data-portal] .duty-dot {
   width: 9px; height: 9px; flex: 0 0 auto;
-  border-radius: 0; background: var(--n100);
+  border-radius: var(--radius-pill); background: var(--n100);
 }
 /* No glow ring. The shared layer puts a 4px `box-shadow` halo behind the lit
    dot, which is rule 2 broken by something too small to notice by eye — found
@@ -4427,7 +4525,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .duty-switch {
   width: 46px; height: 26px; padding: 2px; flex: 0 0 auto;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--rule); border-radius: 0;
+  border: 1px solid var(--rule); border-radius: var(--radius-md);
 }
 [data-portal] .duty.is-on .duty-switch { background: var(--gold); border-color: var(--gold); }
 [data-portal] .duty-knob { width: 20px; height: 20px; }
@@ -4442,7 +4540,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .tile {
   flex: 1 1 0; min-width: 0; padding: 13px 14px;
   display: block; text-align: left;
-  background: none; border: 1px solid var(--hair); border-radius: 0;
+  background: none; border: 1px solid var(--hair); border-radius: var(--radius-md);
 }
 [data-portal] .tile-icon { display: none; }
 [data-portal] .tile-value {
@@ -4507,7 +4605,7 @@ button.pill:hover { border-color: var(--gold-line); }
   margin: 16px 0; padding: 14px var(--sp-wrap-x);
   background: var(--gold-soft);
   border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
-  border-radius: 0;
+  border-radius: var(--radius-md);
 }
 [data-portal] .notice-icon { flex: 0 0 auto; color: var(--gold); }
 [data-portal] .notice-icon svg { width: 19px; height: 19px; }
@@ -4520,6 +4618,9 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 20px var(--sp-wrap-x);
   background: var(--gold-soft);
   border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  /* The shared layer rounds this; the portal does not, because it runs edge
+     to edge. Explicit rather than inherited: that is how it kept its curve. */
+  border-radius: 0;
 }
 [data-portal] .earn-amount {
   display: block; margin-top: 12px;
@@ -4558,6 +4659,9 @@ button.pill:hover { border-color: var(--gold-line); }
    Read by SOMEBODY ELSE, at arm's length, in a doorway, possibly at night —
    the only screen in either portal whose audience is not the person holding
    the device. So the code is the largest thing on it and nothing competes. */
+/* SQUARE, like the earnings hero above it and the app's equivalents: this is
+   a faint gold ground between two gold rules running edge to edge, not a card.
+   A radius on it would curve two corners that sit against the screen's own. */
 [data-portal] .idcard {
   padding: 22px var(--sp-wrap-x);
   background: var(--gold-soft);
@@ -4577,10 +4681,10 @@ button.pill:hover { border-color: var(--gold-line); }
    a portrait, and every country that issues one crops it square. */
 [data-portal] .idcard-photo {
   width: 96px; height: 96px; flex: 0 0 auto;
-  border-radius: 0; background: var(--block);
+  border-radius: var(--radius-sm); background: var(--block);
   font-size: 32px; font-weight: 800; color: var(--gold);
 }
-[data-portal] .idcard-photo img { border-radius: 0; }
+[data-portal] .idcard-photo img { border-radius: var(--radius-sm); }
 [data-portal] .idcard-name {
   display: block; margin-top: 7px;
   font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1;
@@ -4634,14 +4738,14 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .py-card-acct { margin-top: 4px; font-size: 13px; color: var(--n300); font-variant-numeric: tabular-nums; }
 [data-portal] .py-card-status {
   display: inline-flex; margin-top: 10px; padding: 3px 10px;
-  background: rgba(237, 237, 240, .07); border-radius: 0;
+  background: rgba(237, 237, 240, .07); border-radius: var(--radius-md);
   font-size: 11px; font-weight: 600; color: var(--n500);
 }
 [data-portal] .py-confirm {
   margin-top: 14px; padding: 14px;
   background: var(--gold-soft);
   border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
-  border-radius: 0;
+  border-radius: var(--radius-md);
 }
 [data-portal] .py-confirm-label {
   font-size: var(--fs-caps-sm); font-weight: 600; letter-spacing: .12em;
@@ -4660,11 +4764,11 @@ button.pill:hover { border-color: var(--gold-line); }
    and because a rounded frame over a QR — itself a grid of squares — reads as
    a filter rather than as a target. */
 [data-portal] .scan-frame {
-  border-radius: 0; border: 3px solid var(--gold); box-shadow: none;
+  border-radius: var(--radius-lg); border: 3px solid var(--gold); box-shadow: none;
 }
 [data-portal] .scan-tip { font-size: 14px; font-weight: 700; }
 [data-portal] .scan-close {
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 255, 255, .4);
   background: rgba(255, 255, 255, .12);
   font-weight: 800;
@@ -4678,7 +4782,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; gap: 14px; align-items: flex-start;
   padding: 15px var(--sp-wrap-x);
   border-top: 1px solid var(--hair);
-  background: none; border-radius: 0;
+  background: none;
 }
 /* Unread is the one thing on this screen that is still owed attention. */
 [data-portal] .notif.is-unread { background: var(--gold-soft); }
@@ -4694,7 +4798,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .notif-x {
   flex: 0 0 auto; width: var(--tap); height: var(--tap);
   display: inline-flex; align-items: center; justify-content: center;
-  background: none; border: 0; border-radius: 0; color: var(--n200); cursor: pointer;
+  background: none; border: 0; border-radius: var(--radius-sm); color: var(--n200); cursor: pointer;
 }
 [data-portal] .notif-x:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
 

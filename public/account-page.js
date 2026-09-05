@@ -1264,14 +1264,17 @@
   function homeBrowse() {
     var cats = homeOrder((state.catalogue || []).slice()).slice(0, 7);
     if (!cats.length) return '';
+    /* Labelled AFTER the slice: tileLabels dedupes across the row, so it has
+       to see exactly the seven that will be drawn. */
+    var labels = tileLabels(cats);
 
     return '<div class="rule is-strong" style="margin-top:22px"></div>' +
       '<div class="sec"><span class="eyebrow">Browse</span></div>' +
       '<div class="cats">' +
-        cats.map(function (cat) {
+        cats.map(function (cat, i) {
           return '<button class="cat" data-category="' + esc(cat._id) + '">' +
             '<span class="cat-ic">' + icon(catIcon(cat.name)) + '</span>' +
-            '<span class="cat-t">' + esc(tileLabel(cat.name)) + '</span>' +
+            '<span class="cat-t">' + esc(labels[i]) + '</span>' +
           '</button>';
         }).join('') +
         '<button class="cat" data-go="categories">' +
@@ -1373,13 +1376,23 @@
    * through to shortCat, which is what it did before.
    *
    * KEPT IN STEP with the app's src/catalogue.ts. One product, two surfaces. */
+  /* ORDER IS THE WHOLE THING, exactly as in catIcon: first hit wins, so the
+     specific rules come before the families that would swallow them. Two of
+     these were the wrong way round and shipped two pairs of identical tiles —
+     "Electrical Services" and "Industrial Electrical & Automation" both drew
+     "Electrical", side by side, and "Interior & Finishing" and "Furniture &
+     Interior" both drew "Interior" one row down. */
   var TILE_LABELS = [
     [/cctv|surveillan/i, 'CCTV'],
     [/air cond|hvac|refrigerat|\bac\b/i, 'AC'],
-    [/interior/i, 'Interior'],
+    // Before /interior/: "Furniture & Interior Services" is furniture.
     [/furnitur|carpent|joiner/i, 'Furniture'],
+    [/interior|finishing/i, 'Interior'],
     [/solar|photovolt/i, 'Solar'],
     [/^web\b|software|\bapp\b|digital/i, 'Web'],
+    // Before /electric/: "Industrial Electrical & Automation" is automation,
+    // which is what catIcon already calls it (a chip, not a lightning bolt).
+    [/automation|instrumentation|plc|control system/i, 'Automation'],
     [/electric/i, 'Electrical'],
     [/plumb/i, 'Plumbing'],
     [/clean/i, 'Cleaning'],
@@ -1393,6 +1406,26 @@
     return shortCat(name);
   }
 
+  /* LABELS FOR A WHOLE ROW, GUARANTEED DISTINCT.
+   *
+   * Shortening is lossy by design, so any two categories can collapse onto one
+   * word, and two tiles reading "Electrical" side by side is worse than a long
+   * label: a long one reads as terse, a repeated one reads as broken.
+   * Reordering the patterns fixes the collisions that exist today; this fixes
+   * the ones an admin creates tomorrow, which is the only version that stays
+   * fixed. A LADDER, not a refusal — the short label, then shortCat, then the
+   * full name — so a collision costs one longer label rather than a wrong one. */
+  function tileLabels(cats) {
+    var used = {};
+    return cats.map(function (c) {
+      var ladder = [tileLabel(c.name), shortCat(c.name), c.name];
+      for (var i = 0; i < ladder.length; i += 1) {
+        if (ladder[i] && !used[ladder[i]]) { used[ladder[i]] = true; return ladder[i]; }
+      }
+      return c.name;
+    });
+  }
+
   /* WHICH SEVEN HOME SHOWS, and in what order. A merchandising decision, not
      an alphabetical accident, and it belongs to EBUTECH rather than to
      whatever order the categories sit in the database.
@@ -1400,16 +1433,17 @@
      A PREFERENCE, NOT A HARDCODED LIST: this only sorts what the server sent.
      A preferred category the server does not have simply is not there, and one
      nobody listed here still appears, after the ones that are. */
-  var HOME_ORDER = [/electric/i, /^web\b|software|digital/i, /solar/i,
-    /cctv|surveillan/i, /air cond|hvac|refrigerat|\bac\b/i, /interior/i,
-    /furnitur|carpent|joiner/i];
+  /* BY THE LABEL, not by a second list of patterns. This was its own set of
+     regexes and they drifted immediately: `/electric/` matched "Industrial
+     Electrical & Automation" and ranked it second, so Automation took the slot
+     Furniture was meant to have. Ranking on the label the tile will actually
+     carry means one list, and the order below reads as what a client sees. */
+  var HOME_ORDER = ['Electrical', 'Web', 'Solar', 'CCTV', 'AC', 'Interior', 'Furniture'];
 
   function homeOrder(cats) {
     function rank(c) {
-      for (var i = 0; i < HOME_ORDER.length; i += 1) {
-        if (HOME_ORDER[i].test(c.name || '')) return i;
-      }
-      return HOME_ORDER.length;
+      var i = HOME_ORDER.indexOf(tileLabel(c.name));
+      return i === -1 ? HOME_ORDER.length : i;
     }
     // Stable: everything unranked keeps the order the server chose.
     return cats.map(function (c, i) { return { c: c, i: i, r: rank(c) }; })

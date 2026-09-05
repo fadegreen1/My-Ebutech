@@ -165,9 +165,11 @@
   account, the four client auth pages, the worker portal and the worker
   sign-in page all run the Swiss system from the app's
   `src/components/swiss.tsx`, ported into the layer at the foot of
-  `portal.css`: **no corner radius** (one exception — the client's own profile
-  photo is a circle, because a face is not a container), **no shadows and no
-  card fills** (a hairline, a 2px rule, or air; where something must be the
+  `portal.css`: **a six-step radius scale** (`--radius-xs 4` through
+  `--radius-lg 20` and `--radius-pill`, matching the app's `src/theme.ts`
+  number for number — the curve rises with the box, and a full-bleed band
+  stays square because it has no corner of its own; see NEW-31 in
+  BACKEND-REQUESTS.md), **no shadows and no card fills** (a hairline, a 2px rule, or air; where something must be the
   loudest thing on the screen it gets a faint gold ground **between two gold
   rules**, which marks without enclosing), **weight carries the hierarchy**
   (800 names a thing, 600 labels it, 400 is prose), and **the accent is rare** —

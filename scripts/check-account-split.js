@@ -842,13 +842,20 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
 
     /* EBUPAY HAS NO SCREEN TITLE, and that is right: the balance IS the
        screen, so a heading above it would be a second thing competing with
-       the one number somebody opened the tab for. It is set larger than any
-       screen title. */
+       the one number somebody opened the tab for. It is therefore set AT
+       display size — the size a screen title would have been.
+       
+       THIS USED TO DEMAND STRICTLY LARGER, and the balance was 58px against a
+       40px title. That was asked to come down, and it should: nothing on this
+       screen is competing with it, so the extra 18px was loudness rather than
+       hierarchy. The app's balance is a flat 40 and this now matches it, which
+       is the point — one client, two devices, one wallet. */
     await go('#/ebupay');
     const pay = await pg.$eval('.wal-amount', (e) => parseFloat(getComputedStyle(e).fontSize));
-    check(pay > plain, `the balance renders at ${Math.round(pay)}px, larger than a screen title`,
+    check(pay >= plain, `the balance renders at ${Math.round(pay)}px, at display size`,
       `the balance renders at ${Math.round(pay)}px against a ${Math.round(plain)}px screen `
-      + 'title — it is the reason somebody opened the tab');
+      + 'title — it is the reason somebody opened the tab, and it has fallen below '
+      + 'the size a heading would have been');
   }
 
   /* Any JS error at all invalidates everything above: a screen that threw
