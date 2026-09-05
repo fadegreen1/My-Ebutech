@@ -260,6 +260,25 @@ through the function, which `scripts/check-cat-icons.js` does: it fails on a
 repeat, a wrong glyph, a glyph the sprite does not define, or the fallback
 doing more than one category's work.
 
+**A tile carries the shortest true name, and the category screen the full one.**
+Home's grid is fixed-width tiles, so "CCTV and Security Systems" wrapped to
+three lines in room for two, and on the app's narrower four-up grid the final
+"l" of "Electrical" dropped to a line of its own. `tileLabel()` shortens: CCTV,
+AC, Interior, Furniture, Web. Nothing is hidden — the full name is at the top of
+the screen one tap away — and a client scanning eight tiles reads eight words
+rather than eight phrases. Unrecognised names fall through to `shortCat`, so a
+category the admin adds tomorrow still gets a sensible tile.
+
+**And the order is EBUTECH's, not the database's.** `homeOrder()` puts
+Electrical, Web, Solar, CCTV, AC, Interior and Furniture first, then More. It is
+a PREFERENCE applied to the live catalogue rather than a hardcoded list: a
+preferred category the server does not have simply is not there, and one nobody
+listed still appears after the ones that are.
+
+**No count under a category's title.** "8 services" told a client how many rows
+are in our database, which is our business rather than theirs, and it was the
+first thing under the heading on every category screen.
+
 ### Tapping who you are talking to opens a screen
 
 `#/pro/<code>`, reached from the EBUCHAT header. The photo large at the top,
@@ -317,20 +336,71 @@ delivery, courier and ride app on the phone — and on a screen whose whole job
 is to make EBUTECH look like a company you would trust with your house, "looks
 like everything else" is the failure.
 
-It reads as a **record** now: an index column in tabular figures, a hairline
-between entries, timestamps right-aligned. Closer to a bill of lading than to a
-progress bar, which is honest, because a booking *is* a record of what was
-agreed and what has happened since. The current entry is the only lit row and
-uses the system's own construction for that (rule 2). It is also the only row
-that carries a **note saying what is now yours to do**: "Work complete" tells
-somebody where the job got to, not that the ball is in their court, and that
-gap is where a booking sits untouched for three days.
+It reads as a **record** now: a hairline between entries, timestamps
+right-aligned. Closer to a bill of lading than to a progress bar, which is
+honest, because a booking *is* a record of what was agreed and what has
+happened since. The current entry is the only lit row and uses the system's own
+construction for that (rule 2). It is also the only row that carries a **note
+saying what is now yours to do**: "Work complete" tells somebody where the job
+got to, not that the ball is in their court, and that gap is where a booking
+sits untouched for three days.
+
+**The left column is a spine, not an index.** It was "01 02 03 04" in tabular
+figures, which tells a reader the position of a step in a list they are not
+counting. A client opening Status wants one thing: how far along is my job. So
+the column draws that instead — a 2px rail with a square mark per step, filled
+behind where the job has got to and hollow in front of it, gold on the current
+mark only while something is live. The whole shape reads before a single word
+does. The stems bleed through the row padding with a negative margin, or the
+rail breaks into dashes at every row boundary.
+
+**Opening Status shows a loader for 1.5 seconds.** A deliberate pause, and it
+earns it: the booking is REFETCHED while the loader is up, because tapping
+Status is the moment somebody most wants the truth and the truth is on the
+server. The floor and the fetch run together, so the wait is whichever is
+slower rather than the sum; below about a second a loader flashes, which reads
+as a glitch rather than as work.
 
 **Times appear on the first entry and nowhere else.** Only the booking's own
 `createdAt` is a real timestamp; every other step would need a `stageTimes`
 payload the tracker does not send, and inventing "Today, 09:40" for an
 assignment nobody recorded is the kind of detail that reads as precision and is
 a guess.
+
+### One card mentions EBUPAY, and mostly none does
+
+Home shows at most **one** prompt about the wallet, and the rules are mostly
+rules about staying quiet — a prompt on every visit is an advert, and an advert
+inside a product people paid for is a reason to stop opening it.
+
+Five states, read from the wallet the server already sends. No new endpoint:
+
+| state | when | says |
+|---|---|---|
+| `stranded` | money in, no PIN | Set your payment PIN |
+| `short` | a bill is due and the balance will not cover it | Top up and pay in one tap |
+| `never-funded` | never had money in it | Pay for jobs in one tap |
+| `empty` | funded before, empty now | Your EBUPAY is empty |
+| — | money and a PIN, or a wallet on hold | nothing |
+
+`stranded` outranks everything: money that arrived and cannot be spent is the
+most urgent thing on the screen, and nothing said so before.
+
+Nothing before the client's first booking. Closing it snoozes it a fortnight
+and the third close retires it for good. Each one disappears on its own when
+its state stops being true. The exception is `short`, which names a bill
+waiting right now and is exempt from both: that is the screen doing its job.
+
+It is a **row in the feed between two hairlines**, not a dialog — a modal over
+Home would be the loudest thing in the product used for the least urgent thing
+in it. Its close is its own target beside the row that navigates, because a
+close inside a clickable row fires the row half the time. Dismissals live in
+`localStorage` and are cleared on sign-out, so one person's "stop asking me"
+does not silence the wallet for the next person on the browser.
+
+**The same decision runs in the app** (`src/ebupayPrompt.ts` there, and
+`scripts/check-prompt.js` proves it with twelve injected faults). One contract,
+in `docs/BACKEND-REQUESTS.md`, that both surfaces read.
 
 ### EBUCHAT has its own tab
 

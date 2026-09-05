@@ -687,6 +687,16 @@ breakdown, so nobody pays a figure without seeing what is behind it, and the one
 place a payment is initiated on either surface. Same on the app and the website,
 screen for screen.
 
+**EBUPAY is mentioned once, or not at all.** Home shows at most one card about
+the wallet, chosen from five states the server's wallet already describes:
+money in with no PIN (the urgent one, and the one nothing said before), a bill
+the balance cannot cover, never funded, funded and now empty, or nothing to say.
+Never before the client's first booking, snoozed a fortnight when closed,
+retired after the third close, and gone on its own once its state stops being
+true. A bill waiting right now is exempt from the snooze, because that is the
+screen doing its job rather than selling anything. The same decision runs on
+both surfaces; the contract is in `docs/BACKEND-REQUESTS.md`.
+
 **A PIN that cannot be recovered is a wallet that can be locked shut.** Four
 digits chosen once and asked for rarely is a thing people forget, so Payment
 settings emails a one-time link to the address on the account: 30 minutes, one

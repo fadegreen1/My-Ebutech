@@ -65,8 +65,39 @@ function codeOf(src) {
 
 /* Every string literal with real words in it. The account SPA builds its markup
    by concatenating strings, so a screen's copy IS its string literals — there
-   is no JSX text to read separately. */
-const LITERAL = /'((?:[^'\\]|\\.){6,}?)'/g;
+   is no JSX text to read separately.
+ *
+ * A SCANNER, NOT A REGEX, and that is the second attempt. `/'([^']+)'/g` looks
+ * right and desynchronises on the first apostrophe inside a DOUBLE-quoted
+ * string — `"don't"` starts a bogus match that swallows everything up to the
+ * next quote, and every real literal after it in the file goes unread. The
+ * check then reported two problems in a file with fifteen. A scanner that
+ * knows which quote it is inside cannot be fooled that way. */
+function literals(src) {
+  const out = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (c !== "'" && c !== '"' && c !== '`') { i += 1; continue; }
+    const quote = c;
+    const start = i;
+    let j = i + 1;
+    let body = '';
+    while (j < src.length) {
+      if (src[j] === '\\') { body += src[j + 1] || ''; j += 2; continue; }
+      if (src[j] === quote) break;
+      // A newline ends an unterminated single/double quoted string: this is a
+      // scanner, not a parser, and a stray quote must not run to the far end
+      // of the file.
+      if (src[j] === '\n' && quote !== '`') break;
+      body += src[j];
+      j += 1;
+    }
+    if (src[j] === quote && body.length >= 6) out.push([body, start]);
+    i = j + 1;
+  }
+  return out;
+}
 
 const findings = { dash: [], long: [] };
 
@@ -76,12 +107,19 @@ for (const relPath of TARGETS) {
   const src = codeOf(fs.readFileSync(file, 'utf8'));
   const lineOf = (idx) => src.slice(0, idx).split('\n').length;
 
-  LITERAL.lastIndex = 0;
-  let m;
-  while ((m = LITERAL.exec(src))) {
-    const raw = m[1].replace(/\\'/g, "'");
-    // Markup, selectors, class names, urls, data attributes: not copy.
-    if (/[<>{}]|^[#./]|\bhttps?:|^[a-z-]+$|^[A-Z_]+$/.test(raw)) continue;
+  for (const [body, at] of literals(src)) {
+    const m = { 1: body, index: at };
+    /* TAGS STRIPPED, NOT SKIPPED. This screen builds its markup by
+       concatenation, so most copy arrives INSIDE a fragment —
+       `'<p class="hint">Card, transfer, USSD or bank — '` is one literal, and
+       skipping anything containing a `<` skipped almost all of the copy on the
+       site while reporting a clean run. Strip the tags and read what is left. */
+    const raw = m[1].replace(/\\'/g, "'").replace(/<[^>]*>/g, ' ');
+    // Selectors, urls, class names, a lone attribute value: not copy.
+    if (/^[#./]|\bhttps?:|^[a-z-]+$|^[A-Z_]+$/.test(raw.trim())) continue;
+    /* A LONE DASH IS A PLACEHOLDER, not prose: it is what a value column shows
+       when there is no value, which is exactly what a dash is for. */
+    if (raw.trim() === '—') continue;
     // Needs at least two real words to be a sentence somebody reads.
     if (!/[a-z]{3}\s+[a-z]{2}/i.test(raw)) continue;
     /* AND IT MUST NOT BE CODE. The literal regex happily spans a fragment of

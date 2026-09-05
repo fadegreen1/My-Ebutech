@@ -105,6 +105,58 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       `${rows.length} rows on the account — the split was supposed to leave it short`);
   }
 
+  /* ── 1b. The EBUPAY prompt on Home ───────────────────────────────────────
+   *
+   * Every rule in this feature is a rule about ABSENCE — not shown before the
+   * first booking, not shown again after it is closed, gone on its own when
+   * the state stops being true — and absence is what a person cannot see by
+   * opening the page. The app's own copy of the decision is proven in
+   * `ebutech-app/scripts/check-prompt.js`; what is proven HERE is that this
+   * surface reaches the same answer, draws it, and forgets it when closed. */
+  console.log('\n1b. The EBUPAY prompt on Home');
+  {
+    // The fixture holds money and has no PIN: the one state that outranks
+    // everything else, because none of that money can be spent.
+    await pg.evaluate(() => fetch('/__wallet/reset', { method: 'POST' }));
+    await go('#/home');
+    await pg.reload({ waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1400);
+
+    const title = await pg.$eval('.hp-title', (e) => e.textContent.trim()).catch(() => '');
+    check(/payment PIN/i.test(title),
+      `a wallet holding money with no PIN says so ("${title}")`,
+      `Home says "${title}" about a balance nobody can spend`);
+
+    const cards = await pg.$$eval('.hp', (e) => e.length);
+    check(cards === 1, 'one card, not two', `${cards} EBUPAY prompts on one screen`);
+
+    /* CLOSING IT MEANS CLOSING IT. The close is its own target, outside the
+       button that navigates — a close inside a clickable row fires the row
+       half the time — so this also proves the two do not overlap. */
+    await pg.click('[data-prompt-x]');
+    await pg.waitForTimeout(400);
+    const after = await pg.$$eval('.hp', (e) => e.length);
+    check(after === 0, 'closing it takes it off the screen',
+      'the card was still there after being closed');
+    const url = await pg.evaluate(() => location.hash);
+    check(!/ebupay|payment-pin/.test(url),
+      'and closing it does not navigate',
+      `closing the card went to "${url}" — the close is firing the row under it`);
+
+    // And it stays closed across a reload, which is the difference between a
+    // dismissal and a thing that forgets by the next morning.
+    await pg.reload({ waitUntil: 'domcontentloaded' });
+    await pg.waitForTimeout(1400);
+    const afterReload = await pg.$$eval('.hp', (e) => e.length);
+    check(afterReload === 0, 'and it stays closed after a reload',
+      'the prompt came back on reload — the dismissal is not being stored');
+
+    // Put the browser back for the sections after this one.
+    await pg.evaluate(() => {
+      try { window.localStorage.removeItem('ebutech_ebupay_prompts_v1'); } catch (e) { /* fine */ }
+    });
+  }
+
   /* ── 2. Settings is a LIST OF DOORS, not a page of contents ──────────
    *
    * It previously held the doors and their contents at once: three switches,

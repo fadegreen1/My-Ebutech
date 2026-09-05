@@ -149,13 +149,13 @@
 
   function naira(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
 
-  // "23 Mbaise Road, Imo" — or just "Imo", or "Remote — delivered online".
+  // "23 Mbaise Road, Imo" — or just "Imo", or "Remote, delivered online".
   // Built by joining what exists rather than concatenating around a comma,
   // because a remote job has no address and the old form of this rendered a
   // bare ", Imo" on the worker's home screen.
   function placeLine(j) {
     if (j && j.isRemote) {
-      return 'Remote — delivered online' + (j.state ? ' · client in ' + j.state : '');
+      return 'Remote, delivered online' + (j.state ? ' · client in ' + j.state : '');
     }
     return [j && j.address, j && j.state].filter(Boolean).join(', ');
   }
@@ -892,7 +892,7 @@
     if (state.jobsError) {
       h += '<div class="empty">' +
         '<div class="empty-title">Could not load your jobs</div>' +
-        '<p class="empty-text">' + esc(state.jobsError) + ' Nothing has been lost — ' +
+        '<p class="empty-text">' + esc(state.jobsError) + ' Nothing has been lost. ' +
           'anything assigned to you is still assigned.</p>' +
         '<button class="btn btn-quiet btn-auto" data-action="reload">Try again</button>' +
       '</div>';
@@ -1029,7 +1029,7 @@
                '</div>' +
                '<p class="hint">Scan the QR in the client\'s message, or ask them for the 6-digit code, then validate before starting.</p>';
       case 'in_progress':
-        return (j.arrivalValidated ? '<p class="hint hint-ok">✓ Arrival validated — work started</p>' : '') +
+        return (j.arrivalValidated ? '<p class="hint hint-ok">✓ Arrival validated, work started</p>' : '') +
                priceForm(j, id);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
@@ -1066,14 +1066,14 @@
         // The same words the client is shown on their bill. A worker typing
         // under "Materials" and a client reading "Material used" is one figure
         // with two names, which is how a query starts.
-        'Material used <span class="faint">— leave empty if none</span></label>' +
+        'Material used <span class="faint">(leave empty if none)</span></label>' +
       '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' +
         'id="mat-' + id + '" data-materials="' + id + '" ' +
         'placeholder="0" aria-label="Cost of materials in naira" ' +
         'value="' + esc(draft.materials || '') + '" />' +
 
       '<label class="field-label" for="note-' + id + '" style="margin-top:14px">' +
-        'What were the materials? <span class="faint">— optional</span></label>' +
+        'What were the materials? <span class="faint">(optional)</span></label>' +
       '<input class="field" type="text" maxlength="200" ' +
         'id="note-' + id + '" data-materials-note="' + id + '" ' +
         'placeholder="Tap, washers, 2m of pipe" aria-label="What the materials were" ' +
@@ -1095,7 +1095,7 @@
       '<button class="btn" style="margin-top:16px" data-action="complete" data-id="' + id + '"' +
         (p ? '' : ' disabled') + '>Job done</button>' +
       '<p class="hint">EBUTECH collects this from the client and pays you ' +
-        'afterwards — never take cash or a transfer into your own account.</p>' +
+        'afterwards. Never take cash or a transfer into your own account.</p>' +
     '</div>';
   }
 
@@ -1119,7 +1119,7 @@
         if (!j.accepted) {
           return '<button class="btn" data-action="accept" data-id="' + id + '">Accept this job</button>' +
                  '<button class="btn btn-ghost" data-action="decline" data-id="' + id + '">Can\'t take this job</button>' +
-                 '<p class="hint">This job is done remotely — nobody travels. When you accept, ' +
+                 '<p class="hint">This job is done remotely, so nobody travels. When you accept, ' +
                  'the client is sent a start code. Ask them for it when you are ready to begin.</p>';
         }
         return '<p class="hint hint-ok">✓ You accepted this job.</p>' +
@@ -1131,7 +1131,7 @@
                '<p class="hint">Message or call the client, agree what you are doing, then ask ' +
                'for their start code. Entering it starts the job.</p>';
       case 'in_progress':
-        return '<p class="hint hint-ok">✓ Start code validated — work started</p>' +
+        return '<p class="hint hint-ok">✓ Start code validated, work started</p>' +
                priceForm(j, id);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
@@ -1321,7 +1321,7 @@
         '<p class="empty-text">' +
           (canSend
             ? 'Anything you agree with ' + esc(String(who).split(' ')[0]) +
-              ' is worth putting in writing — this thread is the record if the ' +
+              ' is worth putting in writing. This thread is the record if the ' +
               'job is ever queried.'
             : 'No messages were sent on this job.') +
         '</p></div>';

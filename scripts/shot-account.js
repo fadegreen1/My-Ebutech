@@ -33,6 +33,9 @@ const SCREENS = [
   ['pay', '#/pay'],
   ['booking-owed', '#/booking/EBU-BILL01'],
   ['payment-pin', '#/payment-pin'],
+  // Home, and Home with the Status ledger open on a booking.
+  ['home', '#/home'],
+  ['booking-status', '#/booking/EBU-BILL01', '[data-status]'],
   // The emailed reset link, opened cold — no pin state, straight to the pad.
   ['payment-pin-reset', '#/payment-pin/STUBTOKEN'],
 ];
@@ -55,7 +58,10 @@ const SCREENS = [
     await pg.waitForTimeout(1400);
     if (click) {
       await pg.click(click);
-      await pg.waitForTimeout(500);
+      /* PAST THE SETTLE. Status shows a loader for 1.5s while it refetches, so
+         a 500ms wait photographed the spinner rather than the thing it is in
+         front of. */
+      await pg.waitForTimeout(2200);
     }
     const file = path.join(OUT, name + '.png');
     await pg.screenshot({ path: file, fullPage: true });

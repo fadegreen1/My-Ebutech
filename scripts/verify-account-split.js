@@ -228,6 +228,37 @@ const FAULTS = [
   ['a dead reset link leaving you on the keypad',
     'js', "      if (e.code === 'RESET_LINK_DEAD') {", '      if (false) {'],
 
+  /* ── The EBUPAY prompt, and the browse tiles ────────────────────────── */
+
+  /* No prompt at all: a client holding money they cannot spend, and nothing on
+     the screen that owns their attention saying so. */
+  ['Home saying nothing about a balance nobody can spend',
+    'js', "    var id = walletState(w, owedTotal);\n    if (!id) return null;",
+    '    var id = null;\n    if (!id) return null;'],
+
+  /* THE NAG. Closing it does nothing, so it is back on the next visit — which
+     is the difference between a prompt and an advert. */
+  ['closing the prompt not being remembered',
+    'js', "      if (Date.now() - (seen.at || 0) < PROMPT_SNOOZE_MS) return null;",
+    '      if (false) return null;'],
+
+  /* Offered to somebody who has never booked: selling a wallet to solve a
+     problem they do not have yet. */
+  ['the prompt offered before the first booking',
+    'js', '    if (!bookings) return null;', '    if (false) return null;'],
+
+  /* A balance that cannot be spent going unmentioned while a lesser state is
+     shown instead. */
+  ['a stranded balance losing its priority',
+    'js', "    if (balance > 0 && !w.hasPin) return 'stranded';",
+    "    if (false) return 'stranded';"],
+
+  /* The close inside the row that navigates, so half the taps meant to dismiss
+     the card open EBUPAY instead. */
+  ['the close swallowed by the row it sits in',
+    'js', "      '<button class=\"hp-x\" data-prompt-x=\"' + esc(p.id) + '\" aria-label=\"Dismiss\">' +",
+    "      '<button class=\"hp-x\" data-go=\"' + esc(p.copy.view) + '\" aria-label=\"Dismiss\">' +"],
+
   /* The spent token left in the address, so a refresh replays a dead link and
      shows an error for something that worked perfectly. */
   ['the spent token left in the address bar',

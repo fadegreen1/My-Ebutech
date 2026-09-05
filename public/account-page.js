@@ -97,6 +97,9 @@
        client who opens it on a finished job keeps it open on that job only,
        which is the useful memory; nothing leaks to the next booking. */
     statusOpen: {},
+    /* Whether the Status ledger is currently loading, per booking. Opening it
+       refreshes the booking behind a loader — see the handler. */
+    statusBusy: {},
     chatDraft: '',
   };
 
@@ -216,6 +219,12 @@
    * and a Try again button rather than an infinite spinner.
    */
   var REQUEST_TIMEOUT_MS = 20000;
+
+  /* How long the Status ledger shows its loader for. It is a floor, not a
+     delay: the booking is refetched underneath it and the wait is whichever of
+     the two takes longer. Below about a second a loader flashes, which reads
+     as a glitch rather than as work. */
+  var STATUS_SETTLE_MS = 1500;
 
   // Failures that are ABOUT A PIN, not about the session — see the 401 guard.
   var PIN_CODES = ['PIN_WRONG', 'PIN_LOCKED', 'PIN_REQUIRED'];
@@ -600,7 +609,7 @@
     in_progress: '',
     completed: 'The work is done. Pay to close this booking.',
     awaiting_payment: 'The work is done. Pay to close this booking.',
-    paid: 'Paid in full — nothing else to do.',
+    paid: 'Paid in full. Nothing else to do.',
     closed: 'This booking is closed.',
   };
 
@@ -749,6 +758,11 @@
       '<div class="rule is-strong"></div>' +
       homeVerify(c) +
       (hp.live ? homeLive(live) : '') +
+      /* Above the bill it may be about, because the prompt for a short balance
+         is how that bill gets paid. Under the same switch as the bill rows:
+         somebody who turned off payment reminders has said what they think of
+         being reminded about payment. */
+      (hp.owed ? homePrompt(all, owed) : '') +
       (hp.owed ? homeOwed(owed) : '') +
       homeBook() +
       (hp.again ? homeAgain(all) : '') +
@@ -779,6 +793,131 @@
      for somebody who books weekly and tracks from the booking screen, and they
      are better placed than we are to say so. Bookings still lists every live
      job either way. */
+  /* ══ THE EBUPAY PROMPT ════════════════════════════════════════════════════
+   *
+   * ONE CARD, and mostly none. The brief was "a smart system that knows what a
+   * client needs to see", and the second half of that matters more than the
+   * first: a prompt on every visit is an advert, and an advert inside a
+   * product people paid for is a reason to stop opening it. So this is a set
+   * of reasons NOT to speak, with the one message that survives them all.
+   *
+   * THE SAME DECISION AS THE APP'S, deliberately: `src/ebupayPrompt.ts` there,
+   * this here, and one contract in docs/BACKEND-REQUESTS.md that both read.
+   * `scripts/check-prompt.js` in the app repo proves the rules and injects
+   * twelve faults; this side is checked by check-account-split.js §1b.
+   *
+   * FIVE STATES, decided from the wallet the server already sends. Nothing new
+   * is fetched and nothing is inferred the server has not said. */
+  var PROMPT_KEY = 'ebutech_ebupay_prompts_v1';
+  var PROMPT_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+  var PROMPT_MAX_DISMISSALS = 3;
+
+  var PROMPT_COPY = {
+    stranded: { title: 'Set your payment PIN',
+      body: 'Your EBUPAY balance cannot be spent until you do.',
+      cta: 'Set a PIN', view: 'payment-pin' },
+    short: { title: 'Top up and pay in one tap',
+      body: 'Your balance does not cover what is due.',
+      cta: 'Add money', view: 'ebupay', urgent: true },
+    'never-funded': { title: 'Pay for jobs in one tap',
+      body: 'Add money to EBUPAY and skip the transfer next time.',
+      cta: 'Set up EBUPAY', view: 'ebupay' },
+    empty: { title: 'Your EBUPAY is empty',
+      body: 'Top up now and your next job is one tap.',
+      cta: 'Add money', view: 'ebupay' },
+  };
+
+  /** Which state this wallet is in, or null when there is nothing to say. */
+  function walletState(w, owedTotal) {
+    if (!w) return null;
+    // A wallet under review is not a wallet to advertise.
+    if (w.status && w.status !== 'active') return null;
+    var balance = Number(w.balance) || 0;
+    // Money in, and no way to spend it. Nothing else here is as urgent.
+    if (balance > 0 && !w.hasPin) return 'stranded';
+    if (owedTotal > 0 && balance < owedTotal) {
+      return (Number(w.lifetimeFunded) || 0) > 0 ? 'short' : 'never-funded';
+    }
+    if ((Number(w.lifetimeFunded) || 0) === 0) return 'never-funded';
+    if (balance === 0) return 'empty';
+    return null;
+  }
+
+  function promptStore() {
+    try { return JSON.parse(window.localStorage.getItem(PROMPT_KEY) || '{}') || {}; }
+    catch (e) { return {}; }
+  }
+
+  /** Record a close. */
+  function dismissPrompt(id) {
+    try {
+      var store = promptStore();
+      var prev = store[id] || {};
+      store[id] = { count: (prev.count || 0) + 1, at: Date.now() };
+      window.localStorage.setItem(PROMPT_KEY, JSON.stringify(store));
+    } catch (e) { /* a prompt that cannot remember is a nuisance, not a bug */ }
+  }
+
+  /** Forget every close. Called when the session ends, so one person's "stop
+      asking me" does not silence the wallet for the next person on this
+      browser. */
+  function clearPrompts() {
+    try { window.localStorage.removeItem(PROMPT_KEY); } catch (e) { /* fine */ }
+  }
+
+  /**
+   * The prompt to draw, or null.
+   *
+   * @param bookings  how many bookings this client has ever made. Zero means
+   *                  they have not needed a wallet yet, and offering one is an
+   *                  advert rather than a help.
+   */
+  function choosePrompt(w, bookings, owedTotal) {
+    var id = walletState(w, owedTotal);
+    if (!id) return null;
+    if (!bookings) return null;
+
+    var base = PROMPT_COPY[id];
+    /* A BILL WAITING NOW IS NOT AN ADVERT. It is only true while that bill
+       exists and vanishes when it is paid, so it is exempt from the snooze and
+       the cap — the screen doing its job rather than selling anything. */
+    if (base.urgent) return { id: id, copy: base };
+
+    var seen = promptStore()[id];
+    if (seen) {
+      if ((seen.count || 0) >= PROMPT_MAX_DISMISSALS) return null;
+      if (Date.now() - (seen.at || 0) < PROMPT_SNOOZE_MS) return null;
+    }
+    return { id: id, copy: base };
+  }
+
+  /* A ROW IN THE FEED, between two rules, in the language of everything else
+     on the screen — not a modal. A dialog over Home would be the loudest thing
+     in the product used for the least urgent thing in it, and the first click
+     of every visit would be closing it. Gold only on the one that names a
+     bill, because the accent is for what is LIVE and what is OWED (rule 4). */
+  function homePrompt(all, owed) {
+    var p = choosePrompt(state.wallet, all.length,
+      owed.reduce(function (t, b) { return t + (Number(b.amount) || 0); }, 0));
+    if (!p) return '';
+    var lit = !!p.copy.urgent;
+
+    return '<div class="hp' + (lit ? ' is-lit' : '') + '">' +
+      '<button class="hp-main" data-go="' + esc(p.copy.view) + '">' +
+        '<span class="hp-ic">' + icon(lit ? 'i-wallet' : 'i-key') + '</span>' +
+        '<span class="hp-body">' +
+          '<span class="hp-title">' + esc(p.copy.title) + '</span>' +
+          '<span class="hp-text">' + esc(p.copy.body) + '</span>' +
+        '</span>' +
+        '<span class="hp-cta">' + esc(p.copy.cta) + '</span>' +
+      '</button>' +
+      /* Its own target, outside the one that navigates: a close inside a
+         clickable row is a close that fires the row half the time. */
+      '<button class="hp-x" data-prompt-x="' + esc(p.id) + '" aria-label="Dismiss">' +
+        icon('i-close') + '</button>' +
+    '</div>';
+  }
+
   var HOME_PREF_KEY = 'ebutech_home_prefs_v2';
   var HOME_PREF_DEFAULTS = { owed: true, again: true, live: true };
   var HOME_PREF_LABELS = [
@@ -1123,7 +1262,7 @@
      theirs. The More tile completes the grid the eye is already in, rather
      than a "See all" link somewhere else that does the same thing. */
   function homeBrowse() {
-    var cats = (state.catalogue || []).slice(0, 7);
+    var cats = homeOrder((state.catalogue || []).slice()).slice(0, 7);
     if (!cats.length) return '';
 
     return '<div class="rule is-strong" style="margin-top:22px"></div>' +
@@ -1132,7 +1271,7 @@
         cats.map(function (cat) {
           return '<button class="cat" data-category="' + esc(cat._id) + '">' +
             '<span class="cat-ic">' + icon(catIcon(cat.name)) + '</span>' +
-            '<span class="cat-t">' + esc(shortCat(cat.name)) + '</span>' +
+            '<span class="cat-t">' + esc(tileLabel(cat.name)) + '</span>' +
           '</button>';
         }).join('') +
         '<button class="cat" data-go="categories">' +
@@ -1214,6 +1353,68 @@
       .replace(/\s*services?$/i, '')
       .replace(/\s*development$/i, '')
       .trim() || name;
+  }
+
+  /* ── The tile label ──────────────────────────────────────────────────────
+   *
+   * A BROWSE TILE IS NARROW, four to a row, and that is the whole constraint:
+   * four to a row is the grid and the grid is the design. So a tile carries
+   * the SHORTEST TRUE NAME and the category's own screen carries the full one.
+   * "CCTV" on the tile, "CCTV and Security Systems" at the top of the screen
+   * it opens. Nothing is hidden; it is one tap from being spelled out, and a
+   * client scanning eight tiles reads eight words instead of eight phrases.
+   *
+   * `shortCat` alone was not enough: it trims "Services" and "Development",
+   * which handles "Web Development" and leaves "Air Conditioning &
+   * Refrigeration" at full length.
+   *
+   * MATCHED ON THE NAME, like catIcon, so a category the admin adds tomorrow
+   * gets a sensible tile without a release. Anything unrecognised falls
+   * through to shortCat, which is what it did before.
+   *
+   * KEPT IN STEP with the app's src/catalogue.ts. One product, two surfaces. */
+  var TILE_LABELS = [
+    [/cctv|surveillan/i, 'CCTV'],
+    [/air cond|hvac|refrigerat|\bac\b/i, 'AC'],
+    [/interior/i, 'Interior'],
+    [/furnitur|carpent|joiner/i, 'Furniture'],
+    [/solar|photovolt/i, 'Solar'],
+    [/^web\b|software|\bapp\b|digital/i, 'Web'],
+    [/electric/i, 'Electrical'],
+    [/plumb/i, 'Plumbing'],
+    [/clean/i, 'Cleaning'],
+    [/security|guard|alarm/i, 'Security'],
+  ];
+
+  function tileLabel(name) {
+    for (var i = 0; i < TILE_LABELS.length; i += 1) {
+      if (TILE_LABELS[i][0].test(name || '')) return TILE_LABELS[i][1];
+    }
+    return shortCat(name);
+  }
+
+  /* WHICH SEVEN HOME SHOWS, and in what order. A merchandising decision, not
+     an alphabetical accident, and it belongs to EBUTECH rather than to
+     whatever order the categories sit in the database.
+
+     A PREFERENCE, NOT A HARDCODED LIST: this only sorts what the server sent.
+     A preferred category the server does not have simply is not there, and one
+     nobody listed here still appears, after the ones that are. */
+  var HOME_ORDER = [/electric/i, /^web\b|software|digital/i, /solar/i,
+    /cctv|surveillan/i, /air cond|hvac|refrigerat|\bac\b/i, /interior/i,
+    /furnitur|carpent|joiner/i];
+
+  function homeOrder(cats) {
+    function rank(c) {
+      for (var i = 0; i < HOME_ORDER.length; i += 1) {
+        if (HOME_ORDER[i].test(c.name || '')) return i;
+      }
+      return HOME_ORDER.length;
+    }
+    // Stable: everything unranked keeps the order the server chose.
+    return cats.map(function (c, i) { return { c: c, i: i, r: rank(c) }; })
+      .sort(function (a, b) { return (a.r - b.r) || (a.i - b.i); })
+      .map(function (x) { return x.c; });
   }
 
   /** "09:12" from an ISO timestamp, in the client's own timezone. */
@@ -1499,7 +1700,16 @@
           '<span class="status-chev' + (open ? ' is-open' : '') + '">' + icon('i-chev') + '</span>' +
         '</button>';
       if (!open) h += '</div>';
-      if (open) {
+      /* A DELIBERATE PAUSE, and worth being honest about: everything the ledger
+         draws is already in memory, so it could paint instantly. It does not,
+         because it FETCHES while it waits — tapping Status is the moment
+         somebody most wants the truth, and the truth is on the server. The
+         floor stops the loader flashing on a fast connection, which is worse
+         than no loader at all; the fetch stops the wait being theatre. */
+      if (open && state.statusBusy[code]) {
+        h += '<div class="status-wait"><span class="status-spin"></span></div></div>';
+      }
+      if (open && !state.statusBusy[code]) {
       h += '<div class="tl" style="margin-top:12px">' + journey.map(function (step, i) {
         var done = i < idx, now = i === idx;
         var settled = now && (d.stage === 'paid' || d.stage === 'closed');
@@ -1532,9 +1742,27 @@
            precision and is a guess. */
         var when = i === 0 ? fmtWhen(d.createdAt) : '';
 
+        /* ── The spine ────────────────────────────────────────────────────
+           A NUMBER IS NOT PROGRESS. This column read "01 02 03 04", which tells
+           somebody the position of a step in a list they are not counting, and
+           a client opening Status wants one thing: how far along is my job. So
+           the numbers are gone and the column draws the answer instead — a rail
+           with a mark per step, filled behind where the job has got to and
+           hollow in front of it. The eye reads the whole shape before it reads
+           a word. Square marks and a 2px rail, the same vocabulary as the rest
+           of this design; gold on the current mark only, and only while
+           something is actually live (rule 4). */
+        var spine = '<span class="tl-spine">' +
+            '<span class="tl-stem' + (i === 0 ? ' is-hidden' : '')
+              + ((done || now) ? ' is-on' : '') + '"></span>' +
+            '<span class="tl-mark"></span>' +
+            '<span class="tl-stem' + (i === journey.length - 1 ? ' is-hidden' : '')
+              + (done ? ' is-on' : '') + '"></span>' +
+          '</span>';
+
         return '<div class="tl-row' + (done ? ' is-done' : '') +
             (now && !settled ? ' is-now' : '') + (settled ? ' is-done' : '') + '">' +
-          '<span class="tl-index">' + (i + 1 < 10 ? '0' : '') + (i + 1) + '</span>' +
+          spine +
           '<span class="tl-body">' +
             '<span class="tl-labelrow">' +
               '<span class="tl-label">' + esc(step.label) + '</span>' +
@@ -1636,7 +1864,7 @@
         '<div class="group-title" style="margin:0 0 8px 0">Payment</div>' +
         '<div class="pay-amount">' + esc(naira(d.payment.amount)) + '</div>' +
         '<div class="small ' + (paid ? '' : 'dim') + '" style="' + (paid ? 'color:var(--success)' : '') + '">' +
-          (paid ? 'Paid — thank you.' : 'Payment requested.') + '</div>' +
+          (paid ? 'Paid. Thank you.' : 'Payment requested.') + '</div>' +
         // Pay HERE, not on the public tracker. This used to be a link to
         // /track, which threw a signed-in client out of their account to do
         // the single most important thing on it — and the account already has
@@ -1720,8 +1948,8 @@
       out += '<a class="btn' + (walletLeads ? ' btn-quiet' : '') +
         '" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
         'href="' + esc(p.checkoutUrl) + '">Make payment ' + icon('i-arrow') + '</a>' +
-        '<p class="hint" style="margin-top:8px">Card, transfer, USSD or bank — ' +
-          'choose on the next screen.</p>';
+        '<p class="hint" style="margin-top:8px">Card, transfer, USSD or bank. ' +
+          'Choose on the next screen.</p>';
     }
     if (!out) {
       out = '<p class="hint" style="margin-top:10px">Payment details are being prepared. ' +
@@ -2407,7 +2635,7 @@
 
     h += '<div class="rule is-strong"></div>' +
       '<p class="hint pro-note">Every EBUTECH professional is identity-checked ' +
-        'before their first job. Ask to see their EBUTECH ID at your door — it ' +
+        'before their first job. Ask for their EBUTECH ID at your door. It ' +
         'is on the booking screen and it must match.</p>';
 
     return h;
@@ -2459,7 +2687,7 @@
         '<p class="empty-text">' +
           (t.canSend
             ? 'Anything you agree with ' + esc(String(who).split(' ')[0]) +
-              ' is worth putting in writing — this thread is the record if it is ever queried.'
+              ' is worth putting in writing. This thread is the record if it is ever queried.'
             : 'No messages were sent on this job.') +
         '</p></div>';
     } else {
@@ -2823,8 +3051,13 @@
     }
 
     var svcs = servicesOf(cat);
-    var head = subHead(shortCat(cat.name),
-      svcs.length + (svcs.length === 1 ? ' service' : ' services'), 'categories');
+    /* THE FULL NAME HERE, and no count under it. Home's tile says "CCTV"
+       because a tile is narrow; this screen has the width to say "CCTV and
+       Security Systems", which is where the short label gets spelled out.
+       The count is gone: "8 services" told a client how many rows are in our
+       database, which is our business rather than theirs, and it was the first
+       thing under the title on every category screen. */
+    var head = subHead(cat.name, '', 'categories');
 
     if (!svcs.length) {
       return head + '<div class="empty">' +
@@ -3020,7 +3253,7 @@
     '</div>';
     if (missing.length) {
       h += '<p class="hint" style="color:var(--danger);margin:-4px 0 14px">' +
-        'Add your ' + esc(missing.join(' and ')) + ' before booking — your professional needs it.</p>';
+        'Add your ' + esc(missing.join(' and ')) + ' before booking. Your professional needs it.</p>';
     }
 
     if (b.repeatFrom) {
@@ -3131,7 +3364,7 @@
         var off = !remote && actives && actives.indexOf(st) === -1;
         return '<option value="' + esc(st) + '"' + (off ? ' disabled' : '') +
           (b.state === st ? ' selected' : '') + '>' + esc(st) +
-          (off ? ' — not available yet' : '') + '</option>';
+          (off ? ' (not available yet)' : '') + '</option>';
       }).join('') + '</select>';
 
     // ── When + what exactly ──
@@ -3437,7 +3670,7 @@
     { title: 'Booking a service', items: [
       ['How do I book a professional?',
        'Tap Book a service on Home, choose what you need, tell us where and when, and send '
-       + 'it. EBUTECH assigns a verified professional to you — you do not pick one from a '
+       + 'it. EBUTECH assigns a verified professional to you. You do not pick one from a '
        + 'list, because we match on who is genuinely available, close to you and rated for '
        + 'that work.'],
       ['How long before someone is assigned?',
@@ -3446,7 +3679,7 @@
        + 'been assigned by the time you need them, message us.'],
       ['Can I ask for the same professional again?',
        'Yes. On a finished booking, tap "Book them again". It is a REQUEST rather than a '
-       + 'booking — they may be busy or working elsewhere that day — so we will tell you if '
+       + 'booking, because they may be busy or working elsewhere that day, so we will tell you if '
        + 'we have to send somebody else.'],
       ['Can I cancel?',
        'Yes, from the booking, up until the professional starts work. Once work has started '
@@ -3455,13 +3688,13 @@
     { title: 'When they arrive', items: [
       ['How do I know the person at my door is really from EBUTECH?',
        'Every professional has an EBUTECH ID. It is on your booking while they are on their '
-       + 'way and at your door — ask to see theirs and check it matches. If it does not, do '
+       + 'way and at your door. Ask for theirs and check it matches. If it does not, do '
        + 'not let them in, and tell us.'],
       ['What is the arrival code for?',
        'It is a 6-digit code we give YOU, not them. Work cannot officially start until you '
        + 'hand it over, so nobody can claim a job they did not do. Give it only to the person '
        + 'actually standing at your door.'],
-      ['The job is remote — is there still a code?',
+      ['The job is remote. Is there still a code?',
        'Yes, and it does the same thing. Nobody is coming to a door, but the code is still '
        + 'how you say you are happy for work to begin.'],
     ] },
@@ -3471,7 +3704,7 @@
        + 'service fee and the cost of any materials, EBUTECH adds its platform fee, and you '
        + 'see all three and the total on your booking before you pay anything.'],
       ['What is the platform fee?',
-       'What EBUTECH charges for running the job — matching you with a vetted professional, '
+       'What EBUTECH charges for running the job: matching you with a vetted professional, '
        + 'holding the payment, and standing behind the work. It is worked out from the '
        + 'service fee only, never from materials.'],
       ['How do I pay?',
@@ -3481,7 +3714,7 @@
       ['Can I pay the professional directly?',
        'No, and you should never be asked to. EBUTECH collects every payment and pays the '
        + 'professional afterwards. Anyone asking you to send money to them personally, or to '
-       + 'any account other than the one on your booking, is breaking our rules — report it '
+       + 'any account other than the one on your booking, is breaking our rules. Report it '
        + 'in your rating and tell us.'],
       ['Where is my receipt?',
        'On the booking, once payment is confirmed. It carries a receipt number that does not '
@@ -3490,24 +3723,24 @@
     { title: 'Messages and afterwards', items: [
       ['Why can I no longer message my professional?',
        'A job’s conversation closes four hours after the work is completed. It stays '
-       + 'readable in EBUCHAT as the record of what was agreed — you just cannot send '
+       + 'readable in EBUCHAT as the record of what was agreed. You just cannot send '
        + 'anything new. If something comes up after that, contact us rather than the '
        + 'professional.'],
       ['Why does the conversation close at all?',
        'A job thread exists to get one job done. Left open it becomes a private line where '
-       + 'the next job gets arranged off the platform — which means no record, no protection '
+       + 'the next job gets arranged off the platform, which means no record, no protection '
        + 'for you, and no way for us to stand behind the work.'],
       ['The work was not right. What now?',
        'Tell us before you rate, while the details are fresh. Your rating and any flag on it '
        + 'go to EBUTECH and count against that professional, but a rating is not a complaint '
-       + '— message us and we will deal with it properly.'],
+       + 'Message us and we will deal with it properly.'],
       ['Does my rating actually do anything?',
        'Yes. It decides who we send next time, for you and for everybody else. Flags for '
        + 'payment diversion or rudeness are reviewed by hand.'],
     ] },
     { title: 'Your account', items: [
       ['Can I sign in with my email and a password?',
-       'Yes, once you have set one — Settings, then Sign-in and security. Accounts created '
+       'Yes, once you have set one. Settings, then Sign-in and security. Accounts created '
        + 'with Google do not have one until you do.'],
       ['How do I stop getting so many notifications?',
        'Settings, then Notification settings. You can switch off offers and keep the ones '
@@ -4113,7 +4346,7 @@
         if (data.wallet) state.wallet = data.wallet;
         pin.busy = false;
         pin.step = null;
-        toast(data.alreadyPaid ? 'That booking is already paid.' : 'Paid — thank you.', 'ok');
+        toast(data.alreadyPaid ? 'That booking is already paid.' : 'Paid. Thank you.', 'ok');
         /* REFETCH BEFORE LANDING, both of them. The booking still says
            "Payment requested" in our cache and the ledger has a row it has
            never seen — and arriving on a screen that contradicts the toast
@@ -4523,6 +4756,13 @@
        client with a job in progress got a Home with no way to book anything
        at all. */
     if (view === 'home' && !state.catalogue) loadCatalogue().then(render);
+    /* THE WALLET, so Home can decide whether to say anything about EBUPAY.
+       Only when there is not already one in memory: the prompt is the least
+       important thing on this screen and must not cost a request every time
+       somebody lands on it. A failure is silent and simply draws no card. */
+    if (view === 'home' && !state.wallet) {
+      loadWallet().then(render).catch(function () {});
+    }
     /* The professional's screen reads the thread's `worker` — rating, jobs
        completed, the photo. Arrived at by a refresh or a bookmark there is no
        thread in memory, so it would render a name and nothing else. */
@@ -4735,6 +4975,14 @@
        because both are a secret being typed and neither should have the page
        showing through it. */
     if (t.closest('[data-fund]')) { fundSheet(); return; }
+    var px = t.closest('[data-prompt-x]');
+    if (px) {
+      /* Closing is an answer. It is remembered for a fortnight, and after the
+         third close for good — see choosePrompt. */
+      dismissPrompt(px.dataset.promptX);
+      render();
+      return;
+    }
     if (t.closest('[data-pin-set]')) { startPin(); return; }
     var forgotEl = t.closest('[data-pin-forgot]');
     if (forgotEl) {
@@ -4851,7 +5099,24 @@
         ? FINISHED_STAGES.indexOf(dd && dd.stage) === -1
         : state.statusOpen[sc];
       state.statusOpen[sc] = !wasOpen;
+      if (wasOpen) {
+        // Folding: nothing to load, and a spinner left behind would be waiting
+        // for a screen nobody is looking at.
+        state.statusBusy[sc] = false;
+        render();
+        return;
+      }
+      /* OPENING. The floor and the fetch run TOGETHER, so the wait is however
+         long the slower of the two is rather than the sum of them. */
+      state.statusBusy[sc] = true;
       render();
+      Promise.all([
+        loadDetail(sc).catch(function () {}),
+        new Promise(function (r) { setTimeout(r, STATUS_SETTLE_MS); }),
+      ]).then(function () {
+        state.statusBusy[sc] = false;
+        render();
+      });
       return;
     }
 
@@ -5257,6 +5522,10 @@
       confirm: 'Sign out', danger: true,
     }).then(function (okd) {
       if (okd === null) return;
+      /* One person's "stop asking me" must not silence the wallet for the next
+         person on this browser, so the prompt's dismissals go with the
+         session — the same rule the app follows on sign-in and sign-out. */
+      clearPrompts();
       api('POST', AUTH + '/logout').catch(function () {}).then(function () {
         location.href = '/home';
       }, function () { location.href = '/home'; });

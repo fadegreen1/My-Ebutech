@@ -3544,13 +3544,64 @@ button.pill:hover { border-color: var(--gold-line); }
   border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
 }
 [data-portal] .tl-row.is-now + .tl-row { border-top: 0; }
-[data-portal] .tl-index {
-  width: 24px; flex: 0 0 auto;
-  font-size: 12px; font-weight: 600; line-height: 18px;
-  letter-spacing: .04em; color: var(--n100);
+/* ── The spine ─────────────────────────────────────────────────────────────
+   A NUMBER IS NOT PROGRESS. This column read "01 02 03 04", which tells
+   somebody the position of a step in a list they are not counting; a client
+   opening Status wants one thing, which is how far along their job is. So the
+   column draws the answer: a rail with a mark per step, filled behind where
+   the job has got to and hollow in front of it. The whole shape reads before a
+   single word does.
+
+   24px wide, exactly the column the numbers occupied, so nothing else on the
+   row had to move. `align-self: stretch` lets the two stems fill whatever
+   height the label needs — a two-line label keeps its rail unbroken. */
+[data-portal] .tl-spine {
+  width: 24px; flex: 0 0 auto; align-self: stretch;
+  display: flex; flex-direction: column; align-items: center;
+  /* BLEEDING THROUGH THE ROW'S PADDING. `align-self: stretch` fills the
+     CONTENT box, so with `padding: 13px 0` on the row the rail stopped 13px
+     short at each end and the whole column read as a row of short dashes
+     rather than as one line. Negative margins of exactly the padding put the
+     stems back edge to edge, so consecutive rows join. */
+  margin-top: -13px; margin-bottom: -13px;
 }
-[data-portal] .tl-row.is-done .tl-index { color: var(--n200); }
-[data-portal] .tl-row.is-now .tl-index { color: var(--gold); font-weight: 800; }
+/* The lit row is padded differently, so its bleed has to match or the rail
+   steps in and out at the one row everybody is looking at. */
+[data-portal] .tl-row.is-now .tl-spine { margin-top: -15px; margin-bottom: -15px; }
+[data-portal] .tl-stem { width: 2px; flex: 1; min-height: 6px; background: var(--hair); }
+[data-portal] .tl-stem.is-on { background: var(--n200); }
+[data-portal] .tl-stem.is-hidden { background: transparent; }
+/* Three marks, separated by size and fill rather than by colour alone — the
+   same rule the labels follow. */
+[data-portal] .tl-mark {
+  width: 9px; height: 9px; margin: 3px 0; flex: 0 0 auto;
+  border: 1.5px solid var(--n100); background: transparent; border-radius: 0;
+}
+[data-portal] .tl-row.is-done .tl-mark { background: var(--n300); border-color: var(--n300); }
+[data-portal] .tl-row.is-now .tl-mark {
+  width: 13px; height: 13px; margin: 1px 0;
+  background: var(--gold); border-color: var(--gold);
+}
+/* A finished job needs no special mark: `settled` already adds `is-done` to
+   its last row, so it fills in the neutral ramp rather than in gold, which is
+   exactly right — nothing on it is live and nothing is owed (rule 4). */
+/* Any leftover number markup must not draw half of the old design. */
+[data-portal] .tl-index { display: none; }
+
+/* The loader in front of the ledger, given roughly the height the steps will
+   occupy so the card does not jump when they arrive. */
+[data-portal] .status-wait {
+  display: flex; align-items: center; justify-content: center;
+  padding: 34px 0;
+}
+[data-portal] .status-spin {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2px solid var(--hair); border-top-color: var(--gold);
+  animation: auth-spin .8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .status-spin { animation-duration: 2.4s; }
+}
 [data-portal] .tl-body { flex: 1; min-width: 0; }
 [data-portal] .tl-labelrow { display: flex; align-items: center; gap: 8px; }
 /* Weight, not colour, separates the three states (rule 3): a future entry is
@@ -3574,6 +3625,62 @@ button.pill:hover { border-color: var(--gold-line); }
 /* The dot rail is gone. Any leftover markup must not draw half of it. */
 [data-portal] .tl-dot,
 [data-portal] .tl-line { display: none; }
+
+/* ── The EBUPAY prompt ─────────────────────────────────────────────────────
+   A ROW IN THE FEED between two hairlines, not a dialog. A modal over Home
+   would be the loudest thing in the product used for the least urgent thing in
+   it, and the first click of every visit would be closing it.
+
+   The one that names a bill sits on the faint gold ground the rest of the app
+   uses for what is owed. No card and no shadow: a ground between two edges. */
+[data-portal] .hp {
+  display: flex; align-items: center;
+  padding-left: var(--sp-wrap-x); padding-right: 6px;
+  border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+}
+[data-portal] .hp.is-lit {
+  background: var(--gold-soft);
+  border-top-color: var(--gold-line); border-bottom-color: var(--gold-line);
+}
+[data-portal] .hp-main {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 13px;
+  padding: 14px 0;
+  background: none; border: 0; text-align: left; cursor: pointer; color: inherit;
+  font: inherit;
+}
+[data-portal] .hp-ic {
+  width: 36px; height: 36px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,.05); color: var(--n400);
+}
+[data-portal] .hp-ic svg { width: 18px; height: 18px; }
+[data-portal] .hp.is-lit .hp-ic { background: var(--gold-halo); color: var(--gold); }
+/* `min-width: 0` on the flex CHILD as well: without it the body refuses to
+   shrink below its content and the whole row overflows on a 360px phone. */
+[data-portal] .hp-body { flex: 1; min-width: 0; display: block; }
+[data-portal] .hp-title {
+  display: block; font-size: 14px; font-weight: 800; color: var(--text);
+  letter-spacing: -.011em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal] .hp-text {
+  display: block; font-size: 12.5px; color: var(--n300); margin-top: 2px; line-height: 1.3;
+}
+[data-portal] .hp-cta {
+  flex: 0 0 auto; font-size: 12.5px; font-weight: 800; color: var(--n400);
+}
+[data-portal] .hp.is-lit .hp-cta { color: var(--gold); }
+/* Its own target, outside the one that navigates: a close inside a clickable
+   row is a close that fires the row half the time. 34px is the smallest thing
+   a thumb finds reliably. */
+[data-portal] .hp-x {
+  width: 34px; height: 34px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: 0; cursor: pointer; color: var(--n200);
+}
+[data-portal] .hp-x svg { width: 15px; height: 15px; }
+[data-portal] .hp-x:hover { color: var(--text); }
 
 /* ── Money ─────────────────────────────────────────────────────────────────
    `is-total` makes it the last line: heavier, larger, and the only one a
