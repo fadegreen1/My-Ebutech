@@ -1463,10 +1463,13 @@ button.pill:hover { border-color: var(--gold-line); }
 /* Phones only. On a desktop the rail is the navigation and there is nothing
    to get out of the way of — the conversation sits beside the list instead. */
 @media (max-width: 899px) {
+  /* THE SHELL IS NOT THIS RULE'S JOB ANY MORE. `chat-open` used to strip the
+     top bar and the tabs itself, which is how the product ended up with three
+     different mechanisms for the same idea. EbuPortal.chrome() marks a
+     conversation `off` like every other task, and what is left here is the
+     part that is genuinely about a conversation: pinning to the visual
+     viewport so the keyboard cannot cover the composer. */
   body.chat-open { overflow: hidden; }
-  body.chat-open .topbar,
-  body.chat-open .tabs { display: none; }
-  body.chat-open .main { padding-top: 0; }
   body.chat-open .wrap { padding: 0; max-width: none; }
 
   body.chat-open .chat-thread {
@@ -2295,14 +2298,17 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] body[data-view="chats"] .topbar-brand,
 [data-portal] body[data-view="chat"] .topbar-brand { display: none; }
 
-[data-portal] body[data-view="ebupay"] .topbar,
-[data-portal] body[data-view="account"] .topbar,
-/* AND THE KEYPAD. `.pin-screen` is fixed and covers the whole viewport, so
-   the bar was still THERE underneath it — invisible, and every control on it
-   still focusable and clickable. A sweep found three dead controls on that
-   screen; a keyboard user would have found three links that appear to do
-   nothing while they are typing a PIN. */
-[data-portal] body[data-view="payment-pin"] .topbar {
+/* THE COLLAPSED BAR — `chrome-min`, set by EbuPortal.chrome() rather than by a
+   list of view names here. It used to be exactly this rule with three
+   `body[data-view="…"]` selectors on it, which meant the shell's behaviour was
+   defined in the stylesheet, one screen at a time, and nothing could check it.
+
+   The ELEMENT survives so its `env(safe-area-inset-top)` padding still holds
+   the content out of a notch. Only its contents, its height and its border go.
+   The contents FADE rather than vanish, because on a portal where the screen
+   is replaced wholesale a bar that blinks out is the one thing on screen that
+   moved without being asked to. */
+[data-portal] body.chrome-min .topbar {
   min-height: 0;
   padding-top: env(safe-area-inset-top);
   padding-bottom: 0;
@@ -2311,9 +2317,19 @@ button.pill:hover { border-color: var(--gold-line); }
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-[data-portal] body[data-view="ebupay"] .topbar > *,
-[data-portal] body[data-view="account"] .topbar > *,
-[data-portal] body[data-view="payment-pin"] .topbar > * { display: none; }
+/* Hidden with `visibility`, never `opacity` alone — a control you cannot see
+   must not be tabbable or announced either. The delay lets the fade finish
+   before it leaves the accessibility tree. */
+[data-portal] .topbar > * {
+  transition: opacity .18s ease, visibility 0s linear 0s;
+}
+[data-portal] body.chrome-min .topbar > * {
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, .18s;
+  /* The bar has no height left, so its children must not hold one open. */
+  position: absolute;
+}
 [data-portal] .icon-btn {
   width: var(--tap); height: var(--tap);
   background: none; border: 1px solid var(--rule); color: var(--text);
@@ -5350,8 +5366,8 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; align-items: center;
   padding: 10px var(--sp-wrap-x) 0;
 }
-body.bare [data-portal="worker"] .jdet-top,
-body.bare .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); }
+body.chrome-off [data-portal="worker"] .jdet-top,
+body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); }
 /* 34px, not the 40px masthead display size: a service name is prose and runs
    to three or four words, where a screen title is one. */
 [data-portal="worker"] .jdet-title { font-size: 30px; line-height: 1.1; }
@@ -5422,27 +5438,67 @@ body.bare .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); }
    to 13px or it steps in and out at the one row everybody is looking at. */
 [data-portal="worker"] .tl-row.is-now .tl-spine { margin-top: -13px; margin-bottom: -13px; }
 
-/* ── A screen that owns the screen ─────────────────────────────────────────
+/* ══ A SCREEN THAT OWNS THE SCREEN ════════════════════════════════════════
  *
- * `bare` strips the shell: no top bar, no tab bar, no rail. Settings uses it.
+ * `chrome-off`: no top bar, no tab bar. Set by EbuPortal.chrome() for every
+ * screen the table there calls a TASK — a form, a conversation, a PIN keypad,
+ * settings, a payout account, an ID card.
  *
  * WHY. Everything the shell offers is a way to LEAVE, and somebody who has
- * opened settings has arrived. It is also the screen where a mis-tap costs the
- * most — duty, the payout account, sign out — and the tab bar sat directly
- * under the sign-out row. A back control is the only exit a screen like this
- * needs, and it is in the screen rather than around it.
+ * opened one of these has arrived. On settings it is also the screen where a
+ * mis-tap costs the most — duty, the payout account, sign out — and the tab
+ * bar sat directly under the sign-out row. A back control is the only exit a
+ * screen like this needs, and it is IN the screen rather than around it.
+ *
+ * PHONES AND TABLETS, NOT DESKTOPS, and this settled a disagreement rather
+ * than inventing a rule. `bare` (the worker's settings) hid the shell at every
+ * width; `chat-open` (a conversation) hid it below 900px only, with the
+ * argument written on it: "on a desktop the rail is the navigation and there
+ * is nothing to get out of the way of". That argument is right. On a 1440px
+ * screen nothing is competing for the space, so taking the navigation away is
+ * a loss with no gain — and the two halves of one product behaving differently
+ * is the thing this whole pass exists to stop.
  *
  * Deliberately NOT `overflow: hidden` like `chat-open`: a conversation pins
  * itself to the visual viewport because of the keyboard, and settings is an
  * ordinary scrolling page that simply has no chrome.
- *
- * Every breakpoint, not just phones. On a desktop the rail is the navigation,
- * and the argument for getting out of the way is the same one.
  */
-body.bare .topbar,
-body.bare .tabs { display: none; }
-body.bare .main { padding-top: 0; }
-body.bare .wrap { padding-bottom: 40px; }
+@media (max-width: 899px) {
+  /* The top bar is GONE rather than collapsed here, unlike `chrome-min`: a
+     focused screen brings its own header, and that header carries its own
+     safe-area padding (see the rule below). Two insets stacked would push the
+     content down twice. */
+  body.chrome-off .topbar { display: none; }
+  body.chrome-off .main { padding-top: 0; }
+  /* Nothing is reserving the bottom edge any more. */
+  body.chrome-off .wrap { padding-bottom: 40px; }
+
+  /* THE BAR LEAVES, IT DOES NOT BLINK OUT. `transform` composites and reflows
+     nothing; `visibility` is what actually takes it out of the tab order and
+     the accessibility tree, and it waits for the slide so the bar is still
+     there while it moves and gone the instant it lands. The curve and the
+     260ms are the scroll auto-hide's, so the bar moves the same way whichever
+     reason it is leaving for. */
+  body.chrome-off .tabs {
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform .26s cubic-bezier(.4, 0, .2, 1), visibility 0s linear .26s;
+  }
+
+  /* THE SCREEN'S OWN HEADER NOW CLEARS THE NOTCH, because the top bar was
+     doing it. `.detail-head` pads 18px flat, which is right under a bar and
+     puts a back button under the camera without one. Only while the chrome is
+     off, so nothing changes on the screens that keep their bar. */
+  body.chrome-off .detail-head {
+    padding-top: calc(18px + env(safe-area-inset-top));
+  }
+}
+
+/* Someone who asked for less motion still gets the space back — the bar
+   arrives and leaves instead of sliding. */
+@media (max-width: 899px) and (prefers-reduced-motion: reduce) {
+  body.chrome-off .tabs { transition: none; }
+}
 
 /* A credential is one word however many hyphens it has. "EBW-56TA6NXZ" wrapped
    at its hyphen on a narrow phone and read as two broken pieces of a string. */

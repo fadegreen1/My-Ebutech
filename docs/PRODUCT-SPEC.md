@@ -664,6 +664,27 @@ product; money and identity end the row.
 That is the line every app people already use draws, which is why somebody can
 find a setting in one they have never opened before.
 
+**The interface follows the task, on both surfaces.** Navigation and controls
+are on screen when they help and gone when they do not, and **nothing is hidden
+for the look of it**. A screen is either a PLACE you navigate from, which keeps
+the bar, or a TASK you complete and leave, which sheds it: a booking, a
+professional and a category are places even though they are deep; a form, a
+conversation, the PIN keypad and settings are tasks. On a desktop a task keeps
+the rail, because nothing is competing for the space there. Two things a screen
+that sheds the bar MUST have, and both are invisible when they are missing: its
+own way back, and its own safe-area padding for it — the top bar was providing
+both, and a screen with neither is a trap that looks completely normal in a
+screenshot.
+
+The website holds this in one table (`CHROME` in `portal-chrome.js`), the app in
+its route structure plus `src/escapeLock.ts`; both sides have a check that
+fails on the other's mistake. Two rules ride with it: **an exit that would lie
+is not on screen** (the ways out of a payment or a booking go away while the
+request is in flight, because leaving cancels nothing and only stops the person
+finding out), and **nothing slides over a screen a wrong tap damages** (the
+in-app banner stays off the PIN keypad; the notification is in the feed either
+way).
+
 **Settings holds doors, never their contents.** It shipped once with the Home
 switches, two explanatory paragraphs and every legal document open on it at
 once — the account's own failure repeated one level down. Each subject is now a

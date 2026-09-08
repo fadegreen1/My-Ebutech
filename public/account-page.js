@@ -4963,6 +4963,14 @@
        you are. */
     document.body.dataset.view = state.view;
 
+    /* AND WHAT THE SHELL SHOULD DO ABOUT IT. One call, one table
+       (EbuPortal.CHROME), for both portals — the top bar and the tabs used to
+       be decided by a handful of `body[data-view="…"]` rules in the stylesheet
+       and a `classList.toggle('bare')` in the worker, which is how a
+       conversation, a settings screen and a PIN keypad ended up with three
+       different answers to the same question. */
+    P.chrome('account', state.view);
+
     // undefined is a real answer here: the screen belongs to no tab, so
     // nothing is selected. See TAB_FOR.
     var tab = TAB_FOR[state.view];

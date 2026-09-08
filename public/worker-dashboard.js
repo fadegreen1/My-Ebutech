@@ -2501,21 +2501,23 @@
     P.chatMode(['chats', 'chat'].indexOf(state.view) !== -1,
               state.view === 'chat' && !!state.param);
 
-    /* ── SETTINGS OWNS THE SCREEN TOO ──────────────────────────────────────
+    /* ── AND WHAT THE SHELL SHOULD DO ABOUT THIS SCREEN ────────────────────
      *
-     * No wordmark, no bell, no portrait, no tab bar: one back control and the
-     * settings. Everything the shell offers is a way to LEAVE, and somebody
-     * who has opened settings has arrived — a screen for changing things is a
-     * poor place to be shown four other places to be. It is also the screen
-     * where a mis-tap costs the most (duty, payouts, sign out), and the tab
-     * bar sits directly under the sign-out row.
+     * One call, one table (EbuPortal.CHROME), shared with the client account.
+     * This used to be `classList.toggle('bare', view === 'settings')` — one
+     * screen, named here, while the account decided the same question with
+     * `body[data-view="…"]` rules in the stylesheet and the conversation
+     * decided it a third way. Three mechanisms, three answers, and the worker
+     * came off worst: theirs was the one conversation in the product that kept
+     * BOTH bars, so the composer and the tab bar stacked on the bottom edge.
      *
-     * `bare` rather than a second copy of the chat rules: the two want exactly
-     * the same thing from the shell, and the difference is only that a
-     * conversation also takes over the scroll. */
-    document.body.classList.toggle('bare', state.view === 'settings');
-    // Leaving puts the bar back, in case a scroll had hidden it on the way in.
-    if (state.view !== 'settings') document.body.classList.remove('tabs-hidden');
+     * Settings, the payout account and the ID card join it. The argument is
+     * the same one that was written here for settings: everything the shell
+     * offers is a way to LEAVE, and somebody who has opened one of these has
+     * arrived. On settings it is also the screen where a mis-tap costs the
+     * most — duty, payouts, sign out — and the tab bar sat directly under the
+     * sign-out row. */
+    P.chrome('worker', state.view);
     P.bindAvatars(viewEl);
     var form = document.getElementById('chatForm');
     if (form) P.composer(form, function () { sendChat(form); });

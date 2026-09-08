@@ -4545,3 +4545,58 @@ returning developer their own form back, that a real POST with no documents is
 refused, and — the one that matters — that for **all 40 seeded professions the
 server demands exactly the set the form asked for**. `verify-apply-shape.js`
 breaks ten of those on purpose; all ten are caught.
+
+---
+
+## Context-aware UI — one rule, two surfaces, no API change
+
+**Nothing here needs the backend.** It is recorded because it is a design rule
+the app session has to hold as well, and because both halves now enforce it
+with a check that will fail on the other one's mistake.
+
+**The rule:** navigation and controls are on screen when they help and gone
+when they do not, and **nothing is hidden for the look of it**.
+
+### Website
+
+`CHROME` in `public/portal-chrome.js` is the ONE table both portals ask.
+`P.chrome(portal, view)` is called from `render()` in `account-page.js` and
+`worker-dashboard.js`, and those are the only two places either page says
+anything about the shell. Three states: `full` (top bar + tabs, a PLACE),
+`chrome-min` (tabs, top bar collapsed, a root screen a brand and a bell add
+nothing to), `chrome-off` (neither, a TASK you complete and leave).
+
+The line is "a place" against "a task", not shallow against deep: a booking, a
+professional, a category, the wallet history and the worker's job stay `full`;
+a form, a conversation, the PIN keypad, the payout account and settings are
+`off`. A screen marked `off` must carry its own back control and its own
+`env(safe-area-inset-top)` padding, because the top bar was providing both.
+On a desktop a focused screen keeps the rail — nothing is competing for the
+space there.
+
+Held by `scripts/check-context-chrome.js` (26 client screens, 11 worker),
+broken ten ways by `scripts/verify-context-chrome.js`.
+
+### App (`fadegreen1/ebutech-app`)
+
+Structurally the same rule, differently expressed, because expo-router already
+gives it most of the way: a screen inside `(tabs)/` keeps the bar, everything
+else pushes over the whole tab navigator and has none. What the app added:
+
+- **every route declared** in its group's `<Stack>`, so a screen has actually
+  been asked how it should be entered;
+- **one motion for both halves** — the worker stack declared no `animation`
+  while the client declared `slide_from_right`;
+- **an exit that would lie is not on screen**: while a request that cannot be
+  taken back is in flight (the PIN keypad moving money, the booking form
+  creating a job) `src/escapeLock.ts` takes the back gesture and the Android
+  hardware button, and `ScreenHeader`'s `busy` fades the arrow it draws and
+  stops it answering. Leaving cancels nothing — this server finishes either
+  way — so the only thing a swipe changed was whether the client found out;
+- **the in-app banner stays off the PIN keypad**, because a tappable card over
+  four digits somebody is typing navigates away mid-payment. Nothing is lost:
+  `utils/push.js record` writes every notification to the in-app feed
+  independently of push, so it is waiting in Alerts either way.
+
+Held by `scripts/check-context-ui.js`, broken eleven ways by
+`scripts/verify-context-ui.js`.

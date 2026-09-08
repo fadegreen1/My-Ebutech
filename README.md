@@ -1118,6 +1118,84 @@ still matched the flush 56px bar it replaced, and the last line of the safety
 notice ended 2px above it: nothing clipped, nothing overlapped, and no
 screenshot review would have called it.
 
+### The shell follows the task, not the depth
+
+Both portals now ask ONE table what to show. `CHROME` in `portal-chrome.js`
+holds every screen on both sides, and `P.chrome(portal, view)` is called from
+`render()` in `account-page.js` and `worker-dashboard.js` — the only place
+either page says anything about the shell.
+
+**Three states, and every screen is one of them:**
+
+| state | what is on screen | what it is for |
+| --- | --- | --- |
+| `full` | the top bar and the tabs | a PLACE you navigate from |
+| `chrome-min` | the tabs, top bar collapsed to its safe-area inset | a root screen a brand and a bell add nothing to |
+| `chrome-off` | neither | a TASK you complete and leave |
+
+**The line between `full` and `off` is "a place" against "a task", not
+"shallow" against "deep".** A booking, a professional, a category, the wallet
+history and the worker's job are all deep and all stay `full`: you arrived to
+look around, and the bar is how you go somewhere else. A form, a conversation,
+a PIN keypad, the payout account and settings are tasks: the bar is either
+irrelevant while you are in one or actively dangerous, as it was sitting
+directly under the worker's sign-out row. The screens deliberately left `full`
+are listed in a comment beside the table so the next person does not "finish
+the job" and take the navigation away from six places you go to look around.
+
+This replaced three one-off answers that did not agree with each other:
+`body[data-view="ebupay"]` stripping the top bar by stylesheet selector,
+`body.bare` stripping everything at EVERY width (so a 1280px desktop lost its
+rail for no reason), and `body.chat-open` stripping everything on phones only.
+The last of those states the right rule, so it won: **a focused screen sheds
+the shell on a phone and keeps the rail on a desktop**, where nothing is
+competing for the space and losing the navigation costs more than the focus
+gains.
+
+**Two things a screen marked `off` MUST have, and both are invisible when they
+are missing:**
+
+- **its own way back.** The top bar was providing it. A screen with no bar and
+  no back control is a trap that looks completely normal in a screenshot.
+- **its own `env(safe-area-inset-top)` padding.** The top bar was providing
+  that too, so a focused header without it puts its back button under the
+  camera on an iPhone and nowhere else.
+
+**The bar leaves, it does not blink out.** `chrome-off` slides `.tabs` down by
+`transform` and then sets `visibility: hidden` — the transform is the motion,
+and the visibility is what takes the controls off it out of the tab order. A
+transform alone leaves every control on the bar focusable underneath a
+full-screen keypad, which is what the client's `payment-pin` did.
+
+Verify with `node scripts/check-context-chrome.js`, which drives all 26 client
+screens and all 11 worker ones and asserts, for each: the state matches the
+table, a focused screen carries a back control, nothing it hid is still
+reachable by keyboard, the bar has a transition on `transform`, scrolling a
+root screen still gets the bar out of the way, coming back from a focused
+screen brings it with you, and a desktop keeps its rail.
+`node scripts/verify-context-chrome.js` breaks ten things on purpose and
+requires the check to see every one.
+
+One of those ten had to be replaced, which is worth recording. It originally
+deleted the `tabs-hidden` reset inside `chrome()`, and the check MISSED it —
+correctly. **That reset has three siblings**: `autoHideTabs` resets on
+hashchange, `measure()` shows the bar inside the top zone, and a reversal of
+scroll direction shows it too. Every view change trips at least one, so
+removing any single line — or the first two together — leaves the body class
+byte-for-byte identical. That was measured both ways rather than argued about.
+A property that survives every single-line deletion cannot be verified by
+deleting a single line, and a fault nothing can observe says nothing about the
+check, so it is gone rather than left sitting as a permanent MISSED. Its slot
+now holds a plausible tuning edit — raise the 12px threshold until the bar
+never hides at all — which section 3 does catch, and which matters because
+"the bar came back" is trivially true of a bar that never moved.
+
+Section 3 was rewritten at the same time. It navigated with `page.goto`, which
+reloads the document and throws every body class away, so the stale-class
+scenario it existed for could never happen and it passed no matter what was
+deleted. It navigates by hash now, the way the portals really do, and it
+asserts the bar actually hid before asserting it came back.
+
 **Type weight is a token scale**, deliberately one notch lighter than a typical
 bold scale (the same move the app made in `src/theme.ts`): `--fw-display`,
 `--fw-heading`, `--fw-label`, `--fw-medium`, `--fw-caps`, `--fw-figure` on

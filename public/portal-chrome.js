@@ -24,6 +24,116 @@
     });
   }
 
+  /* ══ WHAT THE SHELL DOES ON EACH SCREEN ═══════════════════════════════════
+   *
+   * The interface should adapt to what somebody is DOING, rather than keeping
+   * every control on screen at all times. Before this there was no system for
+   * that, just three one-off answers that did not agree with each other:
+   *
+   *   · `body[data-view="ebupay"]` and `="account"` stripped the top bar
+   *   · `body.bare` stripped everything, on the worker's settings, at EVERY
+   *     width
+   *   · `body.chat-open` stripped everything, on a conversation, on PHONES
+   *     ONLY — "on a desktop the rail is the navigation and there is nothing
+   *     to get out of the way of"
+   *
+   * The last of those states the right rule, so it is the one that wins: a
+   * focused screen sheds the shell on a phone and keeps the rail on a desktop,
+   * where there is no competition for the space and losing the navigation is
+   * a bigger loss than the focus is a gain.
+   *
+   * THREE STATES, and every screen in both portals is one of them.
+   *
+   *   full   the top bar and the tabs. A place you navigate FROM.
+   *   min    the tabs, and a top bar collapsed to its safe-area inset. A root
+   *          screen that a brand, a booking CTA and a bell add nothing to.
+   *   off    neither. A TASK you complete and leave.
+   *
+   * THE LINE BETWEEN `full` AND `off` is "a place" against "a task", not
+   * "shallow" against "deep". A booking, a professional, a category and the
+   * wallet history are all deep and all stay `full`: they are places, you
+   * arrived to look around, and the bar is how you go somewhere else. A form,
+   * a conversation, a PIN keypad and settings are tasks: the bar is either
+   * irrelevant while you are in one or actively dangerous, as it was sitting
+   * directly under the worker's sign-out row.
+   *
+   * A SCREEN MARKED `off` MUST CARRY ITS OWN WAY BACK, and its own
+   * `env(safe-area-inset-top)` padding for it, because the top bar was
+   * providing both. check-context-chrome.js asserts exactly that for every
+   * screen in this table — without it, marking a screen `off` is how you build
+   * a trap or put a back button under a notch.
+   */
+  var CHROME = {
+    account: {
+      /* Root tabs whose top bar says nothing they do not. EBUPAY opens with a
+         balance that has to be read in one glance; the account opens with a
+         face and a name, and the bell is a row on it. */
+      ebupay: 'min',
+      account: 'min',
+
+      /* Tasks. */
+      chat: 'off',           // a reply, with a composer on the bottom edge
+      'payment-pin': 'off',  // four digits, full-screen, nothing else to do
+      book: 'off',           // a form; the same reasoning as /apply
+      settings: 'off',       // arrived on purpose, and Delete account is on it
+      'home-settings': 'off',
+      'payment-settings': 'off',
+      profile: 'off',
+      addresses: 'off',
+      security: 'off',
+      legal: 'off',
+      care: 'off',
+    },
+    worker: {
+      chat: 'off',           // was the ONE conversation in the product that
+                             // kept both bars, so the composer and the tabs
+                             // stacked on the bottom edge
+      settings: 'off',
+      payout: 'off',         // bank details: a form where a typo costs money
+      id: 'off',             // a credential held up to a client at the door
+    },
+  };
+
+  /* Screens that are deliberately NOT `off` although they are deep, recorded
+     so the next person does not "finish the job" and take the navigation away
+     from four places you go to look around rather than to do something:
+     booking, pro, category, categories, search, alerts, notifications, pay,
+     wallet-history, wallet-receipt, and the worker's job, profile and
+     notifications. */
+
+  /**
+   * Put the shell into the state this screen asks for.
+   * Called from render() on both portals — the ONE place either of them says
+   * anything about the shell.
+   */
+  function chrome(portal, view) {
+    var mode = (CHROME[portal] || {})[view] || 'full';
+    var body = document.body;
+    body.classList.toggle('chrome-min', mode === 'min');
+    body.classList.toggle('chrome-off', mode === 'off');
+    /* A STALE `tabs-hidden` IS A BAR THAT NEVER COMES BACK. The scroll
+       auto-hide leaves that class on the body, and a screen with no bar to
+       hide never removes it — so scrolling down on Home and then going back
+       to it from a focused screen used to arrive with the navigation already
+       gone and nothing able to bring it back until you scrolled again.
+
+       IT HAS THREE SIBLINGS, and that is deliberate rather than sloppy:
+       `autoHideTabs` resets on hashchange, `measure()` shows the bar inside
+       the top zone, and a reversal of scroll direction shows it too. Every
+       view change trips at least one. Removing any single one of them — this
+       line included, and the first two together — leaves the body class
+       byte-for-byte identical, which was measured rather than assumed.
+
+       So do not read a passing check as evidence that THIS line is doing the
+       work, and do not delete it on the grounds that the check stays green:
+       the check stays green for all four, which is the point. It costs one
+       classList call and it puts the guarantee in the function that decides a
+       screen is focused. `verify-context-chrome.js` records why it stopped
+       trying to break this one. */
+    if (mode === 'off') body.classList.remove('tabs-hidden');
+    return mode;
+  }
+
   /* ── The collapsing rail ──────────────────────────────────────────────────
      Desktop only — a phone has a tab bar, and there is nothing to collapse.
      The choice is stored per portal, because someone can reasonably want the
@@ -169,6 +279,10 @@
          navigation on a screen that cannot scroll. */
       if (window.innerWidth > PHONE_MAX
           || document.body.classList.contains('chat-open')
+          /* A focused screen has no bar to hide, and letting the scroll
+             handler write `tabs-hidden` there leaves it set for the screen
+             AFTER it. */
+          || document.body.classList.contains('chrome-off')
           || document.body.classList.contains('map-home')) {
         acc = 0;
         show();
@@ -669,6 +783,8 @@
   }
 
   window.EbuPortal = {
+    chrome: chrome,
+    CHROME: CHROME,
     rail: rail,
     statusMessage: statusMessage,
     failureMessage: failureMessage,
