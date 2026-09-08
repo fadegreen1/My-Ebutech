@@ -81,8 +81,6 @@
       profile: 'off',
       addresses: 'off',
       security: 'off',
-      legal: 'off',
-      care: 'off',
     },
     worker: {
       chat: 'off',           // was the ONE conversation in the product that
@@ -96,10 +94,20 @@
 
   /* Screens that are deliberately NOT `off` although they are deep, recorded
      so the next person does not "finish the job" and take the navigation away
-     from four places you go to look around rather than to do something:
+     from the places you go to look around rather than to do something:
      booking, pro, category, categories, search, alerts, notifications, pay,
      wallet-history, wallet-receipt, and the worker's job, profile and
-     notifications. */
+     notifications.
+
+     CUSTOMER CARE AND THE LEGAL PAGES ARE ON THAT LIST, and they were briefly
+     not. Both are long reading screens — care carries nineteen questions —
+     and reading is not a task you complete and leave; you finish an answer
+     and then go somewhere, which is what the bar is for. Taking it away also
+     took away the one mechanism that already solved the space problem there:
+     `autoHideTabs` gets the bar out of the way while you scroll and hands it
+     back when you stop. `check-tab-autohide.js` found this, because `#/care`
+     is the screen it uses to measure the scroll rule and a screen with no bar
+     cannot demonstrate one sliding. */
 
   /**
    * Put the shell into the state this screen asks for.

@@ -2305,9 +2305,13 @@ button.pill:hover { border-color: var(--gold-line); }
 
    The ELEMENT survives so its `env(safe-area-inset-top)` padding still holds
    the content out of a notch. Only its contents, its height and its border go.
-   The contents FADE rather than vanish, because on a portal where the screen
-   is replaced wholesale a bar that blinks out is the one thing on screen that
-   moved without being asked to. */
+
+   `display: none` on the contents, NOT a fade to `visibility: hidden`. The
+   fade was tried and reverted: `visibility` leaves the children in the box
+   model, so absolutely positioned inside a bar with no height left they
+   overhang the content beneath it — invisible, but taking up room and painting
+   over the top of the screen. There is nothing to fade anyway; the whole view
+   is replaced in the same frame. */
 [data-portal] body.chrome-min .topbar {
   min-height: 0;
   padding-top: env(safe-area-inset-top);
@@ -2317,19 +2321,9 @@ button.pill:hover { border-color: var(--gold-line); }
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-/* Hidden with `visibility`, never `opacity` alone — a control you cannot see
-   must not be tabbable or announced either. The delay lets the fade finish
-   before it leaves the accessibility tree. */
-[data-portal] .topbar > * {
-  transition: opacity .18s ease, visibility 0s linear 0s;
-}
-[data-portal] body.chrome-min .topbar > * {
-  opacity: 0;
-  visibility: hidden;
-  transition-delay: 0s, .18s;
-  /* The bar has no height left, so its children must not hold one open. */
-  position: absolute;
-}
+/* Gone from the layout, not merely from sight: a control you cannot see must
+   not be tabbable, announced, or holding a bar open that has no height left. */
+[data-portal] body.chrome-min .topbar > * { display: none; }
 [data-portal] .icon-btn {
   width: var(--tap); height: var(--tap);
   background: none; border: 1px solid var(--rule); color: var(--text);
