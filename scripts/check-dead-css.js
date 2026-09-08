@@ -500,6 +500,40 @@ function scopedSelectors(cssText) {
     if (box) { await box.type('chidi'); await page.waitForTimeout(400); }
   });
 
+  /* ── THE BUTTON SEQUENCE, BOTH ENDINGS ────────────────────────────────
+   *
+   * `idle → working → done` and `idle → working → failed` are states a sweep
+   * that only walks and clicks never reaches: the happy path lands on `done`
+   * for a moment and then the view changes, and nothing on a working stub ever
+   * refuses. So both are driven on purpose here.
+   *
+   * These could have gone in EXPECTED_UNMATCHED instead, and that would have
+   * been the wrong trade: adding a selector to that list is a claim that the
+   * rule is unreachable, and this one is reachable — it is on the control
+   * somebody presses to save their own name. An exemption would have meant
+   * `.btn.is-failed` could be deleted, or misspelt, and nothing would say so.
+   */
+  await visit('#/profile', async () => {
+    const save = await page.$('form button[type="submit"]');
+    if (!save) return;
+    await save.click();
+    // `done` is a moment: catch it before the view moves on.
+    await page.waitForTimeout(120);
+  });
+
+  /* THE REFUSAL. The stub answers everything, so the failure is made by
+     failing the request itself rather than by finding an input the server
+     dislikes — what is under test is the button's state, not the server's
+     validation. */
+  await page.route('**/api/client/me', (route) => route.abort());
+  await visit('#/profile', async () => {
+    const save = await page.$('form button[type="submit"]');
+    if (!save) return;
+    await save.click();
+    await page.waitForTimeout(500);
+  });
+  await page.unroute('**/api/client/me');
+
   /* THE TWO EBUPAY SHEETS. Adding money and setting a PIN are sheets rather
      than screens — one account number and three fields are not worth a route
      and a back stack — so a sweep that only walks hashes never sees either,

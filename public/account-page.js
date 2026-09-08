@@ -5897,9 +5897,16 @@
     api('PATCH', CLIENT + '/me', { fullName: name, phone: phone, email: email })
       .then(function (d) {
         if (d && d.data && d.data.client) state.client = d.data.client;
+        /* THE CONFIRMATION HAS TO BE SEEN. `go('account')` used to run in this
+           same tick, which tears down the form and the button with it — so
+           "Saved" existed in the DOM for zero frames and the state was
+           decoration. check-dead-css.js is what found it: the rule styled
+           nothing, on a sweep that pressed the button.
+           One `control` step is long enough to read a word and short enough
+           that nobody notices waiting. */
         P.btnState(btn, 'done', { done: 'Saved' });
         toast('Saved.', 'ok');
-        go('account');
+        setTimeout(function () { go('account'); }, 420);
       })
       .catch(function (err) {
         toast(err.message, 'error');
@@ -5918,9 +5925,11 @@
       state: form.querySelector('#aState').value.trim(),
     }).then(function (d) {
       if (d && d.data) state.client.addresses = d.data;
+      /* Same as the profile form: render() replaces the button, so the
+         confirmation needs a beat to exist in. */
       P.btnState(btn, 'done', { done: 'Saved' });
       toast('Address saved.', 'ok');
-      render();
+      setTimeout(render, 420);
     }).catch(function (err) {
       toast(err.message, 'error');
       P.btnState(btn, 'failed');
