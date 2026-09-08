@@ -5185,24 +5185,53 @@ button.pill:hover { border-color: var(--gold-line); }
   background: var(--gold); color: #000; font-weight: 800;
 }
 
+/* THE ROW IS ARRANGED AGAINST TWO EDGES.
+   `align-items: flex-start` here meant every line shrank to its own content
+   and started at the left, so the stage pill sat wherever the category ended
+   — a different x on every row, which is what read as scattered. `stretch`
+   gives all three lines the full width, and the right-hand items then have an
+   edge of their own to sit against. */
 [data-portal="worker"] .jrow-b {
   flex: 1; min-width: 0;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
 }
+/* NOWRAP, deliberately. Wrapping dropped the pill onto its own line under a
+   left-aligned category the moment a name got long ("Air Conditioning
+   Services" plus "Needs an answer" plus a badge overflows 360px), and a pill
+   hanging under an eyebrow is the scattering at its worst. The category
+   truncates instead; the pill never moves. */
 [data-portal="worker"] .jrow-top {
-  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 9px; flex-wrap: nowrap;
 }
+[data-portal="worker"] .jrow-cat {
+  flex: 0 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+[data-portal="worker"] .jrow-state {
+  flex: 0 0 auto; margin-left: auto;
+  display: flex; align-items: center; gap: 8px;
+}
+/* One line, and an ellipsis rather than a wrap, on all three: a list reads
+   down the left edge, and a row that grows to five lines stops the eye doing
+   that. Uniform row heights are most of what "arranged" means here. */
 [data-portal="worker"] .jrow-service {
   font-size: 16px; font-weight: 700; letter-spacing: -.014em; color: var(--text);
   line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* One line, and an ellipsis rather than a wrap: a list reads down the left
-   edge, and a row that grows to three lines stops the eye doing that. */
+/* The address line and the money share a line, because they are the two halves
+   of the same question: who and where, and what it is worth. The amount used
+   to be a fourth item stranded under the address on the left edge. */
+[data-portal="worker"] .jrow-foot {
+  display: flex; align-items: baseline; gap: 12px;
+}
 [data-portal="worker"] .jrow-sub {
+  flex: 1 1 auto; min-width: 0;
   font-size: 12.5px; color: var(--n300); line-height: 1.35;
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 [data-portal="worker"] .jrow-amt {
+  flex: 0 0 auto;
   font-size: 13px; font-weight: 700; color: var(--n400);
   font-variant-numeric: tabular-nums;
 }
@@ -5267,6 +5296,30 @@ body.bare .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); }
 [data-portal="worker"] .jpay-warn .jpay-t { color: var(--danger); }
 /* Nothing due yet, and nothing to look at. */
 [data-portal="worker"] .jpay-off .jpay-t { color: var(--n300); font-weight: 700; }
+
+/* ── The lit ledger row, in ink ────────────────────────────────────────────
+ *
+ * THE ACCENT IS INK ON THIS SIDE. The current step is a faint gold ground
+ * between two 2px gold rules, which is right for a CLIENT: Status is the one
+ * thing on their booking screen and the construction appears once in the whole
+ * account. On the worker panel it is the exact shape the rebuild took off five
+ * screens, and the job screen was born carrying it — the no-bracket check
+ * never saw it, because `#/job/<id>` was not in the list of screens it walks.
+ * It is now, so this had to become true rather than merely unlooked-at.
+ *
+ * Nothing is lost by it: the 13px gold MARK and the heavier, full-strength
+ * label were doing the marking already. What goes is the furniture.
+ */
+[data-portal="worker"] .tl-row.is-now {
+  background: none;
+  padding: 13px 0; margin: 0;
+  border-top: 1px solid var(--hair); border-bottom: 0;
+}
+[data-portal="worker"] .tl-row:first-child.is-now { border-top: 0; }
+[data-portal="worker"] .tl-row.is-now + .tl-row { border-top: 1px solid var(--hair); }
+/* The rail bleeds by exactly the row's padding, so it follows the padding back
+   to 13px or it steps in and out at the one row everybody is looking at. */
+[data-portal="worker"] .tl-row.is-now .tl-spine { margin-top: -13px; margin-bottom: -13px; }
 
 /* ── A screen that owns the screen ─────────────────────────────────────────
  *

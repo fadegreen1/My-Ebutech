@@ -44,10 +44,21 @@ const check = (cond, good, why) => (cond ? ok(good) : bad(why));
    rather than the bar are in here too: they are the ones most likely to be
    forgotten when a rule changes, because nothing in the navigation points at
    them any more. */
+/* `#/job/j-billing` IS THE ONE THAT WAS MISSING, and it mattered: the job
+   screen is the newest in the panel and the only one carrying the status
+   ledger, so the gold bracket the rebuild took off five screens was sitting
+   there un-looked-at from the day the screen was born. A rule enforced
+   everywhere except where nobody thought to look is worse than no rule. */
 const HASHES = [
   '#/home', '#/jobs', '#/earnings', '#/chats', '#/chat/job-remote',
+  '#/job/j-billing', '#/job/j-remote',
   '#/profile', '#/account', '#/settings', '#/id', '#/payout', '#/notifications',
 ];
+
+/* The job screen holds a deliberate one-second loader (JOB_LOAD_FLOOR_MS), so
+   550ms measures the spinner and not the screen — which would have let the
+   bracket through a second time, on a technicality. */
+const settle = (hash) => (hash.indexOf('#/job/') === 0 ? 1750 : 550);
 
 (async () => {
   const browser = await chromium.launch({ executablePath: EXEC });
@@ -95,7 +106,7 @@ const HASHES = [
     const offenders = [];
     for (const hash of HASHES) {
       await page.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(550);
+      await page.waitForTimeout(settle(hash));
       const found = await page.evaluate(() => {
         /* The gold, as the browser paints it. Read off the token rather than
            hardcoded, so moving the palette does not silently disable this. */
@@ -247,7 +258,7 @@ const HASHES = [
        that is actually wrong with it: it is showing the wrong screen. */
     const textOf = async (hash) => {
       await page.goto(BASE + hash, { waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(550);
+      await page.waitForTimeout(settle(hash));
       return page.evaluate(() => {
         const v = document.querySelector('#view');
         return ((v && v.innerText) || '').replace(/\s+/g, ' ').trim();

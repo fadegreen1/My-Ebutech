@@ -185,7 +185,10 @@
   stays square because it has no corner of its own; see NEW-31 in
   BACKEND-REQUESTS.md), **no shadows and no card fills** (a hairline, a 2px rule, or air; where something must be the
   loudest thing on the screen it gets a faint gold ground **between two gold
-  rules**, which marks without enclosing), **weight carries the hierarchy**
+  rules**, which marks without enclosing — **on the client side only**: on the
+  worker panel that construction had reached six screens at once and stopped
+  marking anything, so there the accent is ink, and `check-worker-panel.js`
+  measures it as a computed style across every worker screen), **weight carries the hierarchy**
   (800 names a thing, 600 labels it, 400 is prose), and **the accent is rare** —
   gold marks what is live and what is owed, and nothing else.
 

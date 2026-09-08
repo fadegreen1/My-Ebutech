@@ -195,6 +195,48 @@ somebody is watching them do it) and **Settings**. `check-worker-panel.js`
 asserts the count exactly, so a duplicate coming back is a failure rather than a
 diff nobody reads.
 
+### A list has two edges
+
+Jobs used to render every job in full, so the first fix was to make a row a
+summary and put the job on `#/job/<id>`. That was right and it was not enough:
+the row was still one column hanging off the left edge, and its top line ran
+the category, the stage pill and the unread badge together in that order. So
+the pill started wherever the category happened to end — 147px on the web job,
+166px on the electrical one, 90px on plumbing. Three rows, three positions,
+nothing lining up down the screen. That is what "the text is scattered"
+describes, and no amount of spacing fixes it, because the problem is that there
+is only one edge to read against.
+
+The row is arranged against **both** edges now. What the job IS reads down the
+left (category, service, client and place); what STATE it is in and what it is
+WORTH sit against the right — the stage pill on the first line, the amount on
+the third, both flush. Three lines, none of them wrapping, every row the same
+height. Measured at 360 and 390 with long real-world content (a 25-character
+category, a full Owerri address, ₦185,000): the pill's right edge lands on the
+same pixel on every row, and nothing overflows.
+
+Three rules make it hold rather than look right on the fixture:
+
+- `.jrow-b` is `align-items: stretch`, not `flex-start`. With `flex-start`
+  every line shrinks to its own content, which is what let the pill wander.
+- `.jrow-top` is `nowrap`. Wrapping dropped the pill onto its own line under a
+  left-aligned category as soon as a name got long, and a pill hanging under an
+  eyebrow is the scattering at its worst. The category truncates instead.
+- The unread badge sits **inside** the pill's left, so the pill's right edge is
+  the hard edge whether or not there are messages.
+
+The category eyebrow is **grey, not gold**. It is on every row, so a gold one
+marked the finished plumbing job as loudly as the two a client is waiting on —
+one accent per row, and it is the pill. Same change in the app
+(`app/(worker)/(tabs)/jobs.tsx`), which already had the two-column shape.
+
+The line under the title is about the **jobs**, not the worker. It read
+"1 live now · Software Developer · Imo · EBW-0012" — a trade, a state and a
+worker number, on the one screen where none of them is the question. It reads
+"2 need an answer · 3 jobs" now; waiting outranks live, because a client is
+sitting there un-answered, and only one of the two gets the dot. The worker
+number lives behind the portrait, on the ID card and on Settings.
+
 ### Weight is the design, so 800 is too much of it
 
 Both families are VARIABLE — Archivo `100 900`, IBM Plex `100 700` — so weight
@@ -285,7 +327,19 @@ it had reached six places here — at which point it marked nothing. The faint
 gold GROUND stays where a block genuinely is the only thing on the screen; the
 bars came off, as a `[data-portal="worker"]` override, because the rule that
 draws them lives in the shared layer above. `scripts/check-worker-panel.js`
-measures it as a computed style on all 11 worker screens.
+measures it as a computed style on all 13 worker screens.
+
+**13, not 11: `#/job/<id>` was not on that list.** The job screen is the newest
+in the panel and the only one carrying the status ledger, whose current step is
+a faint gold ground between two 2px gold rules — the exact construction the
+rebuild took off five screens. It had been sitting there since the day the
+screen was born, with a green check beside it, because nothing walked the
+screen. Both job hashes are in `HASHES` now, the ledger's lit row is ink on
+this side (`.tl-row.is-now` keeps its gold mark and its heavier label and loses
+the furniture), and `verify-worker-panel.js` renames the override to prove the
+check would see it come back. The check waits 1750ms on a `#/job/` hash rather
+than 550, because that screen holds a deliberate one-second loader and the
+shorter wait measures the spinner.
 
 **The worker portal's theme toggle is gone**, and that is the one deliberate
 loss in bringing it across. The argument for keeping it was that a worker is

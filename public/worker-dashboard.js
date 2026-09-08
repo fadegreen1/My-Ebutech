@@ -969,10 +969,31 @@
 
   function viewJobs() {
     var d = derived();
-    var w = state.worker || {};
     var live = d.active.filter(function (j) {
       return ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
     }).length;
+
+    /* THE LINE UNDER THE TITLE IS ABOUT THE JOBS, not about the worker. It
+       read "1 live now · Software Developer · Imo · EBW-0012" — a trade, a
+       state and a worker number, four unrelated items on the one screen where
+       none of them is the question being asked. Who you are lives behind your
+       portrait and on your ID card. This screen answers "what is on my plate".
+
+       Waiting outranks live, because a client is sitting there un-answered.
+       Only one of the two gets the dot and the colour, so the line has one
+       thing to read rather than three competing. */
+    var waiting = d.all.filter(function (j) {
+      return j.stage === 'assigned' && !j.accepted;
+    }).length;
+    var lead = waiting
+      ? waiting + (waiting === 1 ? ' needs an answer' : ' need an answer')
+      : (live ? live + ' live now' : '');
+    var meta = (lead
+      ? '<span class="mast-live"><span class="dot"></span>' + esc(lead) + '</span>'
+      : '') +
+      (d.all.length
+        ? (lead ? ' · ' : '') + esc(d.all.length + (d.all.length === 1 ? ' job' : ' jobs'))
+        : '');
 
     /* THE SAME MASTHEAD THE ACCOUNT USES — a 40px title and one line under it,
        and NO brand eyebrow: the sticky top bar above already carries EBUTECH,
@@ -983,18 +1004,7 @@
        number mean nothing within a week. */
     var h = '<div class="wmast">' +
       '<h1 class="wmast-title">Jobs</h1>' +
-      /* THE WORKER NUMBER DOES NOT BREAK. "EBW-56TA6NXZ" wrapped at its hyphen
-         into "EBW-" and "56TA6NXZ" on a narrow phone, which reads as two
-         pieces of a broken string rather than as one credential. Its own span,
-         with nowrap: the line before it can wrap all it likes. */
-      '<p class="wmast-meta">' +
-        (live ? '<span class="mast-live"><span class="dot"></span>' + live + ' live now</span> · ' : '') +
-        esc([w.profession, w.state].filter(Boolean).join(' · ')) +
-        (w.workerNumber
-          ? (w.profession || w.state ? ' · ' : '') +
-            '<span class="nobreak">' + esc(w.workerNumber) + '</span>'
-          : '') +
-      '</p>' +
+      (meta ? '<p class="wmast-meta">' + meta + '</p>' : '') +
     '</div>';
     h += '<div class="rule is-strong"></div>';
 
@@ -1329,30 +1339,51 @@
       ? '<span class="pill pill-stage is-waiting">Needs an answer</span>'
       : stagePill(j.stage);
 
+    /* ── THE ROW HAS TWO EDGES, NOT ONE ───────────────────────────────────
+     *
+     * Everything used to hang off the left edge in one column, and the top
+     * line ran the category, the stage and the unread badge together in that
+     * order. So the pill started wherever the category happened to end: at
+     * 147px on the web job, 166px on the electrical one, 90px on plumbing.
+     * Three rows, three positions, nothing lining up down the screen — which
+     * is exactly what "the text is scattered" describes. The amount had the
+     * same problem one line lower, a fourth item stranded under the address.
+     *
+     * So the row is arranged against BOTH edges now. What the job IS reads
+     * down the left; what STATE it is in and what it is WORTH sit against the
+     * right, in a column of their own. Neither line wraps, every row is the
+     * same height, and the list reads as a list.
+     */
     return '<button class="jrow" data-job-open="' + esc(j.id) + '">' +
       '<span class="jrow-b">' +
         '<span class="jrow-top">' +
+          /* Grey, not gold. The category is on every row, so a gold one was
+             marking the finished plumbing job as loudly as the two a client
+             is waiting on. One accent per row, and it is the pill. */
           (j.service && j.service.category
-            ? '<span class="eyebrow is-accent is-sm">' + esc(j.service.category) + '</span>'
+            ? '<span class="eyebrow is-sm jrow-cat">' + esc(j.service.category) + '</span>'
             : '') +
-          pill +
-          /* Beside the stage rather than on a line of its own underneath: a
-             single badge in an otherwise empty footer row read as an orphan,
-             and unread messages are a state of the job, which is what this
-             line is for. */
-          (unread
-            ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>'
-            : '') +
+          /* The right-hand cluster. The badge goes INSIDE the pill's left so
+             the pill's right edge is the hard edge on every row, whether or
+             not there are unread messages. */
+          '<span class="jrow-state">' +
+            (unread
+              ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>'
+              : '') +
+            pill +
+          '</span>' +
         '</span>' +
         '<span class="jrow-service">' +
           esc((j.service && (j.service.specific || j.service.category)) || 'Service') +
         '</span>' +
-        '<span class="jrow-sub">' +
-          esc([(j.client && j.client.name), where].filter(Boolean).join(' · ')) +
+        '<span class="jrow-foot">' +
+          '<span class="jrow-sub">' +
+            esc([(j.client && j.client.name), where].filter(Boolean).join(' · ')) +
+          '</span>' +
+          (j.quotedAmount
+            ? '<span class="jrow-amt">' + esc(naira(j.quotedAmount)) + '</span>'
+            : '') +
         '</span>' +
-        (j.quotedAmount
-          ? '<span class="jrow-amt">' + esc(naira(j.quotedAmount)) + '</span>'
-          : '') +
       '</span>' +
       '<span class="jrow-go">' + icon('i-chev') + '</span>' +
     '</button>';
@@ -1991,7 +2022,11 @@
 
     h += '<div class="wmast">' +
       '<h1 class="wmast-title">Settings</h1>' +
-      '<div class="wmast-meta">' + esc(w.workerNumber || 'Your account') + '</div>' +
+      /* A CREDENTIAL DOES NOT BREAK. "EBW-56TA6NXZ" wrapped at its hyphen into
+         "EBW-" and "56TA6NXZ" on a narrow phone, which reads as two pieces of
+         a broken string rather than as one number. */
+      '<div class="wmast-meta"><span class="nobreak">' +
+        esc(w.workerNumber || 'Your account') + '</span></div>' +
     '</div>';
     h += '<div class="rule is-strong"></div>';
 

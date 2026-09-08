@@ -49,6 +49,19 @@ const FAULTS = [
 [data-portal="worker"] .idcard,`,
     to: `[data-portal="worker"] .idcard,`,
   },
+  /* THE ONE THE CHECK USED TO BE BLIND TO. The status ledger's lit row is a
+     gold band between two 2px gold rules for a client, and the worker portal
+     overrides it back to ink. Renaming the override's selector puts the band
+     back on the job screen — which the check only sees now that `#/job/<id>`
+     is one of the screens it walks. */
+  {
+    what: 'the gold band back on the job screen ledger',
+    rel: 'public/portal.css',
+    from: `[data-portal="worker"] .tl-row.is-now {
+  background: none;`,
+    to: `[data-portal="worker"] .tl-row.is-not-now {
+  background: none;`,
+  },
   {
     what: 'the whole worker de-banding override deleted',
     rel: 'public/portal.css',
