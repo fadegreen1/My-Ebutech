@@ -28,6 +28,8 @@ const WalletEntry = require('../models/WalletEntry');
 const wallet = require('../utils/wallet');
 const paystack = require('../utils/paystack');
 const logger = require('../utils/logger');
+const AppError = require('../utils/AppError');
+const escapeRegex = require('../utils/escapeRegex');
 /* Rule 1: the checkout's callback comes back to a path this file does not get
    to invent. Both of these resolve it. */
 const baseUrl = require('../utils/baseUrl');
@@ -88,6 +90,43 @@ function entryView(e) {
     channel: e.channel || null,
     note: e.note || null,
     at: e.postedAt || e.createdAt,
+    /* THE ROW HAS TO BE ABLE TO OPEN. Without an id on the summary there is no
+       way to reach the receipt, which is the whole of "tapping a transaction
+       shows the detail" — and `id` was already here, so this only records why
+       it must stay. */
+    reference: e.reference || null,
+  };
+}
+
+/**
+ * One transaction, in the detail a receipt needs.
+ *
+ * `balanceBefore` IS DERIVED, not stored. It is exactly `balanceAfter - amount`
+ * for a posted entry, and a second stored copy of a number already in the row
+ * is a second copy that can disagree with the first — on a ledger, that is the
+ * disagreement nobody can resolve three weeks later. Null for an entry that
+ * never posted, because nothing moved and there is no "before" to state.
+ */
+function entryDetailView(e) {
+  const posted = e.status === 'posted' && e.balanceAfterKobo != null;
+  return {
+    ...entryView(e),
+    balanceBefore: posted
+      ? wallet.koboToNaira(e.balanceAfterKobo - e.amountKobo)
+      : null,
+    /* Paystack's own reference, so a client chasing a transfer with their bank
+       can quote the same string EBUTECH and Paystack see. */
+    gatewayReference: e.gatewayReference || null,
+    /* Why a refused payment was refused, in the words the ledger recorded. */
+    failureReason: e.failureReason || null,
+    /* A refund is a DECISION by a member of staff, so it carries the reason
+       they gave. `actorAdmin` itself is deliberately not exposed — a client
+       does not need the name of the employee who approved it, and putting a
+       staff member's identity on a customer-facing receipt is a way to get
+       one of them contacted directly. */
+    decisionNote: e.kind === 'refund' && e.reason ? e.reason : null,
+    createdAt: e.createdAt,
+    postedAt: e.postedAt || null,
   };
 }
 
@@ -100,16 +139,287 @@ exports.getWallet = async (req, res, next) => {
 };
 
 /* ── GET /api/client/wallet/entries ─────────────────────────────────────── */
+/* ── THE HISTORY, AND WHY IT IS MORE THAN A LIMIT ──────────────────────────
+ *
+ * This endpoint used to take one parameter — a limit, capped at 100 — and
+ * return the newest rows. That is a "recent activity" strip, not a history:
+ * "how much did I spend in August", "where did that ₦20,000 go", "show me the
+ * one that failed" and "find reference PSK-…" were all unanswerable, and a
+ * client with two years of EBUPAY use could not reach their own eleventh page.
+ * A wallet whose history stops at 100 rows is a wallet you cannot audit, and a
+ * balance nobody can audit is a balance people stop trusting.
+ *
+ * WHAT IS DELIBERATELY NOT HERE: an offset. `skip` on a growing collection
+ * both slows down as you page and SKIPS ROWS when something is written while
+ * somebody reads — on a ledger that means a transaction that quietly never
+ * appears on any page. The cursor is the sort key itself, so a new entry
+ * arriving mid-scroll cannot displace anything below it.
+ */
+
+/* Nigeria is UTC+1 all year — no daylight saving — so a fixed offset is exact
+   rather than an approximation. It matters: computing month boundaries in UTC
+   files an 11:30pm top-up on the 31st into the following month, and then the
+   monthly total disagrees with the list the client is looking at. */
+const LAGOS_OFFSET_MS = 60 * 60 * 1000;
+const lagos = (d) => new Date(d.getTime() + LAGOS_OFFSET_MS);
+const fromLagos = (d) => new Date(d.getTime() - LAGOS_OFFSET_MS);
+
+/** Start of the Lagos day/month/year containing `at`, as a real UTC instant. */
+function lagosStart(at, unit) {
+  const l = lagos(at);
+  const y = l.getUTCFullYear();
+  const m = l.getUTCMonth();
+  const d = l.getUTCDate();
+  if (unit === 'year') return fromLagos(new Date(Date.UTC(y, 0, 1)));
+  if (unit === 'month') return fromLagos(new Date(Date.UTC(y, m, 1)));
+  return fromLagos(new Date(Date.UTC(y, m, d)));
+}
+
+/**
+ * A named window, resolved to two instants. `null` means "no bound", which is
+ * what "all" has to be — a history with a floor is not a history.
+ */
+function resolvePeriod(period, at = new Date()) {
+  switch (period) {
+    case 'today': return { from: lagosStart(at, 'day'), to: null };
+    case 'week': {
+      // Monday, the way a Nigerian working week is counted.
+      const start = lagosStart(at, 'day');
+      const dow = (lagos(at).getUTCDay() + 6) % 7;
+      return { from: new Date(start.getTime() - dow * 86400000), to: null };
+    }
+    case 'month': return { from: lagosStart(at, 'month'), to: null };
+    case 'last-month': {
+      const thisMonth = lagosStart(at, 'month');
+      const prev = lagos(new Date(thisMonth.getTime() - 1));
+      const start = fromLagos(new Date(Date.UTC(prev.getUTCFullYear(), prev.getUTCMonth(), 1)));
+      return { from: start, to: thisMonth };
+    }
+    case 'year': return { from: lagosStart(at, 'year'), to: null };
+    default: return { from: null, to: null };
+  }
+}
+
+/** A date the client sent, or null. Never throws on junk — an unparseable
+ *  filter widens the window rather than erroring out a history screen. */
+function parseDate(v) {
+  if (!v) return null;
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/* The cursor is the sort key, not a page number: `<ISO createdAt>|<id>`. Both
+   halves are needed because several entries can share a millisecond — a
+   createdAt-only cursor either repeats or drops those. Base64 so it reads as
+   opaque and nobody builds a URL out of it by hand. */
+function encodeCursor(entry) {
+  return Buffer.from(`${entry.createdAt.toISOString()}|${entry._id}`).toString('base64url');
+}
+function decodeCursor(raw) {
+  try {
+    const [at, id] = Buffer.from(String(raw), 'base64url').toString('utf8').split('|');
+    const d = new Date(at);
+    if (Number.isNaN(d.getTime()) || !/^[a-f0-9]{24}$/i.test(id || '')) return null;
+    return { at: d, id };
+  } catch (e) { return null; }
+}
+
+const KINDS = ['topup', 'payment', 'refund', 'reversal', 'adjustment'];
+const STATUSES = ['pending', 'posted', 'failed'];
+
+/**
+ * Build the ledger query for one wallet from the request's filters.
+ *
+ * SHARED with the summary, on purpose: "August" on the list and "August" in
+ * the total have to mean the same set of rows, and they only do if one
+ * function decides what the set is.
+ */
+function historyQuery(walletId, q) {
+  const filter = { wallet: walletId };
+
+  const named = resolvePeriod(q.period);
+  const from = parseDate(q.from) || named.from;
+  const to = parseDate(q.to) || named.to;
+  if (from || to) {
+    filter.createdAt = {};
+    if (from) filter.createdAt.$gte = from;
+    if (to) filter.createdAt.$lt = to;
+  }
+
+  if (KINDS.includes(q.kind)) filter.kind = q.kind;
+  if (STATUSES.includes(q.status)) filter.status = q.status;
+
+  /* SEARCH IS AN ANCHORED PREFIX, not a free regex. `reference` and `jobCode`
+     are indexed, and an unanchored `.*` over a client's whole ledger is a
+     collection scan somebody can ask for from a phone. Escaped, because the
+     string came off a search box. */
+  const term = String(q.q || '').trim().slice(0, 60);
+  if (term) {
+    const rx = new RegExp(`^${escapeRegex(term)}`, 'i');
+    filter.$or = [{ reference: rx }, { jobCode: rx }, { gatewayReference: rx }];
+  }
+
+  return filter;
+}
+
 exports.getEntries = async (req, res, next) => {
   try {
     const w = await wallet.getOrCreateWallet(req.client._id);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
-    const entries = await WalletEntry.find({ wallet: w._id })
-      .sort({ createdAt: -1 })
-      .limit(limit);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+    const filter = historyQuery(w._id, req.query);
+
+    /* The cursor narrows the SAME query rather than replacing it, and it is
+       merged with $and because the search may already have put an $or in —
+       two `$or` keys on one object and the second silently wins, which would
+       page through the unsearched ledger. */
+    const cursor = decodeCursor(req.query.cursor);
+    const query = cursor
+      ? {
+        $and: [filter, {
+          $or: [
+            { createdAt: { $lt: cursor.at } },
+            { createdAt: cursor.at, _id: { $lt: cursor.id } },
+          ],
+        }],
+      }
+      : filter;
+
+    // One extra row is the "is there more" answer, without a second count query.
+    const rows = await WalletEntry.find(query)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1);
+
+    const more = rows.length > limit;
+    const page = more ? rows.slice(0, limit) : rows;
+
     res.status(200).json({
       status: 'success',
-      data: entries.map(entryView),
+      results: page.length,
+      nextCursor: more ? encodeCursor(page[page.length - 1]) : null,
+      data: page.map(entryView),
+    });
+  } catch (e) { next(e); }
+};
+
+/* ── ONE TRANSACTION, IN FULL ─────────────────────────────────────────────
+ *
+ * The receipt. A row in a list says a number changed; this says what happened,
+ * and it is what somebody screenshots and sends to support. `balanceBefore` is
+ * DERIVED rather than stored — it is exactly `balanceAfter - amount`, and a
+ * second stored copy of a number you already have is a second copy that can
+ * disagree with the first.
+ */
+exports.getEntry = async (req, res, next) => {
+  try {
+    const w = await wallet.getOrCreateWallet(req.client._id);
+    const id = String(req.params.id || '');
+    if (!/^[a-f0-9]{24}$/i.test(id)) {
+      return next(new AppError('That transaction reference is not one of ours.', 400));
+    }
+    /* SCOPED TO THIS WALLET IN THE QUERY, not checked afterwards. A findById
+       followed by an ownership `if` is the shape that grows a path where the
+       `if` is missing; there is no such path if the wallet is in the filter. */
+    const entry = await WalletEntry.findOne({ _id: id, wallet: w._id });
+    if (!entry) {
+      return next(new AppError('We could not find that transaction on your wallet.', 404));
+    }
+    res.status(200).json({ status: 'success', data: entryDetailView(entry) });
+  } catch (e) { next(e); }
+};
+
+/* ── WHAT A MONTH OR A YEAR CAME TO ───────────────────────────────────────
+ *
+ * Totals the client can check the list against. Computed in the DATABASE, over
+ * the same window the list uses, because a total the phone works out from the
+ * page it happens to be holding is a total that changes as you scroll.
+ *
+ * FAILED ROWS ARE COUNTED BUT NOT SUMMED. A refused payment moved no money —
+ * putting it in "spent" would make the totals disagree with the balance — but
+ * hiding it entirely loses the answer to "I tried to pay three times and it
+ * would not go through", which is the exact thing somebody contacts support
+ * about.
+ */
+exports.getSummary = async (req, res, next) => {
+  try {
+    const w = await wallet.getOrCreateWallet(req.client._id);
+    const period = ['month', 'year'].includes(req.query.period) ? req.query.period : 'month';
+    const at = parseDate(req.query.at) || new Date();
+    const from = lagosStart(at, period);
+    const to = period === 'year'
+      ? fromLagos(new Date(Date.UTC(lagos(from).getUTCFullYear() + 1, 0, 1)))
+      : fromLagos(new Date(Date.UTC(lagos(from).getUTCFullYear(), lagos(from).getUTCMonth() + 1, 1)));
+
+    const rows = await WalletEntry.aggregate([
+      { $match: { wallet: w._id, createdAt: { $gte: from, $lt: to } } },
+      {
+        $group: {
+          _id: { kind: '$kind', status: '$status' },
+          total: { $sum: '$amountKobo' },
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+
+    const totals = {
+      fundedKobo: 0, spentKobo: 0, refundedKobo: 0, reversedKobo: 0,
+      count: 0, failedCount: 0, pendingCount: 0,
+    };
+    for (const r of rows) {
+      totals.count += r.count;
+      if (r._id.status === 'failed') { totals.failedCount += r.count; continue; }
+      if (r._id.status === 'pending') { totals.pendingCount += r.count; continue; }
+      if (r._id.kind === 'topup') totals.fundedKobo += r.total;
+      else if (r._id.kind === 'payment') totals.spentKobo += Math.abs(r.total);
+      else if (r._id.kind === 'refund') totals.refundedKobo += r.total;
+      else if (r._id.kind === 'reversal') totals.reversedKobo += r.total;
+    }
+
+    /* A YEAR ALSO COMES BACK BROKEN INTO ITS MONTHS, so the year view can draw
+       a shape rather than print one number twelve times bigger than the
+       monthly one. Twelve buckets, always — a month with no activity is a real
+       answer and a gap in a chart is not. */
+    let months = null;
+    if (period === 'year') {
+      const perMonth = await WalletEntry.aggregate([
+        { $match: { wallet: w._id, createdAt: { $gte: from, $lt: to }, status: 'posted' } },
+        {
+          $group: {
+            // Bucketed in Lagos time, like every other boundary here.
+            _id: {
+              month: { $month: { date: '$createdAt', timezone: 'Africa/Lagos' } },
+              kind: '$kind',
+            },
+            total: { $sum: '$amountKobo' },
+          },
+        },
+      ]);
+      months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, funded: 0, spent: 0 }));
+      for (const r of perMonth) {
+        const bucket = months[r._id.month - 1];
+        if (!bucket) continue;
+        if (r._id.kind === 'topup') bucket.funded = wallet.koboToNaira(r.total);
+        else if (r._id.kind === 'payment') bucket.spent = wallet.koboToNaira(Math.abs(r.total));
+      }
+    }
+
+    res.status(200).json({
+      status: 'success',
+      data: {
+        period,
+        from: from.toISOString(),
+        to: to.toISOString(),
+        funded: wallet.koboToNaira(totals.fundedKobo),
+        spent: wallet.koboToNaira(totals.spentKobo),
+        refunded: wallet.koboToNaira(totals.refundedKobo),
+        reversed: wallet.koboToNaira(totals.reversedKobo),
+        transactions: totals.count,
+        failed: totals.failedCount,
+        pending: totals.pendingCount,
+        // The balance is a NOW figure, not a window one. Labelled as such on
+        // both surfaces so it never reads as "the balance in August".
+        balance: wallet.koboToNaira(w.balanceKobo || 0),
+        months,
+      },
     });
   } catch (e) { next(e); }
 };
@@ -578,3 +888,13 @@ exports.payJob = async (req, res, next) => {
 /* Exported for the webhook, which credits a wallet when a transfer lands in
    its dedicated virtual account. */
 exports.walletView = walletView;
+
+/* Exported for scripts/check-wallet-desk.js. These decide which rows a client
+   sees and in what order, and getting either wrong is a transaction that
+   appears on no page — so they are checked directly rather than inferred from
+   a screen. */
+exports._historyQuery = historyQuery;
+exports._resolvePeriod = resolvePeriod;
+exports._encodeCursor = encodeCursor;
+exports._decodeCursor = decodeCursor;
+exports._entryDetailView = entryDetailView;

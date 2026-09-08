@@ -37,6 +37,13 @@ const SURFACES = [
   ['account EBUCHAT', 'http://localhost:4601/account#/chats', null],
   ['account conversation', 'http://localhost:4601/account#/chat/EBU-REMOTE', null],
   ['account book', 'http://localhost:4601/account#/book', null],
+  /* THE TWO MONEY SCREENS. The history carries a row of window chips that
+     scrolls sideways INSIDE itself — which is fine, and is also exactly the
+     construction that leaks into a page scrolling sideways when the container
+     is a pixel wrong. A wallet is the last place to find that out from a
+     screenshot. */
+  ['account EBUPAY history', 'http://localhost:4601/account#/wallet-history', null],
+  ['account transaction', 'http://localhost:4601/account#/wallet-receipt/w1', null],
   ['worker home', 'http://localhost:4602/worker/dashboard', 'worker'],
   ['worker jobs', 'http://localhost:4602/worker/dashboard', 'worker-jobs'],
   ['worker EBUCHAT', 'http://localhost:4602/worker/dashboard', 'worker-chats'],

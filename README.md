@@ -945,11 +945,51 @@ collapse to one.
 card, transfer and EBUPAY all end there, so the receipt, the worker's job count
 and the notifications are identical however the client paid.
 
+**A client can audit their own balance, and a person can answer them about it.**
+`GET /wallet/entries` used to take one parameter — a limit, capped at 100 —
+which is a "recent activity" strip rather than a history: "how much did I spend
+in August", "where did that ₦20,000 go" and "find PSK-…" were all unanswerable,
+and a client with two years of use could not reach their own eleventh page. It
+now takes a window, a kind, a status and a prefix search, and pages by CURSOR
+rather than offset (`skip` on a ledger still being written to skips rows, and a
+transaction that appears on no page is money that went missing as far as the
+reader is concerned). Windows are LAGOS windows — computing them in UTC files an
+11:30pm top-up on the 31st into the following month, and then the total
+disagrees with the list under it. `/wallet/summary` computes the totals in the
+database over the same window; `/wallet/entries/:id` is the receipt, with
+`balanceBefore` derived rather than stored.
+
+**And there is an admin desk**, which there was not: EBUPAY held real client
+money with no admin surface at all, so "I paid ₦40,000 and it never arrived"
+could not be looked into and a refund could not be issued short of a database
+shell. `GET /api/admin/wallets` searches, the detail screen shows the ledger and
+prints the cache against the re-derived balance in red when they disagree, and
+`POST /api/admin/wallets/:clientId/refund` is main-admin only.
+
+**A REFUND IS NEVER AUTOMATIC, and that is the point.** `reverse()` is
+mechanical — a debit posted, the job failed to settle, the money goes back
+because it bought nothing. `refund()` is a JUDGEMENT by a member of staff, and
+nothing anywhere in the system issues one on its own; if a stage change or a
+rating could, "the client says the work was bad" would be a way to have a job
+done and keep the money. It refuses without an `adminId`, refuses a payment
+that never posted, refuses more than the original, and `RFD:<reference>` makes
+it once-for-all-time, so two admins on one complaint collapse to one credit.
+`check-wallet-desk.js` proves each of those, and that no admin path contains an
+update operator at all.
+
 Verify with `node scripts/check-wallet.js` (ten scenarios, including twenty
 concurrent payments against a balance covering three) and
 `node scripts/verify-wallet.js`, which rewrites the engine seven ways —
 starting with the read-then-write everybody writes first — and requires the
-check to fail on each. Full contract in `docs/BACKEND-REQUESTS.md` (NEW-30).
+check to fail on each. The layer above it has two of its own:
+**`check-wallet-desk.js`** (a refund happens once and only against money that
+moved, the ledger still re-derives every balance afterwards, a window means one
+thing to the list and the total, a cursor cannot drop a row) and
+**`check-wallet-admin-ui.js`**, which drives the desk in a browser and asserts
+that Refund is offered on exactly the rows where one can actually happen — a
+button that always fails is a screen that teaches people to ignore it, and the
+one time it matters they will. Full contracts in `docs/BACKEND-REQUESTS.md`
+(NEW-30 and NEW-35).
 
 **Putting money in has two rails, and it needs both.** The dedicated virtual
 account is a Paystack feature that is an APPROVAL rather than a switch — and
@@ -1287,8 +1327,37 @@ right edge, which is a tablet in landscape. Tables scroll inside their own box
 ### The worker application (`/apply`)
 
 Seven steps, up to thirteen documents, and the single most important form on
-the site — it is where the workforce comes from. Four things about it are
+the site — it is where the workforce comes from. Five things about it are
 deliberate and easy to break by accident:
+
+**The form takes the shape of the PROFESSION, and the server enforces the same
+shape.** It used to ask every applicant the same sixty questions, and walking it
+as six real people showed what that cost. A CV was required of everybody — a
+cleaner, gardener, security guard or driver with twenty years of work very often
+has no CV, no computer and no way to make one, so that was a hard wall at step
+four in exactly the professions EBUTECH needs volume in. A remote developer was
+asked which towns they could reach and how they travelled there, both required
+and neither answerable. COREN, which regulates ENGINEERS, was in front of
+cleaners and web developers, where it reads as a bar they do not clear. Nobody
+was ever asked for a driving licence, including the Drivers. And a software
+applicant had nowhere to put a link to their work, which is the most useful
+thing about them.
+
+`Profession.requirements` is where a role says what it needs (`workMode`, `cv`,
+`certificate`, `licence`, `driversLicence`, `portfolio`) — on the admin-managed
+collection, not in code, for the same reason the profession LIST is not in code:
+hardcoding meant a deploy to hire for something new. The defaults are the
+permissive ones, so a role an admin adds tomorrow is a form somebody can finish.
+
+`professionalApplicationController` re-reads the same document and refuses a
+submission that is genuinely short — which it did not do at all before: the
+endpoint checked NO documents, and `/api/careers/apply` takes a plain multipart
+POST from anywhere, so an application with no identity in it could be filed as
+pending like any other. Three are required of everyone whatever they do (a
+government ID, a proof of address, a photograph); the rest is the profession's
+own shape, so the two halves cannot drift. `check-apply-shape.js` holds them
+against each other across all 40 seeded professions, and `verify-apply-shape.js`
+breaks ten things on purpose and requires the check to see each one.
 
 **Answers are saved to the applicant's device as they type.** Seven steps is
 fifteen minutes; a phone ringing, a tab reclaimed by Android or a flaky

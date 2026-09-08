@@ -90,6 +90,11 @@ const FIELDS = [
   { name: 'certificates', maxCount: 6 },
   { name: 'engineeringLicense', maxCount: 1 },
   { name: 'corenRegistration', maxCount: 1 },
+  /* Asked of a Driver, and of nobody else. Multer rejects the whole upload on
+     an unexpected field name, so a field the form can send has to be declared
+     here or the submission fails with a message about nothing an applicant
+     did. */
+  { name: 'driversLicence', maxCount: 1 },
   { name: 'governmentId', maxCount: 1 },
   { name: 'proofOfAddress', maxCount: 1 },
   { name: 'selfie', maxCount: 1 },

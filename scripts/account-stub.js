@@ -274,20 +274,94 @@ const WALLET_ENTRIES_0 = [
      to see, and it is the only row that renders struck through. */
   { id: 'we4', kind: 'payment', amount: -52000, balanceAfter: null, status: 'failed',
     jobCode: 'EBU-RATE01', channel: 'ebupay', note: 'Payment for Rewiring',
-    at: '2026-09-01T09:20:00.000Z' },
+    reference: 'JOB:EBU-RATE01:failed', at: '2026-09-01T09:20:00.000Z' },
   { id: 'we3', kind: 'payment', amount: -15500, balanceAfter: 24500, status: 'posted',
     jobCode: 'EBU-BILL01', channel: 'ebupay', note: 'Payment for Deep clean',
-    at: '2026-08-30T10:12:00.000Z' },
+    reference: 'JOB:EBU-BILL01', at: '2026-08-30T10:12:00.000Z' },
   { id: 'we2', kind: 'topup', amount: 30000, balanceAfter: 40000, status: 'posted',
     jobCode: null, channel: 'bank_transfer', note: 'Money added to EBUPAY',
-    at: '2026-08-28T08:41:00.000Z' },
+    reference: 'PSK:9F2K11QX', at: '2026-08-28T08:41:00.000Z' },
   { id: 'we1', kind: 'topup', amount: 10000, balanceAfter: 10000, status: 'posted',
     jobCode: null, channel: 'bank_transfer', note: 'Money added to EBUPAY',
-    at: '2026-08-21T17:05:00.000Z' },
+    reference: 'PSK:3A8B22MN', at: '2026-08-21T17:05:00.000Z' },
+  /* A REFUND, so the one row that carries a staff decision — and the receipt
+     block that explains it — renders somewhere. Nothing else in the fixture
+     has a `decisionNote`. */
+  { id: 'w1', kind: 'refund', amount: 2500, balanceAfter: 27000, status: 'posted',
+    jobCode: 'EBU-BILL01', channel: 'ebupay', note: 'Partly refunded to your EBUPAY balance',
+    reference: 'RFD:JOB:EBU-BILL01', at: '2026-08-31T11:00:00.000Z' },
 ];
 let WALLET_ENTRIES = WALLET_ENTRIES_0.slice();
 app.get('/api/client/wallet', (q, r) => r.json({ status: 'success', data: WALLET }));
-app.get('/api/client/wallet/entries', (q, r) => r.json({ status: 'success', data: WALLET_ENTRIES }));
+
+/* THE HISTORY, WITH ITS FILTERS — the same shape the real route answers.
+   Filtering is modelled rather than ignored: a stub that returns everything
+   whatever is asked would let the "nothing matches that" state, the paging
+   control and the search box go unrendered, and check-dead-css would report
+   every rule that styles them as dead. `nextCursor` is present so the "Show
+   more" button renders at all. */
+app.get('/api/client/wallet/entries', (q, r) => {
+  let rows = WALLET_ENTRIES.slice();
+  if (q.query.kind) rows = rows.filter((e) => e.kind === q.query.kind);
+  if (q.query.status) rows = rows.filter((e) => e.status === q.query.status);
+  if (q.query.q) {
+    const term = String(q.query.q).toUpperCase();
+    rows = rows.filter((e) => String(e.jobCode || '').toUpperCase().startsWith(term)
+      || String(e.reference || '').toUpperCase().startsWith(term));
+  }
+  const limit = Math.min(100, Number(q.query.limit) || 25);
+  const page = rows.slice(0, limit);
+  r.json({
+    status: 'success',
+    results: page.length,
+    // A cursor whenever anything was left behind, so the paging control is on
+    // screen in the ordinary case rather than only on a long fixture.
+    nextCursor: rows.length > limit ? 'stub-cursor' : (page.length ? 'stub-cursor' : null),
+    data: page,
+  });
+});
+
+/* One transaction, in the detail the receipt renders. `balanceBefore` is
+   DERIVED on the real route as `balanceAfter - amount`, so it is derived here
+   too rather than written into the fixture — a stub that states it
+   independently is a stub that can disagree with the thing it stands in for. */
+app.get('/api/client/wallet/entries/:id', (q, r) => {
+  const e = WALLET_ENTRIES.filter((x) => x.id === q.params.id)[0];
+  if (!e) return r.status(404).json({ status: 'fail', message: 'We could not find that transaction on your wallet.' });
+  const posted = e.status === 'posted' && e.balanceAfter !== null;
+  return r.json({
+    status: 'success',
+    data: Object.assign({}, e, {
+      balanceBefore: posted ? e.balanceAfter - e.amount : null,
+      gatewayReference: e.kind === 'topup' ? 'PSK-9F2K11QX' : null,
+      failureReason: e.status === 'failed' ? 'insufficient_funds' : null,
+      decisionNote: e.kind === 'refund' ? 'Work was not completed as agreed.' : null,
+      createdAt: e.at,
+      postedAt: posted ? e.at : null,
+    }),
+  });
+});
+
+/* The window totals, computed by the DATABASE on the real route. Fixed figures
+   here: what the screen has to prove is that it renders the server's numbers,
+   not that it can add. */
+app.get('/api/client/wallet/summary', (q, r) => {
+  const period = q.query.period === 'year' ? 'year' : 'month';
+  r.json({
+    status: 'success',
+    data: {
+      period,
+      from: '2026-08-01T00:00:00.000Z',
+      to: '2026-09-01T00:00:00.000Z',
+      funded: 40000, spent: 15500, refunded: 2500, reversed: 0,
+      transactions: 4, failed: 1, pending: 0,
+      balance: WALLET.balance,
+      months: period === 'year'
+        ? Array.from({ length: 12 }, (unused, i) => ({ month: i + 1, funded: 0, spent: 0 }))
+        : null,
+    },
+  });
+});
 
 /* THE DEDICATED ACCOUNT IS OPTIONAL ON THE REAL ROUTE and so it is here:
    `transfer: { available, reason }` rides alongside a 200 whether or not there

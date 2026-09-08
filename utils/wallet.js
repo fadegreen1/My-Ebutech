@@ -345,6 +345,105 @@ async function reverse({ walletId, clientId, originalReference, note }) {
   });
 }
 
+/**
+ * REFUND a posted payment — and a person decides, not the system.
+ *
+ * THE DIFFERENCE FROM reverse(), WHICH IS THE WHOLE POINT. `reverse` is
+ * automatic and mechanical: a debit posted, the job it was paying for then
+ * failed to settle, so the money goes back because it never bought anything.
+ * Nobody judged that; it is failsafe 4 unwinding itself.
+ *
+ * A REFUND IS A JUDGEMENT. The job happened, the money was correctly taken,
+ * and a member of EBUTECH staff has looked at a complaint and decided the
+ * client should have some or all of it back. There is deliberately no path
+ * that does this on its own — not a stage change, not a cancellation, not a
+ * rating. If a refund could fire without a person, "the client says the work
+ * was bad" becomes a way to be paid for a job and keep the money.
+ *
+ * Three guards, and each one is a way money gets minted if it is missing:
+ *
+ *   1. The original must have POSTED. Refunding a payment that never moved
+ *      creates money out of a failure.
+ *   2. The amount cannot exceed the original. Otherwise a typo pays a client
+ *      more than they ever spent.
+ *   3. `RFD:<original reference>` is the idempotency key, so a payment can be
+ *      refunded ONCE, for all time. Two admins acting on the same complaint,
+ *      or one double-clicking, collapse to a single credit — the database
+ *      refuses the second, exactly as it does for a replayed webhook.
+ *
+ * Once-only is also why this does not do partial-then-partial: a second
+ * partial would need a reference that varies, and a varying reference is a
+ * refund that can be issued twice. A staff member refunding less than the
+ * full amount is making a final decision, and the ledger says so.
+ *
+ * @returns {{ ok, entry, wallet, duplicate, reason }}
+ */
+async function refund({
+  walletId, clientId, originalReference, amountKobo, reason, adminId,
+}) {
+  if (!adminId) {
+    throw Object.assign(new Error('A refund must record who authorised it'), { code: 'NO_ACTOR' });
+  }
+  const original = await WalletEntry.findOne({ reference: originalReference });
+  if (!original) {
+    return { ok: false, reason: 'no_such_payment' };
+  }
+  if (original.kind !== 'payment') {
+    return { ok: false, reason: 'not_a_payment' };
+  }
+  if (original.status !== 'posted') {
+    /* It never moved money, so there is nothing to give back. Refusing out
+       loud is the point: silently "refunding" a failed attempt would credit a
+       client for a payment they never made. */
+    return { ok: false, reason: 'never_posted' };
+  }
+
+  const most = Math.abs(original.amountKobo);
+  const give = amountKobo == null ? most : Math.round(Number(amountKobo));
+  assertAmount(give, 'refund');
+  if (give > most) {
+    return { ok: false, reason: 'exceeds_original', mostKobo: most };
+  }
+
+  const result = await credit({
+    walletId,
+    clientId,
+    amountKobo: give,
+    reference: `RFD:${originalReference}`,
+    kind: 'refund',
+    jobCode: original.jobCode,
+    channel: original.channel,
+    note: give === most
+      ? 'Refunded to your EBUPAY balance'
+      : 'Partly refunded to your EBUPAY balance',
+  });
+
+  /* The name and the reason go on AFTER the credit rather than through it,
+     because credit() is the shared path every automatic movement uses and it
+     must not grow an admin-shaped parameter list. A duplicate leaves whatever
+     the first refund wrote — overwriting it would let a second admin rewrite
+     the first one's stated reason, which is the audit trail editing itself. */
+  if (!result.duplicate && result.entry) {
+    await WalletEntry.updateOne(
+      { _id: result.entry._id },
+      { $set: { actorAdmin: adminId, reason: String(reason || '').trim().slice(0, 300) } },
+    );
+  }
+
+  logger.info(
+    `EBUPAY refund ₦${koboToNaira(give)} against ${originalReference} `
+    + `by admin ${adminId}${result.duplicate ? ' (already refunded — ignored)' : ''}`,
+  );
+
+  return {
+    ok: true,
+    entry: result.entry,
+    wallet: result.wallet,
+    duplicate: result.duplicate,
+    reason: result.duplicate ? 'already_refunded' : null,
+  };
+}
+
 /* ── Reconciliation ───────────────────────────────────────────────────────── */
 
 /**
@@ -510,6 +609,11 @@ module.exports = {
   credit,
   debit,
   reverse,
+  /* A REFUND IS NOT A REVERSAL. `reverse` is the system unwinding a debit whose
+     job failed to settle; `refund` is a member of EBUTECH staff deciding, after
+     looking at a complaint, that money correctly taken should go back. Only the
+     admin desk may call it, and it will not run without an adminId. */
+  refund,
   deriveBalanceKobo,
   setPin,
   verifyPin,

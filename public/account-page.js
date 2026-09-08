@@ -539,6 +539,72 @@
       .catch(function () { state.walletEntries = []; });
   }
 
+  /* ── THE WHOLE LEDGER, FILTERED ────────────────────────────────────────
+   *
+   * `walletEntries` above is the RECENT strip on the wallet screen. This is
+   * the history behind it, and the difference matters: "how much did I spend
+   * in August", "where did that ₦20,000 go" and "find PSK-…" are all
+   * unanswerable from the newest fifty rows, and a client with two years of
+   * EBUPAY use could not reach their own eleventh page.
+   *
+   * PAGED BY CURSOR, handed back untouched. Not an offset — `skip` on a ledger
+   * still being written to skips ROWS, which to the person reading it is a
+   * transaction that went missing.
+   */
+  function walletHistoryQuery() {
+    var f = state.walletFilter || {};
+    var p = [];
+    p.push('limit=25');
+    if (f.period && f.period !== 'all') p.push('period=' + encodeURIComponent(f.period));
+    if (f.kind && f.kind !== 'all') p.push('kind=' + encodeURIComponent(f.kind));
+    if (f.q) p.push('q=' + encodeURIComponent(f.q));
+    return p.join('&');
+  }
+
+  function loadWalletHistory(append) {
+    /* THE ANSWER TO THE QUESTION THAT WAS ASKED. Every filter change fires a
+       request and on a slow connection they can land out of order, so a token
+       is stamped on each and a superseded reply is dropped rather than painted
+       over the current filter. */
+    var ask = (state.walletAsk = (state.walletAsk || 0) + 1);
+    var qs = walletHistoryQuery();
+    if (append && state.walletCursor) qs += '&cursor=' + encodeURIComponent(state.walletCursor);
+    if (!append) { state.walletHistory = null; state.walletCursor = null; }
+    state.walletPaging = !!append;
+    return api('GET', CLIENT + '/wallet/entries?' + qs)
+      .then(function (d) {
+        if (ask !== state.walletAsk) return;
+        var rows = (d && d.data) || [];
+        state.walletHistory = append ? (state.walletHistory || []).concat(rows) : rows;
+        state.walletCursor = (d && d.nextCursor) || null;
+        state.walletHistoryError = null;
+      })
+      .catch(function (e) {
+        if (ask !== state.walletAsk) return;
+        if (!append) state.walletHistory = [];
+        state.walletHistoryError = (e && e.message) || 'We could not load your history.';
+      })
+      .then(function () { state.walletPaging = false; });
+  }
+
+  /* The totals for the window, worked out by the DATABASE over the same set of
+     rows the list uses. A total this page adds up from whatever it happens to
+     be holding is a total that changes as you scroll. */
+  function loadWalletSummary(period) {
+    if (period !== 'month' && period !== 'year') { state.walletSummary = null; return Promise.resolve(); }
+    return api('GET', CLIENT + '/wallet/summary?period=' + period)
+      .then(function (d) { state.walletSummary = (d && d.data) || null; })
+      .catch(function () { state.walletSummary = null; });
+  }
+
+  function loadWalletEntry(id) {
+    state.walletEntry = null;
+    state.walletEntryError = null;
+    return api('GET', CLIENT + '/wallet/entries/' + encodeURIComponent(id))
+      .then(function (d) { state.walletEntry = (d && d.data) || null; })
+      .catch(function (e) { state.walletEntryError = (e && e.message) || 'We could not open that transaction.'; });
+  }
+
   function loadConfig() {
     return fetch('/api/app-config', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
@@ -3950,34 +4016,26 @@
     /* THE HISTORY. Every movement, signed, with a running balance — which is
        what makes a ledger answer "where did my ₦5,000 go" rather than merely
        showing a number that changed. */
-    h += '<div class="sec"><span class="eyebrow">Activity</span></div>';
+    /* RECENT ACTIVITY IS NOT A HISTORY, and this link is the difference. "How
+       much did I spend in August" and "find PSK-…" are unanswerable from a
+       strip of the newest rows; the full ledger is one tap away rather than
+       absent. */
+    h += '<div class="sec sec-row"><span class="eyebrow">Recent activity</span>' +
+      (entries.length
+        ? '<button class="sec-more" data-go="wallet-history">See all</button>'
+        : '') +
+    '</div>';
     if (!entries.length) {
       h += '<div class="empty"><p class="hint" style="text-align:center;padding:8px 18px 24px">' +
         'Nothing yet. Money you add and jobs you pay for will show here.</p></div>';
     } else {
-      h += entries.map(function (e) {
-        var out = e.amount < 0;
-        var failed = e.status === 'failed';
-        return '<div class="row row-static wal-row">' +
-          '<span class="row-icon' + (out || failed ? '' : ' row-icon-gold') + '">' +
-            icon(WAL_ICON[e.kind] || 'i-receipt') + '</span>' +
-          '<span class="row-body">' +
-            /* A REFUSED ATTEMPT IS NOT A PAYMENT. Labelling it "Job paid" and
-               explaining in the second line that it was not is the row
-               contradicting itself, and the second line is the one that gets
-               clipped. The label carries it. */
-            '<span class="row-label">' +
-              esc(failed ? 'Payment refused' : (WAL_LABEL[e.kind] || 'Movement')) +
-            '</span>' +
-            '<span class="row-hint">' +
-              esc(fmtDate(e.at)) + (e.jobCode ? ' · ' + esc(e.jobCode) : '') +
-            '</span>' +
-          '</span>' +
-          '<span class="wal-delta' + (failed ? ' is-void' : (out ? ' is-out' : ' is-in')) + '">' +
-            (out ? '−' : '+') + esc(naira(Math.abs(e.amount))) +
-          '</span>' +
-        '</div>';
-      }).join('');
+      /* ONE ROW RENDERER, shared with the history screen. A row here and the
+         same row there drifting apart is how "Payment refused" ends up saying
+         "Job paid" on one of the two — and these rows now OPEN, because what a
+         row can say is that a number changed, while what somebody sends to
+         support is the reference, the balance either side of it and the reason
+         it was refused. */
+      h += entries.map(walletRow).join('');
     }
 
     return h;
@@ -4038,6 +4096,265 @@
     }).join('');
 
     return h;
+  }
+
+  /* ── THE WHOLE LEDGER ────────────────────────────────────────────────────
+   *
+   * Recent activity is not a history. "How much did I spend in August",
+   * "where did that ₦20,000 go", "show me the one that failed" and
+   * "find PSK-…" are all unanswerable from a strip of the newest rows, and a
+   * client with two years of EBUPAY use could not reach their own eleventh
+   * page. A balance nobody can audit is a balance people stop trusting, and
+   * this holds real money.
+   *
+   * SAME SHAPE AS THE APP'S wallet-history screen, deliberately: the window
+   * chips, the kind segments, the search, the totals, the receipt one tap
+   * away. Somebody who checks their wallet on a phone and again on a laptop
+   * must not have to learn it twice.
+   */
+  var WAL_PERIODS = [
+    ['all', 'All'], ['today', 'Today'], ['week', 'This week'],
+    ['month', 'This month'], ['last-month', 'Last month'], ['year', 'This year'],
+  ];
+  var WAL_KINDS = [
+    ['all', 'Everything'], ['topup', 'Money in'],
+    ['payment', 'Jobs paid'], ['refund', 'Refunds'],
+  ];
+
+  function viewWalletHistory() {
+    var f = state.walletFilter || (state.walletFilter = { period: 'all', kind: 'all', q: '' });
+    var rows = state.walletHistory;
+    var sum = state.walletSummary;
+
+    /* THE ACCOUNT'S OWN HEADER, not the worker portal's. `wmast` is scoped to
+       the worker panel and carries its padding there, so on this side the
+       title and the back arrow sat flush against the edge of the screen. */
+    var h = '<div class="detail-head">' +
+      '<button class="icon-btn" data-go="ebupay" aria-label="Back">' +
+        icon('i-back') + '</button>' +
+      '<div><div class="h1">History</div>' +
+        '<div class="small faint">Every movement on your EBUPAY balance</div></div>' +
+    '</div>';
+
+    h += '<div class="wal-filters">' +
+      '<div class="wal-search">' + icon('i-search') +
+        '<input id="walQ" type="search" inputmode="search" autocomplete="off" ' +
+          'placeholder="Find a reference or a job code" value="' + esc(f.q || '') + '" />' +
+      '</div>' +
+      '<div class="wal-chips">' +
+        WAL_PERIODS.map(function (p) {
+          return '<button class="wal-chip' + (f.period === p[0] ? ' is-on' : '') +
+            '" data-wal-period="' + p[0] + '">' + esc(p[1]) + '</button>';
+        }).join('') +
+      '</div>' +
+      '<div class="seg wal-seg">' +
+        WAL_KINDS.map(function (k) {
+          return '<button class="seg-btn' + (f.kind === k[0] ? ' is-on' : '') +
+            '" data-wal-kind="' + k[0] + '">' + esc(k[1]) + '</button>';
+        }).join('') +
+      '</div>' +
+    '</div>';
+
+    /* THE TOTALS FOR THE WINDOW, when the window is one the server summarises.
+       The BALANCE is deliberately not in this block: it is a now figure, not a
+       figure for August, and putting it beside two window totals is how it
+       gets read as one. */
+    if (sum) {
+      h += '<div class="wal-totals">' +
+        '<div class="wal-total"><span class="eyebrow is-sm">Added</span>' +
+          '<span class="wal-total-n is-in">' + esc(naira(sum.funded)) + '</span></div>' +
+        '<div class="wal-total"><span class="eyebrow is-sm">Spent</span>' +
+          '<span class="wal-total-n">' + esc(naira(sum.spent)) + '</span></div>' +
+        (sum.refunded > 0
+          ? '<div class="wal-total"><span class="eyebrow is-sm">Refunded</span>' +
+            '<span class="wal-total-n is-in">' + esc(naira(sum.refunded)) + '</span></div>'
+          : '') +
+        /* COUNTED, NEVER SUMMED. A refused payment moved no money, so putting
+           it in "spent" would make the totals disagree with the balance — but
+           hiding it loses the answer to "I tried three times and it would not
+           go through", which is what people ring about. */
+        (sum.failed > 0
+          ? '<div class="wal-total"><span class="eyebrow is-sm">Refused</span>' +
+            '<span class="wal-total-n is-quiet">' + esc(String(sum.failed)) +
+            (sum.failed === 1 ? ' attempt' : ' attempts') + '</span></div>'
+          : '') +
+      '</div>';
+    }
+
+    h += '<div class="rule"></div>';
+    /* THE LIST IN ITS OWN CONTAINER. render() replaces #view wholesale, which
+       on every keystroke would blow away the search field and the caret in
+       it — so typing patches this element and leaves the box exactly as the
+       person is using it. Same method as the catalogue search and EBUCHAT's. */
+    h += '<div id="walList">' + walletListHtml() + '</div>';
+    return h;
+  }
+
+  function walletListHtml() {
+    var f = state.walletFilter || {};
+    var rows = state.walletHistory;
+
+    if (state.walletHistoryError) {
+      return '<div class="empty"><p class="empty-text">' + esc(state.walletHistoryError) + '</p>' +
+        '<button class="btn btn-quiet btn-auto" data-wal-retry>Try again</button></div>';
+    }
+    if (rows === null || rows === undefined) return '<div class="skeleton skeleton-card"></div>';
+    if (!rows.length) {
+      return '<div class="empty"><p class="empty-text">' +
+        (f.q || f.period !== 'all' || f.kind !== 'all'
+          ? 'Nothing matches that. Try a wider window.'
+          : 'Nothing yet. Money you add and jobs you pay for will show here.') +
+        '</p></div>';
+    }
+
+    var h = rows.map(walletRow).join('');
+    if (state.walletCursor) {
+      h += '<div class="wal-more"><button class="btn btn-quiet btn-auto" data-wal-more' +
+        (state.walletPaging ? ' disabled' : '') + '>' +
+        (state.walletPaging ? 'Loading…' : 'Show more') + '</button></div>';
+    }
+    return h;
+  }
+
+  function paintWalletHistory() {
+    var el = document.getElementById('walList');
+    if (el) el.innerHTML = walletListHtml();
+  }
+
+  /** One ledger row, as a button: it opens its own receipt. */
+  function walletRow(e) {
+    var out = e.amount < 0;
+    var failed = e.status === 'failed';
+    return '<button class="row wal-row" data-wal-open="' + esc(e.id) + '">' +
+      '<span class="row-icon' + (out || failed ? '' : ' row-icon-gold') + '">' +
+        icon(WAL_ICON[e.kind] || 'i-receipt') + '</span>' +
+      '<span class="row-body">' +
+        '<span class="row-label">' +
+          esc(failed ? 'Payment refused' : (WAL_LABEL[e.kind] || 'Movement')) +
+        '</span>' +
+        '<span class="row-hint">' +
+          esc(fmtDate(e.at)) + (e.jobCode ? ' · ' + esc(e.jobCode) : '') +
+        '</span>' +
+      '</span>' +
+      '<span class="wal-delta' + (failed ? ' is-void' : (out ? ' is-out' : ' is-in')) + '">' +
+        (out ? '−' : '+') + esc(naira(Math.abs(e.amount))) +
+      '</span>' +
+      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+    '</button>';
+  }
+
+  /* ── ONE TRANSACTION, IN FULL ───────────────────────────────────────────
+   *
+   * The receipt. What somebody screenshots and sends to support, so it carries
+   * what a support conversation actually turns on: the reference, the bank
+   * reference behind it, the balance either side, and — on a refused payment —
+   * why.
+   *
+   * NOTHING HERE IS COMPUTED. `balanceBefore` is derived on the SERVER as
+   * `balanceAfter - amount`; a page printing its own subtraction is how a
+   * receipt comes to disagree with the ledger it is a receipt for.
+   */
+  var WAL_WHY = {
+    insufficient_funds: 'There was not enough in your balance at that moment.',
+    frozen: 'The wallet was on hold at that moment.',
+    wallet_missing: 'Something went wrong at our end. Nothing was taken.',
+  };
+
+  function viewWalletReceipt() {
+    var e = state.walletEntry;
+
+    var h = '<div class="detail-head">' +
+      '<button class="icon-btn" data-go="wallet-history" aria-label="Back">' +
+        icon('i-back') + '</button>' +
+      '<div><div class="h1">Transaction</div></div>' +
+    '</div>';
+
+    if (state.walletEntryError) {
+      return h + '<div class="empty"><div class="empty-title">We could not open that</div>' +
+        '<p class="empty-text">' + esc(state.walletEntryError) + '</p></div>';
+    }
+    if (!e) return h + '<div class="skeleton skeleton-card"></div>';
+
+    var out = e.amount < 0;
+    var failed = e.status === 'failed';
+
+    h += '<div class="wal-rec-head">' +
+      '<span class="eyebrow">' +
+        esc(failed ? 'Payment refused' : (WAL_LABEL[e.kind] || 'Movement')) + '</span>' +
+      '<div class="wal-rec-amt' + (failed ? ' is-void' : (out ? '' : ' is-in')) + '">' +
+        (out ? '−' : '+') + esc(naira(Math.abs(e.amount))) + '</div>' +
+      /* THE DATE ONCE. fmtWhen carries the date too when it is not today, so
+         pairing the two printed "31 Aug 2026 · 31 Aug, 11:00" — the same day
+         said twice, in two formats, which reads as a bug. */
+      '<div class="wal-rec-when">' + esc(fmtDate(e.postedAt || e.at)) +
+        ' at ' + esc(fmtClock(e.postedAt || e.at)) + '</div>' +
+    '</div>';
+
+    if (failed && e.failureReason) {
+      h += '<p class="wal-rec-why">' +
+        esc(WAL_WHY[e.failureReason] || 'This payment did not go through.') +
+        ' Nothing was taken from your balance.</p>';
+    }
+    if (e.decisionNote) {
+      h += '<div class="wal-rec-note"><span class="eyebrow is-sm">Why this was refunded</span>' +
+        '<p class="wal-rec-why">' + esc(e.decisionNote) + '</p></div>';
+    }
+
+    h += '<div class="rule"></div><div class="job-rows wal-rec-rows">';
+    h += recRow('Status', e.status === 'posted' ? 'Completed'
+      : e.status === 'failed' ? 'Refused' : 'In progress');
+    if (e.jobCode) h += recRow('Job', e.jobCode);
+    if (e.channel) h += recRow('Paid with', walChannel(e.channel));
+    if (e.balanceBefore !== null && e.balanceBefore !== undefined) {
+      h += recRow('Balance before', naira(e.balanceBefore));
+    }
+    if (e.balanceAfter !== null && e.balanceAfter !== undefined) {
+      h += recRow('Balance after', naira(e.balanceAfter));
+    }
+    h += '</div><div class="rule"></div>';
+
+    /* THE REFERENCES, COPYABLE. Reading a 24-character string down a phone
+       line is how the wrong transaction gets looked at. */
+    h += '<div class="wal-rec-refs">' +
+      '<span class="eyebrow is-sm">EBUTECH reference</span>' +
+      '<div class="wal-rec-ref">' + esc(e.reference || '—') +
+        (e.reference ? copyBtn(e.reference) : '') + '</div>';
+    if (e.gatewayReference) {
+      h += '<span class="eyebrow is-sm" style="display:block;margin-top:18px">Bank reference</span>' +
+        '<div class="wal-rec-ref">' + esc(e.gatewayReference) + copyBtn(e.gatewayReference) + '</div>' +
+        '<p class="hint">Quote this one if you are asking your bank about the transfer.</p>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function recRow(label, value) {
+    return '<div class="job-row"><span class="lbl">' + esc(label) + '</span>' +
+      '<span class="val">' + esc(value) + '</span></div>';
+  }
+
+  /* The account's ONE copy control (see the funding account number above).
+     A second implementation is a second thing to keep working, and reading a
+     24-character reference down a phone line is how the wrong transaction gets
+     looked at. */
+  function copyBtn(value) {
+    return ' <button class="btn-copy" data-copy="' + esc(value) + '" ' +
+      'aria-label="Copy reference">' + icon('i-copy') + '</button>';
+  }
+
+  /** Just the clock, 24-hour. fmtWhen prefixes a date on anything that is not
+   *  today, which is right in a list and wrong under one that already has it. */
+  function fmtClock(iso) {
+    var d = asDate(iso);
+    if (!d) return '';
+    return d.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+
+  function walChannel(c) {
+    if (c === 'bank_transfer') return 'Bank transfer';
+    if (c === 'ebupay') return 'EBUPAY balance';
+    if (c === 'card') return 'Card';
+    return c;
   }
 
   var WAL_LABEL = {
@@ -4506,6 +4823,7 @@
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
     settings: viewSettings, care: viewCare, ebupay: viewEbupay, pay: viewPay,
+    'wallet-history': viewWalletHistory, 'wallet-receipt': viewWalletReceipt,
     'home-settings': viewHomeSettings, 'payment-settings': viewPaymentSettings,
     'payment-pin': viewPaymentPin,
     legal: viewLegal,
@@ -4543,6 +4861,10 @@
     // The professional's screen is opened from a conversation, so it is
     // inside EBUCHAT's stack and keeps that tab lit.
     chats: 'chats', chat: 'chats', pro: 'chats',
+    /* The history and one receipt are INSIDE EBUPAY's stack — reached from
+       the wallet screen and nowhere else — so they keep that tab lit, the
+       same way a booking detail keeps Bookings lit. */
+    ebupay: 'ebupay', 'wallet-history': 'ebupay', 'wallet-receipt': 'ebupay',
     // EBUPAY is a tab of its own now, so it lights itself. "Pay a job" is
     // opened from it and is inside its stack.
     ebupay: 'ebupay', pay: 'ebupay',
@@ -4788,6 +5110,18 @@
     if (view === 'ebupay') {
       Promise.all([loadWallet(), loadWalletEntries()]).then(render);
     }
+    /* THE HISTORY. Re-fetched on every arrival for the same reason the wallet
+       is: another device, or a transfer that landed while this tab sat open,
+       can add a row without this page doing anything, and a ledger missing its
+       newest entry is the one thing a ledger must not be. */
+    if (view === 'wallet-history') {
+      if (!state.walletFilter) state.walletFilter = { period: 'all', kind: 'all', q: '' };
+      Promise.all([
+        loadWalletHistory(false),
+        loadWalletSummary(state.walletFilter.period),
+      ]).then(render);
+    }
+    if (view === 'wallet-receipt' && param) loadWalletEntry(param).then(render);
     if (view === 'payment-settings') loadWallet().then(render);
     /* Pay a job needs both halves and neither is guaranteed: the bookings list
        is loaded at boot but a cold open on this screen has none, and the
@@ -5004,6 +5338,19 @@
       return;
     }
 
+    /* THE EBUPAY HISTORY SEARCH. Debounced, because unlike the other two this
+       one goes to the SERVER: the term is a prefix match on the reference and
+       the job code across the whole ledger, which is not something the page
+       holds. Patching the list keeps the caret where it is. */
+    if (e.target.id === 'walQ') {
+      state.walletFilter.q = e.target.value;
+      clearTimeout(state.walletSearchTimer);
+      state.walletSearchTimer = setTimeout(function () {
+        loadWalletHistory(false).then(paintWalletHistory);
+      }, 300);
+      return;
+    }
+
     /* EBUCHAT's search, for the same reason and by the same method: patch the
        list, leave the box and its caret alone. */
     if (e.target.id === 'chatQ') {
@@ -5048,6 +5395,47 @@
        because both are a secret being typed and neither should have the page
        showing through it. */
     if (t.closest('[data-fund]')) { fundSheet(); return; }
+
+    /* ── THE HISTORY'S CONTROLS ────────────────────────────────────────
+       Every one of these re-fetches rather than filtering what is already on
+       screen. Filtering locally would only ever narrow the page in hand, so
+       "August" would mean "August, out of the newest twenty-five" — a total
+       that quietly disagrees with itself. */
+    var walOpen = t.closest('[data-wal-open]');
+    if (walOpen) { go('wallet-receipt', walOpen.dataset.walOpen); return; }
+
+    var walPeriod = t.closest('[data-wal-period]');
+    if (walPeriod) {
+      state.walletFilter.period = walPeriod.dataset.walPeriod;
+      render();
+      Promise.all([
+        loadWalletHistory(false),
+        loadWalletSummary(state.walletFilter.period),
+      ]).then(render);
+      return;
+    }
+
+    var walKind = t.closest('[data-wal-kind]');
+    if (walKind) {
+      state.walletFilter.kind = walKind.dataset.walKind;
+      render();
+      loadWalletHistory(false).then(render);
+      return;
+    }
+
+    if (t.closest('[data-wal-more]')) {
+      /* The cursor is left where it is on a failure, so pressing again retries
+         the same page rather than stepping over it. */
+      state.walletPaging = true;
+      render();
+      loadWalletHistory(true).then(render);
+      return;
+    }
+
+    if (t.closest('[data-wal-retry]')) {
+      loadWalletHistory(false).then(render);
+      return;
+    }
     var px = t.closest('[data-prompt-x]');
     if (px) {
       /* Closing is an answer. It is remembered for a fortnight, and after the

@@ -81,6 +81,125 @@
   var prof = document.getElementById('jwProfession');
   var otherWrap = document.getElementById('jwOtherWrap');
 
+  /* ── THE FORM TAKES THE SHAPE OF THE PROFESSION ──────────────────────────
+   *
+   * Every applicant used to get the same sixty questions, so a Full Stack
+   * Developer named the towns they could travel to and how they got there
+   * (both required, neither answerable), and a cleaner was stopped at step
+   * four by a required CV they have never owned. Both are the same bug: the
+   * form was shaped like a site trade, and every profession that is not one
+   * had to invent an answer or give up.
+   *
+   * `requirements` comes down with each profession from
+   * GET /api/professions?forApplication=1 — admin-managed data, not a table in
+   * this file, for the same reason the profession LIST is not one: a hardcoded
+   * map here would mean a deploy every time EBUTECH hires for something new.
+   *
+   * THE SERVER ENFORCES THE SAME SHAPE. This is the convenience half; nothing
+   * here is a control. professionalApplicationController re-reads the same
+   * document and refuses a submission that is genuinely missing something.
+   */
+  var SHAPES = {};                       // profession name -> requirements
+  var DEFAULT_SHAPE = {
+    workMode: 'onsite', cv: 'optional', certificate: 'optional',
+    licence: 'none', driversLicence: 'none', portfolio: 'none',
+  };
+
+  function shapeFor(name) {
+    return SHAPES[String(name || '')] || DEFAULT_SHAPE;
+  }
+
+  /* Show or hide one field, and take its `required` with it.
+     THIS IS THE WHOLE TRAP: a hidden input that keeps `required` blocks Next
+     with a validation message pointing at a field nobody can see, which is a
+     form that cannot be finished and no way to find out why. `data-was-req`
+     remembers the original so turning a field back on restores it. */
+  function setField(el, shown, needed) {
+    if (!el) return;
+    el.classList.toggle('jw-hidden', !shown);
+    var explicit = needed !== undefined;
+    var anyRequired = false;
+
+    el.querySelectorAll('input, select, textarea').forEach(function (input) {
+      // The authored requirement, remembered once, so turning a field back on
+      // restores what the markup asked for rather than guessing.
+      if (!input.hasAttribute('data-was-req')) {
+        input.setAttribute('data-was-req', input.required ? '1' : '');
+      }
+      var authored = input.getAttribute('data-was-req') === '1';
+      input.required = shown && (explicit ? !!needed : authored);
+      if (input.required) anyRequired = true;
+      /* A hidden file input keeps whatever was already chosen, and that file
+         would still be uploaded — an applicant who picked "Electrician", added
+         a certificate, then switched to "Cleaner" would silently send it under
+         a profession that never asked. Clear it as it goes away. */
+      if (!shown && input.type === 'file') input.value = '';
+    });
+
+    /* The markers follow the requirement instead of being written into the
+       markup, because they have to agree with it: a star over a field nothing
+       checks is the same lie as a missing star over one that blocks Next. */
+    el.querySelectorAll('.req-star').forEach(function (s) {
+      s.classList.toggle('jw-hidden', !anyRequired);
+    });
+    el.querySelectorAll('[data-need-opt], [data-need-hint]').forEach(function (n) {
+      n.classList.toggle('jw-hidden', anyRequired);
+    });
+  }
+
+  var toolsLabel = document.getElementById('jwToolsLabel');
+  var toolsDescLabel = document.getElementById('jwToolsDescLabel');
+  var docsNone = document.getElementById('jwDocsNone');
+
+  function applyShape() {
+    var s = shapeFor(prof && prof.value);
+    var onsite = s.workMode !== 'remote';
+    var siteRequired = s.workMode === 'onsite';
+
+    /* The questions that only make sense if somebody has to arrive.
+       `onsite` shows them and keeps what the markup asked for; `either` shows
+       them and requires none, because a role that is sometimes remote must not
+       force a town list out of the half doing it from home; `remote` drops
+       them entirely. */
+    document.querySelectorAll('[data-need="site"]').forEach(function (el) {
+      setField(el, onsite, siteRequired ? undefined : false);
+    });
+
+    /* The tools question stays for everybody, re-worded. A developer with no
+       working computer cannot take a job either — that is the same question,
+       and hiding it would lose a real answer. */
+    if (toolsLabel) {
+      toolsLabel.textContent = onsite
+        ? 'Own the tools for your profession?'
+        : 'Do you have a working computer?';
+    }
+    if (toolsDescLabel) {
+      toolsDescLabel.textContent = onsite ? 'Describe your tools' : 'What do you work on?';
+    }
+
+    var needsDoc = false;
+    [['cv', s.cv], ['certificate', s.certificate], ['licence', s.licence],
+      ['driversLicence', s.driversLicence], ['portfolio', s.portfolio],
+    ].forEach(function (pair) {
+      var key = pair[0];
+      var mode = pair[1];
+      var shown = mode !== 'none';
+      var needed = mode === 'required';
+      if (needed && key !== 'portfolio') needsDoc = true;
+      document.querySelectorAll('[data-need="' + key + '"]').forEach(function (el) {
+        setField(el, shown, needed);
+      });
+    });
+
+    /* Say so out loud when the documents step asks for nothing. An empty-
+       looking step reads as broken, and somebody hunting for a certificate
+       they do not need is the exact stall this whole change is about. */
+    if (docsNone) docsNone.classList.toggle('jw-hidden', needsDoc);
+
+    updateHeight();
+    refreshNav();
+  }
+
   function fillProfessions(names) {
     var opts = ['<option value="" disabled selected>Select your profession</option>'];
     names.forEach(function (n) {
@@ -102,6 +221,9 @@
       }
       pendingProfession = null;
     }
+    // The shape belongs to a profession, so it can only be settled once the
+    // list has arrived and any restored draft has been put back.
+    applyShape();
   }
   var pendingProfession = null;
 
@@ -110,14 +232,23 @@
     .then(function (d) {
       var rows = (d && d.data) || [];
       if (!rows.length) throw new Error('empty');
+      rows.forEach(function (p) { if (p && p.name && p.requirements) SHAPES[p.name] = p.requirements; });
       fillProfessions(rows.map(function (p) { return p.name; }));
     })
     .catch(function () {
-      // Never leave the applicant staring at "Loading professions…".
+      /* Never leave the applicant staring at "Loading professions…" — and
+         note what the fallback does to the shape: with no requirements, every
+         profession falls back to DEFAULT_SHAPE, which is an onsite trade
+         asking for nothing beyond identity. A form somebody can finish is the
+         right thing to degrade to; a form demanding a CV nobody said was
+         needed is not. */
       fillProfessions([]);
     });
 
-  prof.addEventListener('change', function () { otherWrap.classList.toggle('jw-hidden', prof.value !== 'Other'); updateHeight(); refreshNav(); });
+  prof.addEventListener('change', function () {
+    otherWrap.classList.toggle('jw-hidden', prof.value !== 'Other');
+    applyShape();
+  });
   var owns = document.getElementById('jwOwnsTools');
   var toolsWrap = document.getElementById('jwToolsWrap');
   owns.addEventListener('change', function () { toolsWrap.classList.toggle('jw-hidden', owns.value !== 'Yes'); updateHeight(); });
@@ -545,6 +676,18 @@
 
     // Fields whose visibility depends on an answer have to catch up.
     if (prof) otherWrap.classList.toggle('jw-hidden', prof.value !== 'Other');
+    /* AND THE WHOLE SHAPE, if the list is already here. Setting a select's
+       value fires no change event, so nothing else would notice.
+
+       ORDERING, HONESTLY: on a real load this is BELT AND BRACES. restoreDraft
+       runs synchronously at init and the professions arrive over the network,
+       so the saved profession is always still in `pendingProfession` at this
+       point and it is fillProfessions that ends up applying the shape. This
+       line covers the ordering changing under it, and verify-apply-shape
+       deliberately does NOT carry a fault for deleting it, because the check
+       cannot see a difference and a fault a check cannot see is a lie about
+       coverage. The load-bearing call is the one in fillProfessions. */
+    applyShape();
     if (owns) toolsWrap.classList.toggle('jw-hidden', owns.value !== 'Yes');
     if (smartphone && smartphoneWarn) smartphoneWarn.classList.toggle('jw-hidden', smartphone.value !== 'No');
     if (dob.value) dob.dispatchEvent(new Event('change'));

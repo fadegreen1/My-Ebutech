@@ -93,6 +93,9 @@ let NOTIFS = [
     data: { type: 'job_cancelled', jobId: '../../settings' }, jobId: '../../settings', read: true,
     createdAt: new Date(Date.now() - 5 * 24 * 3600000).toISOString() },
 ];
+/** The notifications as written, so /__reset puts them back rather than
+ *  rebuilding a shorter version from memory. Same pattern as JOBS_PRISTINE. */
+const NOTIFS_PRISTINE = JSON.parse(JSON.stringify(NOTIFS));
 app.get('/api/worker/notifications/unread', (q, r) =>
   r.json({ status: 'success', data: { unread: NOTIFS.filter(n => !n.read).length } }));
 app.get('/api/worker/notifications', (q, r) => {
@@ -357,14 +360,16 @@ app.all('/__reset', (q, r) => {
      `assigned` would delete the fixture it exists to be. */
   JOBS = JSON.parse(JSON.stringify(JOBS_PRISTINE));
   THREAD = THREAD.filter(m => m.from === 'client');
-  NOTIFS = [
-    { id: 'x1', type: 'job_assigned', title: 'New job', body: 'You have been assigned a job.',
-      data: { type: 'job_assigned', jobId: 'j-remote' }, jobId: 'j-remote', read: false,
-      createdAt: new Date(Date.now() - 20 * 60000).toISOString() },
-    { id: 'x2', type: 'job_message', title: 'New message', body: 'A client sent you a message about a job.',
-      data: { type: 'job_message', jobId: 'j-remote' }, jobId: 'j-remote', read: true,
-      createdAt: new Date(Date.now() - 26 * 3600000).toISOString() },
-  ];
+  /* FROM THE SNAPSHOT, exactly like JOBS above — and this was the bug.
+     `__reset` used to write its OWN hardcoded copy of the notifications, two
+     rows carrying `jobId: 'j-remote'`, which is the fixture from before the
+     routing work. So any check that reset the stub left it holding a stale,
+     shorter list, and the NEXT check to walk the notification feed reported
+     "no notification row of type payout_paid on screen" and two rows landing
+     on the job list. That reads exactly like the routing regression it is
+     not, and it cost a real investigation twice. A reset that reconstructs a
+     fixture by hand is a second definition of it, and the two drift. */
+  NOTIFS = JSON.parse(JSON.stringify(NOTIFS_PRISTINE));
   r.json({ ok: true });
 });
 

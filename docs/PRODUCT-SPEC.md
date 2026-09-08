@@ -694,6 +694,28 @@ in a wallet is already in the EBUTECH Paystack account, so paying a job from it
 settles an EBUTECH invoice against EBUTECH-held funds and moves nothing outward.
 The payout engine still pays workers afterwards.
 
+**A REFUND IS NEVER AUTOMATIC.** A member of EBUTECH staff reads the case and
+decides, in the admin panel, and there is deliberately no other path: not a
+stage change, not a cancellation, not a rating. If a refund could fire without
+a person, "the client says the work was bad" becomes a way to have a job done
+and keep the money. It is distinct from the automatic REVERSAL (failsafe 4),
+which unwinds a debit whose job then failed to settle — that one bought
+nothing, so nothing was decided. A refund carries the admin who authorised it
+and the reason they gave; a payment can be refunded **once, for all time**
+(`RFD:<reference>` is the idempotency key, the same mechanism a replayed
+webhook loses to), and refunding a payment that never posted is refused because
+it would mint money out of a failure. No admin path writes a balance directly:
+every movement appends to the ledger first.
+
+**A client can audit their own balance.** The whole ledger, not the newest few:
+filtered by window (Lagos windows, not UTC ones), by kind and by status,
+searchable by reference, paged by cursor rather than offset — `skip` on a
+ledger still being written to skips rows, and a transaction that appears on no
+page is money that went missing as far as the person reading it is concerned.
+Every row opens a receipt carrying the reference, the bank reference, the
+balance either side, and the reason a payment was refused or a refund given. A
+balance nobody can audit is a balance people stop trusting.
+
 **Both funding rails exist because the first one cannot be relied on.** A
 dedicated virtual account needs a Paystack feature that is an approval rather
 than a switch; the checkout needs nothing but the keys. A wallet with only the

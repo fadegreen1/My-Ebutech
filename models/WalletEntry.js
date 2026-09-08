@@ -82,12 +82,37 @@ const entrySchema = new mongoose.Schema(
     note: String,             // human-readable, shown to the client
     gatewayReference: String, // Paystack's own reference, for reconciliation
     postedAt: Date,
+
+    /* ── WHO DID THIS, WHEN A PERSON DID ─────────────────────────────────
+     *
+     * A refund is not automatic and must never become automatic: a member of
+     * EBUTECH staff verifies the case and initiates it. That makes the entry a
+     * DECISION rather than a consequence, and a decision with no name on it is
+     * the one an auditor cannot follow up.
+     *
+     * The rule this enforces: an admin cannot move a balance without leaving a
+     * ledger row, and the row carries who and why. There is no admin path that
+     * writes `balanceKobo` directly — the only way in is credit/debit/refund,
+     * which all append here first.
+     *
+     * Absent on everything the system does by itself (top-ups, job payments,
+     * automatic reversals), which is how you tell the two apart at a glance.
+     */
+    actorAdmin: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', index: true },
+    /* Why the staff member did it, in their words. Shown to the client on the
+       refund's own row, so it has to read as an explanation rather than as an
+       internal note. */
+    reason: { type: String, trim: true, maxlength: 300 },
   },
   { timestamps: true },
 );
 
-/* The two reads this collection actually serves: one client's history newest
-   first, and the reconciliation sweep over one wallet. */
+/* The reads this collection actually serves: one client's history newest first
+   (the wallet screen and every filter on it), the reconciliation sweep over one
+   wallet, and — since the admin desk arrived — the same history narrowed to one
+   kind or one status, which is the same index with a prefix. */
 entrySchema.index({ wallet: 1, createdAt: -1 });
+entrySchema.index({ wallet: 1, kind: 1, createdAt: -1 });
+entrySchema.index({ wallet: 1, status: 1, createdAt: -1 });
 
 module.exports = mongoose.models.WalletEntry || mongoose.model('WalletEntry', entrySchema);

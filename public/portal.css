@@ -3115,6 +3115,107 @@ button.pill:hover { border-color: var(--gold-line); }
   color: var(--n200); text-decoration: line-through;
 }
 
+/* ══ THE WHOLE LEDGER, AND ONE RECEIPT ═══════════════════════════════════
+ *
+ * Recent activity is not a history. "How much did I spend in August", "where
+ * did that ₦20,000 go" and "find PSK-…" are unanswerable from a strip of the
+ * newest rows, and a client with two years of EBUPAY use could not reach their
+ * own eleventh page. A balance nobody can audit is a balance people stop
+ * trusting, and this holds real money.
+ *
+ * The same shape as the app's wallet-history screen, on purpose: somebody who
+ * checks their wallet on a phone and again on a laptop must not learn it
+ * twice. Flat, hairlined, gold only on money coming IN.
+ */
+[data-portal] .wal-filters { padding: 6px var(--sp-wrap-x) 14px; }
+[data-portal] .wal-search {
+  display: flex; align-items: center; gap: 9px;
+  padding: 11px 14px; border: 1px solid var(--rule);
+  border-radius: var(--radius-sm); background: rgba(255, 255, 255, .05);
+}
+[data-portal] .wal-search svg { width: 15px; height: 15px; color: var(--n300); flex: 0 0 auto; }
+/* 16px, or iOS zooms the whole page the moment this is focused. */
+[data-portal] .wal-search input {
+  flex: 1; min-width: 0; border: 0; background: none; outline: none;
+  font: inherit; font-size: 16px; color: var(--text);
+}
+
+/* A row of windows. Horizontally scrollable rather than wrapped: six chips
+   wrapping to two lines on a narrow phone pushes the list off the screen. */
+[data-portal] .wal-chips {
+  display: flex; gap: 8px; margin-top: 12px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+[data-portal] .wal-chips::-webkit-scrollbar { display: none; }
+[data-portal] .wal-chip {
+  flex: 0 0 auto; padding: 7px 13px;
+  border: 1px solid var(--hair); border-radius: var(--radius-pill);
+  background: none; color: var(--n400);
+  font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  cursor: pointer; transition: background-color .16s ease, color .16s ease;
+}
+[data-portal] .wal-chip:hover { background: rgba(255, 255, 255, .05); }
+[data-portal] .wal-chip.is-on {
+  background: var(--gold); border-color: var(--gold);
+  color: var(--on-gold); font-weight: 700;
+}
+[data-portal] .wal-seg { margin-top: 10px; }
+
+/* THE TOTALS FOR THE WINDOW. The balance is deliberately not among them: it is
+   a NOW figure, not a figure for August, and standing it beside two window
+   totals is how it gets read as one. */
+[data-portal] .wal-totals {
+  display: flex; flex-wrap: wrap; gap: 22px;
+  padding: 0 var(--sp-wrap-x) 16px;
+}
+[data-portal] .wal-total { display: flex; flex-direction: column; gap: 3px; }
+[data-portal] .wal-total-n {
+  font-size: 17px; font-weight: 700; color: var(--text);
+  font-variant-numeric: tabular-nums; letter-spacing: -.012em;
+}
+[data-portal] .wal-total-n.is-in { color: var(--gold); }
+/* Refused attempts are COUNTED, never summed — money that did not move must
+   not read like money that did — so this one is grey and carries a word. */
+[data-portal] .wal-total-n.is-quiet { color: var(--n300); }
+
+[data-portal] .wal-more { padding: 18px var(--sp-wrap-x) 30px; }
+
+/* ── One transaction ───────────────────────────────────────────────────── */
+[data-portal] .wal-rec-head { padding: 22px var(--sp-wrap-x) 20px; }
+[data-portal] .wal-rec-amt {
+  font-size: 38px; font-weight: 740; letter-spacing: -.034em;
+  color: var(--text); font-variant-numeric: tabular-nums; margin-top: 8px;
+}
+[data-portal] .wal-rec-amt.is-in { color: var(--gold); }
+[data-portal] .wal-rec-amt.is-void { color: var(--n200); text-decoration: line-through; }
+[data-portal] .wal-rec-when { font-size: 13px; color: var(--n300); margin-top: 8px; }
+[data-portal] .wal-rec-why {
+  padding: 0 var(--sp-wrap-x) 18px;
+  font-size: 13.5px; line-height: 1.5; color: var(--n400);
+}
+[data-portal] .wal-rec-note { padding-top: 4px; }
+[data-portal] .wal-rec-note .wal-rec-why { padding-top: 6px; }
+[data-portal] .wal-rec-rows { padding: 6px var(--sp-wrap-x) 8px; }
+[data-portal] .wal-rec-refs { padding: 18px var(--sp-wrap-x) 34px; }
+/* The reference is a credential: one string, never broken across two lines,
+   with the copy control beside it — reading 24 characters down a phone line is
+   how the wrong transaction gets looked at. */
+[data-portal] .wal-rec-ref {
+  display: flex; align-items: center; gap: 8px; margin-top: 6px;
+  font-size: 14px; font-weight: 600; letter-spacing: .02em; color: var(--text);
+  word-break: break-all;
+}
+
+/* A section head that carries a way through, rather than only a label. */
+[data-portal] .sec-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+[data-portal] .sec-more {
+  border: 0; background: none; padding: 0; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--gold);
+}
+[data-portal] .sec-more:hover { text-decoration: underline; }
+
 /* The funding account, inside the Add money sheet. The number is the whole
    point of that sheet, so it is set like the balance: big, tabular, tappable
    to copy in one go rather than something to squint at and retype. */

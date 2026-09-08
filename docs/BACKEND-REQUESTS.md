@@ -4317,3 +4317,231 @@ just that one.
 - The check's first version flagged the handler's own comment, which quotes the
   offending line so the reason survives. It strips comments now: a rule that
   fires on the documentation of itself is a rule nobody keeps.
+
+---
+
+## NEW-35 — EBUPAY: the whole ledger, a receipt, and a staff-verified refund ✅ BUILT (backend + website + app)
+
+**The gap.** The money engine was already right — an append-only ledger as the
+source of truth, kobo integers, a unique `reference` as the idempotency key, an
+atomic conditional debit, a balance the ledger re-derives (`check-wallet.js`).
+What sat on top of it was not.
+
+`GET /wallet/entries` took ONE parameter: a limit, capped at 100. That is a
+"recent activity" strip, not a history. "How much did I spend in August",
+"where did that ₦20,000 go", "show me the one that failed" and "find PSK-…"
+were all unanswerable, and a client with two years of EBUPAY use could not
+reach their own eleventh page. There was no per-transaction receipt at all, and
+**no admin surface whatsoever** — so a client saying "I paid ₦40,000 and it
+never arrived" could not be looked up, and a refund could not be issued short
+of a database shell.
+
+### The client's three endpoints
+
+```
+GET /api/client/wallet/entries
+  ?limit=25                     1..100
+  &cursor=<opaque>              from the previous response's nextCursor
+  &period=today|week|month|last-month|year
+  &from=YYYY-MM-DD &to=YYYY-MM-DD
+  &kind=topup|payment|refund|reversal|adjustment
+  &status=pending|posted|failed
+  &q=<prefix>                   reference, jobCode or gatewayReference
+
+→ { status, results, nextCursor, data: [entry] }
+```
+
+**A CURSOR, NEVER AN OFFSET.** `skip` on a collection still being written to
+skips ROWS. On a ledger that is a transaction which appears on no page at all,
+and to the person reading it that is money that went missing. The cursor is the
+sort key itself — `<ISO createdAt>|<id>`, base64url — and both halves are
+needed because several entries can share a millisecond.
+
+**Windows are LAGOS windows.** Nigeria is UTC+1 all year, so month boundaries
+are computed at +1. In UTC, an 11:30pm top-up on the 31st files into the
+following month and the monthly total then disagrees with the list underneath
+it. `period=all` (or no period) has no floor: a history with a floor is not a
+history.
+
+**Search is an anchored prefix**, escaped, over indexed fields only. An
+unanchored regex across a client's whole ledger is a collection scan anyone can
+trigger from a phone by typing one letter.
+
+```
+GET /api/client/wallet/summary?period=month|year[&at=<ISO>]
+→ { period, from, to, funded, spent, refunded, reversed,
+    transactions, failed, pending, balance,
+    months: [{month, funded, spent}] | null }
+```
+
+Computed in the DATABASE over the same window `historyQuery` builds for the
+list, so the total and the list cannot disagree. **Failed rows are counted, not
+summed**: a refused payment moved no money, so putting it in `spent` would make
+the totals disagree with the balance, but hiding it loses the answer to "I
+tried three times and it would not go through". `months` is 12 buckets on a
+year and `null` on a month. `balance` is a NOW figure, not a window one — both
+surfaces label it that way and keep it out of the window-totals block.
+
+```
+GET /api/client/wallet/entries/:id
+→ { ...entry, balanceBefore, gatewayReference, failureReason,
+    decisionNote, createdAt, postedAt }
+```
+
+`balanceBefore` is **derived** as `balanceAfter - amount`, never stored: a
+second copy of a number already in the row is a second copy that can disagree
+with the first. Null on anything that did not post. `decisionNote` is the
+reason a staff member gave for a refund. **The staff member's name is
+deliberately absent** — the client is owed the explanation, not the identity of
+the employee, and putting it on a customer-facing receipt is a way to have them
+contacted directly. Scoped by `{ _id, wallet }` in the QUERY rather than
+checked after a `findById`.
+
+### The admin desk
+
+```
+GET  /api/admin/wallets?q=<email|name|phone>     any admin
+GET  /api/admin/wallets/:clientId                any admin
+POST /api/admin/wallets/:clientId/refund         MAIN ADMIN ONLY
+     { reference, amount?, reason }
+```
+
+Reading is a sub-admin's job — answering a client about their own balance is
+ordinary support work. Issuing money is not.
+
+The detail response carries a `reconciliation` block (`cached`, `derived`,
+`drift`, `agrees`) and the panel prints it in red when they disagree, because a
+nightly script is not where somebody handling a live complaint finds out that
+the balance and the ledger have diverged.
+
+### A refund is a decision, and it is never automatic
+
+`utils/wallet.js` gained `refund()` alongside `reverse()`, and the difference is
+the whole point:
+
+- **`reverse`** is mechanical: a debit posted, the job it was paying for then
+  failed to settle, so the money goes back because it never bought anything.
+- **`refund`** is a JUDGEMENT. The job happened, the money was correctly taken,
+  and a member of EBUTECH staff has read a complaint and decided some or all
+  should go back. **There is no path anywhere in the system that does this on
+  its own** — not a stage change, not a cancellation, not a rating. If there
+  were, "the client says the work was bad" would be a way to have a job done and
+  keep the money.
+
+Four guards, each of which is a way money gets minted without it:
+
+1. `adminId` is required — it throws `NO_ACTOR` without one. A ledger row with
+   no name against a human decision is the row an audit stops at.
+2. The original must have **posted**. Refunding a refused payment credits a
+   client for a payment they never made.
+3. The amount cannot exceed the original.
+4. `RFD:<original reference>` is the idempotency key, so a payment refunds
+   **once, for all time**. Two admins on one complaint, or one double-click,
+   collapse to a single credit — the database refuses the second, exactly as it
+   does a replayed webhook. That is also why there is no partial-then-partial: a
+   second partial would need a varying reference, and a varying reference is a
+   refund that can be issued twice.
+
+`WalletEntry` gained `actorAdmin` and `reason` for this. No admin path writes
+`balanceKobo` — `check-wallet-desk.js` asserts the desk contains no update
+operator at all.
+
+### For the app
+
+`clientAuthApi.walletHistory / walletEntry / walletSummary` in `src/api.ts`;
+screens at `app/(client)/wallet-history.tsx` and
+`app/(client)/wallet-receipt/[id].tsx`, reached from a "See all" on the wallet
+tab and by tapping any activity row. The website account has the same two
+screens at `#/wallet-history` and `#/wallet-receipt/<id>`.
+
+**Checks:** `check-wallet.js` (unchanged, still green) and the new
+`check-wallet-desk.js` — a refund happens once and only against money that
+moved, the ledger still re-derives every balance after all of it, a window
+means one thing to the list and the total, a cursor cannot drop a row, a
+receipt adds up, and no admin path moves money without a ledger entry naming
+who did it.
+
+---
+
+## NEW-36 — The application form asks each profession only what it needs ✅ BUILT (backend + website)
+
+**The complaint, verbatim:** *"the form they'll fill based on everything and
+some jobs doesn't need certificate (it should be optional) like web development
+… the form has too much contents some contents the person might not need to
+fill."*
+
+Walking it as six real applicants found worse than that.
+
+- **A CV was required of everybody.** A cleaner, gardener, security guard or
+  driver with twenty years of work very often has no CV, no computer and no way
+  to make one. That is a hard wall at step four, in exactly the professions
+  EBUTECH needs volume in.
+- **A remote developer was asked which towns they could reach and how they
+  travelled there**, both required, neither answerable.
+- **COREN — which regulates ENGINEERS — was in front of every applicant**,
+  including cleaners and web developers. Not a neutral extra field: it reads as
+  a bar they do not clear.
+- **Nobody was ever asked for a driving licence, including the Drivers.**
+- **A software applicant could not send a link to their work**, which is the
+  single most useful thing about them.
+- **The submit endpoint checked NO documents at all.** The browser gated them
+  and the browser is advice: `/api/careers/apply` takes a plain multipart POST
+  from anywhere, so an application with no identity document could be filed as
+  pending like any other. For a company whose whole proposition is that it
+  verifies the person it sends into your house, that is the wrong end to be
+  lenient at.
+
+### A profession describes its own shape
+
+`Profession.requirements`, on the admin-managed collection — not a lookup table
+in code, for the same reason the profession LIST is not one: hardcoding meant a
+deploy to hire for something new.
+
+```js
+requirements: {
+  workMode:       'onsite' | 'remote' | 'either',   // default 'onsite'
+  cv:             'required' | 'optional',          // default 'optional'
+  certificate:    'required' | 'optional',          // default 'optional'
+  licence:        'required' | 'optional' | 'none', // default 'none'
+  driversLicence: 'required' | 'none',              // default 'none'
+  portfolio:      'required' | 'optional' | 'none', // default 'none'
+}
+```
+
+`GET /api/professions?forApplication=1` now returns `requirements` on every
+row, always complete: `Profession.requirementsOf()` fills the gaps, so a role
+seeded before the field existed still answers with the full shape. **The
+defaults are the permissive ones** — an admin who adds "Locksmith" tomorrow
+gets an onsite trade with nothing mandatory beyond identity, which is a form
+somebody can finish.
+
+Seeded shapes: software roles are `remote` + CV + portfolio; regulated
+engineers are CV + optional licence (COREN); Safety Officer (HSE) needs the
+certificate, because there the certificate IS the qualification; Driver and
+Heavy Equipment Operator need a driving licence; every trade and general role
+keeps the permissive default. `ensureProfessions` **backfills** existing
+installs, writing only where `requirements` is absent, because the seed itself
+only ever writes into an empty collection.
+
+### Both halves enforce it, and they cannot drift
+
+The form reads the same document to decide what to show; the submit endpoint
+re-reads it to decide what to accept. Three documents are required of EVERYONE
+whatever they do — a government ID, a proof of address, and a photograph —
+because that is what "verified" means here. A 422 names everything that is
+missing in one sentence rather than "please check the form and try again",
+which at the end of a seven-step application after a long upload is where
+somebody closes the tab.
+
+New: `portfolioUrl` on the application (shown on the admin record as TEXT, not
+an anchor — an applicant-supplied link clicked out of an authenticated admin
+session is a way to be walked somewhere), and a `driversLicence` upload field
+declared to multer.
+
+**Checks:** `check-apply-shape.js` walks the form as six applicants and asserts
+what each is shown, what is required, that nothing hidden can block Next, that
+a file abandoned by switching profession is not uploaded, that a reload gives a
+returning developer their own form back, that a real POST with no documents is
+refused, and — the one that matters — that for **all 40 seeded professions the
+server demands exactly the set the form asked for**. `verify-apply-shape.js`
+breaks ten of those on purpose; all ten are caught.

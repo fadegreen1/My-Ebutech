@@ -141,11 +141,21 @@
                     <select class="form-input" name="canWorkWeekends"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
                   </div>
 
-                  <div class="form-field jw-span-2"><label>Areas you can work in <span class="req-star">*</span></label>
+                  <!-- ── THE FOUR SITE QUESTIONS ──────────────────────────
+                       Only asked of somebody who has to physically arrive.
+                       A Full Stack Developer was made to name the towns they
+                       could reach and how they travelled there, both required,
+                       with no true answer available: the form was shaped like
+                       a site trade and every profession that is not one had to
+                       invent something or give up. `data-need="site"` is what
+                       apply.js hides when the chosen profession is remote; the
+                       `required` attribute is added and removed with it, so a
+                       hidden field can never block Next. ─────────────────── -->
+                  <div class="form-field jw-span-2" data-need="site"><label>Areas you can work in <span class="req-star">*</span></label>
                     <input class="form-input" name="serviceAreas" id="jwAreas" required maxlength="300" placeholder="e.g. Port Harcourt, Obio-Akpor, Eleme" />
                     <p class="jw-hint">Towns or LGAs you can reach for a job. We assign by location.</p>
                   </div>
-                  <div class="form-field"><label>How do you travel to jobs? <span class="req-star">*</span></label>
+                  <div class="form-field" data-need="site"><label>How do you travel to jobs? <span class="req-star">*</span></label>
                     <select class="form-input" name="transport" required>
                       <option value="" disabled selected>Select</option>
                       <option>Own car</option><option>Motorcycle</option><option>Public transport</option><option>On foot</option>
@@ -161,13 +171,32 @@
                     <p class="jw-warn">EBUTECH professionals accept jobs, confirm arrival and close them out in the app, so a smartphone is needed for the work. You are very welcome to apply again once you have one.</p>
                   </div>
 
-                  <div class="form-field"><label>Willing to travel for jobs?</label>
+                  <div class="form-field" data-need="site"><label>Willing to travel for jobs?</label>
                     <select class="form-input" name="willingToTravel"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
                   </div>
-                  <div class="form-field"><label>Own the tools for your profession?</label>
+                  <!-- KEPT FOR REMOTE, RE-WORDED. "Own the tools for your
+                       profession?" reads as a trade question, but the answer
+                       matters just as much for software: a developer with no
+                       working computer cannot take a job either. apply.js
+                       swaps the label rather than hiding the field. -->
+                  <div class="form-field"><label id="jwToolsLabel">Own the tools for your profession?</label>
                     <select class="form-input" name="ownsTools" id="jwOwnsTools"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
                   </div>
-                  <div class="form-field jw-span-2 jw-hidden" id="jwToolsWrap"><label>Describe your tools</label><input class="form-input" name="toolsDescription" maxlength="1000" /></div>
+                  <div class="form-field jw-span-2 jw-hidden" id="jwToolsWrap"><label id="jwToolsDescLabel">Describe your tools</label><input class="form-input" name="toolsDescription" maxlength="1000" /></div>
+
+                  <!-- ── WHERE THE WORK IS THE PORTFOLIO ──────────────────
+                       A developer or a designer judged on a CV alone is one
+                       nobody can judge, and this form had nowhere to put a
+                       GitHub link — so the single most useful thing about a
+                       software applicant was the one thing they could not
+                       send. Shown only where the profession says so. ─────── -->
+                  <div class="form-field jw-span-2 jw-hidden" data-need="portfolio">
+                    <label>Portfolio, GitHub or Behance link <span class="req-star">*</span></label>
+                    <input class="form-input" type="url" inputmode="url" autocapitalize="off" spellcheck="false"
+                           name="portfolioUrl" id="jwPortfolio" maxlength="300" placeholder="https://github.com/yourname" />
+                    <p class="jw-hint">Live work counts for more than a CV here. A repository, a site you built, or a design profile.</p>
+                  </div>
+
                   <div class="form-field"><label>Expected Monthly Income (&#8358;)</label><input class="form-input" name="expectedMonthlyIncome" inputmode="numeric" maxlength="60" placeholder="e.g. 150,000" /></div>
                 </div>
               </fieldset>
@@ -199,8 +228,14 @@
                   <div class="form-field"><label>Worked directly with customers before?</label>
                     <select class="form-input" name="workedWithCustomers"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
                   </div>
-                  <div class="form-field"><label>Ever been convicted of fraud or theft?</label>
-                    <select class="form-input" name="bgConviction"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  <!-- REQUIRED, and it was not. EBUTECH sends people into
+                       strangers' homes; this is the one screening question the
+                       whole verification exists around, and an applicant could
+                       walk past it without answering. A "Yes" is not an
+                       automatic refusal — it is a conversation — but an
+                       unanswered one is an application nobody can assess. -->
+                  <div class="form-field"><label>Ever been convicted of fraud or theft? <span class="req-star">*</span></label>
+                    <select class="form-input" name="bgConviction" required><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
                   </div>
                   <div class="form-field jw-span-2"><label>Can we contact your previous employer?</label>
                     <select class="form-input" name="bgContactEmployer"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
@@ -209,16 +244,52 @@
               </fieldset>
             </div>
 
-            <!-- ══ STEP 4 · Your documents ═══════════════════════ -->
+            <!-- ══ STEP 4 · Your documents ═══════════════════════
+                 THE STEP THAT WAS QUIETLY TURNING PEOPLE AWAY.
+
+                 A CV was required of everybody. A cleaner, a gardener, a
+                 security guard or a driver with twenty years of work behind
+                 them very often has no CV, no computer and no way to make one
+                 — and this is a hard wall, at step four, in exactly the
+                 professions EBUTECH needs volume in. Their guarantor, their
+                 references and their years of experience say more than a CV
+                 would. It is required where a CV is genuinely how the work is
+                 judged, and offered everywhere else.
+
+                 COREN regulates ENGINEERS. Putting "COREN Registration" in
+                 front of a cleaner, a driver or a web developer is not a
+                 neutral extra field: it reads as a bar they do not clear.
+
+                 And nobody was ever asked for a driving licence, including
+                 the Drivers.
+
+                 Every row here is now driven by the chosen profession, and
+                 the LABELS say which is which. "Professional / Trade
+                 Certificate(s)" carried no marker at all, so an applicant
+                 could not tell it was optional and went looking for one they
+                 did not need. ══════════════════════════════════════════ -->
             <div class="wizard-step" data-step="Your documents">
               <fieldset class="jw-section">
                 <legend>Your documents</legend>
                 <p class="jw-note">PDF, DOC, DOCX, JPG or PNG. Up to 6MB each &mdash; photos are compressed automatically, so a picture off your phone is fine.</p>
+                <p class="jw-note jw-hidden" id="jwDocsNone">Nothing here is required for this profession. Anything you do have is worth adding, and you can send more later.</p>
                 <div class="jw-grid">
-                  <div class="form-field jw-span-2"><label>CV / Resume <span class="req-star">*</span></label><input class="form-input form-file" type="file" name="cv" id="jwCv" accept=".pdf,.doc,.docx" required /></div>
-                  <div class="form-field jw-span-2"><label>Professional / Trade Certificate(s)</label><input class="form-input form-file" type="file" name="certificates" multiple accept=".pdf,.doc,.docx,image/*" /></div>
-                  <div class="form-field"><label>Engineering License (if applicable)</label><input class="form-input form-file" type="file" name="engineeringLicense" accept=".pdf,image/*" /></div>
-                  <div class="form-field"><label>COREN Registration <span class="jw-opt">(recommended)</span></label><input class="form-input form-file" type="file" name="corenRegistration" accept=".pdf,image/*" /></div>
+                  <div class="form-field jw-span-2" data-need="cv">
+                    <label>CV / Resume <span class="req-star">*</span> <span class="jw-opt" data-need-opt>(optional)</span></label>
+                    <input class="form-input form-file" type="file" name="cv" id="jwCv" accept=".pdf,.doc,.docx" required />
+                    <p class="jw-hint jw-hidden" data-need-hint>No CV? Leave it. Your guarantor, your references and your experience are what we go on.</p>
+                  </div>
+                  <div class="form-field jw-span-2" data-need="certificate">
+                    <label>Professional / Trade Certificate(s) <span class="req-star">*</span> <span class="jw-opt" data-need-opt>(optional)</span></label>
+                    <input class="form-input form-file" type="file" name="certificates" multiple accept=".pdf,.doc,.docx,image/*" />
+                  </div>
+                  <div class="form-field jw-hidden" data-need="driversLicence">
+                    <label>Driver's Licence <span class="req-star">*</span></label>
+                    <input class="form-input form-file" type="file" name="driversLicence" accept=".pdf,image/*" />
+                    <p class="jw-hint">Current and valid. We check the expiry date.</p>
+                  </div>
+                  <div class="form-field jw-hidden" data-need="licence"><label>Engineering License <span class="req-star">*</span> <span class="jw-opt" data-need-opt>(if you have one)</span></label><input class="form-input form-file" type="file" name="engineeringLicense" accept=".pdf,image/*" /></div>
+                  <div class="form-field jw-hidden" data-need="licence"><label>COREN Registration <span class="jw-opt">(recommended)</span></label><input class="form-input form-file" type="file" name="corenRegistration" accept=".pdf,image/*" /></div>
                 </div>
               </fieldset>
             </div>

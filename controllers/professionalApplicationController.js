@@ -7,6 +7,8 @@ const path = require('path');
 const fs = require('fs');
 const mongoose = require('mongoose');
 const ProfessionalApplication = require('../models/ProfessionalApplication');
+const Profession = require('../models/Profession');
+const { requirementsOf } = require('../models/Profession');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
@@ -35,11 +37,73 @@ const FIELD_TO_CATEGORY = {
   certificates: 'certificate',
   engineeringLicense: 'engineeringLicense',
   corenRegistration: 'corenRegistration',
+  driversLicence: 'driversLicence',
   governmentId: 'governmentId',
   proofOfAddress: 'proofOfAddress',
   selfie: 'selfie',
   guarantorId: 'guarantorId',
 };
+
+/* ── WHAT AN APPLICATION MUST ACTUALLY CARRY ───────────────────────────────
+ *
+ * This endpoint checked NOTHING about documents. The browser gated them, and
+ * the browser is advice: `/api/careers/apply` takes a plain multipart POST
+ * from anywhere, so an application could arrive with no identity document at
+ * all and be filed as pending like any other. For a company whose entire
+ * proposition is that it verifies the person it sends into your house, that is
+ * the wrong end to be lenient at.
+ *
+ * Three are required of EVERY applicant, whatever they do, because they are
+ * what "verified" means here: a government ID, a proof of address, and a
+ * photograph to check against the ID.
+ *
+ * Everything else is the profession's own shape, read from the same
+ * admin-managed document the form read (Profession.requirements). So the two
+ * halves cannot drift: if the form did not ask for it, this does not demand
+ * it, and if the form did ask, a POST that skips the form cannot dodge it.
+ */
+const ALWAYS_REQUIRED = [
+  ['governmentId', 'a government-issued ID'],
+  ['proofOfAddress', 'a proof of address'],
+  ['selfie', 'a photograph of yourself'],
+];
+
+const SHAPED_DOCUMENTS = [
+  ['cv', 'cv', 'a CV'],
+  ['certificate', 'certificate', 'a professional or trade certificate'],
+  ['driversLicence', 'driversLicence', "a driver's licence"],
+  ['licence', 'engineeringLicense', 'an engineering licence'],
+];
+
+/**
+ * Refuse a submission that is missing something the chosen profession really
+ * needs. Returns an applicant-facing sentence, or null when it is complete.
+ *
+ * Names WHAT IS MISSING, all of it, in one message. "Please check the form and
+ * try again" at the end of a seven-step application, after a long upload on a
+ * Nigerian mobile connection, is the point where somebody closes the tab.
+ */
+function missingRequirements(documents, requirements, body) {
+  const have = new Set((documents || []).map((d) => d.category));
+  const missing = [];
+
+  for (const [category, label] of ALWAYS_REQUIRED) {
+    if (!have.has(category)) missing.push(label);
+  }
+  for (const [key, category, label] of SHAPED_DOCUMENTS) {
+    if (requirements[key] === 'required' && !have.has(category)) missing.push(label);
+  }
+  if (requirements.portfolio === 'required' && !str(body.portfolioUrl, 300)) {
+    missing.push('a link to your work');
+  }
+
+  if (!missing.length) return null;
+  const list = missing.length === 1
+    ? missing[0]
+    : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`;
+  return `Your application is missing ${list}. Everything else you sent has `
+    + 'been kept, so please add what is listed and submit again.';
+}
 
 function collectDocuments(files) {
   const docs = [];
@@ -63,6 +127,14 @@ function collectDocuments(files) {
   }
   return docs;
 }
+
+/* Exported so scripts/check-apply-shape.js can hold it against the form's own
+   rules for every seeded profession. The property that matters is not that
+   either half is right on its own — it is that they AGREE, because an
+   applicant refused for a field they were never shown has no way to fix it. */
+exports._missingRequirements = missingRequirements;
+exports._ALWAYS_REQUIRED = ALWAYS_REQUIRED;
+exports._SHAPED_DOCUMENTS = SHAPED_DOCUMENTS;
 
 /**
  * POST /api/careers/apply  (public, multipart)
@@ -94,6 +166,26 @@ exports.submitApplication = async (req, res, next) => {
 
     const documents = collectDocuments(req.files);
 
+    /* THE PROFESSION'S OWN SHAPE, read from the database rather than taken
+       from the request. A submission that names its own requirements is a
+       submission that has none. An unknown profession — junk in the field, or
+       one an admin removed since the form was loaded — falls back to the
+       permissive default, which still demands the three identity documents. */
+    let requirements = requirementsOf(null);
+    try {
+      const chosen = await Profession.findOne({ name: str(b.profession, 100) })
+        .select('requirements').lean();
+      requirements = requirementsOf(chosen);
+    } catch (err) {
+      /* Rule 6: a lookup failure must not lose somebody's application. The
+         defaults still carry the identity documents, which is the part that
+         matters; the rest is a reviewer's problem rather than an applicant's. */
+      logger.warn(`Profession requirements lookup failed: ${err.message}`);
+    }
+
+    const shortfall = missingRequirements(documents, requirements, b);
+    if (shortfall) return next(new AppError(shortfall, 422));
+
     const doc = {
       firstName: str(b.firstName, 80),
       lastName: str(b.lastName, 80),
@@ -115,6 +207,7 @@ exports.submitApplication = async (req, res, next) => {
       yearsOfExperience: b.yearsOfExperience !== undefined && b.yearsOfExperience !== ''
         ? Number(b.yearsOfExperience) : undefined,
       employmentStatus: str(b.employmentStatus, 40),
+      portfolioUrl: str(b.portfolioUrl, 300),
 
       whyJoin: str(b.whyJoin, 2000),
       previousExperience: str(b.previousExperience, 2000),
@@ -560,6 +653,7 @@ const DOC_LABELS = {
   certificate: 'Trade / professional certificate',
   engineeringLicense: 'Engineering licence',
   corenRegistration: 'COREN registration',
+  driversLicence: "Driver's licence",
   governmentId: 'Government-issued ID',
   proofOfAddress: 'Proof of address',
   selfie: 'Photograph of applicant',

@@ -81,6 +81,12 @@ const SCREENS = [
   // their markup exists anywhere else, so leaving them out of this sweep
   // reports every rule that styles them as dead.
   '#/settings', '#/care', '#/ebupay',
+  /* THE LEDGER AND ONE RECEIPT. `#/ebupay` is the wallet screen and shows the
+     newest rows only — every rule for the window chips, the kind segments, the
+     search box, the window totals and the whole receipt exists on these two
+     screens and nowhere else. Sweeping the wallet and stopping reported all of
+     it as dead. */
+  '#/wallet-history', '#/wallet-receipt/w1',
   // The three screens BEHIND Settings' rows. Settings is a list of doors now —
   // the switches, the EBUPAY row and the legal documents each live one level
   // down, and nothing that styles them exists anywhere else.
@@ -148,6 +154,11 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .tab[aria-selected="true"]', 'set at runtime by render()'],
   ['[data-portal] body.tabs-hidden .tabs', 'only while scrolled down'],
   ['[data-portal] .jc-rail-x::-webkit-scrollbar', 'pseudo-element'],
+  // The EBUPAY history's window chips scroll horizontally for the same reason
+  // the job-category rail does, and hide their bar the same way.
+  ['[data-portal] .wal-chips::-webkit-scrollbar', 'pseudo-element'],
+  ['[data-portal] .wal-chip:hover', 'hover state'],
+  ['[data-portal] .sec-more:hover', 'hover state'],
   // querySelector cannot return a pseudo-element, so these can never match
   // however real they are. Both are the ambient washes behind the account.
   ['[data-portal] body::before', 'pseudo-element'],
@@ -465,6 +476,21 @@ function scopedSelectors(cssText) {
     const box = await page.$('#srchQ');
     if (box) { await box.type('clean'); await page.waitForTimeout(400); }
   });
+
+  /* THE HISTORY'S WINDOW TOTALS. They exist only for a window the server
+     summarises — a month or a year — and the screen opens on "All", which
+     deliberately has no floor and therefore no totals. So a passive sweep of
+     #/wallet-history never renders the totals block at all, and every rule
+     that styles it comes back as dead. */
+  await visit('#/wallet-history', async () => {
+    const chip = await page.$('[data-wal-period="month"]');
+    if (chip) { await chip.click(); await page.waitForTimeout(500); }
+  });
+
+  /* A REFUSED PAYMENT'S RECEIPT. `we4` is the only row in the fixture that
+     never posted, and its struck-through figure and its "why it was refused"
+     paragraph exist on no other screen. */
+  await visit('#/wallet-receipt/we4');
 
   /* EBUCHAT's inbox with something typed into its search. The clear button
      only exists once there is a query to clear, so a passive sweep of #/chats

@@ -95,6 +95,13 @@ const applicationSchema = new mongoose.Schema(
     otherProfession: { type: String, trim: true, maxlength: 100 },
     yearsOfExperience: { type: Number, min: 0, max: 70 },
     employmentStatus: { type: String, enum: ['Self-employed', 'Freelancer', 'Company Employee', 'Unemployed'] },
+    /* Where the work IS the proof. A developer or a designer assessed on a CV
+       alone is one nobody can assess, and the form had nowhere to put a
+       repository — so the most useful thing about a software applicant was the
+       one thing they could not send. Only asked where the profession says so
+       (Profession.requirements.portfolio). Stored as typed and never rendered
+       as a live link in the admin without the usual escaping. */
+    portfolioUrl:    { type: String, trim: true, maxlength: 300 },
 
     // ── Screening ─────────────────────────────────────────────────────────
     whyJoin:            { type: String, trim: true, maxlength: 2000 },

@@ -34,20 +34,20 @@ const logger = require('./logger');
  */
 const SEED = [
   // ── Electrical & power ────────────────────────────────────────────────────
-  { name: 'Electrical Engineer', categories: ['Electrical Services'] },
+  { name: 'Electrical Engineer', categories: ['Electrical Services'], requirements: { cv: 'required', licence: 'optional' } },
   { name: 'Electrician', categories: ['Electrical Services'] },
   { name: 'Solar Engineer', categories: ['Solar Services'] },
   { name: 'Generator Technician', categories: ['Electrical Services'] },
 
   // ── Mechanical / civil / industrial ───────────────────────────────────────
-  { name: 'Mechanical Engineer', categories: ['Mechanical & Hydraulic Services', 'Industrial Services'] },
-  { name: 'Civil Engineer', categories: ['Fabrication & Construction Support'] },
+  { name: 'Mechanical Engineer', categories: ['Mechanical & Hydraulic Services', 'Industrial Services'], requirements: { cv: 'required', licence: 'optional' } },
+  { name: 'Civil Engineer', categories: ['Fabrication & Construction Support'], requirements: { cv: 'required', licence: 'optional' } },
   { name: 'Industrial Technician', categories: ['Industrial Services', 'Specialized Technical Services'] },
-  { name: 'Instrumentation Technician', categories: ['Specialized Technical Services'] },
-  { name: 'Automation Technician', categories: ['Specialized Technical Services'] },
-  { name: 'Heavy Equipment Operator', categories: ['Fabrication & Construction Support'] },
-  { name: 'Marine Technician', categories: ['Industrial Services'] },
-  { name: 'Safety Officer (HSE)', categories: ['Oil & Gas Services', 'Industrial Services'] },
+  { name: 'Instrumentation Technician', categories: ['Specialized Technical Services'], requirements: { cv: 'required' } },
+  { name: 'Automation Technician', categories: ['Specialized Technical Services'], requirements: { cv: 'required' } },
+  { name: 'Heavy Equipment Operator', categories: ['Fabrication & Construction Support'], requirements: { driversLicence: 'required', certificate: 'required' } },
+  { name: 'Marine Technician', categories: ['Industrial Services'], requirements: { cv: 'required' } },
+  { name: 'Safety Officer (HSE)', categories: ['Oil & Gas Services', 'Industrial Services'], requirements: { cv: 'required', certificate: 'required' } },
 
   // ── Water / air ───────────────────────────────────────────────────────────
   { name: 'Plumber', categories: ['Plumbing & Water Services'] },
@@ -67,8 +67,8 @@ const SEED = [
 
   // ── Security / facilities / appliances ────────────────────────────────────
   { name: 'CCTV Technician', categories: ['CCTV & Security Systems'] },
-  { name: 'Network Engineer', categories: ['CCTV & Security Systems', 'Specialized Technical Services'] },
-  { name: 'Facility Manager', categories: ['Facility Management'] },
+  { name: 'Network Engineer', categories: ['CCTV & Security Systems', 'Specialized Technical Services'], requirements: { cv: 'required' } },
+  { name: 'Facility Manager', categories: ['Facility Management'], requirements: { cv: 'required' } },
   { name: 'Maintenance Technician', categories: ['Appliance Repair Services', 'Facility Management'] },
   { name: 'Appliance Technician', categories: ['Appliance Repair Services'] },
 
@@ -76,11 +76,11 @@ const SEED = [
   // Nothing in any of the three old lists covered software work, which is why
   // adding Web Development to the catalogue left applicants with no profession
   // to apply under. Linked by name so they attach if the category exists.
-  { name: 'Frontend Developer', categories: ['Web Development'] },
-  { name: 'Backend Developer', categories: ['Web Development'] },
-  { name: 'Full Stack Developer', categories: ['Web Development'] },
-  { name: 'Mobile App Developer', categories: ['Web Development', 'App Development'] },
-  { name: 'UI/UX Designer', categories: ['Web Development'] },
+  { name: 'Frontend Developer', categories: ['Web Development'], requirements: { workMode: 'remote', cv: 'required', portfolio: 'required' } },
+  { name: 'Backend Developer', categories: ['Web Development'], requirements: { workMode: 'remote', cv: 'required', portfolio: 'required' } },
+  { name: 'Full Stack Developer', categories: ['Web Development'], requirements: { workMode: 'remote', cv: 'required', portfolio: 'required' } },
+  { name: 'Mobile App Developer', categories: ['Web Development', 'App Development'], requirements: { workMode: 'remote', cv: 'required', portfolio: 'required' } },
+  { name: 'UI/UX Designer', categories: ['Web Development'], requirements: { workMode: 'remote', cv: 'required', portfolio: 'required' } },
 
   // ── General roles ─────────────────────────────────────────────────────────
   // Deliberately unlinked: a general role must never win a contextual match,
@@ -88,7 +88,7 @@ const SEED = [
   // plumbing job.
   { name: 'Cleaner', categories: [] },
   { name: 'Security Personnel', categories: [] },
-  { name: 'Driver', categories: [] },
+  { name: 'Driver', categories: [], requirements: { driversLicence: 'required' } },
   { name: 'General Technician', categories: [] },
   { name: 'Gardener', categories: [] },
   { name: 'Other', categories: [], showOnApplication: true },
@@ -128,10 +128,41 @@ const ALIASES = {
   'general labour': 'General Technician',
 };
 
+/**
+ * Fill in `requirements` on professions seeded before that field existed.
+ *
+ * WHY THIS IS NOT PART OF THE SEED. The seed writes only into an empty
+ * collection, deliberately — it must never overrule an admin. But every
+ * install that already exists has a full collection, so a requirements shape
+ * added to SEED would reach exactly nobody, and the live form would keep
+ * asking a web developer how they travel to jobs for ever.
+ *
+ * This is not overruling anybody either: it writes ONLY where the field is
+ * absent, which means nobody has ever set it. A profession an admin has since
+ * configured, or one they added themselves, is left exactly as it is.
+ */
+async function backfillRequirements() {
+  const wanted = SEED.filter((p) => p.requirements);
+  let filled = 0;
+  for (const p of wanted) {
+    const res = await Profession.updateOne(
+      { name: p.name, requirements: { $exists: false } },
+      { $set: { requirements: p.requirements } },
+    );
+    filled += res.modifiedCount || 0;
+  }
+  if (filled) logger.info(`Professions: requirements backfilled on ${filled} role(s).`);
+}
+
 async function ensureProfessions() {
   try {
     const existing = await Profession.estimatedDocumentCount();
-    if (existing > 0) return; // seeded already — never overrule the admin
+    if (existing > 0) {
+      // Seeded already — never overrule the admin, but a role that has never
+      // been given a shape still needs one.
+      await backfillRequirements();
+      return;
+    }
 
     const cats = await ServiceCategory.find({}).select('_id name').lean();
     const byName = new Map(cats.map((c) => [String(c.name || '').trim().toLowerCase(), c._id]));
@@ -145,6 +176,9 @@ async function ensureProfessions() {
       showOnApplication: p.showOnApplication !== false,
       isActive: true,
       displayOrder: i,
+      // Absent here means "the permissive default" — see requirementsOf in
+      // models/Profession.js, which fills the gaps for every reader.
+      requirements: p.requirements || undefined,
     }));
 
     await Profession.insertMany(docs, { ordered: false });

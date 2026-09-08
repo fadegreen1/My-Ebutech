@@ -7,6 +7,7 @@
 
 const mongoose = require('mongoose');
 const Profession = require('../models/Profession');
+const { requirementsOf } = require('../models/Profession');
 const ServiceCategory = require('../models/ServiceCategory');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
@@ -22,6 +23,10 @@ const view = (p) => ({
   showOnApplication: p.showOnApplication !== false,
   isActive: p.isActive !== false,
   displayOrder: p.displayOrder || 0,
+  /* What the application form asks somebody who picks this. Always complete —
+     a role seeded before the field existed still comes back with the full
+     shape, so the form never has to guess. */
+  requirements: requirementsOf(p),
 });
 
 /* ════════════════════════════════════════════════════════════════════════

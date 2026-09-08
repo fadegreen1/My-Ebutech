@@ -15,6 +15,7 @@ const workerController = require('../controllers/workerController');
 const workerPayoutAccount = require('../controllers/workerPayoutAccountController');
 const workerRecord = require('../controllers/workerRecordController');
 const applicationController = require('../controllers/professionalApplicationController');
+const adminWalletController = require('../controllers/adminWalletController');
 const paymentController = require('../controllers/paymentController');
 const payoutController = require('../controllers/payoutController');
 const { protect, restrictTo } = require('../middleware/auth');
@@ -185,5 +186,26 @@ router.delete(
 router.post('/services', protect, restrictTo('admin'), serviceRules, validate, serviceCatalogController.createService);
 router.patch('/services/:id', protect, restrictTo('admin'), serviceCatalogController.updateService);
 router.delete('/services/:id', protect, restrictTo('admin'), serviceCatalogController.deleteService);
+
+/* ── THE EBUPAY DESK ──────────────────────────────────────────────────────
+ *
+ * EBUPAY held real client money with no admin surface at all, so "I paid
+ * ₦40,000 and it never arrived" could not be looked into and a refund could
+ * not be issued short of a database shell.
+ *
+ * READING IS A SUB-ADMIN'S JOB. Answering a client about their own balance is
+ * ordinary support work, and locking it to the main admin would mean nobody
+ * can help until one person is free.
+ *
+ * ISSUING MONEY IS NOT. `restrictTo('admin')` on the refund, because a refund
+ * moves real money out of EBUTECH's position on a human's say-so, and the
+ * account that can do it should be the same one trusted with the catalogue and
+ * the payouts. It is also the only path in the whole system that issues one:
+ * nothing automatic anywhere refunds a job, deliberately, or "the client says
+ * the work was bad" becomes a way to have a job done and keep the money.
+ */
+router.get('/wallets', protect, adminWalletController.search);
+router.get('/wallets/:clientId', protect, adminWalletController.detail);
+router.post('/wallets/:clientId/refund', protect, restrictTo('admin'), adminWalletController.refund);
 
 module.exports = router;

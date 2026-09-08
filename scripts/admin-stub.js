@@ -62,6 +62,77 @@ app.get('/api/admin/workers', (q, r) => r.json(ok([
     state: 'Lagos', phone: '2348020000000', email: 'n@e.com', verificationCode: 'EBU-VC-2', isActive: true },
 ], { total: 2, page: 1, pages: 1 })));
 app.get('/api/admin/applications', (q, r) => r.json(ok([], { total: 0, page: 1, pages: 1 })));
+
+/* ── THE EBUPAY DESK ────────────────────────────────────────────────────────
+ * The wallet a support conversation is about, its ledger, and the refund.
+ *
+ * The ledger fixture carries the three rows that decide what the screen
+ * OFFERS: a posted payment (refundable), a posted payment that has already
+ * been refunded (offers nothing and says "refunded"), and a refused one
+ * (offers nothing, because refunding a payment that never moved money would
+ * mint money out of a failure). A fixture of one happy row would leave the
+ * whole of that logic unrendered. */
+const WALLET_ROWS = [
+  { clientId: 'c1', name: 'Ada Okafor', email: 'ada@example.com', phone: '08030000000',
+    balance: 24500, lifetimeFunded: 40000, lifetimeSpent: 15500, status: 'active', hasWallet: true },
+  { clientId: 'c2', name: 'Uche Nwosu', email: 'uche@example.com', phone: '08031111111',
+    balance: 5000, lifetimeFunded: 5000, lifetimeSpent: 0, status: 'active', hasWallet: true },
+];
+const WALLET_LEDGER = [
+  { id: 'l1', kind: 'payment', amount: -15500, balanceAfter: 24500, status: 'posted',
+    reference: 'JOB:EBU-BILL01', gatewayReference: null, jobCode: 'EBU-BILL01',
+    channel: 'ebupay', note: 'Payment for Deep clean', failureReason: null, reason: null,
+    actorAdmin: null, at: '2026-08-30T10:12:00.000Z', createdAt: '2026-08-30T10:12:00.000Z' },
+  { id: 'l2', kind: 'payment', amount: -9000, balanceAfter: 31000, status: 'posted',
+    reference: 'JOB:EBU-DONE01', gatewayReference: null, jobCode: 'EBU-DONE01',
+    channel: 'ebupay', note: 'Payment for Rewiring', failureReason: null, reason: null,
+    actorAdmin: null, at: '2026-08-29T09:00:00.000Z', createdAt: '2026-08-29T09:00:00.000Z' },
+  { id: 'l3', kind: 'refund', amount: 9000, balanceAfter: 40000, status: 'posted',
+    reference: 'RFD:JOB:EBU-DONE01', gatewayReference: null, jobCode: 'EBU-DONE01',
+    channel: 'ebupay', note: 'Refunded to your EBUPAY balance', failureReason: null,
+    reason: 'Work was not completed as agreed', actorAdmin: 'Ada',
+    at: '2026-08-29T14:00:00.000Z', createdAt: '2026-08-29T14:00:00.000Z' },
+  { id: 'l4', kind: 'payment', amount: -52000, balanceAfter: null, status: 'failed',
+    reference: 'JOB:EBU-RATE01:failed', gatewayReference: null, jobCode: 'EBU-RATE01',
+    channel: 'ebupay', note: 'Payment for Rewiring', failureReason: 'insufficient_funds',
+    reason: null, actorAdmin: null,
+    at: '2026-09-01T09:20:00.000Z', createdAt: '2026-09-01T09:20:00.000Z' },
+];
+/* Declared BEFORE the handler that closes over it. `let` after the route would
+   still work — handlers run long after the module finishes — but a reader
+   should not have to reason about that to be sure. */
+let DRIFT = 0;
+app.get('/api/admin/wallets', (q, r) => {
+  const term = String(q.query.q || '').trim().toLowerCase();
+  const rows = term
+    ? WALLET_ROWS.filter((w) => (w.name + ' ' + w.email).toLowerCase().indexOf(term) !== -1)
+    : WALLET_ROWS;
+  r.json(ok(rows));
+});
+app.get('/api/admin/wallets/:clientId', (q, r) => {
+  const client = WALLET_ROWS.filter((w) => w.clientId === q.params.clientId)[0];
+  if (!client) return r.status(404).json({ status: 'fail', message: 'No such client.' });
+  return r.json(ok({
+    client,
+    entries: WALLET_LEDGER,
+    /* The cache against the ledger, on the screen a person is looking at. It
+       agrees here; `/__wallet/drift` is what makes it disagree, so the red
+       "do not act on this" state can be rendered and checked. */
+    reconciliation: {
+      cached: client.balance, derived: client.balance + DRIFT,
+      drift: -DRIFT, agrees: DRIFT === 0,
+    },
+  }));
+});
+app.all('/__wallet/drift', (q, r) => { DRIFT = 500; r.json({ ok: true }); });
+app.post('/api/admin/wallets/:clientId/refund', (q, r) => {
+  const ref = String((q.body && q.body.reference) || '');
+  if (WALLET_LEDGER.some((e) => e.reference === 'RFD:' + ref)) {
+    return r.json({ status: 'success', alreadyRefunded: true,
+      message: 'This payment has already been refunded. No further money has moved.' });
+  }
+  return r.json({ status: 'success', message: "Refunded to the client's EBUPAY balance." });
+});
 app.get('/api/admin/testimonials', (q, r) => r.json(ok([], { total: 0, page: 1, pages: 1 })));
 app.get('/api/admin/contact', (q, r) => r.json(ok([
   { _id: 'r1', name: 'Uche', email: 'u@e.com', phone: '2348030000000', status: 'pending',

@@ -210,7 +210,22 @@ const walletTopUpLimiter = rateLimit({
 });
 
 router.get('/wallet', protectClient, wallet.getWallet);
+/* THE HISTORY, AND ITS TWO COMPANIONS.
+ *
+ * `/entries` takes filters (period, from/to, kind, status, a prefix search on
+ * the reference) and pages by cursor rather than offset — a `skip` on a ledger
+ * that is still being written to skips ROWS, which on this collection means a
+ * transaction that quietly appears on no page at all.
+ *
+ * `/summary` answers "what did August come to" from the database, over the
+ * same window the list uses, so the total and the list can never disagree.
+ *
+ * `/entries/:id` is the receipt. DECLARED AFTER `/entries`, and it has to be:
+ * Express matches in order and `/wallet/entries` would otherwise be read as an
+ * id by the route above it if that one carried a parameter. */
 router.get('/wallet/entries', protectClient, wallet.getEntries);
+router.get('/wallet/summary', protectClient, wallet.getSummary);
+router.get('/wallet/entries/:id', protectClient, wallet.getEntry);
 router.post('/wallet/funding-account', protectClient, walletSetupLimiter, wallet.createFundingAccount);
 /* The card rail. It only ever hands back a checkout URL — nothing is credited
    until Paystack's signed webhook confirms the money actually arrived — so the

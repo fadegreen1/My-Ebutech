@@ -271,6 +271,7 @@ const TAB_TITLES = {
   workers:      'Worker Management',
   reports:      'Monthly Reports',
   applications: 'Professional Applications',
+  ebupay:       'EBUPAY Wallets',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
   settings:     'Settings',
@@ -285,6 +286,7 @@ function switchTab(tab) {
   if (tab === 'requests')     loadRequests();
   if (tab === 'workers')      loadWorkers();
   if (tab === 'applications') loadApplications();
+  if (tab === 'ebupay')       loadWallets();
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     { loadCatalogue(); loadProfessions(); }
   if (tab === 'reports')      initReports();
@@ -2544,6 +2546,13 @@ function renderApplicationDetail(a) {
       di('Worked with customers', a.workedWithCustomers), di('Willing to travel', a.willingToTravel),
       di('Travels by', a.transport), di('Has a smartphone', a.hasSmartphone),
       a.serviceAreas ? `<div class="detail-item full"><div class="detail-label">Areas they can work</div><div class="detail-value">${esc(a.serviceAreas)}</div></div>` : '',
+      /* THE LINK IS THE APPLICATION, for a developer or a designer, so it goes
+         on the record rather than being kept in the database unread. TEXT, not
+         an anchor: this string came off a public form, and a reviewer clicking
+         an applicant-supplied link out of an authenticated admin session is a
+         way to be walked somewhere. Selecting and pasting it is the deliberate
+         act that should be required. */
+      a.portfolioUrl ? `<div class="detail-item full"><div class="detail-label">Portfolio</div><div class="detail-value">${esc(a.portfolioUrl)}</div></div>` : '',
     ]) + (a.toolsDescription ? `<div class="detail-item full"><div class="detail-label">Tools</div><div class="detail-value">${esc(a.toolsDescription)}</div></div>` : ''))}
 
     ${screening ? sect('Screening', grid([screening])) : ''}
@@ -2680,6 +2689,186 @@ window.appDelete = (id) => {
       txt.textContent = orig;
     }
   });
+})();
+
+
+// ═══════════════════════════════════════════════════════════════
+// EBUPAY — THE WALLET DESK
+// ═══════════════════════════════════════════════════════════════
+//
+// WHY THIS SCREEN EXISTS. EBUPAY held real client money and had no admin
+// surface at all: "I paid ₦40,000 and it never arrived" could not be looked
+// into, a failed top-up could not be traced to its Paystack reference, and a
+// refund could not be issued by any means short of a database shell.
+//
+// TWO THINGS ARE DELIBERATE HERE.
+//
+// 1. A REFUND IS ISSUED FROM THE LEDGER ROW IT IS AGAINST, never from a
+//    free-text reference box. A reference is globally unique, so a pasted one
+//    belonging to a different client would land the credit on whichever wallet
+//    the person happened to have open. Pressing Refund on the row removes that
+//    possibility entirely.
+//
+// 2. THE CACHE IS SHOWN AGAINST THE LEDGER, on the screen. `balanceKobo` is a
+//    cache of the append-only ledger and check-wallet.js fails on any drift —
+//    but a nightly script is not where somebody handling a live complaint
+//    finds out that the two disagree.
+// ───────────────────────────────────────────────────────────────
+const KIND_LABEL_ADMIN = {
+  topup: 'Top-up', payment: 'Job payment', refund: 'Refund',
+  reversal: 'Returned', adjustment: 'Adjustment',
+};
+
+const money = (n) => '₦' + Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* fmtTime, not a second copy of it. A date formatter that exists twice is two
+   places for the panel to disagree with itself about what a timestamp says. */
+const when = (iso) => fmtTime(iso);
+
+async function loadWallets() {
+  const wrap = document.getElementById('walletsTableWrap');
+  if (!wrap) return;
+  wrap.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading wallets…</span></div>';
+  try {
+    const term = (document.getElementById('walletSearchInput') || {}).value || '';
+    const res = await api('GET', '/admin/wallets?q=' + encodeURIComponent(term.trim()));
+    const rows = res.data || [];
+    if (!rows.length) {
+      wrap.innerHTML = '<p class="empty-state">' + (term.trim()
+        ? 'Nobody matches that.'
+        : 'No wallet is holding money at the moment.') + '</p>';
+      return;
+    }
+    wrap.innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Client</th><th>Email</th><th>Balance</th><th>Funded</th><th>Spent</th><th></th></tr></thead>
+      <tbody>${rows.map((r) => `
+        <tr>
+          <td><strong>${esc(r.name)}</strong></td>
+          <td>${esc(r.email || '—')}</td>
+          <td><strong>${esc(money(r.balance))}</strong></td>
+          <td>${esc(money(r.lifetimeFunded))}</td>
+          <td>${esc(money(r.lifetimeSpent))}</td>
+          <td><button class="btn-ghost" onclick="openWallet('${esc(r.clientId)}')">Open</button></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+    wrapTables();
+  } catch (err) {
+    wrap.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+  }
+}
+
+window.openWallet = async (clientId) => {
+  const card = document.getElementById('walletDetailCard');
+  const body = document.getElementById('walletDetailBody');
+  const name = document.getElementById('walletDetailName');
+  if (!card || !body) return;
+  card.style.display = '';
+  body.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading the ledger…</span></div>';
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
+    const res = await api('GET', '/admin/wallets/' + encodeURIComponent(clientId));
+    const { client, entries, reconciliation } = res.data;
+    state.walletOpen = { clientId, client };
+    name.textContent = client.name + ' — EBUPAY';
+
+    /* THE RECONCILIATION LINE IS FIRST, and it is loud when it is wrong.
+       Everything below it is only meaningful if the balance and the ledger
+       agree; if they do not, nothing on this screen should be acted on. */
+    const rec = reconciliation
+      ? (reconciliation.agrees
+        ? `<p style="font-size:12.5px;color:var(--gray-light);margin:0 0 14px;">
+             Balance ${esc(money(reconciliation.cached))} — the ledger agrees.
+           </p>`
+        : `<p style="font-size:13px;color:#EF4444;font-weight:700;margin:0 0 14px;">
+             The balance says ${esc(money(reconciliation.cached))} and the ledger says
+             ${esc(money(reconciliation.derived))}, a difference of ${esc(money(reconciliation.drift))}.
+             Do not act on this wallet until that is explained.
+           </p>`)
+      : '';
+
+    body.innerHTML = rec + (entries.length ? `
+      <table class="data-table" style="min-width:900px;">
+        <thead><tr><th>When</th><th>What</th><th>Amount</th><th>Balance after</th><th>Status</th><th>Reference</th><th></th></tr></thead>
+        <tbody>${entries.map((e) => {
+          /* A refund is offered only where one is possible: a posted job
+             payment that has not already been given back. The engine refuses
+             the rest anyway, but offering a button that always fails is a
+             screen that teaches people to ignore it. */
+          const refundable = e.kind === 'payment' && e.status === 'posted'
+            && !entries.some((x) => x.reference === 'RFD:' + e.reference);
+          const already = e.kind === 'payment'
+            && entries.some((x) => x.reference === 'RFD:' + e.reference);
+          return `
+          <tr>
+            <td>${esc(when(e.at))}</td>
+            <td>${esc(KIND_LABEL_ADMIN[e.kind] || e.kind)}${e.jobCode ? '<br><span style="font-size:11px;color:var(--gray-light)">' + esc(e.jobCode) + '</span>' : ''}</td>
+            <td><strong>${esc((e.amount < 0 ? '−' : '+') + money(Math.abs(e.amount)))}</strong></td>
+            <td>${e.balanceAfter == null ? '—' : esc(money(e.balanceAfter))}</td>
+            <td>${esc(e.status)}${e.failureReason ? '<br><span style="font-size:11px;color:var(--gray-light)">' + esc(e.failureReason) + '</span>' : ''}</td>
+            <td style="font-size:11px;">${esc(e.reference)}${e.gatewayReference ? '<br><span style="color:var(--gray-light)">' + esc(e.gatewayReference) + '</span>' : ''}${e.reason ? '<br><span style="color:var(--gray-light)">' + esc(e.reason) + '</span>' : ''}${e.actorAdmin ? '<br><span style="color:var(--gray-light)">by ' + esc(e.actorAdmin) + '</span>' : ''}</td>
+            <td>${refundable
+              ? `<button class="btn-ghost${offClass()}"${offAttr()} onclick="startRefund('${esc(e.reference)}', ${Math.abs(e.amount)})">Refund</button>`
+              : already ? '<span style="font-size:11px;color:var(--gray-light)">refunded</span>' : ''}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>` : '<p class="empty-state">Nothing has moved on this wallet yet.</p>');
+    wrapTables();
+  } catch (err) {
+    body.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+  }
+};
+
+/* ISSUING ONE. Two prompts and no shortcuts: how much, and why. The reason is
+   not optional and the client reads it on their own receipt, so it has to be a
+   sentence rather than a ticket number. */
+window.startRefund = async (reference, most) => {
+  if (!requireAdmin()) return;
+  const open = state.walletOpen;
+  if (!open) return;
+
+  const raw = window.prompt(
+    `Refund how much? The payment was ${money(most)}.\n\n`
+    + 'Leave it as it is to refund the whole amount. A payment can be refunded '
+    + 'ONCE, so a smaller figure here is final.',
+    String(most),
+  );
+  if (raw === null) return;
+  const amount = Number(String(raw).replace(/[^\d.]/g, ''));
+  if (!Number.isFinite(amount) || amount <= 0) { toast('That is not an amount.', 'error'); return; }
+
+  const reason = window.prompt(
+    'Why is this being refunded? The client sees this sentence on their receipt.',
+    '',
+  );
+  if (reason === null) return;
+  if (String(reason).trim().length < 4) { toast('Please give a reason.', 'error'); return; }
+
+  try {
+    const res = await api('POST', `/admin/wallets/${encodeURIComponent(open.clientId)}/refund`, {
+      reference, amount, reason: String(reason).trim(),
+    });
+    toast(res.message || 'Refunded.', res.alreadyRefunded ? 'info' : 'success');
+    openWallet(open.clientId);
+    loadWallets();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+};
+
+(function initWalletDesk() {
+  const search = document.getElementById('walletSearchInput');
+  if (search) {
+    let t;
+    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(loadWallets, 350); });
+  }
+  const close = document.getElementById('walletDetailClose');
+  if (close) {
+    close.addEventListener('click', () => {
+      document.getElementById('walletDetailCard').style.display = 'none';
+      state.walletOpen = null;
+    });
+  }
 })();
 
 // ═══════════════════════════════════════════════════════════════
