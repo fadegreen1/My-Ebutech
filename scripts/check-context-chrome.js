@@ -63,10 +63,16 @@ const PORTALS = [
       ['categories', 'full'], ['category/cat-web', 'full'], ['search', 'full'],
       ['alerts', 'full'], ['notifications', 'full'], ['pay', 'full'],
       ['wallet-history', 'full'], ['wallet-receipt/w1', 'full'],
+      /* READING SCREENS KEEP THE BAR. Both were briefly `off`, and
+         check-tab-autohide.js is what found it: `#/care` is the screen it uses
+         to measure the scroll rule, and a screen with no bar cannot
+         demonstrate one sliding. You finish an answer and then go somewhere,
+         which is what the bar is for, and `autoHideTabs` already gets it out
+         of the way while you read. */
+      ['legal', 'full'], ['care', 'full'],
       ['chat/EBU-WEB001', 'off'], ['payment-pin', 'off'], ['book', 'off'],
       ['settings', 'off'], ['home-settings', 'off'], ['payment-settings', 'off'],
       ['profile', 'off'], ['addresses', 'off'], ['security', 'off'],
-      ['legal', 'off'], ['care', 'off'],
     ],
   },
   {
