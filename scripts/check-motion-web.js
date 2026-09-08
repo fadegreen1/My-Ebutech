@@ -132,6 +132,65 @@ for (const [name, file, src, least] of [
     + 'the halves of one product drift apart.');
 }
 
+/* ══ 6. The refusal actually renders ═════════════════════════════════════
+ *
+ * DRIVEN IN A BROWSER, not inferred from the source. `check-dead-css.js`
+ * reports `.btn.is-failed` as styling nothing, and it is right about what it
+ * saw: its sweep walks every screen once and nothing on a working stub ever
+ * refuses, so the state is unreachable BY THAT SWEEP. Teaching the sweep to
+ * abort a request got `is-done` proven and left this one flapping between
+ * runs, because a failed request in the middle of a long walk perturbs enough
+ * of the page that the button is not always still there to land on.
+ *
+ * So the proof lives here instead, on its own, in a clean page: open the
+ * profile form, refuse the request, and require the button to end up carrying
+ * `is-failed` and saying "Try again". That is a stronger guarantee than a
+ * selector appearing somewhere during a sweep, and it is why `.btn.is-failed`
+ * is on that check's expected-unmatched list pointing at this one.
+ */
+(async () => {
+  let chromium;
+  try { ({ chromium } = require('playwright-core')); } catch (e) {
+    console.log('\n  --    playwright-core is not installed, so the refusal was not driven');
+    finish();
+    return;
+  }
+  const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
+  const BASE = process.env.ACCOUNT_BASE || 'http://localhost:4601/account';
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: EXEC, args: ['--no-sandbox'] });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
+    await ctx.addInitScript("try { localStorage.setItem('ebutech_client_token', 'stub-token'); } catch (e) {}");
+    const page = await ctx.newPage();
+    await page.route('**/api/client/me', (route) => route.abort());
+    await page.goto(BASE + '#/profile', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1400);
+    const save = await page.$('form button[type="submit"]');
+    if (!save) {
+      bad('the profile form has no submit button to drive, so the refusal was not proven');
+    } else {
+      await save.click();
+      await page.waitForTimeout(700);
+      const seen = await page.evaluate(() => {
+        const b = document.querySelector('form button[type="submit"]');
+        return b ? { cls: b.className, text: b.textContent.trim(), off: b.disabled } : null;
+      });
+      check(!!seen && /is-failed/.test(seen.cls) && /Try again/i.test(seen.text) && !seen.off,
+        'a refused request leaves a pressable "Try again" on the button itself',
+        `after a refused save the button is ${seen ? `"${seen.text}" (${seen.cls})${seen.off ? ', DISABLED' : ''}` : 'gone'}. `
+        + 'A refusal has to land on the control that was pressed, and stay pressable.');
+    }
+    await ctx.close();
+  } catch (e) {
+    bad(`could not drive the refusal: ${e.message}. Is the account stub up on 4601 (sh scripts/stubs.sh)?`);
+  } finally {
+    if (browser) await browser.close();
+  }
+  finish();
+})();
+
+function finish() {
 console.log(
   failures
     ? `\n${failures} problem${failures === 1 ? '' : 's'}. Each one is the website `
@@ -140,3 +199,4 @@ console.log(
       + 'scale matches the app, and both portals say how an action went.\n',
 );
 process.exit(failures ? 1 : 0);
+}

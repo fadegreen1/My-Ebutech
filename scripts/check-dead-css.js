@@ -151,6 +151,18 @@ const STATES = [
 const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .btn:hover', 'hover state'],
 
+  /* THE REFUSAL, PROVEN SOMEWHERE ELSE. Nothing on a working stub refuses, so
+     this state is unreachable by a sweep that walks every screen once. Driving
+     it here — aborting the request mid-walk — got `is-done` proven and left
+     this one flapping between runs: a failed request in the middle of a long
+     walk perturbs enough of the page that the button is not reliably still
+     there to land on.
+     `check-motion-web.js` drives it on its own, in a clean page, and asserts
+     the button ends up carrying `is-failed`, saying "Try again", and still
+     pressable. That is a stronger guarantee than a selector turning up during
+     a sweep, which is the justification this list asks for. */
+  ['[data-portal] .btn.is-failed', 'driven and asserted by check-motion-web.js'],
+
   ['[data-portal] .tab[aria-selected="true"]', 'set at runtime by render()'],
   ['[data-portal] body.tabs-hidden .tabs', 'only while scrolled down'],
   ['[data-portal] .jc-rail-x::-webkit-scrollbar', 'pseudo-element'],
