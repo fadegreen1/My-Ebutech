@@ -5890,30 +5890,41 @@
       toast('That email address does not look right.', 'error');
       return;
     }
-    btn.disabled = true;
+    /* THE BUTTON SAYS HOW IT WENT. It used to go disabled and hand the answer
+       to a toast in the corner, so the control you pressed went back to
+       looking exactly as it did before you pressed it. */
+    P.btnState(btn, 'working', { working: 'Saving' });
     api('PATCH', CLIENT + '/me', { fullName: name, phone: phone, email: email })
       .then(function (d) {
         if (d && d.data && d.data.client) state.client = d.data.client;
+        P.btnState(btn, 'done', { done: 'Saved' });
         toast('Saved.', 'ok');
         go('account');
       })
-      .catch(function (err) { toast(err.message, 'error'); btn.disabled = false; });
+      .catch(function (err) {
+        toast(err.message, 'error');
+        P.btnState(btn, 'failed');
+      });
   }
 
   function addAddress(form) {
     var btn = form.querySelector('button[type="submit"]');
     var address = form.querySelector('#aLine').value.trim();
     if (!address) { toast('Enter the address.', 'error'); return; }
-    btn.disabled = true;
+    P.btnState(btn, 'working', { working: 'Saving' });
     api('POST', CLIENT + '/addresses', {
       label: form.querySelector('#aLabel').value.trim(),
       address: address,
       state: form.querySelector('#aState').value.trim(),
     }).then(function (d) {
       if (d && d.data) state.client.addresses = d.data;
+      P.btnState(btn, 'done', { done: 'Saved' });
       toast('Address saved.', 'ok');
       render();
-    }).catch(function (err) { toast(err.message, 'error'); btn.disabled = false; });
+    }).catch(function (err) {
+      toast(err.message, 'error');
+      P.btnState(btn, 'failed');
+    });
   }
 
   function setDefaultAddress(id) {

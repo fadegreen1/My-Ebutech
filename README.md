@@ -1118,6 +1118,77 @@ still matched the flush 56px bar it replaced, and the last line of the safety
 notice ended 2px above it: nothing clipped, nothing overlapped, and no
 screenshot review would have called it.
 
+### Motion has a hierarchy
+
+**`:root` in portal.css holds the scale, and it matches the app's
+`src/motion.ts` number for number** — the same arrangement `--radius-*`
+already has.
+
+| step | ms | what it is for |
+| --- | --- | --- |
+| `--motion-tap` | 90 | an icon, a press state, a dot |
+| `--motion-control` | 180 | ONE control changing what it is: a chip selecting, a switch throwing, a chevron turning |
+| `--motion-surface` | 260 | something with an EDGE moving: the tab bar leaving, a sheet, a drawer, a banner |
+| `--motion-screen` | 320 | a whole view replacing another |
+
+A step up is visibly slower than the one below it, which is what makes the
+hierarchy legible: a sheet cannot be mistaken for a toggle. `-out` variants are
+the same steps at about 0.75, because what is going away has already been read.
+`--ease` is the decelerating curve almost everything uses.
+
+This replaced nine durations chosen one at a time — `.08 .1 .12 .15 .16 .17
+.18 .2 .26` — which was exactly the state the app was in before its own scale.
+No single one was wrong; the whole was chaotic, and two things the same size
+moved differently.
+
+Reduced motion is **not** handled in the scale: it stays in the
+`prefers-reduced-motion` blocks beside each rule, because what that setting
+asks us to drop is large positional movement rather than the fact that
+something changed.
+
+### A button says how it went
+
+`EbuPortal.btnState(btn, phase, labels)` drives the same two sequences the
+app's `<Button>` has:
+
+```
+idle → working → done      Save → Saving → Saved
+idle → working → failed    Save → Saving → Try again
+```
+
+Before it, **every** button on both portals went `disabled = true` and handed
+the answer to a toast in the corner — so the control you pressed went back to
+looking exactly as it did before you pressed it, and whether anything happened
+was a question you answered by looking at a message that had already started
+fading.
+
+Two rules inside it are load-bearing:
+
+- **`failed` takes the label with it.** Leaving "Pay" on a control that just
+  refused a payment invites the identical press with no reason to expect
+  anything different.
+- **`failed` stays PRESSABLE.** It is the way to try again; only `working`
+  disables. A dimmed dead control is the exact dead end the state exists to
+  remove.
+
+The original markup is stored on the element and restored on `idle`, so a
+button carrying an icon gets its icon back rather than being flattened to text
+by the first state change. `aria-live` makes the sequence audible: a screen
+reader announces a button's label at the moment of the press and never again.
+
+**Both portals.** Client: the profile form and the address form. Worker: wired
+into `run()`, which is the single funnel every lifecycle action passes through
+(accept, on my way, arrived), using the same words the app uses so a worker
+moving between the phone and the browser does not learn the product twice.
+
+Held by `scripts/check-motion-web.js`, which **reads `src/motion.ts` out of the
+app repo and fails if the two scales drift** — that is the failure mode that
+matters for a design living in two runtimes.
+`scripts/verify-motion-web.js` breaks it eight ways. Two needed the check
+tightened before they were caught: `.btn.is-done` matched a rename to
+`.btn.is-done-x`, and "does `P.btnState` appear at all" passed a portal with
+one of its two wired forms reverted to the old behaviour.
+
 ### The shell follows the task, not the depth
 
 Both portals now ask ONE table what to show. `CHROME` in `portal-chrome.js`

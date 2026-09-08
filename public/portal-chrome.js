@@ -114,6 +114,62 @@
    * Called from render() on both portals — the ONE place either of them says
    * anything about the shell.
    */
+
+  /* ══ WHAT A BUTTON SAYS AFTER YOU PRESS IT ════════════════════════════════
+   *
+   * Every button on both portals did the same thing: `disabled = true`, then
+   * the RESULT arrived as a toast in the corner. So the control you pressed
+   * went back to looking exactly as it did before you pressed it, and whether
+   * anything happened was a question you answered by looking somewhere else —
+   * at a message that has already started fading.
+   *
+   * FOUR PHASES, the same two sequences the app's <Button> has:
+   *
+   *   idle → working → done      Save → Saving → Saved
+   *   idle → working → failed    Save → Saving → Try again
+   *
+   * `failed` TAKES THE LABEL WITH IT. Leaving "Pay" on a control that just
+   * refused a payment invites the identical press with no reason to expect
+   * anything different, which is how somebody pays twice.
+   *
+   * The original markup is stored on the element and restored on `idle`, so a
+   * button carrying an icon gets its icon back rather than being flattened to
+   * text by the first state change.
+   *
+   * `aria-live` is what makes the sequence audible: a screen reader announces
+   * a button's label at the moment of the press and never again, so without it
+   * the spinner, the tick and the refusal are all silent.
+   */
+  function btnState(btn, phase, opts) {
+    if (!btn) return;
+    opts = opts || {};
+
+    if (!btn.hasAttribute('data-btn-html')) {
+      btn.setAttribute('data-btn-html', btn.innerHTML);
+    }
+
+    btn.classList.toggle('is-busy', phase === 'working');
+    btn.classList.toggle('is-done', phase === 'done');
+    btn.classList.toggle('is-failed', phase === 'failed');
+    /* Only `working` disables. A failed button MUST stay pressable — it is the
+       way to try again, and disabling it is the dead end this exists to
+       remove. */
+    btn.disabled = phase === 'working';
+    btn.setAttribute('aria-live', phase === 'idle' ? 'off' : 'polite');
+    if (phase === 'working') btn.setAttribute('aria-busy', 'true');
+    else btn.removeAttribute('aria-busy');
+
+    if (phase === 'idle') {
+      btn.innerHTML = btn.getAttribute('data-btn-html');
+      return;
+    }
+    var text = phase === 'working' ? (opts.working || '')
+      : phase === 'done' ? (opts.done || '')
+      : (opts.failed || 'Try again');
+    if (!text) { btn.innerHTML = btn.getAttribute('data-btn-html'); return; }
+    btn.textContent = text;
+  }
+
   function chrome(portal, view) {
     var mode = (CHROME[portal] || {})[view] || 'full';
     var body = document.body;
@@ -792,6 +848,7 @@
 
   window.EbuPortal = {
     chrome: chrome,
+    btnState: btnState,
     CHROME: CHROME,
     rail: rail,
     statusMessage: statusMessage,

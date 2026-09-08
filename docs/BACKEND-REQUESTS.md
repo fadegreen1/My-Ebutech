@@ -4600,3 +4600,28 @@ else pushes over the whole tab navigator and has none. What the app added:
 
 Held by `scripts/check-context-ui.js`, broken eleven ways by
 `scripts/verify-context-ui.js`.
+
+
+---
+
+## Motion and button states — one design, two runtimes, no API change
+
+Recorded for the same reason as the context-chrome entry: nothing here needs
+the backend, and both halves now enforce it with a check that fails on the
+other one's mistake.
+
+**The motion scale.** `--motion-tap: 90ms`, `--motion-control: 180ms`,
+`--motion-surface: 260ms`, `--motion-screen: 320ms` in `public/portal.css`,
+matching `src/motion.ts` in the app number for number. The size of the move
+picks the step. `scripts/check-motion-web.js` reads the app's file directly and
+fails if either side drifts, so changing one means changing both.
+
+**The button sequence.** `EbuPortal.btnState()` on the website and `<Button
+state=…>` in the app: `idle → working → done`, `idle → working → failed`. A
+refusal takes the label with it and stays pressable. The worker wording is
+deliberately identical on both surfaces ("Accepting", "Telling the client"), so
+a worker who moves between the phone and the browser mid-job does not have to
+learn the product twice.
+
+**Reduced motion** is answered on both, and an ambient loop stops rather than
+speeding up.

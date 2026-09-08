@@ -3159,14 +3159,21 @@
       btn.disabled = true;
       whereAmI().then(function (p) {
         btn.disabled = false;
-        run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + '/on-my-way', 'PATCH', p || {}));
+        run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + '/on-my-way', 'PATCH', p || {}),
+          { working: 'Telling the client', done: 'They know' });
       });
       return;
     }
 
     var paths = { accept: '/accept', arrived: '/arrived' };
     if (!paths[action]) return;
-    run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + paths[action], 'PATCH'));
+    /* The same words the app uses on the same two actions, because a worker
+       who moves between the phone and the browser should not have to learn
+       the product twice. */
+    var say = action === 'accept'
+      ? { working: 'Accepting', done: 'Accepted' }
+      : { working: 'Telling the client', done: 'They know' };
+    run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + paths[action], 'PATCH'), say);
   }
 
   /**
@@ -3195,16 +3202,30 @@
     });
   }
 
-  function run(btn, id, promise) {
-    btn.disabled = true;
+  /**
+   * THE ONE FUNNEL FOR EVERY LIFECYCLE ACTION, which is what makes the button
+   * sequence worth wiring here rather than at four call sites: accept, on my
+   * way, arrived and anything added later all come through it.
+   *
+   * It used to go `disabled = true` and hand the answer to a toast, so a
+   * worker who tapped "I'm on my way" watched the button grey out and then
+   * come back looking identical, with the only confirmation a message already
+   * fading in the corner. The client really is told the moment this lands, and
+   * a worker needs to know that happened.
+   */
+  function run(btn, id, promise, labels) {
+    labels = labels || {};
+    P.btnState(btn, 'working', { working: labels.working || 'Working' });
     promise.then(function (d) {
+      P.btnState(btn, 'done', { done: labels.done || 'Done' });
       setJobMsg(id, d.message || 'Done.', 'success');
       toast(d.message || 'Updated.', 'ok');
       return refresh();
     }).catch(function (err) {
       setJobMsg(id, err.message, 'error');
       toast(err.message, 'error');
-      btn.disabled = false;
+      /* `failed` stays pressable on purpose — it is the way to try again. */
+      P.btnState(btn, 'failed');
     });
   }
 

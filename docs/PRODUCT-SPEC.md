@@ -685,6 +685,22 @@ finding out), and **nothing slides over a screen a wrong tap damages** (the
 in-app banner stays off the PIN keypad; the notification is in the feed either
 way).
 
+**Motion has a hierarchy, and it is the same on both.** Four steps, and the
+size of the move picks one: tap 90ms (an icon, a dot), control 180ms (one
+control changing what it is), surface 260ms (something with an edge moving),
+screen 320ms (a whole view). `src/motion.ts` in the app and `--motion-*` in
+`portal.css` carry the same numbers, the way the radius scale already does, and
+a check reads one out of the other and fails if they drift. Leaving is faster
+than arriving. Reduced motion is answered on both surfaces, and an ambient
+loop STOPS rather than speeding up.
+
+**A button says how it went, on both.** `idle → working → done` and
+`idle → working → failed`; a refusal takes the label with it and stays
+pressable, because it is the way to try again. Before this, both surfaces
+spun a control and put the answer somewhere else — a toast on the website, a
+banner in the app — so the thing you pressed went back to looking exactly as it
+had.
+
 **Settings holds doors, never their contents.** It shipped once with the Home
 switches, two explanatory paragraphs and every legal document open on it at
 once — the account's own failure repeated one level down. Each subject is now a

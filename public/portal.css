@@ -205,6 +205,43 @@
   --shadow-card: 0 3px 12px rgba(0, 0, 0, 0.06);
   --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.16);
 
+  /* ── THE MOTION SCALE ────────────────────────────────────────────────────
+     Four steps, matching src/motion.ts in the app number for number, the same
+     way --radius-* matches its radius scale. THE SIZE OF THE MOVE PICKS THE
+     STEP:
+
+       tap      90ms   an icon, a press state, a dot
+       control  180ms  ONE control changing what it is: a chip selecting, a
+                       switch throwing, a chevron turning
+       surface  260ms  something with an EDGE moving: the tab bar leaving, a
+                       sheet, a drawer, a banner arriving
+       screen   320ms  a whole view replacing another
+
+     A step up is visibly slower than the one below it, which is what makes the
+     hierarchy legible: a sheet cannot be mistaken for a toggle.
+
+     LEAVING IS FASTER THAN ARRIVING (`-out`, about 0.75). What is going away
+     has already been read.
+
+     This replaced nine durations chosen one at a time — .08 .1 .12 .15 .16
+     .17 .18 .2 .26 — which is exactly the state the app was in before its own
+     scale. No single one was wrong; the whole was chaotic, and two things the
+     same size moved differently.
+
+     `--ease` is the decelerating curve almost everything uses. Reduced motion
+     is NOT handled here: it is handled where it belongs, in the
+     `prefers-reduced-motion` blocks beside each rule, because what that
+     setting asks us to drop is large positional movement rather than the fact
+     that something changed. */
+  --motion-tap: 90ms;
+  --motion-control: 180ms;
+  --motion-surface: 260ms;
+  --motion-screen: 320ms;
+  --motion-tap-out: 70ms;
+  --motion-control-out: 140ms;
+  --motion-surface-out: 200ms;
+  --ease: cubic-bezier(.4, 0, .2, 1);
+
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 18px;
@@ -422,7 +459,7 @@ body {
   font-size: var(--fs-label);
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
-  transition: background-color .2s ease, color .2s ease;
+  transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
 }
 
 img { max-width: 100%; display: block; }
@@ -479,7 +516,7 @@ a { color: var(--gold-deep); }
   background: var(--surface); border: 1px solid var(--border);
   color: var(--text-dim); cursor: pointer;
   font-size: var(--fs-h3); line-height: 1;
-  transition: background-color .15s ease, color .15s ease, transform .1s ease;
+  transition: background-color var(--motion-control) ease, color var(--motion-control) ease, transform var(--motion-tap) ease;
 }
 .icon-btn:hover { color: var(--text); background: var(--surface-strong); }
 .icon-btn:active { transform: scale(.94); }
@@ -508,7 +545,7 @@ a { color: var(--gold-deep); }
      the eye: 260ms is long enough to read as a movement rather than a flicker,
      and the curve leaves quickly and arrives softly, which is what makes the
      thing feel like it got out of your way rather than fell off the screen. */
-  transition: transform .26s cubic-bezier(.4, 0, .2, 1);
+  transition: transform var(--motion-surface) var(--ease);
 }
 /* Off the bottom, not shrunk. `transform` composites on the GPU and moves
    nothing else on the page, so nothing under it reflows while it goes. */
@@ -525,7 +562,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   gap: 3px; border: none; background: none; cursor: pointer;
   color: var(--text-faint); font-family: inherit; font-size: var(--fs-nav); font-weight: var(--fw-label);
   letter-spacing: .2px; padding: 0; position: relative;
-  transition: color .15s ease;
+  transition: color var(--motion-control) ease;
 }
 .tab svg { width: 19px; height: 19px; }
 
@@ -574,7 +611,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   background: var(--gold); color: var(--on-gold);
   font-family: inherit; font-size: var(--fs-body); font-weight: var(--fw-medium);
   cursor: pointer; text-decoration: none;
-  transition: filter .15s ease, transform .08s ease, background-color .15s ease;
+  transition: filter var(--motion-control) ease, transform var(--motion-tap) ease, background-color var(--motion-control) ease;
 }
 .btn:hover { filter: brightness(1.04); }
 .btn:active { transform: scale(.985); }
@@ -602,7 +639,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   background: var(--surface-strong);
   border: 1px solid var(--border-strong); border-radius: var(--radius-md);
   color: var(--text); font-family: inherit; font-size: var(--fs-input);
-  transition: border-color .15s ease, background-color .15s ease;
+  transition: border-color var(--motion-control) ease, background-color var(--motion-control) ease;
 }
 .field::placeholder { color: var(--text-faint); }
 .field:focus { outline: none; border-color: var(--gold); background: var(--surface); }
@@ -661,7 +698,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   background: none; border: none; border-bottom: 1px solid var(--border);
   color: var(--text); font-family: inherit; font-size: var(--fs-body);
   cursor: pointer; text-decoration: none;
-  transition: background-color .12s ease;
+  transition: background-color var(--motion-tap) ease;
 }
 .row:last-child { border-bottom: none; }
 .row:hover { background: var(--surface-strong); }
@@ -701,12 +738,12 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
 .switch-track {
   width: 46px; height: 28px; border-radius: var(--radius-pill);
   background: var(--border-strong); display: inline-flex; align-items: center;
-  padding: 3px; transition: background-color .18s ease;
+  padding: 3px; transition: background-color var(--motion-control) ease;
 }
 .switch-thumb {
   width: 22px; height: 22px; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
-  transition: transform .18s cubic-bezier(.2, .8, .2, 1);
+  transition: transform var(--motion-control) cubic-bezier(.2, .8, .2, 1);
 }
 .switch input:checked + .switch-track { background: var(--gold); }
 .switch input:checked + .switch-track .switch-thumb { transform: translateX(18px); }
@@ -781,7 +818,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   display: inline-flex; align-items: center; justify-content: center;
   background: none; border: none; cursor: pointer;
   color: var(--border-strong);
-  transition: color .12s ease, transform .1s ease;
+  transition: color var(--motion-tap) ease, transform var(--motion-tap) ease;
 }
 .rate-star svg { width: 26px; height: 26px; }
 .rate-star:active { transform: scale(.92); }
@@ -1130,7 +1167,7 @@ button.pill:hover { border-color: var(--gold-line); }
     border-radius: var(--radius-md);
     background: none; border: 1px solid transparent;
     color: var(--text-faint); cursor: pointer;
-    transition: background-color .15s ease, color .15s ease;
+    transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
   }
   .rail-toggle:hover { background: var(--surface-strong); color: var(--text); }
   .rail-toggle svg { width: 18px; height: 18px; }
@@ -1139,7 +1176,7 @@ button.pill:hover { border-color: var(--gold-line); }
      against a tablet rotated from portrait, where the bar may already be
      translated off-screen when the layout becomes a rail. */
   body.tabs-hidden .tabs { transform: none; }
-  .tabs { transition: width .18s ease, flex-basis .18s ease; }
+  .tabs { transition: width var(--motion-control) ease, flex-basis var(--motion-control) ease; }
 
   :root[data-rail="mini"] .tabs {
     width: 74px; flex: 0 0 74px; padding-left: 12px; padding-right: 12px;
@@ -1182,7 +1219,7 @@ button.pill:hover { border-color: var(--gold-line); }
   flex: 1; min-height: var(--tap); padding: 8px 10px; border: none; border-radius: var(--radius-sm);
   background: none; color: var(--text-dim);
   font-family: inherit; font-size: var(--fs-label); font-weight: var(--fw-label); cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
 }
 .seg-btn.is-on { background: var(--bg-elevated); color: var(--text); box-shadow: var(--shadow-card); }
 .seg-count {
@@ -1536,7 +1573,7 @@ button.pill:hover { border-color: var(--gold-line); }
   .chat-grip::before {
     content: ''; position: absolute; inset: 0 auto 0 2px;
     width: 1px; background: var(--border);
-    transition: background .12s ease, width .12s ease;
+    transition: background var(--motion-tap) ease, width var(--motion-tap) ease;
   }
   .chat-grip:hover::before,
   .chat-grip:focus-visible::before { width: 2px; background: var(--gold); }
@@ -1597,7 +1634,7 @@ button.pill:hover { border-color: var(--gold-line); }
   border-radius: var(--radius-lg);
   background: var(--surface); border: 1px solid var(--border);
   font-family: inherit; color: inherit; text-align: left; cursor: pointer;
-  transition: border-color .15s ease, background-color .15s ease;
+  transition: border-color var(--motion-control) ease, background-color var(--motion-control) ease;
 }
 .duty.is-on { border-color: var(--gold-line); background: var(--gold-soft); }
 .duty:disabled { opacity: .6; cursor: default; }
@@ -1623,7 +1660,7 @@ button.pill:hover { border-color: var(--gold-line); }
   flex: 0 0 auto; position: relative;
   width: 46px; height: 28px; border-radius: var(--radius-pill);
   background: var(--surface-strong); border: 1px solid var(--border-strong);
-  transition: background-color .18s ease, border-color .18s ease;
+  transition: background-color var(--motion-control) ease, border-color var(--motion-control) ease;
 }
 .duty.is-on .duty-switch { background: var(--gold); border-color: transparent; }
 /* The knob is LIGHT in both themes, not --bg-elevated. In dark, --bg-elevated
@@ -1636,7 +1673,7 @@ button.pill:hover { border-color: var(--gold-line); }
   position: absolute; top: 3px; left: 3px;
   width: 20px; height: 20px; border-radius: 50%;
   background: #F1F1F4; box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  transition: transform .18s ease;
+  transition: transform var(--motion-control) ease;
 }
 .duty.is-on .duty-knob { transform: translateX(18px); }
 
@@ -2394,12 +2431,42 @@ button.pill:hover { border-color: var(--gold-line); }
   border: 0; box-shadow: none;
   font-family: inherit; font-size: 15px; font-weight: 800; letter-spacing: -.01em;
   cursor: pointer;
-  transition: opacity .12s ease;
+  transition: opacity var(--motion-tap) ease;
 }
 [data-portal] .btn:hover { filter: none; opacity: .88; }
 [data-portal] .btn:active { opacity: .78; }
 [data-portal] .btn[disabled],
-[data-portal] .btn.is-busy { opacity: .45; cursor: default; }
+/* ── WHAT A BUTTON SAYS AFTER YOU PRESS IT ────────────────────────────────
+   Driven by `EbuPortal.btnState()`, which is the same two sequences the app's
+   <Button> has: idle → working → done, and idle → working → failed.
+
+   `is-busy` DIMS RATHER THAN SPINNING. A spinner inside a button that has just
+   swapped its label to "Saving" says the same thing twice, and the label says
+   it better — it names the verb.
+
+   `is-failed` KEEPS ITS FULL WEIGHT and is deliberately still pressable: it is
+   the way to try again, and a dimmed dead control is the exact dead end this
+   exists to remove. It takes the danger colour rather than the gold, because
+   the gold is reserved for what is live and what is owed. */
+[data-portal] .btn.is-busy { opacity: .45; cursor: progress; }
+[data-portal] .btn.is-done {
+  background: var(--success); border-color: var(--success); color: #fff;
+}
+[data-portal] .btn.is-failed {
+  background: none; border-color: var(--danger); color: var(--danger);
+}
+/* The label change is the whole point, so it should not read as a different
+   button appearing in the same place. `control`: one control changing what it
+   is. */
+[data-portal] .btn {
+  transition: background-color var(--motion-control) var(--ease),
+              border-color var(--motion-control) var(--ease),
+              color var(--motion-control) var(--ease),
+              opacity var(--motion-control) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .btn { transition: none; }
+}
 [data-portal] .btn svg { width: 17px; height: 17px; }
 
 [data-portal] .btn-quiet {
@@ -2420,7 +2487,10 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .seg-btn {
   display: inline-flex; align-items: center; gap: 8px;
-  min-height: 40px; padding: 10px 18px;
+  /* `--tap`, not 40. A segment is a target a thumb has to land on, and 40 was
+     four short of the minimum on the one control people use most on the
+     history screen. */
+  min-height: var(--tap); padding: 10px 18px;
   background: none; border: 0; color: var(--text);
   font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: .02em;
   cursor: pointer;
@@ -2481,7 +2551,7 @@ button.pill:hover { border-color: var(--gold-line); }
   width: 46px; height: 26px; padding: 2px; flex: 0 0 auto;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--rule); border-radius: var(--radius-pill);
-  transition: background-color .17s ease, border-color .17s ease;
+  transition: background-color var(--motion-control) ease, border-color var(--motion-control) ease;
 }
 /* `.switch-thumb`, which is what the markup calls it. A first pass styled a
    `.switch-knob` that does not exist here, so the track squared and the knob
@@ -2490,7 +2560,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .switch-thumb {
   width: 20px; height: 20px; border-radius: var(--radius-pill);
   background: var(--n200); box-shadow: none;
-  transition: transform .17s cubic-bezier(.33, 0, .2, 1), background-color .17s ease;
+  transition: transform var(--motion-control) cubic-bezier(.33, 0, .2, 1), background-color var(--motion-control) ease;
 }
 [data-portal] .switch input:checked + .switch-track {
   background: var(--gold); border-color: var(--gold);
@@ -2986,7 +3056,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .pin-dot {
   width: 14px; height: 14px;
   border: 1px solid var(--rule); background: var(--surface-strong);
-  transition: background .12s ease, border-color .12s ease;
+  transition: background var(--motion-tap) ease, border-color var(--motion-tap) ease;
 }
 [data-portal] .pin-dot.is-on { background: var(--gold); border-color: var(--gold); }
 [data-portal] .pin-dots.is-wrong .pin-dot { border-color: var(--danger); }
@@ -3158,18 +3228,40 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .wal-chips::-webkit-scrollbar { display: none; }
 [data-portal] .wal-chip {
-  flex: 0 0 auto; padding: 7px 13px;
+  /* A TAP TARGET, not a label. It was 44x34: wide enough and four short.
+     `inline-flex` is what lets the min-height do anything — on a plain button
+     the extra height would sit under the text rather than centring it. */
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  min-height: var(--tap); padding: 7px 13px;
   border: 1px solid var(--hair); border-radius: var(--radius-pill);
   background: none; color: var(--n400);
   font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap;
-  cursor: pointer; transition: background-color .16s ease, color .16s ease;
+  cursor: pointer; transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
 }
 [data-portal] .wal-chip:hover { background: rgba(255, 255, 255, .05); }
 [data-portal] .wal-chip.is-on {
   background: var(--gold); border-color: var(--gold);
   color: var(--on-gold); font-weight: 700;
 }
-[data-portal] .wal-seg { margin-top: 10px; }
+/* FOUR SEGMENTS THAT HAVE TO FIT A 360px PHONE. `[data-portal] .seg` is
+   `inline-flex`, so it is sized by its content, and "Everything · Money in ·
+   Jobs paid · Refunds" at 18px of padding a side came to 368px inside a 328px
+   wrap. It did not clip; it widened the DOCUMENT, which is why the check
+   reported the tab bar running 48px past the viewport on this screen and
+   nowhere else — the bar is fixed to a layout viewport something else had
+   stretched. The symptom was three elements away from the cause.
+
+   So this one fills its row and lets the segments share it. `min-width: 0` is
+   the load-bearing half: a flex item defaults to `auto`, which refuses to
+   shrink below its text. */
+[data-portal] .wal-seg {
+  margin-top: 10px;
+  display: flex; width: 100%; max-width: 100%;
+}
+[data-portal] .wal-seg .seg-btn {
+  flex: 1 1 0; min-width: 0;
+  justify-content: center; padding-left: 8px; padding-right: 8px;
+}
 
 /* THE TOTALS FOR THE WINDOW. The balance is deliberately not among them: it is
    a NOW figure, not a figure for August, and standing it beside two window
@@ -3327,7 +3419,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .faq[open] > .faq-q { color: var(--text); }
 [data-portal] .faq-chev {
   margin-left: auto; flex: 0 0 auto; display: inline-flex; color: var(--n200);
-  transition: transform .16s ease, color .16s ease;
+  transition: transform var(--motion-control) ease, color var(--motion-control) ease;
 }
 [data-portal] .faq-chev svg { width: 15px; height: 15px; }
 [data-portal] .faq[open] > .faq-q .faq-chev { transform: rotate(90deg); color: var(--gold); }
@@ -3709,7 +3801,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .status-spacer { flex: 1; min-width: 0; }
 [data-portal] .status-chev {
   flex: 0 0 auto; display: inline-flex; color: var(--n300);
-  transition: transform .18s ease;
+  transition: transform var(--motion-control) ease;
 }
 [data-portal] .status-chev svg { width: 16px; height: 16px; }
 /* Down when the ledger is open, so the chevron points at what it controls. */
@@ -5112,7 +5204,7 @@ button.pill:hover { border-color: var(--gold-line); }
   position: absolute; inset: 0;
   background: rgba(0, 0, 0, .66);
   opacity: 0;
-  transition: opacity .18s ease;
+  transition: opacity var(--motion-control) ease;
 }
 [data-portal="worker"] .wdrawer.is-open .wdrawer-scrim { opacity: 1; }
 [data-portal="worker"] .wdrawer-panel {
@@ -5127,7 +5219,7 @@ button.pill:hover { border-color: var(--gold-line); }
   overflow-y: auto; overscroll-behavior: contain;
   padding: calc(env(safe-area-inset-top) + 20px) 0 28px;
   transform: translateX(-100%);
-  transition: transform .2s cubic-bezier(.2, .7, .3, 1);
+  transition: transform var(--motion-control) cubic-bezier(.2, .7, .3, 1);
 }
 [data-portal="worker"] .wdrawer.is-open .wdrawer-panel { transform: translateX(0); }
 
@@ -5284,7 +5376,7 @@ button.pill:hover { border-color: var(--gold-line); }
   text-align: left; cursor: pointer; color: inherit;
   /* The press, not a hover: this is a phone first. Backgrounds only — a
      transform on a full-width row makes the whole list feel loose. */
-  transition: background-color .16s ease;
+  transition: background-color var(--motion-control) ease;
 }
 [data-portal="worker"] .jrow:hover { background: rgba(255, 255, 255, .04); }
 [data-portal="worker"] .jrow:active { background: rgba(255, 255, 255, .07); }
@@ -5476,7 +5568,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   body.chrome-off .tabs {
     transform: translateY(100%);
     visibility: hidden;
-    transition: transform .26s cubic-bezier(.4, 0, .2, 1), visibility 0s linear .26s;
+    transition: transform var(--motion-surface) var(--ease), visibility 0s linear var(--motion-surface);
   }
 
   /* THE SCREEN'S OWN HEADER NOW CLEARS THE NOTCH, because the top bar was
@@ -5570,7 +5662,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .icon-btn,
 [data-portal] .chat-row,
 [data-portal] .notif-main {
-  transition: background-color .18s ease, color .18s ease;
+  transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
 }
 [data-portal] .row:active,
 [data-portal] .chat-row:active,
