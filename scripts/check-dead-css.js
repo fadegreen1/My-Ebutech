@@ -527,10 +527,19 @@ function scopedSelectors(cssText) {
      validation. */
   await page.route('**/api/client/me', (route) => route.abort());
   await visit('#/profile', async () => {
+    /* A RELOAD, not just the hash. `visit` navigates with page.goto, and a
+       goto that differs from the current URL only by its hash is a
+       same-document navigation — no reload — so this second pass inherited
+       whatever the first one left behind, including a form the success path
+       had already navigated away from. The refusal then had no button to land
+       on, and `.btn.is-failed` was reported dead while working perfectly in
+       isolation. */
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1400);
     const save = await page.$('form button[type="submit"]');
     if (!save) return;
     await save.click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(600);
   });
   await page.unroute('**/api/client/me');
 
