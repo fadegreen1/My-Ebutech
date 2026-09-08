@@ -195,6 +195,45 @@ somebody is watching them do it) and **Settings**. `check-worker-panel.js`
 asserts the count exactly, so a duplicate coming back is a failure rather than a
 diff nobody reads.
 
+### Weight is the design, so 800 is too much of it
+
+Both families are VARIABLE — Archivo `100 900`, IBM Plex `100 700` — so weight
+is a continuum here rather than four steps, and everything large on both
+portals was set at 800. That is a display weight built for a poster; at 30px on
+a black ground it reads as shouting, and on a screen made almost entirely of
+type the weight IS the design.
+
+Display sizes are **720 to 740** now, with tracking that tightens as the size
+grows (-.034em at 34px, none at all under 14px where negative tracking closes
+counters and costs legibility on a phone in sunlight). Nothing under 14px is
+touched: the small uppercase eyebrows, the pills and the badges need their
+weight to hold a shape, and nobody reads a badge as "heavy".
+
+Icons went **1.7 → 1.5** in the same pass, in the sprites rather than in CSS. At
+18-20px a 1.7 stroke is heavier than the 600-weight text beside it, so the
+furniture was outweighing the words. The marketing pages keep 1.7; they are a
+different surface with a different job.
+
+Two scopes, because the two portals are allowed to differ in the last five per
+cent: `[data-portal="worker"]` and `[data-portal="account"]`. Note the second
+value — the customer account sets `account`, not `client`, whatever the rest of
+the codebase calls that person.
+
+### One move, on arrival
+
+A screen fades up 6px over 240ms when it is rendered, and that is the whole of
+the motion on these portals. The restraint is the point: this is a tool
+somebody opens forty times a day at a client's door, and an animation you
+notice on the fortieth open is too long.
+
+`#view` is replaced wholesale on every render, including every background poll,
+so an animation on it would twitch the screen every few seconds while somebody
+reads it. `data-anim` is set by `go()` on a real navigation and cleared by
+`render()` as soon as it has played. `transform` and `opacity` only, so nothing
+reflows; `prefers-reduced-motion` turns it off. The press feedback on rows
+stays either way, because it is a colour change rather than motion and removing
+it would leave a control with no response at all.
+
 ### An error says what went wrong, never what number it was
 
 `middleware/errorHandler.js` must not clone the error. It used to:

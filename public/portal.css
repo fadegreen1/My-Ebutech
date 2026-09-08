@@ -5293,3 +5293,123 @@ body.bare .wrap { padding-bottom: 40px; }
 /* A credential is one word however many hyphens it has. "EBW-56TA6NXZ" wrapped
    at its hyphen on a narrow phone and read as two broken pieces of a string. */
 [data-portal] .nobreak { white-space: nowrap; }
+
+/* ══ THE FINER PASS ═══════════════════════════════════════════════════════
+ *
+ * Both families are VARIABLE (`font-weight: 100 900` on Archivo, `100 700` on
+ * IBM Plex), so weight is a continuum here rather than four steps. Everything
+ * large on this panel was set at 800, which is a display weight built for a
+ * poster — at 34px on a black ground it reads as shouting, and shouting is the
+ * opposite of expensive. 740 is still unmistakably bold and has air inside the
+ * letterforms; the difference is most of what "premium" means on a screen made
+ * almost entirely of type.
+ *
+ * The tracking tightens with the size, which is what a type designer does by
+ * hand and what a scale has to do for you: -.034em at 34px, less as the type
+ * gets smaller, none at all under 14px where negative tracking closes counters
+ * and costs legibility on a phone in sunlight.
+ *
+ * Icons went 1.7 → 1.5 in the same pass (the sprites, not here). At 18-20px a
+ * 1.7 stroke is heavier than the 600-weight text beside it, so the furniture
+ * outweighed the words.
+ */
+[data-portal="worker"] .wmast-title {
+  font-weight: 740; letter-spacing: -.034em;
+}
+[data-portal="worker"] .jdet-title { font-weight: 740; letter-spacing: -.03em; }
+[data-portal="worker"] .wlive-n,
+[data-portal="worker"] .wowed-amt { font-weight: 720; letter-spacing: -.036em; }
+[data-portal="worker"] .wlive-w { font-weight: 640; }
+[data-portal="worker"] .jrow-service { font-weight: 660; letter-spacing: -.012em; }
+[data-portal="worker"] .jrow-amt { font-weight: 640; }
+[data-portal="worker"] .jpay-t { font-weight: 720; letter-spacing: -.012em; }
+[data-portal="worker"] .jpay-amt { font-weight: 720; letter-spacing: -.03em; }
+[data-portal="worker"] .wd-name,
+[data-portal="worker"] .wowed-lbl { font-weight: 680; }
+/* The lit ledger row, and the duty switch's label: the two places on the panel
+   where 800 was doing real work at a small size. 700 keeps the step above the
+   600 around them without the slab. */
+[data-portal="worker"] .tl-row.is-now .tl-label { font-weight: 700; }
+[data-portal="worker"] .wsw-label { font-weight: 700; }
+
+/* ══ MOTION ═══════════════════════════════════════════════════════════════
+ *
+ * ONE MOVE, ON ARRIVAL. A screen fades up 6px over 240ms when it is rendered.
+ * That is the whole of it, and the restraint is the point: this is a tool
+ * somebody opens forty times a day at a client's door, and an animation you
+ * notice on the fortieth open is an animation that is too long. 6px reads as
+ * the screen settling rather than as it travelling.
+ *
+ * `#view` is replaced wholesale on every render, so the animation restarts by
+ * itself on a route change with nothing to reset — but that also means it
+ * would replay on every background POLL, which is a screen that twitches every
+ * few seconds while you read it. `data-anim` is set on a real navigation only
+ * (see `go` in worker-dashboard.js) and cleared as soon as it has played.
+ *
+ * `transform` and `opacity` only: both composite on the GPU and neither can
+ * cause a reflow, so nothing else on the page moves while it runs.
+ */
+@keyframes view-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+[data-portal] #view[data-anim] {
+  animation: view-in .24s cubic-bezier(.22, .61, .36, 1) both;
+}
+
+/* The press. A row on a phone has no hover to tell you it is a control, so the
+   feedback has to be the touch itself: a ground that arrives instantly and
+   leaves slowly, which is the difference between "I pressed that" and "the
+   screen flickered". */
+[data-portal] .row,
+[data-portal] .tab,
+[data-portal] .icon-btn,
+[data-portal] .chat-row,
+[data-portal] .notif-main {
+  transition: background-color .18s ease, color .18s ease;
+}
+[data-portal] .row:active,
+[data-portal] .chat-row:active,
+[data-portal] .notif-main:active { transition-duration: 0s; }
+
+/* Nothing moves for somebody who has asked for that. The press feedback stays:
+   it is a colour change, not motion, and removing it would leave a control
+   with no response at all. */
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] #view[data-anim] { animation: none; }
+}
+
+/* ══ THE FINER PASS, CLIENT SIDE ══════════════════════════════════════════
+ *
+ * The same argument as the worker layer above, applied to the account: 800 is
+ * a display weight built for a poster, and everything large here was set at
+ * it. On a screen made almost entirely of type, the weight IS the design, and
+ * 800 at 30px on black reads as shouting.
+ *
+ * SCOPED TO `[data-portal="account"]`, which is the value the customer
+ * account sets (views/partials/account-shell-head.ejs) — NOT "client", which
+ * is what the codebase calls this person everywhere else and what the first
+ * version of this block guessed. A selector that matches nothing is silent.
+ *
+ * Scoped rather than shared, for two reasons. The worker
+ * layer already refines its own and would be overridden by a later shared
+ * rule; and the two portals are allowed to differ in the last five per cent
+ * even though they share everything else.
+ *
+ * ONLY DISPLAY SIZES. Nothing under 14px is touched: the small uppercase
+ * eyebrows, the pills and the badges all need their weight to hold a shape at
+ * 9.5-11px, and thinning them costs legibility on a phone in sunlight for no
+ * gain — nobody reads a badge as "heavy".
+ */
+[data-portal="account"] .mast-title { font-weight: 740; letter-spacing: -.032em; }
+[data-portal="account"] .wal-amount { font-weight: 720; letter-spacing: -.038em; }
+[data-portal="account"] .pin-title { font-weight: 720; letter-spacing: -.024em; }
+[data-portal="account"] .stat-v { font-weight: 720; letter-spacing: -.024em; }
+[data-portal="account"] .empty-title { font-weight: 700; letter-spacing: -.018em; }
+[data-portal="account"] .h1 { font-weight: 700; }
+[data-portal="account"] .rw-t { font-weight: 680; }
+[data-portal="account"] .amt { font-weight: 680; }
+/* The lit ledger row, which is the one place on the booking screen where the
+   step somebody is on has to out-weigh the six around it. 700 keeps the step
+   above the 600 of its neighbours without the slab. */
+[data-portal="account"] .tl-row.is-now .tl-label { font-weight: 700; }

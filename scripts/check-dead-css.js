@@ -202,6 +202,11 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .chat-search-in::placeholder', 'pseudo-element'],
   ['[data-portal] .chat-search-in::-webkit-search-cancel-button', 'pseudo-element'],
   ['[data-portal] .chat-search-x:hover', 'hover state'],
+  /* The press. A passive sweep clicks nothing, so :active is as unreachable as
+     :hover — and it is the one state that matters most on a phone, where there
+     is no hover to tell you a row is a control. */
+  ['[data-portal] .chat-row:active', 'press state'],
+  ['[data-portal] .notif-main:active', 'press state'],
   // The EBUPAY prompt's close button. The button itself IS swept on #/home;
   // this is its pointer state, which a passive sweep never enters.
   ['[data-portal] .hp-x:hover', 'hover state'],

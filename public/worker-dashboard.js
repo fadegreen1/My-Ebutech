@@ -220,7 +220,7 @@
   /** An <svg> referencing the sprite in the page. */
   function icon(id, cls) {
     return '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-      'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<use href="#' + id + '" /></svg>';
   }
 
@@ -1187,7 +1187,11 @@
     h += '<div class="rule is-strong"></div>';
 
     /* What to do now, or what happened. See the note above the function. */
-    var actions = '<div class="jdet-act">' + jobActions(j) +
+    /* `job-actions` AS WELL AS the screen's own padding class. The button
+       spacing between two stacked actions is styled on `.job-actions`, and
+       inventing a second wrapper for the same job left that rule matching
+       nothing — which check-dead-css reported, correctly, as dead CSS. */
+    var actions = '<div class="job-actions jdet-act">' + jobActions(j) +
       '<p class="job-msg" data-msg="' + esc(j.id) + '"></p></div>';
 
     if (live) h += actions;
@@ -2450,6 +2454,12 @@
       bell.textContent = state.notifUnread > 9 ? '9+' : String(state.notifUnread);
     }
 
+    /* Play the arrival animation once, then take the attribute off so the next
+       poll's re-render does not replay it. Read before it is cleared, because
+       render() is what wrote the new #view. */
+    if (state.animate) { viewEl.setAttribute('data-anim', ''); state.animate = false; }
+    else viewEl.removeAttribute('data-anim');
+
     syncPortrait();
 
     // A conversation owns the screen on a phone: no top bar, no tab bar.
@@ -2530,6 +2540,12 @@
     state.view = view;
     state.param = param || null;
     if (!(opts && opts.fromHash)) writeHash(view, param);
+    /* ARRIVING IS ANIMATED; REFRESHING IS NOT.
+       #view is replaced wholesale on every render, so a CSS animation on it
+       would restart on every background poll — a screen that twitches every
+       few seconds while somebody reads it. The flag is set here, on a real
+       navigation, and render() clears it once it has played. */
+    state.animate = true;
     render();
     // Scroll to the top only when the worker actually moves to another view.
     // Doing it inside render() yanked the page back up on every background

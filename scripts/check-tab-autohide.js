@@ -84,7 +84,11 @@ const barTop = (pg) => pg.evaluate(() => {
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => pageErrs.push(e.message));
     await pg.goto(url, { waitUntil: 'domcontentloaded' });
-    await pg.waitForTimeout(1300);
+    /* 2.2s, not 1.3s. The worker's job screen holds a deliberate one-second
+       loader before it paints anything (openJob in worker-dashboard.js), so at
+       1.3s these tests were measuring a spinner: nothing to scroll, and the
+       runway guard below reported the screen as too short. */
+    await pg.waitForTimeout(2200);
     return { ctx, pg };
   };
 
@@ -95,10 +99,18 @@ const barTop = (pg) => pg.evaluate(() => {
      rows became eight, and the rows got shorter), so at 700px tall it scrolls
      under 400px and these tests were measuring the end-of-page rule instead of
      the threshold. Customer care carries nineteen questions and will not
-     shrink. */
+     shrink.
+
+     THE LONG WORKER SCREEN IS ONE JOB, and for the same reason twice over.
+     Jobs was the screen, and it is a list of summaries now: at 640px tall it
+     scrolls ZERO. Notifications is no longer than it. `#/job/j-billing` is a
+     job in progress — the labelled facts, a seven-entry ledger, the price form
+     and its running total — and measures around 1300px of runway, which is the
+     only worker screen with room to prove anything. Measured, not guessed: run
+     the numbers again before moving this. */
   for (const [who, url, worker] of [
     ['account', 'http://localhost:4601/account#/care', false],
-    ['worker', 'http://localhost:4602/worker/dashboard#/jobs', true],
+    ['worker', 'http://localhost:4602/worker/dashboard#/job/j-billing', true],
   ]) {
     const { ctx, pg } = await open(PHONE_SHORT, url, worker);
 
@@ -248,7 +260,7 @@ const barTop = (pg) => pg.evaluate(() => {
       ['account home', 'http://localhost:4601/account#/home', false],
       ['account bookings', 'http://localhost:4601/account#/bookings', false],
       ['account care', 'http://localhost:4601/account#/care', false],
-      ['worker jobs', 'http://localhost:4602/worker/dashboard#/jobs', true],
+      ['worker jobs', 'http://localhost:4602/worker/dashboard#/job/j-billing', true],
     ]) {
       const { ctx, pg } = await open(PHONE, url, worker);
       // To the very bottom: the always-show-at-the-end rule means the bar is
@@ -291,7 +303,7 @@ const barTop = (pg) => pg.evaluate(() => {
   /* ══ DESKTOP: the same element is a rail, and rails do not slide ═════════ */
   for (const [who, url, worker] of [
     ['account', 'http://localhost:4601/account#/care', false],
-    ['worker', 'http://localhost:4602/worker/dashboard#/jobs', true],
+    ['worker', 'http://localhost:4602/worker/dashboard#/job/j-billing', true],
   ]) {
     const { ctx, pg } = await open(DESK, url, worker);
 

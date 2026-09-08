@@ -143,14 +143,36 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
   if (!(await pg.$$eval('.chat-closed-bar', (e) => e.length))) note('a closed job does not say the thread is read-only');
   if (await pg.$$eval('.chat-composer', (e) => e.length)) note('a closed job still offers a composer');
 
-  // Job cards link into EBUCHAT rather than embedding a thread.
+  /* A JOB LINKS INTO EBUCHAT rather than embedding a thread — but the link is
+     on the JOB now, not on the list.
+
+     Jobs used to render every job in full and carried a Message button per
+     card; it is a list of summaries now, and the whole row opens the job. So
+     the assertion follows the button: the list must carry the unread COUNT (a
+     worker scanning the list has to see that somebody is waiting) and the job
+     screen must carry the way to answer it. */
   await pg.click('.chat-back');
   await pg.waitForTimeout(500);
   await pg.click('[data-view="jobs"]');
   await pg.waitForTimeout(600);
   const jobsHtml = await pg.$eval('#view', (e) => e.innerHTML);
   if (/data-thread-input|data-action="thread"/.test(jobsHtml)) note('the old collapsed thread is still on job cards');
-  if (!/data-action="chat"/.test(jobsHtml)) note('a job card has no link into its conversation');
+  if (!/data-job-open=/.test(jobsHtml)) note('the jobs list has no rows that open a job');
+  if (!/chat-badge/.test(jobsHtml)) {
+    note('the jobs list shows no unread count, so a worker scanning it cannot '
+      + 'see that a client is waiting on a reply');
+  }
+
+  const firstJob = await pg.$('[data-job-open]');
+  if (!firstJob) note('no job to open');
+  else {
+    await firstJob.click();
+    // The job screen holds its loader for a second on purpose (openJob).
+    await pg.waitForTimeout(1600);
+    const jobHtml = await pg.$eval('#view', (e) => e.innerHTML);
+    if (!/data-action="chat"/.test(jobHtml)) note('a job has no link into its conversation');
+    if (/data-thread-input/.test(jobHtml)) note('the old collapsed thread is on the job screen');
+  }
 
   await ctx.close();
 

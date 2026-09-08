@@ -147,6 +147,17 @@ const withChat = (j) => Object.assign({}, j, { chat: chatFor(j) });
 
 app.get('/api/worker/jobs', (q, r) =>
   r.json({ status: 'success', data: JOBS.map(withChat) }));
+/* ONE JOB. The portal refetches on the way into #/job/<id> rather than reading
+   the list's copy, because that copy can be minutes old and the payment answer
+   on that screen has to be current. Without this route the screen still
+   rendered — it falls back to the list — but every open fired a 404, which
+   check-chat-worker reports as a failed request. Same route the real server
+   has at routes/workerRoutes.js. */
+app.get('/api/worker/jobs/:id', (q, r) => {
+  const j = JOBS.filter((x) => String(x.id) === String(q.params.id))[0];
+  if (!j) return r.status(404).json({ status: 'fail', message: 'Job not found.' });
+  return r.json({ status: 'success', data: withChat(j) });
+});
 /* THE PAYOUT ACCOUNT. Missing before, so `#/payout` never got past its
    skeleton — and every rule for the intro block, the account card, the
    confirm-the-name step and the error line came back as dead CSS from
