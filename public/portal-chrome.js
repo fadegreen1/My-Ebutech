@@ -533,6 +533,60 @@
     });
   }
 
+  /* ── What a failure SAYS ──────────────────────────────────────────────────
+   *
+   * A STATUS CODE IS NOT A MESSAGE. Nobody outside this repo knows what 403
+   * means, and a person who is told one concludes the app is broken rather
+   * than that they typed something wrong. The worker portal used to answer an
+   * unexplained failure with:
+   *
+   *     'That request was refused (error ' + res.status + '). Please try again.'
+   *
+   * which is how a worker who mistyped a client's arrival code came to be
+   * shown "error 403" instead of "that code does not match". The number was
+   * there so it could be read off a screenshot for support; `err.status` still
+   * carries it for exactly that, and it no longer has to be in the sentence a
+   * person reads.
+   *
+   * WHEN THIS FIRES AT ALL. Almost never, now that the server keeps its own
+   * messages (its error handler used to drop every one of them in production).
+   * It is for the bodies that genuinely carry no message: express-rate-limit
+   * answers in PLAIN TEXT unless given a JSON message, and a proxy or a cold
+   * start answers 502/504 in HTML. Neither parses to `{ message }`.
+   *
+   * WORD FOR WORD THE APP'S `messageForStatus` (src/errors.ts). Somebody who
+   * hits the same failure on their phone and then on a laptop must not be told
+   * two different things about it.
+   */
+  function statusMessage(status) {
+    var s = Number(status);
+    if (s === 400 || s === 422) return 'Some of that was not right. Please check it and try again.';
+    if (s === 401) return 'Those sign-in details are incorrect, or your session has expired.';
+    if (s === 403) return 'You do not have access to that.';
+    if (s === 404) return 'We could not find that.';
+    if (s === 409) return 'That cannot be done right now. Refresh and try again.';
+    if (s === 413) return 'That file is too large.';
+    if (s === 429) return 'Too many attempts. Please wait a minute and try again.';
+    if (s >= 500) return 'Something went wrong on our end. Please try again shortly.';
+    return 'That did not work. Please try again.';
+  }
+
+  /**
+   * The message for a failed response: the server's own words when it has any,
+   * and the sentence for its status when it does not.
+   *
+   * `.trim()`, not just a truthiness test on the field. The server sent
+   * `message: ""` for every operational error in production for as long as its
+   * handler cloned the Error with `Object.assign` — which does not copy
+   * `message`, because `Error` defines it non-enumerable. A blank message and a
+   * missing one have to behave the same or the bug comes back quietly.
+   */
+  function failureMessage(data, status) {
+    var msg = data && typeof data === 'object' && data.message;
+    if (typeof msg === 'string' && msg.trim() && !/^request failed/i.test(msg)) return msg;
+    return statusMessage(status);
+  }
+
   /* ── Where a notification leads ───────────────────────────────────────────
    *
    * The same table as the app's `src/pushRoutes.ts`, for the same reason: a
@@ -616,6 +670,8 @@
 
   window.EbuPortal = {
     rail: rail,
+    statusMessage: statusMessage,
+    failureMessage: failureMessage,
     notifRoute: notifRoute,
     NOTIF_DESTINATIONS: NOTIF_DESTINATIONS,
     initChatGrip: initChatGrip,

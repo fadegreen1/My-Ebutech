@@ -289,12 +289,15 @@
     });
   }
 
+  /* One line, because the rule belongs in the shared layer with the worker
+     portal's copy of it. It used to answer "Something went wrong. Please try
+     again." to everything except 429 and 5xx, which is true of a 403 and says
+     nothing; and it tested `msg` for truthiness, so the empty string the server
+     sent for every operational error in production passed straight through and
+     rendered as no message at all. Both are P.failureMessage's problem now, and
+     it is worded identically to the app's messageForStatus. */
   function friendly(data, status) {
-    var msg = data && data.message;
-    if (msg && !/^request failed/i.test(msg)) return msg;
-    if (status === 429) return 'Too many attempts. Please wait a moment and try again.';
-    if (status >= 500) return 'Something went wrong on our end. Please try again shortly.';
-    return 'Something went wrong. Please try again.';
+    return P.failureMessage(data, status);
   }
 
   function toLogin() {

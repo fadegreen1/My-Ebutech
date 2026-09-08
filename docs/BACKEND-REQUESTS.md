@@ -4237,3 +4237,83 @@ which side `routeForPush` returned), and opening any conversation
   (`markNotificationsRead` still appeared in the helper whose only CALL had
   been removed; `markedRef` still appeared in the `useRef` whose guard had
   been). Both tightened to assert the behaviour rather than the name.
+
+---
+
+## NEW-34 — Every error message in production was an empty string ✅ FIXED (backend + website + app)
+
+Reported: *"when a worker inputs a wrong code it should show invalid code, not
+error 403 or timeout. Users don't understand what 403 or 401 mean."*
+
+They were right, and the cause was one line in `middleware/errorHandler.js`.
+
+### What was happening
+
+```js
+let error = Object.assign(Object.create(Object.getPrototypeOf(err)), err);
+```
+
+`Object.assign` copies **own enumerable** properties. `Error.message` is an own
+property that is **not enumerable** — `super(message)` defines it that way, and
+every `AppError` goes through `super(message)`.
+
+So `statusCode`, `status` and `isOperational` (ordinary assignments) all copied
+across perfectly, and `message` came out as `''`. Every operational error in
+production answered:
+
+```json
+{ "status": "fail", "message": "" }
+```
+
+An empty string is falsy, so both clients fell through it to their own
+placeholder — and both placeholders carried the number:
+
+- app: `` `Request failed (${res.status}).` ``
+- worker portal: `'That request was refused (error ' + res.status + ').'`
+
+A worker who mistyped a client's arrival code was shown **"error 403"** where
+the server had written *"That code does not match. Please check with the client
+and try again."* This was true of **every error message in the product**, not
+just that one.
+
+**It was invisible in development**, because `sendErrorDev` sends the original
+`err` with its message intact. It only ever happened in production.
+
+### The fix, in three layers
+
+1. **`middleware/errorHandler.js` no longer clones.** Every handler below it
+   RETURNS a new `AppError` rather than editing the one it was given, so
+   working from `err` directly mutates nothing — the clone was never needed.
+   The four `if`s became `else if`: they are mutually exclusive kinds of error,
+   and re-testing `error.name` after reassigning `error` was reading the NEW
+   error's name. `sendErrorProd` also refuses to send a blank message.
+2. **Neither client can render a status code.** The app builds its Error text
+   from `messageForStatus` (`src/errors.ts`) at the one place an Error is made
+   from a failed response, so no screen can print a number even if it forgets
+   to call `friendlyError`. Both portals share `P.failureMessage` /
+   `P.statusMessage` in `portal-chrome.js`, worded identically to the app's.
+   `err.status` still carries the number for support; it is just not in the
+   sentence.
+3. **A JavaScript fault is not an error message.** `friendlyError` now trusts
+   the text of an error only when it carries a `status` (everything `api.ts`
+   throws does — a real status, or `0` for a network failure). Anything else is
+   a programming fault, and *"undefined is not an object (evaluating
+   'j.service.name')"* is not something to put in front of somebody standing at
+   a client's door. All 21 screens that rendered `e.message` directly now go
+   through it.
+
+### Verified
+
+- `scripts/check-error-messages.js` runs the REAL error handler in production
+  mode and reads what comes out for five real sentences off the real
+  controllers, asserts it never sends a blank one and never leaks a programming
+  fault's text, greps five client surfaces for a status in a string, EXECUTES
+  both surfaces' status tables and compares them word for word across 13
+  statuses, and walks all 98 app files for a screen printing what it was
+  handed.
+- `scripts/verify-error-messages.js` breaks each of those ten ways, including
+  putting the `Object.assign` line back, and requires the check to fail every
+  time.
+- The check's first version flagged the handler's own comment, which quotes the
+  offending line so the reason survives. It strips comments now: a rule that
+  fires on the documentation of itself is a rule nobody keeps.

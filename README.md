@@ -195,6 +195,36 @@ somebody is watching them do it) and **Settings**. `check-worker-panel.js`
 asserts the count exactly, so a duplicate coming back is a failure rather than a
 diff nobody reads.
 
+### An error says what went wrong, never what number it was
+
+`middleware/errorHandler.js` must not clone the error. It used to:
+
+```js
+let error = Object.assign(Object.create(Object.getPrototypeOf(err)), err);
+```
+
+`Object.assign` copies own ENUMERABLE properties and `Error.message` is own but
+NOT enumerable, so every operational error in production answered
+`message: ""` — right status, right shape, `isOperational` true, and silent.
+Both clients fell through the empty string to a placeholder with the number in
+it, so a worker who mistyped a client's arrival code was shown "error 403"
+where the server had written "That code does not match." It was invisible in
+development, because `sendErrorDev` sends the original.
+
+Three rules follow from it, and `scripts/check-error-messages.js` holds all
+three:
+
+- **The handler does not clone**, and never sends a blank message.
+- **No client renders a status code.** Both portals share `P.failureMessage` /
+  `P.statusMessage` (`portal-chrome.js`), worded identically to the app's
+  `messageForStatus`; the check EXECUTES both and compares them across 13
+  statuses. `err.status` still carries the number for support.
+- **A JavaScript fault is not an error message.** "undefined is not an object"
+  never reaches a screen.
+
+`scripts/verify-error-messages.js` breaks each of them, the `Object.assign`
+line included.
+
 ### A notification lands on the thing it is about
 
 `P.notifRoute` in `public/portal-chrome.js` is the one table both portals use,

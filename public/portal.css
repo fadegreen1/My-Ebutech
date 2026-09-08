@@ -5093,7 +5093,24 @@ button.pill:hover { border-color: var(--gold-line); }
   color: inherit;
 }
 [data-portal="worker"] .wlive:hover { background: rgba(255, 255, 255, .04); }
-[data-portal="worker"] .wlive-b { flex: 1; min-width: 0; }
+/* A COLUMN, NOT A LINE OF INLINE SPANS.
+ *
+ * Everything inside is a `<span>`, and a span is inline. The live-jobs block
+ * got away with it because both of its children are `display: flex` and so
+ * establish their own line; the OWED block's three children were bare spans,
+ * so its eyebrow, its 34px figure and its sub-line all flowed into one
+ * paragraph and wrapped through each other — "NEXT PAYOUT · ESTIMATED $0.00
+ * Complete a job to start earning", with the figure sitting on top of the
+ * label it belongs under. `margin-top` on an inline element does nothing
+ * either, which is why the spacing looked absent as well as the order wrong.
+ *
+ * A flex column here rather than `display: block` on each child: it fixes the
+ * whole block at once, it survives a fourth line being added, and it says what
+ * the block IS — a stack — instead of patching each thing that is not one. */
+[data-portal="worker"] .wlive-b {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start;
+}
 [data-portal="worker"] .wlive-top { display: flex; align-items: center; gap: 8px; }
 [data-portal="worker"] .wlive-fig {
   display: flex; align-items: baseline; gap: 9px; margin-top: 8px;
@@ -5136,3 +5153,143 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal="worker"] .code-copy.is-inline:hover { background: rgba(255, 255, 255, .05); }
 [data-portal="worker"] .code-copy.is-copied { color: var(--gold); }
+
+/* ══ ONE JOB, ON ITS OWN SCREEN ═══════════════════════════════════════════
+ *
+ * Jobs used to render every job in full — five labelled rows, the stage
+ * actions, the price form and a message button, for each of them, stacked.
+ * Four jobs was a screen you scrolled through rather than read, and the answer
+ * to "what is happening with the solar job" was somewhere in the middle of it.
+ *
+ * A list is for CHOOSING, so a row carries only what you choose on. The job
+ * itself is one tap away.
+ */
+
+/* ── A row in the list ──────────────────────────────────────────────────── */
+[data-portal="worker"] .jrow {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; padding: 16px var(--sp-wrap-x);
+  background: none; border: 0; border-bottom: 1px solid var(--hair);
+  text-align: left; cursor: pointer; color: inherit;
+  /* The press, not a hover: this is a phone first. Backgrounds only — a
+     transform on a full-width row makes the whole list feel loose. */
+  transition: background-color .16s ease;
+}
+[data-portal="worker"] .jrow:hover { background: rgba(255, 255, 255, .04); }
+[data-portal="worker"] .jrow:active { background: rgba(255, 255, 255, .07); }
+/* The job waiting on an answer is marked by its PILL, not by a ground behind
+   the whole row. A wash reads well on one row in a list of eight and floods
+   the screen when two of three jobs are new, which is the ordinary case on a
+   busy morning — and an accent covering half a list marks nothing. */
+[data-portal="worker"] .pill-stage.is-waiting {
+  background: var(--gold); color: #000; font-weight: 800;
+}
+
+[data-portal="worker"] .jrow-b {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+}
+[data-portal="worker"] .jrow-top {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+}
+[data-portal="worker"] .jrow-service {
+  font-size: 16px; font-weight: 700; letter-spacing: -.014em; color: var(--text);
+  line-height: 1.25;
+}
+/* One line, and an ellipsis rather than a wrap: a list reads down the left
+   edge, and a row that grows to three lines stops the eye doing that. */
+[data-portal="worker"] .jrow-sub {
+  font-size: 12.5px; color: var(--n300); line-height: 1.35;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+[data-portal="worker"] .jrow-amt {
+  font-size: 13px; font-weight: 700; color: var(--n400);
+  font-variant-numeric: tabular-nums;
+}
+[data-portal="worker"] .jrow-go {
+  flex: 0 0 auto; width: 16px; height: 16px; color: var(--n200);
+}
+[data-portal="worker"] .jrow svg { width: 100%; height: 100%; }
+
+/* ── The job screen ─────────────────────────────────────────────────────── */
+/* The back control on a screen that carries its own. Used by one job and by
+   settings; on the latter it is the ONLY way out, because `bare` has taken the
+   shell away. The top padding clears the notch on a screen with no top bar
+   above it to do that. */
+[data-portal="worker"] .jdet-top {
+  display: flex; align-items: center;
+  padding: 10px var(--sp-wrap-x) 0;
+}
+body.bare [data-portal="worker"] .jdet-top,
+body.bare .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); }
+/* 34px, not the 40px masthead display size: a service name is prose and runs
+   to three or four words, where a screen title is one. */
+[data-portal="worker"] .jdet-title { font-size: 30px; line-height: 1.1; }
+[data-portal="worker"] .jdet-meta {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px;
+}
+[data-portal="worker"] .jdet-rows { padding: 0 var(--sp-wrap-x) 4px; }
+[data-portal="worker"] .jdet-act { padding: 16px var(--sp-wrap-x) 4px; }
+[data-portal="worker"] .jdet-chat { padding: 4px var(--sp-wrap-x) 8px; }
+[data-portal="worker"] .jdet-tl { padding-bottom: 8px; }
+/* Roughly the height the screen will occupy, so nothing jumps when it lands. */
+[data-portal="worker"] .jdet-wait {
+  display: flex; align-items: center; justify-content: center; padding: 96px 0;
+}
+
+/* ── Has the client paid? ───────────────────────────────────────────────────
+ * The one question a finished job raises. Four states, separated by weight and
+ * by a single edge rather than by four coloured cards: the accent is for what
+ * is LIVE and what is OWED, and a job that is settled is neither.
+ */
+[data-portal="worker"] .jpay {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  margin: 0 var(--sp-wrap-x); padding: 16px 0 16px 14px;
+  border-left: 2px solid var(--hair);
+}
+[data-portal="worker"] .jpay-t {
+  font-size: 15.5px; font-weight: 800; letter-spacing: -.014em; color: var(--text);
+}
+[data-portal="worker"] .jpay-amt {
+  font-size: 26px; font-weight: 800; letter-spacing: -.028em; line-height: 1.05;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+[data-portal="worker"] .jpay-n { font-size: 12.5px; color: var(--n300); line-height: 1.45; }
+
+/* Paid: the figure carries it, in the neutral ramp. Money that has arrived is
+   not news any more. */
+[data-portal="worker"] .jpay-ok { border-left-color: var(--success, #4ADE80); }
+/* Owed: gold, because this is precisely what the accent is for. */
+[data-portal="worker"] .jpay-wait { border-left-color: var(--gold); }
+[data-portal="worker"] .jpay-wait .jpay-amt { color: var(--gold); }
+/* Closed with no payment recorded. The one state a worker has to chase. */
+[data-portal="worker"] .jpay-warn { border-left-color: var(--danger); }
+[data-portal="worker"] .jpay-warn .jpay-t { color: var(--danger); }
+/* Nothing due yet, and nothing to look at. */
+[data-portal="worker"] .jpay-off .jpay-t { color: var(--n300); font-weight: 700; }
+
+/* ── A screen that owns the screen ─────────────────────────────────────────
+ *
+ * `bare` strips the shell: no top bar, no tab bar, no rail. Settings uses it.
+ *
+ * WHY. Everything the shell offers is a way to LEAVE, and somebody who has
+ * opened settings has arrived. It is also the screen where a mis-tap costs the
+ * most — duty, the payout account, sign out — and the tab bar sat directly
+ * under the sign-out row. A back control is the only exit a screen like this
+ * needs, and it is in the screen rather than around it.
+ *
+ * Deliberately NOT `overflow: hidden` like `chat-open`: a conversation pins
+ * itself to the visual viewport because of the keyboard, and settings is an
+ * ordinary scrolling page that simply has no chrome.
+ *
+ * Every breakpoint, not just phones. On a desktop the rail is the navigation,
+ * and the argument for getting out of the way is the same one.
+ */
+body.bare .topbar,
+body.bare .tabs { display: none; }
+body.bare .main { padding-top: 0; }
+body.bare .wrap { padding-bottom: 40px; }
+
+/* A credential is one word however many hyphens it has. "EBW-56TA6NXZ" wrapped
+   at its hyphen on a narrow phone and read as two broken pieces of a string. */
+[data-portal] .nobreak { white-space: nowrap; }

@@ -47,6 +47,17 @@ const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
 const WORKER_SCREENS = [
   '#/home', '#/jobs', '#/earnings', '#/account', '#/id',
   '#/chats', '#/chat/job-remote', '#/notifications', '#/payout',
+  '#/profile', '#/settings',
+  /* ONE JOB, and three of them, because a job screen is three different
+     screens depending on where the work has got to. Jobs is a LIST now, so
+     everything a job used to render inline — the labelled rows, the stage
+     actions, the price form, the message line — lives only here. A sweep that
+     walked `#/jobs` and stopped reported all of it as dead CSS, which is how
+     this list came to be extended rather than the rules deleted.
+       j-remote  assigned, remote: accept and decline
+       j-onsite  assigned, on site: the travel buttons
+       j-billing in progress: the price form and its running total */
+  '#/job/j-remote', '#/job/j-onsite', '#/job/j-billing',
 ];
 const WORKER_PAGES = ['/worker'];
 

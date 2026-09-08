@@ -82,6 +82,15 @@
     notifications: null,
     notifUnread: 0,
     notifError: null,
+    /* ── One job, on its own screen ──
+       `job` is the freshly fetched copy, keyed by id — the list's copy is a
+       summary written for a list, and a worker who has opened one job is
+       asking the most specific question they can ask, so it is answered from
+       the server rather than from whatever was in memory.
+       `jobBusy` is the loader, and it has a FLOOR (see openJob). */
+    job: {},
+    jobBusy: {},
+    jobError: null,
   };
 
   // The inbox. One call for every conversation, so a list does not cost a
@@ -290,15 +299,20 @@
         try { d = raw ? JSON.parse(raw) : null; } catch (e) { /* not JSON */ }
         if (res.ok) return d;
 
-        var msg = d && typeof d === 'object' && d.message;
-        if (!msg) {
-          // Nothing usable from the server. Say what we DO know, plainly, and
-          // put the status where it can be read off a screenshot.
-          msg = res.status >= 500
-            ? 'Something went wrong on our side (error ' + res.status + '). Please try again in a moment.'
-            : 'That request was refused (error ' + res.status + '). Please try again.';
-        }
-        var err = new Error(msg);
+        /* THE STATUS CODE IS NOT SHOWN TO ANYBODY. These two lines used to be:
+             'That request was refused (error ' + res.status + '). Please try again.'
+           and that is what a worker who mistyped a client's arrival code was
+           actually reading: "error 403", where the server had written "That
+           code does not match. Please check with the client and try again."
+           Nobody outside this repo knows what 403 means, and being shown one
+           reads as the app having broken rather than as having typed something
+           wrong. The number was in the sentence so support could read it off a
+           screenshot; `err.status` below still carries it for that.
+
+           P.failureMessage is shared with the customer account and worded the
+           same as the app's messageForStatus, so the same failure reads the
+           same on a phone and on a laptop. */
+        var err = new Error(P.failureMessage(d, res.status));
         err.status = res.status;
         err.body = raw ? String(raw).slice(0, 300) : '';
         throw err;
@@ -969,9 +983,17 @@
        number mean nothing within a week. */
     var h = '<div class="wmast">' +
       '<h1 class="wmast-title">Jobs</h1>' +
+      /* THE WORKER NUMBER DOES NOT BREAK. "EBW-56TA6NXZ" wrapped at its hyphen
+         into "EBW-" and "56TA6NXZ" on a narrow phone, which reads as two
+         pieces of a broken string rather than as one credential. Its own span,
+         with nowrap: the line before it can wrap all it likes. */
       '<p class="wmast-meta">' +
         (live ? '<span class="mast-live"><span class="dot"></span>' + live + ' live now</span> · ' : '') +
-        esc([w.profession, w.state, w.workerNumber].filter(Boolean).join(' · ')) +
+        esc([w.profession, w.state].filter(Boolean).join(' · ')) +
+        (w.workerNumber
+          ? (w.profession || w.state ? ' · ' : '') +
+            '<span class="nobreak">' + esc(w.workerNumber) + '</span>'
+          : '') +
       '</p>' +
     '</div>';
     h += '<div class="rule is-strong"></div>';
@@ -1015,62 +1037,322 @@
     return h + d.all.map(jobCard).join('');
   }
 
-  function jobCard(j) {
-    var rows = '';
+  /* ── HAS THE CLIENT PAID? ─────────────────────────────────────────────────
+   *
+   * `stageTimes.paidAt` IS THE ONLY PROOF, and getting this wrong in either
+   * direction is the kind of mistake that ends a working relationship.
+   *
+   * The obvious rule is `stage === 'paid' || stage === 'closed'`, and it is
+   * WRONG. `closed` is set by the CLIENT RATING the job
+   * (contactController.submitRating), and that path has one guard on it:
+   * `if (stage !== 'cancelled')`. A client who rates a job they have not paid
+   * for moves it straight from `completed` to `closed` — so reading `closed`
+   * as proof of payment would tell a worker their money had arrived on the one
+   * job where it had not. `paidAt` is written in exactly one place,
+   * `settleJobAsPaid`, which is the single way a job becomes paid whichever
+   * rail the money came down.
+   *
+   * So: paid is paid, and everything else says what is actually true rather
+   * than guessing. A `closed` job with no `paidAt` gets its own sentence,
+   * because that is a real state and a worker needs to chase it.
+   */
+  function paymentState(j) {
+    var t = j.times || {};
+    var paidAt = t.paidAt || null;
+
+    if (paidAt || j.stage === 'paid') {
+      return {
+        tone: 'ok',
+        title: 'The client has paid',
+        note: paidAt
+          ? 'Received ' + fmtDate(paidAt) + '. Your earnings for it appear under Earnings.'
+          : 'Your earnings for it appear under Earnings.',
+      };
+    }
+    if (j.stage === 'cancelled') {
+      return { tone: 'off', title: 'Cancelled', note: 'Nothing is owed on this job.' };
+    }
+    if (j.stage === 'closed') {
+      /* Rated but never paid. Rare, and the one case a worker must not be left
+         to discover for themselves. */
+      return {
+        tone: 'warn',
+        title: 'Closed without a recorded payment',
+        note: 'This job was closed but no payment is recorded against it. '
+          + 'Message EBUTECH with the booking code above.',
+      };
+    }
+    if (j.stage === 'awaiting_payment') {
+      return {
+        tone: 'wait',
+        title: 'Waiting for the client to pay',
+        note: 'EBUTECH has sent them the amount and the account. You will see '
+          + 'this change here when it lands.',
+      };
+    }
+    if (j.stage === 'completed') {
+      return {
+        tone: 'wait',
+        title: 'Not billed yet',
+        note: 'The work is marked done. EBUTECH raises the payment request; '
+          + 'nothing here is for you to do.',
+      };
+    }
+    // Anything earlier: the work is not finished, so there is nothing to pay.
+    return {
+      tone: 'off',
+      title: 'Nothing to pay yet',
+      note: 'The client is billed once you mark the work complete.',
+    };
+  }
+
+  /* The payment answer as a block. NEVER the worker's payout: that is USD, on
+     Earnings, and is a different number for a good reason. This is the naira
+     the CLIENT was billed, which is the figure the worker typed themselves. */
+  function paymentBlock(j) {
+    var p = paymentState(j);
+    return '<div class="sec"><span class="eyebrow">Payment</span></div>' +
+      '<div class="jpay jpay-' + p.tone + '">' +
+        '<span class="jpay-t">' + esc(p.title) + '</span>' +
+        (j.quotedAmount
+          ? '<span class="jpay-amt">' + esc(naira(j.quotedAmount)) + '</span>'
+          : '') +
+        '<span class="jpay-n">' + esc(p.note) + '</span>' +
+      '</div>';
+  }
+
+  /* ── ONE JOB, ON ITS OWN SCREEN ───────────────────────────────────────────
+   *
+   * The Jobs screen used to render every job as a full card: category, code,
+   * five labelled rows, the stage actions, the price form and a message
+   * button, for each of them, stacked. Four jobs was a screen you scrolled
+   * through rather than read, and the answer to "what is happening with the
+   * solar job" was somewhere in the middle of it.
+   *
+   * So Jobs is a list of jobs now and this is a job. Same split the client's
+   * account already has (bookings → one booking), and the app's.
+   *
+   * THE ORDER CHANGES WITH THE STAGE, because the question changes with it.
+   * While the work is live the worker came here to DO something, so the action
+   * is first. Once it is finished the only question left is whether the money
+   * arrived, so payment is first and the actions are a line of history.
+   */
+  function viewJob(id) {
+    var j = state.job[id]
+      || (state.jobs || []).filter(function (x) { return String(x.id) === String(id); })[0];
+
+    var h = '<div class="jdet-top">' +
+      '<button class="icon-btn" data-action="back" data-fallback="jobs" aria-label="Back to jobs">' +
+        icon('i-back') + '</button>' +
+    '</div>';
+
+    if (state.jobBusy[id] || (!j && !state.jobError)) {
+      /* THE LOADER, with a one-second floor — the same pause the app takes and
+         the same one the client's Status ledger takes. It is not theatre: the
+         job is REFETCHED on the way in, because somebody who opens one job is
+         asking the most specific question they can ask and the list's copy may
+         be minutes old. The floor is what stops the spinner flashing on a fast
+         connection, which reads worse than no spinner at all. */
+      return h + '<div class="jdet-wait"><span class="status-spin"></span></div>';
+    }
+
+    if (!j) {
+      return h + '<div class="empty">' +
+        '<div class="empty-title">Could not open this job</div>' +
+        '<p class="empty-text">' + esc(state.jobError || 'It may no longer be assigned to you.') + '</p>' +
+        '<button class="btn btn-quiet btn-auto" data-action="back" data-fallback="jobs">Back to jobs</button>' +
+      '</div>';
+    }
+
+    var live = ACTIVE_STAGES.indexOf(j.stage) !== -1;
+
+    h += '<div class="wmast">' +
+      (j.service && j.service.category
+        ? '<span class="eyebrow is-accent is-sm">' + esc(j.service.category) + '</span>'
+        : '') +
+      '<h1 class="wmast-title jdet-title">' +
+        esc((j.service && (j.service.specific || j.service.category)) || 'Service') +
+      '</h1>' +
+      '<div class="jdet-meta">' +
+        stagePill(j.stage) +
+        (j.trackingCode
+          ? '<button class="code-copy is-inline" data-copy="' + esc(j.trackingCode) + '" ' +
+              'aria-label="Copy booking code ' + esc(j.trackingCode) + '">' +
+              '<span class="code-copy-t">' + esc(j.trackingCode) + '</span>' +
+              icon('i-copy') +
+            '</button>'
+          : '') +
+      '</div>' +
+    '</div>';
+    h += '<div class="rule is-strong"></div>';
+
+    /* What to do now, or what happened. See the note above the function. */
+    var actions = '<div class="jdet-act">' + jobActions(j) +
+      '<p class="job-msg" data-msg="' + esc(j.id) + '"></p></div>';
+
+    if (live) h += actions;
+    else h += paymentBlock(j);
+
+    /* The facts. A ruled list rather than a card: the same construction as the
+       client's booking, and it is a record. */
+    h += '<div class="sec"><span class="eyebrow">The job</span></div>';
+    h += '<div class="job-rows jdet-rows">' + jobFacts(j) + '</div>';
+
+    h += '<div class="sec"><span class="eyebrow">Status</span></div>';
+    h += jobLedger(j);
+
+    if (live) h += paymentBlock(j);
+    else h += '<div class="sec"><span class="eyebrow">This job</span></div>' + actions;
+
+    h += '<div class="jdet-chat">' + chatLink(j) + '</div>';
+    return h;
+  }
+
+  /** The labelled rows, shared by the list's summary and the detail screen. */
+  function jobFacts(j) {
     function row(label, value, href) {
       if (!value) return '';
       var inner = href
         ? '<a href="' + esc(href) + '">' + esc(value) + '</a>'
         : esc(value);
-      return '<div class="job-row"><span class="lbl">' + esc(label) + '</span><span class="val">' + inner + '</span></div>';
+      return '<div class="job-row"><span class="lbl">' + esc(label) + '</span>' +
+        '<span class="val">' + inner + '</span></div>';
     }
-    rows += row('Client', j.client && j.client.name);
-    rows += row('Phone', j.client && j.client.phone, j.client && j.client.phone ? 'tel:' + j.client.phone : null);
+    var out = '';
+    out += row('Client', j.client && j.client.name);
+    out += row('Phone', j.client && j.client.phone, j.client && j.client.phone ? 'tel:' + j.client.phone : null);
     if (j.isRemote) {
-      // Said, not left blank. A missing address row on a job reads as data
-      // that failed to load; this reads as the fact it is.
-      rows += row('Where', placeLine(j));
+      // Said, not left blank. A missing address row reads as data that failed
+      // to load; this reads as the fact it is.
+      out += row('Where', placeLine(j));
     } else {
-      rows += row('Address', placeLine(j));
-      rows += row('Property', j.propertyType);
+      out += row('Address', placeLine(j));
+      out += row('Property', j.propertyType);
     }
-    rows += row('Details', j.message);
+    out += row('Scheduled', j.preferredDate ? fmtDate(j.preferredDate) : '');
+    out += row('Details', j.message);
+    return out;
+  }
 
+  /* The lifecycle as a RECORD: an index column, a hairline between entries,
+     times right-aligned. The same component the client's booking uses, from
+     the same stylesheet, so one job reads the same from both ends. */
+  function jobLedger(j) {
+    var steps = j.isRemote
+      ? [
+        ['assignedAt', 'Assigned to you', ['assigned']],
+        ['acceptedAt', 'You accepted', []],
+        ['startedAt', 'Start code validated', ['in_progress']],
+        ['completedAt', 'Job completed', ['completed', 'awaiting_payment']],
+        ['paidAt', 'Client paid', ['paid']],
+        ['closedAt', 'Closed', ['closed']],
+      ]
+      : [
+        ['assignedAt', 'Assigned to you', ['assigned']],
+        ['enRouteAt', 'You set off', ['en_route']],
+        ['arrivedAt', 'Arrived on site', ['arrived']],
+        ['startedAt', 'Arrival validated', ['in_progress']],
+        ['completedAt', 'Job completed', ['completed', 'awaiting_payment']],
+        ['paidAt', 'Client paid', ['paid']],
+        ['closedAt', 'Closed', ['closed']],
+      ];
+
+    var t = j.times || {};
+    /* The lit row is driven by the STAGE, not by counting timestamps: a job
+       that skipped a stamp must still light the row it is really on. */
+    var now = -1;
+    steps.forEach(function (st, i) { if (st[2].indexOf(j.stage) !== -1) now = i; });
+
+    /* THE CLIENT'S COMPONENT, unchanged: the same spine, the same three states,
+       the same stylesheet. One job seen from its two ends should not be two
+       different-looking records, and a second copy of a rail is a second thing
+       to keep in step. */
+    return '<div class="tl jdet-tl">' + steps.map(function (st, i) {
+      var at = t[st[0]];
+      var done = !!at || (now > -1 && i < now);
+      var isNow = i === now;
+      /* A finished job has nothing live on it, so its last row fills in the
+         neutral ramp rather than lighting gold — the accent is for what is
+         LIVE and what is OWED. */
+      var settled = isNow && (j.stage === 'paid' || j.stage === 'closed');
+
+      return '<div class="tl-row' + (done || settled ? ' is-done' : '') +
+          (isNow && !settled ? ' is-now' : '') + '">' +
+        '<span class="tl-spine">' +
+          '<span class="tl-stem' + (i === 0 ? ' is-hidden' : '') +
+            ((done || isNow) ? ' is-on' : '') + '"></span>' +
+          '<span class="tl-mark"></span>' +
+          '<span class="tl-stem' + (i === steps.length - 1 ? ' is-hidden' : '') +
+            (done ? ' is-on' : '') + '"></span>' +
+        '</span>' +
+        '<span class="tl-body">' +
+          '<span class="tl-labelrow"><span class="tl-label">' + esc(st[1]) + '</span></span>' +
+        '</span>' +
+        '<span class="tl-time">' + (at ? esc(fmtDate(at)) : '') + '</span>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  /* ── A JOB IN THE LIST IS A SUMMARY ───────────────────────────────────────
+   *
+   * This used to be the whole job: five labelled rows, the stage actions, the
+   * price form and a message button, repeated for every job on the screen.
+   * Four jobs was something you scrolled through rather than read.
+   *
+   * What a list is for is CHOOSING, so a row carries only what you choose on:
+   * what the job is, who it is for, where it got to, and what it is worth. The
+   * rest is one tap away on its own screen (viewJob).
+   *
+   * The whole row is the target, not a chevron: a 44px-wide hit area on a card
+   * this size is a smaller thing to aim at than the card itself.
+   */
+  function jobCard(j) {
     /* THE GOLD GROUND GOES TO THE JOB THAT IS WAITING ON AN ANSWER, and to
        nothing else on this screen. A client is waiting on that one; the rest
        are a record. Accepting is a timestamp rather than a stage, so it is
        `accepted` that decides, not the stage name. */
     var waiting = j.stage === 'assigned' && !j.accepted;
+    var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
+    var where = placeLine(j);
 
-    return '<div class="card' + (waiting ? ' card-gold' : '') + '" data-job="' + esc(j.id) + '">' +
-      '<div class="job-head">' +
-        '<div style="min-width:0">' +
+    /* THE MARK IS THE PILL, NOT A GROUND.
+       A gold wash behind the whole row was the first version of this, and with
+       two new jobs in a list of three it painted most of the screen: an accent
+       that covers half a list has stopped marking anything. The accent is ink
+       here, as everywhere else on this panel — the one pill goes solid gold
+       and the row stays black. */
+    var pill = waiting
+      ? '<span class="pill pill-stage is-waiting">Needs an answer</span>'
+      : stagePill(j.stage);
+
+    return '<button class="jrow" data-job-open="' + esc(j.id) + '">' +
+      '<span class="jrow-b">' +
+        '<span class="jrow-top">' +
           (j.service && j.service.category
             ? '<span class="eyebrow is-accent is-sm">' + esc(j.service.category) + '</span>'
             : '') +
-          '<div class="job-service">' + esc(j.service && (j.service.specific || j.service.category) || 'Service') + '</div>' +
-          /* TAPPABLE. This is the reference a worker quotes to support and
-             types into a message when a payment has not landed, and it was
-             plain text: eight characters to read off a screen and retype
-             somewhere else, which produces a wrong code about as often as a
-             right one. Same control as the app's CopyCode. */
-          (j.trackingCode
-            ? '<button class="code-copy is-inline" data-copy="' + esc(j.trackingCode) + '" ' +
-                'aria-label="Copy booking code ' + esc(j.trackingCode) + '">' +
-                '<span class="code-copy-t">' + esc(j.trackingCode) + '</span>' +
-                icon('i-copy') +
-              '</button>'
+          pill +
+          /* Beside the stage rather than on a line of its own underneath: a
+             single badge in an otherwise empty footer row read as an orphan,
+             and unread messages are a state of the job, which is what this
+             line is for. */
+          (unread
+            ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>'
             : '') +
-        '</div>' +
-        stagePill(j.stage) +
-      '</div>' +
-      '<div class="job-rows">' + rows + '</div>' +
-      '<div class="job-actions">' + jobActions(j) + '</div>' +
-      chatLink(j) +
-      '<p class="job-msg" data-msg="' + esc(j.id) + '"></p>' +
-    '</div>';
+        '</span>' +
+        '<span class="jrow-service">' +
+          esc((j.service && (j.service.specific || j.service.category)) || 'Service') +
+        '</span>' +
+        '<span class="jrow-sub">' +
+          esc([(j.client && j.client.name), where].filter(Boolean).join(' · ')) +
+        '</span>' +
+        (j.quotedAmount
+          ? '<span class="jrow-amt">' + esc(naira(j.quotedAmount)) + '</span>'
+          : '') +
+      '</span>' +
+      '<span class="jrow-go">' + icon('i-chev') + '</span>' +
+    '</button>';
   }
-
 
   // ── EBUCHAT link ─────────────────────────────────────────────────────────
   // A link into the conversation rather than the conversation itself. On a job
@@ -1694,7 +1976,16 @@
     var privacy = pick('privacy');
     var py = state.payout;
 
-    var h = '<div class="wmast">' +
+    /* THE ONLY WAY OUT, and it has to be here because the shell is gone: the
+       body carries `bare` on this screen, so there is no top bar and no tab
+       bar (see render, and portal.css). A screen that hides the navigation and
+       does not replace it is a trap. */
+    var h = '<div class="jdet-top">' +
+      '<button class="icon-btn" data-action="back" data-fallback="home" aria-label="Back">' +
+        icon('i-back') + '</button>' +
+    '</div>';
+
+    h += '<div class="wmast">' +
       '<h1 class="wmast-title">Settings</h1>' +
       '<div class="wmast-meta">' + esc(w.workerNumber || 'Your account') + '</div>' +
     '</div>';
@@ -2031,6 +2322,8 @@
     settings: viewSettings,
     id: viewId, chats: viewChats, chat: viewChat, notifications: viewNotifications,
     payout: viewPayout,
+    /* One job on its own screen. Jobs is the list; this is the job. */
+    job: function () { return viewJob(state.param); },
   };
 
   /**
@@ -2127,7 +2420,10 @@
       // The payout account is reached from Earnings and from Settings; from
       // Earnings it is a detour, so Earnings stays lit.
       : (state.view === 'payout' ? 'earnings'
-      : (state.view === 'chat' ? 'chats' : state.view));
+      // One job is inside Jobs, so Jobs stays lit while it is open. A detail
+      // view keeps its parent lit; that is the whole rule.
+      : (state.view === 'job' ? 'jobs'
+      : (state.view === 'chat' ? 'chats' : state.view)));
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(!!navView && t.dataset.view === navView));
     });
@@ -2159,6 +2455,22 @@
     // A conversation owns the screen on a phone: no top bar, no tab bar.
     P.chatMode(['chats', 'chat'].indexOf(state.view) !== -1,
               state.view === 'chat' && !!state.param);
+
+    /* ── SETTINGS OWNS THE SCREEN TOO ──────────────────────────────────────
+     *
+     * No wordmark, no bell, no portrait, no tab bar: one back control and the
+     * settings. Everything the shell offers is a way to LEAVE, and somebody
+     * who has opened settings has arrived — a screen for changing things is a
+     * poor place to be shown four other places to be. It is also the screen
+     * where a mis-tap costs the most (duty, payouts, sign out), and the tab
+     * bar sits directly under the sign-out row.
+     *
+     * `bare` rather than a second copy of the chat rules: the two want exactly
+     * the same thing from the shell, and the difference is only that a
+     * conversation also takes over the scroll. */
+    document.body.classList.toggle('bare', state.view === 'settings');
+    // Leaving puts the bar back, in case a scroll had hidden it on the way in.
+    if (state.view !== 'settings') document.body.classList.remove('tabs-hidden');
     P.bindAvatars(viewEl);
     var form = document.getElementById('chatForm');
     if (form) P.composer(form, function () { sendChat(form); });
@@ -2280,6 +2592,56 @@
       focusJobCard(param);
       if (!state.jobs) loadJobs().then(function () { render(); focusJobCard(param); });
     }
+    if (view === 'job' && param) openJob(param);
+  }
+
+  /* ── Opening one job ──────────────────────────────────────────────────────
+   *
+   * REFETCHED, ALWAYS, and with a one-second floor under the loader.
+   *
+   * The list's copy of a job is a summary and it can be minutes old; somebody
+   * who has opened one job is asking the most specific question they can ask,
+   * and the payment answer on that screen has to be current or it is worse
+   * than no answer. So the wait is real work rather than an animation.
+   *
+   * The floor is what stops the spinner flashing on a fast connection, which
+   * reads as a glitch rather than as loading. Same second the app takes and
+   * the same one the client's Status ledger takes.
+   */
+  var JOB_LOAD_FLOOR_MS = 1000;
+
+  function openJob(id) {
+    state.jobBusy[id] = true;
+    state.jobError = null;
+    render();
+
+    var started = Date.now();
+    var settle = function () {
+      var left = Math.max(0, JOB_LOAD_FLOOR_MS - (Date.now() - started));
+      setTimeout(function () {
+        // Only if they are still on this job — a worker who tapped back before
+        // it landed must not have the screen change under whatever they opened
+        // next.
+        if (state.view !== 'job' || String(state.param) !== String(id)) return;
+        state.jobBusy[id] = false;
+        render();
+      }, left);
+    };
+
+    api('/api/worker/jobs/' + encodeURIComponent(id), 'GET')
+      .then(function (d) {
+        state.job[id] = (d && d.data) || null;
+        /* Keep the LIST in step with what was just fetched, so going back does
+           not show a stage the worker has already seen change. */
+        if (state.job[id] && state.jobs) {
+          state.jobs = state.jobs.map(function (x) {
+            return String(x.id) === String(id) ? state.job[id] : x;
+          });
+        }
+        state.jobError = null;
+      })
+      .catch(function (err) { state.jobError = err.message; })
+      .then(settle, settle);
   }
 
   /** Scroll the card for one job into view, if it is on the page. */
@@ -2624,6 +2986,9 @@
        navigate away from the thing somebody was trying to copy. */
     var copyBtn = e.target.closest('[data-copy]');
     if (copyBtn) { copyCode(copyBtn); return; }
+
+    var jobOpen = e.target.closest('[data-job-open]');
+    if (jobOpen) { go('job', jobOpen.dataset.jobOpen); return; }
 
     var row = e.target.closest('[data-chat]');
     if (row) { go('chat', row.dataset.chat); return; }
