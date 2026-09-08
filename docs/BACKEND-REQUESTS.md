@@ -3963,3 +3963,277 @@ app does.
   the seven labels and their order, that no two categories share a tile label,
   and that adding a deliberately colliding category ("Electrical Maintenance",
   "Interior Fittings") still produces a distinct row.
+
+---
+
+## NEW-32 — The worker panel: a portrait instead of a fifth tab ✅ BUILT (website + app)
+
+A full rebuild of the worker side on both surfaces. **One backend change only**
+(a status code, below); everything else is client work, written down here
+because the app session cannot see it otherwise and the two halves have to move
+together.
+
+### The bar lost Account and gained EBUCHAT
+
+**Home · Jobs · Earnings · EBUCHAT.** Account held a quarter of the bar and it
+was the screen a worker opened least. A bar spends its quarters on the places
+you WORK; who you are is a thing you check, not a place you work.
+
+EBUCHAT had earned the slot twice over: messages were a screen pushed from
+inside Jobs, so a client waiting on a reply was two taps away and had to borrow
+the Jobs badge to announce itself. **The unread badge moved with it**, onto the
+tab that actually answers the message.
+
+### The account opens from the worker's own portrait
+
+Top left of every worker screen, on both surfaces. Tapping it slides the
+account over the app.
+
+- **It covers the tab bar and the desktop rail, deliberately.** A drawer that
+  leaves the navigation showing reads as one that failed to open, and it puts
+  two navigations on screen at once. In the app it is a `Modal` mounted at the
+  worker area's ROOT, not inside the tabs, so Android's back button closes it
+  and it survives a push to the job detail.
+- **Three ways out**, because a panel you can only close one way is a trap: the
+  backdrop, the keyboard (Escape on the web), and dragging it off the left edge
+  in the app. The app's backdrop dim is interpolated off the panel's own
+  position, so a half-dragged drawer has a half-strength dim.
+- **The portrait is on all four tabs**, not only Home. On Home alone, a worker
+  in Jobs who wanted their ID card would have to go Home first, which is a
+  longer trip than the tab they just lost. The dot on the portrait is the
+  drawer's badge: anything waiting inside has no other way to say so.
+
+### The account split three ways
+
+| | |
+|---|---|
+| **The drawer** | the hub: ID card, payout account, notifications, EBUCHAT, settings, support, sign out |
+| **Profile** (`#/profile`, `/(worker)/profile`) | the RECORD: photo, name, credential, trades, standing, and what EBUTECH holds |
+| **Settings** (`#/settings`, `/(worker)/settings`) | the part that CHANGES things |
+
+The old account view was doing all three at once and carried five headings of
+which exactly one row was a setting. Settings is now only what a worker
+genuinely controls: availability, where the money lands, what EBUTECH may
+interrupt them about, and the terms. Name, trade, state, phone and email stay
+on the profile as facts, because EBUTECH changes those.
+
+**`#/account` still resolves**, to the same screen as `#/profile`. Links to the
+old path are loose in the world and a renamed path must never dead-end (rule 1).
+
+### Home stopped repeating the job
+
+It reproduced the live job in full: a bracketed hero with the service, client,
+address, next action and two buttons, then a second row for the other live job,
+then a link to the rest. Three answers to one question, each a worse version of
+the Jobs screen one tap away.
+
+Home now carries **one row**: how many jobs are live, whether any is waiting on
+an answer, and an arrow. The row changes WEIGHT rather than SHAPE when
+something needs answering, because a second layout for the urgent case would
+rearrange the screen under somebody's hand as jobs land.
+
+### The gold bracket is gone from the worker side
+
+A 2px gold rule above and below a faintly gold ground was the system's
+construction for "the loudest thing on this screen". On the client side it
+appears once per screen and is right. On the worker side it had reached **five
+screens in the app and six in the portal**, by which point it marked nothing: an
+accent used everywhere is wallpaper, and a gold bar across a dark screen is what
+every dark dashboard does.
+
+**The rule now: the accent is INK, not furniture.** Gold is type, a dot, or the
+fill behind a tag. Never a rule, a border, or a bracket round a block. What
+marks a block instead is the size of what is in it and the air around it: the
+payout estimate is 46pt gold on plain black.
+
+The faint gold GROUND stays where a block genuinely is the only thing on the
+screen (the ID card, the job's current action). Only the bars came off. On the
+website this is a `[data-portal="worker"]` override, because the rule that draws
+the bars lives in the shared layer above it.
+
+### The one backend change: a wrong payout PIN was signing workers out
+
+`POST /api/worker/payout` answered a **bare 401** when the confirming PIN was
+wrong. Both clients treat a 401 on an authenticated request as "your session is
+gone", so mistyping your own PIN while pointing your earnings at a bank account
+logged you out and told you your session had expired.
+
+It is the same bug the client wallet had. Fixed the same way:
+
+```
+403  { status: 'fail', code: 'PIN_WRONG', message: 'That PIN is not correct.' }
+```
+
+**Both clients also carry the guard now**, as a second lock: a 401 whose body
+names `PIN_WRONG`, `PIN_LOCKED` or `PIN_REQUIRED` never clears the session.
+The app's `request()` (worker) had no such guard at all; `publicRequest()`
+(client) already did.
+
+### And the app had no payout screen at all
+
+The portal has had one since the payout engine shipped. A worker who only ever
+installed the app could accept jobs, finish them, watch the estimate build up on
+Earnings, and have no way to say which account to send it to. Nothing said so
+either: Earnings talked about payouts reaching "your account" as though one were
+on file.
+
+The app now has `/(worker)/payout`, using the existing endpoints unchanged:
+`GET /api/worker/payout`, `GET /api/worker/payout/banks`,
+`POST /api/worker/payout/resolve`, `POST /api/worker/payout`. Same three steps
+as the portal: pick the bank from a list, resolve so the BANK says whose name is
+on the account before any money is pointed at it, then confirm with the PIN.
+
+### Em dashes
+
+Removed from every user-facing string on both surfaces. Both check scripts had
+the same blind spot and both are fixed:
+
+- The **app's** read only JSX text and a list of props, so an em dash assembled
+  in a ternary or held in a `const` was invisible. Rule 1 reads every string
+  literal now. That found 36.
+- The **website's** explicitly EXEMPTED a lone `'—'` as a placeholder. That was
+  a reasonable position and is no longer the product's: a dash in a figure slot
+  reads as a number that failed, not one that is absent. What replaced them says
+  something true instead: **"New"** for a professional with no reviews yet,
+  **"Not issued"** for a credential that has not been, **"…"** for a figure
+  still loading, and nothing at all where a receipt has no line.
+
+### Verified
+
+- `scripts/check-worker-panel.js` (this repo) RENDERS the portal and measures:
+  the four tabs, the badge on EBUCHAT, the portrait, that the drawer covers the
+  tab bar (a hit test, not a class name), that Escape and the scrim close it,
+  that all 11 screens render, and that `#/account` still resolves. The gold
+  bracket is checked as a COMPUTED style across all 11 screens, because the rule
+  that draws it is in the shared layer and the override that removes it is 2000
+  lines further down: only the browser knows which won.
+- `scripts/verify-worker-panel.js` breaks each of those twelve ways and requires
+  the check to fail every time.
+- The app has its own `check-worker-panel.js` / `verify-worker-panel.js` pair
+  (13 faults) reading its source, plus `check-swiss` extended to the new
+  full-bleed bands.
+- `check-account-shape.js` asserted the PIN guard with ONE regex for the shape
+  shared by both request paths, so once the worker's grew a copy the regex
+  matched whichever still had it and breaking the client's changed nothing. Now
+  one assertion per handler, named by the handler it calls.
+
+---
+
+## NEW-33 — A notification lands on the thing it is about, and reading it marks it read ✅ BUILT (backend + website + app)
+
+Reported: *"when I see a notification example a client sent a message like social
+media apps does it should take me to the message itself and mark the notification
+as read then the number turns off but it's just taking me to the general job lists
+of the worker."*
+
+Both halves were true, on all three surfaces.
+
+### 1. Where a notification led
+
+The app routed on the SHAPE of the push payload rather than its `type`: any
+`code` meant the client's booking screen and any `jobId` meant the worker's job
+screen. That is right for two thirds of the types and wrong for the rest:
+
+| type | carried | landed on | lands on now |
+|---|---|---|---|
+| `job_message` (worker) | `jobId` | the job | **the conversation** |
+| `job_message` (client) | `code` | the booking | **the conversation** |
+| `payout_processing` | `payoutId` | **nothing at all** | Earnings |
+| `payout_paid` | `payoutId` | **nothing at all** | Earnings |
+| `ebupay_topup` | nothing | nothing (patched around) | EBUPAY |
+
+The worker PORTAL was worse. `openNotification` read:
+
+```js
+if (jobId && jobs.some(…)) { go('jobs'); return; }
+go('jobs');
+```
+
+Two branches, one destination: every notification a worker could receive landed
+on the job list. The client portal sent everything to its booking, so a message
+and a wallet top-up both missed.
+
+**The rule now:** the `type` decides, and the id on the payload says which side
+it is for — `job_message` and `payment_confirmed` are sent to BOTH audiences
+with a different id each way. Three tables that must agree:
+
+- app: `src/pushRoutes.ts` (`DESTINATIONS`, `routeForPush`)
+- both portals: `public/portal-chrome.js` (`NOTIF_DESTINATIONS`, `P.notifRoute`)
+
+An unknown type still falls back to the old shape rules, so a type added on the
+server before an app release ships lands on the booking or the job rather than
+nowhere.
+
+### 2. NEW ENDPOINT: mark some of them read
+
+```
+POST /api/worker/notifications/read    { ids?, jobId?, types? }
+POST /api/client/notifications/read    { ids?, code?, types? }
+→ 200 { status, data: { unread } }        the count that is LEFT
+→ 400 when the body names nothing, or an id/code is malformed
+```
+
+Listing the feed was the only thing that ever marked anything read. That is
+right for the feed and wrong for everything else, because it is not how anybody
+reads a notification: they tap the one on their lock screen, land on the
+message, read it, and get on with their day. The bell then kept a dot for
+something already dealt with, and the only way to put it out was to open a
+screen there was no reason to open.
+
+- **By booking, not by row.** Three messages about one job are three rows;
+  reading the thread deals with all three. Clearing only the tapped one would
+  leave a badge saying 2 for messages that were just read.
+- **At least one selector is required.** An empty body is a 400, not "mark
+  everything": clearing a feed is a decision somebody makes on purpose, and a
+  bug that sends `{}` must not do it silently.
+- **Scoped to the caller's own filter**, exactly like `DELETE /:id`. An id, a
+  code or a job from somebody else's feed matches nothing. The client's filter
+  is itself an `$or` (email, or a VERIFIED phone), so the selectors are merged
+  under `$and` — two `$or` keys in one object is the second silently winning,
+  which here would have dropped the ownership rule entirely.
+- Answers the remaining count so a badge can be set from the response rather
+  than refetched.
+
+Called from: the app's push tap (`app/_layout.tsx`, choosing the endpoint by
+which side `routeForPush` returned), and opening any conversation
+(`src/useChat.ts`, once per conversation, not per poll).
+
+### 3. Also in this change
+
+- **A shut EBUCHAT thread no longer shows a live composer.** `useChat` started
+  `canSend: true` and did not reset it when the conversation changed, so every
+  thread rendered a Send button for the length of one request — including ones
+  that shut hours before — and a worker who typed into it had the message
+  bounce off the server's guard. It starts shut, resets with the conversation,
+  and `ChatScreen` draws neither the composer nor the closed-reason bar until
+  the thread is known. The server was always right; only the screen was not.
+- **The worker's Message button is offered on a finished job**, reading
+  "Messages". It was hidden once the thread shut, which took the RECORD of what
+  was agreed off the one screen anybody would look for it on.
+- **The worker drawer is two rows.** It had eight, and six were somewhere else
+  already: payout account, notifications, EBUCHAT, chat with EBUTECH, the
+  worker agreement and sign out. What is left is My EBUTECH ID and Settings.
+- **The booking code copies.** `EBU-XXXXXX` is what support asks for and what a
+  worker quotes when a payment has not landed, and it was plain text. App:
+  `CopyCode` in `swiss.tsx`. Portal: `.job-code` with `data-copy`.
+- **Worker Home says "Good morning" and a name.** It appended the worker's own
+  trade, on their own home screen, beside their own photograph.
+- **A wrong payout PIN answers 403 + `PIN_WRONG`, never 401** (carried from
+  NEW-32; `check-payout-account.js` asserted `401` and therefore read the fix
+  as "a wrong PIN was accepted").
+
+### Verified
+
+- `scripts/check-notification-routing.js` (APP repo) EXECUTES the real routing
+  table through sucrase — `src/pushRoutes.ts` has no imports precisely so it
+  can be loaded outside React Native. It reads the type list out of THIS repo's
+  controllers, so a type added on the server with no destination in the app is
+  a failure rather than a silent fallthrough; it resolves every destination to
+  a real file under `app/`; it refuses six crafted payloads; and it asserts
+  that both feeds and both mark-read call sites exist.
+- `scripts/verify-notification-routing.js` breaks it fifteen ways and requires
+  the check to fail every time. Two of the fifteen were MISSED on the first
+  run, both because a regex matched a name that survived the deletion
+  (`markNotificationsRead` still appeared in the helper whose only CALL had
+  been removed; `markedRef` still appeared in the `useRef` whose guard had
+  been). Both tightened to assert the behaviour rather than the name.

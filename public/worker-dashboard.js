@@ -191,12 +191,12 @@
   /** "Mar 2026" — how long they have been with EBUTECH, short enough for a
    *  stat tile. Em dash when the server did not send a joining date. */
   function sinceMonth(iso) {
-    if (!iso) return '—';
+    if (!iso) return '';
     try {
       var d = new Date(iso);
-      if (isNaN(d.getTime())) return '—';
+      if (isNaN(d.getTime())) return '';
       return d.toLocaleDateString('en-NG', { month: 'short', year: 'numeric' });
-    } catch (e) { return '—'; }
+    } catch (e) { return ''; }
   }
 
   function firstName(full) {
@@ -263,7 +263,26 @@
       ),
       body: body ? JSON.stringify(body) : undefined,
     }).then(function (res) {
-      if (res.status === 401) { signOutLocal(); throw new Error('Your session has expired.'); }
+      /* A 401 MEANS THE SESSION IS GONE, and a wrong PIN does not. This line
+         used to sign a worker out for mistyping their own PIN while pointing
+         their earnings at a bank account: they were told their session had
+         expired and had to log back in to try again. The server answers 403
+         with code PIN_WRONG for that now (workerPayoutAccountController), and
+         a 401 carrying a PIN code is caught here as well, because the cost of
+         getting this wrong is somebody's session and the cost of the guard is
+         one string comparison. */
+      if (res.status === 401) {
+        return res.text().then(function (raw) {
+          var d = null;
+          try { d = raw ? JSON.parse(raw) : null; } catch (e) { /* not JSON */ }
+          var code = d && d.code;
+          if (code === 'PIN_WRONG' || code === 'PIN_LOCKED' || code === 'PIN_REQUIRED') {
+            throw new Error((d && d.message) || 'That PIN is not correct.');
+          }
+          signOutLocal();
+          throw new Error('Your session has expired.');
+        });
+      }
       // Read as text first: a proxy, a gateway timeout or a crash returns HTML,
       // and res.json() on that rejects with a parser error nobody can read.
       return res.text().then(function (raw) {
@@ -290,6 +309,21 @@
       err.status = 0;
       err.cause = netErr && netErr.message;
       throw err;
+    });
+  }
+
+  /* ONE SIGN-OUT, reachable from the drawer and from Settings. Two copies of
+     "ask, clear the session, send them to the login page" is how one of them
+     ends up forgetting the last step, and the last step is the one that
+     matters. */
+  function confirmSignOut() {
+    return sheet({
+      title: 'Sign out?',
+      text: 'You will need your Worker Number and PIN to sign back in.',
+      confirm: 'Sign out', danger: true,
+    }).then(function (ok) {
+      if (ok === null) return;
+      api('/api/worker/auth/logout', 'POST').catch(function () {}).then(signOutLocal, signOutLocal);
     });
   }
 
@@ -518,12 +552,9 @@
     cancelled: 'Cancelled',
   };
 
-  var NEXT_ACTION = {
-    assigned: 'Accept or decline',
-    en_route: "You're on the way",
-    arrived: 'Validate the arrival code',
-    in_progress: 'Finish and enter the amount',
-  };
+  /* NEXT_ACTION lived here. Its only reader was Home's job hero, which is
+     gone: the instruction belongs on the job screen, where the control that
+     carries it out is. */
 
   function derived() {
     var all = state.jobs || [];
@@ -554,15 +585,20 @@
     var hasRating = !!(w.rating && w.rating.count);
     var h = '';
 
-    /* THE MASTHEAD, built exactly like the customer account's: greeting, name,
-       section rule. No avatar and no bell — the top bar above this carries the
-       wordmark and the bell already, and rendering them here printed EBUTECH
-       twice on one screen. The avatar that used to sit on the right was a
-       46px initials block floating beside a 40px name with nothing to align
-       to; Account is one tap away in the bar. */
-    h += '<div class="mast">' +
-      '<div class="mast-greet">' + esc(greeting()) + ',</div>' +
-      '<h1 class="mast-title">' + esc(firstName(w.fullName)) + '</h1>' +
+    /* THE MASTHEAD. The portrait that opens the account lives in the top bar
+       above this, on every screen, so the name here is the anchor and the
+       greeting is context under it. 34px rather than the 40px display: the
+       face is the first control on this screen and a title that outweighs it
+       is the wrong way round. */
+    h += '<div class="wmast">' +
+      '<h1 class="wmast-title">' + esc(firstName(w.fullName)) + '</h1>' +
+      /* THE GREETING, AND NOTHING ELSE. The trade was appended here ("Good
+         morning · Electrician"), which told the worker their own profession,
+         on their own home screen, next to their own photograph. It is on the
+         profile, where a fact about somebody belongs. */
+      '<div class="wmast-meta">' +
+        esc(greeting()) +
+      '</div>' +
     '</div>';
     h += '<div class="rule is-strong"></div>';
 
@@ -578,54 +614,76 @@
       '</div><div class="rule is-strong"></div>';
     }
 
-    /* ONE LOUD THING, NEVER TWO. A job waiting on an answer outranks one
-       already moving, so it leads; whichever is left becomes an ordinary row.
-       Two blocks bracketed in gold would make neither of them the answer to
-       "what do I do now". */
-    var lead = d.needsDecision || d.inProgress;
-    var second = d.needsDecision ? d.inProgress : null;
+    /* ── WHAT IS LIVE, IN ONE ROW ─────────────────────────────────────
+       This screen used to reproduce the job in full: a bracketed hero with
+       the service, the client, the address, the next action and two buttons,
+       then a second row for the other live job, then a link to the rest.
+       Three answers to one question, each of them a worse version of the Jobs
+       screen one click away.
 
-    if (lead) {
-      h += '<div class="sec"><span class="eyebrow is-accent">' +
-        (d.needsDecision ? 'Needs your answer' : 'Happening now') + '</span></div>';
-      h += homeLead(lead, !!d.needsDecision);
-      if (second) h += homeSecond(second);
-      if (d.active.length > (second ? 2 : 1)) {
-        h += '<button class="more" data-go="jobs">' +
-          '<span>See all ' + d.active.length + ' active jobs</span>' + icon('i-arrow') +
-        '</button>';
-      }
+       What Home owes a worker is the COUNT and whether anything is waiting on
+       them. The row changes weight, not shape, when something is: a second
+       layout for the urgent case would rearrange the screen under somebody's
+       hand as jobs land. */
+    if (!state.jobsError) {
+      var waiting = d.active.filter(function (j) {
+        return j.stage === 'assigned' && !j.accepted;
+      }).length;
+      var movingNow = d.active.filter(function (j) {
+        return ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
+      }).length;
+      var n = d.active.length;
+      var sub = n === 0
+        ? 'New work in ' + esc(w.state || 'your area') + ' lands here'
+          + (w.isAvailable === false ? ', though you are off duty' : '') + '.'
+        : waiting
+          ? waiting + ' of them ' + (waiting === 1 ? 'is' : 'are')
+            + ' waiting on you to accept or decline.'
+          : movingNow
+            ? movingNow + ' on the move. Open Jobs to carry on.'
+            : 'Open Jobs to carry on.';
+
+      h += '<button class="wlive" data-go="jobs">' +
+        '<span class="wlive-b">' +
+          '<span class="wlive-top">' +
+            (movingNow ? '<span class="dot"></span>' : '') +
+            '<span class="eyebrow' + (waiting ? ' is-accent' : '') + ' is-sm">' +
+              (waiting ? 'Needs your answer' : 'Live now') +
+            '</span>' +
+          '</span>' +
+          '<span class="wlive-fig">' +
+            '<span class="wlive-n' + (waiting ? ' is-lit' : '') + '">' + n + '</span>' +
+            '<span class="wlive-w">' + (n === 1 ? 'active job' : 'active jobs') + '</span>' +
+          '</span>' +
+          '<span class="wlive-s">' + sub + '</span>' +
+        '</span>' +
+        '<span class="wlive-go' + (waiting ? ' is-lit' : '') + '">' + icon('i-arrow') + '</span>' +
+      '</button>';
       h += '<div class="rule is-strong"></div>';
-    } else if (!state.jobsError) {
-      /* LEFT ALIGNED, no medallion. A centred icon in a circle makes an
-         ordinary quiet morning look like something has gone wrong. */
-      h += '<div class="empty">' +
-        '<div class="empty-title">Nothing needs you right now</div>' +
-        '<p class="empty-text">New jobs in ' + esc(w.state || 'your area') +
-          ' appear here as soon as EBUTECH assigns one to you' +
-          (w.isAvailable === false ? ', though you are marked off duty' : '') + '.</p>' +
-      '</div><div class="rule is-strong"></div>';
     }
 
-    /* WHAT IS OWED — the second and last claim the accent has on this screen.
-       A faint gold strip rather than a block between rules: the job above is
-       what is LIVE and outranks it. */
-    h += '<button class="prompt" data-go="earnings">' +
-      '<span class="prompt-ic">' + icon('i-wallet') + '</span>' +
-      '<span class="prompt-b">' +
-        '<span class="eyebrow is-sm">Next payout · estimated</span>' +
-        '<span class="prompt-s" style="margin-top:5px">' +
+    /* ── WHAT IS OWED ─────────────────────────────────────────────────
+       THE FIGURE IS THE DESIGN. No box, no gold ground, no bracket: a gold
+       eyebrow, a large gold number, a line of plain type. A number set this
+       size on this much black is already the loudest thing in view, and
+       drawing a box round it is what made this panel look like every other
+       dark dashboard. */
+    h += '<button class="wlive" data-go="earnings">' +
+      '<span class="wlive-b">' +
+        '<span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
+        /* Never "$0.00" when we do not know. A real zero and a failed request
+           are different facts, and printing money we are not sure about is how
+           a worker concludes they have not been paid. */
+        '<span class="wowed-amt">' +
+          (state.earnings ? usd(e.estimatedNextPayoutUsd) : 'Not loaded') +
+        '</span>' +
+        '<span class="wlive-s">' +
           (e.estimatedFromJobs
             ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'
             : 'Complete a job to start earning') +
         '</span>' +
       '</span>' +
-      /* "—" when earnings have not loaded, never "$0.00". A real zero and a
-         failed request are different facts, and printing money we are not
-         sure about is how a worker concludes they have not been paid. */
-      '<span class="prompt-amt">' +
-        (state.earnings ? usd(e.estimatedNextPayoutUsd) : '—') +
-      '</span>' +
+      '<span class="wlive-go">' + icon('i-arrow') + '</span>' +
     '</button>';
 
     h += '<div class="rule is-strong"></div>';
@@ -636,7 +694,7 @@
       tile(String(d.active.length), 'Active now') +
     '</div>';
     h += '<div class="tiles" style="margin-top:10px">' +
-      tile(hasRating ? w.rating.avg.toFixed(1) : '—',
+      tile(hasRating ? w.rating.avg.toFixed(1) : 'New',
            hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews yet') +
       tile(String(w.jobsCompleted || 0), 'Jobs completed') +
     '</div>';
@@ -645,7 +703,7 @@
     // here rather than left buried in the account tab.
     if (!w.photoUrl) {
       h += '<div class="rule is-strong" style="margin-top:22px"></div>' +
-        '<button class="prompt" data-go="account">' +
+        '<button class="prompt" data-go="profile">' +
           '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
           '<span class="prompt-b">' +
             '<span class="prompt-t">Add your profile photo</span>' +
@@ -658,55 +716,10 @@
     return h;
   }
 
-  /** The lead job, in the system's construction for the loudest thing on a
-   *  screen: content on the ground under an accent eyebrow, closed by the one
-   *  gold control. Same shape as the account's live booking. */
-  function homeLead(j, needsDecision) {
-    var name = (j.service && (j.service.specific || j.service.category)) || 'Service request';
-    var who = [(j.client && j.client.name), placeLine(j)].filter(Boolean).join(' · ');
-    var moving = ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
-
-    return '<div class="lv"><div class="lv-body">' +
-      '<div class="lv-top">' +
-        '<span class="tag' + (needsDecision ? ' is-accent' : '') + '">' +
-          (moving ? '<span class="dot"></span>' : '') +
-          esc(STAGE_LABEL[j.stage] || j.stage) +
-        '</span>' +
-        (j.trackingCode ? '<span class="lv-code">' + esc(j.trackingCode) + '</span>' : '') +
-      '</div>' +
-      '<div class="lv-head">' + esc(name) + '</div>' +
-      (who ? '<div class="lv-sub">' + esc(who) + '</div>' : '') +
-      // What to do next, in the worker's words rather than the state
-      // machine's. "in_progress" is a stage; "finish and enter the amount" is
-      // an instruction.
-      /* The next step, in the worker's words rather than the state machine's:
-         "in_progress" is a stage, "finish and enter the amount" is an
-         instruction. NOT a control — the button under it is — and NOT shown
-         on an unanswered job, where it would print "Accept or decline" twice,
-         once as a line and once as the button directly beneath it. */
-      (needsDecision ? '' :
-        '<div class="lv-cue is-static">' +
-          icon('i-arrow') + '<span>' + esc(NEXT_ACTION[j.stage] || 'Open the job') + '</span>' +
-        '</div>') +
-      '<button class="btn" style="margin-top:16px" data-job-focus="' + esc(j.id) + '">' +
-        (needsDecision ? 'Accept or decline ' : 'Continue ') + icon('i-arrow') +
-      '</button>' +
-    '</div></div>';
-  }
-
-  /** The other live job, as a row. Countable and openable — it does not need
-   *  to be readable from across the room. */
-  function homeSecond(j) {
-    var name = (j.service && (j.service.specific || j.service.category)) || 'Service request';
-    return '<button class="row" data-job-focus="' + esc(j.id) + '">' +
-      '<span class="row-body">' +
-        '<span class="row-label">' + esc(name) + '</span>' +
-        '<span class="row-hint">' + esc((j.client && j.client.name) || placeLine(j) || 'Assigned to you') + '</span>' +
-      '</span>' +
-      '<span class="tag">' + esc(STAGE_LABEL[j.stage] || j.stage) + '</span>' +
-      '<span class="row-chev">' + icon('i-chev') + '</span>' +
-    '</button>';
-  }
+  /* `homeLead` and `homeSecond` lived here and are gone. Home no longer
+     reproduces the live job: it reports how many there are and whether any is
+     waiting on an answer, and Jobs does the rest. See the note above the
+     `.wlive` row in viewHome. */
 
   /* A figure and what it counts. NO ICON: a gold glyph above every figure is
      four accents on one screen (rule 4), and it says nothing the label
@@ -824,6 +837,7 @@
       return '<div class="notif' + (n.read ? '' : ' is-new') + '">' +
         '<span class="notif-icon">' + icon(notifIcon(n.type)) + '</span>' +
         '<button class="notif-main" data-notif-open="' + esc(n.id) + '" ' +
+          'data-notif-type="' + esc(n.type || '') + '" ' +
           'data-notif-job="' + esc(n.jobId || '') + '">' +
           '<span class="notif-title">' + esc(n.title || 'EBUTECH') + '</span>' +
           '<span class="notif-body">' + esc(n.body || '') + '</span>' +
@@ -845,13 +859,86 @@
     return 'i-bell';
   }
 
-  /** Tapping a row lands where tapping the push would have. */
-  function openNotification(jobId) {
-    if (jobId && (state.jobs || []).some(function (j) { return String(j.id) === String(jobId); })) {
-      go('jobs');
+  /**
+   * Tapping a row lands on the thing it is about.
+   *
+   * THIS USED TO BE TWO BRANCHES WITH ONE DESTINATION:
+   *
+   *     if (jobId && jobs.some(…)) { go('jobs'); return; }
+   *     go('jobs');
+   *
+   * so every notification a worker could receive put them on the job list. A
+   * client's message, a cancelled job, a payout that had just landed: all of
+   * them, the list, and then go and find it yourself. The comment above it
+   * said "lands where tapping the push would have", which made it read as
+   * finished work rather than as a stub.
+   *
+   * The table is P.notifRoute in portal-chrome.js, shared with the client
+   * portal and matching the app's src/pushRoutes.ts type for type.
+   */
+  function openNotification(n) {
+    var r = P.notifRoute(n, 'worker');
+    // Jobs is the fallback, not the answer: a row with nothing routable on it
+    // is about work by elimination, and it is the worker's own list.
+    go(r ? r.view : 'jobs', r ? r.param : undefined);
+  }
+
+  /**
+   * Put a booking code on the clipboard, and say so on the button that did it.
+   *
+   * NOT A TOAST. A toast would cover the card the worker just looked at, and
+   * the confirmation belongs on the control that did the work — which is what
+   * makes it obvious WHICH of several codes on a jobs list was taken.
+   *
+   * The DOM is written directly rather than through render(): re-rendering the
+   * whole view to show a two-second state would throw away anything half-typed
+   * elsewhere on the screen, and the arrival-code field is exactly the thing
+   * that must survive (see the in-flight value carrying above).
+   *
+   * `navigator.clipboard` needs a secure context, which the portal always has,
+   * but a browser can still refuse. A code that will not copy is not something
+   * the worker can act on and it is still legible on screen, so the failure is
+   * silent rather than an error thrown at somebody who wanted eight characters.
+   */
+  function copyCode(btn) {
+    var value = btn.getAttribute('data-copy') || '';
+    if (!value) return;
+    var label = btn.querySelector('.code-copy-t');
+    var show = function () {
+      if (!label || btn.dataset.copied) return;
+      var was = label.textContent;
+      btn.dataset.copied = '1';
+      btn.classList.add('is-copied');
+      label.textContent = 'Copied';
+      setTimeout(function () {
+        // The card may have been re-rendered underneath us in the meantime,
+        // in which case this element is no longer on the page and there is
+        // nothing to put back.
+        if (!btn.isConnected) return;
+        label.textContent = was;
+        btn.classList.remove('is-copied');
+        delete btn.dataset.copied;
+      }, 2000);
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(show).catch(function () {});
       return;
     }
-    go('jobs');
+    /* The fallback for a browser without the async clipboard API. A
+       position:fixed, opacity:0 textarea rather than an off-screen one: moving
+       focus to something at left:-9999px scrolls the page sideways on iOS. */
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = value;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      show();
+    } catch (err) { /* nothing the worker can do about it */ }
   }
 
   function deleteNotification(id) {
@@ -880,9 +967,9 @@
        the door, or being worked on. A job sitting in "payment due" is active
        but nothing is happening on it, and calling that live would make the
        number mean nothing within a week. */
-    var h = '<div class="mast">' +
-      '<h1 class="mast-title">Jobs</h1>' +
-      '<p class="mast-meta">' +
+    var h = '<div class="wmast">' +
+      '<h1 class="wmast-title">Jobs</h1>' +
+      '<p class="wmast-meta">' +
         (live ? '<span class="mast-live"><span class="dot"></span>' + live + ' live now</span> · ' : '') +
         esc([w.profession, w.state, w.workerNumber].filter(Boolean).join(' · ')) +
       '</p>' +
@@ -962,7 +1049,18 @@
             ? '<span class="eyebrow is-accent is-sm">' + esc(j.service.category) + '</span>'
             : '') +
           '<div class="job-service">' + esc(j.service && (j.service.specific || j.service.category) || 'Service') + '</div>' +
-          (j.trackingCode ? '<div class="job-meta">' + esc(j.trackingCode) + '</div>' : '') +
+          /* TAPPABLE. This is the reference a worker quotes to support and
+             types into a message when a payment has not landed, and it was
+             plain text: eight characters to read off a screen and retype
+             somewhere else, which produces a wrong code about as often as a
+             right one. Same control as the app's CopyCode. */
+          (j.trackingCode
+            ? '<button class="code-copy is-inline" data-copy="' + esc(j.trackingCode) + '" ' +
+                'aria-label="Copy booking code ' + esc(j.trackingCode) + '">' +
+                '<span class="code-copy-t">' + esc(j.trackingCode) + '</span>' +
+                icon('i-copy') +
+              '</button>'
+            : '') +
         '</div>' +
         stagePill(j.stage) +
       '</div>' +
@@ -1084,12 +1182,12 @@
          appearing only once it is too late to reconsider. */
       '<div class="price-sum" aria-live="polite">' +
         '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
-        moneyRow('Service fee', p ? naira(p.service) : '—') +
-        moneyRow('Material used', p ? naira(p.materials) : '—') +
-        moneyRow('Platform', p ? naira(p.platform) : '—',
+        moneyRow('Service fee', p ? naira(p.service) : naira(0)) +
+        moneyRow('Material used', p ? naira(p.materials) : naira(0)) +
+        moneyRow('Platform', p ? naira(p.platform) : naira(0),
                  "EBUTECH's fee for running the job") +
         '<div class="rule"></div>' +
-        moneyRow('Total', p ? naira(p.total) : '—', null, true) +
+        moneyRow('Total', p ? naira(p.total) : naira(0), null, true) +
       '</div>' +
 
       '<button class="btn" style="margin-top:16px" data-action="complete" data-id="' + id + '"' +
@@ -1157,8 +1255,10 @@
     // Same heading treatment as every other screen in the portal. It used a
     // `.sub` class that portal.css does not define, so the line rendered as
     // unstyled body copy.
-    var head = openId ? '' : '<h1 class="screen-title">EBUCHAT</h1>' +
-      '<p class="hint" style="margin:-8px 0 16px">Your conversations</p>';
+    var head = openId ? '' : '<div class="wmast">' +
+      '<h1 class="wmast-title">EBUCHAT</h1>' +
+      '<div class="wmast-meta">Your conversations with clients</div>' +
+    '</div>';
     return head + P.chatShell({
       list: chatList(openId),
       thread: thread,
@@ -1363,7 +1463,10 @@
 
   function viewEarnings() {
     var e = state.earnings;
-    var h = '<h1 class="screen-title">Earnings</h1>';
+    var h = '<div class="wmast">' +
+      '<h1 class="wmast-title">Earnings</h1>' +
+      '<div class="wmast-meta">Paid to you in US dollars</div>' +
+    '</div>';
     if (!e) {
       if (state.earningsError) {
         return h + '<div class="empty">' +
@@ -1402,7 +1505,7 @@
     h += '<div class="sec"><span class="eyebrow">Where you stand</span></div>';
     h += '<div class="tiles">' +
       tile(String(e.jobsCompleted || 0), 'Jobs done') +
-      tile(hasRating ? e.rating.avg.toFixed(1) : '—',
+      tile(hasRating ? e.rating.avg.toFixed(1) : 'New',
            hasRating ? e.rating.count + ' review' + (e.rating.count === 1 ? '' : 's') : 'No reviews yet') +
       tile(String(e.lifetimeJobsPaid || 0), 'Paid jobs') +
     '</div>';
@@ -1468,12 +1571,19 @@
     return n ? n + ' unread message' + (n === 1 ? '' : 's') : 'Message your clients';
   }
 
-  function viewAccount() {
+  /* ── THE PROFILE: the record, and nothing else ──────────────────────────
+     This was the Account view and it was doing three jobs at once: who you
+     are, the menu to everywhere else, and the settings screen. The menu moved
+     to the drawer behind the portrait and the settings to their own view,
+     which leaves this one thing — what EBUTECH holds on this professional,
+     and the photo that record hangs on. It is what a worker opens to check
+     that what a client sees is right.
+
+     Still reachable at #/account as well as #/profile: links to it are loose
+     in the world and a renamed path must never dead-end (see the URL rule). */
+  function viewProfile() {
     var w = state.worker || {};
     var hasRating = !!(w.rating && w.rating.count);
-    var cfg = state.config || {};
-    var support = cfg.support || {};
-    var agreement = (cfg.legal || []).filter(function (d) { return d.key === 'worker_agreement'; })[0];
     /* THE SAME MASTHEAD THE CUSTOMER ACCOUNT HAS — a gold wash falling out of
        the top of the screen, the portrait in its gold ring, the name and trade
        beside it, then a strip of figures. Two people looking at their EBUTECH
@@ -1513,7 +1623,7 @@
 
       '<div class="stats">' +
         '<div class="stat"><div class="stat-v">' +
-          (hasRating ? esc(w.rating.avg.toFixed(1)) : '—') + '</div>' +
+          (hasRating ? esc(w.rating.avg.toFixed(1)) : 'New') + '</div>' +
           '<div class="stat-l">' +
             (hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews') +
           '</div></div>' +
@@ -1543,64 +1653,132 @@
        and the same number twice on one screen reads as two facts — a reader
        who notices they match has learnt nothing for the effort of checking. */
 
-    // Work.
-    h += group('Work', [
-      rowBtn('i-jobs', 'My jobs', 'Assigned, active and finished', 'data-go="jobs"'),
-      rowBtn('i-chat', 'EBUCHAT', chatRowHint(), 'data-go="chats"'),
-      rowBtn('i-wallet', 'Earnings and payouts', "What you've earned and been paid", 'data-go="earnings"'),
-      rowBtn('i-shield', 'Payout account', 'Where your money is sent', 'data-go="payout"'),
-      rowBtn('i-id', 'My EBUTECH ID', 'The code your client checks', 'data-go="id"'),
-    ]);
-
-    // Details.
+    // Details. Read-only, because these are EBUTECH's record of this worker
+    // and are changed by EBUTECH. A row that looks tappable and is not is a
+    // worse answer than a row that plainly states a fact.
     h += group('Your details', [
-      rowStatic('i-id', 'Worker Number', w.workerNumber || '—'),
+      rowStatic('i-id', 'Worker Number', w.workerNumber || ''),
       w.email ? rowStatic('i-mail', 'Email', w.email) : '',
       w.phone ? rowStatic('i-phone', 'Phone', w.phone) : '',
       w.state ? rowStatic('i-pin', 'Area', w.state) : '',
     ]);
+    h += '<p class="hint" style="padding:0 var(--sp-wrap-x)">' +
+      'EBUTECH keeps these. Message support if any of them is wrong.</p>';
 
-    // Preferences. The notification switches are enforced server-side at send
-    // time, so turning one off really does stop the push — the same control
-    // the app offers. (An Appearance row lived here too, until the portal
-    // became dark-only.)
+    h += group('', [
+      rowBtn('i-qr', 'My EBUTECH ID', 'The code your client checks at the door', 'data-go="id"'),
+      rowBtn('i-gear', 'Settings', 'Availability, payouts, alerts', 'data-go="settings"'),
+    ]);
+
+    return h;
+  }
+
+  /* ── SETTINGS: the part that changes things ────────────────────────────
+     The worker never had one. The account view carried five headings of which
+     exactly one row was a setting. This is only what a worker genuinely
+     controls: whether they can be given work today, where their money lands,
+     what EBUTECH may interrupt them about, and the terms they work under.
+
+     WHAT IS DELIBERATELY NOT HERE: name, trade, state, phone, email. EBUTECH
+     holds those and changes them, so they are facts on the profile. */
+  function viewSettings() {
+    var w = state.worker || {};
+    var cfg = state.config || {};
+    var support = cfg.support || {};
+    var legal = cfg.legal || [];
+    var pick = function (key) {
+      return legal.filter(function (d) { return d.key === key; })[0];
+    };
+    var agreement = pick('worker_agreement');
+    var terms = pick('terms');
+    var privacy = pick('privacy');
+    var py = state.payout;
+
+    var h = '<div class="wmast">' +
+      '<h1 class="wmast-title">Settings</h1>' +
+      '<div class="wmast-meta">' + esc(w.workerNumber || 'Your account') + '</div>' +
+    '</div>';
+    h += '<div class="rule is-strong"></div>';
+
+    /* THE SAME CONTROL AS HOME, on purpose. Availability is the one setting a
+       worker changes daily, so it is on the screen they open first; it is also
+       unambiguously a setting, so leaving it out of settings would send anyone
+       looking for it on a hunt. Both write through the same endpoint and both
+       read `worker.isAvailable`, so they cannot disagree. */
+    h += dutyToggle();
+    h += '<div class="rule is-strong"></div>';
+
+    h += group('Money', [
+      rowBtn('i-card', 'Payout account',
+        py && py.bankName
+          ? py.bankName + ' •••• ' + (py.accountLast4 || '')
+          : 'The bank account EBUTECH pays into',
+        'data-go="payout"'),
+      rowBtn('i-wallet', 'Earnings and payouts',
+        'What you have earned and been paid', 'data-go="earnings"'),
+    ]);
+
+    // The notification switches are enforced server-side at send time, so
+    // turning one off really does stop the push. Same control the app offers.
     var prefs = w.notificationPrefs || {};
-    h += group('Preferences', [
+    h += group('Alerts', [
       prefRow('newJobs', 'New job assignments',
               'When EBUTECH assigns you a job', prefs.newJobs !== false),
       prefRow('payouts', 'Payouts',
-              "When a payout is processing and when it's paid", prefs.payouts !== false),
+              'When a payout is processing and when it is paid', prefs.payouts !== false),
+      prefRow('messages', 'Messages',
+              'When a client writes to you about a job', prefs.messages !== false),
     ]);
 
-    // Support.
-    var supportRows = [];
+    /* THE PIN CANNOT BE CHANGED HERE, and saying so is the point of this row.
+       A worker's PIN is set from a one-time link EBUTECH sends and there is no
+       change-PIN endpoint. Leaving the subject off this screen entirely would
+       send somebody hunting for it; a row that opens a support conversation is
+       a shorter route to the answer than a search of the whole portal. */
+    var security = [
+      rowBtn('i-qr', 'My EBUTECH ID', 'The code your client checks at the door', 'data-go="id"'),
+    ];
     if (support.whatsapp) {
-      supportRows.push('<a class="row" href="' + esc(support.whatsapp) + '" target="_blank" rel="noopener noreferrer">' +
+      security.unshift('<a class="row" href="' + esc(support.whatsapp) + '" target="_blank" rel="noopener noreferrer">' +
+        '<span class="row-icon">' + icon('i-shield') + '</span>' +
+        '<span class="row-body"><span class="row-label">Your PIN</span>' +
+        '<span class="row-hint">Changed by EBUTECH. Message support to reset it</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span></a>');
+    }
+    h += group('Security', security);
+
+    var help = [];
+    if (support.whatsapp) {
+      help.push('<a class="row" href="' + esc(support.whatsapp) + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="row-icon">' + icon('i-chat') + '</span>' +
         '<span class="row-body"><span class="row-label">Chat with EBUTECH</span>' +
         '<span class="row-hint">' + esc(support.phone || '') + '</span></span>' +
         '<span class="row-chev">' + icon('i-chev') + '</span></a>');
     }
-    if (agreement) {
-      supportRows.push('<a class="row" href="' + esc(agreement.url) + '" target="_blank" rel="noopener noreferrer">' +
+    [[agreement, 'Worker Agreement', 'The terms you work under'],
+     [terms, 'Terms of service', ''],
+     [privacy, 'Privacy policy', '']].forEach(function (d) {
+      if (!d[0]) return;
+      help.push('<a class="row" href="' + esc(d[0].url) + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="row-icon">' + icon('i-doc') + '</span>' +
-        '<span class="row-body"><span class="row-label">Worker Agreement</span>' +
-        '<span class="row-hint">The terms you work under</span></span>' +
+        '<span class="row-body"><span class="row-label">' + esc(d[1]) + '</span>' +
+        (d[2] ? '<span class="row-hint">' + esc(d[2]) + '</span>' : '') + '</span>' +
         '<span class="row-chev">' + icon('i-chev') + '</span></a>');
-    }
-    if (supportRows.length) h += group('Support', supportRows);
+    });
+    if (help.length) h += group('Help and legal', help);
 
-    // Sign out.
     h += '<div class="group"><div class="group-body">' +
       '<button class="row row-danger" data-signout>' +
         '<span class="row-icon" style="color:var(--danger)">' + icon('i-logout') + '</span>' +
-        '<span class="row-body"><span class="row-label">Sign out</span></span>' +
+        '<span class="row-body"><span class="row-label">Sign out</span>' +
+        '<span class="row-hint">You will need your Worker Number and PIN</span></span>' +
       '</button>' +
     '</div></div>';
 
-    h += '<p class="hint" style="text-align:center;padding:0 10px">' +
-      'Never accept payment into your own account. Every EBUTECH job is paid to ' +
-      'the company account, and your earnings are paid out to you separately.</p>';
+    h += '<p class="hint" style="padding:0 var(--sp-wrap-x)">' +
+      'Never take payment from a client directly. Every job is paid to EBUTECH ' +
+      'and your earnings come to you separately. EBUTECH will never ask you ' +
+      'for your PIN.</p>';
 
     return h;
   }
@@ -1823,7 +2001,7 @@
           '</div>' +
         '</div>' +
         '<div class="idcard-code-label">Verification code</div>' +
-        '<div class="idcard-code">' + esc(w.verificationCode || '—') + '</div>' +
+        '<div class="idcard-code">' + esc(w.verificationCode || 'Not issued') + '</div>' +
       '</div>' +
       '<p class="idcard-hint">Show this to your client. It matches the code EBUTECH ' +
         'emailed them when you set off, and proves you are the professional they ' +
@@ -1845,7 +2023,12 @@
 
   // ── Render ───────────────────────────────────────────────────────────────
   var VIEWS = {
-    home: viewHome, jobs: viewJobs, earnings: viewEarnings, account: viewAccount,
+    home: viewHome, jobs: viewJobs, earnings: viewEarnings,
+    /* BOTH NAMES RESOLVE. `account` was the old path and links to it are loose
+       in the world; the URL rule says a renamed path must never dead-end, so
+       the old one keeps working rather than 404ing into Home. */
+    profile: viewProfile, account: viewProfile,
+    settings: viewSettings,
     id: viewId, chats: viewChats, chat: viewChat, notifications: viewNotifications,
     payout: viewPayout,
   };
@@ -1929,18 +2112,33 @@
     // The notification feed is reached from the BELL in the top bar, so it is
     // inside no tab and lights none — `null`, not a fallback. Lighting an
     // arbitrary tab tells someone they are somewhere they never went.
-    var navView = state.view === 'notifications' ? null
-      : (state.view === 'id' ? 'account'
-      // The payout account is reached from Earnings, so Earnings stays lit.
+    /* EBUCHAT IS A TAB NOW, so a conversation lights EBUCHAT rather than Jobs:
+       it used to sit with the jobs it was about, which meant the tab that
+       answers a message was not the one that lit up while you answered it.
+
+       Everything reached from the DRAWER lights nothing, and that is the
+       right answer rather than a gap. The drawer is not a tab, so a screen
+       opened from it is inside no tab's stack; lighting an arbitrary one
+       would tell somebody they are somewhere they never went. The notification
+       feed has always worked this way, for the same reason. */
+    var navView = ['notifications', 'id', 'profile', 'account', 'settings']
+      .indexOf(state.view) !== -1
+      ? null
+      // The payout account is reached from Earnings and from Settings; from
+      // Earnings it is a detour, so Earnings stays lit.
       : (state.view === 'payout' ? 'earnings'
-      : (['chats', 'chat'].indexOf(state.view) !== -1 ? 'jobs' : state.view)));
+      : (state.view === 'chat' ? 'chats' : state.view));
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(!!navView && t.dataset.view === navView));
     });
 
-    // A badge means "something needs you". Unread messages are waiting on a
-    // reply; a count of jobs you already know about is not.
-    var badge = document.getElementById('jobsBadge');
+    /* A badge means "something needs you". Unread messages are waiting on a
+       reply; a count of jobs you already know about is not.
+
+       IT IS ON EBUCHAT NOW. It used to be on Jobs, which announced somebody
+       waiting on a reply by lighting a different destination to the one that
+       answers them. */
+    var badge = document.getElementById('chatsBadge');
     if (badge) {
       var n = (state.conversations || []).reduce(function (t, c) {
         return t + (c.unread || 0);
@@ -1955,6 +2153,8 @@
       bell.hidden = !state.notifUnread;
       bell.textContent = state.notifUnread > 9 ? '9+' : String(state.notifUnread);
     }
+
+    syncPortrait();
 
     // A conversation owns the screen on a phone: no top bar, no tab bar.
     P.chatMode(['chats', 'chat'].indexOf(state.view) !== -1,
@@ -2056,7 +2256,175 @@
       if (!state.conversations) loadConversations().then(render);
       loadThread(param).then(function () { render(); P.scrollToEnd(); });
       startThreadPoll(param);
+      /* OPENING THE CONVERSATION IS READING WHAT YOU WERE TOLD ABOUT IT.
+         The thread marks the other side's MESSAGES read by itself; the
+         notification feed is a separate record and was only ever cleared by
+         opening the feed, so the bell kept a dot for a message that had been
+         read. Best-effort: a badge is never a reason to break a chat. */
+      api('/api/worker/notifications/read', 'POST', { jobId: param })
+        .then(function (d) {
+          state.notifUnread = (d && d.data && d.data.unread) || 0;
+          render();
+        })
+        .catch(function () {});
     }
+    /* ARRIVING AT JOBS ABOUT ONE JOB, from a notification: put that card on
+       screen rather than leaving somebody to find it in a list, which is the
+       whole complaint this change answers. Nothing else passes a param to
+       Jobs, so this only ever runs on that path.
+
+       Twice, because the list may not have arrived yet: once now for a warm
+       navigation, and once when loadJobs resolves on a cold open. `scrollTo`
+       is idempotent, so running it twice costs nothing. */
+    if (view === 'jobs' && param) {
+      focusJobCard(param);
+      if (!state.jobs) loadJobs().then(function () { render(); focusJobCard(param); });
+    }
+  }
+
+  /** Scroll the card for one job into view, if it is on the page. */
+  function focusJobCard(id) {
+    requestAnimationFrame(function () {
+      var card = viewEl.querySelector('[data-job="' + cssEscape(id) + '"]');
+      if (card && card.scrollIntoView) {
+        card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    });
+  }
+
+  /* ══ THE DRAWER ═══════════════════════════════════════════════════════
+     The account, as a side sheet behind the worker's own portrait.
+
+     WHY IT IS NOT A TAB. Account held a quarter of the bar and it was the
+     screen a worker opened least; a bar should spend its quarters on the
+     places you WORK. Moving it here freed the slot for EBUCHAT, which a
+     worker genuinely does open all day.
+
+     IT COVERS THE BAR AND THE RAIL, deliberately: a panel that leaves the
+     navigation showing reads as one that failed to open, and it puts two
+     navigations on screen at once.
+
+     THREE WAYS OUT, because a panel you can only close one way is a trap: the
+     scrim, Escape, and picking anything inside it. The `hidden` attribute is
+     removed one frame BEFORE `.is-open` goes on, because a transition cannot
+     run on an element that was `display:none` in the same frame — without the
+     double rAF the panel appears without sliding. */
+  var drawerEl = document.getElementById('wdrawer');
+  var drawerPanel = document.getElementById('wdrawerPanel');
+  var drawerBtn = document.getElementById('drawerBtn');
+
+  function drawerHtml() {
+    var w = state.worker || {};
+
+    var face = w.photoUrl
+      ? '<span class="wd-face" style="background-image:url(' + esc(w.photoUrl) + ')"></span>'
+      : '<span class="wd-face">' + esc(initials(w.fullName)) + '</span>';
+
+    var h = '<div class="wd-ident">' +
+      '<button class="wd-idbtn" data-go="profile">' +
+        face +
+        '<span class="wd-idbody">' +
+          '<span class="wd-name">' + esc(w.fullName || 'Professional') +
+            icon('i-check') + '</span>' +
+          '<span class="wd-view">View profile</span>' +
+        '</span>' +
+      '</button>' +
+      /* THE CREDENTIAL, not a caption: it is what a client is read at the door
+         and what signs this worker in. */
+      (w.workerNumber ? '<div class="wd-cred">' + esc(w.workerNumber) + '</div>' : '') +
+      '<div class="wd-trade">' +
+        esc([w.profession, w.state].filter(Boolean).join(' · ') || 'Verified professional') +
+      '</div>' +
+    '</div>';
+
+    /* TWO ROWS, AND THAT IS THE WHOLE LIST.
+       This panel had eight, and six of them were somewhere else already:
+
+         Payout account      → Settings, under Money
+         Notifications       → the bell in the top bar
+         EBUCHAT             → a tab, in the bar, with its own badge
+         Chat with EBUTECH   → Settings, under Help and legal
+         Worker Agreement    → Settings, with the other legal pages
+         Sign out            → Settings, at the bottom where it lives
+
+       A drawer that repeats the bar is not a shortcut, it is a second place to
+       keep the same answers up to date. The ID stays because it is the one
+       thing here a worker opens while somebody is watching them do it;
+       Settings stays because it is everything they can change.
+
+       Same two rows as the app's src/components/WorkerDrawer.tsx. */
+    h += group('', [
+      rowBtn('i-qr', 'My EBUTECH ID', 'The code your client checks at the door', 'data-go="id"'),
+      rowBtn('i-gear', 'Settings', 'Availability, payouts, alerts, sign out', 'data-go="settings"'),
+    ]);
+
+    /* The one line in this panel that is not navigation. It is here rather
+       than buried in settings because the fraud it prevents happens at a
+       client's door, and this is the panel a worker has open when they are
+       standing at one. */
+    h += '<p class="wd-safety">Never take payment from a client directly. ' +
+      'Every job is paid to EBUTECH and your earnings come to you separately. ' +
+      'EBUTECH will never ask you for your PIN.</p>';
+    return h;
+  }
+
+  function openDrawer() {
+    if (!drawerEl) return;
+    drawerPanel.innerHTML = drawerHtml();
+    drawerEl.hidden = false;
+    if (drawerBtn) drawerBtn.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { drawerEl.classList.add('is-open'); });
+    });
+  }
+
+  function closeDrawer() {
+    if (!drawerEl || drawerEl.hidden) return;
+    drawerEl.classList.remove('is-open');
+    if (drawerBtn) drawerBtn.setAttribute('aria-expanded', 'false');
+    // Hidden only once it has finished leaving, or the exit is cut off.
+    setTimeout(function () {
+      if (!drawerEl.classList.contains('is-open')) drawerEl.hidden = true;
+    }, 220);
+  }
+
+  if (drawerBtn) drawerBtn.addEventListener('click', openDrawer);
+  var scrim = document.getElementById('wdrawerScrim');
+  if (scrim) scrim.addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeDrawer();
+  });
+  /* Anything picked inside the drawer closes it. A panel left open behind the
+     screen it just opened is the commonest bug in this pattern. */
+  if (drawerPanel) {
+    drawerPanel.addEventListener('click', function (e) {
+      var goEl = e.target.closest('[data-go]');
+      if (goEl) { closeDrawer(); go(goEl.dataset.go); return; }
+      /* No [data-signout] branch: the drawer does not carry a sign-out row any
+         more, it is in Settings with everything else a worker can change. The
+         `a[href]` line below still earns its place because the profile button
+         and any future link inside the panel need the panel to close. */
+      if (e.target.closest('a[href]')) closeDrawer();
+    });
+  }
+
+  /** The portrait in the top bar, kept in step with the worker record. */
+  function syncPortrait() {
+    var w = state.worker || {};
+    var faceEl = document.getElementById('drawerFace');
+    var dotEl = document.getElementById('drawerDot');
+    if (faceEl) {
+      if (w.photoUrl) {
+        faceEl.style.backgroundImage = 'url(' + w.photoUrl + ')';
+        faceEl.textContent = '';
+      } else {
+        faceEl.style.backgroundImage = '';
+        faceEl.textContent = initials(w.fullName);
+      }
+    }
+    /* The drawer's badge. Anything waiting inside it has no other way to
+       announce itself now that Account is not a tab. */
+    if (dotEl) dotEl.hidden = !(state.notifUnread || 0);
   }
 
   document.querySelectorAll('.tab').forEach(function (t) {
@@ -2162,19 +2530,10 @@
     });
   });
 
-  /* Scroll a job block into view on the Jobs screen and mark it, so arriving
-     from Home lands on the job you tapped rather than at the top of a list.
-     After render(), because the block does not exist until the view swaps. */
-  function focusJob(id) {
-    if (!id) return;
-    requestAnimationFrame(function () {
-      var el = viewEl.querySelector('[data-job="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
-      if (!el) return;
-      el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      el.classList.add('is-focus');
-      setTimeout(function () { el.classList.remove('is-focus'); }, 2200);
-    });
-  }
+  /* `focusJob` lived here, with a `data-job-focus` handler above it. Both are
+     gone with Home's job hero: nothing emits the attribute any more, because
+     Home reports a COUNT and Jobs is where the work is. Left as a note rather
+     than as dead code, so the next person does not go looking for the caller. */
 
   /* Typing in a price field updates the draft and repaints THE SUM ONLY.
      A full render() would replace #view and take the caret with it, which on a
@@ -2202,12 +2561,12 @@
     var p = previewPrice(d.service, d.materials);
     if (sum) {
       sum.innerHTML = '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
-        moneyRow('Service fee', p ? naira(p.service) : '—') +
-        moneyRow('Material used', p ? naira(p.materials) : '—') +
-        moneyRow('Platform', p ? naira(p.platform) : '—',
+        moneyRow('Service fee', p ? naira(p.service) : naira(0)) +
+        moneyRow('Material used', p ? naira(p.materials) : naira(0)) +
+        moneyRow('Platform', p ? naira(p.platform) : naira(0),
                  "EBUTECH's fee for running the job") +
         '<div class="rule"></div>' +
-        moneyRow('Total', p ? naira(p.total) : '—', null, true);
+        moneyRow('Total', p ? naira(p.total) : naira(0), null, true);
     }
     // Nothing to bill until there is a service fee, so the button says so.
     if (done) done.disabled = !p;
@@ -2247,27 +2606,9 @@
     if (e.target.closest('[data-payout-check]')) { checkPayoutAccount(); return; }
     if (e.target.closest('[data-payout-save]')) { savePayoutAccount(); return; }
 
-    if (e.target.closest('[data-signout]')) {
-      sheet({
-        title: 'Sign out?',
-        text: "You'll need your Worker Number and PIN to sign back in.",
-        confirm: 'Sign out', danger: true,
-      }).then(function (ok) {
-        if (ok === null) return;
-        api('/api/worker/auth/logout', 'POST').catch(function () {}).then(signOutLocal, signOutLocal);
-      });
-      return;
-    }
+    if (e.target.closest('[data-signout]')) { confirmSignOut(); return; }
 
     if (e.target.closest('#photoBtn, #photoPrompt')) { photoInput.click(); return; }
-
-    /* Home leads with a job; its buttons live on Jobs. Tapping it used to
-       just `go('jobs')` and drop the worker at the top of a list that can be
-       a dozen long — so on a busy day the "Accept or decline" they tapped put
-       them somewhere they had to go looking. Now the Jobs view scrolls that
-       job into view and outlines it for a moment. */
-    var focus = e.target.closest('[data-job-focus]');
-    if (focus) { go('jobs'); focusJob(focus.dataset.jobFocus); return; }
 
     if (e.target.closest('[data-chat-clear]')) {
       state.chatQuery = '';
@@ -2277,13 +2618,23 @@
       return;
     }
 
+    /* Copying the booking code.
+       BEFORE the [data-chat] and [data-job] rows below, because the button
+       sits inside a job card and a click that fell through to the card would
+       navigate away from the thing somebody was trying to copy. */
+    var copyBtn = e.target.closest('[data-copy]');
+    if (copyBtn) { copyCode(copyBtn); return; }
+
     var row = e.target.closest('[data-chat]');
     if (row) { go('chat', row.dataset.chat); return; }
 
     var del = e.target.closest('[data-notif-del]');
     if (del) { deleteNotification(del.dataset.notifDel); return; }
     var open = e.target.closest('[data-notif-open]');
-    if (open) { openNotification(open.dataset.notifJob); return; }
+    if (open) {
+      openNotification({ type: open.dataset.notifType, jobId: open.dataset.notifJob });
+      return;
+    }
 
     var btn = e.target.closest('button[data-action]');
     if (!btn) return;
@@ -2362,7 +2713,7 @@
          they do not, and this is the last place a slipped digit can be caught. */
       sheet({
         title: 'Complete this job?',
-        text: 'The client will be asked to pay ' + naira(p.total) + ' — '
+        text: 'The client will be asked to pay ' + naira(p.total) + ': '
           + naira(p.service) + ' service'
           + (p.materials ? ' + ' + naira(p.materials) + ' materials' : '')
           + ' + ' + naira(p.platform) + ' platform. This cannot be undone.',

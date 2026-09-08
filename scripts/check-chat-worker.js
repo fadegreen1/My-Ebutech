@@ -35,20 +35,20 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
   await pg.goto(BASE + '/worker/dashboard', { waitUntil: 'networkidle' });
   await pg.waitForTimeout(900);
 
-  // The badge counts unread messages, before EBUCHAT is opened.
-  const badge = await pg.$eval('#jobsBadge', (e) => (e.hidden ? '' : e.textContent)).catch(() => 'MISSING');
-  if (badge !== '2') note(`Jobs badge shows "${badge}", expected the 2 unread messages`);
+  /* THE BADGE MOVED WITH THE TAB. EBUCHAT used to be a screen pushed from
+     inside Jobs, so it had to borrow the Jobs badge to say a client had
+     written — a number on Jobs that was not about jobs. It has its own slot in
+     the bar now, and its own badge. */
+  const badge = await pg.$eval('#chatsBadge', (e) => (e.hidden ? '' : e.textContent)).catch(() => 'MISSING');
+  if (badge !== '2') note(`EBUCHAT badge shows "${badge}", expected the 2 unread messages`);
+  const strayJobsBadge = await pg.$$eval('#jobsBadge', (els) => els.length);
+  if (strayJobsBadge) note('the Jobs tab still carries an unread-message badge');
 
-  // Reached from Jobs, which is also the tab that stays lit.
-  await pg.click('[data-view="jobs"]');
-  await pg.waitForTimeout(500);
-  const entry = await pg.$$eval('[data-action="chats"]', (els) => els.length);
-  if (!entry) note('no EBUCHAT entry point on the Jobs screen');
-
-  await pg.click('[data-action="chats"]');
+  // Its own tab, which is also the tab that stays lit while it is open.
+  await pg.click('[data-view="chats"]');
   await pg.waitForTimeout(700);
   let lit = await pg.$eval('.tab[aria-selected="true"]', (e) => e.dataset.view).catch(() => '');
-  if (lit !== 'jobs') note(`EBUCHAT lights the "${lit}" tab, expected jobs`);
+  if (lit !== 'chats') note(`EBUCHAT lights the "${lit}" tab, expected chats`);
 
   const rows = await pg.$$eval('.chat-row', (els) => els.length);
   // Three fixtures: live, closed by stage, and closed by the four-hour window.
@@ -162,9 +162,7 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
 
   await pg.goto(BASE + '/worker/dashboard', { waitUntil: 'networkidle' });
   await pg.waitForTimeout(900);
-  await pg.click('[data-view="jobs"]');
-  await pg.waitForTimeout(400);
-  await pg.click('[data-action="chats"]');
+  await pg.click('[data-view="chats"]');
   await pg.waitForTimeout(700);
   await pg.click('.chat-row');
   await pg.waitForTimeout(900);

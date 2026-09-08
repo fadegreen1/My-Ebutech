@@ -134,12 +134,15 @@ const PREP = {
     await pg.click('[data-view="jobs"]').catch(() => {});
     await pg.waitForTimeout(500);
   },
+  /* EBUCHAT IS ITS OWN TAB. This went Jobs → an entry point on that screen,
+     and both clicks were swallowed by `.catch(() => {})` once the entry point
+     stopped existing — so this screen was measured as JOBS while reporting
+     itself as worker-chats. A silent no-op in a setup step means the check
+     spends its whole run auditing the wrong page. */
   'worker-chats': async (pg) => {
     await pg.waitForTimeout(800);
-    await pg.click('[data-view="jobs"]').catch(() => {});
-    await pg.waitForTimeout(300);
-    await pg.click('[data-action="chats"]').catch(() => {});
-    await pg.waitForTimeout(600);
+    await pg.click('[data-view="chats"]');
+    await pg.waitForTimeout(700);
   },
   admin: async (pg) => { await pg.waitForTimeout(1400); },
   'admin-workers': async (pg) => {

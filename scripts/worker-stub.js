@@ -61,13 +61,37 @@ app.patch('/api/worker/me/availability', (q, r) => {
   r.json({ status: 'success', data: { worker: Object.assign({}, WORKER, { isAvailable: AVAILABLE, availabilityChangedAt: AVAIL_AT }) } });
 });
 
+/* MONGO-SHAPED JOB IDS, not the readable 'j-remote' the job fixtures use.
+ *
+ * The notification feed is the one place a job id becomes NAVIGATION, and the
+ * routing table validates it as a real ObjectId before it does — a payload is
+ * not trusted just because it arrived in a response. A fixture carrying
+ * 'j-remote' therefore failed that check and fell through to the fallback,
+ * which is precisely the "every notification lands on the job list" behaviour
+ * being tested for. The ids here are the shape production sends.
+ *
+ * THREE TYPES, DELIBERATELY, because they are three different destinations:
+ * a job (the jobs screen), a message (the conversation, NOT the job), and a
+ * payout (earnings, which carries no job id at all and used to route nowhere).
+ */
+const NOTIF_JOB_ID = 'a1b2c3d4e5f60718293a4b5c';
 let NOTIFS = [
   { id: 'x1', type: 'job_assigned', title: 'New job', body: 'You have been assigned a job.',
-    data: { type: 'job_assigned', jobId: 'j-remote' }, jobId: 'j-remote', read: false,
+    data: { type: 'job_assigned', jobId: NOTIF_JOB_ID }, jobId: NOTIF_JOB_ID, read: false,
     createdAt: new Date(Date.now() - 20 * 60000).toISOString() },
   { id: 'x2', type: 'job_message', title: 'New message', body: 'A client sent you a message about a job.',
-    data: { type: 'job_message', jobId: 'j-remote' }, jobId: 'j-remote', read: true,
+    data: { type: 'job_message', jobId: NOTIF_JOB_ID }, jobId: NOTIF_JOB_ID, read: true,
     createdAt: new Date(Date.now() - 26 * 3600000).toISOString() },
+  { id: 'x3', type: 'payout_paid', title: 'Payout sent', body: 'A payout has been sent to your account.',
+    data: { type: 'payout_paid', payoutId: 'b1b2c3d4e5f60718293a4b5c' }, jobId: null, read: true,
+    createdAt: new Date(Date.now() - 3 * 24 * 3600000).toISOString() },
+  /* A MALFORMED ID, on purpose. The routing table validates a job id as a real
+     ObjectId before it becomes navigation, and this row is what proves it: with
+     the check in place it falls back to the plain jobs screen, and with the
+     check loosened it would put "../../settings" into the URL. */
+  { id: 'x4', type: 'job_cancelled', title: 'Job cancelled', body: 'A job has been cancelled.',
+    data: { type: 'job_cancelled', jobId: '../../settings' }, jobId: '../../settings', read: true,
+    createdAt: new Date(Date.now() - 5 * 24 * 3600000).toISOString() },
 ];
 app.get('/api/worker/notifications/unread', (q, r) =>
   r.json({ status: 'success', data: { unread: NOTIFS.filter(n => !n.read).length } }));
@@ -76,6 +100,23 @@ app.get('/api/worker/notifications', (q, r) => {
   const data = NOTIFS.map(n => Object.assign({}, n));
   NOTIFS.forEach(n => { n.read = true; });
   r.json({ status: 'success', results: data.length, unread, data });
+});
+/* Mark SOME of them read, and answer with what is left.
+ *
+ * Opening a conversation calls this, so without it every thread opened in the
+ * portal fires a 404 that check-chat-worker reports as a failed request — which
+ * is how this route came to be here. Same selectors as the real one: ids, a
+ * job, or a kind of thing. */
+app.post('/api/worker/notifications/read', (q, r) => {
+  const b = q.body || {};
+  const ids = Array.isArray(b.ids) ? b.ids : [];
+  const types = Array.isArray(b.types) ? b.types : [];
+  NOTIFS.forEach((n) => {
+    if (ids.indexOf(n.id) !== -1) n.read = true;
+    if (b.jobId && String(n.jobId) === String(b.jobId)) n.read = true;
+    if (types.indexOf(n.type) !== -1) n.read = true;
+  });
+  r.json({ status: 'success', data: { unread: NOTIFS.filter(n => !n.read).length } });
 });
 app.delete('/api/worker/notifications/:id', (q, r) => {
   NOTIFS = NOTIFS.filter(n => n.id !== q.params.id);

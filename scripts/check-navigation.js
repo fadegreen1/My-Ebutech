@@ -255,13 +255,25 @@ const litTab = (pg) => pg.evaluate(() => {
   const wAfter = await litTab(pg);
   if (!wAfter) note('leaving the worker feed left no tab lit — it should return to a real screen');
 
-  // A conversation is inside Jobs and must say so.
-  await pg.click('[data-view="jobs"]');
-  await pg.waitForTimeout(600);
-  await pg.click('[data-action="chats"]');
+  /* EBUCHAT IS A TAB NOW and lights itself. It used to be a screen pushed out
+     of Jobs, so Jobs was the tab that stayed lit; when Account left the bar,
+     EBUCHAT took the slot. */
+  await pg.click('[data-view="chats"]');
   await pg.waitForTimeout(800);
   const chatsLit = await litTab(pg);
-  if (chatsLit !== 'jobs') note(`worker EBUCHAT lights "${chatsLit}", expected jobs`);
+  if (chatsLit !== 'chats') note(`worker EBUCHAT lights "${chatsLit}", expected chats`);
+
+  // And a conversation opened from it stays inside EBUCHAT.
+  const firstRow = await pg.$('.chat-row');
+  if (firstRow) {
+    await firstRow.click();
+    await pg.waitForTimeout(800);
+    const threadLit = await litTab(pg);
+    if (threadLit !== 'chats') {
+      note(`a worker conversation lights "${threadLit}", expected chats — a detail `
+        + 'view keeps its parent tab lit');
+    }
+  }
 
   await ctx.close();
   await browser.close();

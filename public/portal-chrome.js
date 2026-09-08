@@ -449,7 +449,7 @@
     if (stage === 'cancelled') return 'This booking was cancelled. The conversation is kept as a record.';
     if (stage === 'closed') return 'This job is closed. The conversation is kept as a record.';
     return 'This conversation closed four hours after the job was completed. '
-      + 'It is kept as a record — contact EBUTECH if you still need something.';
+      + 'It is kept as a record. Contact EBUTECH if you still need something.';
   }
 
   /* ── The EBUCHAT splitter ─────────────────────────────────────────────────
@@ -533,8 +533,91 @@
     });
   }
 
+  /* ── Where a notification leads ───────────────────────────────────────────
+   *
+   * The same table as the app's `src/pushRoutes.ts`, for the same reason: a
+   * notification is one thing, and the screen it opens must not depend on
+   * which surface somebody happens to be holding.
+   *
+   * Both portals got this wrong, in two different ways. The worker's
+   * `openNotification` read:
+   *
+   *     if (jobId && jobs.some(…)) { go('jobs'); return; }
+   *     go('jobs');
+   *
+   * Two branches, one destination. EVERY notification a worker could receive
+   * landed on the job list: a message, a cancelled job, a payout, all of them.
+   * The client's went to the booking, which is right for most types and wrong
+   * for the two that matter most — a message belongs in the conversation, and
+   * money landing in a wallet belongs in the wallet.
+   *
+   * `type` decides, and the id says which side. Returns a { view, param } pair
+   * because that is what both portals' `go()` takes, or null when there is
+   * nothing routable, which is the caller's cue to fall back.
+   */
+  var CODE_RE = /^EBU-[A-Z0-9]{6}$/;
+  var OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+
+  var NOTIF_DESTINATIONS = {
+    /* Both sides, addressed differently: the worker by job id, the client by
+       booking code. */
+    job_message: { worker: 'chat', client: 'chat' },
+    payment_confirmed: { worker: 'jobs', client: 'booking' },
+
+    /* Worker. `jobs` with a job id opens that job on the jobs screen. */
+    job_assigned: { worker: 'jobs' },
+    job_cancelled: { worker: 'jobs' },
+    payout_processing: { fixed: 'earnings' },
+    payout_paid: { fixed: 'earnings' },
+
+    /* Client. */
+    worker_assigned: { client: 'booking' },
+    job_accepted: { client: 'booking' },
+    worker_reassigning: { client: 'booking' },
+    worker_en_route: { client: 'booking' },
+    // The arrival code is on the booking, and somebody at the door needs it.
+    worker_arrived: { client: 'booking' },
+    job_started: { client: 'booking' },
+    payment_requested: { client: 'booking' },
+    ebupay_topup: { fixed: 'ebupay' },
+  };
+
+  /**
+   * @param {{type?:string, jobId?:string, code?:string}} n a feed row
+   * @param {'worker'|'client'} side which portal is asking
+   * @returns {{view:string, param:(string|undefined)}|null}
+   */
+  function notifRoute(n, side) {
+    var d = n || {};
+    var type = String(d.type || '').trim();
+    var jobId = String(d.jobId || '').trim();
+    var code = String(d.code || '').trim().toUpperCase();
+    var dest = NOTIF_DESTINATIONS[type];
+
+    if (dest) {
+      if (dest.fixed) return { view: dest.fixed, param: undefined };
+      if (side === 'client' && dest.client && CODE_RE.test(code)) {
+        return { view: dest.client, param: code };
+      }
+      if (side === 'worker' && dest.worker && OBJECT_ID_RE.test(jobId)) {
+        return { view: dest.worker, param: jobId };
+      }
+      // Right type, unusable id: fall through rather than routing on a value
+      // that failed its shape check.
+    }
+
+    /* A type this build has not heard of. The server can add one before a
+       deploy of this file, and the booking or the job is a great deal better
+       than a row that does nothing when clicked. */
+    if (side === 'client' && CODE_RE.test(code)) return { view: 'booking', param: code };
+    if (side === 'worker' && OBJECT_ID_RE.test(jobId)) return { view: 'jobs', param: jobId };
+    return null;
+  }
+
   window.EbuPortal = {
     rail: rail,
+    notifRoute: notifRoute,
+    NOTIF_DESTINATIONS: NOTIF_DESTINATIONS,
     initChatGrip: initChatGrip,
     viewport: viewport,
     autoHideTabs: autoHideTabs,

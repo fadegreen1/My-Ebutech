@@ -73,28 +73,85 @@ const CLOSED_STAGES = ['closed', 'cancelled'];
 const OPEN_AFTER_COMPLETION_MS = 4 * 60 * 60 * 1000;
 
 /**
+ * Stages at which the WORK IS OVER, whatever the timestamps say.
+ *
+ * This exists because "is it finished" was being answered by the presence of a
+ * date rather than by the stage, and the two can disagree. See finishedAt().
+ */
+const DONE_STAGES = ['completed', 'awaiting_payment', 'paid'];
+
+/**
+ * When this job finished, as a millisecond stamp, or null if it has not.
+ *
+ * THREE SOURCES, IN ORDER, AND THE REASON IS A REAL HOLE:
+ *
+ *  1. `stageTimes.completedAt` — what every job written since stageTimes
+ *     existed carries, and the answer in every ordinary case.
+ *  2. `completedAt` — the LEGACY top-level field. workerJobController still
+ *     writes it alongside the new one and calls it legacy, which means jobs
+ *     completed before the migration have ONLY this. `threadOpen` never read
+ *     it, so for those jobs `done` was undefined, the function fell through to
+ *     "not finished: still a live job", and the four-hour rule simply did not
+ *     apply. Not for four extra hours: FOR EVER. The private line between a
+ *     client and a professional that this whole rule exists to close stayed
+ *     open on every job predating the field, and nothing said so.
+ *  3. `updatedAt` — a last resort, used only when the STAGE says the work is
+ *     over and neither stamp is readable. A job cannot be at `paid` and still
+ *     be in progress; the absence of a date there is missing data, not an
+ *     unfinished job, and treating it as unfinished is the same bug as (2).
+ *
+ *     IT DRIFTS, and that is accepted rather than overlooked: `updatedAt`
+ *     moves on every save, so a finished job that is touched again (a rating
+ *     written, an admin note) gets another four hours from the touch. That is
+ *     more generous than the rule intends and it is still BOUNDED, which is
+ *     the property that matters — the failure being fixed here was a thread
+ *     that stayed open for ever. It only applies to a job carrying neither
+ *     stamp, which no job written by the current code can be.
+ *
+ * FAILING OPEN IS STILL THE RULE where it belongs. A live job with an
+ * unreadable date stays open, because cutting a client off from somebody
+ * standing in their house over a bad timestamp is far worse than four extra
+ * hours. What changed is that a job whose own stage says it is finished no
+ * longer counts as live.
+ */
+function finishedAt(booking) {
+  if (!booking) return null;
+  const readable = (v) => {
+    if (!v) return null;
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : null;
+  };
+
+  const stamped = readable(booking.stageTimes && booking.stageTimes.completedAt)
+    || readable(booking.completedAt);
+  if (stamped) return stamped;
+
+  // No usable stamp. Only the stage can say whether that means "not finished".
+  if (!DONE_STAGES.includes(booking.stage)) return null;
+  return readable(booking.updatedAt);
+}
+
+/**
  * Can this booking's thread still be written to?
  *
- * Needs `stage` and `stageTimes.completedAt` on the booking — every query that
- * feeds this must select them, or a thread closes four hours after the epoch.
+ * Needs `stage` and `stageTimes` on the booking — every query that feeds this
+ * must select them, or the rule goes blind. See check-chat-window.js §3.
  */
 function threadOpen(booking) {
   if (!booking) return false;
   if (CLOSED_STAGES.includes(booking.stage)) return false;
-  const done = booking.stageTimes && booking.stageTimes.completedAt;
-  if (!done) return true;                       // not finished: still a live job
-  const at = new Date(done).getTime();
-  if (!Number.isFinite(at)) return true;        // unreadable stamp: stay open
+  const at = finishedAt(booking);
+  if (at === null) return true;                 // not finished: still a live job
   return Date.now() - at < OPEN_AFTER_COMPLETION_MS;
 }
 
 /** When a thread closes, or null while the job is still running. Sent to both
- *  clients so they can say "closes at 14:20" rather than only "closed". */
+ *  clients so they can say "closes at 14:20" rather than only "closed".
+ *  Resolves through the SAME finishedAt() as threadOpen, so `canSend` and
+ *  `closesAt` cannot disagree about which stamp they read. */
 function threadClosesAt(booking) {
-  const done = booking && booking.stageTimes && booking.stageTimes.completedAt;
-  if (!done) return null;
-  const at = new Date(done).getTime();
-  if (!Number.isFinite(at)) return null;
+  const at = finishedAt(booking);
+  if (at === null) return null;
   return new Date(at + OPEN_AFTER_COMPLETION_MS).toISOString();
 }
 
@@ -531,7 +588,7 @@ exports.clientConversations = async (req, res, next) => {
     const bookings = await ContactInquiry.find({ $or: or })
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage stageTimes isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
+      .select('trackingCode stage stageTimes completedAt isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'client');
@@ -547,7 +604,7 @@ exports.workerConversations = async (req, res, next) => {
     const bookings = await ContactInquiry.find({ 'assignedWorker.id': req.worker._id })
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage stageTimes isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
+      .select('trackingCode stage stageTimes completedAt isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'worker');

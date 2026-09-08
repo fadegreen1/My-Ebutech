@@ -145,8 +145,21 @@ server.listen(0, async () => {
   const noPin = await req('POST', '/payout', { bankCode: '057', accountNumber: ACCOUNT });
   ok(noPin.status === 422, 'The payout account was changed without a PIN.');
 
+  /* 403 AND A CODE, NOT 401.
+     The refusal itself is what matters first, and it is asserted as "not 2xx"
+     so this line can never again read a change of status code as an accepted
+     PIN. But the STATUS matters too, in the other direction: both clients
+     treat a 401 on an authenticated request as "your session is gone" and sign
+     the worker out, so answering 401 here threw somebody out of the app for
+     mistyping their own PIN. A wrong PIN is a refused action by somebody who
+     is signed in, which is 403, and `code` lets a client tell the two apart
+     even if a proxy rewrites the status. Same fix as the client wallet's. */
   const wrongPin = await req('POST', '/payout', { bankCode: '057', accountNumber: ACCOUNT, pin: '0000' });
-  ok(wrongPin.status === 401, 'A WRONG PIN was accepted — a stolen session can redirect a worker\'s pay.');
+  ok(wrongPin.status >= 400, 'A WRONG PIN was accepted — a stolen session can redirect a worker\'s pay.');
+  ok(wrongPin.status === 403,
+    `A wrong PIN answered ${wrongPin.status}, not 403 — a 401 signs the worker out of the app for a typo.`);
+  ok(wrongPin.json && wrongPin.json.code === 'PIN_WRONG',
+    'A wrong PIN carries no code: PIN_WRONG is what lets a client tell "wrong PIN" from "signed out".');
   ok(!current.payout.accountLast4, 'A failed PIN attempt still wrote the account.');
 
   /* ══ 2. The account number is validated, and the bank is asked ═════════ */

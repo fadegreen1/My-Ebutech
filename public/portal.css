@@ -2902,8 +2902,8 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .code-copy:hover,
 [data-portal] .code-copy:focus-visible { color: var(--text); }
 
-/* Anything still rendering a bare .screen-title owns its gutter, so a screen
-   that has not been given a full masthead is never flush to the glass. */
+/* The control owns the screen gutter, so it lines up with the rows under it
+   whether it sits inside a masthead or directly on the page. */
 [data-portal] .seg { margin: 16px var(--sp-wrap-x) 0; }
 
 /* The 76px identity avatar carries two initials; 22px is the shared token and
@@ -3273,11 +3273,12 @@ button.pill:hover { border-color: var(--gold-line); }
    inline `font-size`: a size written into a JS template string is invisible to
    the type scale and never shrinks with it, which is what
    scripts/check-type-floors.js exists to catch. It caught this one. */
-[data-portal] .prompt-amt {
-  flex: 0 0 auto;
-  font-size: 20px; font-weight: 800; letter-spacing: -.02em;
-  color: var(--gold-hi); font-variant-numeric: tabular-nums;
-}
+
+/* `.prompt-amt` was here: the 20px figure on the right of Home's owed strip.
+   It went with the strip. The worker's payout estimate is `.wowed-amt` now,
+   set at 34px on the page with no box round it, because the number IS the
+   design. Deleted rather than kept "in case": CSS that matches nothing is a
+   claim about markup nobody can check, and check-dead-css found it. */
 
 /* ── The live job ──────────────────────────────────────────────────────────
    The loudest thing on the screen, and it is built the way this system
@@ -4423,16 +4424,11 @@ button.pill:hover { border-color: var(--gold-line); }
    a BLOCK — the facts, then the one thing to do next — separated from the
    next by a rule rather than boxed in a card. */
 
-/* ── The screen title ──────────────────────────────────────────────────────
-   The account's mast owns the screen gutter; the worker's <h1> did not, so
-   "Your jobs" and "Earnings" started hard against the left edge while every
-   row below them was inset 18px. */
-[data-portal] .screen-title {
-  padding: 18px var(--sp-wrap-x) 0;
-  font-size: var(--fs-display); font-weight: 800;
-  letter-spacing: -.02em; line-height: 1.05;
-  margin: 0 0 6px;
-}
+/* `.screen-title` was here, and it is gone with the last two screens that
+   used it. Earnings and EBUCHAT wore a bare <h1> while Home and Jobs wore a
+   masthead, which is two answers to "what does the top of a screen look like".
+   Every worker screen wears `.wmast` now: the portrait, the title, the meta
+   line. */
 /* `.screen-title + .rule`, `.screen-title + .sec`, `.screen-sub` and
    `.display` were written here and then designed out — Jobs, Earnings and
    Account all took the account's `.mast` instead. They are deleted rather
@@ -4876,12 +4872,6 @@ button.pill:hover { border-color: var(--gold-line); }
 /* Arriving at Jobs from the job on Home. The block is scrolled into view and
    held between two gold rules for a couple of seconds, so the eye lands on the
    one that was tapped rather than at the top of a list a dozen long. */
-[data-portal] .card.is-focus {
-  background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
-  scroll-margin-top: calc(var(--topbar-h, 56px) + 12px);
-}
-
 @media (min-width: 1280px) {
   :root[data-portal] { --wrap: 760px; }
 }
@@ -4897,3 +4887,252 @@ button.pill:hover { border-color: var(--gold-line); }
 @media (prefers-reduced-motion: reduce) {
   [data-portal] * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* ══ THE WORKER PANEL ══════════════════════════════════════════════════════
+ *
+ * Everything below is scoped to `[data-portal="worker"]`, which is the whole
+ * point: the customer account and the worker portal share one Swiss layer, and
+ * these are the two places the worker side deliberately parts company with it.
+ *
+ * ── 1. THE ACCENT IS INK, NOT FURNITURE ──────────────────────────────────
+ *
+ * The shared layer has one construction for "the loudest thing on this
+ * screen": a faint gold ground between a 2px gold rule above and below. It is
+ * right on the client side, where it appears once per screen — on the arrival
+ * code, on the current row of a booking's status.
+ *
+ * On the worker side it had spread to six: the earnings hero, the ID card, the
+ * job message, the payout confirmation, the focused job card and the live-job
+ * cue. Six gold brackets in one panel is not emphasis, it is wallpaper, and it
+ * reads as generic because it is — a gold bar across a dark screen is what
+ * every dark dashboard does.
+ *
+ * So in the worker portal the accent is TYPE, a DOT, and the FILL behind a
+ * tag, and never a rule around a block. The faint gold ground stays where the
+ * block genuinely is the one thing on the screen; the bars come off. What
+ * marks a block now is the size of what is in it and the air around it, which
+ * is what the app's worker screens do (see the note in its earnings screen).
+ */
+[data-portal="worker"] .earn-hero,
+[data-portal="worker"] .idcard,
+[data-portal="worker"] .job-msg,
+[data-portal="worker"] .py-confirm,
+[data-portal="worker"] .lv-cue,
+[data-portal="worker"] .card-gold,
+[data-portal="worker"] .notice {
+  border-top: 0;
+  border-bottom: 0;
+}
+/* A message a worker has to FIND in a hurry keeps an edge, because a failure
+   that reads as ordinary body copy is one somebody scrolls past. A hairline,
+   not a bar, and only on the error. */
+[data-portal="worker"] .job-msg.is-err {
+  border-top: 1px solid rgba(255, 138, 128, .45);
+  border-bottom: 1px solid rgba(255, 138, 128, .45);
+}
+/* The hero gives up its bars and takes the air instead: the figure inside it
+   is 46px and does not need a box to be found. */
+[data-portal="worker"] .earn-hero { padding-top: 26px; padding-bottom: 28px; }
+[data-portal="worker"] .idcard { padding-top: 26px; padding-bottom: 26px; }
+
+/* ── 2. THE PORTRAIT, top left of every screen ────────────────────────────
+ *
+ * The handle that opens the account. A CIRCLE, which is rule 1's one deliberate
+ * exception in this system: everything else is a container and a face is not
+ * one. The gold ring is what makes a 34px photo read as a control rather than
+ * as an image that happens to be there.
+ */
+/* 40×40, WHICH IS THE TAP FLOOR, with the gold ring drawn on the FACE inside
+   rather than on the button itself. The button was 36 and the ring WAS the
+   button, so the whole control sat 4px under the minimum on every worker
+   screen at every phone width; check-responsive and check-type-floors both
+   found it. The visible circle is unchanged; what grew is the part a thumb
+   can miss. */
+[data-portal="worker"] .wmast-portrait {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px; height: 40px;
+  margin-right: 10px; padding: 0;
+  background: none; border: 0; border-radius: 999px;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+[data-portal="worker"] .wmast-face {
+  /* A REAL BORDER, not a spread box-shadow. The first version drew the ring
+     with `box-shadow: 0 0 0 2px`, which is a ring in appearance and a SHADOW
+     to anything measuring computed styles: check-swiss flagged it on all
+     eleven worker screens, and it was right to. Rule 2 has no "but it looks
+     like a border" clause. `box-sizing: border-box` keeps the circle 32px. */
+  box-sizing: border-box;
+  width: 32px; height: 32px; border-radius: 999px;
+  background: var(--surface-strong) center/cover no-repeat;
+  border: 2px solid var(--gold);
+  display: grid; place-items: center;
+  font-size: 12px; font-weight: 800; letter-spacing: .3px;
+  color: var(--gold);
+  overflow: hidden;
+}
+[data-portal="worker"] .wmast-portrait:hover .wmast-face { filter: brightness(1.12); }
+[data-portal="worker"] .wmast-portrait:focus-visible {
+  outline: 2px solid var(--gold); outline-offset: 3px;
+}
+/* The drawer's badge. Anything waiting inside it has no other way to say so
+   now that Account is not a tab. */
+[data-portal="worker"] .wmast-dot {
+  /* Pinned to where the FACE is, not to the button's corner: the button now
+     carries 4px of invisible tap area on each side, and a dot hung off that
+     would float away from the circle it belongs to. */
+  position: absolute; top: 1px; right: 1px;
+  width: 11px; height: 11px; border-radius: 999px;
+  background: var(--gold); border: 2px solid var(--bg);
+}
+
+/* ── 3. The drawer ────────────────────────────────────────────────────────
+ *
+ * It covers the tab bar on a phone and the rail on a desktop, deliberately: a
+ * panel that leaves the navigation showing reads as one that failed to open,
+ * and it puts two navigations on screen at once.
+ */
+[data-portal="worker"] .wdrawer {
+  position: fixed; inset: 0;
+  z-index: 90;
+}
+[data-portal="worker"] .wdrawer-scrim {
+  position: absolute; inset: 0;
+  background: rgba(0, 0, 0, .66);
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+[data-portal="worker"] .wdrawer.is-open .wdrawer-scrim { opacity: 1; }
+[data-portal="worker"] .wdrawer-panel {
+  position: absolute; inset: 0 auto 0 0;
+  width: min(340px, 86vw);
+  background: #101116;
+  /* A hairline on the open edge and NO SHADOW. Rule 2 says separation is a
+     rule or air, and the sliver of dimmed app to the right is already doing
+     the separating; a drop shadow here would be the one floating thing in the
+     product. */
+  border-right: 1px solid var(--rule);
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(env(safe-area-inset-top) + 20px) 0 28px;
+  transform: translateX(-100%);
+  transition: transform .2s cubic-bezier(.2, .7, .3, 1);
+}
+[data-portal="worker"] .wdrawer.is-open .wdrawer-panel { transform: translateX(0); }
+
+[data-portal="worker"] .wd-ident { padding: 0 var(--sp-wrap-x) 22px; }
+[data-portal="worker"] .wd-idbtn {
+  display: flex; align-items: center; gap: 13px;
+  width: 100%; padding: 0; border: 0; background: none;
+  text-align: left; cursor: pointer;
+}
+[data-portal="worker"] .wd-face {
+  /* Same ring, same reason it is a border rather than a spread shadow: see
+     the note on .wmast-face. This one sits inside a panel that is `hidden`
+     until the drawer opens, so the computed-style audit walked straight past
+     it — a rule that only holds because a check could not see the element is
+     not a rule that holds. */
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 56px; height: 56px; border-radius: 999px;
+  background: var(--surface-strong) center/cover no-repeat;
+  border: 2px solid var(--gold);
+  display: grid; place-items: center;
+  font-size: 20px; font-weight: 800; color: var(--gold);
+  overflow: hidden;
+}
+[data-portal="worker"] .wd-idbody { min-width: 0; }
+[data-portal="worker"] .wd-name {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 19px; font-weight: 800; letter-spacing: -.02em; color: var(--text);
+}
+[data-portal="worker"] .wd-name svg { width: 15px; height: 15px; color: var(--gold); flex: 0 0 auto; }
+[data-portal="worker"] .wd-view { font-size: 12.5px; font-weight: 600; color: var(--n300); margin-top: 3px; }
+/* THE CREDENTIAL, not a caption. It is what a client is read at the door and
+   what signs this worker in; it used to be grey 12px under their trade, where
+   it read as a reference number on an invoice. */
+[data-portal="worker"] .wd-cred {
+  font-size: 13px; font-weight: 800; letter-spacing: .12em;
+  color: var(--gold); margin-top: 18px;
+  font-variant-numeric: tabular-nums;
+}
+[data-portal="worker"] .wd-trade { font-size: 12.5px; color: var(--n300); margin-top: 5px; }
+[data-portal="worker"] .wd-safety {
+  font-size: 11.5px; line-height: 1.5; color: var(--n200);
+  padding: 26px var(--sp-wrap-x) 0;
+}
+
+/* ── 4. The masthead a worker screen wears ───────────────────────────────
+ *
+ * 34px, not the 40px display. The portrait sits above it in the bar and the
+ * two together are the top of the screen: at 40 the title outweighed the face,
+ * which is the wrong way round on a screen whose first control IS the face.
+ */
+[data-portal="worker"] .wmast { padding: 18px var(--sp-wrap-x) 16px; }
+[data-portal="worker"] .wmast-top {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; min-height: 20px;
+}
+[data-portal="worker"] .wmast-title {
+  font-size: 34px; font-weight: 800; line-height: 1.05;
+  letter-spacing: -.028em; color: var(--text); margin: 12px 0 0;
+}
+[data-portal="worker"] .wmast-meta { font-size: 13px; color: var(--n300); margin-top: 7px; }
+
+/* ── 5. Home's live-work row ─────────────────────────────────────────────
+ *
+ * What replaced the bracketed hero, the second job row and the "see all"
+ * link. The figure changes COLOUR rather than the row changing SHAPE when
+ * something needs an answer: a second layout for the urgent case would mean
+ * the screen rearranges itself under somebody's hand as jobs land.
+ */
+[data-portal="worker"] .wlive {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; padding: 18px var(--sp-wrap-x);
+  background: none; border: 0; text-align: left; cursor: pointer;
+  color: inherit;
+}
+[data-portal="worker"] .wlive:hover { background: rgba(255, 255, 255, .04); }
+[data-portal="worker"] .wlive-b { flex: 1; min-width: 0; }
+[data-portal="worker"] .wlive-top { display: flex; align-items: center; gap: 8px; }
+[data-portal="worker"] .wlive-fig {
+  display: flex; align-items: baseline; gap: 9px; margin-top: 8px;
+}
+[data-portal="worker"] .wlive-n {
+  font-size: 34px; font-weight: 800; letter-spacing: -.032em; line-height: 1;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+[data-portal="worker"] .wlive-n.is-lit { color: var(--gold); }
+[data-portal="worker"] .wlive-w { font-size: 14.5px; font-weight: 700; color: var(--n400); }
+[data-portal="worker"] .wlive-s { font-size: 12.5px; color: var(--n300); margin-top: 6px; line-height: 1.4; }
+[data-portal="worker"] .wlive-go { flex: 0 0 auto; width: 18px; height: 18px; color: var(--n200); }
+[data-portal="worker"] .wlive-go.is-lit { color: var(--gold); }
+
+/* Home's owed figure, on the same principle as the app's: the number IS the
+   design, so it is set large on the page rather than boxed. */
+[data-portal="worker"] .wowed-amt {
+  font-size: 34px; font-weight: 800; letter-spacing: -.032em; line-height: 1;
+  color: var(--gold); margin-top: 8px; font-variant-numeric: tabular-nums;
+}
+
+/* ── The booking code on a job card ───────────────────────────────────────
+ *
+ * The CONTROL is `.code-copy`, which the client's booking screen already had:
+ * a copy mark beside the code, quiet until it is hovered, `min-height: var(--tap)`
+ * so it clears the tap floor. This first grew a `.job-code` of its own with the
+ * same three rules in it, which is how two things that are the same drift into
+ * two things that are nearly the same. Only the PLACEMENT differs here, and
+ * only the placement is overridden.
+ *
+ * `.is-inline` sits it in a metadata line under the service name rather than
+ * standing alone under a heading, so the client's 12px top margin comes off and
+ * the extra tap height is given back with negative margins. The card is the
+ * height it was; the target is finger-sized.
+ */
+[data-portal="worker"] .code-copy.is-inline {
+  margin: -10px 0 -11px -6px;
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
+}
+[data-portal="worker"] .code-copy.is-inline:hover { background: rgba(255, 255, 255, .05); }
+[data-portal="worker"] .code-copy.is-copied { color: var(--gold); }

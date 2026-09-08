@@ -664,6 +664,20 @@ app.get('/api/client/notifications', (q, r) => {
   CNOTIFS.forEach(n => { n.read = true; });
   r.json({ status: 'success', results: data.length, unread, data });
 });
+/* Mark SOME of them read. Opening a conversation calls this, so without it
+   every thread opened in the account fires a 404 that the sweep reports as a
+   failed request. Same selectors as the real one: ids, a booking, or a kind. */
+app.post('/api/client/notifications/read', (q, r) => {
+  const b = q.body || {};
+  const ids = Array.isArray(b.ids) ? b.ids : [];
+  const types = Array.isArray(b.types) ? b.types : [];
+  CNOTIFS.forEach((n) => {
+    if (ids.indexOf(n.id) !== -1) n.read = true;
+    if (b.code && String(n.code) === String(b.code)) n.read = true;
+    if (types.indexOf(n.type) !== -1) n.read = true;
+  });
+  r.json({ status: 'success', data: { unread: CNOTIFS.filter(n => !n.read).length } });
+});
 app.delete('/api/client/notifications/:id', (q, r) => {
   CNOTIFS = CNOTIFS.filter(n => n.id !== q.params.id);
   r.json({ status: 'success', data: {} });

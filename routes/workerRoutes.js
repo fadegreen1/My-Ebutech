@@ -121,6 +121,9 @@ router.get('/conversations', protectWorker, jobMessages.workerConversations);
 // /unread route is the badge and deliberately does not.
 router.get('/notifications', protectWorker, notifications.workerList);
 router.get('/notifications/unread', protectWorker, notifications.workerUnread);
+// Tapping a notification is reading it, and that happens without the feed ever
+// being opened. Takes { ids?, jobId?, types? } and answers with what is left.
+router.post('/notifications/read', protectWorker, notifications.workerMarkRead);
 router.delete('/notifications/:id', protectWorker, notifications.workerRemove);
 
 // One thread. Matters most on remote jobs, where the worker and client never

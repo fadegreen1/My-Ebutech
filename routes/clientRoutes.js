@@ -120,6 +120,8 @@ router.get('/conversations', protectClient, jobMessages.clientConversations);
 // is: otherwise 'notifications' is read as a booking code.
 router.get('/notifications', protectClient, notifications.clientList);
 router.get('/notifications/unread', protectClient, notifications.clientUnread);
+// Same as the worker's: { ids?, code?, types? }, answering with what is left.
+router.post('/notifications/read', protectClient, notifications.clientMarkRead);
 router.delete('/notifications/:id', protectClient, notifications.clientRemove);
 
 // One thread. Signed-in only, and matched to the account by the same rule the

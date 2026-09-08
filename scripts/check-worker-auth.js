@@ -328,7 +328,15 @@ function routeStillLimited() {
   ok(/router\.post\('\/auth\/login',\s*workerAuthLimiter/.test(src),
     'the worker login route lost its per-IP rate limiter — the account lock stops a '
     + 'guesser on one account, the IP limit stops a sweep across many');
-  ok(/router\.post\('\/auth\/setup-pin',\s*workerAuthLimiter/.test(src),
+  /* ANY limiter, named or not, rather than one specific variable.
+     This asserted `workerAuthLimiter` by name and started failing the day
+     setup-pin was given a limiter of its OWN (`workerSetupPinLimiter`, with a
+     deliberately more generous ceiling, because somebody mistyping a new PIN
+     twice must not be locked out for fifteen minutes). The route was better
+     protected and the check said it was unprotected — a false alarm that
+     teaches people to ignore this file, which is the worst thing a security
+     check can do. What matters is that a limiter is there. */
+  ok(/router\.post\('\/auth\/setup-pin',\s*\w*Limiter\s*,/.test(src),
     'the PIN setup route lost its per-IP rate limiter');
 }
 

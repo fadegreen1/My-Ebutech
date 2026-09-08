@@ -96,7 +96,7 @@ community-standards, payment-safety).
 | `/admin/dashboard` | admin dashboard — Services tab owns the catalogue **and** professions |
 | `/admin/reset-password` | password reset |
 | `/worker` | worker sign-in (Worker Number + PIN) |
-| `/worker/dashboard` | worker portal — Home, Jobs, EBUCHAT, Earnings, Account, EBUTECH ID |
+| `/worker/dashboard` | worker portal — Home, Jobs, Earnings, EBUCHAT in the bar; the profile, the EBUTECH ID and settings behind the portrait |
 
 Both signed-in areas — the worker portal and the customer account — are
 dependency-free SPAs sharing one design system, **`public/portal.css`**.
@@ -165,6 +165,58 @@ in `views/partials/account-shell-head.ejs` and
 `views/partials/auth-shell-head.ejs` for the client, and inline in
 `public/worker-dashboard.html` and `public/worker-login.html` for the worker —
 so navigating never flashes white.
+
+### The worker portal navigates from a portrait, not a fifth tab
+
+The bar is **Home · Jobs · Earnings · EBUCHAT**. Account used to hold that
+fourth slot and it was the screen a worker opened least: a bar spends its
+quarters on the places you WORK, and who you are is a thing you check. It lives
+behind the worker's own photo at the top left of every screen now, which freed
+the slot for EBUCHAT — messages were a screen reached from inside Jobs, so a
+client waiting on a reply was two clicks away and borrowed the Jobs badge to
+say so. The badge moved to the tab that answers it.
+
+The drawer **covers the tab bar and the desktop rail**, deliberately: one that
+leaves the navigation showing reads as a panel that failed to open. Three ways
+out — the scrim, Escape, and picking anything inside it.
+
+The account split three ways: the **drawer** is the hub, **`#/profile`** is the
+record EBUTECH holds, and **`#/settings`** is the part that changes things.
+`#/account` still resolves to the profile, because links to it are loose in the
+world.
+
+**The drawer is two rows**, and that is on purpose. It had eight, and six of
+them existed somewhere else already: the payout account, notifications, EBUCHAT,
+chat with EBUTECH, the worker agreement and sign out. A drawer that repeats the
+bar is not a shortcut, it is a second place to keep the same answers up to date,
+and it makes a worker read eight lines to find the two that are only here. What
+is left is **My EBUTECH ID** (the one thing on the list a worker opens while
+somebody is watching them do it) and **Settings**. `check-worker-panel.js`
+asserts the count exactly, so a duplicate coming back is a failure rather than a
+diff nobody reads.
+
+### A notification lands on the thing it is about
+
+`P.notifRoute` in `public/portal-chrome.js` is the one table both portals use,
+and it matches the app's `src/pushRoutes.ts` type for type. **The type decides,
+and the id says which side** — `job_message` and `payment_confirmed` are sent to
+both audiences with a different id each way.
+
+This is written down because both portals had it wrong and neither threw. The
+worker's `openNotification` was two branches with one destination (`go('jobs')`
+either way), so a message, a cancelled job and a payout all landed on the job
+list. The client's sent everything to its booking, so a message missed the
+conversation and a wallet top-up missed the wallet. Full table and the
+mark-as-read endpoint that goes with it: `docs/BACKEND-REQUESTS.md` NEW-33.
+
+**In the worker portal the accent is INK, not furniture.** Gold is type, a dot,
+or the fill behind a tag; never a 2px rule bracketing a block. That
+construction is right on the client side, where it appears once per screen, and
+it had reached six places here — at which point it marked nothing. The faint
+gold GROUND stays where a block genuinely is the only thing on the screen; the
+bars came off, as a `[data-portal="worker"]` override, because the rule that
+draws them lives in the shared layer above. `scripts/check-worker-panel.js`
+measures it as a computed style on all 11 worker screens.
 
 **The worker portal's theme toggle is gone**, and that is the one deliberate
 loss in bringing it across. The argument for keeping it was that a worker is
@@ -531,6 +583,11 @@ It is asserted rather than assumed:
   exception. It reads computed styles rather than
   CSS text on purpose: a rule in the shared layer inherited into the Swiss
   scope is invisible to grep, and that is exactly the case that matters.
+- **`node scripts/check-worker-panel.js`** renders the worker portal and
+  measures its own four rules: the tabs, the badge on EBUCHAT, that the drawer
+  actually covers the tab bar (a hit test, not a class name), and that no block
+  is bracketed in gold. `verify-worker-panel.js` breaks each of the twelve ways
+  it can come apart and requires the check to notice.
 - **`node scripts/shots-account-sizes.js worker`** renders the worker portal at
   five real device widths (the same pass the account gets — pass no argument
   for that one).
@@ -1549,7 +1606,14 @@ used to find out who has one.
 | GET | `/bookings` ⚖︎ | Every booking on this account |
 | GET | `/conversations` | The EBUCHAT inbox, one call |
 | GET · POST | `/bookings/:code/messages` | One job's thread |
-| GET | `/notifications` · `/notifications/unread` · DELETE `/notifications/:id` | The in-app feed |
+| GET | `/notifications` · `/notifications/unread` · DELETE `/notifications/:id` | The in-app feed. Listing it marks it read |
+| POST | `/notifications/read` | Mark SOME read: `{ ids?, code?, types? }` → `{ unread }`. Tapping a push is reading it, and that never opens the feed |
+
+`/api/worker/notifications*` is the same four routes with `{ ids?, jobId?, types? }`
+on the POST, because a worker addresses a booking by job id and a client by
+tracking code. Full contract in `docs/BACKEND-REQUESTS.md` NEW-33, including why
+an empty body is a 400 rather than "mark everything".
+
 
 #### EBUPAY
 

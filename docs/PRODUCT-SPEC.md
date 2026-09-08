@@ -68,6 +68,20 @@
     pruned from Expo's `DeviceNotRegistered` receipts.
     **Bodies are generic by design** — no client name/phone/address, no worker
     name; notifications render on locked screens in public.
+  - **Where a notification LEADS is decided by its `type`, not by its shape.**
+    The app's `src/pushRoutes.ts` and both portals' `P.notifRoute` hold the same
+    table: `job_message` opens the CONVERSATION (not the job), a payout opens
+    Earnings (it carries a `payoutId` and no job at all), a top-up opens EBUPAY.
+    `job_message` and `payment_confirmed` are sent to BOTH audiences with a
+    different id each way, which is why the id on the payload is what says which
+    side a notification is for. Contract: `docs/BACKEND-REQUESTS.md` NEW-33.
+  - **Tapping a notification marks it read** —
+    `POST /api/{worker,client}/notifications/read { ids?, jobId?/code?, types? }`,
+    answering with the count that is left. Listing the feed marks everything
+    read, which is right for the feed and useless for a push: somebody who reads
+    the message from their lock screen never opens the feed. It clears by
+    BOOKING rather than by row, because three messages about one job are three
+    rows and reading the thread deals with all three.
   - **Client arrival code in-app** — `POST /api/contact/track/:code/arrival-code
     { email }`. Deliberately **not** on the public tracker: the assigned worker
     is given `trackingCode`, so a tracker field would let a worker fetch the

@@ -311,7 +311,6 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .inline-form .field', 'the code and amount boxes, at arrived / in progress'],
   ['[data-portal] .inline-form .btn', 'the code and amount boxes, at arrived / in progress'],
   ['[data-portal] .btn-block', 'the payout form, which needs the form open'],
-  ['[data-portal] .card.is-focus', '2.2s after arriving at Jobs from the job on Home'],
 
   // Money the fixture has none of.
   ['[data-portal] .earn-processing', 'needs a payout in flight'],

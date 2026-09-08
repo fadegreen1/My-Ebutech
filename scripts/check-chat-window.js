@@ -104,20 +104,63 @@ if (threadOpen(exact)) bad('a thread exactly four hours old is still open — th
 /* ── 2. It fails open ───────────────────────────────────────────────────── */
 console.log('\n2. It fails open, never shut');
 
+/* A LIVE JOB fails open. Cutting a client off from somebody standing in their
+   house because a date did not parse is far worse than four extra hours. */
 const DEGRADED = [
-  [{ stage: 'completed', stageTimes: {} }, 'no completedAt at all'],
-  [{ stage: 'completed', stageTimes: { completedAt: null } }, 'completedAt is null'],
-  [{ stage: 'completed' }, 'no stageTimes on the document — the .select() forgot it'],
-  [{ stage: 'completed', stageTimes: { completedAt: 'not a date' } }, 'an unreadable stamp'],
-  [{ stage: 'completed', stageTimes: { completedAt: new Date('nope') } }, 'an Invalid Date'],
+  [{ stage: 'assigned', stageTimes: {} }, 'assigned, no stamps'],
+  [{ stage: 'in_progress' }, 'no stageTimes on the document at all'],
+  [{ stage: 'en_route', stageTimes: { completedAt: 'not a date' } }, 'an unreadable stamp'],
+  [{ stage: 'arrived', stageTimes: { completedAt: new Date('nope') } }, 'an Invalid Date'],
 ];
 DEGRADED.forEach(([b, why]) => {
-  if (!threadOpen(b)) bad(`threadOpen shut a thread because ${why} — it must fail OPEN`);
+  if (!threadOpen(b)) bad(`threadOpen shut a LIVE thread because ${why} — it must fail OPEN`);
 });
+
+/* A FINISHED JOB DOES NOT. This is the other half of the same rule and it was
+   missing, which made it a hole rather than a policy.
+
+   `threadOpen` answered "is it finished" by looking for a DATE, so a job with
+   no readable `stageTimes.completedAt` fell through to "not finished: still a
+   live job" — however plainly its own stage said otherwise. Two ways that
+   happens for real:
+
+     · A job completed before `stageTimes` existed carries only the legacy
+       top-level `completedAt`, which the function never read. Every one of
+       those threads was open FOR EVER: not four extra hours, indefinitely,
+       which is exactly the private line this rule exists to close.
+     · A projection that forgets the field (§3 guards the two known queries,
+       but only those two).
+
+   A job at `paid` is not in progress. The absence of a stamp there is missing
+   data, and the answer is the next-best stamp, not "still running". */
+const FINISHED_WITHOUT_A_STAMP = [
+  [{ stage: 'completed', completedAt: new Date(Date.now() - 9 * HOUR) },
+    'the LEGACY top-level completedAt, nine hours ago'],
+  [{ stage: 'awaiting_payment', completedAt: new Date(Date.now() - 9 * HOUR) },
+    'legacy stamp, awaiting payment'],
+  [{ stage: 'paid', stageTimes: {}, updatedAt: new Date(Date.now() - 9 * HOUR) },
+    'no stamp of either kind, but paid nine hours ago'],
+  [{ stage: 'completed', stageTimes: { completedAt: 'not a date' }, updatedAt: new Date(Date.now() - 9 * HOUR) },
+    'an unreadable stamp on a finished job'],
+];
+FINISHED_WITHOUT_A_STAMP.forEach(([b, why]) => {
+  if (threadOpen(b)) {
+    bad(`threadOpen left a FINISHED thread open with ${why} — the four-hour rule `
+      + 'does not apply to it at all, which is the hole, not the policy');
+  }
+});
+
+/* And the legacy stamp inside the window is still open, so the fallback is a
+   fallback and not a blanket shutdown. */
+if (!threadOpen({ stage: 'completed', completedAt: new Date(Date.now() - 60000) })) {
+  bad('a job completed a minute ago with only the legacy stamp is shut — the '
+    + 'fallback is meant to READ the legacy field, not to ignore the clock');
+}
 
 // And the one thing that must still shut: nothing at all.
 if (threadOpen(null) || threadOpen(undefined)) bad('threadOpen(null) is open — no booking is not a thread');
-console.log(`   ${DEGRADED.length} degraded inputs, all still open`);
+console.log(`   ${DEGRADED.length} live degraded inputs still open, `
+  + `${FINISHED_WITHOUT_A_STAMP.length} finished ones shut`);
 
 /* ── 3. Every query feeding the rule selects stageTimes ─────────────────── */
 console.log('\n3. stageTimes is selected everywhere the rule is used');
@@ -137,6 +180,19 @@ inboxSelects.forEach((s) => {
     bad(`a conversation-list .select() omits stageTimes — every closed thread silently reopens: ${s}`);
   }
   if (!/\bstage\b/.test(s)) bad(`a conversation-list .select() omits stage: ${s}`);
+  /* The LEGACY top-level stamp, which finishedAt() falls back to for jobs
+     completed before stageTimes existed. Omitting it puts those threads back
+     in the "no stamp" branch, where only `updatedAt` and the stage save them —
+     and it is `updatedAt` that then decides the window, which is a different
+     and wronger date. */
+  if (!/\bcompletedAt\b/.test(s)) {
+    bad(`a conversation-list .select() omits the legacy completedAt — a job from `
+      + `before stageTimes existed loses its real finish time: ${s}`);
+  }
+  if (!/\bupdatedAt\b/.test(s)) {
+    bad(`a conversation-list .select() omits updatedAt, which is finishedAt()'s `
+      + `last resort for a finished job with no readable stamp: ${s}`);
+  }
 });
 
 /* The two single-thread loaders use findById / findOne with NO projection, so
@@ -245,11 +301,12 @@ async function payloads() {
   const FOUR_HOUR_LINE = 'This conversation closed four hours after the job was completed.';
   const CLOSED_LINE = 'This job is closed. The conversation is kept as a record.';
 
-  /* The two portals reach EBUCHAT differently: the client has a tab of its own,
-     the worker goes Jobs → the conversations entry on that screen. */
+  /* BOTH portals now reach EBUCHAT from a tab of its own. The worker's used to
+     be Jobs → a conversations entry on that screen, which is why it had two
+     steps here; EBUCHAT took the bar slot that Account gave up. */
   const ROUTES = [
     ['account', ACCOUNT, ['[data-view="chats"]'], false],
-    ['worker portal', WORKER, ['[data-view="jobs"]', '[data-action="chats"]'], true],
+    ['worker portal', WORKER, ['[data-view="chats"]'], true],
   ];
 
   for (const [label, url, steps, signedIn] of ROUTES) {
@@ -323,7 +380,7 @@ async function payloads() {
       'This booking was cancelled. The conversation is kept as a record.',
       'This job is closed. The conversation is kept as a record.',
       'This conversation closed four hours after the job was completed. ',
-      'It is kept as a record — contact EBUTECH if you still need something.',
+      'It is kept as a record. Contact EBUTECH if you still need something.',
       'This conversation closes in ',
       'This conversation closes ',
     ];

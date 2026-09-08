@@ -117,9 +117,25 @@ for (const relPath of TARGETS) {
     const raw = m[1].replace(/\\'/g, "'").replace(/<[^>]*>/g, ' ');
     // Selectors, urls, class names, a lone attribute value: not copy.
     if (/^[#./]|\bhttps?:|^[a-z-]+$|^[A-Z_]+$/.test(raw.trim())) continue;
-    /* A LONE DASH IS A PLACEHOLDER, not prose: it is what a value column shows
-       when there is no value, which is exactly what a dash is for. */
-    if (raw.trim() === '—') continue;
+    /* THE EM DASH IS TESTED BEFORE THE PROSE FILTERS, and the lone-dash
+       exemption that used to sit here is gone.
+
+       It read "a lone dash is a placeholder, not prose: it is what a value
+       column shows when there is no value". That was a reasonable position and
+       it is no longer the product's: a dash in a figure slot reads as a number
+       that FAILED, not as one that is absent, and it is the same mark the
+       house style refuses everywhere else. What replaced them says something
+       true instead — "New" for a professional with no reviews yet, "Not
+       issued" for a credential that has not been, an ellipsis for a figure
+       still loading, and nothing at all where a receipt has no line.
+
+       Between the exemption and the two-word filter below, every `'—'` in the
+       worker portal was invisible to this check. */
+    if (raw.includes('—')) {
+      findings.dash.push({
+        file: relPath, line: lineOf(m.index), text: raw.replace(/\s+/g, ' ').trim(),
+      });
+    }
     // Needs at least two real words to be a sentence somebody reads.
     if (!/[a-z]{3}\s+[a-z]{2}/i.test(raw)) continue;
     /* AND IT MUST NOT BE CODE. The literal regex happily spans a fragment of
@@ -129,7 +145,6 @@ for (const relPath of TARGETS) {
     if (/[;=]/.test(raw)) continue;
 
     const text = raw.replace(/\s+/g, ' ').trim();
-    if (text.includes('—')) findings.dash.push({ file: relPath, line: lineOf(m.index), text });
 
     for (const sentence of text.split(/(?<=[.!?])\s+/)) {
       const words = sentence.trim().split(/\s+/).filter(Boolean).length;

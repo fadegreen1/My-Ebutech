@@ -911,10 +911,24 @@
         '</span>' +
         '<span class="hp-cta">' + esc(p.copy.cta) + '</span>' +
       '</button>' +
-      /* Its own target, outside the one that navigates: a close inside a
+      /* NO CLOSE ON THE URGENT ONE, and that is the fix for a dead control
+         rather than a design preference.
+
+         `choosePrompt` exempts an urgent prompt from the snooze and the cap on
+         purpose: "there is a bill waiting" is the screen doing its job, not an
+         advert, and it vanishes on its own the moment the bill is paid. But the
+         × was drawn regardless, so pressing it recorded a dismissal, re-rendered
+         and put the identical row straight back. sweep-account found it as
+         "Dismiss does nothing when pressed", which is exactly what it was: an
+         affordance for something the screen will not do. A control that cannot
+         act is worse than no control, because the reader concludes the app is
+         broken rather than that the row is deliberate.
+
+         Its own target, outside the one that navigates: a close inside a
          clickable row is a close that fires the row half the time. */
-      '<button class="hp-x" data-prompt-x="' + esc(p.id) + '" aria-label="Dismiss">' +
-        icon('i-close') + '</button>' +
+      (lit ? ''
+        : '<button class="hp-x" data-prompt-x="' + esc(p.id) + '" aria-label="Dismiss">' +
+          icon('i-close') + '</button>') +
     '</div>';
   }
 
@@ -2373,6 +2387,7 @@
       return '<div class="notif' + (n.read ? '' : ' is-new') + '">' +
         '<span class="notif-icon">' + icon(notifIcon(n.type)) + '</span>' +
         '<button class="notif-main" data-notif-open="' + esc(n.id) + '" ' +
+          'data-notif-type="' + esc(n.type || '') + '" ' +
           'data-notif-code="' + esc(n.code || '') + '">' +
           '<span class="notif-title">' + esc(n.title || 'EBUTECH') + '</span>' +
           '<span class="notif-body">' + esc(n.body || '') + '</span>' +
@@ -2394,13 +2409,22 @@
     return 'i-bell';
   }
 
-  /** Tapping a row lands where tapping the push would have. */
-  function openNotification(code) {
-    if (/^EBU-[A-Z0-9]{6}$/i.test(String(code || ''))) {
-      go('booking', String(code).toUpperCase());
-      return;
-    }
-    go('bookings');
+  /**
+   * Tapping a row lands on the thing it is about.
+   *
+   * This sent every row to its BOOKING, which is right for most types and
+   * wrong for the two that matter most: a message belongs in the conversation
+   * that holds it, and money landing in EBUPAY belongs in EBUPAY. A top-up has
+   * no booking code at all, so it fell all the way through to the bookings
+   * list, which is the one screen it has nothing to do with.
+   *
+   * The table is P.notifRoute in portal-chrome.js, shared with the worker
+   * portal and matching the app's src/pushRoutes.ts type for type.
+   */
+  function openNotification(n) {
+    var r = P.notifRoute(n, 'client');
+    // Bookings is the fallback, not the answer.
+    go(r ? r.view : 'bookings', r ? r.param : undefined);
   }
 
   function deleteNotification(id) {
@@ -3979,7 +4003,7 @@
     // The balance, quietly, because it is the question every row raises.
     h += '<div class="pay-bal">' +
       '<span class="lbl">' + icon('i-wallet', 'inline-ic') + ' EBUPAY balance</span>' +
-      '<span class="val">' + (w ? esc(naira(w.balance)) : '<span class="dim">—</span>') + '</span>' +
+      '<span class="val">' + (w ? esc(naira(w.balance)) : '<span class="dim">…</span>') + '</span>' +
     '</div>';
 
     if (!state.bookings) {
@@ -4817,6 +4841,18 @@
       if (!state.conversations) loadConversations().then(render);
       loadThread(param).then(function () { render(); P.scrollToEnd(); });
       startThreadPoll(param);
+      /* OPENING THE CONVERSATION IS READING WHAT YOU WERE TOLD ABOUT IT.
+         The thread marks the other side's MESSAGES read by itself; the
+         notification feed is a separate record, and it was only ever cleared
+         by opening the feed — so the bell kept a dot for a message that had
+         already been read. Best-effort: a badge is never a reason to break a
+         chat. Same call, same reason, on the worker portal and in the app. */
+      api('POST', CLIENT + '/notifications/read', { code: param })
+        .then(function (d) {
+          state.notifUnread = (d && d.data && d.data.unread) || 0;
+          render();
+        })
+        .catch(function () {});
     }
   }
 
@@ -5106,7 +5142,10 @@
     var nDel = t.closest('[data-notif-del]');
     if (nDel) { deleteNotification(nDel.dataset.notifDel); return; }
     var nOpen = t.closest('[data-notif-open]');
-    if (nOpen) { openNotification(nOpen.dataset.notifCode); return; }
+    if (nOpen) {
+      openNotification({ type: nOpen.dataset.notifType, code: nOpen.dataset.notifCode });
+      return;
+    }
 
     if (t.closest('[data-retry-chats]')) {
       state.convError = null; render();

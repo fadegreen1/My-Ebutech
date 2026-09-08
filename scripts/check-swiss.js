@@ -64,8 +64,12 @@ const EXEC = process.env.CHROMIUM || '/opt/pw-browsers/chromium';
  *  OPTIONAL: without one every screen is the same sign-in page, and a run
  *  that audits six copies of one page will happily report all six as clean. */
 const WORKER_HASHES = [
-  '#/home', '#/jobs', '#/earnings', '#/account',
-  '#/id', '#/chats', '#/chat/job-remote', '#/notifications', '#/payout',
+  '#/home', '#/jobs', '#/earnings', '#/chats', '#/chat/job-remote',
+  /* Reached from the drawer behind the worker's portrait rather than from the
+     bar. `#/account` is kept alongside `#/profile` because links to the old
+     path are loose in the world and a renamed path must never dead-end. */
+  '#/profile', '#/account', '#/settings',
+  '#/id', '#/notifications', '#/payout',
 ];
 const WORKER_PAGES = ['/worker'];
 

@@ -258,8 +258,20 @@ exports.setPayoutAccount = async (req, res, next) => {
     const worker = await Worker.findById(req.worker._id).select('+pinHash +payout.accountNumberEncrypted +payout.history');
     if (!worker) return next(new AppError('Your account could not be found.', 404));
     if (!(await worker.correctPin(pin))) {
-      logger.warn(`Payout account change refused — wrong PIN for ${worker.workerNumber} [${req.ip}]`);
-      return next(new AppError('That PIN is not correct.', 401));
+      logger.warn(`Payout account change refused, wrong PIN for ${worker.workerNumber} [${req.ip}]`);
+      /* 403 AND A CODE, NEVER A BARE 401. Both clients treat a 401 on an
+         authenticated request as "your session is gone" and sign the worker
+         out, so this line used to throw a worker out of the app for mistyping
+         their own PIN while pointing their earnings at a bank account. It is
+         the same bug the client wallet had (see setPin in walletController),
+         fixed the same way: a wrong PIN is a REFUSED ACTION by somebody who is
+         signed in, which is 403, and the code lets a client tell the two apart
+         even if a proxy rewrites the status. */
+      return res.status(403).json({
+        status: 'fail',
+        code: 'PIN_WRONG',
+        message: 'That PIN is not correct.',
+      });
     }
 
     // Resolve again, server-side. The browser's answer is not evidence.
