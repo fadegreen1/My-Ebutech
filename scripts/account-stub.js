@@ -716,12 +716,24 @@ app.get('/api/contact/track/:code', (q, r) => {
         ? new Date(Date.now() - 90 * 60000).toISOString()
         : (stage === 'completed' ? new Date(Date.now() + 40 * 60000).toISOString() : null),
     },
-    // A PENDING booking has no professional yet. The real API sends null here,
-    // and the detail screen had never been handed one.
+    /* A PENDING booking has no professional yet. The real API sends null here,
+       and the detail screen had never been handed one.
+
+       THE FIXTURE'S WORKER WINS, for the same reason the fixture's `amount`
+       does: this invented Chidi Obi on every code, so EBU-PAID01's card said
+       "Ngozi Eze · Cleaner · 4.8" and the detail screen it opened said "Chidi
+       Obi · Electrician · 4.9". Anything reviewing the two side by side would
+       have been reviewing a disagreement the real API cannot produce. */
     assignedWorker: stage === 'requested' ? null
-      : { name: 'Chidi Obi', profession: remote ? 'Software Developer' : 'Electrician',
-          phone: '2348019999999', verificationCode: 'EBU-VC-4471',
-          rating: { avg: 4.9, count: 37 }, photoUrl: PHOTO },
+      : (listed && listed.worker
+        ? Object.assign({
+          verificationCode: 'EBU-VC-4471',
+          rating: { avg: 4.9, count: 37 },
+          photoUrl: PHOTO,
+        }, listed.worker)
+        : { name: 'Chidi Obi', profession: remote ? 'Software Developer' : 'Electrician',
+            phone: '2348019999999', verificationCode: 'EBU-VC-4471',
+            rating: { avg: 4.9, count: 37 }, photoUrl: PHOTO }),
     /* THE PRICE, ITEMISED. On the billed booking and the paid one, so both the
        "here is what you owe" and the "here is what you paid" paths render it —
        and deliberately NOT on EBU-PAST01, which stands in for a booking
@@ -742,13 +754,24 @@ app.get('/api/contact/track/:code', (q, r) => {
             virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
             checkoutUrl: 'https://checkout.paystack.com/stub' })
       : ((c === 'EBU-RATE01' || c === 'EBU-PAST01') ? { status: 'paid', amount: 25000 } : null),
-    /* TWO rateable bookings, not one. With a single one there was no way to
-       leave a half-picked rating on one job and open another — which is the
-       whole shape of the bug where `state.rateStars` followed the client to a
-       different professional. RATE02 is deliberately never rated, so its form
-       is always fresh. */
-    rateable: c === 'EBU-RATE01' || c === 'EBU-RATE02',
-    rated: c === 'EBU-RATE01' ? RATED : false } });
+    /* RATEABLE FOLLOWS THE STAGE, the way the real API does: a job can be
+       rated once the work is finished and has not been rated yet.
+       Hardcoding it to two codes meant EVERY other finished booking — the
+       paid one, the closed one — reported `rateable: false`, so the screens
+       that offer a rating on a finished job were only ever exercised on the
+       two fixtures named after the feature. The completion screen was the one
+       that found it: on EBU-PAID01 it drew "Done" where it should have drawn
+       "Rate your experience", because the fixture said an eight-hour-old paid
+       job could not be rated.
+
+       TWO rateable bookings still matter and both are still here (RATE01
+       completed, RATE02 closed): with a single one there was no way to leave a
+       half-picked rating on one job and open another, which is the whole shape
+       of the bug where `state.rateStars` followed the client to a different
+       professional. */
+    rated: c === 'EBU-RATE01' ? RATED : (listed ? !!listed.rated : false),
+    rateable: ['completed', 'awaiting_payment', 'paid', 'closed'].indexOf(stage) !== -1
+      && !(c === 'EBU-RATE01' ? RATED : (listed ? !!listed.rated : false)) } });
 });
 
 let THREAD = [

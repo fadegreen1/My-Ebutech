@@ -2027,6 +2027,12 @@
         icon('i-repeat') + ' Book ' + esc(d.assignedWorker.name.split(' ')[0]) + ' again</button>';
     }
 
+    /* THE ENDING, over the top of all of it, once. Last in the markup so it
+       paints above without needing a z-index argument, and OUTSIDE nothing:
+       the booking page underneath is complete and correct on its own, which is
+       what somebody sees the moment they close this. See jobDoneOverlay. */
+    if (jobDoneDue(code, d)) h += jobDoneOverlay(code, d);
+
     return h;
   }
 
@@ -2158,6 +2164,111 @@
     '</div><div class="rule" style="margin:16px 0"></div>';
   }
 
+  /* ── The ending ───────────────────────────────────────────────────────────
+   *
+   * A booking that is finished AND settled gets one full screen saying so,
+   * naming the person who did the work, with the rating ask on it. It plays
+   * once per booking per browser and then never again.
+   *
+   * WHY `paid` AND NOT `completed`, which is the whole design. The lifecycle
+   * is completed → awaiting_payment → paid → closed, and "completed" means the
+   * WORK is done — which on most jobs is the moment a bill appears. A screen
+   * reading "Job completed · Thanks for using EBUTECH" over an unpaid ₦25,000
+   * congratulates somebody for owing money. This product has already made that
+   * exact mistake once, in the price block that told a client who had paid
+   * that their breakdown was still coming, and for the same reason: a stage
+   * read as the wrong kind of "done".
+   *
+   * WHAT IT DOES NOT DO is replace anything. The booking page underneath keeps
+   * its receipt, its breakdown, "Book them again" and the rating card — and
+   * the rating offered here is that same card, scrolled to, rather than a
+   * second rating form to drift out of step with the first.
+   *
+   * SEEN-ONCE IS LOCAL, and deliberately so: "has this browser shown you the
+   * thank you" is not a fact about a person, and its worst failure is one
+   * extra thank you after clearing site data. The rating itself is on the
+   * server, which is the half that matters — somebody who rates on their phone
+   * is never asked again here, because `rated` comes back true.
+   */
+  var DONE_KEY = 'ebutech_job_done_seen_v1';
+  var DONE_MAX = 50;
+
+  function doneSeen() {
+    try {
+      var raw = localStorage.getItem(DONE_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function markDoneSeen(code) {
+    try {
+      var list = doneSeen();
+      if (list.indexOf(code) !== -1) return;
+      // Newest first, so the cap drops the oldest — this list only ever grows.
+      localStorage.setItem(DONE_KEY, JSON.stringify([code].concat(list).slice(0, DONE_MAX)));
+    } catch (e) { /* a browser refusing storage shows it twice; nothing worse */ }
+  }
+
+  /** Should the thank you play for this booking right now? */
+  function jobDoneDue(code, d) {
+    if (!d || !code) return false;
+    if (d.stage !== 'paid' && d.stage !== 'closed') return false;
+    /* Already rated means the ending already happened for them, from the card
+       at the bottom of the booking page. Replaying it is noise, not a moment. */
+    if (d.rated) return false;
+    return doneSeen().indexOf(code) === -1;
+  }
+
+  function jobDoneOverlay(code, d) {
+    var w = d.assignedWorker || null;
+    var svc = d.service || d.serviceCategory || '';
+    var rating = w && w.rating;
+
+    return '<div class="jd" role="dialog" aria-modal="true" aria-label="Job completed">' +
+      '<div class="jd-top">' +
+        '<button class="icon-btn" data-done-close="' + esc(code) + '" aria-label="Close">' +
+          icon('i-close') + '</button>' +
+      '</div>' +
+      '<div class="jd-body">' +
+        '<span class="jd-mark">' + icon('i-tick') + '</span>' +
+        '<h1 class="jd-title">Job completed</h1>' +
+        '<p class="jd-sub">' +
+          (svc ? esc(svc) + ' is done. Thanks for using EBUTECH.' : 'Thanks for using EBUTECH.') +
+        '</p>' +
+        (w && w.name
+          ? '<div class="jd-pro">' +
+              avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md') +
+              '<span class="jd-pro-body">' +
+                '<span class="jd-pro-name">' + esc(w.name) + '</span>' +
+                '<span class="jd-pro-meta">' +
+                  /* VERIFIED IS A STATEMENT ABOUT THE ASSIGNMENT, not a badge
+                     decided here: EBUTECH only ever assigns a verified
+                     professional, so a worker on a finished booking is one by
+                     definition. There is no unverified case to get wrong. */
+                  icon('i-shield', 'jd-shield') + 'Verified' +
+                  (w.profession ? ' · ' + esc(w.profession) : '') +
+                '</span>' +
+              '</span>' +
+              (rating && rating.avg
+                ? '<span class="jd-star">' + icon('i-star') +
+                  '<span>' + esc(Number(rating.avg).toFixed(1)) + '</span></span>'
+                : '') +
+            '</div>'
+          : '') +
+      '</div>' +
+      '<div class="jd-actions">' +
+        (d.rateable
+          ? '<button class="btn" data-done-rate="' + esc(code) + '">Rate your experience</button>' +
+            /* THE SECOND BUTTON EXISTS SO THE FIRST IS A CHOICE. A one-button
+               screen whose button is "rate" makes rating the price of leaving,
+               which is how a five-star average stops meaning anything. */
+            '<button class="btn btn-quiet" data-done-close="' + esc(code) + '">Not now</button>'
+          : '<button class="btn" data-done-close="' + esc(code) + '">Done</button>') +
+      '</div>' +
+    '</div>';
+  }
+
   /* ── Rating, inside the account ───────────────────────────────────────── */
   function rateCard(code) {
     /* THE STARS BELONG TO ONE BOOKING, and `state.rateStars` is a single
@@ -2185,7 +2296,11 @@
         'data-star="' + i + '" aria-label="' + i + ' star' + (i === 1 ? '' : 's') + '">' +
         icon('i-star') + '</button>';
     }
-    return '<div class="card">' +
+    /* An id, so the completion screen's "Rate your experience" has somewhere to
+       land: it closes and scrolls to this, rather than opening a second rating
+       form that would be a second place for the stars, the comment box and the
+       endpoint to drift apart. */
+    return '<div class="card" id="rateCard">' +
       '<div class="group-title" style="margin:0 0 4px 0">How did it go?</div>' +
       '<p class="hint" style="margin-bottom:10px">Your rating decides who EBUTECH sends next time.</p>' +
       '<div class="rate-stars" role="radiogroup" aria-label="Your rating">' + stars + '</div>' +
@@ -4545,12 +4660,36 @@
    * FORGETTING IT lands on this same pad with a token from the emailed link
    * (`#/payment-pin/<token>`) instead of a current PIN. Same two steps, same
    * dots, one different endpoint.
+   *
+   * `step: null` MEANS "NOT DECIDED YET", and that is load-bearing. This state
+   * lives in memory and `#/payment-pin` is a real address, so a refresh, a
+   * bookmark or a shared link arrives with the keypad on screen and nothing
+   * behind it. It used to guess twice over, and both guesses were wrong:
+   *
+   *   · `pin.step` fell back to 'new', so somebody who HAS a PIN was shown
+   *     "Choose a PIN" — the create flow, which never asks for the old one.
+   *   · `pin.changing` was undefined, so the close control read it as "not
+   *     changing" and put them on EBUPAY, a screen they had never been on.
+   *
+   * Which is the reported bug exactly: the keypad keeps coming back on every
+   * refresh and closing it does not go back. The pad now waits for the wallet
+   * rather than guessing, and closing it goes where it was OPENED FROM.
    */
   var pin = { step: null, entry: '', first: '', current: '', busy: false, error: null };
 
-  function startPin(thenPay) {
+  /* WHERE THE PAD WAS OPENED FROM, remembered rather than inferred. It was
+     inferred from `pin.changing` — "you are changing a PIN, so you must have
+     come from Payment settings" — which is true of one of the three doors into
+     this screen and a guess about the other two. */
+  function pinOrigin() {
+    var v = state.view;
+    return (!v || v === 'payment-pin') ? 'payment-settings' : v;
+  }
+
+  function startPin(thenPay, from) {
     var w = state.wallet || {};
     pin = {
+      from: from || pinOrigin(),
       step: w.hasPin ? 'current' : 'new',
       entry: '', first: '', current: '', busy: false, error: null,
       changing: !!w.hasPin,
@@ -4579,10 +4718,91 @@
     if (!w.hasPin) return startPin(code);
 
     pin = {
+      from: pinOrigin(),
       step: 'pay', entry: '', first: '', current: '', busy: false, error: null,
       changing: false, thenPay: null, code: code, amount: amount,
     };
     go('payment-pin');
+  }
+
+  /* ── Forgot the PIN ───────────────────────────────────────────────────────
+   *
+   * SENDING AN EMAIL IS NOT A TAP TARGET. This was one row that posted the
+   * moment it was pressed, and every press sent mail — so a row somebody
+   * pressed twice because nothing visible happened put two emails in their
+   * inbox, and a row pressed idly out of curiosity sent one they never wanted.
+   *
+   * WORSE THAN NOISE, THOUGH: `startPinReset` mints a fresh token and RETIRES
+   * the previous one. So the second email does not merely repeat the first —
+   * it kills it. Somebody who pressed twice and then opened the first message
+   * (the one at the top of a mail app that sorts oldest-first, or simply the
+   * one they saw arrive) followed a link that was already dead, and the screen
+   * it lands on says the link expired. For a control they pressed thirty
+   * seconds ago that reads as the product being broken.
+   *
+   * So: a confirmation naming the address, and then a cooldown that says the
+   * link is already out rather than quietly minting another. The server's
+   * limiter (five an hour, routes/clientRoutes.js) is the backstop for a
+   * hostile client; this is the part that stops an honest one doing it by
+   * accident.
+   */
+  var pinForgotAt = 0;
+  var FORGOT_COOLDOWN = 3 * 60 * 1000;
+
+  function forgotPin(rowEl) {
+    var since = Date.now() - pinForgotAt;
+    if (pinForgotAt && since < FORGOT_COOLDOWN) {
+      /* ALREADY SENT, and saying so is the whole point: asking again is what
+         breaks the link they already have. */
+      var mins = Math.max(1, Math.ceil((FORGOT_COOLDOWN - since) / 60000));
+      toast('The link is already on its way. Check your email, or ask again in '
+        + mins + (mins === 1 ? ' minute.' : ' minutes.'), 'ok');
+      return;
+    }
+
+    var email = ((state.client || {}).email || '').trim();
+    sheet({
+      title: 'Email a link to change your PIN?',
+      /* THE ADDRESS, because it is the only thing that makes this decision a
+         real one: somebody whose account carries an old address needs to find
+         that out here rather than by waiting for mail that cannot arrive. */
+      text: (email ? 'We will send it to ' + email + '. ' : '')
+        + 'The link works once and lasts an hour, and it replaces any link we '
+        + 'sent you before.',
+      confirm: 'Send the link',
+      cancel: 'Not now',
+    }).then(function (ok) {
+      if (ok === null) return;
+      if (rowEl) rowEl.disabled = true;
+      api('POST', CLIENT + '/wallet/pin/forgot', {})
+        .then(function (d) {
+          pinForgotAt = Date.now();
+          toast((d && d.message) || 'Check your email.', 'ok');
+        })
+        .catch(function (e) { toast(e.message || 'Could not send the link.', 'error'); })
+        .then(function () { if (rowEl) rowEl.disabled = false; });
+    });
+  }
+
+  /**
+   * A COLD OPEN ON THE KEYPAD: a refresh, a bookmark, a back button, or the
+   * hash pasted into another tab.
+   *
+   * The wallet decides which flow this is, and it must not be guessed at while
+   * the answer is in flight — guessing showed a create flow to somebody who
+   * already had a PIN, which skips proving the old one and is the difference
+   * between a lock and a doorstop. So the pad renders its waiting state until
+   * this resolves. `from` stays at the default, Payment settings: there is no
+   * history to read on a cold open, and Payment settings is the screen that
+   * owns the PIN.
+   */
+  function resumePin() {
+    loadWallet().then(function () {
+      // Somebody started typing on the waiting pad, or the reset link landed
+      // first. Either way the flow is already decided; leave it alone.
+      if (pin.step || pin.resetToken) return;
+      startPin(null, 'payment-settings');
+    });
   }
 
   /**
@@ -4596,6 +4816,7 @@
    */
   function setupResetPin(token) {
     pin = {
+      from: 'payment-settings',
       step: 'new', entry: '', first: '', current: '', busy: false, error: null,
       changing: false, thenPay: null, resetToken: token,
     };
@@ -4609,7 +4830,19 @@
 
   function viewPaymentPin() {
     if (state.param && pin.resetToken !== state.param) setupResetPin(state.param);
-    if (!pin.step) { pin.step = 'new'; }
+
+    /* NOT DECIDED YET. `resumePin()` is fetching the wallet, and until it
+       answers this screen does not know whether it is asking for a new PIN or
+       for the current one. It used to answer "new" and carry on, which is the
+       one answer that is unsafe to be wrong about.
+
+       The pad is drawn dead rather than replaced by a spinner in the middle of
+       nothing: the close control has to be here on the first frame — this is
+       the screen somebody lands on after a refresh — and the keys sitting
+       there greyed for a moment reads as a keypad waking up, where an empty
+       screen that becomes a keypad reads as a glitch. */
+    if (!pin.step) return pinWaiting();
+
     var copy = pin.step === 'pay'
       /* THE AMOUNT AND THE JOB, on the screen where the money actually leaves.
          A keypad that says only "Enter your PIN" is a keypad somebody can be
@@ -4653,6 +4886,35 @@
         }).join('') +
       '</div>' +
       (pin.busy ? '<p class="pin-busy">Saving…</p>' : '') +
+    '</div>';
+  }
+
+  /**
+   * The pad before it knows what it is asking for. Same shape, same close
+   * control, keys inert — so nothing moves when the answer lands except the
+   * title and the keys coming alive.
+   */
+  function pinWaiting() {
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+    return '<div class="pin-screen is-waiting">' +
+      '<div class="pin-top">' +
+        '<button class="icon-btn pin-x" data-pin-cancel aria-label="Cancel">' + icon('i-close') + '</button>' +
+      '</div>' +
+      '<div class="pin-head">' +
+        '<span class="pin-lock">' + icon('i-key') + '</span>' +
+        '<h1 class="pin-title">Payment PIN</h1>' +
+        '<p class="pin-sub">One moment.</p>' +
+      '</div>' +
+      '<div class="pin-dots"><span class="pin-dot"></span><span class="pin-dot"></span>' +
+        '<span class="pin-dot"></span><span class="pin-dot"></span></div>' +
+      '<p class="pin-error">&nbsp;</p>' +
+      '<div class="pin-pad" aria-hidden="true">' +
+        keys.map(function (k) {
+          if (!k) return '<span class="pin-key is-blank"></span>';
+          if (k === 'del') return '<span class="pin-key pin-del">' + icon('i-back') + '</span>';
+          return '<span class="pin-key">' + k + '</span>';
+        }).join('') +
+      '</div>' +
     '</div>';
   }
 
@@ -4715,7 +4977,7 @@
       // Straight back into the payment this PIN was created for, if there was
       // one. `startPayPin` re-reads the fresh wallet, so hasPin is true now.
       if (pin.thenPay) { startPayPin(pin.thenPay); return; }
-      go(pin.changing ? 'payment-settings' : 'ebupay');
+      go(pin.from || 'payment-settings');
     }).catch(function (e) {
       pin.busy = false;
       /* A DEAD LINK IS NOT A RETRY. Every other failure here is worth another
@@ -5021,18 +5283,16 @@
       t.setAttribute('aria-selected', String(!!tab && t.dataset.view === tab));
     });
 
-    /* THE TOP BAR MARKS ITSELF TOO. "Book a service" and the bell each lead
-       to one screen, and pressing either while already on that screen is
-       correctly a no-op — but nothing said so, to a screen reader or to
-       anybody else. `aria-current` is the right answer for both: it is what a
-       screen reader announces, and it is what tells a control sweep the
-       difference between a button that is deliberately inert here and one
-       that is broken. */
-    var cta = document.querySelector('.topbar [data-go="book"]');
-    if (cta) {
-      if (state.view === 'book') cta.setAttribute('aria-current', 'page');
-      else cta.removeAttribute('aria-current');
-    }
+    /* THE TOP BAR MARKS ITSELF TOO. The bell leads to one screen, and pressing
+       it while already on that screen is correctly a no-op — but nothing said
+       so, to a screen reader or to anybody else. `aria-current` is the right
+       answer: it is what a screen reader announces, and it is what tells a
+       control sweep the difference between a button that is deliberately inert
+       here and one that is broken.
+
+       "Book a service" was the other half of this and has left the bar
+       entirely (views/pages/account.ejs) — Home offers it under the search
+       field, which is one place rather than two. */
     var bell = document.getElementById('bellBtn');
     if (bell) {
       if (state.view === 'alerts') bell.setAttribute('aria-current', 'page');
@@ -5174,6 +5434,11 @@
     }
     if (view === 'wallet-receipt' && param) loadWalletEntry(param).then(render);
     if (view === 'payment-settings') loadWallet().then(render);
+    /* THE KEYPAD ON A COLD OPEN. `param` is the emailed reset token, which
+       carries its own flow and needs no wallet; anything else arriving here
+       with no step is a refresh or a bookmark, and the wallet is what decides
+       whether this is a first PIN or a change. See resumePin. */
+    if (view === 'payment-pin' && !param && !pin.step) resumePin();
     /* Pay a job needs both halves and neither is guaranteed: the bookings list
        is loaded at boot but a cold open on this screen has none, and the
        balance decides which rows say "EBUPAY covers this". */
@@ -5498,15 +5763,8 @@
     if (t.closest('[data-pin-set]')) { startPin(); return; }
     var forgotEl = t.closest('[data-pin-forgot]');
     if (forgotEl) {
-      /* DISABLED WHILE IT FLIES. One tap is one email; a double tap mints a
-         second token and retires the first, so the link in the inbox somebody
-         is about to open would already be dead. */
       if (forgotEl.disabled) return;
-      forgotEl.disabled = true;
-      api('POST', CLIENT + '/wallet/pin/forgot', {})
-        .then(function (d) { toast((d && d.message) || 'Check your email.', 'ok'); })
-        .catch(function (e) { toast(e.message || 'Could not send the link.', 'error'); })
-        .then(function () { forgotEl.disabled = false; });
+      forgotPin(forgotEl);
       return;
     }
     var payEl = t.closest('[data-pay-wallet]');
@@ -5520,7 +5778,12 @@
       /* Abandoning a reset drops the token with it, so the pad cannot be
          re-entered from a stale hash by the back button. */
       if (pin.resetToken) { pin.resetToken = null; go('payment-settings'); return; }
-      go(pin.changing ? 'payment-settings' : 'ebupay');
+      /* THE SCREEN IT WAS OPENED FROM, recorded at the tap. This read
+         `pin.changing ? 'payment-settings' : 'ebupay'`, which is a guess that
+         a create flow was started from the wallet — so anybody creating a
+         first PIN from Payment settings pressed the close control and landed
+         on EBUPAY instead of back where they were. */
+      go(pin.from || 'payment-settings');
       return;
     }
 
@@ -5646,6 +5909,28 @@
       // enables the submit button, and the comment box is empty at this point
       // in the flow, so there is no typing to interrupt.
       render();
+      return;
+    }
+
+    /* THE COMPLETION SCREEN'S TWO CONTROLS. Both mark it seen, because closing
+       it IS the acknowledgement — "Not now" is a real answer and asking again
+       tomorrow would not make it a better one. See jobDoneOverlay. */
+    var doneClose = t.closest('[data-done-close]');
+    if (doneClose) {
+      markDoneSeen(doneClose.dataset.doneClose);
+      render();
+      return;
+    }
+    var doneRate = t.closest('[data-done-rate]');
+    if (doneRate) {
+      markDoneSeen(doneRate.dataset.doneRate);
+      render();
+      /* AFTER the render that removes the overlay, or there is nothing to
+         scroll to yet. `block: 'center'` rather than the default, so the stars
+         land in the middle of the screen instead of at the very top edge with
+         the comment box below the fold. */
+      var card = document.getElementById('rateCard');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 

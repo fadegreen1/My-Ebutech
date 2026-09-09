@@ -150,6 +150,8 @@ const STATES = [
    bring it to life. Anything not on this list and not matched is a finding. */
 const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .btn:hover', 'hover state'],
+  ['[data-portal] .jd-actions .btn-quiet:hover', 'hover state'],
+  ['[data-portal] .pin-screen.is-waiting .pin-key:hover', 'hover state'],
 
   /* THE REFUSAL, PROVEN SOMEWHERE ELSE. Nothing on a working stub refuses, so
      this state is unreachable by a sweep that walks every screen once. Driving
@@ -602,6 +604,14 @@ function scopedSelectors(cssText) {
     await pressPin(['1']);                    // a dot lit → .pin-dot.is-on
     await page.waitForTimeout(150);
   });
+  /* THE WALLET DECIDES HOW MANY STEPS THE PAD HAS, so the fixture is pinned
+     before the sequence rather than assumed. A wallet with a PIN opens on
+     "Enter your current PIN" and the flow is three steps; without one it is
+     two. This sequence needs the mismatch to land on the LAST pair, so it
+     pins the two-step flow — and it has to, now that a cold open reads the
+     wallet instead of defaulting to "Choose a PIN". */
+  await page.goto(BASE.replace(/\/account$/, '') + '/__wallet/nopin',
+    { waitUntil: 'domcontentloaded' });
   await visit('#/payment-pin', async () => {
     /* A REAL RELOAD FIRST. `visit` navigates by hash, and a hash that has not
        changed is not a navigation at all — the keypad's `pin` object survives,
@@ -615,6 +625,48 @@ function scopedSelectors(cssText) {
     await pressPin(['9', '9', '9', '9']);     // mismatch → .pin-dots.is-wrong
     await page.waitForTimeout(400);
   });
+  await page.goto(BASE.replace(/\/account$/, '') + '/__wallet/pin',
+    { waitUntil: 'domcontentloaded' });
+
+  /* THE KEYPAD BEFORE IT KNOWS WHAT IT IS ASKING FOR. A cold open on
+     `#/payment-pin` renders the waiting pad while the wallet answers, and it
+     is gone a few hundred milliseconds later — so it has to be sampled inside
+     that window rather than after the usual settle. The route is intercepted
+     and held instead of raced: a `waitForTimeout(120)` here would pass on this
+     machine and fail on a fast one, or the reverse. */
+  {
+    let release;
+    const held = new Promise((r) => { release = r; });
+    await page.route('**/api/client/wallet', async (route) => {
+      await held;
+      /* The reload below cancels whichever wallet request was in flight at the
+         time, and a cancelled route is already handled by the time this
+         resumes — continuing it then throws and takes the process with it. */
+      try { await route.continue(); } catch (e) { /* navigated away from it */ }
+    });
+    /* A REAL RELOAD, not a hash navigation. `page.goto` to a URL that differs
+       only in its fragment is a same-document navigation, so the keypad's
+       `pin` object survives from the visits above — `pin.step` is already set,
+       `resumePin()` never runs, and the waiting state never renders. Holding
+       the wallet across the whole call is then what leaves it on screen at
+       sample time. */
+    await visit('#/payment-pin', async () => {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.pin-screen.is-waiting', { timeout: 5000 });
+    });
+    release();
+    await page.unroute('**/api/client/wallet');
+    await page.waitForTimeout(400);
+  }
+
+  /* THE COMPLETION SCREEN, which plays once per booking per browser and is
+     therefore invisible to a second sweep unless the record is cleared. Both
+     halves are sampled: the paid-and-unrated booking that draws it with a
+     rating ask, which is every rule in the block. */
+  await page.evaluate(() => {
+    try { localStorage.removeItem('ebutech_job_done_seen_v1'); } catch (e) { /* private mode */ }
+  });
+  await visit('#/booking/EBU-PAID01');
 
   /* An OPEN FAQ answer. Customer care's questions are <details>, so half the
      rules that style them — the full-strength question, the rotated chevron,

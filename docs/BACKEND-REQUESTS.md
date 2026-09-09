@@ -4625,3 +4625,111 @@ learn the product twice.
 
 **Reduced motion** is answered on both, and an ambient loop stops rather than
 speeding up.
+
+---
+
+## The completion moment — a client-side screen, no API change
+
+A booking that is finished AND settled now gets one full screen saying so,
+naming the professional and asking for a rating, on both surfaces. Recorded
+here because the app session cannot see this conversation and the two halves
+have to agree.
+
+**It fires at `paid` or `closed`, never at `completed`.** The lifecycle is
+`completed → awaiting_payment → paid → closed`, and `completed` means the WORK
+is finished, which on most jobs is the moment a bill appears. "Job completed ·
+Thanks for using EBUTECH" over an unpaid ₦25,000 congratulates somebody for
+owing money. This is the second time a stage has been read as the wrong kind of
+"done" here; the first was the price block telling a client who had already
+paid that their breakdown was still coming.
+
+**The three conditions, identical on both:** stage is `paid` or `closed`,
+`rated` is false, and the booking is not already in the seen-once record.
+
+**Seen-once is local and deliberately so.** `ebutech_job_done_seen_v1` —
+AsyncStorage in the app (`src/jobDone.ts`), `localStorage` on the website —
+capped at 50 codes, newest first. It is not a fact about a person and its worst
+failure is one extra thank you after a reinstall. The rating itself is on the
+server, which is the half that matters: `rated` coming back true is what stops
+the moment replaying across devices.
+
+**It replaces nothing.** The booking screen underneath keeps its receipt, its
+price breakdown, "Book them again" and its own rating control. The rating the
+completion screen offers is the SAME control — the app hands back to
+`RateSheet`, the website scrolls to `#rateCard` — so there is one rating
+implementation on each surface, not two.
+
+**No new fields.** Everything it draws is already on
+`GET /api/contact/track/:code`: `stage`, `rated`, `rateable`, `assignedWorker`
+(`name`, `profession`, `photoUrl`, `rating`), `service` / `serviceCategory`.
+
+**Verified** by `scripts/check-dead-css.js`, which now drives the overlay on
+`EBU-PAID01` rather than exempting its rules, and by a render probe at 390 and
+1440 asserting the copy, the two buttons, that "Rate" lands on the rating card,
+that reopening does not replay it, and that `awaiting_payment` never gets it.
+
+### Two stub fixtures were lying, and the completion screen is what found them
+
+Both in `scripts/account-stub.js`, both the same shape as the `amount` bug
+fixed last week: the detail endpoint invented data the bookings list already
+had.
+
+- **`assignedWorker` was always Chidi Obi.** So `EBU-PAID01`'s card said "Ngozi
+  Eze · Cleaner · 4.8" and the detail screen it opened said "Chidi Obi ·
+  Electrician · 4.9" — a disagreement the real API cannot produce. The
+  fixture's worker now wins where there is one.
+- **`rateable` was hardcoded to two codes.** Every other finished booking
+  reported `rateable: false`, so the screens that offer a rating on a finished
+  job were only ever exercised on the two fixtures named after the feature. It
+  now follows the stage, the way the real API does.
+
+---
+
+## Forgot the payment PIN — a confirmation and a cooldown, no API change
+
+`POST /api/client/wallet/pin/forgot` is unchanged, and its five-an-hour limiter
+(`walletPinResetLimiter`) stays as the backstop for a hostile client. What
+changed is both front ends, because an honest client could break their own link
+by accident:
+
+**`startPinReset` mints a new token and RETIRES the previous one.** So a second
+tap does not repeat the email, it kills the first one. Somebody who tapped
+twice and then opened the first message followed a link that was already dead,
+thirty seconds after asking for it.
+
+Both surfaces now ask before sending, naming the address the link will go to
+(so an account carrying an old address is found out here rather than by waiting
+for mail that cannot arrive), and answer a second tap inside **three minutes**
+with "the link is already on its way" instead of minting another.
+
+---
+
+## The payment keypad on a cold open — website fix, no API change
+
+`#/payment-pin` is a real address, and the keypad's state lives only in memory,
+so a refresh or a bookmark arrived with the pad on screen and nothing behind
+it. It guessed twice and both guesses were wrong: `pin.step` fell back to
+`'new'`, showing the CREATE flow (which never asks for the old PIN) to somebody
+who already had one; and `pin.changing` was undefined, so closing it landed on
+EBUPAY, a screen they had never been on.
+
+The pad now waits for `GET /api/client/wallet` before deciding — rendering a
+dimmed, inert version of itself with the close control live — and closing it
+goes to the screen it was OPENED FROM, recorded at the tap rather than inferred.
+
+The app had the same guess in a narrower form: `payment-pin.tsx` opened on
+"Choose a PIN" and corrected itself when the wallet landed, so four fast taps
+could enter the create flow and then be yanked back to `current` mid-pair. It
+waits too now.
+
+---
+
+## "Book a service" has left the account's top bar — website only
+
+`views/pages/account.ejs`. Home carries the same control directly under the
+search field, and the top bar follows you onto every screen in the account — so
+it was repeating the offer while somebody read a receipt, paid a bill or
+watched an electrician arrive, and it was the widest thing on the bar while it
+did it. The bell stays: nothing else on any screen reaches notifications.
+
+The app never had one, so there is nothing to port.
