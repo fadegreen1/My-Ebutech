@@ -288,7 +288,7 @@ job duration.
 | # | State | Trigger | Who | Notifications |
 |---|-------|---------|-----|---------------|
 | 1 | `pending` | Client submits booking | Client | Client: "request received, assigning a worker". Admin: "new service request". **(already built)** |
-| 2 | `assigned` | Admin assigns a worker | Admin | Client: "worker assigned, on his way" (email + in-app). Worker: "you've been assigned a job near you" (email + in-app). |
+| 2 | `assigned` | **The client picks one of two professionals the search found**, or an admin assigns by hand | Client or Admin | Client: "worker assigned, on his way" (email + in-app). Worker: "you've been assigned a job near you" (email + in-app). Identical either way — a client-chosen job must not be a quieter version of a dispatched one. |
 | 3 | `en_route` | Worker taps **On my way** | Worker | Client: "your professional is on the way (~ETA)". Must be done fast or the job is reassigned to another worker. |
 | 4 | `arrived` | Worker taps **I've arrived** | Worker | Client receives a **one-time arrival code / QR**. Worker is immediately shown the field to enter it. |
 | 5 | `in_progress` | Worker enters the client's code and it validates | Worker + Client confirm | Client sees a green **"Validated"** check. **This is when the job clock starts** (see §4). |
@@ -329,6 +329,31 @@ can call the worker directly; the worker's phone is on the tracker as soon as
 they are assigned.
 
 ---
+
+### 2b. Who reaches state 2 — the matcher
+
+Between states 1 and 2 the booking is *searching*, and that is now a real state
+with rules rather than a queue an admin works through.
+
+- **Two candidates at most**, drawn by the booking's category. **Major
+  profession first; sub-professions only when the major pass finds nobody** —
+  so somebody's second trade never outranks somebody's first.
+- **A worker holding a job they have not yet started is not eligible.** The line
+  is where the arrival code draws it (§4): eligible again at `in_progress`.
+  Enforced on the candidate query *and* on the admin's manual assignment.
+- **Never offered:** off duty, deactivated, never set a PIN, or already declined
+  this booking. The ring assigns the moment a face is dragged into the middle,
+  so there is no human on the phone to check.
+- **A decline returns the booking to state 1** and removes that worker from its
+  candidate list permanently.
+- **The search runs from both ends.** The client's phone polls while the ring is
+  on screen; a worker being activated, re-activated or coming back on duty
+  re-searches every open booking they could cover and pushes to the ones that
+  now have somebody. A sleeping phone cannot know a new professional exists.
+
+Staff assignment is unchanged and remains the fallback whenever the search finds
+nobody. Contract and rationale: `docs/BACKEND-REQUESTS.md`, "the radial becomes
+the matcher"; enforced by `scripts/check-radial-matcher.js`.
 
 ## 3. Worker onboarding & authentication
 

@@ -10,6 +10,16 @@ skilled services". A client books, a verified professional is assigned, the
 professional drives a job lifecycle to the client's door, the client pays
 EBUTECH, and the professional is paid out afterwards.
 
+**The client now picks their own professional.** An unassigned booking is
+matched by `utils/candidateMatcher.js` — major profession first, sub-profession
+only when the major pass finds nobody, never a worker mid-journey to another
+address — and `GET /api/contact/track/:code` carries the two people it found.
+The app draws them on a ring; `POST /api/contact/track/:code/choose` assigns the
+one the client drags into the middle. Staff assignment from the admin dashboard
+is unchanged and is still the fallback whenever the search finds nobody. The
+whole contract is in `docs/BACKEND-REQUESTS.md` under "the radial becomes the
+matcher", and `scripts/check-radial-matcher.js` enforces it.
+
 > **Working on the app?** Read `docs/PRODUCT-SPEC.md` (how the whole system
 > works) and `docs/BACKEND-REQUESTS.md` (live API contracts + the handoff
 > channel between the two repos). Then read the rule immediately below.
