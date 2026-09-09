@@ -2985,9 +2985,6 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 
-[data-portal] .mast-greet {
-  margin-top: 14px; font-size: 15px; font-weight: 400; color: var(--n300);
-}
 [data-portal] .mast-title { margin-top: 6px; }
 [data-portal] .mast .mast-title:first-child { margin-top: 14px; }
 
@@ -3809,14 +3806,27 @@ button.pill:hover { border-color: var(--gold-line); }
  * So the width is stated as what it actually is — the column plus both pulls —
  * and the margin lives here beside it rather than in a template, so the two
  * halves of one measurement cannot drift apart again. */
+/* A PILL, AND THE FIRST THING ON THE SCREEN.
+   It was a full-bleed band pulled out to both edges with a hairline above and
+   below — the shape of a table row, not of a control — and it sat below a
+   greeting and a 40pt first name, so the thing people open this screen to use
+   was a third of the way down it. The greeting is gone (see the masthead) and
+   the bar has moved into the space it left.
+   Taller as well: 15px of padding on a 15px line is a 46px target, and this is
+   the one control on Home everybody touches. */
 [data-portal] .isearch {
-  display: flex; align-items: center; gap: 11px;
-  width: calc(100% + var(--sp-wrap-x) * 2);
-  margin: 0 calc(var(--sp-wrap-x) * -1); padding: 15px var(--sp-wrap-x);
-  background: rgba(255, 255, 255, 0.05);
-  border: 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+  display: flex; align-items: center; gap: 12px;
+  width: 100%;
+  margin: 4px 0 0; padding: 17px 20px;
+  min-height: 56px;
+  background: var(--s-sunken);
+  border: 1px solid var(--e-hair);
+  border-radius: var(--radius-pill);
   text-align: left; font-family: inherit; cursor: pointer;
+  transition: border-color var(--motion-control) var(--ease),
+              background-color var(--motion-control) var(--ease);
 }
+[data-portal] .isearch:hover { border-color: var(--e-line); }
 [data-portal] .isearch svg { width: 18px; height: 18px; color: var(--n300); flex: 0 0 auto; }
 [data-portal] .isearch-ph { font-size: 15px; font-weight: 400; color: var(--n300); }
 

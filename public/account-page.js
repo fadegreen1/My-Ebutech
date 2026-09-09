@@ -823,7 +823,7 @@
        somebody who does not know what to search for gets started. */
     var hp = getHomePrefs();
 
-    return homeMast(c) +
+    return homeMast() +
       '<div class="rule is-strong"></div>' +
       homeVerify(c) +
       (hp.live ? homeLive(live) : '') +
@@ -1055,8 +1055,7 @@
   /* The masthead. Every tab opens this way — the brand eyebrow, whatever
      belongs opposite it, then the title. It is what makes four different
      screens read as one product rather than four pages. */
-  function homeMast(c) {
-    var named = c && c.fullName;
+  function homeMast() {
     /* NO EYEBROW, NO BELL. The app's masthead carries both because a native
        screen has no chrome above it to hold them; this page has a sticky top
        bar that is always reachable, which is strictly better than the app's,
@@ -1070,12 +1069,17 @@
        controls filtered but re-finds them unfiltered — so every finding on
        this screen was attributed to the wrong control. Markup rendered only
        to be hidden is markup nobody can account for later. */
-    return '<div class="mast">' +
-      (named
-        ? '<div class="mast-greet">' + esc(greeting()) + ',</div>' +
-          '<h1 class="mast-title">' + esc(firstName(c)) + '</h1>'
-        : '<h1 class="mast-title">' + esc(greeting()) + '</h1>') +
-    '</div>';
+    /* NO GREETING AND NO NAME. Home opened with "Good morning," and the
+       client's own first name in 40pt — a third of the screen spent telling
+       somebody what time of day it is and what they are called, above the
+       search field they came to use. It was asked for and it is right: the
+       screen is for booking a service, and the first thing on it should be
+       the way to book one.
+
+       `greeting()` and `firstName()` are still used by the worker portal's
+       masthead, which is a different argument: a worker opens their panel to
+       start a shift, not to search. */
+    return '';
   }
 
   /* Verify your email. A BLOCK, not a modal: a dialog on every visit is
