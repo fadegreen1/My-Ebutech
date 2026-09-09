@@ -57,19 +57,21 @@ const PORTALS = [
     base: 'http://localhost:4601/account',
     token: 'ebutech_client_token',
     screens: [
+      /* THE FIVE TAB DESTINATIONS, and everything else. This list used to have
+         eleven screens in the `full` column on an argument about places and
+         tasks; the app pushes every one of them, so the browser was wrapping a
+         list somebody had gone there to read in a wordmark, a CTA, a bell and
+         five tabs. `check-app-parity.js` derives the answer from the app's
+         route folders now — this table is the second opinion that catches a
+         screen whose SHELL disagrees with what it was told to show. */
       ['home', 'full'], ['bookings', 'full'], ['chats', 'full'],
       ['ebupay', 'min'], ['account', 'min'],
-      ['booking/EBU-BILL01', 'full'], ['pro/EBU-WEB001', 'full'],
-      ['categories', 'full'], ['category/cat-web', 'full'], ['search', 'full'],
-      ['alerts', 'full'], ['notifications', 'full'], ['pay', 'full'],
-      ['wallet-history', 'full'], ['wallet-receipt/w1', 'full'],
-      /* READING SCREENS KEEP THE BAR. Both were briefly `off`, and
-         check-tab-autohide.js is what found it: `#/care` is the screen it uses
-         to measure the scroll rule, and a screen with no bar cannot
-         demonstrate one sliding. You finish an answer and then go somewhere,
-         which is what the bar is for, and `autoHideTabs` already gets it out
-         of the way while you read. */
-      ['legal', 'full'], ['care', 'full'],
+
+      ['booking/EBU-BILL01', 'off'], ['pro/EBU-WEB001', 'off'],
+      ['categories', 'off'], ['category/cat-web', 'off'], ['search', 'off'],
+      ['alerts', 'off'], ['notifications', 'off'], ['pay', 'off'],
+      ['wallet-history', 'off'], ['wallet-receipt/w1', 'off'],
+      ['legal', 'off'], ['care', 'off'],
       ['chat/EBU-WEB001', 'off'], ['payment-pin', 'off'], ['book', 'off'],
       ['settings', 'off'], ['home-settings', 'off'], ['payment-settings', 'off'],
       ['profile', 'off'], ['addresses', 'off'], ['security', 'off'],
@@ -81,7 +83,7 @@ const PORTALS = [
     token: 'ebutech_worker_token',
     screens: [
       ['home', 'full'], ['jobs', 'full'], ['earnings', 'full'], ['chats', 'full'],
-      ['job/j-billing', 'full'], ['notifications', 'full'], ['profile', 'full'],
+      ['job/j-billing', 'off'], ['notifications', 'off'], ['profile', 'off'],
       ['settings', 'off'], ['payout', 'off'], ['id', 'off'],
       /* A CONVERSATION IS REACHED BY CLICKING, not by URL. The worker's router
          only accepts a 24-hex ObjectId as a chat param and the stub's

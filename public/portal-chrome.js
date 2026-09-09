@@ -26,36 +26,33 @@
 
   /* ══ WHAT THE SHELL DOES ON EACH SCREEN ═══════════════════════════════════
    *
-   * The interface should adapt to what somebody is DOING, rather than keeping
-   * every control on screen at all times. Before this there was no system for
-   * that, just three one-off answers that did not agree with each other:
+   * THE APP DECIDES THIS, NOT THIS FILE. In the mobile app a screen is either
+   * inside `app/(client)/(tabs)/` — a tab destination, which keeps the bottom
+   * bar — or it is PUSHED over the whole tab navigator, which takes both bars
+   * away. There is no third case and no judgement involved. This table is that
+   * structure written out for the browser, and nothing more.
    *
-   *   · `body[data-view="ebupay"]` and `="account"` stripped the top bar
-   *   · `body.bare` stripped everything, on the worker's settings, at EVERY
-   *     width
-   *   · `body.chat-open` stripped everything, on a conversation, on PHONES
-   *     ONLY — "on a desktop the rail is the navigation and there is nothing
-   *     to get out of the way of"
+   * IT USED TO BE A JUDGEMENT, and the judgement was wrong. The rule here was
+   * "a PLACE you navigate from keeps the bar, a TASK you complete and leave
+   * sheds it", which sounded right and put Browse, a category, search, a
+   * professional, a booking and the wallet history in the `full` column. The
+   * app pushes every one of them. So the same person, doing the same thing,
+   * met two different products: tapping Electrical in the app gave a full
+   * screen of services, and tapping it in the browser left a wordmark, a Book
+   * a service button, a bell and five tabs around a list they had gone there
+   * to read. It was reported from a phone, with a screenshot, and it is the
+   * kind of thing an argument in a comment is very good at hiding.
    *
-   * The last of those states the right rule, so it is the one that wins: a
-   * focused screen sheds the shell on a phone and keeps the rail on a desktop,
-   * where there is no competition for the space and losing the navigation is
-   * a bigger loss than the focus is a gain.
+   * `scripts/check-app-parity.js` now reads the app's route folders directly
+   * and fails if this table and that structure disagree, so the argument
+   * cannot come back.
    *
-   * THREE STATES, and every screen in both portals is one of them.
+   * THREE STATES:
    *
-   *   full   the top bar and the tabs. A place you navigate FROM.
-   *   min    the tabs, and a top bar collapsed to its safe-area inset. A root
-   *          screen that a brand, a booking CTA and a bell add nothing to.
-   *   off    neither. A TASK you complete and leave.
-   *
-   * THE LINE BETWEEN `full` AND `off` is "a place" against "a task", not
-   * "shallow" against "deep". A booking, a professional, a category and the
-   * wallet history are all deep and all stay `full`: they are places, you
-   * arrived to look around, and the bar is how you go somewhere else. A form,
-   * a conversation, a PIN keypad and settings are tasks: the bar is either
-   * irrelevant while you are in one or actively dangerous, as it was sitting
-   * directly under the worker's sign-out row.
+   *   full   the top bar and the tabs. A tab destination.
+   *   min    the tabs, and a top bar collapsed to its safe-area inset. A tab
+   *          destination whose own content already says where you are.
+   *   off    neither. Anything the app pushes.
    *
    * A SCREEN MARKED `off` MUST CARRY ITS OWN WAY BACK, and its own
    * `env(safe-area-inset-top)` padding for it, because the top bar was
@@ -65,49 +62,55 @@
    */
   var CHROME = {
     account: {
-      /* Root tabs whose top bar says nothing they do not. EBUPAY opens with a
-         balance that has to be read in one glance; the account opens with a
-         face and a name, and the bell is a row on it. */
+      /* THE FIVE TAB DESTINATIONS, and nothing else, keep a bar. EBUPAY and
+         the account keep the tabs and collapse the top bar to its safe-area
+         inset: one opens with a balance that has to be read in a glance, the
+         other with a face and a name, and a wordmark plus a booking CTA plus a
+         bell adds nothing to either. */
       ebupay: 'min',
       account: 'min',
 
-      /* Tasks. */
-      chat: 'off',           // a reply, with a composer on the bottom edge
-      'payment-pin': 'off',  // four digits, full-screen, nothing else to do
-      book: 'off',           // a form; the same reasoning as /apply
-      settings: 'off',       // arrived on purpose, and Delete account is on it
+      /* EVERYTHING ELSE. See the note above the table: these are the screens
+         the app PUSHES, and a pushed screen in the app has neither bar. */
+      categories: 'off',
+      category: 'off',
+      search: 'off',
+      pro: 'off',
+      booking: 'off',
+      alerts: 'off',
+      notifications: 'off',
+      pay: 'off',
+      'wallet-history': 'off',
+      'wallet-receipt': 'off',
+      chat: 'off',
+      'payment-pin': 'off',
+      book: 'off',
+      settings: 'off',
       'home-settings': 'off',
       'payment-settings': 'off',
       profile: 'off',
       addresses: 'off',
       security: 'off',
+      legal: 'off',
+      care: 'off',
     },
     worker: {
-      chat: 'off',           // was the ONE conversation in the product that
-                             // kept both bars, so the composer and the tabs
-                             // stacked on the bottom edge
+      /* Home, Jobs, Earnings and EBUCHAT are the four tabs. Everything below
+         is pushed in the app. */
+      job: 'off',
+      notifications: 'off',
+      profile: 'off',
+      /* THE OLD PATH, kept alive because links to it are loose in the world
+         (worker-dashboard.js resolves `account` to viewProfile). It has to
+         carry the same answer as the name that replaced it, or the shell
+         depends on which link somebody happened to follow. */
+      account: 'off',
+      chat: 'off',
       settings: 'off',
-      payout: 'off',         // bank details: a form where a typo costs money
-      id: 'off',             // a credential held up to a client at the door
+      payout: 'off',
+      id: 'off',
     },
   };
-
-  /* Screens that are deliberately NOT `off` although they are deep, recorded
-     so the next person does not "finish the job" and take the navigation away
-     from the places you go to look around rather than to do something:
-     booking, pro, category, categories, search, alerts, notifications, pay,
-     wallet-history, wallet-receipt, and the worker's job, profile and
-     notifications.
-
-     CUSTOMER CARE AND THE LEGAL PAGES ARE ON THAT LIST, and they were briefly
-     not. Both are long reading screens — care carries nineteen questions —
-     and reading is not a task you complete and leave; you finish an answer
-     and then go somewhere, which is what the bar is for. Taking it away also
-     took away the one mechanism that already solved the space problem there:
-     `autoHideTabs` gets the bar out of the way while you scroll and hands it
-     back when you stop. `check-tab-autohide.js` found this, because `#/care`
-     is the screen it uses to measure the scroll rule and a screen with no bar
-     cannot demonstrate one sliding. */
 
   /**
    * Put the shell into the state this screen asks for.

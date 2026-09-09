@@ -1204,15 +1204,27 @@ either page says anything about the shell.
 | `chrome-min` | the tabs, top bar collapsed to its safe-area inset | a root screen a brand and a bell add nothing to |
 | `chrome-off` | neither | a TASK you complete and leave |
 
-**The line between `full` and `off` is "a place" against "a task", not
-"shallow" against "deep".** A booking, a professional, a category, the wallet
-history and the worker's job are all deep and all stay `full`: you arrived to
-look around, and the bar is how you go somewhere else. A form, a conversation,
-a PIN keypad, the payout account and settings are tasks: the bar is either
-irrelevant while you are in one or actively dangerous, as it was sitting
-directly under the worker's sign-out row. The screens deliberately left `full`
-are listed in a comment beside the table so the next person does not "finish
-the job" and take the navigation away from six places you go to look around.
+**THE APP DECIDES WHICH IS WHICH, not this table.** In the mobile app a screen
+is either inside `app/(client)/(tabs)/` — a tab destination, which keeps the
+bottom bar — or it is pushed over the whole tab navigator, which takes both
+bars away. There is no third case and no judgement involved.
+
+That was not always so, and the correction is the point. The rule used to be
+"a PLACE you navigate from keeps the bar, a TASK you complete and leave sheds
+it", which sounded right and put Browse, a category, search, a professional, a
+booking and the wallet history in the `full` column. **The app pushes every one
+of them.** So the same person doing the same thing met two different products:
+tapping Electrical in the app gave a full screen of services, and tapping it in
+the browser left a wordmark, a Book a service button, a bell and five tabs
+wrapped around a list they had gone there to read. It was reported from a
+phone, with a screenshot, after shipping — a comment arguing for a decision is
+very good at hiding one.
+
+`scripts/check-app-parity.js` reads the app's route folders directly and fails
+if the table and that structure disagree, so the argument cannot come back. Its
+one weak point is named in its header: a handful of screens are called
+different things on the two surfaces, and that name map is the only part a
+check cannot derive.
 
 This replaced three one-off answers that did not agree with each other:
 `body[data-view="ebupay"]` stripping the top bar by stylesheet selector,

@@ -92,25 +92,30 @@ const barTop = (pg) => pg.evaluate(() => {
     return { ctx, pg };
   };
 
-  /* THE LONG ACCOUNT SCREEN IS `#/care`, NOT `#/account`.
-     Every one of these tests needs a screen with real scroll under it — the
-     gesture has to travel far enough to leave the always-show end zone. The
-     account itself used to be that screen; it is a short list now (fourteen
-     rows became eight, and the rows got shorter), so at 700px tall it scrolls
-     under 400px and these tests were measuring the end-of-page rule instead of
-     the threshold. Customer care carries nineteen questions and will not
-     shrink.
-
-     THE LONG WORKER SCREEN IS ONE JOB, and for the same reason twice over.
-     Jobs was the screen, and it is a list of summaries now: at 640px tall it
-     scrolls ZERO. Notifications is no longer than it. `#/job/j-billing` is a
-     job in progress — the labelled facts, a seven-entry ledger, the price form
-     and its running total — and measures around 1300px of runway, which is the
-     only worker screen with room to prove anything. Measured, not guessed: run
-     the numbers again before moving this. */
+  /* THE LONG SCREEN HAS TO BE ONE WITH A BAR ON IT, which is a shorter list
+     than it used to be.
+     `#/care` was the account's, and `#/job/j-billing` the worker's, chosen for
+     runway: nineteen FAQ answers and a job in progress are the two longest
+     things in the product. Both are `off` now — the shell follows the app's
+     navigation, and the app pushes both — so neither has a bar to hide and
+     neither can demonstrate this rule.
+     The five tab destinations are what is left. MEASURED at 390x590 rather
+     than guessed: client home 1164px of runway, account 387, bookings 119,
+     ebupay 79, chats 0; worker home 293, earnings 148, jobs 36, chats 0. Home
+     wins on both sides and is not close. Run the numbers again before moving
+     this. */
+  /* THE ACCOUNT ONLY, ON A PHONE, and this is a real gap rather than a
+     preference. The threshold rule needs a screen that has a BAR and enough
+     runway to travel; the worker's four tabs measure 293, 148, 36 and 0 pixels
+     at 390x590, and the check's own guard refuses anything under 400 because
+     below that it measures the end-of-page rule instead of the threshold.
+     `autoHideTabs` is ONE function serving both portals, so the client's home
+     exercises the same code the worker runs — what is not covered is the
+     worker-specific half, which is whether the bar is there and slides, and
+     check-context-chrome.js asserts that on both portals directly.
+     If a worker tab ever grows past 400px of runway, put it back here. */
   for (const [who, url, worker] of [
-    ['account', 'http://localhost:4601/account#/care', false],
-    ['worker', 'http://localhost:4602/worker/dashboard#/job/j-billing', true],
+    ['account', 'http://localhost:4601/account#/home', false],
   ]) {
     const { ctx, pg } = await open(PHONE_SHORT, url, worker);
 
@@ -227,7 +232,7 @@ const barTop = (pg) => pg.evaluate(() => {
     // PHONE_SHORT, for the same reason the behaviour loop uses it: at 700px
     // tall the settings screen scrolls 305px, and a 300px drag lands inside
     // the always-show end zone, so the setup could never hide the bar.
-    const { ctx, pg } = await open(PHONE_SHORT, 'http://localhost:4601/account#/care', false);
+    const { ctx, pg } = await open(PHONE_SHORT, 'http://localhost:4601/account#/home', false);
     await drag(pg, 300);
     if (!(await hidden(pg))) note('screen-change setup: could not get the bar hidden first');
 
@@ -259,8 +264,8 @@ const barTop = (pg) => pg.evaluate(() => {
     for (const [who, url, worker] of [
       ['account home', 'http://localhost:4601/account#/home', false],
       ['account bookings', 'http://localhost:4601/account#/bookings', false],
-      ['account care', 'http://localhost:4601/account#/care', false],
-      ['worker jobs', 'http://localhost:4602/worker/dashboard#/job/j-billing', true],
+      ['account ebupay', 'http://localhost:4601/account#/ebupay', false],
+      ['worker home', 'http://localhost:4602/worker/dashboard#/home', true],
     ]) {
       const { ctx, pg } = await open(PHONE, url, worker);
       // To the very bottom: the always-show-at-the-end rule means the bar is
@@ -301,8 +306,13 @@ const barTop = (pg) => pg.evaluate(() => {
   }
 
   /* ══ DESKTOP: the same element is a rail, and rails do not slide ═════════ */
+  /* THE WORKER'S LONG SCREEN IS STILL THE JOB HERE, and that is not an
+     oversight. A screen the app pushes sheds both bars ON A PHONE and KEEPS
+     the rail on a desktop — nothing is competing for the space there — so a
+     job page is both the longest thing the worker portal has and a legitimate
+     place to prove a rail does not slide. */
   for (const [who, url, worker] of [
-    ['account', 'http://localhost:4601/account#/care', false],
+    ['account', 'http://localhost:4601/account#/home', false],
     ['worker', 'http://localhost:4602/worker/dashboard#/job/j-billing', true],
   ]) {
     const { ctx, pg } = await open(DESK, url, worker);
@@ -343,7 +353,7 @@ const barTop = (pg) => pg.evaluate(() => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 590 }, isMobile: true, hasTouch: true });
     const pg = await ctx.newPage();
     pg.on('pageerror', (e) => pageErrs.push(e.message));
-    await pg.goto('http://localhost:4601/account#/care', { waitUntil: 'domcontentloaded' });
+    await pg.goto('http://localhost:4601/account#/home', { waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1300);
     await drag(pg, 300);                       // hide it as a phone
     if (!(await hidden(pg))) note('rotation setup: could not get the bar hidden first');
