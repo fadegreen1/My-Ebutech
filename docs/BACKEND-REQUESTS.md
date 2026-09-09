@@ -5118,6 +5118,31 @@ a phone cannot:
 `src/pushRoutes.ts` in the app is the one routing table; both new types need an
 entry there, which is an app change, not yours. Send the types as written.
 
+## Found while building R-5: booking-scoped pushes reached nobody ✅ FIXED (backend)
+
+**Every client notification addressed to a booking rather than an account has
+been landing only on signed-in devices.** A client tracking a booking by code
+with no EBUTECH account — which is most of them, since booking needs no
+account — got nothing, ever: not `worker_assigned`, not `worker_en_route`, not
+`worker_arrived`, not `job_cancelled`.
+
+`ContactInquiry.pushTokens` is `select: false`. On a lean read it is absent, and
+`notifyBooking` correctly fell through to a lookup. On a **hydrated** mongoose
+document mongoose materialises an unselected array path as `[]` — which is an
+array, and which is what every caller passes (`assignWorker`, `cancelBooking`,
+every stage change in `workerJobController`). So the guard
+`job.pushTokens && Array.isArray(job.pushTokens)` was true for all of them, and
+each read zero tokens out of an array mongoose had invented rather than looking
+for the real ones.
+
+It was invisible because account-scoped devices are resolved separately, further
+down, off `job.phone`/`job.email` — so anyone testing while signed in saw
+notifications working perfectly.
+
+The test is now `Array.isArray(...) && .length`: an empty array means "go and
+look". No API shape changed and nothing in the app needs updating — the
+notifications the app already handles simply start arriving.
+
 ## R-6 · Ratings on the candidate ✅ BUILT (backend)
 
 `rating` and `jobsCompleted` only, and `rating` is `null` rather than `0` for

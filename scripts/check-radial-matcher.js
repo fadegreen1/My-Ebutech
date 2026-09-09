@@ -963,6 +963,73 @@ async function livenessRules() {
   }
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   The push has to reach a client with no account.
+
+   R-5 exists for the phone that is asleep, and most EBUTECH clients have no
+   account at all — their devices are registered against the BOOKING. If that
+   half of notifyBooking does not work, every notification this whole feature
+   sends lands only on the minority who happen to be signed in, and looks
+   perfect to anyone testing while signed in.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function bookingScopedPushReachesSignedOutClients() {
+  ['models/ContactInquiry', 'models/Client', 'models/Notification', 'models/Worker',
+    'utils/logger', 'utils/push'].forEach(purge);
+
+  const TOKEN = 'ExponentPushToken[booking-device]';
+  let lookedUp = false;
+
+  stub('models/ContactInquiry', {
+    findById: () => ({
+      select: () => ({
+        lean: async () => {
+          lookedUp = true;
+          return { _id: 'job-1', pushTokens: [{ token: TOKEN }], phone: null, email: null };
+        },
+      }),
+    }),
+    updateOne: async () => ({ modifiedCount: 1 }),
+  });
+  stub('models/Client', { findOne: () => ({ select: () => ({ lean: async () => null }) }) });
+  stub('models/Notification', { create: async () => ({}) });
+  stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const push = require(path.join(ROOT, 'utils', 'push'));
+  /* eslint-enable global-require, import/no-dynamic-require */
+
+  const sent = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, opts) => {
+    sent.push(JSON.parse(opts.body));
+    return { ok: true, json: async () => ({ data: [{ status: 'ok' }] }) };
+  };
+
+  try {
+    /* THE SHAPE THAT BROKE IT: a hydrated document loaded without
+       `+pushTokens`. Mongoose materialises the unselected array as `[]`, which
+       is an array, which is what every caller in this codebase passes. */
+    await push.notifyBooking(
+      { _id: 'job-1', pushTokens: [], phone: null, email: null },
+      { title: 'EBUTECH', body: 'Your professionals are ready.', data: { type: 'candidates_ready', code: TRACKING } },
+    );
+  } finally {
+    global.fetch = realFetch;
+  }
+
+  ok(lookedUp,
+    'notifyBooking TRUSTED AN EMPTY pushTokens ARRAY. `pushTokens` is select:false, and mongoose '
+    + 'gives a hydrated document `[]` rather than undefined for an unselected array — so every '
+    + 'caller here (assignWorker, cancelBooking, every worker stage change, and now '
+    + 'candidates_ready) reads zero tokens out of an array mongoose invented and never looks for '
+    + 'the real ones. Account-scoped devices still work, which is why this looks fine to anyone '
+    + 'testing while signed in; a client tracking by code with no account gets nothing, ever.');
+
+  const reached = sent.flat().some((m) => m.to === TOKEN);
+  ok(reached,
+    `the booking's own registered device was not sent to. Sent: ${JSON.stringify(sent).slice(0, 200)}`);
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
@@ -976,6 +1043,7 @@ async function main() {
   await choosingIsProved();
   await decliningResumesTheSearch();
   await livenessRules();
+  await bookingScopedPushReachesSignedOutClients();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);

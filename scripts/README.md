@@ -36,6 +36,7 @@ node scripts/verify-wallet-limits.js #  …and five ways that has been wrong
 node scripts/check-worker-auth.js   # how many guesses a worker's PIN survives
 node scripts/check-token-separation.js # can one kind of token open another door?
 node scripts/check-arrival-fraud.js # the arrival code reaches the client and nobody else
+node scripts/check-radial-matcher.js # the three rules the radial matcher cannot trade away
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -391,6 +392,42 @@ function was swallowed, the stage never advanced, and the run read as "the guard
 correctly refused" rather than "your stub is incomplete". **A stub with a hole
 does not fail — it lies.** (The name that broke the grep was
 `sendClientRatingRequest`, which has no `Email` suffix.)
+
+### check-radial-matcher.js: three rules that cannot be traded away
+
+The radial matcher lets a client pick who comes to their house. Three of its
+rules read as fussy right up until one of them is broken, so this file exists to
+break them on purpose:
+
+- **The email on `POST /track/:code/choose` is required, and the phone is not
+  accepted in its place.** Rule 4 again: the assigned worker holds the tracking
+  code, so a code-only caller might be the worker — and they are also shown the
+  client's phone number, because they need it to ring them. Both halves of that
+  sentence are asserted, because the second is the one somebody "fixes" while
+  making the endpoint match `cancel`.
+- **The eligibility rule is on both doors.** The candidate query refuses a
+  worker mid-journey to another address, and so does the admin's manual
+  assignment. A rule enforced on only the endpoint clients use is a rule the
+  screen EBUTECH actually dispatches from walks around, and then the client
+  waiting for a professional who never came is told the system said they were
+  free.
+- **Major profession first, sub only when the major pass returns nobody.**
+  Flattened into one ranked list — which is what a tidy-up would do — somebody's
+  second trade outranks somebody's first, and a client booking an electrical
+  fault meets the carpenter who once did some wiring while an electrician sits
+  free.
+
+Verified the way the rest of this directory is: by deliberate breaks, each of
+which must produce the sentence that names what broke. Removing the required
+email, accepting the phone, merging the two passes, spreading the worker record
+into a candidate view (which puts a stranger's phone number on a payload anyone
+holding a booking code can open), deleting the admin guard, dropping the
+claim-then-send mark on `candidates_ready` (three polls, three buzzes), and
+sweeping for a worker the matcher would itself refuse.
+
+`Worker.find` in the harness evaluates the filter the matcher actually built,
+rather than returning a canned list. That is what makes "the major pass ran
+first" a property of the code instead of a property of the stub.
 
 ### The ETA had to be on the screens people open
 

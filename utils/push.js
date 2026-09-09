@@ -242,10 +242,34 @@ async function notifyBooking(job, message) {
     const ContactInquiry = require('../models/ContactInquiry');
     const id = job._id || job;
 
-    // Booking-scoped devices (works for signed-out users).
+    /* Booking-scoped devices — the ones a signed-out client registered against
+       this code, which for a product where clients need no account is most of
+       them.
+       ⚠️  THE TEST IS `.length`, NOT `Array.isArray`, AND THAT IS THE WHOLE
+       POINT OF THIS COMMENT.
+
+       `pushTokens` is `select: false`. On a LEAN read or a plain object it is
+       therefore absent, and `undefined` correctly falls through to the lookup
+       below. On a HYDRATED mongoose document it is not absent — mongoose
+       materialises an unselected array path as `[]`. So the old test,
+       `job.pushTokens && Array.isArray(job.pushTokens)`, was TRUE for every
+       caller in this codebase, all of which pass a document they loaded without
+       `+pushTokens`: assignWorker, cancelBooking, and every stage change in
+       workerJobController. Each of them took the first branch, read zero tokens
+       out of an empty array mongoose had invented, and skipped the read that
+       would have found the real ones.
+
+       The effect was invisible and total: account-scoped devices still got
+       everything (they are found further down, off `job.phone`/`job.email`), so
+       anyone testing while signed in saw notifications working perfectly. A
+       client tracking a booking by code with no account got nothing, ever.
+
+       An empty array now means "go and look", which costs one indexed read on a
+       booking that genuinely has no devices registered — and there is nothing to
+       send to in that case anyway. */
     let doc = null;
     let tokens = [];
-    if (job.pushTokens && Array.isArray(job.pushTokens)) {
+    if (Array.isArray(job.pushTokens) && job.pushTokens.length) {
       tokens = job.pushTokens.map((t) => t.token);
     } else {
       doc = await ContactInquiry.findById(id).select('+pushTokens phone email').lean();
