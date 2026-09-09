@@ -1084,12 +1084,94 @@ function refusalCodesReachTheClient() {
   }
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   R-3 · …and the form's answer actually reaches the record.
+
+   `_cleanSubProfessions` is asserted directly further up, and the model's
+   mirror is asserted on its own. Neither says the SUBMIT ENDPOINT wires them
+   together — and a field the form collects, the model stores, and the
+   controller forgets to copy across is a field that is silently always empty.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function applicationSubmitCarriesSubProfessions() {
+  ['controllers/professionalApplicationController', 'models/ProfessionalApplication',
+    'models/Profession', 'utils/logger', 'utils/email', 'utils/baseUrl',
+    'utils/applicationRef', 'utils/identityVerification', 'utils/fieldCrypto'].forEach(purge);
+
+  let created = null;
+  stub('models/ProfessionalApplication', {
+    create: async (doc) => { created = doc; return { ...doc, _id: 'app-1', fullName: 'Musa Bello' }; },
+    countDocuments: async () => 0,
+    findOne: () => query(null),
+  });
+  /* `requirementsOf` is carried through rather than re-implemented. It decides
+     which documents the endpoint demands, and a stub that guessed at it would
+     be testing my guess instead of the form's actual contract. */
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const { requirementsOf } = require(path.join(ROOT, 'models', 'Profession'));
+  /* eslint-enable global-require, import/no-dynamic-require */
+  stub('models/Profession', {
+    find: () => query([
+      { name: 'CCTV Technician', requirements: {} },
+      { name: 'Plumber', requirements: {} },
+      { name: 'Electrician', requirements: {} },
+    ]),
+    findOne: () => query(null),
+    requirementsOf,
+  });
+  stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+  stub('utils/email', new Proxy({ emailEnabled: () => false }, {
+    get: (t, n) => t[n] || (typeof n === 'string' && n.startsWith('send') ? async () => {} : undefined),
+  }));
+  stub('utils/baseUrl', () => 'https://example.test');
+  stub('utils/applicationRef', { generateUniqueRef: async () => 'EBA-1234567' });
+  stub('utils/identityVerification', { verifyIdentity: async () => ({ status: 'pending_review', provider: 'manual' }) });
+
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const ctrl = require(path.join(ROOT, 'controllers', 'professionalApplicationController'));
+  /* eslint-enable global-require, import/no-dynamic-require */
+
+  const file = (name) => [{ originalname: `${name}.png`, filename: `${name}-x.png`, mimetype: 'image/png', size: 10 }];
+  const out = { err: null, body: null };
+  const req = {
+    ip: '127.0.0.1',
+    // The three the endpoint always demands, so this is refused for the
+    // professions rather than for the paperwork.
+    files: { governmentId: file('id'), proofOfAddress: file('poa'), selfie: file('selfie') },
+    body: {
+      firstName: 'Musa', lastName: 'Bello', email: 'musa@example.com', phone: '2348019999999',
+      gender: 'Male', stateOfResidence: 'Imo', residentialAddress: '23 Mbaise Road',
+      dateOfBirth: '1990-01-01',
+      profession: 'CCTV Technician',
+      // What the form's hidden field posts: comma-separated, with one label
+      // nobody offers.
+      subProfessions: 'Plumber,Electrician,Chief Wizard',
+      certifyTrue: 'true', consentNDPA: 'true',
+    },
+  };
+  const res = { status: () => res, json: (b) => { out.body = b; return res; } };
+  await ctrl.submitApplication(req, res, (e) => { out.err = e; });
+
+  ok(!out.err, `a complete application was refused: ${out.err && out.err.message}`);
+  ok(created, 'nothing was created');
+  if (!created) return;
+
+  ok(created.majorProfession === 'CCTV Technician',
+    `majorProfession on the created record is ${JSON.stringify(created.majorProfession)} — the `
+    + 'submit endpoint is not copying the chosen profession across, so every new application is '
+    + 'invisible to the matcher');
+  ok(JSON.stringify(created.subProfessions) === JSON.stringify(['Plumber', 'Electrician']),
+    `subProfessions on the created record is ${JSON.stringify(created.subProfessions)}. Expected `
+    + 'the two real trades, with the invented one dropped — the form collects them and the model '
+    + 'stores them, but only if the controller carries them between the two.');
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
   professionVocabulary();
   await applicationSchemaSplit();
   subProfessionsAreVetted();
+  await applicationSubmitCarriesSubProfessions();
   eligibilityLine();
   await adminAssignmentIsGuarded();
   await shortlistRules();
