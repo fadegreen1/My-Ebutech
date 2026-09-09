@@ -364,6 +364,376 @@ async function adminAssignmentIsGuarded() {
   ok(w.job.stage === 'assigned', `stage is "${w.job.stage}" after a clean assignment, expected assigned`);
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   R-1 · The shortlist, and what a client is allowed to see of a stranger.
+
+   The world below is the REAL matcher and the REAL controller with the four
+   collections replaced. `Worker.find` evaluates the filter the matcher actually
+   built, so "the major pass came first" is proved by which rows come back
+   rather than by reading the source.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** Enough of a Mongo filter to answer what the matcher asks. */
+function matches(doc, filter) {
+  return Object.keys(filter).every((key) => {
+    const want = filter[key];
+    const have = key === '_id' ? doc._id : doc[key];
+    if (want && typeof want === 'object' && !Array.isArray(want)) {
+      if ('$in' in want) {
+        const list = Array.isArray(have) ? have : [have];
+        return list.some((v) => want.$in.includes(v));
+      }
+      if ('$nin' in want) return !want.$nin.map(String).includes(String(have));
+      if ('$ne' in want) return have !== want.$ne;
+      if ('$exists' in want) return (have !== undefined) === want.$exists;
+    }
+    return have === want;
+  });
+}
+
+function matcherWorld({ workers, covering = ['Electrician', 'Electrical Engineer'], busy = [], job }) {
+  ['models/Worker', 'models/Profession', 'models/ContactInquiry', 'utils/logger',
+    'utils/cloudinary', 'utils/workerEligibility', 'utils/candidateMatcher',
+    'utils/email', 'utils/sms', 'utils/push', 'utils/baseUrl', 'utils/professionForJob',
+    'utils/travelEstimate', 'utils/platformFee', 'controllers/jobMessageController',
+    'controllers/serviceCatalogController', 'controllers/contactController'].forEach(purge);
+
+  const written = [];
+
+  stub('models/Worker', {
+    find: (filter) => query(workers.filter((w) => matches(w, filter))),
+    findById: (id) => query(workers.find((w) => String(w._id) === String(id)) || null),
+    updateOne: async () => ({ modifiedCount: 1 }),
+  });
+  stub('models/Profession', {
+    find: () => query(covering.map((name, i) => ({ _id: `p${i}`, name }))),
+    findOne: () => query(null),
+  });
+  const busyIds = busy.map(String);
+  stub('models/ContactInquiry', {
+    /* Filter-aware, because two different callers use findOne on this
+       collection: the tracker looks a booking up by code, and
+       `blockingJobFor` asks "does THIS worker hold an unstarted job". A stub
+       that answered both with the same row made every worker look busy — and
+       the refusal codes are exactly what this file is here to tell apart. */
+    findOne: (filter) => {
+      if (filter && filter['assignedWorker.id']) {
+        return query(busyIds.includes(String(filter['assignedWorker.id']))
+          ? { _id: 'job-0', trackingCode: 'EBU-AAAAAA', stage: 'en_route', state: 'Imo' }
+          : null);
+      }
+      return query(job);
+    },
+    findById: () => query(job),
+    // The real workerEligibility runs on top of this, so the busy filter is
+    // being exercised rather than mocked away.
+    distinct: async () => busy,
+    findOneAndUpdate: async (filter, update) => {
+      if (!matches(job, { stage: filter.stage })) return null;
+      if (job.assignedWorker && job.assignedWorker.id) return null;
+      Object.assign(job, update.$set);
+      job.assignedWorker = update.$set.assignedWorker;
+      written.push(update.$set);
+      return job;
+    },
+    updateOne: () => ({ catch: () => {} }),
+  });
+  stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+  stub('utils/cloudinary', { avatarUrl: (u) => u || null });
+  stub('utils/email', new Proxy({ emailEnabled: () => false }, {
+    get: (t, n) => t[n] || (typeof n === 'string' && n.startsWith('send') ? async () => {} : undefined),
+  }));
+  stub('utils/sms', { sendSms: async () => {} });
+  stub('utils/push', { notifyBooking: async () => {}, notifyWorker: async () => {}, notifyClient: async () => {} });
+  stub('utils/baseUrl', () => 'https://example.test');
+  stub('utils/professionForJob', {
+    professionForJob: async (w) => w.profession,
+    workersCovering: async () => new Set(),
+    workerProfessions: (w) => [w.profession].concat(w.professions || []).filter(Boolean),
+    canonical: (s) => s,
+    majorProfession: (w) => w.profession,
+    subProfessions: (w) => w.professions || [],
+  });
+
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const matcher = require(path.join(ROOT, 'utils', 'candidateMatcher'));
+  const cc = require(path.join(ROOT, 'controllers', 'contactController'));
+  /* eslint-enable global-require, import/no-dynamic-require */
+  return { matcher, cc, written };
+}
+
+/** A worker the matcher will consider: on the roster, set up, on duty. */
+function eligible(over = {}) {
+  return makeWorker({ accessEnabled: true, isActive: true, isAvailable: true, ...over });
+}
+
+async function shortlistRules() {
+  /* ── The search order is fixed. ────────────────────────────────────────── */
+  {
+    const major = eligible({ fullName: 'Musa Bello', profession: 'Electrician' });
+    const sub = eligible({ fullName: 'Chidi Obi', profession: 'Carpenter', professions: ['Electrician'] });
+    const job = makeJob();
+    const { matcher } = matcherWorld({ workers: [sub, major], job });
+
+    const out = await matcher.findCandidates(job);
+    ok(out.candidates.length === 1 && out.candidates[0].id === String(major._id),
+      'THE SEARCH ORDER WAS FLATTENED. With an electrician free, the ring offered the carpenter '
+      + `who can also do wiring. Got: ${JSON.stringify(out.candidates.map((c) => c.lastName))}`);
+    ok(out.candidates[0].matchedOn === 'major',
+      `matchedOn is "${out.candidates[0].matchedOn}", expected "major"`);
+    ok(out.searching === true, 'searching is false while candidates are being offered');
+  }
+
+  /* ── …and the sub pass runs ONLY when the major one found nobody. ──────── */
+  {
+    const sub = eligible({ fullName: 'Chidi Obi', profession: 'Carpenter', professions: ['Electrician'] });
+    const job = makeJob();
+    const { matcher } = matcherWorld({ workers: [sub], job });
+
+    const out = await matcher.findCandidates(job);
+    ok(out.candidates.length === 1 && out.candidates[0].matchedOn === 'sub',
+      'with no electrician on the roster, the carpenter who can also do wiring was not offered — '
+      + 'the fallback pass is the difference between a second-best professional and none at all');
+  }
+
+  /* ── At most two, whatever the roster looks like. ──────────────────────── */
+  {
+    const many = [1, 2, 3, 4, 5].map((n) => eligible({ fullName: `Worker ${n}`, profession: 'Electrician' }));
+    const job = makeJob();
+    const { matcher } = matcherWorld({ workers: many, job });
+    const out = await matcher.findCandidates(job);
+    ok(out.candidates.length === 2,
+      `${out.candidates.length} candidates were returned. The client drags a face into the middle `
+      + 'of a 330pt ring; three faces plus what was booked puts every one under the 44pt tap floor.');
+  }
+
+  /* ── Best first, by what EBUTECH already knows. ────────────────────────── */
+  {
+    const good = eligible({ fullName: 'Ada Strong', profession: 'Electrician', rating: { avg: 4.9, count: 40 }, jobsCompleted: 214 });
+    const flagged = eligible({
+      fullName: 'Bad Actor', profession: 'Electrician',
+      rating: { avg: 4.9, count: 40 }, jobsCompleted: 900,
+      flags: { paymentDiversion: 2, impolite: 0 },
+    });
+    const job = makeJob();
+    const { matcher } = matcherWorld({ workers: [flagged, good], job });
+    const out = await matcher.findCandidates(job);
+    ok(out.candidates[0].id === String(good._id),
+      'a worker two clients reported for asking to be paid directly was offered FIRST, ahead of '
+      + 'a clean record — the ranking is not reading the flags the payout engine weighs heavily');
+  }
+
+  /* ── Nobody who cannot actually take it. ───────────────────────────────── */
+  {
+    const cases = [
+      ['off duty', eligible({ fullName: 'Off Duty', profession: 'Electrician', isAvailable: false })],
+      ['deactivated', eligible({ fullName: 'No Longer Here', profession: 'Electrician', isActive: false })],
+      ['never set a PIN', eligible({ fullName: 'No Login', profession: 'Electrician', accessEnabled: false })],
+    ];
+    for (const [why, w] of cases) {
+      const job = makeJob();
+      const { matcher } = matcherWorld({ workers: [w], job });
+      const out = await matcher.findCandidates(job);
+      ok(out.candidates.length === 0,
+        `a worker who is ${why} was offered to a client. The ring assigns the moment a face is `
+        + 'dragged into the middle — nobody is on the phone in this path to check.');
+    }
+  }
+
+  /* ── Busy per R-2, and anyone who already turned this booking down. ────── */
+  {
+    const busyWorker = eligible({ fullName: 'On A Job', profession: 'Electrician' });
+    const job = makeJob();
+    const { matcher } = matcherWorld({ workers: [busyWorker], busy: [busyWorker._id], job });
+    const out = await matcher.findCandidates(job);
+    ok(out.candidates.length === 0,
+      'a worker already on the way to another address was offered. R-2 says the filter belongs on '
+      + 'the candidate query as well as on the admin.');
+  }
+  {
+    const decliner = eligible({ fullName: 'Said No', profession: 'Electrician' });
+    const job = makeJob({ declinedBy: [{ workerId: decliner._id, name: 'Said No', at: new Date() }] });
+    const { matcher } = matcherWorld({ workers: [decliner], job });
+    const out = await matcher.findCandidates(job);
+    ok(out.candidates.length === 0,
+      'somebody who declined THIS booking was offered again. A client who has just watched that '
+      + 'face slide into the middle of the ring must not meet it a minute later.');
+  }
+
+  /* ── searching: the two empty states are different sentences. ──────────── */
+  {
+    const fresh = makeJob({ createdAt: new Date() });
+    let { matcher } = matcherWorld({ workers: [], job: fresh });
+    let out = await matcher.findCandidates(fresh);
+    ok(out.searching === true && out.candidates.length === 0,
+      'a booking placed seconds ago with nobody found yet reports searching:false — the app then '
+      + 'says "we found nobody" during what is the normal first few seconds');
+
+    const old = makeJob({ createdAt: new Date(Date.now() - 10 * 60 * 1000) });
+    ({ matcher } = matcherWorld({ workers: [], job: old }));
+    out = await matcher.findCandidates(old);
+    ok(out.searching === false && out.candidates.length === 0,
+      'a booking that has genuinely found nobody still reports searching:true — the ring spins '
+      + 'forever and the client is never told anything');
+
+    const assigned = makeJob({ stage: 'assigned', assignedWorker: { id: 'worker-9', name: 'X' } });
+    ({ matcher } = matcherWorld({ workers: [eligible({ profession: 'Electrician' })], job: assigned }));
+    out = await matcher.findCandidates(assigned);
+    ok(out.searching === false && out.candidates.length === 0,
+      'an assigned booking is still reported as searching, with candidates on it');
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   R-1/R-6 · A candidate is a shortlist entry, not a contact card.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function candidatePayloadIsSafe() {
+  const w = eligible({
+    fullName: 'Musa Bello',
+    profession: 'Electrician',
+    phone: '2348019999999',
+    email: 'musa@example.com',
+    rating: { avg: 4.94, count: 40 },
+    jobsCompleted: 214,
+    photoUrl: 'https://cdn.test/musa.jpg',
+  });
+  const newcomer = eligible({ fullName: 'Ngozi Eze', profession: 'Electrician', rating: { avg: 0, count: 0 } });
+
+  const job = makeJob();
+  const { cc } = matcherWorld({ workers: [w, newcomer], job });
+
+  const out = { body: null, err: null };
+  const res = { status: () => res, json: (b) => { out.body = b; return res; } };
+  await cc.trackInquiry({ params: { code: TRACKING } }, res, (e) => { out.err = e; });
+  ok(!out.err, `the tracker failed outright: ${out.err && out.err.message}`);
+
+  const data = (out.body && out.body.data) || {};
+  ok(Array.isArray(data.candidates), 'GET /track/:code carries no `candidates` array');
+  ok(typeof data.searching === 'boolean', 'GET /track/:code carries no `searching` flag');
+  if (!Array.isArray(data.candidates)) return;
+
+  const seen = JSON.stringify(data.candidates);
+  ok(!seen.includes('2348019999999'),
+    `A CANDIDATE'S PHONE NUMBER IS ON THE WIRE. These people have not been assigned to anything, `
+    + `and this endpoint opens for anyone holding a booking code.\n        ${seen.slice(0, 300)}`);
+  ok(!seen.includes('musa@example.com'), "a candidate's email address is on the wire");
+  ok(!/verificationCode|workerNumber/.test(seen),
+    "a candidate carries a worker's verification code or portal login id");
+  ok(!/multiplier|baseShare|payout|signals|Naira|usd/i.test(seen),
+    'something from the confidential payout engine reached a client-facing payload (rule 3): '
+    + seen.slice(0, 300));
+
+  const musa = data.candidates.find((c) => c.lastName === 'Bello');
+  ok(musa && musa.firstName === 'Musa' && musa.lastName === 'Bello',
+    `the ring needs a first and last name; got ${JSON.stringify(musa)}`);
+  ok(musa && musa.rating === 4.9,
+    `rating came through as ${musa && musa.rating}, expected 4.9`);
+  ok(musa && musa.jobsCompleted === 214, 'jobsCompleted is missing from the candidate');
+
+  const nobody = data.candidates.find((c) => c.lastName === 'Eze');
+  ok(nobody && nobody.rating === null,
+    `an unrated professional came through as rating ${nobody && nobody.rating}. The app draws "New" `
+    + 'for null; a 0 says something false about somebody on their first job, on the one screen '
+    + 'where a client is deciding whether to let them into their house.');
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   R-1 · Choosing. The email is required, and three refusals are distinct.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function choosingIsProved() {
+  const call = (cc, body, job) => {
+    const out = { status: null, body: null, err: null };
+    const req = { params: { code: TRACKING }, body, ip: '127.0.0.1', headers: {}, get: () => undefined };
+    const res = {
+      status(c) { out.status = c; return res; },
+      json(b) { out.body = b; return res; },
+    };
+    return cc.chooseCandidate(req, res, (e) => { out.err = e; }).then(() => ({ ...out, job }));
+  };
+
+  const setup = (over = {}) => {
+    const w = eligible({ fullName: 'Musa Bello', profession: 'Electrician' });
+    const job = makeJob(over);
+    const world = matcherWorld({ workers: [w], job, ...(over.__world || {}) });
+    return { ...world, w, job };
+  };
+
+  /* THE EMAIL IS REQUIRED. */
+  {
+    const { cc, w, job } = setup();
+    const r = await call(cc, { workerId: String(w._id) }, job);
+    ok(r.err && r.err.statusCode === 400,
+      'A CODE-ONLY CALLER CHOSE WHO COMES TO A CLIENT\'S HOUSE. The assigned worker holds the '
+      + 'tracking code (rule 4), so this endpoint without the email is an endpoint a worker can '
+      + 'use to hand themselves the job.');
+    ok(!job.assignedWorker || !job.assignedWorker.id,
+      'the booking was assigned anyway by a request that carried no proof at all');
+  }
+
+  /* The PHONE is not accepted in its place — the worker is shown the phone. */
+  {
+    const { cc, w, job } = setup();
+    const r = await call(cc, { workerId: String(w._id), phone: '2348012345678' }, job);
+    ok(r.err && r.err.statusCode === 400,
+      "the booking's PHONE was accepted as proof. It is printed on the assigned worker's own job "
+      + 'screen so they can ring the client — accepting it hands the proof to the one party this '
+      + 'check exists to keep out.');
+  }
+
+  /* A wrong address proves nothing. */
+  {
+    const { cc, w, job } = setup();
+    const r = await call(cc, { workerId: String(w._id), email: 'someone@else.test' }, job);
+    ok(r.err && r.err.statusCode === 403,
+      `an unrelated email address was accepted as proof (status ${r.err && r.err.statusCode})`);
+  }
+
+  /* The happy path assigns, and answers with the tracker's own shape. */
+  {
+    const { cc, w, job } = setup();
+    const r = await call(cc, { workerId: String(w._id), email: CLIENT_EMAIL }, job);
+    ok(!r.err, `a valid choice was refused: ${r.err && r.err.message}`);
+    ok(job.stage === 'assigned', `stage is "${job.stage}" after a choice, expected assigned`);
+    ok(job.assignedWorker && String(job.assignedWorker.id) === String(w._id),
+      'the chosen worker was not written onto the booking');
+    const data = (r.body && r.body.data) || {};
+    ok(data.code === TRACKING && data.assignedWorker && data.assignedWorker.name === 'Musa Bello',
+      'choose did not answer with the same shape track returns, so the app has to make a second '
+      + `call to paint a ring it just changed. Got: ${JSON.stringify(data).slice(0, 200)}`);
+    ok(data.assignedWorker && data.assignedWorker.verificationCode,
+      "the assigned worker's verification code is missing — that is the client's half of the "
+      + 'on-site impostor check');
+  }
+
+  /* Three refusals, three reasons the app can tell apart. */
+  {
+    const { cc, w, job } = setup({ stage: 'assigned', assignedWorker: { id: 'worker-99', name: 'Someone' } });
+    const r = await call(cc, { workerId: String(w._id), email: CLIENT_EMAIL }, job);
+    ok(r.err && r.err.statusCode === 409 && r.err.code === 'booking_not_choosable',
+      `a booking that already has somebody on it refused with code "${r.err && r.err.code}", `
+      + 'expected booking_not_choosable');
+  }
+  {
+    const w = eligible({ fullName: 'Musa Bello', profession: 'Electrician' });
+    const job = makeJob();
+    const { cc } = matcherWorld({ workers: [w], busy: [w._id], job });
+    const r = await call(cc, { workerId: String(w._id), email: CLIENT_EMAIL }, job);
+    ok(r.err && r.err.statusCode === 409 && r.err.code === 'worker_taken',
+      `a candidate taken by another booking in between refused with code "${r.err && r.err.code}", `
+      + 'expected worker_taken — "try again in a moment" and "pick someone else" are different '
+      + 'sentences');
+  }
+  {
+    const w = eligible({ fullName: 'Musa Bello', profession: 'Electrician', isAvailable: false });
+    const job = makeJob();
+    const { cc } = matcherWorld({ workers: [w], job });
+    const r = await call(cc, { workerId: String(w._id), email: CLIENT_EMAIL }, job);
+    ok(r.err && r.err.statusCode === 409 && r.err.code === 'worker_ineligible',
+      `a candidate who went off duty refused with code "${r.err && r.err.code}", `
+      + 'expected worker_ineligible');
+  }
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
@@ -372,6 +742,9 @@ async function main() {
   subProfessionsAreVetted();
   eligibilityLine();
   await adminAssignmentIsGuarded();
+  await shortlistRules();
+  await candidatePayloadIsSafe();
+  await choosingIsProved();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);

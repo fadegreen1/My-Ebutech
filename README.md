@@ -1909,6 +1909,8 @@ Visit: http://localhost:5000
 |---|---|---|
 | GET | `/api/health` | Server health check |
 | POST | `/api/contact` | Submit the Service Request Form (multipart/form-data) |
+| GET | `/api/contact/track/:code` | Booking status. Carries `searching` + up to two `candidates` while unassigned |
+| POST | `/api/contact/track/:code/choose` | `{ workerId, email }` — the client picks one of them. **Email required, phone not accepted** |
 | GET | `/api/testimonials` | Get published testimonials |
 | GET | `/api/services/tree` | Active Service Catalogue tree (Category → Service) |
 

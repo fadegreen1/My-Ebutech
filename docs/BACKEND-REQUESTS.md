@@ -4766,7 +4766,70 @@ Each step is useful on its own and the app handles all of them being absent.
 4. **R-4 decline** — closes the loop.
 5. **R-5 liveness** — push and the activation sweep.
 
-## R-1 · Candidates, not an assignment
+## R-1 · Candidates, not an assignment ✅ BUILT (backend)
+
+**What shipped.** `utils/candidateMatcher.js` holds the search;
+`GET /api/contact/track/:code` carries the result and
+`POST /api/contact/track/:code/choose` acts on it.
+
+`searching` and `candidates` are **always present**, including once somebody is
+assigned (`false` and `[]` then). A field that appears and disappears is one the
+app has to guard on every read.
+
+```
+searching: true,  candidates: []      still looking — normal, not an error
+searching: true,  candidates: [1-2]   pick one
+searching: false, [] and no assignedWorker   the search genuinely found nobody
+```
+
+The grace window is **90 seconds** from `createdAt`
+(`candidateMatcher.SEARCH_GRACE_MS`). Inside it, an empty list still reports
+`searching: true`; after it, `false`. Once it has gone false it can go true
+again on its own — a worker finishing a job or a new one being activated both
+put people back in the pool, and R-5 pushes when that happens.
+
+**Who is never offered**, beyond R-2's eligibility rule and anyone who declined
+this booking:
+
+- **off duty** (`isAvailable: false`). The admin's picker keeps off-duty workers
+  and sorts them down, because a human can ring them and ask. Nobody is on the
+  phone in this path — the client picks and the job is assigned — so offering
+  somebody who has said they cannot work today is offering a professional who
+  does not turn up.
+- **has never set a PIN** (`accessEnabled: false`). They cannot open the app or
+  the portal, so the job would be assigned to somebody who will never see it.
+
+**Ranking** runs through `utils/payoutEngine.js` with no jobs, which yields the
+standing multiplier from rating and the conduct/transparency flags. That keeps
+the ring and the money agreeing about who is doing well, and keeps the weights
+in the one confidential file. The number is used for `sort()` and discarded —
+**nothing from it reaches the payload** (rule 3).
+
+### `POST /api/contact/track/:code/choose` — `{ workerId, email }`
+
+**The email is required.** It is also the *only* accepted proof — unlike
+`cancel` and the arrival code, which take email **or** phone. The booking's
+phone number is printed on the assigned worker's own job screen so they can ring
+the client; the email is not. Accepting the phone here would hand the proof to
+the party rule 4 exists to keep out. A missing email is **400**, a wrong one is
+**403 `not_your_booking`**.
+
+On success: the booking moves to `assigned` and the body is the same shape
+`track` returns, so the app paints without a second call. The write is a
+conditional `findOneAndUpdate` on `stage: 'requested'` and an empty
+`assignedWorker`, so two devices holding the same code cannot both assign.
+
+Three refusals, all **409**, told apart by a stable `code` on the error body
+(new: `AppError` takes an optional third argument, and the error handler emits
+it only when it is a string — Mongo's duplicate-key error sets a numeric one):
+
+| `code` | what happened | what the app should say |
+| --- | --- | --- |
+| `worker_taken` | they took another booking in between | try again in a moment |
+| `worker_ineligible` | off duty, deactivated, declined this job | pick someone else |
+| `booking_not_choosable` | already assigned, or cancelled | reload the booking |
+
+---
 
 `GET /api/contact/track/:code` (`controllers/contactController.js`) gains two
 fields **while the booking is unassigned**:

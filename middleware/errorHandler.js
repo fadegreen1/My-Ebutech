@@ -34,11 +34,18 @@ const handleJWTExpiredError = () =>
 
 // ── Response senders ──────────────────────────────────────────────────────────
 
+/* A stable machine-readable reason, when the caller set one.
+   STRING ONLY: Mongo's duplicate-key error carries a NUMERIC `code` (11000),
+   and echoing that as a reason would hand clients a number that means something
+   else entirely. See the note on AppError's constructor. */
+const reasonOf = (err) => (typeof err.code === 'string' && err.code ? { code: err.code } : {});
+
 const sendErrorDev = (err, res) => {
   res.status(err.statusCode).json({
     status: err.status,
     error: err,
     message: err.message,
+    ...reasonOf(err),
     stack: err.stack,
   });
 };
@@ -48,6 +55,7 @@ const sendErrorProd = (err, res) => {
   if (err.isOperational) {
     return res.status(err.statusCode).json({
       status: err.status,
+      ...reasonOf(err),
       /* NEVER AN EMPTY MESSAGE, whatever happened upstream.
          An empty string is falsy, so both clients fall through it to their own
          "Request failed (400)." placeholder and the user is shown a status

@@ -20,6 +20,7 @@ const { resolveSelection } = require('./serviceCatalogController');
 const { isStateActive } = require('../utils/regions');
 const { professionForJob } = require('../utils/professionForJob');
 const { blockingJobFor, blockedReason } = require('../utils/workerEligibility');
+const { findCandidates } = require('../utils/candidateMatcher');
 const { readPoint } = require('../utils/geo');
 const { travelView } = require('../utils/travelEstimate');
 const { notifyWorker, notifyBooking } = require('../utils/push');
@@ -307,6 +308,28 @@ exports.trackInquiry = async (req, res, next) => {
       return next(new AppError('No booking found with that code. Please check it and try again.', 404));
     }
 
+    res.status(200).json({ status: 'success', data: await trackView(inquiry) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Everything the tracker shows about a booking, as one object.
+ *
+ * EXTRACTED SO THERE IS ONE OF IT. `POST /track/:code/choose` answers with the
+ * same shape, so the app paints the assigned ring without a second call — and
+ * two hand-written copies of a payload this careful is how one of them ends up
+ * carrying a field the other deliberately leaves out.
+ */
+async function trackView(inquiry) {
+  {
+    /* THE SHORTLIST, while nobody is assigned.
+       Only computed on an unassigned booking, so the tracker costs exactly what
+       it always did the moment somebody is on the job — which is most of a
+       booking's life and all of its polling. */
+    const { searching, candidates } = await findCandidates(inquiry);
+
     let worker = null;
     if (inquiry.assignedWorker && inquiry.assignedWorker.id) {
       worker = {
@@ -341,79 +364,99 @@ exports.trackInquiry = async (req, res, next) => {
       } catch (_) { /* non-fatal: tracker still renders without a rating */ }
     }
 
-    res.status(200).json({
-      status: 'success',
-      data: {
-        code: inquiry.trackingCode,
-        status: inquiry.status,
-        stage: inquiry.stage || 'requested',
-        // Which tracker to draw. A remote job has no travel steps, so a client
-        // must never be shown "on the way" for one — and the app must not have
-        // to guess from the category name.
-        isRemote: !!inquiry.isRemote,
-        serviceCategory: inquiry.serviceCategory && inquiry.serviceCategory.name,
-        service: inquiry.specificService && inquiry.specificService.name,
-        state: inquiry.state,
-        createdAt: inquiry.createdAt,
-        updatedAt: inquiry.updatedAt,
-        appointmentDate: inquiry.appointmentDate || null,
-        // How far off the worker is, once they have set off.
-        //
-        // travelView() carries NO COORDINATES — not the worker's and not the
-        // client's. This endpoint is opened by anyone holding a booking code,
-        // which includes the assigned worker, so a coordinate here would be a
-        // way to watch where somebody is. Only the derived distance, the ETA
-        // and a ready-made line ever leave.
-        travel: travelView(inquiry.travel),
-        assignedWorker: worker,
+    return {
+      code: inquiry.trackingCode,
+      status: inquiry.status,
+      stage: inquiry.stage || 'requested',
+      // Which tracker to draw. A remote job has no travel steps, so a client
+      // must never be shown "on the way" for one — and the app must not have
+      // to guess from the category name.
+      isRemote: !!inquiry.isRemote,
+      serviceCategory: inquiry.serviceCategory && inquiry.serviceCategory.name,
+      service: inquiry.specificService && inquiry.specificService.name,
+      state: inquiry.state,
+      createdAt: inquiry.createdAt,
+      updatedAt: inquiry.updatedAt,
+      appointmentDate: inquiry.appointmentDate || null,
+      // How far off the worker is, once they have set off.
+      //
+      // travelView() carries NO COORDINATES — not the worker's and not the
+      // client's. This endpoint is opened by anyone holding a booking code,
+      // which includes the assigned worker, so a coordinate here would be a
+      // way to watch where somebody is. Only the derived distance, the ETA
+      // and a ready-made line ever leave.
+      travel: travelView(inquiry.travel),
+      assignedWorker: worker,
 
-        /* HAS THE CLIENT BEEN GIVEN A START CODE YET.
-           A boolean, never the code — the code itself is gated behind
-           proof of the booking's email or phone (rule 4), and this endpoint is
-           openable by anyone holding the tracking code, the assigned worker
-           included. The worker's own job payload already carries this same
-           flag, so it is not a secret; it is what lets the account decide
-           whether to offer a remote client the "Ready to start" panel. It was
-           missing, so that panel never rendered on a real remote booking —
-           only against a stub that was more generous than the server. */
-        startCodeSent: !!(inquiry.arrival && inquiry.arrival.sentAt),
+      /* HAS THE CLIENT BEEN GIVEN A START CODE YET.
+         A boolean, never the code — the code itself is gated behind
+         proof of the booking's email or phone (rule 4), and this endpoint is
+         openable by anyone holding the tracking code, the assigned worker
+         included. The worker's own job payload already carries this same
+         flag, so it is not a secret; it is what lets the account decide
+         whether to offer a remote client the "Ready to start" panel. It was
+         missing, so that panel never rendered on a real remote booking —
+         only against a stub that was more generous than the server. */
+      startCodeSent: !!(inquiry.arrival && inquiry.arrival.sentAt),
 
-        /* CAN THIS BOOKING STILL BE TALKED ABOUT.
-           EBUCHAT closes four hours after completion (jobMessageController).
-           Without this the account went on offering "Message your
-           professional" on a thread the API would refuse to accept a message
-           into — a row that leads to a dead end is worse than no row.
-           `closesAt` is here so the account can warn before it goes rather
-           than only after. */
-        chat: {
-          canSend: !!(inquiry.assignedWorker && inquiry.assignedWorker.id) && threadOpen(inquiry),
-          closesAt: threadClosesAt(inquiry),
-        },
-        // Payment (safe subset) so the tracker can show the pay screen.
-        /* WHAT THE MONEY IS MADE OF. `null` on a booking completed before the
-           breakdown existed, and on one not completed at all — both clients
-           check for the object and fall back to the single amount, so a
-           half-populated object would render three empty money rows. */
-        pricing: pricingView(inquiry),
-        payment: inquiry.payment && inquiry.payment.status && inquiry.payment.status !== 'none' ? {
-          status: inquiry.payment.status,
-          amount: inquiry.payment.amount,
-          checkoutUrl: inquiry.payment.checkoutUrl || null,
-          virtualAccount: inquiry.payment.virtualAccount || null,
-        } : null,
-        // Rating: whether this job can be / has been rated (client-facing form).
-        // Only offer the rating once the job is paid (or closed), so the pay
-        // step comes first.
-        rateable: ['paid', 'closed'].includes(inquiry.stage) ||
-          (['completed', 'awaiting_payment'].includes(inquiry.stage) && (!inquiry.payment || inquiry.payment.status === 'none')),
-        rated: !!(inquiry.review && inquiry.review.ratedAt),
-        reviewStars: inquiry.review && inquiry.review.ratedAt ? inquiry.review.stars : null,
+      /* CAN THIS BOOKING STILL BE TALKED ABOUT.
+         EBUCHAT closes four hours after completion (jobMessageController).
+         Without this the account went on offering "Message your
+         professional" on a thread the API would refuse to accept a message
+         into — a row that leads to a dead end is worse than no row.
+         `closesAt` is here so the account can warn before it goes rather
+         than only after. */
+      chat: {
+        canSend: !!(inquiry.assignedWorker && inquiry.assignedWorker.id) && threadOpen(inquiry),
+        closesAt: threadClosesAt(inquiry),
       },
-    });
-  } catch (err) {
-    next(err);
+      // Payment (safe subset) so the tracker can show the pay screen.
+      /* WHAT THE MONEY IS MADE OF. `null` on a booking completed before the
+         breakdown existed, and on one not completed at all — both clients
+         check for the object and fall back to the single amount, so a
+         half-populated object would render three empty money rows. */
+      pricing: pricingView(inquiry),
+      payment: inquiry.payment && inquiry.payment.status && inquiry.payment.status !== 'none' ? {
+        status: inquiry.payment.status,
+        amount: inquiry.payment.amount,
+        checkoutUrl: inquiry.payment.checkoutUrl || null,
+        virtualAccount: inquiry.payment.virtualAccount || null,
+      } : null,
+      // Rating: whether this job can be / has been rated (client-facing form).
+      // Only offer the rating once the job is paid (or closed), so the pay
+      // step comes first.
+      rateable: ['paid', 'closed'].includes(inquiry.stage) ||
+        (['completed', 'awaiting_payment'].includes(inquiry.stage) && (!inquiry.payment || inquiry.payment.status === 'none')),
+      rated: !!(inquiry.review && inquiry.review.ratedAt),
+      reviewStars: inquiry.review && inquiry.review.ratedAt ? inquiry.review.stars : null,
+
+      /* ── THE RING'S SHORTLIST ────────────────────────────────────────
+       *
+       * Both fields are ALWAYS present, even once somebody is assigned
+       * (`false` and `[]` then), so the app has one thing to read rather than
+       * a field that appears and disappears under it.
+       *
+       *   searching: true, candidates: []   still looking — normal, not an error
+       *   searching: true, candidates: [..] pick one
+       *   searching: false, no candidates, no assignedWorker
+       *                                     the search genuinely found nobody
+       *
+       * At most two. No phone, no address, no email on any of them: they have
+       * not been assigned to anything, and this is a shortlist rather than a
+       * contact card. See utils/candidateMatcher.js.
+       */
+      searching,
+      candidates,
+    };
   }
-};
+}
+
+/* Exposed so scripts/check-radial-matcher.js can assert what a client actually
+   receives — the same reason workerJobController exports __jobView. The leak
+   this guards is not hypothetical: a candidate is a real person's record, and
+   one `...w` would put their phone number on a payload anyone holding a booking
+   code can open. */
+exports.__trackView = trackView;
 
 /**
  * POST /api/contact/track/:code/rate
@@ -561,6 +604,154 @@ exports.getArrivalCode = async (req, res, next) => {
     }
 
     res.status(200).json({ status: 'success', data: { code: inquiry.arrival.code } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/contact/track/:code/choose   { workerId, email }
+ * Public — the client picks one of the professionals the ring offered them.
+ *
+ * ⚠️  THE EMAIL IS REQUIRED AND IS NOT OPTIONAL CONVENIENCE.
+ * Standing rule 4: the assigned worker is given the booking's `trackingCode`,
+ * so anything gated on the code alone is available to a worker. Deciding WHO
+ * COMES TO A CLIENT'S HOUSE is not a decision a code-only caller gets to make —
+ * a worker holding the code could otherwise hand the job to themselves, or to
+ * whoever they liked. Same proof `cancel` and the arrival code already take.
+ *
+ * Unlike those two, this one takes the EMAIL SPECIFICALLY rather than "email or
+ * phone". A booking's phone number is printed on the worker's own job screen,
+ * because they need it to ring the client; the email is not. Accepting the
+ * phone here would hand the proof to the one party this check exists to keep
+ * out. It costs a client nothing — the app already knows the address it booked
+ * with.
+ *
+ * On success the response body is the same shape `track` returns, so the app
+ * paints the assigned ring without a second call.
+ */
+exports.chooseCandidate = async (req, res, next) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!/^EBU-[A-Z0-9]{6}$/.test(code)) {
+      return next(new AppError('Please enter a valid booking code.', 400));
+    }
+
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    if (!email) {
+      return next(new AppError(
+        'Please confirm the email address on this booking to choose a professional.', 400,
+      ));
+    }
+    const workerId = String((req.body && req.body.workerId) || '').trim();
+    if (!workerId) return next(new AppError('Please choose a professional.', 400));
+
+    const inquiry = await ContactInquiry.findOne({ trackingCode: code });
+    if (!inquiry) return next(new AppError('No booking found with that code.', 404));
+
+    if (email !== String(inquiry.email || '').trim().toLowerCase()) {
+      logger.warn(`Choose rejected for ${code} (email mismatch)`);
+      return next(new AppError(
+        'That does not match the email address on this booking.', 403, 'not_your_booking',
+      ));
+    }
+
+    /* REFUSAL 1 — the booking is no longer in a state that can be chosen for.
+       Somebody else already picked, an admin assigned by hand while the client
+       was deciding, or the booking was cancelled. */
+    if (inquiry.stage !== 'requested' || (inquiry.assignedWorker && inquiry.assignedWorker.id)) {
+      return next(new AppError(
+        inquiry.stage === 'cancelled'
+          ? 'This booking has been cancelled.'
+          : 'This booking already has a professional assigned.',
+        409, 'booking_not_choosable',
+      ));
+    }
+
+    /* Re-run the search rather than trusting the id that came back. The list
+       the client is looking at was built up to five seconds ago, and in that
+       time the person they picked may have taken another job. */
+    const { candidates } = await findCandidates(inquiry, { limit: 50 });
+    const picked = candidates.find((c) => String(c.id) === workerId);
+
+    if (!picked) {
+      /* REFUSALS 2 and 3, and they are different sentences in the app.
+         "Taken" is somebody who was free and now holds a job they have not
+         started; "no longer eligible" is everything else — went off duty, was
+         deactivated, declined this booking. Distinguishing them is the
+         difference between "try again in a moment" and "pick someone else". */
+      const blocking = await blockingJobFor(workerId).catch(() => null);
+      if (blocking) {
+        return next(new AppError(
+          'That professional has just taken another job. Please choose someone else.',
+          409, 'worker_taken',
+        ));
+      }
+      return next(new AppError(
+        'That professional is no longer available for this booking. Please choose someone else.',
+        409, 'worker_ineligible',
+      ));
+    }
+
+    const worker = await Worker.findById(workerId);
+    if (!worker) {
+      return next(new AppError(
+        'That professional is no longer available for this booking. Please choose someone else.',
+        409, 'worker_ineligible',
+      ));
+    }
+
+    const assignedAt = new Date();
+    const shownProfession = await professionForJob(worker, inquiry.serviceCategory);
+
+    /* THE WRITE IS CONDITIONAL, and that is the whole race protection.
+       Two people can hold the same booking code — a client on their phone and
+       the same client on the website — and two `save()`s would both succeed
+       with the last one winning silently. The filter re-states the two things
+       checked above, so a booking assigned between the check and the write
+       fails the update instead of overwriting it. */
+    const updated = await ContactInquiry.findOneAndUpdate(
+      {
+        _id: inquiry._id,
+        stage: 'requested',
+        $or: [{ 'assignedWorker.id': null }, { 'assignedWorker.id': { $exists: false } }],
+      },
+      {
+        $set: {
+          assignedWorker: {
+            id: worker._id,
+            name: worker.fullName,
+            phone: worker.phone,
+            email: worker.email,
+            profession: shownProfession || worker.profession,
+            verificationCode: worker.verificationCode,
+          },
+          assignedAt,
+          stage: 'assigned',
+          status: 'in-progress',
+          'stageTimes.assignedAt': assignedAt,
+          ...(inquiry.preferredWorker && inquiry.preferredWorker.id
+            ? { 'preferredWorker.honoured': String(inquiry.preferredWorker.id) === String(worker._id) }
+            : {}),
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      return next(new AppError(
+        'This booking already has a professional assigned.', 409, 'booking_not_choosable',
+      ));
+    }
+
+    logger.info(
+      `Job ${updated.trackingCode}: CLIENT CHOSE ${worker.fullName} (${worker.verificationCode}) `
+      + `off the ring [matched on ${picked.matchedOn}]`,
+    );
+
+    announceAssignment(updated, worker, assignedAt);
+
+    res.status(200).json({ status: 'success', data: await trackView(updated) });
   } catch (err) {
     next(err);
   }
@@ -896,56 +1087,72 @@ exports.assignWorker = async (req, res, next) => {
 
     logger.info(`Worker ${worker.fullName} (${worker.verificationCode}) assigned to request #${inquiry._id} by admin ${req.admin.email}`);
 
-    // Fire both notification emails simultaneously (per spec)
-    if (emailEnabled()) {
-      Promise.all([
-        sendClientAssignmentEmail({
-          name: inquiry.name,
-          email: inquiry.email,
-          worker: {
-            name: worker.fullName,
-            phone: worker.phone,
-            profession: worker.profession,
-            verificationCode: worker.verificationCode,
-          },
-        }).catch((err) => logger.error(`Client assignment email failed: ${err.message}`)),
-        sendWorkerAssignmentEmail({
-          worker: { name: worker.fullName, email: worker.email, verificationCode: worker.verificationCode },
-          job: {
-            clientName: inquiry.name,
-            clientPhone: inquiry.phone,
-            address: inquiry.address,
-            state: inquiry.state,
-            propertyType: inquiry.propertyType,
-            serviceCategoryName: inquiry.serviceCategory.name,
-            specificServiceName: inquiry.specificService.name,
-            preferredDate: inquiry.preferredDate,
-            message: inquiry.message,
-            assignedAt,
-          },
-        }).catch((err) => logger.error(`Worker assignment email failed: ${err.message}`)),
-      ]);
-    }
-
-    // Push — the two load-bearing notifications in the whole system. Generic
-    // bodies only: these render on locked screens in public (no client name,
-    // phone or address; no worker name). The app fetches detail once tapped.
-    notifyWorker(worker._id, {
-      title: 'New job assigned',
-      body: `New job in ${inquiry.state || 'your area'} — ${(inquiry.specificService && inquiry.specificService.name) || (inquiry.serviceCategory && inquiry.serviceCategory.name) || 'service'}`,
-      data: { type: 'job_assigned', jobId: String(inquiry._id) },
-    }).catch(() => {});
-    notifyBooking(inquiry, {
-      title: 'EBUTECH',
-      body: 'Your worker has been assigned. Tap to view worker details.',
-      data: { type: 'worker_assigned', code: inquiry.trackingCode },
-    }).catch(() => {});
+    announceAssignment(inquiry, worker, assignedAt);
 
     res.status(200).json({ status: 'success', data: inquiry });
   } catch (err) {
     next(err);
   }
 };
+
+/**
+ * Tell everyone a job has been given to somebody.
+ *
+ * ONE COPY, because there are two ways a booking gets assigned now — an admin
+ * from the dashboard, and a client sliding a face into the middle of the ring —
+ * and the second must not be a quieter version of the first. A client who
+ * picked their own professional needs the same confirmation email, and the
+ * worker needs the same job details, as one dispatched by hand.
+ *
+ * Fire and forget, on purpose (rule 6): a mail server or Expo having a bad
+ * minute must never roll back an assignment that really happened.
+ */
+function announceAssignment(inquiry, worker, assignedAt) {
+  // Fire both notification emails simultaneously (per spec)
+  if (emailEnabled()) {
+    Promise.all([
+      sendClientAssignmentEmail({
+        name: inquiry.name,
+        email: inquiry.email,
+        worker: {
+          name: worker.fullName,
+          phone: worker.phone,
+          profession: worker.profession,
+          verificationCode: worker.verificationCode,
+        },
+      }).catch((err) => logger.error(`Client assignment email failed: ${err.message}`)),
+      sendWorkerAssignmentEmail({
+        worker: { name: worker.fullName, email: worker.email, verificationCode: worker.verificationCode },
+        job: {
+          clientName: inquiry.name,
+          clientPhone: inquiry.phone,
+          address: inquiry.address,
+          state: inquiry.state,
+          propertyType: inquiry.propertyType,
+          serviceCategoryName: inquiry.serviceCategory && inquiry.serviceCategory.name,
+          specificServiceName: inquiry.specificService && inquiry.specificService.name,
+          preferredDate: inquiry.preferredDate,
+          message: inquiry.message,
+          assignedAt,
+        },
+      }).catch((err) => logger.error(`Worker assignment email failed: ${err.message}`)),
+    ]);
+  }
+
+  // Push — the two load-bearing notifications in the whole system. Generic
+  // bodies only: these render on locked screens in public (no client name,
+  // phone or address; no worker name). The app fetches detail once tapped.
+  notifyWorker(worker._id, {
+    title: 'New job assigned',
+    body: `New job in ${inquiry.state || 'your area'} — ${(inquiry.specificService && inquiry.specificService.name) || (inquiry.serviceCategory && inquiry.serviceCategory.name) || 'service'}`,
+    data: { type: 'job_assigned', jobId: String(inquiry._id) },
+  }).catch(() => {});
+  notifyBooking(inquiry, {
+    title: 'EBUTECH',
+    body: 'Your worker has been assigned. Tap to view worker details.',
+    data: { type: 'worker_assigned', code: inquiry.trackingCode },
+  }).catch(() => {});
+}
 
 /**
  * GET /api/admin/inquiries/stats
