@@ -232,12 +232,146 @@ function subProfessionsAreVetted() {
     'a missing sub-professions field did not come back as an empty list');
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   R-2 · The line is exactly where the arrival code draws it.
+
+   Between `assigned` and `in_progress` a worker is travelling to somebody's
+   house. `in_progress` means they validated that client's arrival code, which
+   is the first moment EBUTECH knows they actually turned up.
+   ══════════════════════════════════════════════════════════════════════════ */
+function eligibilityLine() {
+  purge('utils/workerEligibility');
+  stub('models/ContactInquiry', { distinct: async () => [], findOne: () => query(null) });
+  stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const el = require(path.join(ROOT, 'utils', 'workerEligibility'));
+  /* eslint-enable global-require, import/no-dynamic-require */
+
+  const busy = el.BUSY_STAGES;
+  ok(Array.isArray(busy), 'workerEligibility does not export BUSY_STAGES');
+  if (!Array.isArray(busy)) return;
+
+  ['assigned', 'en_route', 'arrived'].forEach((s) => {
+    ok(busy.includes(s),
+      `"${s}" is not treated as busy. A worker at that stage has been sent to an address and `
+      + 'has not started — offering them a second one leaves the first client waiting for '
+      + 'somebody who is not coming.');
+  });
+  ['in_progress', 'completed', 'awaiting_payment', 'paid', 'closed', 'cancelled', 'requested']
+    .forEach((s) => {
+      ok(!busy.includes(s),
+        `"${s}" is treated as busy. The rule says eligible again once the arrival code has been `
+        + 'validated and the job is in_progress; anything past that is a worker nobody can book.');
+    });
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   R-2 · …and the admin cannot walk around it.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function adminAssignmentIsGuarded() {
+  const BLOCKER = {
+    _id: 'job-0', trackingCode: 'EBU-AAAAAA', stage: 'en_route', state: 'Imo',
+  };
+
+  function worldForAssign({ blocking }) {
+    ['models/ContactInquiry', 'models/Worker', 'utils/logger', 'utils/email', 'utils/sms',
+      'utils/push', 'utils/baseUrl', 'utils/workerEligibility', 'utils/professionForJob',
+      'controllers/contactController'].forEach(purge);
+
+    const job = makeJob({ stage: 'requested', assignedWorker: { id: null } });
+    const worker = makeWorker({ fullName: 'Musa Bello' });
+
+    stub('models/ContactInquiry', {
+      findById: () => query(job),
+      findOne: () => query(blocking ? BLOCKER : null),
+      updateOne: () => ({ catch: () => {} }),
+      distinct: async () => (blocking ? [worker._id] : []),
+    });
+    stub('models/Worker', {
+      findById: () => query(worker),
+      updateOne: async () => ({ modifiedCount: 1 }),
+      find: () => query([]),
+    });
+    stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+    stub('utils/email', new Proxy({ emailEnabled: () => false }, {
+      get: (t, n) => t[n] || (typeof n === 'string' && n.startsWith('send') ? async () => {} : undefined),
+    }));
+    stub('utils/sms', { sendSms: async () => {} });
+    stub('utils/push', { notifyBooking: async () => {}, notifyWorker: async () => {}, notifyClient: async () => {} });
+    stub('utils/baseUrl', () => 'https://example.test');
+    stub('utils/professionForJob', {
+      professionForJob: async (w) => w.profession,
+      workersCovering: async () => new Set(),
+      workerProfessions: (w) => [w.profession].concat(w.professions || []).filter(Boolean),
+      canonical: (s) => s,
+      majorProfession: (w) => w.profession,
+      subProfessions: (w) => w.professions || [],
+    });
+
+    /* eslint-disable global-require, import/no-dynamic-require */
+    const cc = require(path.join(ROOT, 'controllers', 'contactController'));
+    /* eslint-enable global-require, import/no-dynamic-require */
+    return { cc, job, worker };
+  }
+
+  const asAdmin = (handler, { role = 'admin', body = {} } = {}) => {
+    const out = { status: null, body: null, err: null };
+    const req = {
+      params: { id: 'job-1' },
+      body: { workerId: 'worker-1', ...body },
+      admin: { email: 'ops@ebutech.test', role },
+      ip: '127.0.0.1', headers: {}, get: () => undefined, protocol: 'https',
+    };
+    const res = {
+      status(c) { out.status = c; return res; },
+      json(b) { out.body = b; return res; },
+    };
+    return handler(req, res, (e) => { out.err = e; }).then(() => out);
+  };
+
+  /* A worker mid-journey is refused, and the refusal names the job. */
+  let w = worldForAssign({ blocking: true });
+  let r = await asAdmin(w.cc.assignWorker);
+  ok(r.err && r.err.statusCode === 409,
+    'AN ADMIN ASSIGNED A SECOND JOB TO A WORKER WHO IS ALREADY ON THE WAY TO ONE. '
+    + 'The candidate query refuses this; the screen EBUTECH actually dispatches from did not. '
+    + 'A rule enforced on one of two doors is not enforced.');
+  ok(r.err && /EBU-AAAAAA/.test(r.err.message || ''),
+    'the refusal does not name the job that blocks it — a dispatcher who cannot see the reason '
+    + `assumes the screen is wrong. Got: "${r.err && r.err.message}"`);
+  ok(!w.job.assignedWorker || !w.job.assignedWorker.name,
+    'the booking was written to anyway — the guard refused and then assigned');
+
+  /* A sub-admin cannot force it. */
+  w = worldForAssign({ blocking: true });
+  r = await asAdmin(w.cc.assignWorker, { role: 'subadmin', body: { force: true } });
+  ok(r.err && r.err.statusCode === 409,
+    'a sub-admin walked the guard with `force: true`. The override exists for a main '
+    + 'administrator who knows something the system does not, and for nobody else.');
+
+  /* A main admin can, deliberately. */
+  w = worldForAssign({ blocking: true });
+  r = await asAdmin(w.cc.assignWorker, { role: 'admin', body: { force: true } });
+  ok(!r.err,
+    `a main admin's deliberate override was refused: ${r.err && r.err.message}. Dispatch is done `
+    + 'by hand and there are real reasons to break this — two jobs in one building, a worker '
+    + 'five minutes from finishing.');
+
+  /* And a free worker is assigned normally. */
+  w = worldForAssign({ blocking: false });
+  r = await asAdmin(w.cc.assignWorker);
+  ok(!r.err, `assigning a FREE worker was refused: ${r.err && r.err.message}`);
+  ok(w.job.stage === 'assigned', `stage is "${w.job.stage}" after a clean assignment, expected assigned`);
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
   professionVocabulary();
   await applicationSchemaSplit();
   subProfessionsAreVetted();
+  eligibilityLine();
+  await adminAssignmentIsGuarded();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);

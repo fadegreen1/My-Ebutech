@@ -9,6 +9,7 @@ const { generateUniqueVerificationCode } = require('../utils/generateVerificatio
 const { provisionWorkerLogin } = require('../utils/workerCredentials');
 const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
 const escapeRegex = require('../utils/escapeRegex');
+const { busyWorkerIdsSafe } = require('../utils/workerEligibility');
 
 // Provision a worker's portal login and email them the set-your-PIN link.
 // Reused by createWorker and the explicit "resend login" admin action.
@@ -72,7 +73,32 @@ exports.getAllWorkers = async (req, res, next) => {
       ? { fullName: 1 }
       : { isAvailable: -1, 'rating.avg': -1, jobsCompleted: -1, fullName: 1 };
     const workers = await Worker.find(filter).sort(sort);
-    res.status(200).json({ status: 'success', results: workers.length, data: workers });
+
+    /* ── WHO IS ALREADY ON THE WAY SOMEWHERE ──────────────────────────────
+     *
+     * `?withDuty=1`, so the roster table pays nothing for it and only the
+     * assignment picker does. It is one small `distinct` over the jobs in
+     * flight, which is a handful of rows at any moment.
+     *
+     * The picker needs this because the endpoint now REFUSES an assignment to
+     * a worker mid-journey (utils/workerEligibility.js), and a rule that only
+     * shows up as a red message after the click is a rule the dispatcher
+     * experiences as a broken screen. Same reasoning as OFF DUTY: say it in
+     * the list, before they choose.
+     *
+     * Best-effort — a failed lookup drops the flag rather than the roster.
+     */
+    let payload = workers;
+    if (String(req.query.withDuty || '') === '1') {
+      const busy = await busyWorkerIdsSafe();
+      payload = workers.map((w) => {
+        const o = w.toObject({ virtuals: true });
+        o.onAJob = busy.has(String(w._id));
+        return o;
+      });
+    }
+
+    res.status(200).json({ status: 'success', results: workers.length, data: payload });
   } catch (err) {
     next(err);
   }

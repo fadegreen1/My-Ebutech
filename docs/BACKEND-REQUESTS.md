@@ -4817,7 +4817,43 @@ in the app: the candidate was taken by another booking in between, the candidate
 is no longer eligible, and the booking is no longer in a state that can be
 chosen for.
 
-## R-2 · The eligibility rule that matters most
+## R-2 · The eligibility rule that matters most ✅ BUILT (backend + website)
+
+**What shipped.** `utils/workerEligibility.js` is the one implementation, and
+both doors go through it:
+
+```js
+BUSY_STAGES = ['assigned', 'en_route', 'arrived']   // and nothing else
+busyWorkerIds({ exceptBooking })   // one distinct, for a whole candidate list
+blockingJobFor(workerId, { exceptBooking })  // for the admin's refusal message
+```
+
+A remote job has no journey but has the same gap — `assigned` until the client
+reads out their start code — so it blocks the same way.
+
+**On the admin's manual assignment** `POST /api/admin/inquiries/:id/assign` now
+answers **409** when the chosen worker is mid-journey, and the message names
+the job (`EBU-…`), where it is, and that they free up when they validate that
+client's arrival code. `exceptBooking` is this booking, so re-assigning a job,
+or reassigning it to the same person, is never blocked by the job itself.
+
+**There is one override and it is narrow.** A **main** admin (`role: 'admin'`,
+not a sub-admin) may send `{ workerId, force: true }`. Every use is logged as
+`ELIGIBILITY OVERRIDE` with the admin, the worker, both tracking codes and the
+blocking stage. It exists because dispatch is done by hand and there are real
+reasons to break the rule — two jobs in one building, a worker five minutes
+from finishing — and a rule with no deliberate exit gets routed around in
+WhatsApp instead, where nothing is recorded.
+
+**The picker says so before the click.** `GET /api/admin/workers?withDuty=1`
+adds `onAJob: true` to each worker holding an unstarted job (one small
+`distinct`; the plain roster call pays nothing for it). The assign dropdown
+sorts those to the bottom, disables them, and labels them
+`· ON A JOB — not yet arrived`. Unlike **OFF DUTY**, this is not a "ring them
+and ask": a second address means the first client is waiting for somebody who
+is not coming.
+
+---
 
 **A worker holding a job they have not yet arrived at and started is not
 eligible for another one.** Not discouraged. Not returned at all.

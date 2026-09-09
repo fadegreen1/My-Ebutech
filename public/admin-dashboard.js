@@ -1283,7 +1283,10 @@ async function initAssignWorkerPicker(r) {
   async function refreshWorkerOptions() {
     workerSelect.innerHTML = '<option value="">Loading workers…</option>';
     try {
-      const params = new URLSearchParams({ isActive: 'true' });
+      // withDuty: who is already on the way to somebody's house. The assign
+      // endpoint refuses those, so the picker has to say so before the click —
+      // a refusal a dispatcher only meets after choosing reads as a bug.
+      const params = new URLSearchParams({ isActive: 'true', withDuty: '1' });
       if (profSelect.value) params.set('profession', profSelect.value);
       const res = await api('GET', `/admin/workers?${params.toString()}`);
       const workers = res.data || [];
@@ -1305,9 +1308,16 @@ async function initAssignWorkerPicker(r) {
       // Off-duty workers are sorted DOWN, never removed: EBUTECH assigns by
       // hand and sometimes needs to ring someone who is off and ask. A picker
       // that hid them would send the admin to WhatsApp.
+      // Somebody mid-journey to another client goes to the BOTTOM and is
+      // disabled: the endpoint will refuse them, so offering them as a choice
+      // is offering a click that cannot work. Unlike off-duty, this is not a
+      // "ring them and ask" — a second address means the first client is
+      // waiting for a professional who is not coming.
       const free = (w) => w.isAvailable !== false;
+      const onAJob = (w) => w.onAJob === true;
       const ranked = workers.slice().sort((a, b) =>
-        (canDoIt(b) ? 1 : 0) - (canDoIt(a) ? 1 : 0)
+        (onAJob(a) ? 1 : 0) - (onAJob(b) ? 1 : 0)
+        || (canDoIt(b) ? 1 : 0) - (canDoIt(a) ? 1 : 0)
         || (free(b) ? 1 : 0) - (free(a) ? 1 : 0));
 
       workerSelect.innerHTML = '<option value="">Select a worker…</option>' +
@@ -1325,7 +1335,8 @@ async function initAssignWorkerPicker(r) {
           const duty = w.isAvailable === false
             ? ` · OFF DUTY${w.availabilityChangedAt ? ' ' + sinceLabel(w.availabilityChangedAt) : ''}`
             : '';
-          return `<option value="${w._id}">${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}${esc(duty)}</option>`;
+          const busy = onAJob(w) ? ' · ON A JOB — not yet arrived' : '';
+          return `<option value="${w._id}"${onAJob(w) ? ' disabled' : ''}>${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}${esc(duty)}${esc(busy)}</option>`;
         }).join('');
     } catch (err) {
       workerSelect.innerHTML = '<option value="">Failed to load workers</option>';

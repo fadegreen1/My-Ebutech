@@ -19,6 +19,7 @@ const {
 const { resolveSelection } = require('./serviceCatalogController');
 const { isStateActive } = require('../utils/regions');
 const { professionForJob } = require('../utils/professionForJob');
+const { blockingJobFor, blockedReason } = require('../utils/workerEligibility');
 const { readPoint } = require('../utils/geo');
 const { travelView } = require('../utils/travelEstimate');
 const { notifyWorker, notifyBooking } = require('../utils/push');
@@ -809,6 +810,43 @@ exports.assignWorker = async (req, res, next) => {
     const worker = await Worker.findById(workerId);
     if (!worker) return next(new AppError('Worker not found', 404));
     if (!worker.isActive) return next(new AppError('This worker is inactive and cannot be assigned', 400));
+
+    /* ── THE SAME ELIGIBILITY RULE THE MATCHER USES ────────────────────────
+     *
+     * A worker holding a job they have not arrived at and started is not
+     * eligible for another one, and that has to be true HERE as well as on the
+     * candidate query. The client's ring and the admin's picker dispatch the
+     * same people to the same houses; a rule enforced on only one of them is a
+     * rule that gets walked around by whichever screen staff actually use, and
+     * the client left waiting is told the system said their worker was free.
+     *
+     * `exceptBooking` is this booking: re-assigning a job, or reassigning it to
+     * the same person, must not be blocked by the job itself.
+     *
+     * THE OVERRIDE, and why it is narrow. Dispatch is done by hand and there
+     * are real reasons to break this — two jobs in the same building, a worker
+     * who has phoned in to say they are five minutes from finishing. So a MAIN
+     * admin can pass `force: true`, which is logged with their name and the job
+     * it displaced. A sub-admin cannot, and nobody can do it by accident.
+     */
+    const blocking = await blockingJobFor(worker._id, { exceptBooking: inquiry._id });
+    if (blocking) {
+      const forced = req.body && (req.body.force === true || req.body.force === 'true');
+      if (!forced || req.admin.role !== 'admin') {
+        return next(new AppError(
+          blockedReason(worker, blocking)
+          + (req.admin.role === 'admin'
+            ? ' If you know they can take both, a main administrator can send this again with "force".'
+            : ''),
+          409,
+        ));
+      }
+      logger.warn(
+        `ELIGIBILITY OVERRIDE: ${req.admin.email} assigned ${worker.fullName} `
+        + `(${worker.workerNumber || worker.verificationCode}) to ${inquiry.trackingCode} `
+        + `while they still hold ${blocking.trackingCode} at stage "${blocking.stage}".`,
+      );
+    }
 
     const assignedAt = new Date();
 
