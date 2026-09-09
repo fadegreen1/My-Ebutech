@@ -42,11 +42,13 @@
 
 const Worker = require('../models/Worker');
 const Profession = require('../models/Profession');
+const ContactInquiry = require('../models/ContactInquiry');
 const logger = require('./logger');
 const { ALIASES } = require('./ensureProfessions');
 const { avatarUrl } = require('./cloudinary');
 const { computePayout } = require('./payoutEngine');
 const { busyWorkerIdsSafe } = require('./workerEligibility');
+const { notifyBooking } = require('./push');
 
 /** The ring holds two. See the note above — this is a layout fact, not a knob. */
 const MAX_CANDIDATES = 2;
@@ -192,6 +194,52 @@ async function pass(field, labels, { excludeIds, busy }) {
 }
 
 /**
+ * Tell the client, ONCE, that there is somebody to pick.
+ *
+ * THE PHONE THAT IS ASLEEP is what this is for. The ring polls every five
+ * seconds while it is on screen, which covers the client who is watching — but
+ * a client who booked, saw an empty ring and locked their phone has nothing
+ * polling on their behalf, and a professional becoming available is a
+ * server-side event they cannot otherwise learn about.
+ *
+ * CLAIM, THEN SEND. The mark is set by a conditional update and the push only
+ * goes out if THIS call is the one that set it. Without that, two polls landing
+ * in the same second both read "not yet notified" and the client's phone buzzes
+ * twice; on a five-second poll the naive version is not a notification, it is
+ * an alarm.
+ *
+ * Cleared when a search starts over (workerJobController.decline), so the next
+ * shortlist announces itself too.
+ *
+ * Rule 5: no name, no number, nothing but a generic line and the code.
+ */
+async function announceCandidates(inquiry) {
+  try {
+    const claimed = await ContactInquiry.updateOne(
+      {
+        _id: inquiry._id,
+        $or: [
+          { 'matching.candidatesNotifiedAt': null },
+          { 'matching.candidatesNotifiedAt': { $exists: false } },
+        ],
+      },
+      { $set: { 'matching.candidatesNotifiedAt': new Date() } },
+    );
+    if (!(claimed && (claimed.modifiedCount || claimed.nModified))) return;
+
+    await notifyBooking(inquiry, {
+      title: 'EBUTECH',
+      body: 'Your professionals are ready. Open EBUTECH to choose one.',
+      data: { type: 'candidates_ready', code: inquiry.trackingCode },
+    });
+  } catch (err) {
+    // Rule 6. A notification that did not go out must never cost the client the
+    // shortlist it was about.
+    logger.warn(`candidates_ready notification failed for ${inquiry.trackingCode}: ${err.message}`);
+  }
+}
+
+/**
  * The shortlist for a booking.
  *
  * @param {object} inquiry  a ContactInquiry document or lean object
@@ -251,6 +299,13 @@ async function findCandidates(inquiry, { limit = MAX_CANDIDATES } = {}) {
         const hit = held.find((label) => coveringSet.has(norm(canonicalise(label))));
         return candidateView(w, { matchedOn, profession: hit || w.profession });
       });
+
+    /* Fired from whichever path first found somebody — the client's own poll,
+       or the activation sweep. One rule rather than two: the mark makes it at
+       most once per search, so the redundant case (a client watching the ring
+       when the very first search succeeds) is a single "your professionals are
+       ready" buzz, and the case that matters (a locked phone) is covered. */
+    announceCandidates(inquiry).catch(() => {});
 
     return { searching: true, candidates };
   } catch (err) {

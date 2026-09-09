@@ -10,6 +10,7 @@ const { provisionWorkerLogin } = require('../utils/workerCredentials');
 const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
 const escapeRegex = require('../utils/escapeRegex');
 const { busyWorkerIdsSafe } = require('../utils/workerEligibility');
+const { sweepInBackground } = require('../utils/candidateSweep');
 
 // Provision a worker's portal login and email them the set-your-PIN link.
 // Reused by createWorker and the explicit "resend login" admin action.
@@ -256,6 +257,16 @@ exports.updateWorker = async (req, res, next) => {
       updateFields.photoUrl = url || null;
     }
 
+    /* Read the old value BEFORE the write, so "was this a re-activation" can
+       still be answered. `findByIdAndUpdate` with `new: true` returns the
+       document as it now is, and comparing that to itself always says no. Only
+       looked up when the request actually touches the flag. */
+    let wasActive = null;
+    if (isActive !== undefined) {
+      const before = await Worker.findById(req.params.id).select('isActive').lean();
+      wasActive = before ? before.isActive !== false : null;
+    }
+
     const worker = await Worker.findByIdAndUpdate(req.params.id, updateFields, {
       new: true,
       runValidators: true,
@@ -264,6 +275,16 @@ exports.updateWorker = async (req, res, next) => {
     if (!worker) return next(new AppError('Worker not found', 404));
 
     logger.info(`Worker updated: ${worker.fullName} (${worker._id}) by admin ${req.admin.email}`);
+
+    /* Back on the roster: the same event, from a waiting client's side, as a
+       new worker being activated. Every unassigned booking this person could
+       cover is re-searched and the ones that now have somebody push — a client
+       whose ring found nobody yesterday has a phone that is asleep and cannot
+       learn on its own that the roster changed. */
+    if (wasActive === false && worker.isActive) {
+      sweepInBackground(worker, 'was re-activated by an admin');
+    }
+
     res.status(200).json({ status: 'success', data: worker });
   } catch (err) {
     if (err.code === 11000) return next(new AppError('A worker with this email already exists.', 409));

@@ -4736,7 +4736,21 @@ The app never had one, so there is nothing to port.
 
 ---
 
-# ASK: the radial becomes the matcher (app is BUILT and waiting)
+# ASK: the radial becomes the matcher (app is BUILT and waiting) ✅ ALL FIVE STEPS BUILT
+
+**Backend status: R-1 through R-5 are shipped**, one commit each, in the build
+order below. R-6 and R-7 were already satisfied and are noted as such at the
+bottom. Every rule either half of the product depends on is enforced by
+`scripts/check-radial-matcher.js`, which runs with no server and no database —
+including the three that must not be traded away: the required email on
+`choose`, the eligibility guard on the admin's manual assignment as well as the
+candidate query, and the fixed major-then-sub search order.
+
+**Still needed from the app:** entries in `src/pushRoutes.ts` for
+`candidates_ready` and `search_resumed`. Everything else lands with no app
+change.
+
+---
 
 **Status: the app half is finished, merged and degrading gracefully.** Nothing
 below is required for the app to keep working — with none of it built, the ring
@@ -5045,7 +5059,49 @@ which it can already tell apart on its own.
 The worker's own surfaces need the control: the app's job screen and the
 website's worker portal, both.
 
-## R-5 · Live, or as close as this stack gets
+## R-5 · Live, or as close as this stack gets ✅ BUILT (backend + website)
+
+**Both types are sent exactly as written**, generic body, code in `data`:
+
+| type | when | body |
+| --- | --- | --- |
+| `candidates_ready` | a shortlist appears for a booking that had none | *Your professionals are ready. Open EBUTECH to choose one.* |
+| `search_resumed` | R-4, a worker declined and the search restarted | *We're finding you another professional.* |
+
+`src/pushRoutes.ts` in the app needs an entry for each — that half is an app
+change. The **website's** table (`public/portal-chrome.js`) and the notification
+preference map (`utils/push.js` → `jobUpdates`) already carry both, plus the
+retired `worker_reassigning` so old feed rows still route.
+
+**`candidates_ready` fires once per search, not once per poll.** The ring polls
+every five seconds; the mark (`matching.candidatesNotifiedAt`) is set by a
+**conditional update** and the push only goes out if that call is the one that
+set it. Two polls landing in the same second would otherwise both buzz the
+phone. R-4 clears the mark so the next search announces itself too.
+
+**The sweep** is `utils/candidateSweep.js`. When somebody enters the pool it
+re-searches every unassigned booking in a category they cover — newest first,
+100 at most, nothing older than 30 days — and each one that now has a shortlist
+pushes. It runs at three moments:
+
+- a worker **sets their PIN** (their worker number is activated)
+- an admin **re-activates** a worker who was off the roster
+- a worker **comes back on duty**
+
+It refuses to run for anybody the candidate query would itself refuse — off
+duty, deactivated, no PIN — because promising a client a shortlist and then
+handing them an empty ring is worse than saying nothing.
+
+**Deliberately NOT wired to `validateArrival`,** even though R-2 makes that
+worker eligible again the moment they start a job. They are standing in
+somebody's house about to begin work, and it is the most frequent transition in
+the whole lifecycle; the client's own polling covers it within five seconds.
+
+With nothing matching, a sweep is two indexed queries. It only does real work in
+proportion to the number of clients who would benefit, which is why it is
+affordable on a path as hot as an availability toggle.
+
+---
 
 The client's phone polls every 5s while the ring is on screen (shipped). That is
 enough for somebody who has just booked and is watching. Two things cover what
@@ -5062,13 +5118,23 @@ a phone cannot:
 `src/pushRoutes.ts` in the app is the one routing table; both new types need an
 entry there, which is an app change, not yours. Send the types as written.
 
-## R-6 · Ratings on the candidate
+## R-6 · Ratings on the candidate ✅ BUILT (backend)
 
-`rating` and `jobsCompleted` only. Standing rule 3: nothing about earnings,
-payout weights, NGN internals or the signal breakdown, on a payload a client
-reads.
+`rating` and `jobsCompleted` only, and `rating` is `null` rather than `0` for
+somebody nobody has rated. The candidate query's `.select()` list is the
+boundary: the payout sub-document, phone, email and notes are never loaded, so
+no later change to the view can spread one onto the wire.
+`check-radial-matcher.js` greps the rendered payload for anything resembling the
+payout engine and fails on a hit.
 
-## R-7 · Do not "improve" the catalogue lookup
+## R-7 · Do not "improve" the catalogue lookup ✅ NOTED — nothing changed
+
+The matcher resolves a booking's category through `serviceCategory.id`, which is
+the id already snapshotted on the booking, and touches nothing the app uses to
+map a category to an icon. `src/catalogue.ts` and its by-name fallback are
+untouched.
+
+---
 
 The app maps a category to its icon and short label BY NAME with a fallback
 (`src/catalogue.ts`), precisely so a category added in the admin tomorrow draws

@@ -12,6 +12,7 @@ const baseUrl = require('../utils/baseUrl');
 const crypto = require('crypto');
 const { hashToken, provisionWorkerLogin } = require('../utils/workerCredentials');
 const { emailEnabled, sendWorkerLoginSetupEmail, sendWorkerEmailVerification } = require('../utils/email');
+const { sweepInBackground } = require('../utils/candidateSweep');
 
 const COOKIE = 'wjwt'; // separate from the admin 'jwt' cookie
 
@@ -306,6 +307,15 @@ exports.setupPin = async (req, res, next) => {
     await worker.save({ validateBeforeSave: false });
 
     logger.info(`Worker PIN set: ${worker.fullName} (${worker.workerNumber})`);
+
+    /* THE WORKER NUMBER IS NOW ACTIVE, so this person is in the pool for the
+       first time. Every unassigned booking they could cover is re-searched, and
+       any that now has a shortlist gets a push — the client whose ring found
+       nobody an hour ago has a phone that is asleep and cannot learn on its own
+       that a new professional exists. Fire and forget: a notification must
+       never fail somebody's PIN setup. */
+    sweepInBackground(worker, 'set their PIN');
+
     sendToken(worker, 200, res);
   } catch (err) {
     next(err);
@@ -565,6 +575,14 @@ exports.updateAvailability = async (req, res, next) => {
     }
     await req.worker.save();
     logger.info(`Worker ${req.worker.workerNumber} is now ${next_ ? 'available' : 'off duty'}`);
+
+    /* Coming back on duty puts them in the pool, and that is the same event
+       from a waiting client's side as a brand-new worker being activated: a
+       professional who can do their job just became available. The sweep costs
+       two indexed queries when nothing matches, so putting it on the most
+       frequent of these transitions is cheap. */
+    if (next_) sweepInBackground(req.worker, 'came back on duty');
+
     res.status(200).json({ status: 'success', data: { worker: workerView(req.worker) } });
   } catch (err) {
     next(err);

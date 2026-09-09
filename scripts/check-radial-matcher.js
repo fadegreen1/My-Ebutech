@@ -829,6 +829,140 @@ async function decliningResumesTheSearch() {
   });
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   R-5 · The phone that is asleep.
+
+   Two things a five-second poll cannot do: fire when the app is not open, and
+   know that a professional who did not exist a minute ago now does.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function livenessRules() {
+  /* ── candidates_ready fires ONCE, however many polls land. ─────────────── */
+  {
+    const w = eligible({ fullName: 'Musa Bello', profession: 'Electrician' });
+    const job = makeJob();
+    const sent = [];
+    // The claim-then-send guard is a conditional update, so the stub has to
+    // behave like one: the first caller modifies, everybody after it does not.
+    let notifiedAt = null;
+
+    matcherWorld({ workers: [w], job });
+    stub('models/ContactInquiry', {
+      findOne: (f) => query(f && f['assignedWorker.id'] ? null : job),
+      findById: () => query(job),
+      distinct: async () => [],
+      updateOne: async (filter, update) => {
+        const wantsUnset = !!(filter && filter.$or);
+        if (wantsUnset && notifiedAt) return { modifiedCount: 0 };
+        notifiedAt = (update && update.$set && update.$set['matching.candidatesNotifiedAt']) || new Date();
+        return { modifiedCount: 1 };
+      },
+      findOneAndUpdate: async () => null,
+    });
+    stub('utils/push', {
+      notifyBooking: async (j, p) => { sent.push(p); },
+      notifyWorker: async () => {},
+      notifyClient: async () => {},
+      isExpoPushToken: () => true,
+    });
+    purge('utils/candidateMatcher');
+    /* eslint-disable global-require, import/no-dynamic-require */
+    const matcher = require(path.join(ROOT, 'utils', 'candidateMatcher'));
+    /* eslint-enable global-require, import/no-dynamic-require */
+
+    await matcher.findCandidates(job);
+    await matcher.findCandidates(job);
+    await matcher.findCandidates(job);
+    // The push is fired without being awaited (rule 6), so let the microtasks run.
+    await new Promise((r) => setTimeout(r, 20));
+
+    const ready = sent.filter((p) => p.data && p.data.type === 'candidates_ready');
+    ok(ready.length === 1,
+      `THREE POLLS PRODUCED ${ready.length} candidates_ready PUSHES. The ring polls every five `
+      + 'seconds while it is on screen; without the claim-then-send mark this is not a '
+      + 'notification, it is an alarm.');
+    if (ready.length) {
+      const text = `${ready[0].title} ${ready[0].body}`;
+      ok(!/Musa|Bello/.test(text),
+        `the push names a candidate: "${text}". Rule 5 — it renders on a locked screen in public, `
+        + 'and these people have not been assigned to anything.');
+      ok(ready[0].data.code === TRACKING,
+        'the push carries no booking code, so tapping it lands nowhere');
+    }
+  }
+
+  /* ── The sweep: a worker entering the pool re-searches open bookings. ──── */
+  {
+    const w = eligible({ fullName: 'Musa Bello', profession: 'Electrician' });
+    const open = makeJob();
+    const searched = [];
+
+    ['utils/candidateSweep', 'utils/candidateMatcher', 'models/ContactInquiry',
+      'models/Profession', 'utils/logger', 'utils/professionForJob'].forEach(purge);
+
+    stub('models/ContactInquiry', { find: () => query([open]) });
+    stub('models/Profession', { find: () => query([{ _id: 'p0', categories: [CATEGORY_ID] }]) });
+    stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+    stub('utils/professionForJob', { canonical: (s) => s });
+    stub('utils/candidateMatcher', {
+      findCandidates: async (b) => {
+        searched.push(b.trackingCode);
+        return { searching: true, candidates: [{ id: String(w._id) }] };
+      },
+    });
+    /* eslint-disable global-require, import/no-dynamic-require */
+    const sweep = require(path.join(ROOT, 'utils', 'candidateSweep'));
+    /* eslint-enable global-require, import/no-dynamic-require */
+
+    let out = await sweep.sweepForWorker(w, 'set their PIN');
+    ok(out.scanned === 1 && out.notified === 1 && searched.includes(TRACKING),
+      'A NEWLY ACTIVATED WORKER DID NOT RE-OPEN THE SEARCH on a booking they cover. That client '
+      + 'has a locked phone: nothing is polling for them, and no event on the device could tell '
+      + `them a new professional exists. Got ${JSON.stringify(out)}.`);
+
+    /* …and never for somebody the matcher itself would refuse — that would push
+       "your professionals are ready" at a client and then show an empty ring. */
+    searched.length = 0;
+    for (const [why, bad] of [
+      ['off duty', { ...w, isAvailable: false }],
+      ['deactivated', { ...w, isActive: false }],
+      ['has never set a PIN', { ...w, accessEnabled: false }],
+    ]) {
+      // eslint-disable-next-line no-await-in-loop
+      out = await sweep.sweepForWorker(bad);
+      ok(out.scanned === 0,
+        `the sweep ran for a worker who is ${why}. The candidate query would refuse them, so this `
+        + 'promises a client a shortlist and then hands them an empty ring.');
+    }
+  }
+
+  /* ── The wiring, at the three moments somebody enters the pool. ────────── */
+  {
+    const fs = require('fs');
+    const cases = [
+      ['controllers/workerAuthController.js', /sweepInBackground\(worker/,
+        'a worker setting their PIN — the literal "worker number is activated" case in R-5'],
+      ['controllers/workerAuthController.js', /if \(next_\) sweepInBackground/,
+        'a worker coming back on duty, which is the same event from a waiting client\'s side'],
+      ['controllers/workerController.js', /wasActive === false && worker\.isActive/,
+        'an admin putting a worker back on the roster'],
+    ];
+    cases.forEach(([file, re, why]) => {
+      const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      ok(re.test(src), `no candidate sweep runs when ${why} (${file})`);
+    });
+
+    /* The re-activation check has to read the OLD value. `findByIdAndUpdate`
+       with `new: true` returns the document as it now is, and comparing that to
+       itself always says "no change" — so the sweep would never fire. */
+    const src = fs.readFileSync(path.join(ROOT, 'controllers/workerController.js'), 'utf8');
+    const beforeIdx = src.indexOf('const before = await Worker.findById');
+    const updateIdx = src.indexOf('Worker.findByIdAndUpdate(req.params.id, updateFields');
+    ok(beforeIdx > -1 && updateIdx > -1 && beforeIdx < updateIdx,
+      'the re-activation check does not read isActive BEFORE the update, so it compares the new '
+      + 'document to itself and the sweep can never fire');
+  }
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
@@ -841,6 +975,7 @@ async function main() {
   await candidatePayloadIsSafe();
   await choosingIsProved();
   await decliningResumesTheSearch();
+  await livenessRules();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);
