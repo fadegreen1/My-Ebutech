@@ -1030,6 +1030,60 @@ async function bookingScopedPushReachesSignedOutClients() {
     `the booking's own registered device was not sent to. Sent: ${JSON.stringify(sent).slice(0, 200)}`);
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   …and the refusal code survives the error handler.
+
+   Everything above drives controllers directly, which skips the one piece
+   between `next(err)` and the app: the error handler. A code the controller
+   sets and the handler drops is a code the app never sees, and all three
+   refusals collapse back into one indistinguishable 409.
+   ══════════════════════════════════════════════════════════════════════════ */
+function refusalCodesReachTheClient() {
+  const prevEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';   // sendErrorProd is the one that ships
+  purge('middleware/errorHandler');
+  stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const AppError = require(path.join(ROOT, 'utils', 'AppError'));
+  const handler = require(path.join(ROOT, 'middleware', 'errorHandler'));
+  /* eslint-enable global-require, import/no-dynamic-require */
+
+  const run = (err) => {
+    const out = {};
+    const req = { originalUrl: '/api/contact/track/EBU-K7M2QP/choose', method: 'POST', ip: '127.0.0.1' };
+    const res = { status(c) { out.status = c; return res; }, json(b) { out.body = b; return res; } };
+    handler(err, req, res, () => {});
+    return out;
+  };
+
+  try {
+    const taken = run(new AppError('That professional has just taken another job.', 409, 'worker_taken'));
+    ok(taken.status === 409 && taken.body && taken.body.code === 'worker_taken',
+      'the refusal code did not survive the error handler, so every 409 reaches the app looking '
+      + `the same and "try again in a moment" cannot be told from "pick someone else". Got: `
+      + JSON.stringify(taken.body));
+    ok(taken.body && /taken another job/.test(taken.body.message || ''),
+      'the message was lost on the way out');
+
+    const plain = run(new AppError('Please enter a valid booking code.', 400));
+    ok(plain.body && plain.body.code === undefined,
+      'an AppError with no reason grew a `code` out of nowhere — the field has to mean something '
+      + 'when it is there');
+
+    /* Mongo's duplicate-key error carries a NUMERIC `code` (11000). Echoing it
+       would hand the app a "reason" that is really a database error number. */
+    const dup = Object.assign(new Error('E11000 duplicate key'), { code: 11000, keyValue: { email: 'a@b.c' } });
+    const out = run(dup);
+    ok(!out.body || out.body.code === undefined,
+      `Mongo's numeric duplicate-key code (11000) was echoed to the client as a refusal reason: `
+      + JSON.stringify(out.body));
+  } finally {
+    process.env.NODE_ENV = prevEnv;
+    purge('middleware/errorHandler');
+  }
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
@@ -1044,6 +1098,7 @@ async function main() {
   await decliningResumesTheSearch();
   await livenessRules();
   await bookingScopedPushReachesSignedOutClients();
+  refusalCodesReachTheClient();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);
