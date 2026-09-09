@@ -5190,6 +5190,17 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .price-none {
   font-size: 13px; color: var(--n300); line-height: 1.5; max-width: 46ch;
 }
+/* THE SETTLED TOTAL. A figure somebody has already parted with, so it reads as
+   a statement of fact rather than as a bill: the label at prose weight, the
+   figure at the weight the rest of the system gives a number that matters. */
+[data-portal] .price-total {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+}
+[data-portal] .price-total-l { font-size: 15px; font-weight: 800; color: var(--text); }
+[data-portal] .price-total-v {
+  font-size: 22px; font-weight: 800; color: var(--text);
+  letter-spacing: -0.4px; font-variant-numeric: tabular-nums;
+}
 
 /* A line that STATES the next step rather than offering it — the button under
    it is the control. Same construction as the account's arrival-code cue, with

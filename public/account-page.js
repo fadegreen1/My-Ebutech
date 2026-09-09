@@ -1718,10 +1718,20 @@
        over rather than on the page. The code moves out of here entirely — it
        is on the job card below with a copy button, where it is a thing you
        take rather than a subtitle. */
+    /* THE TITLE IS WHAT YOU ARE LOOKING AT, not where you came from. It read
+       "Bookings" on every stage of every booking — the name of the LIST, on
+       the detail screen the list opens. A header that says the same word on
+       nine different screens tells you nothing about any of them, and it is
+       the first line on the page.
+
+       It falls back to "Booking" only for the frame before the fetch lands,
+       where the service is not known yet; the loading state below is what is
+       actually on screen at that moment. */
+    var title = (d && (d.service || d.serviceCategory)) || 'Booking';
     var h = '<div class="detail-head is-nav">' +
       '<button class="icon-btn" data-back="bookings" aria-label="Back to bookings">' +
         icon('i-back') + '</button>' +
-      '<div class="h1 detail-title">Bookings</div>' +
+      '<div class="h1 detail-title">' + esc(title) + '</div>' +
     '</div>';
 
     if (state.detailError) return h + errorBlock(state.detailError, 'data-retry-detail');
@@ -2263,6 +2273,35 @@
     if (!p && !owed) return '';
 
     if (!p) {
+      /* MONEY THAT HAS ALREADY MOVED IS NOT "COMING". `owed` covers four
+         stages, and two of them — paid and closed — are AFTER the payment. On
+         those, the block was telling a client who had just paid ₦18,000 that
+         "the itemised breakdown appears here once they submit it": a
+         future-tense promise about a bill they had already settled.
+
+         It went unseen because `paid` had no fixture in the stub until this
+         pass, so the one screen in the product that talks about money the
+         client has actually parted with was never once looked at.
+
+         What is true on those two stages is the total and the fact that it is
+         settled. Where the itemisation genuinely never arrived, saying so
+         plainly is better than implying it is on its way. */
+      var settled = d.stage === 'paid' || d.stage === 'closed';
+      if (settled) {
+        return '<div class="rule is-strong"></div>' +
+          '<div class="price-block">' +
+            '<div class="eyebrow" style="margin-bottom:12px">What you paid</div>' +
+            (d.amount
+              ? '<div class="price-total">' +
+                  '<span class="price-total-l">Paid in full</span>' +
+                  '<span class="price-total-v">' + esc(naira(d.amount)) + '</span>' +
+                '</div>'
+              : '<p class="price-none">This booking is settled.</p>') +
+            '<p class="price-none" style="margin-top:10px">There is no itemised ' +
+              'breakdown on this one. Message your professional if you need it ' +
+              'split out.</p>' +
+          '</div>';
+      }
       return '<div class="rule is-strong"></div>' +
         '<div class="price-block">' +
           '<div class="eyebrow" style="margin-bottom:12px">Price breakdown</div>' +

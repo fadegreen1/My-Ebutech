@@ -152,6 +152,51 @@ const BOOKINGS = [
     worker: { name: 'Musa Danladi', profession: 'Plumber', phone: '2348014444444',
               rating: { avg: 4.7, count: 63 } },
     travel: null, amount: 25000, paymentStatus: 'pending', rated: false },
+  /* ── THE FOUR STAGES NOBODY COULD SEE ────────────────────────────────────
+     The list above covered en_route, in_progress, awaiting_payment and closed.
+     A booking passes through NINE stages, so four of them — requested,
+     assigned, arrived and paid — had no fixture at all, which means every
+     screenshot, every sweep and every review of this product has been of a
+     little over half of the states a client can be in.
+
+     That is not a gap in the fixture so much as a gap in what anybody has
+     LOOKED at: the first thing a client ever sees after booking is
+     `requested`, and it was the least examined screen in the product.
+
+     `requested` deliberately has NO WORKER. It is the only stage where the
+     answer to "who is coming" is "nobody yet", and a screen that assumes a
+     worker object is a screen that crashes or renders a blank face there. */
+  { code: 'EBU-NEW001', stage: 'requested', status: 'pending', isRemote: false, unreadMessages: 0,
+    serviceCategory: 'Cleaning Services', service: 'Deep clean', state: 'Imo',
+    address: '23 Mbaise Road', createdAt: '2026-08-26T06:30:00Z', updatedAt: '2026-08-26T06:30:00Z',
+    worker: null, travel: null, amount: null, paymentStatus: 'none', rated: false },
+  /* Somebody is coming, and has not set off. The stage where a client wants a
+     name and a face and nothing else. */
+  { code: 'EBU-ASGN01', stage: 'assigned', status: 'in-progress', isRemote: false, unreadMessages: 0,
+    serviceCategory: 'Plumbing Services', service: 'Leaking tap', state: 'Imo',
+    address: '23 Mbaise Road', createdAt: '2026-08-26T05:00:00Z', updatedAt: '2026-08-26T05:40:00Z',
+    worker: { name: 'Musa Danladi', profession: 'Plumber', phone: '2348014444444',
+              rating: { avg: 4.7, count: 63 } },
+    travel: null, amount: null, paymentStatus: 'none', rated: false },
+  /* AT THE DOOR. The one stage with an arrival code to show, and the only one
+     where the client has something to DO in the next thirty seconds. */
+  { code: 'EBU-DOOR01', stage: 'arrived', status: 'in-progress', isRemote: false, unreadMessages: 0,
+    serviceCategory: 'Electrical Services', service: 'Socket replacement', state: 'Imo',
+    address: '23 Mbaise Road', createdAt: '2026-08-26T04:00:00Z', updatedAt: '2026-08-26T06:10:00Z',
+    worker: { name: 'Chidi Obi', profession: 'Electrician', phone: '2348019999999',
+              photoUrl: PHOTO, rating: { avg: 4.9, count: 37 } },
+    travel: null, amount: null, paymentStatus: 'none', arrivalCode: '4417',
+    rated: false },
+  /* PAID BUT NOT RATED. Between `awaiting_payment` and `closed` there is a
+     screen whose whole job is to ask for a rating, and it had no fixture
+     either — so the one moment the product asks the client for something back
+     was never once looked at. */
+  { code: 'EBU-PAID01', stage: 'paid', status: 'completed', isRemote: false, unreadMessages: 0,
+    serviceCategory: 'Cleaning Services', service: 'Deep clean', state: 'Imo',
+    address: '23 Mbaise Road', createdAt: '2026-08-23T09:00:00Z', updatedAt: '2026-08-23T15:30:00Z',
+    worker: { name: 'Ngozi Eze', profession: 'Cleaner', phone: '2348012222222',
+              rating: { avg: 4.8, count: 112 } },
+    travel: null, amount: 18000, paymentStatus: 'paid', rated: false },
   { code: 'EBU-PAST01', stage: 'closed', status: 'completed', isRemote: false, unreadMessages: 0,
     serviceCategory: 'Electrical Services', service: 'Fan repairs', state: 'Imo',
     address: '23 Mbaise Road', createdAt: '2026-06-01T09:00:00Z', updatedAt: '2026-06-01T15:00:00Z',
@@ -585,6 +630,14 @@ const STAGES = {
   // A SECOND rateable booking — see the note on `rateable` below. One is not
   // enough to catch a rating that follows the client from job to job.
   'EBU-RATE02': 'closed',
+  /* THE FOUR THAT ARE NOW IN THE LIST TOO. `requested`, `assigned`, `arrived`
+     and `paid` existed here only as detail-screen codes nothing linked to
+     (EBU-WAIT01, EBU-DOOR01) or not at all, so four of a booking's nine stages
+     never appeared on the bookings list, on Home, or in any screenshot. A
+     stage you cannot reach by tapping is a stage nobody reviews. */
+  'EBU-NEW001': 'requested',
+  'EBU-ASGN01': 'assigned',
+  'EBU-PAID01': 'paid',
 };
 assertCodes(Object.keys(STAGES), 'the STAGES map');
 /* Every live job in the list must also have a stage here, or tapping its card
@@ -615,16 +668,35 @@ app.get('/api/contact/track/:code', (q, r) => {
 
      Sticky, like the other knobs: reset with /__stage/reset. */
   const stage = q.query.stage || STAGE_OVERRIDE || STAGES[c] || 'in_progress';
+  /* THE CARD AND THE SCREEN IT OPENS MUST AGREE.
+     This response used to invent every field — always "Fan repairs" under
+     "Electrical Services", or the remote pair — so tapping a booking in the
+     list opened a detail screen describing a DIFFERENT JOB. EBU-PAID01 is a
+     Deep clean in the list and rendered as Fan repairs here.
+
+     It also meant `amount` was never sent, which is how the price block came
+     to tell a client who had paid ₦18,000 that the breakdown was still on its
+     way: the block asks `d.amount` and the stub had none to give, so nobody
+     reviewing a screenshot could see the sentence was wrong.
+
+     So the fixture wins where there is one, and the invented shape stays for
+     codes that are only ever opened directly. */
+  const listed = BOOKINGS.filter((b) => b.code === c)[0] || null;
   const remote = q.query.remote != null
     ? q.query.remote === '1'
-    : (!STAGES[c] && c !== 'EBU-ONSITE');
+    : (listed ? !!listed.isRemote : (!STAGES[c] && c !== 'EBU-ONSITE'));
   r.json({ status: 'success', data: {
     code: c, stage, status: stage === 'completed' ? 'completed' : 'in-progress',
     isRemote: remote,
-    serviceCategory: remote ? 'Web Development' : 'Electrical Services',
-    service: remote ? 'Website build' : 'Fan repairs',
+    serviceCategory: listed ? listed.serviceCategory
+      : (remote ? 'Web Development' : 'Electrical Services'),
+    service: listed ? listed.service : (remote ? 'Website build' : 'Fan repairs'),
+    amount: listed ? listed.amount : null,
+    paymentStatus: listed ? listed.paymentStatus : 'none',
+    rated: listed ? !!listed.rated : false,
+    address: listed ? listed.address : null,
     state: 'Imo',
-    createdAt: new Date().toISOString(),
+    createdAt: listed ? listed.createdAt : new Date().toISOString(),
     travel: c === 'EBU-ROAD01' ? TRAVEL : null,
     startCodeSent: remote,
     /* CAN THIS BOOKING STILL BE MESSAGED. The real tracker computes it with
