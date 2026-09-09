@@ -2683,14 +2683,7 @@
 
     api('/api/worker/jobs/' + encodeURIComponent(id), 'GET')
       .then(function (d) {
-        state.job[id] = (d && d.data) || null;
-        /* Keep the LIST in step with what was just fetched, so going back does
-           not show a stage the worker has already seen change. */
-        if (state.job[id] && state.jobs) {
-          state.jobs = state.jobs.map(function (x) {
-            return String(x.id) === String(id) ? state.job[id] : x;
-          });
-        }
+        cacheJob(id, (d && d.data) || null);
         state.jobError = null;
       })
       .catch(function (err) { state.jobError = err.message; })
@@ -3220,12 +3213,52 @@
       P.btnState(btn, 'done', { done: labels.done || 'Done' });
       setJobMsg(id, d.message || 'Done.', 'success');
       toast(d.message || 'Updated.', 'ok');
+      /* TAKE THE NEW STAGE FROM THE ANSWER. Every lifecycle endpoint returns
+         the job it just moved, and the detail view reads `state.job[id]` in
+         preference to the list — so without this line the worker accepted a
+         job, watched the button say Accepted, and then sat looking at "Accept
+         this job" until they reloaded the page. `refresh()` below reloaded the
+         LIST, which the detail view never looks at while it has a cached copy. */
+      if (d && d.data) cacheJob(id, d.data);
       return refresh();
     }).catch(function (err) {
       setJobMsg(id, err.message, 'error');
       toast(err.message, 'error');
       /* `failed` stays pressable on purpose — it is the way to try again. */
       P.btnState(btn, 'failed');
+    });
+  }
+
+  /**
+   * The one writer for the per-job cache, and it keeps the list in step.
+   *
+   * `state.job[id]` is what the detail view draws; `state.jobs` is what the
+   * list draws. They are two copies of the same record and every bug in this
+   * area has been one of them moving without the other.
+   */
+  function cacheJob(id, job) {
+    state.job[id] = job || null;
+    if (job && state.jobs) {
+      state.jobs = state.jobs.map(function (x) {
+        return String(x.id) === String(id) ? job : x;
+      });
+    }
+  }
+
+  /**
+   * The other direction. `loadJobs` replaces the list from the server, so any
+   * cached job older than it is now the stale copy — and the detail view
+   * prefers the cache. Reconciling here means no caller has to remember, which
+   * is the half that was missing when a worker had to reload the page to see
+   * the next button.
+   *
+   * It sits beside `cacheJob` on purpose: these two are the ONLY places
+   * `state.job[...]` is written, and `scripts/check-job-freshness.js` fails on
+   * an assignment anywhere else.
+   */
+  function syncJobCache() {
+    (state.jobs || []).forEach(function (j) {
+      if (state.job[j.id]) state.job[j.id] = j;
     });
   }
 
@@ -3236,6 +3269,7 @@
       loadNotifUnread(),
       loadWorker().catch(function () {}),
     ])
+      .then(syncJobCache)
       .then(render);
   }
 
