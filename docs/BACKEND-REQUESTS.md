@@ -4733,3 +4733,184 @@ watched an electrician arrive, and it was the widest thing on the bar while it
 did it. The bell stays: nothing else on any screen reaches notifications.
 
 The app never had one, so there is nothing to port.
+
+---
+
+# ASK: the radial becomes the matcher (app is BUILT and waiting)
+
+**Status: the app half is finished, merged and degrading gracefully.** Nothing
+below is required for the app to keep working — with none of it built, the ring
+spins until a member of staff assigns somebody in the admin, exactly as it does
+today. Every piece can land on its own.
+
+**What the app now does, so you know what you are feeding.** The client's
+booking screen is a ring. While the booking is unassigned it shows the category
+at the centre and the services around it. When a shortlist arrives, up to two
+professionals appear on the ring with their face, last name and rating; the
+client presses and holds one, the ring stops, and they slide that face into the
+middle to choose. From then on the ring IS the job: their face in the hub, four
+marks for on the way, arrived, working and done. It hands back to the ordinary
+tracker the moment the work is finished, because that is when there is a bill.
+
+App side: `src/components/RadialSearch.tsx`, `app/(client)/booking/[code].tsx`,
+types in `src/api.ts` (`RadialCandidate`), enforced by
+`scripts/check-radial.js`.
+
+## Build order
+
+Each step is useful on its own and the app handles all of them being absent.
+
+1. **R-3 professions** — the data change everything else reads.
+2. **R-2 eligibility** — the rule that makes a candidate list mean anything.
+3. **R-1 candidates + choose** — the endpoints. The app lights up here.
+4. **R-4 decline** — closes the loop.
+5. **R-5 liveness** — push and the activation sweep.
+
+## R-1 · Candidates, not an assignment
+
+`GET /api/contact/track/:code` (`controllers/contactController.js`) gains two
+fields **while the booking is unassigned**:
+
+```json
+"searching": true,
+"candidates": [
+  {
+    "id": "…",
+    "firstName": "Musa",
+    "lastName": "Bello",
+    "photoUrl": "https://…",
+    "profession": "Electrician",
+    "rating": 4.9,
+    "jobsCompleted": 214,
+    "matchedOn": "major"
+  }
+]
+```
+
+- **At most two.** Not a placeholder: the client picks by dragging a face into
+  the middle of a 330pt ring, and three faces plus what was booked puts each one
+  under the 44pt tap floor with nowhere for its name. The app slices to two
+  anyway; sending more just wastes a payload.
+- **No phone, no address, no email on a candidate.** They have not been assigned
+  to anything. This is a shortlist, not a contact card.
+- **`rating: null`** for somebody never rated. The app draws "New". Do not send
+  0, which says something false about a new professional.
+- **`searching: true` with an empty array** is the normal first few seconds and
+  is not an error. **`searching: false`, no candidates, no `assignedWorker`**
+  means the search genuinely found nobody, which is a different sentence.
+- **`matchedOn`** is `"major"` or `"sub"` (see R-3). Never shown to a client; it
+  is there so a support call can be answered.
+
+`POST /api/contact/track/:code/choose` with `{ workerId, email }`.
+
+**The email is required and is not optional convenience.** Standing rule 4: the
+assigned worker holds `trackingCode`, so anything gated on the code alone is
+available to a worker. Deciding who comes to a client's house is not a decision
+a code-only caller gets to make. Same proof `cancel` already takes.
+
+On success: the booking moves to `assigned` with that worker, and the response
+body is the same shape `track` returns, so the app paints without a second
+call.
+
+Three refusals need to be distinguishable, because each is a different sentence
+in the app: the candidate was taken by another booking in between, the candidate
+is no longer eligible, and the booking is no longer in a state that can be
+chosen for.
+
+## R-2 · The eligibility rule that matters most
+
+**A worker holding a job they have not yet arrived at and started is not
+eligible for another one.** Not discouraged. Not returned at all.
+
+The line is exactly where the arrival code already draws it: eligible again once
+they have validated the client's arrival code and the job has moved to
+`in_progress`. Between `assigned` and `in_progress` they are travelling to
+somebody's house.
+
+Two places, not one:
+
+- a filter on the candidate query (`ContactInquiry`, index
+  `{ 'assignedWorker.id': 1, stage: 1 }` already exists and is the right one);
+- **a guard on the admin's manual assignment too.** Staff assigning a second job
+  to a worker who is en route should be stopped, or at minimum warned with the
+  reason. An endpoint that enforces a rule the admin can walk around is not
+  enforcing it.
+
+## R-3 · One major profession, several sub-professions
+
+`models/ProfessionalApplication.js` carries a single `profession` string today.
+It needs:
+
+- **`majorProfession`** — one, required. What they are.
+- **`subProfessions`** — array, optional. What they can also do.
+
+A CCTV technician who is also a plumber and an electrician is ONE record with
+one major and two subs, not three records.
+
+**Migration:** existing records set `majorProfession = profession` and
+`subProfessions = []`. Keep `profession` populated as a mirror of
+`majorProfession` for as long as anything still reads it, rather than renaming
+in place and finding the fourth caller in production.
+
+**The search order is fixed and must not be reordered for convenience:**
+
+1. MAJOR profession matches the booking's category, eligible per R-2, ranked by
+   whatever the payout engine already knows about them.
+2. **Only if that returns nobody**, matching SUB profession, same eligibility.
+
+`matchedOn` says which pass produced the candidate. A booking filled from the
+second pass is worth being able to find later.
+
+Admin needs the fields on the worker record
+(`controllers/workerRecordController.js` and its view) with the major as a
+single select and the subs as a multi-select.
+
+## R-4 · Decline, and going back to the search
+
+There is nothing to decline with today, because assignment is a fact rather than
+an offer.
+
+`POST /api/worker/jobs/:id/decline` (`controllers/workerJobController.js`), with
+an optional reason. It returns the booking to `requested`, clears
+`assignedWorker`, and **excludes that worker from this booking's candidate list
+from then on**. A client who has just watched somebody's face slide into the
+middle of the ring must not be offered the same person a minute later. Store the
+exclusion on the booking.
+
+The client is notified. Standing rule 5: no name in the body — a generic line
+plus `{ type: "search_resumed", code }`. The app puts the ring back and says
+"Finding you another professional" rather than "Searching for a professional",
+which it can already tell apart on its own.
+
+The worker's own surfaces need the control: the app's job screen and the
+website's worker portal, both.
+
+## R-5 · Live, or as close as this stack gets
+
+The client's phone polls every 5s while the ring is on screen (shipped). That is
+enough for somebody who has just booked and is watching. Two things cover what
+a phone cannot:
+
+1. **A push when candidates first appear** — `{ type: "candidates_ready", code }`,
+   generic body per rule 5. This is the client who locked their phone.
+2. **A newly approved worker is considered immediately.** When a worker number
+   is activated, run the candidate query across every booking still in
+   `requested` whose category they match, and push to any that now have
+   somebody. This is the "the radial detects it instantly" case, and it is a
+   server-side sweep — a phone cannot know a new professional exists.
+
+`src/pushRoutes.ts` in the app is the one routing table; both new types need an
+entry there, which is an app change, not yours. Send the types as written.
+
+## R-6 · Ratings on the candidate
+
+`rating` and `jobsCompleted` only. Standing rule 3: nothing about earnings,
+payout weights, NGN internals or the signal breakdown, on a payload a client
+reads.
+
+## R-7 · Do not "improve" the catalogue lookup
+
+The app maps a category to its icon and short label BY NAME with a fallback
+(`src/catalogue.ts`), precisely so a category added in the admin tomorrow draws
+correctly with no app-store release. Recorded here because turning it into an id
+lookup looks like a tidy-up and would put every new category behind a review.
