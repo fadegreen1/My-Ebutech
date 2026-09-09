@@ -492,10 +492,11 @@ a { color: var(--gold-deep); }
   min-height: var(--topbar-h);
   padding: 7px var(--sp-wrap-x);
   padding-top: calc(7px + env(safe-area-inset-top));
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: saturate(180%) blur(14px);
-  -webkit-backdrop-filter: saturate(180%) blur(14px);
-  border-bottom: 1px solid var(--border);
+  /* `floating`: content passes under this, which is what earns the blur. */
+  background: var(--s-floating);
+  backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  -webkit-backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  border-bottom: 1px solid var(--e-chrome);
 }
 .topbar-brand {
   display: flex; align-items: center; gap: 9px; min-width: 0; text-decoration: none;
@@ -535,10 +536,13 @@ a { color: var(--gold-deep); }
   display: flex; align-items: stretch;
   height: calc(var(--nav-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
-  backdrop-filter: saturate(180%) blur(16px);
-  -webkit-backdrop-filter: saturate(180%) blur(16px);
-  border-top: 1px solid var(--border);
+  /* The other `floating` surface, and the other place the blur is paid for:
+     a list scrolls under this bar on every screen that has one. */
+  background: var(--s-floating);
+  backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  -webkit-backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  border-top: 1px solid var(--e-chrome);
+  box-shadow: var(--lift-floating);
 
   /* Slides out of the way while you read — autoHideTabs() in
      portal-chrome.js decides when. The easing is deliberately asymmetric to
@@ -2025,9 +2029,70 @@ button.pill:hover { border-color: var(--gold-line); }
      Straight off `light` in the app's src/theme.ts. The name `light` there is
      a palette identifier, not a claim about brightness. */
   --bg: #0A0B0F;
-  --bg-elevated: #0A0B0F;
-  --surface: #0A0B0F;
-  --surface-strong: rgba(255, 255, 255, 0.05);
+
+  /* ── THE SURFACE SYSTEM ─────────────────────────────────────────────────
+     Six levels, matching src/surfaces.ts in the app number for number, the
+     same arrangement --radius-* and --motion-* already have.
+
+     WHAT THIS REPLACED. `--bg`, `--bg-elevated` and `--surface` were all
+     #0A0B0F — three names for one colour — exactly as `colors.bg` and
+     `colors.bgElevated` were in the app. Every surface on both portals was
+     the same tone, so nothing had any depth to read and the eye got no help
+     telling content from control from chrome. It was reported as looking flat
+     and dated, twice, with a reference design beside it the second time.
+
+       ground    the page behind everything. No border.
+       sunken    a well: an input, a track, a segmented groove. DARKER than
+                 the ground, because a thing you type into should read as cut
+                 into the page rather than sitting on it.
+       base      ordinary content: a row, a block of facts.
+       raised    a card that is its own object: a booking, a job, an entry.
+       floating  chrome content slides UNDER: the tab bar, the top bar.
+       overlay   a sheet or a drawer, over a scrim.
+
+     Each is a little lighter than the one below, because on a near-black
+     ground light falls from above. The steps are small — 3% to 9% white — on
+     purpose: the goal is a surface you can tell from its neighbour, not a grey
+     box.
+
+     BLUR IS FOR TWO LEVELS ONLY. `backdrop-filter` forces a browser to
+     composite everything behind the element on every frame, which on a
+     scrolling list is exactly where it hurts. Chrome that content passes
+     under earns it because the blur is what keeps text legible through it. A
+     card does not. */
+  --s-sunken: rgba(0, 0, 0, 0.28);
+  --s-base: rgba(255, 255, 255, 0.032);
+  --s-raised: rgba(255, 255, 255, 0.055);
+  /* 0.88, NOT 0.72. At 0.72 with a 24px blur, a list scrolling under the tab
+     bar was still legible THROUGH it: a screenshot of Home showed "Website
+     build" and "Work in progress" ghosting behind the five labels. That is not
+     translucency, it is a window, and it fails the one thing the level exists
+     for. High enough to read the labels against, low enough that you can see
+     something moving behind them. */
+  --s-floating: rgba(20, 21, 27, 0.88);
+  --s-overlay: rgba(18, 19, 25, 0.94);
+
+  /* Edges. Quiet enough to define rather than enclose: a border heavier than
+     the tonal step it sits on reads as a table. */
+  --e-hair: rgba(255, 255, 255, 0.06);
+  --e-line: rgba(255, 255, 255, 0.09);
+  --e-chrome: rgba(255, 255, 255, 0.11);
+
+  /* Elevation: wide, soft and nearly black. The shape of ambient light, not a
+     hard drop shadow. */
+  --lift-raised: 0 6px 14px rgba(0, 0, 0, 0.34);
+  --lift-floating: 0 -2px 20px rgba(0, 0, 0, 0.42);
+  --lift-overlay: 0 10px 30px rgba(0, 0, 0, 0.55);
+
+  --blur-floating: 24px;
+  --blur-overlay: 40px;
+
+  /* KEPT, AND NOW DIFFERENT FROM THE GROUND. These three names are used in
+     hundreds of places; pointing them at levels is what moves the whole
+     portal onto the system without rewriting every rule. */
+  --bg-elevated: var(--s-raised);
+  --surface: var(--s-base);
+  --surface-strong: var(--s-raised);
   --block: #22242B;
 
   --text: #EDEDF0;
@@ -2388,11 +2453,15 @@ button.pill:hover { border-color: var(--gold-line); }
    rounded raft. A floating bar is a card, and rule 2 has no cards. */
 [data-portal] .tabs {
   left: 0; right: 0; bottom: 0;
-  background: var(--bg);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border-top: 2px solid var(--rule);
-  box-shadow: none;
+  /* THE FLAT SYSTEM TURNED THE BLUR OFF HERE and painted the bar in the
+     ground colour with a 2px rule — which is a bar that looks stuck to the
+     screen rather than floating above it, and is indistinguishable from the
+     content it is supposed to sit over. */
+  background: var(--s-floating);
+  backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  -webkit-backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  border-top: 1px solid var(--e-chrome);
+  box-shadow: var(--lift-floating);
 }
 [data-portal] .tab {
   color: var(--n200);
@@ -2514,9 +2583,13 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .field,
 [data-portal] select,
 [data-portal] textarea {
-  width: 100%; min-height: 48px; padding: 12px 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--rule); border-radius: var(--radius-sm);
+  width: 100%; min-height: 48px; padding: 12px 16px;
+  /* A WELL, not a raised box. It was a LIGHTER fill than the page, which is
+     the tone of something sitting on top — the opposite of what a field is.
+     `sunken` puts it below the ground, so a form reads as a set of things cut
+     into the page rather than a stack of pale rectangles. */
+  background: var(--s-sunken);
+  border: 1px solid var(--e-hair); border-radius: var(--radius-md);
   color: var(--text);
   font-family: inherit;
   /* The floor. See --fs-input. */
@@ -2526,7 +2599,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .field:focus,
 [data-portal] select:focus,
 [data-portal] textarea:focus {
-  outline: none; border-color: var(--gold); background: rgba(255, 255, 255, 0.07);
+  outline: none; border-color: var(--gold); background: var(--s-base);
 }
 [data-portal] .field::placeholder,
 [data-portal] textarea::placeholder { color: var(--n200); }
@@ -2757,18 +2830,34 @@ button.pill:hover { border-color: var(--gold-line); }
 
    ALIGNED TO THE TOP, not centred: the service name can wrap to two lines
    and a centred row would then float its avatar into the gap. */
+/* A CARD, NOT A TABLE ROW. These were `background: none; border: 0;
+   border-bottom: 1px solid var(--hair)` — four bookings on one flat tone with
+   lines between them, which is what a screenshot of this list looked like and
+   why it read as dated. Each booking is its OWN OBJECT, so it takes the
+   `raised` level: its own tone, a 1px edge, a corner, a soft lift, and air
+   between it and the next rather than a rule.
+
+   The gutter moved from padding to margin. A row that pays its own gutter
+   runs edge to edge and cannot have a corner; a card sits inside the gutter. */
 [data-portal] .row-b,
 [data-portal] .chat-row {
   position: relative;
   display: flex; align-items: flex-start; gap: 14px;
-  padding: 16px var(--sp-wrap-x);
-  background: none; border: 0; border-bottom: 1px solid var(--hair);
-  box-shadow: none;
-  width: 100%; text-align: left; font-family: inherit; color: var(--text);
+  padding: 15px var(--sp-card);
+  margin: 0 var(--sp-wrap-x) 10px;
+  width: calc(100% - (var(--sp-wrap-x) * 2));
+  background: var(--s-raised);
+  border: 1px solid var(--e-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--lift-raised);
+  text-align: left; font-family: inherit; color: var(--text);
   cursor: pointer;
 }
 [data-portal] .row-b:hover,
-[data-portal] .chat-row:hover { background: rgba(255, 255, 255, 0.04); }
+[data-portal] .chat-row:hover {
+  background: var(--s-floating);
+  border-color: var(--e-chrome);
+}
 
 /* The stripe is gone. It was a 3px bar of the stage colour down the left edge
    of every live row — a fifth thing saying "live" next to the ring, the chip,
@@ -2908,17 +2997,39 @@ button.pill:hover { border-color: var(--gold-line); }
    border and the shadow go, and what is left is a block that owns the screen
    gutter and is separated from its neighbour by a hairline. Same markup, and
    the box is gone. */
+/* THIS RULE IS WHAT MADE BOTH PORTALS LOOK FLAT, and it was doing exactly
+   what it said: `background: none; border: 0; box-shadow: none;
+   border-radius: 0`, turning every container on the page into an edge-to-edge
+   block separated from the next by a hairline. A screenshot of the bookings
+   list was four rows of text on one tone with lines between them — a table,
+   not an interface — and that is the single change that fixes the most.
+
+   A block is a `base` surface now: its own tone, its own 1px edge, its own
+   corner, and AIR between it and the next one instead of a rule. The gutter
+   moves outside the block, because a card that pays its own gutter cannot
+   have a corner. */
 [data-portal] .card {
-  background: none; border: 0; box-shadow: none;
-  /* ZERO, NOT ABSENT. A card gives itself the screen gutter internally, so it
-     runs edge to edge and has no corner of its own — and the shared layer
-     above rounds `.card`, so simply not declaring one here leaves the shared
-     20px showing through. That is how it kept its curve through the first
-     pass of this change. */
-  border-radius: 0;
-  padding: 18px var(--sp-wrap-x); margin: 0;
+  background: var(--s-base);
+  border: 1px solid var(--e-hair);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  padding: 16px var(--sp-card);
+  margin: 0 var(--sp-wrap-x) 12px;
 }
-[data-portal] .card + .card { border-top: 1px solid var(--hair); }
+/* The hairline between blocks is gone: the gap IS the separator now, and a
+   line as well as a gap says the same thing twice. */
+[data-portal] .card + .card { border-top: 1px solid var(--e-hair); }
+
+/* A CARD THAT IS ITS OWN OBJECT — a booking, a job, a wallet entry — takes
+   the level above, so a list of them reads as a stack of things rather than
+   as one block subdivided. */
+[data-portal] .bcard,
+[data-portal] .card-raised {
+  background: var(--s-raised);
+  border: 1px solid var(--e-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--lift-raised);
+}
 /* The one construction for "this is the loudest thing here": a faint gold
    ground between two gold rules. It marks without enclosing. */
 [data-portal] .card-gold {
@@ -3208,10 +3319,14 @@ button.pill:hover { border-color: var(--gold-line); }
  * twice. Flat, hairlined, gold only on money coming IN.
  */
 [data-portal] .wal-filters { padding: 6px var(--sp-wrap-x) 14px; }
+/* A PILL, and a WELL. It was a 10px corner on a 46px control — a rectangle
+   with the corners filed off — and a lighter fill than its surroundings, so it
+   read as a raised box rather than as something to type into. `sunken` is
+   darker than the ground for exactly that reason. */
 [data-portal] .wal-search {
   display: flex; align-items: center; gap: 9px;
-  padding: 11px 14px; border: 1px solid var(--rule);
-  border-radius: var(--radius-sm); background: rgba(255, 255, 255, .05);
+  padding: 11px 18px; border: 1px solid var(--e-hair);
+  border-radius: var(--radius-pill); background: var(--s-sunken);
 }
 [data-portal] .wal-search svg { width: 15px; height: 15px; color: var(--n300); flex: 0 0 auto; }
 /* 16px, or iOS zooms the whole page the moment this is focused. */

@@ -1118,6 +1118,58 @@ still matched the flush 56px bar it replaced, and the last line of the safety
 notice ended 2px above it: nothing clipped, nothing overlapped, and no
 screenshot review would have called it.
 
+### The surface system
+
+**Six levels, and nothing outside them.** `:root[data-portal]` in portal.css
+carries them, matching `src/surfaces.ts` in the app number for number — the
+same arrangement `--radius-*` and `--motion-*` already have.
+
+| level | what it is for |
+| --- | --- |
+| `ground` | the page behind everything. No border |
+| `--s-sunken` | a well: an input, a track, a segmented groove. **Darker** than the ground, because a thing you type into should read as cut into the page |
+| `--s-base` | ordinary content: a row, a block of facts |
+| `--s-raised` | a card that is its own object: a booking, a job, a wallet entry |
+| `--s-floating` | chrome content slides **under**: the top bar, the tab bar |
+| `--s-overlay` | a sheet or drawer, over a scrim |
+
+Each is a little lighter than the one below, because on a near-black ground
+light falls from above. The steps are small — 3% to 9% white — on purpose: the
+goal is a surface you can tell from its neighbour, not a grey box. Borders are
+1px and quiet; a border heavier than the tonal step it sits on reads as a
+table.
+
+**What this replaced.** `--bg`, `--bg-elevated` and `--surface` were three
+names for `#0A0B0F`, exactly as `colors.bg` and `colors.bgElevated` were the
+same six hex digits in the app. Every surface on both portals was one tone, so
+nothing had depth to read and the eye got no help telling content from control
+from chrome. And one rule finished the job:
+
+```css
+[data-portal] .card { background: none; border: 0; box-shadow: none; border-radius: 0; }
+```
+
+Every container on both portals, flattened into an edge-to-edge block with a
+hairline between. A screenshot of the bookings list was four lines of text on
+one tone with rules between them — a table, not an interface. That single rule
+is the change that fixed the most.
+
+**Blur is for two levels only**, and that is a performance decision as much as
+a design one: `backdrop-filter` makes the browser composite everything behind
+the element on every frame, which on a scrolling list is exactly where it
+hurts. Chrome that content passes under earns it, because the blur is what
+keeps text legible through it. A card does not.
+
+`--s-floating` is `0.88`, not `0.72`. At `0.72` a screenshot of Home showed
+"Website build" and "Work in progress" legible **through** the tab bar behind
+the five labels. That is a window, not a surface, and it fails the one thing
+the level exists for.
+
+`scripts/check-motion-web.js` reads `src/surfaces.ts` out of the app repo and
+fails if the two scales drift, plus one assertion that fails if two levels ever
+become the same colour — because a one-tone scale is the state this replaced
+and would otherwise pass everything.
+
 ### Motion has a hierarchy
 
 **`:root` in portal.css holds the scale, and it matches the app's

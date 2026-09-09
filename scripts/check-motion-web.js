@@ -90,6 +90,46 @@ if (fs.existsSync(APP)) {
   console.log('  --    the app repo is not beside this one, so the scales were not compared');
 }
 
+/* ══ 2b. The surface scale is the app's too ══════════════════════════════
+ *
+ * Same reasoning as the motion scale above, and the same failure it prevents.
+ * `--bg`, `--bg-elevated` and `--surface` were three names for #0A0B0F on this
+ * side, and `colors.bg` and `colors.bgElevated` were the same six hex digits
+ * on the app's — one tone across the whole product, which is what made both
+ * halves read as flat. Two scales that can drift are two products again.
+ */
+const APP_SURFACES = path.join(ROOT, '..', 'ebutech-app', 'src', 'surfaces.ts');
+if (fs.existsSync(APP_SURFACES)) {
+  const app = fs.readFileSync(APP_SURFACES, 'utf8');
+  const appTone = (k) => {
+    const m = app.match(new RegExp(`\\b${k}:\\s*'([^']+)'`));
+    return m ? m[1].replace(/\s/g, '') : null;
+  };
+  const webTone = (k) => {
+    const m = css.match(new RegExp(`--s-${k}:\\s*([^;]+);`));
+    return m ? m[1].replace(/\s/g, '') : null;
+  };
+  const levels = ['sunken', 'base', 'raised', 'floating', 'overlay'];
+  const drifted = levels
+    .filter((k) => appTone(k) !== webTone(k))
+    .map((k) => `${k}: app ${appTone(k)}, web ${webTone(k)}`);
+  check(!drifted.length,
+    `the ${levels.length} surface levels match src/surfaces.ts number for number`,
+    `drifted: ${drifted.join('; ')}. One design in two runtimes means the same `
+    + 'tone in both, the way --radius-* and --motion-* already do.');
+
+  /* A scale whose levels are the same colour is one level, and that is the
+     exact state this replaced. It would pass every assertion above. */
+  const tones = levels.map(webTone);
+  check(new Set(tones).size === tones.length,
+    'and no two of them are the same colour',
+    `the website has ${new Set(tones).size} distinct tones across ${tones.length} levels. `
+    + '`--bg`, `--bg-elevated` and `--surface` were three names for one colour '
+    + 'for months, and nothing caught it.');
+} else {
+  console.log('  --    the app repo is not beside this one, so the surface scales were not compared');
+}
+
 /* ══ 3, 4. The button sequence ═══════════════════════════════════════════ */
 check(/function btnState\(/.test(chrome) && /btnState: btnState/.test(chrome),
   'EbuPortal.btnState drives the whole sequence',
