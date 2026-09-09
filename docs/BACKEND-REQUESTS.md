@@ -4836,7 +4836,45 @@ Two places, not one:
   reason. An endpoint that enforces a rule the admin can walk around is not
   enforcing it.
 
-## R-3 · One major profession, several sub-professions
+## R-3 · One major profession, several sub-professions ✅ BUILT (backend + website)
+
+**What shipped, and the one thing to know.**
+
+`ProfessionalApplication` now carries `majorProfession` (required) and
+`subProfessions` (array, default `[]`). `profession` is kept populated as a
+mirror of `majorProfession` by a `pre('validate')` hook on the model, so every
+existing reader — the admin list filter, the search, the printed record, the
+email join to a worker — is untouched. Write either field; they stay in step,
+and `majorProfession` wins if both arrive and disagree.
+
+Existing records are backfilled at boot by
+`utils/ensureApplicationProfessions.js` (idempotent, never fatal). Without it,
+`majorProfession: required` would refuse an admin's save on any application
+written before the split.
+
+**A WORKER record was already this shape and was NOT renamed.** `Worker` has
+carried `profession` (one, required) and `professions` (an array) since long
+before these names existed, and `profession` is stamped onto every booking's
+`assignedWorker`, indexed, filtered on in the admin picker and read by the
+payout engine. Renaming it would have touched all of that for a change of
+vocabulary. The translation lives in exactly one place —
+`majorProfession(worker)` / `subProfessions(worker)` in
+`utils/professionForJob.js` — and the matcher speaks the spec's vocabulary
+through it.
+
+| the spec says | on `ProfessionalApplication` | on `Worker` |
+| --- | --- | --- |
+| major profession | `majorProfession` | `profession` |
+| sub-professions | `subProfessions` | `professions` |
+
+The public application form has a "What else can you do?" tick-list (optional).
+It posts one hidden comma-separated field, `subProfessions`, and the server
+drops anything not in the admin's Profession collection — an invented label
+would read like a qualification on the record and match no category for the
+rest of that worker's time here. The admin's worker form already had the right
+two controls and is now labelled **Major profession** / **Sub-professions**.
+
+---
 
 `models/ProfessionalApplication.js` carries a single `profession` string today.
 It needs:

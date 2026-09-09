@@ -43,6 +43,31 @@ const { ALIASES } = require('./ensureProfessions');
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 
+/**
+ * THE MAJOR / SUB VOCABULARY, MAPPED IN ONE PLACE.
+ *
+ * `docs/BACKEND-REQUESTS.md` and `ProfessionalApplication` call these
+ * `majorProfession` and `subProfessions`. A Worker record has carried the same
+ * two ideas since before they were named: `profession` (one, required — what
+ * they are) and `professions` (an array — what they can also do).
+ *
+ * They are NOT renamed on the Worker, because `profession` is stamped onto
+ * every booking's `assignedWorker`, indexed, filtered on in the admin picker,
+ * and read by the payout engine. These two functions are the translation, so
+ * the matcher can speak the spec's vocabulary without a migration and there is
+ * exactly one line to change if the fields are ever unified.
+ */
+function majorProfession(worker) {
+  return String((worker && worker.profession) || '').trim();
+}
+
+function subProfessions(worker) {
+  const major = majorProfession(worker).toLowerCase();
+  return ((worker && worker.professions) || [])
+    .map((p) => String(p || '').trim())
+    .filter((p) => p && p.toLowerCase() !== major);
+}
+
 /** Every profession label this worker holds, primary first, de-duplicated. */
 function workerProfessions(worker) {
   if (!worker) return [];
@@ -132,4 +157,11 @@ async function workersCovering(workers, categoryId) {
   return out;
 }
 
-module.exports = { professionForJob, workersCovering, workerProfessions, canonical };
+module.exports = {
+  professionForJob,
+  workersCovering,
+  workerProfessions,
+  canonical,
+  majorProfession,
+  subProfessions,
+};

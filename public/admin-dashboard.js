@@ -2540,7 +2540,9 @@ function renderApplicationDetail(a) {
     ]))}
 
     ${sect('Professional', grid([
-      di('Profession', prof), di('Experience', a.yearsOfExperience != null ? a.yearsOfExperience + ' years' : '—'),
+      di('Major profession', prof),
+      di('Also does', (a.subProfessions || []).join(', ')),
+      di('Experience', a.yearsOfExperience != null ? a.yearsOfExperience + ' years' : '—'),
       di('Employment status', a.employmentStatus), di('Availability', a.availability),
       di('Works weekends', a.canWorkWeekends), di('Owns tools', a.ownsTools),
       di('Worked with customers', a.workedWithCustomers), di('Willing to travel', a.willingToTravel),

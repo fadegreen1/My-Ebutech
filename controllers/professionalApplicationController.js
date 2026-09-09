@@ -128,11 +128,53 @@ function collectDocuments(files) {
   return docs;
 }
 
+/**
+ * The other trades an applicant says they cover, cleaned.
+ *
+ * Four things happen here, and each one has a failure behind it:
+ *
+ *  · The MAJOR is stripped out. It is stored in `majorProfession`, and leaving
+ *    it in both places means every reader has to de-duplicate.
+ *  · Anything not in the admin's Profession collection is dropped. The form
+ *    posts as plain multipart from anywhere, and an invented label would sit on
+ *    the record reading like a qualification while matching no category for the
+ *    rest of that worker's time here.
+ *  · Duplicates go, compared case-insensitively.
+ *  · Twelve at most. Somebody who claims twenty trades has claimed none.
+ *
+ * `known === null` means the profession list could not be read (rule 6). The
+ * answers are kept as typed in that case rather than thrown away: a reviewer
+ * reading something odd is a far smaller problem than an applicant silently
+ * losing what they filled in.
+ *
+ * Accepts an array (`subProfessions[]`), a comma-separated string (what the
+ * form's hidden field posts), or nothing.
+ */
+function cleanSubProfessions(value, major, known) {
+  const raw = Array.isArray(value)
+    ? value
+    : String(value == null ? '' : value).split(',');
+
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const allowed = known ? new Set(known.map(norm)) : null;
+  const seen = new Set([norm(major)]);
+  const out = [];
+  raw.forEach((v) => {
+    const t = String(v || '').trim().slice(0, 80);
+    if (!t || seen.has(norm(t))) return;
+    if (allowed && !allowed.has(norm(t))) return;
+    seen.add(norm(t));
+    out.push(t);
+  });
+  return out.slice(0, 12);
+}
+
 /* Exported so scripts/check-apply-shape.js can hold it against the form's own
    rules for every seeded profession. The property that matters is not that
    either half is right on its own — it is that they AGREE, because an
    applicant refused for a field they were never shown has no way to fix it. */
 exports._missingRequirements = missingRequirements;
+exports._cleanSubProfessions = cleanSubProfessions;
 exports._ALWAYS_REQUIRED = ALWAYS_REQUIRED;
 exports._SHAPED_DOCUMENTS = SHAPED_DOCUMENTS;
 
@@ -172,9 +214,16 @@ exports.submitApplication = async (req, res, next) => {
        one an admin removed since the form was loaded — falls back to the
        permissive default, which still demands the three identity documents. */
     let requirements = requirementsOf(null);
+    /* The vocabulary a sub-profession has to be drawn from. Null (rather than
+       an empty array) when the lookup failed, so `cleanSubProfessions` can tell
+       "no such profession exists" apart from "we could not ask" and keep the
+       applicant's answers in the second case. */
+    let professionNames = null;
     try {
-      const chosen = await Profession.findOne({ name: str(b.profession, 100) })
-        .select('requirements').lean();
+      const rows = await Profession.find({ isActive: true }).select('name requirements').lean();
+      professionNames = rows.map((p) => p.name);
+      const wanted = str(b.profession, 100).toLowerCase();
+      const chosen = rows.find((p) => String(p.name || '').toLowerCase() === wanted) || null;
       requirements = requirementsOf(chosen);
     } catch (err) {
       /* Rule 6: a lookup failure must not lose somebody's application. The
@@ -203,6 +252,14 @@ exports.submitApplication = async (req, res, next) => {
       email: str(b.email, 120),
 
       profession: str(b.profession, 100),
+      // What they ARE. The mirror above is kept in step by the model's
+      // pre-validate hook; this is the field the matcher searches first.
+      majorProfession: str(b.profession, 100),
+      // What they can ALSO do. Checked against the Profession collection so a
+      // hand-rolled POST cannot invent a trade that no category maps to — an
+      // unrecognised label would sit on the record looking like a qualification
+      // and match nothing for the rest of that worker's time here.
+      subProfessions: cleanSubProfessions(b.subProfessions, b.profession, professionNames),
       otherProfession: str(b.otherProfession, 100),
       yearsOfExperience: b.yearsOfExperience !== undefined && b.yearsOfExperience !== ''
         ? Number(b.yearsOfExperience) : undefined,

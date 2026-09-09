@@ -185,7 +185,8 @@
   <h2>Professional</h2>
   <table class="kv">
     <%- kv([
-      ['Profession', profession],
+      ['Major profession', profession],
+      ['Also does', (a.subProfessions || []).join(', ')],
       ['Years of experience', a.yearsOfExperience != null ? a.yearsOfExperience : null],
       ['Employment status', a.employmentStatus],
       ['Availability', a.availability],

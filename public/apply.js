@@ -221,11 +221,88 @@
       }
       pendingProfession = null;
     }
+    fillSubProfessions(names);
     // The shape belongs to a profession, so it can only be settled once the
     // list has arrived and any restored draft has been put back.
     applyShape();
   }
   var pendingProfession = null;
+
+  /* ── The other trades they cover ────────────────────────────────────────
+     Checkboxes with NO `name`, plus one hidden field that carries the answer.
+
+     That split is not decoration. The draft serialiser walks every named input
+     and stores `el.value` under `el.name`, so six checkboxes sharing a name
+     would collapse to one entry and come back wrong; a `<select multiple>` has
+     the same problem, since `.value` is only ever the first selection. A hidden
+     text field is a shape both the draft and FormData already handle correctly,
+     and the server splits it on commas.
+
+     The tick list is rebuilt whenever the major changes, because the major must
+     not appear in it — "I am a plumber and I can also plumb" is not an answer. */
+  var subWrap = document.getElementById('jwSubProfsWrap');
+  var subList = document.getElementById('jwSubProfs');
+  var subValue = document.getElementById('jwSubProfsValue');
+  var subNames = [];
+
+  function subEscape(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function subSelected() {
+    return String((subValue && subValue.value) || '')
+      .split(',')
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+  }
+
+  function fillSubProfessions(names) {
+    if (!subWrap || !subList || !subValue) return;
+    if (Array.isArray(names) && names.length) subNames = names;
+
+    var major = String(prof.value || '').trim().toLowerCase();
+    var chosen = {};
+    subSelected().forEach(function (v) { chosen[v.toLowerCase()] = true; });
+
+    var html = [];
+    subNames.forEach(function (n) {
+      var name = String(n || '').trim();
+      if (!name || name.toLowerCase() === 'other') return;
+      if (name.toLowerCase() === major) return;   // never offer their own trade
+      var esc = subEscape(name);
+      html.push(
+        '<label class="jw-subprof"><input type="checkbox" value="' + esc + '"'
+        + (chosen[name.toLowerCase()] ? ' checked' : '') + ' />'
+        + '<span>' + esc + '</span></label>'
+      );
+    });
+
+    subList.innerHTML = html.join('');
+    // Nothing to offer (the list never loaded, or every profession IS theirs) —
+    // an empty box with a heading reads as broken.
+    subWrap.hidden = html.length === 0;
+    syncSubProfessions();
+  }
+
+  function syncSubProfessions() {
+    if (!subList || !subValue) return;
+    var picked = [];
+    Array.prototype.forEach.call(
+      subList.querySelectorAll('input[type="checkbox"]'),
+      function (cb) { if (cb.checked) picked.push(cb.value); }
+    );
+    // Twelve is what the server keeps. Silently posting more would let somebody
+    // believe they had claimed a trade the record does not carry.
+    subValue.value = picked.slice(0, 12).join(',');
+  }
+
+  if (subList) {
+    // Bubbles to the form's own `change` listener afterwards, which is what
+    // saves the draft — so the hidden field is already up to date by then.
+    subList.addEventListener('change', syncSubProfessions);
+  }
 
   fetch('/api/professions?forApplication=1', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
@@ -247,6 +324,9 @@
 
   prof.addEventListener('change', function () {
     otherWrap.classList.toggle('jw-hidden', prof.value !== 'Other');
+    // Their own trade must leave the "what else" list, and anything they had
+    // already ticked has to survive the rebuild.
+    fillSubProfessions();
     applyShape();
   });
   var owns = document.getElementById('jwOwnsTools');
@@ -688,6 +768,11 @@
        cannot see a difference and a fault a check cannot see is a lie about
        coverage. The load-bearing call is the one in fillProfessions. */
     applyShape();
+    // The hidden sub-professions field has been restored; re-tick the boxes to
+    // match it. Same belt-and-braces as applyShape above — on a real load the
+    // list has not arrived yet and fillProfessions does this — but a restored
+    // answer that shows no ticks reads as an answer that was lost.
+    fillSubProfessions();
     if (owns) toolsWrap.classList.toggle('jw-hidden', owns.value !== 'Yes');
     if (smartphone && smartphoneWarn) smartphoneWarn.classList.toggle('jw-hidden', smartphone.value !== 'No');
     if (dob.value) dob.dispatchEvent(new Event('change'));

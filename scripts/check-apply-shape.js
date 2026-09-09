@@ -253,6 +253,52 @@ const WALK = [
       'A file chosen for a profession the applicant moved away from is still '
       + 'attached, so it would be filed under a profession that never asked for it.');
 
+    /* ══ 3b. "What else can you do?" is one record, not three ═══════════════
+     *
+     * The tick-list carries no `name`; one hidden field posts the answer. That
+     * split is what makes the draft and FormData both handle it correctly, and
+     * it is also the thing that can silently come apart — a hidden field left
+     * empty looks exactly like an applicant who ticked nothing.
+     */
+    console.log('\n3b. The other trades an applicant covers');
+    await page.selectOption('#jwProfession', 'Plumber');
+    await page.waitForTimeout(200);
+
+    const offersOwnTrade = await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('#jwSubProfs input[type="checkbox"]')];
+      return { count: boxes.length, own: boxes.some((b) => b.value === 'Plumber') };
+    });
+    check(offersOwnTrade.count > 0,
+      `${offersOwnTrade.count} other trades offered`,
+      'the "What else can you do?" list is empty — a CCTV technician who is also a plumber '
+      + 'is back to submitting two applications or saying nothing');
+    check(!offersOwnTrade.own,
+      'the applicant\'s own trade is not offered back to them',
+      '"Plumber" is offered as a sub-profession to a plumber. "I am a plumber and I can also '
+      + 'plumb" is not an answer, and it would be stripped server-side anyway.');
+
+    await page.evaluate(() => {
+      const boxes = [...document.querySelectorAll('#jwSubProfs input[type="checkbox"]')];
+      const pick = boxes.filter((b) => b.value === 'Welder' || b.value === 'Electrician');
+      pick.forEach((b) => { b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
+    });
+    await page.waitForTimeout(150);
+    const posted = await page.inputValue('#jwSubProfsValue');
+    check(/Welder/.test(posted) && /Electrician/.test(posted),
+      `the hidden field posts "${posted}"`,
+      `the hidden field holds "${posted}" — the ticks are on screen and nothing would be sent`);
+
+    /* Changing the major rebuilds the list. What they already ticked has to
+       survive that, or an applicant who corrects their trade silently loses
+       everything else they said they could do. */
+    await page.selectOption('#jwProfession', 'Cleaner');
+    await page.waitForTimeout(200);
+    const afterSwitch = await page.inputValue('#jwSubProfsValue');
+    check(/Welder/.test(afterSwitch) && /Electrician/.test(afterSwitch),
+      'ticked trades survive a change of major profession',
+      `after changing the major the answer became "${afterSwitch}" — the applicant's ticks `
+      + 'were thrown away by a rebuild they did not ask for');
+
     /* ══ 4. The shape survives a reload ════════════════════════════════════
      *
      * A draft restored after the professions have arrived sets the select's

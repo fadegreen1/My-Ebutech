@@ -46,6 +46,13 @@ const startServer = async () => {
   const ensureProfessions = require('./utils/ensureProfessions');
   await ensureProfessions();
 
+  // Fill `majorProfession` on applications submitted before the major/sub
+  // split. The field is required on save, so without this an admin editing an
+  // old application would be refused by a validator for something that
+  // applicant was never asked. Idempotent, and never fatal.
+  const ensureApplicationProfessions = require('./utils/ensureApplicationProfessions');
+  await ensureApplicationProfessions();
+
   // A worker created before `isAvailable` existed has the field missing, not
   // true — and the assignment picker sorts available workers first, where Mongo
   // ranks a missing field below false. Without this the whole existing roster

@@ -127,6 +127,26 @@
                     </select>
                   </div>
                   <div class="form-field jw-hidden" id="jwOtherWrap"><label>Please specify your profession <span class="req-star">*</span></label><input class="form-input" name="otherProfession" maxlength="100" /></div>
+
+                  <!-- ── WHAT ELSE THEY CAN DO ────────────────────────────
+                       One person, one record. A CCTV technician who is also a
+                       plumber used to have two ways to say so: submit twice, or
+                       not say it. Both are wrong — the second loses half of what
+                       EBUTECH could send them to, and the first puts one person
+                       on the books as two.
+
+                       Optional, and deliberately below the major: the matcher
+                       searches the major profession first and only falls back to
+                       these, so ticking six boxes does not put anybody ahead of
+                       a specialist. The checkboxes carry no `name`; the hidden
+                       field below is what posts and what the draft saves.
+                       ──────────────────────────────────────────────────── -->
+                  <div class="form-field jw-span-2" id="jwSubProfsWrap" hidden>
+                    <label>What else can you do?</label>
+                    <p class="jw-hint">Optional. Tick any other trade you are competent in — we will only send you these jobs when no specialist is free.</p>
+                    <div class="jw-subprofs" id="jwSubProfs"></div>
+                    <input type="hidden" name="subProfessions" id="jwSubProfsValue" />
+                  </div>
                   <div class="form-field"><label>Years of Experience</label><input class="form-input" type="number" inputmode="numeric" name="yearsOfExperience" min="0" max="70" /></div>
                   <div class="form-field"><label>Employment Status</label>
                     <select class="form-input" name="employmentStatus">

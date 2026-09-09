@@ -91,8 +91,40 @@ const applicationSchema = new mongoose.Schema(
     },
 
     // ── Professional ──────────────────────────────────────────────────────
+    /* THE MIRROR, NOT THE SOURCE.
+       `majorProfession` below is what this field means now. `profession` is
+       kept populated as a copy of it because a great many things still read it
+       — the admin list filter, the search, the application record, the
+       confirmation email, `workerRecordController`'s email join — and renaming
+       a field in place is how you find the fourth caller in production. Write
+       either one; the pre-validate hook keeps them in step. */
     profession:      { type: String, required: [true, 'Profession is required'], trim: true },
     otherProfession: { type: String, trim: true, maxlength: 100 },
+
+    /* ── ONE MAJOR PROFESSION, SEVERAL SUB-PROFESSIONS ────────────────────
+     *
+     * EBUTECH is short-staffed and one person routinely covers more than one
+     * trade. A CCTV technician who is also a plumber and an electrician is ONE
+     * record with one major and two subs — not three applications, and not one
+     * application with a guess in it.
+     *
+     * The distinction is load-bearing rather than descriptive: the matcher
+     * searches MAJOR first and only falls back to SUB when the major pass
+     * returns nobody (utils/candidateMatcher.js). So "what they are" and "what
+     * they can also do" have to be two fields, because ranking somebody's
+     * second trade alongside somebody's first is how a client booking an
+     * electrical fault gets sent a carpenter who once did some wiring.
+     */
+    majorProfession: {
+      type: String,
+      required: [true, 'Profession is required'],
+      trim: true,
+      maxlength: 100,
+    },
+    subProfessions: {
+      type: [{ type: String, trim: true, maxlength: 80 }],
+      default: [],
+    },
     yearsOfExperience: { type: Number, min: 0, max: 70 },
     employmentStatus: { type: String, enum: ['Self-employed', 'Freelancer', 'Company Employee', 'Unemployed'] },
     /* Where the work IS the proof. A developer or a designer assessed on a CV
@@ -219,7 +251,43 @@ const applicationSchema = new mongoose.Schema(
 
 applicationSchema.index({ status: 1, createdAt: -1 });
 applicationSchema.index({ profession: 1 });
+applicationSchema.index({ majorProfession: 1 });
 applicationSchema.index({ email: 1 });
+
+/**
+ * Keep `majorProfession` and `profession` saying the same thing.
+ *
+ * A hook rather than two controller lines, because there are several write
+ * paths — the public form, the admin status screens, the record — and a rule
+ * that lives in one of them is a rule the others break. `majorProfession` wins
+ * when both arrive and disagree: it is the field that means something now.
+ *
+ * This also makes `majorProfession: required` safe on a collection full of
+ * records written before it existed. Anything saved through the model gets it
+ * filled here; anything not being saved is handled once by
+ * utils/ensureApplicationProfessions.js at boot.
+ */
+applicationSchema.pre('validate', function (next) {
+  const major = String(this.majorProfession || '').trim();
+  const legacy = String(this.profession || '').trim();
+  if (major) this.profession = major;
+  else if (legacy) this.majorProfession = legacy;
+
+  // The major is what they ARE; it has no business also sitting in the list of
+  // what they can also do. Compared case-insensitively so "Plumber" and
+  // "plumber" cannot both be recorded.
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  const seen = new Set([norm(this.majorProfession)]);
+  const subs = [];
+  (Array.isArray(this.subProfessions) ? this.subProfessions : []).forEach((v) => {
+    const t = String(v || '').trim().slice(0, 80);
+    if (!t || seen.has(norm(t))) return;
+    seen.add(norm(t));
+    subs.push(t);
+  });
+  this.subProfessions = subs.slice(0, 12);
+  next();
+});
 
 applicationSchema.pre(/^find/, function (next) {
   if (!this.getFilter().hasOwnProperty('isDeleted')) this.where({ isDeleted: false });

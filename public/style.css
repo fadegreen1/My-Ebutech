@@ -2763,6 +2763,31 @@ body.focus-mode{ background: var(--gray-bg); }
   margin: 0; padding: 11px 13px; background: #fdf8ea; border-left: 3px solid var(--gold);
   font-size: 13px; line-height: 1.6; color: var(--dark);
 }
+/* "What else can you do?" — the other trades one person covers.
+   A wrapping row of tick-chips rather than a multi-select, because a native
+   multi-select on a phone is a modal list nobody discovers you can multi-pick
+   in. Each chip is its own 44px tap target. */
+.jw-subprofs{
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+}
+.jw-subprof{
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 9px 14px 9px 12px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: #fff; cursor: pointer;
+  font-size: 13.5px; line-height: 1.3; color: var(--dark);
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.jw-subprof:hover{ border-color: var(--gold); }
+.jw-subprof input{
+  width: 17px; height: 17px; margin: 0; accent-color: var(--gold-dark); flex: none;
+}
+.jw-subprof:has(input:checked){
+  border-color: var(--gold-dark); background: #fdf8ea;
+  box-shadow: inset 0 0 0 1px var(--gold-dark);
+}
+.jw-subprof:focus-within{ box-shadow: 0 0 0 3px rgba(197, 160, 71, .25); }
+
 .jw-fix{ margin: 5px 0 0; font-size: 12.5px; color: var(--gray); }
 .jw-fix-btn{
   background: none; border: 0; padding: 0; cursor: pointer;

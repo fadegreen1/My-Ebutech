@@ -554,7 +554,7 @@
           <select id="wState"><option value="">Select state…</option></select>
         </div>
         <div class="form-group">
-          <label>Main profession *</label>
+          <label>Major profession *</label>
           <select id="wProfession"><option value="">Select profession…</option></select>
         </div>
       </div>
@@ -562,16 +562,17 @@
            person often does two; recording it is what lets a client booking solar
            see "Solar Engineer" rather than whichever label happens to be main. -->
       <div class="form-group">
-        <label>Also qualified as</label>
+        <label>Sub-professions</label>
         <div class="tag-input" id="wProfWrap">
           <span class="tag-list" id="wProfList"></span>
           <input type="text" id="wProfInput" placeholder="Add another profession…" list="professionDatalist" />
         </div>
         <datalist id="professionDatalist"></datalist>
         <small class="form-hint">
-          A client booking one of these sees that profession instead of the main
-          one, and you can see who covers a job when assigning. Only add what this
-          worker is genuinely qualified for.
+          The matcher offers this worker to a client on their MAJOR profession
+          first, and only falls back to these when no specialist is free. A client
+          booking one of them sees that profession instead of the major one. Only
+          add what this worker is genuinely qualified for.
         </small>
       </div>
       <div class="form-group"><label>Notes (optional)</label><textarea id="wNotes" rows="2" placeholder="Internal notes about this worker"></textarea></div>
