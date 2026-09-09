@@ -134,6 +134,12 @@ async function sendPush(tokens, { title, body, data } = {}) {
 const CLIENT_CATEGORY = {
   worker_assigned: 'jobUpdates',
   job_accepted: 'jobUpdates',
+  // The ring: somebody is available to pick, and the search started over after
+  // a decline. Both are job updates — a client who has switched those off has
+  // said they will look for themselves.
+  candidates_ready: 'jobUpdates',
+  search_resumed: 'jobUpdates',
+  worker_reassigning: 'jobUpdates',   // pre-R-4 name, still in old feed rows
   worker_en_route: 'jobUpdates',
   worker_arrived: 'jobUpdates',
   job_started: 'jobUpdates',

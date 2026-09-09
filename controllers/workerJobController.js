@@ -241,11 +241,24 @@ exports.accept = async (req, res, next) => {
 };
 
 /**
- * PATCH /api/worker/jobs/:id/decline   { reason? }
+ * POST (or PATCH) /api/worker/jobs/:id/decline   { reason? }
+ *
  * The worker can't take it (sick, off-shift, too far). The job goes back to the
- * pool for the admin to reassign, and the decline is recorded against both the
- * job (so it isn't handed straight back to the same person) and the worker (a
+ * pool, and the decline is recorded against both the job and the worker (a
  * ranking signal — repeatedly turning work down should cost you position).
+ *
+ * WHAT CHANGED WHEN THE RING BECAME THE MATCHER. This used to mean "an admin
+ * will reassign it". It now also means the client's ring starts turning again,
+ * and `declinedBy` stops being a note for a human and becomes an enforced
+ * exclusion: utils/candidateMatcher.js filters those ids out of every later
+ * search for THIS booking. A client who has just watched somebody's face slide
+ * into the middle of the ring must not be offered the same person a minute
+ * later.
+ *
+ * Two methods on purpose. POST is what the spec asks for and what new clients
+ * use; PATCH is what every shipped build of the app and the website's worker
+ * portal already sends, and a worker on an old build who cannot turn a job down
+ * is a worker who simply does not go.
  */
 exports.decline = async (req, res, next) => {
   try {
@@ -270,18 +283,28 @@ exports.decline = async (req, res, next) => {
     job.stageTimes.assignedAt = undefined;
     job.stageTimes.acceptedAt = undefined;
     job.stageTimes.enRouteAt = undefined;
+    /* The search starts over, so the "we have already told this client about a
+       shortlist" mark has to go with it. Without clearing it, the one push that
+       says somebody is available again would never fire for this booking. */
+    if (job.matching) job.matching.candidatesNotifiedAt = null;
     await job.save();
 
     Worker.updateOne({ _id: req.worker._id }, { $inc: { jobsDeclined: 1 } }).catch(() => {});
 
-    // Tell the client, or the app goes silent at the one moment they'd be most
-    // anxious: they were just told a professional was assigned, and now the
-    // worker has vanished from their tracker with no explanation. Says nothing
-    // about who declined or why — that's between us and the worker.
+    /* Tell the client, or the app goes silent at the one moment they'd be most
+       anxious: they were just told a professional was assigned, and now the
+       worker has vanished from their tracker with no explanation. Says nothing
+       about who declined or why (rule 5) — that's between us and the worker.
+
+       `search_resumed`, not `worker_reassigning`. The ring can already tell the
+       two apart on its own and says "Finding you another professional" rather
+       than "Searching for a professional" — a small difference that answers the
+       question the client actually has. The old type stays in both routing
+       tables so feed rows written before this deploy still lead somewhere. */
     notifyBooking(job, {
       title: 'EBUTECH',
-      body: "We're assigning you another professional.",
-      data: { type: 'worker_reassigning', code: job.trackingCode },
+      body: "We're finding you another professional.",
+      data: { type: 'search_resumed', code: job.trackingCode },
     }).catch(() => {});
 
     logger.warn(`Job ${job.trackingCode}: DECLINED by ${req.worker.workerNumber}${reason ? ` — ${reason}` : ''}; returned to pool`);

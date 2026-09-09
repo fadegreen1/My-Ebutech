@@ -103,6 +103,12 @@ router.post('/auth/logout', protectWorker, authController.logout);
 router.get('/jobs', protectWorker, jobController.getMyJobs);
 router.get('/jobs/:id', protectWorker, jobController.getJob);
 router.patch('/jobs/:id/accept', protectWorker, jobController.accept);
+/* Turning a job down, on two methods. POST is the contract in
+   docs/BACKEND-REQUESTS.md R-4; PATCH is what every shipped app build and the
+   website's worker portal already send. Dropping PATCH would leave a worker on
+   an old build with no way to decline — and a worker who cannot decline is a
+   worker who simply does not turn up. */
+router.post('/jobs/:id/decline', protectWorker, jobController.decline);
 router.patch('/jobs/:id/decline', protectWorker, jobController.decline);
 router.patch('/jobs/:id/on-my-way', protectWorker, jobController.onMyWay);
 // Refresh the distance/ETA mid-journey. Changes no stage — see the controller.

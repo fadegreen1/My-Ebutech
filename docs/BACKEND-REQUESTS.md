@@ -5002,7 +5002,30 @@ Admin needs the fields on the worker record
 (`controllers/workerRecordController.js` and its view) with the major as a
 single select and the subs as a multi-select.
 
-## R-4 · Decline, and going back to the search
+## R-4 · Decline, and going back to the search ✅ BUILT (backend + website)
+
+**What shipped.** `POST /api/worker/jobs/:id/decline` `{ reason? }`. **PATCH on
+the same path still works** and is the same handler — every shipped app build
+and the website's worker portal already send PATCH, and a worker who cannot
+decline is a worker who simply does not turn up. Use POST in new code.
+
+The job returns to `requested`, `assignedWorker` is cleared, and the worker is
+recorded in `declinedBy` — which stopped being a note for a human: the matcher
+now **excludes those ids from every later search for that booking**, so a client
+who has just watched somebody's face slide into the middle of the ring is never
+offered them again.
+
+The client push is now **`{ type: "search_resumed", code }`** with a generic
+body, *"We're finding you another professional."* The old
+`worker_reassigning` type is retired but still routed on both surfaces, because
+feed rows written before this deploy are in the database and a row that leads
+nowhere is worse than no row.
+
+`matching.candidatesNotifiedAt` (new on `ContactInquiry`) is cleared on a
+decline, so the `candidates_ready` push from R-5 can fire again for the fresh
+search rather than being suppressed as already-sent.
+
+---
 
 There is nothing to decline with today, because assignment is a fact rather than
 an offer.

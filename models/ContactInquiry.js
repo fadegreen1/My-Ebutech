@@ -220,8 +220,27 @@ const contactInquirySchema = new mongoose.Schema(
       default: [],
       select: false,
     },
+    /* ── THE MATCHING LIFECYCLE ─────────────────────────────────────────────
+       State that belongs to the search for a professional, not to the job.
+
+       `candidatesNotifiedAt` is the one thing that makes "somebody is
+       available" a NOTIFICATION rather than a repeated alarm. The client's
+       phone polls every five seconds while the ring is on screen, so without a
+       mark the push would fire on every poll; with it, it fires once per search
+       and is cleared when a search starts over (a decline). It is also what
+       lets the R-5 activation sweep push to a client whose phone is locked and
+       who therefore is not polling at all. */
+    matching: {
+      candidatesNotifiedAt: { type: Date, default: null },
+    },
+
     // Workers who turned this job down, so the admin can see the history and
     // reassignment doesn't hand it straight back to the same person.
+    //
+    // NOT just a note for a human any more: utils/candidateMatcher.js filters
+    // these ids out of every later search for this booking, so a client who has
+    // just watched somebody's face slide into the middle of the ring is never
+    // offered them again.
     declinedBy: [
       {
         _id: false,

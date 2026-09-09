@@ -808,6 +808,11 @@
     /* Client. */
     worker_assigned: { client: 'booking' },
     job_accepted: { client: 'booking' },
+    /* The ring. `search_resumed` replaced `worker_reassigning` in R-4; the old
+       name stays because feed rows written before that deploy are still in the
+       database and a row that leads nowhere is worse than no row. */
+    search_resumed: { client: 'booking' },
+    candidates_ready: { client: 'booking' },
     worker_reassigning: { client: 'booking' },
     worker_en_route: { client: 'booking' },
     // The arrival code is on the booking, and somebody at the door needs it.

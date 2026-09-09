@@ -734,6 +734,101 @@ async function choosingIsProved() {
   }
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   R-4 · Declining puts the ring back, and takes that face off it for good.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function decliningResumesTheSearch() {
+  const WORKER_ID = 'worker-decliner';
+  const job = makeJob({
+    stage: 'assigned',
+    assignedWorker: { id: WORKER_ID, name: 'Chidi Obi', profession: 'Electrician' },
+    matching: { candidatesNotifiedAt: new Date() },
+  });
+  const sent = [];
+
+  ['models/ContactInquiry', 'models/Worker', 'utils/logger', 'utils/email', 'utils/sms',
+    'utils/push', 'utils/baseUrl', 'utils/arrivalQr', 'utils/travelEstimate',
+    'utils/platformFee', 'controllers/jobMessageController', 'controllers/paymentController',
+    'controllers/workerJobController'].forEach(purge);
+
+  stub('models/ContactInquiry', { findById: () => query(job), findOne: () => query(job) });
+  stub('models/Worker', { findById: () => query(null), updateOne: async () => ({}) });
+  stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+  stub('utils/email', new Proxy({ emailEnabled: () => false }, {
+    get: (t, n) => t[n] || (typeof n === 'string' && n.startsWith('send') ? async () => {} : undefined),
+  }));
+  stub('utils/sms', { sendSms: async () => {} });
+  stub('utils/push', {
+    notifyBooking: async (j, p) => { sent.push(p); },
+    notifyWorker: async (id, p) => { sent.push(p); },
+    notifyClient: async () => {},
+    isExpoPushToken: () => true,
+  });
+  stub('utils/baseUrl', () => 'https://example.test');
+  stub('utils/arrivalQr', { url: () => 'https://example.test/qr', verify: () => true });
+
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const wj = require(path.join(ROOT, 'controllers', 'workerJobController'));
+  const routes = require('fs').readFileSync(path.join(ROOT, 'routes', 'workerRoutes.js'), 'utf8');
+  /* eslint-enable global-require, import/no-dynamic-require */
+
+  ok(/router\.post\(\s*'\/jobs\/:id\/decline'/.test(routes),
+    'there is no POST /api/worker/jobs/:id/decline — R-4 names that method, and a worker who '
+    + 'cannot decline is a worker who simply does not turn up');
+  ok(/router\.patch\(\s*'\/jobs\/:id\/decline'/.test(routes),
+    'PATCH /jobs/:id/decline was removed. Every shipped app build and the website worker portal '
+    + 'send PATCH; dropping it strands every worker who has not updated.');
+
+  const out = { err: null, body: null };
+  const req = {
+    params: { id: 'job-1' }, body: { reason: 'Too far' },
+    worker: { _id: WORKER_ID, fullName: 'Chidi Obi', workerNumber: 'EBW-7K3M9QP2' },
+    headers: {}, get: () => undefined, protocol: 'https',
+  };
+  const res = { status: () => res, json: (b) => { out.body = b; return res; } };
+  await wj.decline(req, res, (e) => { out.err = e; });
+
+  ok(!out.err, `decline was refused from 'assigned': ${out.err && out.err.message}`);
+  ok(job.stage === 'requested', `stage is "${job.stage}" after a decline, expected requested`);
+  ok(!job.assignedWorker || !job.assignedWorker.id, 'the assignment was not cleared');
+
+  const recorded = (job.declinedBy || []).some((d) => String(d.workerId) === WORKER_ID);
+  ok(recorded,
+    'THE DECLINE WAS NOT STORED ON THE BOOKING. `declinedBy` is what the matcher excludes on, so '
+    + 'without it the client is offered the same face again a minute later.');
+
+  ok(job.matching && !job.matching.candidatesNotifiedAt,
+    'the "we already told this client about a shortlist" mark survived the decline, so the one '
+    + 'push that says somebody is available again would never fire for this booking');
+
+  const resumed = sent.find((p) => p.data && p.data.type === 'search_resumed');
+  ok(resumed,
+    'no { type: "search_resumed" } push was sent. R-4 names that type, and the ring uses it to '
+    + `say "Finding you another professional" rather than "Searching". Sent: `
+    + JSON.stringify(sent.map((p) => p.data && p.data.type)));
+  if (resumed) {
+    const text = `${resumed.title} ${resumed.body}`;
+    ok(!/Chidi|Obi/.test(text),
+      `the push names the worker who declined: "${text}". Rule 5, and it is also not the client's `
+      + 'business — that is between EBUTECH and the worker.');
+    ok(resumed.data.code === TRACKING, 'the push carries no booking code, so tapping it lands nowhere');
+  }
+
+  /* And the routing tables know the new types, or a tapped notification dies. */
+  const chrome = require('fs').readFileSync(path.join(ROOT, 'public', 'portal-chrome.js'), 'utf8');
+  ['search_resumed', 'candidates_ready'].forEach((t) => {
+    ok(new RegExp(`${t}:\\s*\\{`).test(chrome),
+      `the website's notification routing table has no entry for "${t}" — a feed row of that type `
+      + 'is a row that leads nowhere when tapped');
+  });
+  const pushSrc = require('fs').readFileSync(path.join(ROOT, 'utils', 'push.js'), 'utf8');
+  ['search_resumed', 'candidates_ready'].forEach((t) => {
+    ok(new RegExp(`${t}:\\s*'jobUpdates'`).test(pushSrc),
+      `"${t}" is not mapped to a notification preference. An unmapped type is unconditional, which `
+      + 'means a client who switched job updates off still gets interrupted by it.');
+  });
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
@@ -745,6 +840,7 @@ async function main() {
   await shortlistRules();
   await candidatePayloadIsSafe();
   await choosingIsProved();
+  await decliningResumesTheSearch();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);
