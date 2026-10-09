@@ -5784,3 +5784,181 @@ are additive and present on every booking.
 
 Enforced by `scripts/check-multi-service.js` (no server) and
 `scripts/check-booking-extras.js` (a real browser against the form).
+
+---
+
+# BUILT: the three booking surfaces, and the web app stops leaking
+
+## Where a client can book, and which one each surface should offer
+
+| surface | path | account needed | why it exists |
+| --- | --- | --- | --- |
+| **Guest form** | `/book-a-service` (`LINKS.book`) | no | the shortest path to a FIRST booking. Nothing saved, no history, no EBUPAY |
+| **Web app** | `/account#/book` (`LINKS.accountBook`) | yes | saved addresses, booking history, EBUPAY, chat |
+| **Mobile app** | — | yes | the ring, push, the whole lifecycle |
+
+`LINKS.accountBook`, `LINKS.login` and `LINKS.createAccount` are now in
+`utils/siteConfig.js` (rule 1), and `res.locals.LINKS` makes the whole table
+available to every template — a view that hardcoded a path would be a fourth
+copy of "our URLs", which is the drift rule 1 exists to stop.
+
+**The scroll banner now chooses by where you are.** Everywhere it offers the
+guest form, which is the shortest path to a booking. **On the guest form itself
+it offers the web app**, because a visitor already looking at the form does not
+need a link to it — what they can usefully be given is the better version. The
+label changes with it ("Book with an account", or "Book in your account" when
+they are already signed in).
+
+Its click handler was also throwing. It passed the href straight to
+`querySelector`, which was fine while the banner pointed at `#contact` and
+became a `SyntaxError` the day it pointed at a path — `/book-a-service` is not a
+valid selector. The link worked by accident (the throw happened before
+`preventDefault`, so the browser followed it) while logging an exception on
+every click and never running the dismissal that follows it.
+
+## 🔒 FIXED: `/account` rendered the whole web app to strangers
+
+**`/account` had no server-side auth check at all.** The HTML rendered, the
+shell painted, and `account-page.js` then called `/api/client/auth/me` and
+redirected to sign-in when it failed. So anybody who opened the link **saw the
+inside of the app** — the shell, the tabs, the empty EBUPAY card, the booking
+screens — for as long as that round trip took. On a slow connection that is a
+second of somebody else's account furniture; on a throttled one it never
+redirected at all.
+
+No client-side check could fix it: the content it was hiding had already been
+sent. `middleware/clientAuth.requireClientPage` now refuses **before**
+`res.render`, so an unauthenticated request gets a 302 to
+`/login?next=…` and **no markup** — the removed-gate mutation of the check
+measures the leak at 14,921 bytes.
+
+It verifies the **signature**, not merely that a cookie exists: a cookie is
+attacker-controlled, and a worker's token cannot open it either (the `kind`
+claim). It deliberately does **not** hit the database — this runs before every
+paint of the slowest screen in the product, and every endpoint behind it uses
+`protectClient`, which does load and check the account.
+
+Sign-in, sign-up, forgot-password and verify-email stay **open**: gating
+password recovery behind sign-in is a locked door with the key inside.
+
+Enforced by `scripts/check-account-gate.js`.
+
+## Two reporting regressions from multi-service, both fixed
+
+Found by reading the aggregation rather than by anything failing:
+
+- **Admin search** matched `specificService.name` only, so searching
+  "Full wiring" missed the booking where it was the third item — which is
+  exactly the booking somebody searches for rather than scrolls to.
+- **"Most requested services"** GROUPED on the same field, so a five-service
+  booking counted once and the other four were invisible in the one report that
+  says what EBUTECH should be hiring for. A rewire usually booked alongside
+  something else looked like a service nobody wants. It now unwinds `services`,
+  with an `$ifNull` fallback so the entire pre-change history still counts.
+
+---
+
+# 📋 FOR THE APP SESSION — what to do in the app repo
+
+Everything below is already live on the backend. The app keeps working with
+none of it; this is what it takes to use it.
+
+## 1. Send several services on a booking · HIGH
+
+`POST /api/contact` accepts **`specificServiceIds`** — repeated keys, a JSON
+array, or one comma-separated string. `specificServiceId` still works, so
+nothing breaks by waiting, but **a client who ticks three services and sends
+only the first has two of their requests silently dropped**, which is the bug
+this fixed on the server.
+
+## 2. Read the cap off the catalogue, do not hardcode 3 · HIGH
+
+Each category on `GET /api/services/tree` now carries
+**`maxServicesPerBooking`** — `5` for a trade, **`1` for Web Development**.
+
+Please drop the hardcoded 3. The reason the number differs is real: an
+electrician genuinely changes switches, replaces sockets and rewires a building
+in one visit, and a **backend developer is a backend developer** — they often
+cannot do the frontend, so "backend + frontend + UI/UX" is three engagements and
+bundling them assigns one person work they cannot deliver.
+
+On a category of `1`, **hide the multi-select entirely** rather than offering it
+and having the submission refused. The server returns **422** with a sentence
+that explains why, and a client should not need to read it.
+
+Two refusals to handle (both 422, both with usable messages): over the cap, and
+**a booking cannot mix a remote service with an on-site one** — its lifecycle
+would have to both include and skip the journey.
+
+## 3. Show the whole scope, everywhere a service name appears · HIGH
+
+Additive, and present on **every** booking (one entry on an ordinary one), so
+these can be rendered unconditionally:
+
+| payload | new |
+| --- | --- |
+| `GET /api/contact/track/:code` | `services: string[]` beside the unchanged `service` |
+| `GET /api/worker/jobs` · `/jobs/:id` | `service.all: string[]`, `service.count`, with `service.specific` unchanged |
+| `GET /api/worker/offers` | the same `service.all` / `service.count` |
+
+**The worker's screens are the ones that matter.** Somebody who arrives
+expecting to change a switch and is asked to rewire a building either refuses in
+a client's hallway or does it for the price of a switch. Both are how EBUTECH
+loses a worker. Please show it numbered, as a checklist — "3 of 3" is something
+a worker works down and a client agrees to, where three bullets read as one
+vague job.
+
+## 4. `job_offered` — the one new push type · HIGH
+
+Worker-facing, `{ type: 'job_offered', jobId }`, belongs on the jobs screen.
+`check-notification-routing.js` fails until `src/pushRoutes.ts` has the row.
+
+It fires when a client books a specialty nobody holds and this worker holds the
+nearest trade (M-3). They are being **asked**, not assigned.
+
+New endpoints, and the app needs a screen for them or every offer expires
+unanswered:
+
+```
+GET  /api/worker/offers                      live offers for this worker
+POST /api/worker/jobs/:id/offer/accept       agree to be shown to the client
+POST /api/worker/jobs/:id/offer/decline      { reason? } — pass
+```
+
+**Accepting is NOT an assignment.** It puts them on the client's ring; the
+client still chooses. Please say so in the UI — "accept" means assignment
+everywhere else in this product, and a worker who thinks they have a job and
+then does not is a worker who stops trusting the app. The success message from
+the endpoint already words it.
+
+Declining costs them **nothing** and does not touch `jobsDeclined`. Worth
+saying on screen too: passing on work outside your own trade is the system
+asking a favour.
+
+Refusal codes: `not_your_offer` (403), `offer_expired`, `offer_closed` (409).
+The expiry message says explicitly that the worker did nothing wrong — they
+could not see the timer. Offers live **2 minutes**.
+
+## 5. `search_resumed` and `candidates_ready`, and keep `worker_reassigning` · MEDIUM
+
+From round two. Add the two; **remove none** — feed rows written before that
+deploy carry the old type, and a row that leads nowhere when tapped is worse
+than no row.
+
+## 6. Two things NOT to change · reference
+
+- **`choose` takes the booking's EMAIL and will refuse the phone.** `cancel` and
+  `arrival-code` accept either, so reusing that helper gets a 400. The phone is
+  printed on the assigned worker's own job screen and the worker holds the
+  tracking code, so accepting it would hand the proof to the party rule 4 keeps
+  out.
+- **`searching: false` is not terminal. Do not latch it.** It goes back to
+  `true` on its own when a worker frees up or a new one is activated, and
+  `candidates_ready` is the push for a phone that has stopped polling.
+
+## 7. Email moved off two events · reference, nothing to build
+
+A booking now sends five emails, not seven. **On the way** and the **rating
+request** are no longer emailed. Both already arrive as pushes the app routes,
+and the completion moment already asks for a rating in the ring, so nothing
+changes on screen — there are just two fewer messages.

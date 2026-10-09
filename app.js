@@ -251,6 +251,11 @@ app.use((req, res, next) => {
   // Official profile URLs for schema.org sameAs — the strongest signal Google
   // has for telling this brand apart from similarly-spelled ones.
   res.locals.socialProfiles = siteConfig.SOCIAL_PROFILES;
+  /* Rule 1 reaches the TEMPLATES too. The scroll banner has to choose between
+     the guest form and the web app, and a view that hardcoded either path would
+     be a fourth copy of "our URLs" — which is the exact drift rule 1 exists to
+     stop. One object, every template. */
+  res.locals.LINKS = siteConfig.LINKS;
   res.locals.heroVer = assetVersionOf(HERO_FILES);
 
   // Whether a client session cookie is present and valid, so the shared nav can
@@ -481,6 +486,11 @@ app.get('/our-professionals', renderPage('our-professionals'));
 // Thin server-rendered shells; the forms talk to the existing /api/client/auth
 // endpoints over the same-origin `cjwt` cookie. noindex — these are personal
 // pages, not marketing surface.
+//
+// Sign-in, sign-up, forgot-password and verify-email are deliberately OPEN —
+// somebody who cannot get in has to be able to reach them. `/account` is not;
+// see the note on its route below.
+const { requireClientPage } = require('./middleware/clientAuth');
 const clientPage = (view, title, desc, active) => (req, res) =>
   res.render(view, {
     title, desc, active, mode: 'personal', noindex: true,
@@ -499,7 +509,20 @@ app.get('/forgot-password', clientPage(
   'pages/forgot-password', 'Reset your password | EBUTECH', 'Reset your EBUTECH password.', 'login'));
 app.get('/verify-email', clientPage(
   'pages/verify-email', 'Verify your email | EBUTECH', 'Confirm your EBUTECH email address.', 'login'));
-app.get('/account', clientPage(
+/* ⚠️  GATED BEFORE RENDER, and that is the whole point.
+   `/account` is the signed-in web app, and it used to be served to anybody:
+   the HTML rendered, the shell painted, and account-page.js then called
+   /api/client/auth/me and redirected to /login when it failed. So a stranger
+   opening the link SAW THE INSIDE OF THE APP — the shell, the tabs, the empty
+   EBUPAY card, the booking screens — for as long as that round trip took. On a
+   slow connection that is a second of somebody else's account furniture, and on
+   a throttled one it never redirected at all.
+
+   No client-side check can fix that: the content it is hiding has already been
+   sent. `requireClientPage` verifies the token's SIGNATURE and redirects to
+   sign-in before `res.render`, so an unauthenticated request receives a
+   redirect and no markup at all. See middleware/clientAuth.js. */
+app.get('/account', requireClientPage, clientPage(
   'pages/account', 'My account | EBUTECH', 'Your EBUTECH account, bookings and saved addresses.', 'account'));
 
 // Friendly entry point for the worker portal (the static login page).

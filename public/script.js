@@ -956,11 +956,21 @@
 
   observer.observe(hero);
 
-  // CTA scroll — smooth scroll to contact and close banner
+  /* CTA — smooth-scroll when it points INSIDE this page, navigate otherwise.
+     This used to pass the href straight to querySelector, which was fine while
+     the banner pointed at "#contact" and became a thrown SyntaxError the day it
+     pointed at a path: "/book-a-service" is not a valid selector. The link
+     still worked, by accident — the throw happened before preventDefault, so
+     the browser followed the href — while logging an exception on every click
+     and never running the dismissal below it. Only an id fragment is a
+     same-page target. */
   const cta = banner.querySelector('.scroll-banner-cta');
   if (cta) {
     cta.addEventListener('click', (e) => {
-      const target = document.querySelector(cta.getAttribute('href'));
+      const href = cta.getAttribute('href') || '';
+      const target = href.charAt(0) === '#' && href.length > 1
+        ? document.getElementById(href.slice(1))
+        : null;
       if (target) {
         e.preventDefault();
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });

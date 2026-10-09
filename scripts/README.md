@@ -41,6 +41,7 @@ node scripts/check-matcher-judgement.js # round two: judgement, and only where i
 node scripts/check-client-notify.js # every client email goes through one gate
 node scripts/check-multi-service.js # a booking holds the whole job, not just the first bit
 node scripts/check-booking-extras.js # …and the form can express it (boots app.js itself)
+node scripts/check-account-gate.js # the web app renders only for somebody signed in
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -493,6 +494,27 @@ is interaction rather than markup: ticking past the ceiling has to disable the
 rest instead of accepting a tick that gets thrown away, and switching to Web
 Development has to make the block disappear rather than offer something that
 will be refused on submit.
+
+### check-account-gate.js: the web app was being served to strangers
+
+`/account` is the signed-in web app and it had **no server-side auth check**.
+The HTML rendered, the shell painted, and `account-page.js` then called
+`/api/client/auth/me` and redirected to sign-in when that failed — so anybody
+who opened the link saw the inside of the app for as long as that round trip
+took. On a throttled connection it never redirected at all.
+
+The lesson is the one worth keeping: **a client-side check cannot hide content
+that has already been sent.** The gate had to move in front of `res.render`.
+
+The check talks real HTTP against a booted `app.js`, because what is being
+tested is what comes back over the wire — and its sharpest assertion is not the
+status code but that the response carries **no markup**. Removing the gate
+measures the leak at 14,921 bytes. It also holds the four ways a cookie can be
+wrong (absent, forged, expired, wrong secret), that a WORKER token cannot open
+the client account, that a real client still gets in — a gate that locks out
+the customers is a worse outage than the leak — and that sign-in, sign-up and
+password recovery stay open, because gating password recovery behind sign-in is
+a locked door with the key inside.
 
 ### The ETA had to be on the screens people open
 

@@ -407,6 +407,44 @@ function theValidatorTakesAList() {
   ok(!appThrew, `app.js does not load: ${appThrew && appThrew.message}`);
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   The admin can still FIND and COUNT what was booked.
+
+   Two things the move to `services[]` quietly broke, both mine, both found by
+   reading the aggregation rather than by anything failing:
+
+     · admin search matched `specificService.name` only, so searching
+       "Full wiring" missed the booking where it was the third item — which is
+       the booking an admin is most likely hunting for;
+     · "most requested services" GROUPED on the same field, so a five-service
+       booking counted once and the other four were invisible in the one report
+       that says what EBUTECH should be hiring for.
+   ══════════════════════════════════════════════════════════════════════════ */
+function theAdminCanStillFindIt() {
+  const src = fs.readFileSync(path.join(ROOT, 'controllers', 'contactController.js'), 'utf8');
+
+  ok(/'services\.name':\s*\{\s*\$regex/.test(src),
+    'ADMIN SEARCH MATCHES ONLY THE FIRST SERVICE. A booking can hold five, so searching for one '
+    + "that happens to be third finds nothing — and that is exactly the booking somebody is "
+    + 'searching for rather than scrolling to.');
+  ok(/'specificService\.name':\s*\{\s*\$regex/.test(src),
+    'the search dropped `specificService.name`, so every booking made before multi-service '
+    + 'support — which is the entire existing table — became unsearchable by service');
+
+  const stats = src.slice(src.indexOf('exports.getInquiryStats'));
+  ok(/\$unwind:\s*'\$booked'/.test(stats),
+    'MOST-REQUESTED SERVICES COUNTS ONLY THE FIRST SERVICE ON EACH BOOKING. A rewire that is '
+    + 'usually booked alongside something else looks like a service nobody wants, in the one '
+    + 'report that says what EBUTECH should be hiring for.');
+  ok(/\$ifNull:\s*\['\$services',\s*\[\]\]/.test(stats),
+    'the services report unwinds without an $ifNull, so every booking made before this change — '
+    + 'with no `services` array — unwinds to nothing and the whole history drops out of the '
+    + 'report');
+  ok(/\$ifNull:\s*\['\$specificService\.name'/.test(stats),
+    'the report has no fallback to `specificService.name`, so historical bookings are counted as '
+    + 'nothing rather than as the one service they do have');
+}
+
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
 
 async function main() {
@@ -416,6 +454,7 @@ async function main() {
   await theMirrorHolds();
   theScopeHelper();
   everySurfaceShowsIt();
+  theAdminCanStillFindIt();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);

@@ -938,6 +938,13 @@ exports.getAllInquiries = async (req, res, next) => {
         { email:   { $regex: safeSearch, $options: 'i' } },
         { message: { $regex: safeSearch, $options: 'i' } },
         { 'specificService.name': { $regex: safeSearch, $options: 'i' } },
+        /* EVERY service, not just the first. A booking can hold five, and
+           `specificService` is only the one the client picked first — so
+           searching "Full wiring" used to miss the booking where it was the
+           third item, which is the booking an admin is most likely hunting
+           for. Both clauses, because historical bookings have no `services`
+           array at all. */
+        { 'services.name': { $regex: safeSearch, $options: 'i' } },
       ];
     }
 
@@ -1251,9 +1258,31 @@ exports.getInquiryStats = async (req, res, next) => {
         { $group: { _id: '$serviceCategory.name', count: { $sum: 1 } } },
         { $sort:  { count: -1 } },
       ]),
+      /* MOST-REQUESTED SERVICES, counting every service on a booking.
+         This grouped on `specificService.name`, so a booking holding five
+         services counted once — for the first of them — and the other four
+         were invisible in the one report that says what EBUTECH should be
+         hiring for. A rewire that is usually booked alongside something else
+         would have looked like a service nobody wants.
+
+         `$ifNull` before the unwind because every booking made before
+         multi-service support has no `services` array: without it those rows
+         unwind to nothing and the report loses the entire history. */
       ContactInquiry.aggregate([
         { $match: activeOnly },
-        { $group: { _id: '$specificService.name', count: { $sum: 1 } } },
+        {
+          $project: {
+            booked: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ['$services', []] } }, 0] },
+                '$services.name',
+                [{ $ifNull: ['$specificService.name', 'Service'] }],
+              ],
+            },
+          },
+        },
+        { $unwind: '$booked' },
+        { $group: { _id: '$booked', count: { $sum: 1 } } },
         { $sort:  { count: -1 } },
         { $limit: 10 },
       ]),

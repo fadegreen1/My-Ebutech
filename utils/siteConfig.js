@@ -74,6 +74,19 @@ const LINKS = {
      return somebody to their wallet. Rule 1: if it is a destination something
      links to, it lives here and nowhere else. */
   account: '/account',
+  /* Where the web app's BOOKING flow starts. The three places a client can
+     book are the guest form (`book`), this, and the mobile app — and the first
+     one now points visitors here, because signing in buys them a saved
+     address, their booking history and EBUPAY. Rule 1: it is a destination
+     something links to, so it lives here. The hash is part of the path as far
+     as a link is concerned; the account's own router reads it. */
+  accountBook: '/account#/book',
+  /* Sign-in and sign-up. These were referenced as bare strings in four files
+     before the account page needed a server-side gate that redirects to one of
+     them — and a redirect target is exactly the kind of destination rule 1
+     exists for. */
+  login: '/login',
+  createAccount: '/create-account',
 
   // Legal
   terms: '/terms',
