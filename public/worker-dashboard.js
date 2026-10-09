@@ -1226,7 +1226,7 @@
       h = h.replace('<div class="rule is-strong"></div>',
         '<div class="rule is-strong"></div>' +
         '<div class="jdet-block">Waiting for the client to pay for materials. ' +
-        'You can start as soon as they do — we will let you know.</div>');
+        'You can start as soon as they do. We will let you know.</div>');
     }
 
     h += moneyActions(j);
@@ -2548,7 +2548,7 @@
        submitting that it went to a desk assumes the feature is broken. */
     var ceiling = Number(o.goesToAdminAbove) > 0
       ? '<p class="payf-note">Up to <strong>' + naira(o.goesToAdminAbove) + '</strong> on this job ' +
-        'goes straight to the client. More than that, EBUTECH checks it first — it still gets ' +
+        'goes straight to the client. More than that, EBUTECH checks it first. It still gets ' +
         'sent, it just takes a little longer.</p>'
       : '';
 
@@ -2571,7 +2571,7 @@
             (x.timesRaised > 0 && !off
               ? '<span class="payf-opt-s is-warn">You have asked for this ' +
                 (x.timesRaised === 1 ? 'once' : x.timesRaised + ' times') +
-                ' already — you will need to say why another is needed.</span>'
+                ' already. You will need to say why another is needed.</span>'
               : '') +
           '</button>';
         }).join('') +
@@ -2606,7 +2606,7 @@
           'inputmode="numeric" placeholder="₦ each" aria-label="Price each, if you know it" />' +
         '<button class="btn btn-quiet payf-additem" data-pay-item-add>Add</button>' +
       '</div>' +
-      '<p class="payf-note">Prices are optional — add them if you know them. ' +
+      '<p class="payf-note">Prices are optional. Add them if you know them. ' +
         'You will enter the total on the next screen.</p>' +
       (total ? '<p class="payf-note">These add up to <strong>' + naira(total) + '</strong>.</p>' : '') +
       payError() +
@@ -2620,7 +2620,7 @@
     var suggested = payItemsTotal();
 
     return payHead('How much, in total?',
-      spec.label ? spec.label + ' — the whole amount the client pays for this.' : '') +
+      spec.label ? spec.label + ': the whole amount the client pays for this.' : '') +
       '<div class="payf-money">' +
         '<span class="payf-money-sym">₦</span>' +
         '<input class="payf-money-in" id="payAmount" type="text" inputmode="numeric" ' +
@@ -2629,7 +2629,7 @@
       '</div>' +
       (suggested
         ? '<button class="payf-chip" data-pay-use="' + suggested + '">Use ' + naira(suggested) +
-          ' — what your list adds up to</button>'
+          ' (what your list adds up to)</button>'
         : '') +
       (o.estimate && o.estimate.typical
         ? '<p class="payf-note">EBUTECH quoted this job at about <strong>' +
@@ -2770,7 +2770,7 @@
       return '<div class="payf"><div class="payf-done">' +
         '<div class="payf-done-ic is-wait">' + icon('i-clock') + '</div>' +
         '<h1 class="payf-title">Sent to the client</h1>' +
-        '<p class="payf-sub">Wait for them to accept before you set off — they are deciding on ' +
+        '<p class="payf-sub">Wait for them to accept before you set off. They are deciding on ' +
           'your reason, so nothing happens until they answer.</p>' +
         '<button class="btn" data-adj-done>Back to the job</button>' +
       '</div></div>';
@@ -2804,7 +2804,7 @@
     return '<div class="payf">' + head +
       '<h1 class="payf-title">Why?</h1>' +
       '<p class="payf-sub">The client reads this, and it is the only thing they are deciding on. ' +
-        'Be specific — "40 minutes out for one socket" works; "small job" does not.</p>' +
+        'Be specific. "40 minutes out for one socket" works; "small job" does not.</p>' +
       '<textarea class="field payf-text" id="adjReason" rows="4" ' +
         'placeholder="e.g. This is 40 minutes away and the job is one socket" ' +
         'aria-label="Reason">' + esc(a.reason || '') + '</textarea>' +
@@ -2812,7 +2812,7 @@
       '<button class="btn payf-next" data-adj-send' + (a.sending ? ' disabled' : '') + '>' +
         (a.sending ? 'Sending…' : 'Ask the client') + '</button>' +
       '<p class="payf-note">You can only ask once on a job. If they say no, the original price ' +
-        'stands and you can still take it — or decline it and we will find somebody else.</p>' +
+        'stands and you can still take it, or decline it and we will find somebody else.</p>' +
     '</div>';
   }
 
@@ -3784,7 +3784,7 @@
            so somebody finds out before writing a reason for a figure that
            cannot be sent. */
         state.adj.error = 'The most you can add is ₦10,000. If it needs more than that, decline '
-          + 'the job and tell us why — we will reprice it.';
+          + 'the job and tell us why. We will reprice it.';
         render();
         return;
       }
