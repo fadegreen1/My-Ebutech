@@ -5326,3 +5326,99 @@ around is not a rule.
 - A candidate who disappears between the list being drawn and the client
   choosing is already a refusal the app answers by name (`worker_taken`,
   `worker_ineligible`).
+
+---
+
+# ASK: email is for what matters, push is for the rest (round three)
+
+Do this AFTER the matcher round two. It touches many of the same controllers
+and the merge is not worth fighting.
+
+**The problem in one line.** A single booking can send a client seven emails,
+nothing consults their preferences before sending any of them, and the mailer
+has a finite credit balance that this will exhaust.
+
+## What a booking sends today
+
+Seven, in order: the auto-reply with the tracking code, assignment, on the
+way, the arrival code, payment requested, the receipt, and the rating request.
+Every one is a direct call from a controller to a helper in `utils/email.js`.
+
+**Push already has a policy table and email does not.** `utils/push.js` maps
+each type to a preference key (`jobUpdates`, and so on) and refuses to send
+when the client has that switched off. There is no equivalent anywhere for
+email: a controller imports a helper and calls it. That asymmetry is the whole
+bug, and everything below follows from closing it.
+
+## Two defects found while mapping this, worth fixing regardless
+
+1. **`sendClientRatingRequest` fires from two places** —
+   `paymentController.js:441` and `workerJobController.js:688`. A client who
+   completes and then pays gets the same email twice.
+2. **No controller consults `notificationPrefs` before emailing.** A client who
+   has deliberately muted job updates still receives all seven. Push respects
+   the setting; email ignores it. That is a trust problem before it is a cost
+   problem: the switch is there, the client used it, and it did nothing.
+
+## E-1 · One table, one gate
+
+Every client email goes through a single function that takes an EVENT name, not
+a helper. One table says, per event, whether it goes by email, by push, or by
+both, and which preference key gates it. Mirror `utils/push.js` deliberately,
+so somebody reading one can read the other.
+
+A controller then says "this booking reached `worker_en_route`" and the table
+decides. No controller imports a client email helper directly after this.
+
+## E-2 · The classification, and the rule behind it
+
+**An email is for something the client needs when the app is NOT in their hand,
+or needs a durable record of. Everything else is a push.**
+
+KEEP AS EMAIL:
+
+- **Booking received** — carries the tracking code, and a client who booked
+  from the website signed out has no other way back to it.
+- **Professional assigned** — the one the product is about.
+- **Arrival code** — needed at the door, and rule 5 means a push can never
+  carry it.
+- **Payment requested** — money owed, with the account details on it.
+- **Receipt** — proof of payment.
+- **Everything in auth and security** — verification, password reset, wallet
+  PIN reset, new device login. These are often the only channel, and two of
+  them are how somebody recovers an account they cannot get into.
+
+PUSH ONLY, no email:
+
+- **On the way.** The timeliest event in the product and the least durable:
+  useful for ten minutes, worthless after. This is the one that most looks
+  like activity and least justifies a credit.
+- **Rating request.** The app already asks at the end of the job, in the ring.
+  An email a day later is a second ask for something already asked once.
+
+That is two of seven off every booking, and the two with the shortest useful
+life. Do not cut further without asking: each remaining one is either money,
+the door, or the way back in.
+
+## E-3 · Email respects the preference, like push does
+
+The gate in E-1 reads `client.notificationPrefs` before sending. Security email
+is exempt and should be marked exempt IN THE TABLE rather than by being routed
+around it, so the exemption is visible to the next reader.
+
+## E-4 · A ceiling per booking
+
+Even correctly classified, a pathological job should not be able to send ten
+emails. A simple per-booking counter with a sane cap, logged when it bites, is
+enough. It is a backstop against a retry loop, not a product rule.
+
+## What the app needs
+
+Nothing. The app already receives every one of these as a push and routes it
+(`src/pushRoutes.ts`), the completion moment already asks for a rating in the
+ring, and `worker_en_route` already lands on the booking screen. Moving an
+event from email to push removes a message; it does not change a screen.
+
+If the table ever introduces a NEW push type, that is the one thing that needs
+an app change, and `check-notification-routing.js` in the app repo fails until
+it gets one.
