@@ -1028,6 +1028,51 @@ async function bookingScopedPushReachesSignedOutClients() {
   const reached = sent.flat().some((m) => m.to === TOKEN);
   ok(reached,
     `the booking's own registered device was not sent to. Sent: ${JSON.stringify(sent).slice(0, 200)}`);
+
+  /* ── …and a failed device read must not cost the client the FEED ROW ────
+     `record()` is documented as writing the row "outside every early return, so
+     the record survives all the reasons a push does not happen". The device
+     lookup was not one of those reasons until the fix above sent every caller
+     through it — so a Mongo blip now has to degrade to "no booking-scoped
+     devices" rather than leaving the client with nothing on their phone AND
+     nothing in the feed to find later. */
+  ['models/ContactInquiry', 'models/Client', 'models/Notification', 'utils/logger',
+    'utils/push'].forEach(purge);
+
+  const rows = [];
+  stub('models/ContactInquiry', {
+    findById: () => ({
+      select: () => ({ lean: async () => { throw new Error('connection reset'); } }),
+    }),
+  });
+  stub('models/Client', { findOne: () => ({ select: () => ({ lean: async () => null }) }) });
+  stub('models/Notification', { create: async (r) => { rows.push(r); return r; } });
+  stub('utils/logger', { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} });
+
+  /* eslint-disable global-require, import/no-dynamic-require */
+  const push2 = require(path.join(ROOT, 'utils', 'push'));
+  /* eslint-enable global-require, import/no-dynamic-require */
+
+  process.env.PUSH_ENABLED = 'false';
+  try {
+    await push2.notifyBooking(
+      { _id: 'job-1', pushTokens: [], email: 'Ada@Example.com', phone: '+234 801 234 5678' },
+      { title: 'EBUTECH', body: 'Your professionals are ready.', data: { type: 'candidates_ready', code: TRACKING } },
+    );
+    await new Promise((r) => setTimeout(r, 20));
+  } finally {
+    delete process.env.PUSH_ENABLED;
+  }
+
+  ok(rows.length === 1,
+    'A FAILED DEVICE READ LOST THE NOTIFICATION FEED ROW. record() is meant to survive every '
+    + 'reason a push does not happen, and a throw in the device lookup is now one of them for '
+    + 'every caller — so the client gets nothing on their phone and nothing in the feed to find '
+    + `when they next open the app. Rows written: ${rows.length}`);
+  if (rows.length) {
+    ok(rows[0].email === 'ada@example.com' && rows[0].phone10 === '8012345678',
+      `the row was written but not addressed to the client: ${JSON.stringify(rows[0])}`);
+  }
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

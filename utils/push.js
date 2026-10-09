@@ -272,8 +272,26 @@ async function notifyBooking(job, message) {
     if (Array.isArray(job.pushTokens) && job.pushTokens.length) {
       tokens = job.pushTokens.map((t) => t.token);
     } else {
-      doc = await ContactInquiry.findById(id).select('+pushTokens phone email').lean();
-      tokens = (doc && doc.pushTokens || []).map((t) => t.token);
+      /* ITS OWN CATCH, and the reason is the line forty rows below this one:
+         `record()` is documented as writing the feed row "outside every early
+         return, so the record survives all the reasons a push does not happen".
+         It did not survive THIS one. A throw here — a Mongo blip, a stale id, a
+         cold connection on a free-tier instance — left the function through the
+         outer catch before `record()` was ever reached, and the client lost the
+         row as well as the push: nothing on their phone, and nothing in the
+         feed to find when they next opened the app.
+
+         Nobody had met it before, because the old truthiness bug meant hydrated
+         callers never took this branch at all. Fixing that bug is what put every
+         one of them through a database read, so the read now has to be allowed
+         to fail on its own. Degrading to "no booking-scoped devices" still
+         reaches the account, and still writes the row. */
+      try {
+        doc = await ContactInquiry.findById(id).select('+pushTokens phone email').lean();
+        tokens = (doc && doc.pushTokens || []).map((t) => t.token);
+      } catch (e) {
+        logger.warn(`Could not read booking devices for ${id}: ${e.message}`);
+      }
     }
 
     // Account-scoped devices: if this booking's client has an EBUTECH account,

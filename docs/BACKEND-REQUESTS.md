@@ -5143,6 +5143,17 @@ The test is now `Array.isArray(...) && .length`: an empty array means "go and
 look". No API shape changed and nothing in the app needs updating — the
 notifications the app already handles simply start arriving.
 
+**One consequence, fixed in the same place.** `record()` writes the notification
+feed row, and is documented as doing so "outside every early return, so the
+record survives all the reasons a push does not happen". The device lookup was
+not one of those reasons while the bug above meant hydrated callers never
+reached it — and fixing the bug put *every* caller through a database read. A
+throw there (a Mongo blip, a cold free-tier connection) left the function before
+`record()` ran, so the client lost the feed row as well as the push: nothing on
+the phone, and nothing to find in the app later. The lookup now has its own
+`catch` and degrades to "no booking-scoped devices", which still reaches the
+account and still writes the row.
+
 ## R-6 · Ratings on the candidate ✅ BUILT (backend)
 
 `rating` and `jobsCompleted` only, and `rating` is `null` rather than `0` for
