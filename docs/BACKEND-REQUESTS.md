@@ -4746,9 +4746,51 @@ including the three that must not be traded away: the required email on
 `choose`, the eligibility guard on the admin's manual assignment as well as the
 candidate query, and the fixed major-then-sub search order.
 
-**Still needed from the app:** entries in `src/pushRoutes.ts` for
-`candidates_ready` and `search_resumed`. Everything else lands with no app
-change.
+## What the app still has to do, and the five ways to get it wrong
+
+The only *required* app change is two entries in `src/pushRoutes.ts`. Everything
+else below is a trap — a place where the shipped backend differs from what the
+ask above describes, or where the app's existing habits would produce a bug.
+Listed because the app session cannot see the reasoning that produced them.
+
+**1. `src/pushRoutes.ts` gains `candidates_ready` and `search_resumed`, and
+KEEPS `worker_reassigning`.** R-4 says `search_resumed` replaces the old type,
+and it does for anything sent from now on — but feed rows written before that
+deploy are in the database with the old type on them, and a row that leads
+nowhere when tapped is worse than no row. Add two, remove none. Both route to
+the booking. (`public/portal-chrome.js` on the website carries all three; copy
+that table if it helps.)
+
+**2. `choose` takes the booking's EMAIL and will refuse the phone.**
+`cancel` and `arrival-code` both accept email **or** phone, so reusing that
+helper here gets a `400`. The phone is printed on the assigned worker's own job
+screen — they need it to ring the client — and the worker also holds the
+tracking code, so accepting it would hand the proof to the party rule 4 exists
+to keep out. No phone fallback on this one call.
+
+**3. `searching` and `candidates` are ALWAYS on the payload**, not only while
+unassigned as the ask describes. Once somebody is assigned they are `false` and
+`[]`. So do not use "is the field present?" to detect whether the backend
+supports matching — a field that appears and disappears is one the app has to
+guard on every read, which is why they are unconditional.
+
+**4. `searching: false` is not a terminal state. Do not latch it.** It means
+"nothing found right now", and it goes back to `true` on its own: a worker
+finishing a job frees them, and a newly activated worker triggers a server-side
+sweep. If the app caches "found nobody" and stops polling, R-5 cannot reach it —
+which is the whole point of R-5. The `candidates_ready` push is the signal for a
+phone that has stopped polling; a phone still on screen will see it on the next
+poll.
+
+**5. The refusal reason is `code` on the error body, not the message.** All
+three are `409`. Read `code` (`worker_taken` / `worker_ineligible` /
+`booking_not_choosable`) — matching on message text ties the app to English
+prose the backend owns and rewrites.
+
+**And one asymmetry worth knowing**, because the same payload carries both: a
+**candidate**'s `rating` is a number or `null` (as the ask specifies), while
+`assignedWorker.rating` is still the object `{ avg, count }` it has always been.
+A rating renderer shared between the ring and the tracker has to handle both.
 
 ---
 
