@@ -305,7 +305,8 @@
   function populateServices(cat) {
     serviceSelect.innerHTML = '<option value="" disabled selected>Select the service you need</option>';
     serviceSelect.disabled = true;
-    if (!cat) return;
+    activeCategory = cat || null;
+    if (!cat) { renderExtras(); return; }
     const seen = new Set();
     (cat.services || []).forEach((svc) => {
       const key = (svc.name || '').toLowerCase();
@@ -317,7 +318,112 @@
       serviceSelect.appendChild(opt);
     });
     serviceSelect.disabled = serviceSelect.options.length <= 1;
+    renderExtras();
   }
+
+  /* ── ANYTHING ELSE IN THE SAME VISIT ──────────────────────────────────────
+     One electrician changing switches, replacing sockets and rewiring a
+     building is one booking. Before this the form could express one of those,
+     so a client either raised three bookings — three workers to one house — or
+     mentioned the rest in the description box, where nothing dispatches from.
+
+     THE CAP IS THE CATEGORY'S, read off the catalogue tree rather than
+     hardcoded: `maxServicesPerBooking`, five for a trade and ONE for Web
+     Development, because a backend developer is not a frontend developer. On a
+     category of one this whole block hides, which is the correct UI for "that
+     is not a thing you can do here" — far better than offering it and refusing
+     the submission.
+
+     Checkboxes with NO `name`, plus one hidden comma-separated field. Same
+     shape as the application form's trade tick-list and for the same reason: a
+     checkbox group sharing a name collapses under any serialiser that stores
+     one value per name, and a <select multiple> reports only its first
+     selection. */
+  var activeCategory = null;
+  const extrasWrap = document.getElementById('reqExtrasWrap');
+  const extrasBox = document.getElementById('reqExtras');
+  const extrasValue = document.getElementById('reqExtrasValue');
+  const extrasHint = document.getElementById('reqExtrasHint');
+
+  function categoryCap(cat) {
+    const n = Number(cat && cat.maxServicesPerBooking);
+    return n > 0 ? n : 5;
+  }
+
+  function chosenExtras() {
+    return String((extrasValue && extrasValue.value) || '')
+      .split(',').map((x) => x.trim()).filter(Boolean);
+  }
+
+  function syncExtras() {
+    if (!extrasBox || !extrasValue) return;
+    const cap = categoryCap(activeCategory);
+    const boxes = [...extrasBox.querySelectorAll('input[type="checkbox"]')];
+    let picked = boxes.filter((b) => b.checked).map((b) => b.value);
+
+    /* The main service counts toward the cap, so the extras allowance is one
+       less. At the ceiling the unticked boxes are disabled rather than silently
+       ignored — a tick that does nothing is the worst of the three options. */
+    const room = Math.max(0, cap - 1);
+    if (picked.length > room) {
+      // Keep the earliest choices; untick whatever went over.
+      const keep = new Set(picked.slice(0, room));
+      boxes.forEach((b) => { if (b.checked && !keep.has(b.value)) b.checked = false; });
+      picked = [...keep];
+    }
+    boxes.forEach((b) => { b.disabled = !b.checked && picked.length >= room; });
+    extrasValue.value = picked.join(',');
+
+    if (extrasHint) {
+      const left = room - picked.length;
+      extrasHint.textContent = picked.length
+        ? (left > 0
+          ? picked.length + ' added · you can add ' + left + ' more · one professional, one visit'
+          : picked.length + ' added · that is the most for this category · one professional, one visit')
+        : 'Optional. Add up to ' + room + ' more and one professional handles all of them in a single visit.';
+    }
+  }
+
+  function renderExtras() {
+    if (!extrasWrap || !extrasBox || !extrasValue) return;
+    const cap = categoryCap(activeCategory);
+    const chosen = {};
+    chosenExtras().forEach((id) => { chosen[id] = true; });
+    const main = serviceSelect.value;
+
+    // One service per booking here, so there is nothing to offer and the block
+    // should not exist rather than appear and refuse.
+    if (!activeCategory || cap <= 1) {
+      extrasWrap.classList.add('jw-hidden');
+      extrasBox.innerHTML = '';
+      extrasValue.value = '';
+      return;
+    }
+
+    const seen = new Set();
+    const html = [];
+    (activeCategory.services || []).forEach((svc) => {
+      const key = (svc.name || '').toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (String(svc._id) === String(main)) return;   // never offer the main one twice
+      const id = String(svc._id);
+      const label = String(svc.name).replace(/[&<>"]/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]
+      ));
+      html.push('<label class="book-extra"><input type="checkbox" value="' + id + '"'
+        + (chosen[id] ? ' checked' : '') + ' /><span>' + label + '</span></label>');
+    });
+
+    extrasBox.innerHTML = html.join('');
+    extrasWrap.classList.toggle('jw-hidden', html.length === 0);
+    syncExtras();
+  }
+
+  if (extrasBox) extrasBox.addEventListener('change', syncExtras);
+  /* Changing the MAIN service rebuilds the list, because the main one must not
+     also be offered as an extra — and whatever was already ticked survives it. */
+  if (serviceSelect) serviceSelect.addEventListener('change', renderExtras);
 
   function preselectCategoryFromURL() {
     try {
@@ -540,7 +646,14 @@
       fd.append('email', document.getElementById('reqEmail').value.trim());
       fd.append('phone', document.getElementById('reqPhone').value.trim());
       fd.append('serviceCategoryId', categorySelect.value);
+      /* The main service first, then the extras — order is kept, and the first
+         is what the admin, the worker and the tracker all lead with.
+         `specificServiceId` is still sent so nothing that reads only that
+         breaks; the server takes both and de-duplicates. */
       fd.append('specificServiceId', serviceSelect.value);
+      [serviceSelect.value].concat(chosenExtras())
+        .filter((v, i, a) => v && a.indexOf(v) === i)
+        .forEach((id) => fd.append('specificServiceIds', id));
       fd.append('state', stateSelect.value);
       fd.append('address', document.getElementById('reqAddress').value.trim());
       fd.append('segment', (segmentInput && segmentInput.value) || 'general');
@@ -575,6 +688,8 @@
       step1Selects.forEach((select) => { select.selectedIndex = 0; markInvalid(select, false); });
       serviceSelect.innerHTML = '<option value="" disabled selected>Select a Service Category first</option>';
       serviceSelect.disabled = true;
+      activeCategory = null;
+      renderExtras();
       setStep(1);
     }
 

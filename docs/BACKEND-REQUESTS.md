@@ -5694,3 +5694,93 @@ event from email to push removes a message; it does not change a screen.
 If the table ever introduces a NEW push type, that is the one thing that needs
 an app change, and `check-notification-routing.js` in the app repo fails until
 it gets one.
+
+---
+
+# BUILT: a booking holds the whole job (up to five services, one for Web Dev)
+
+**This was a live bug, not a feature request.** The app has let a client tick up
+to three services under one category for a while, and
+`ContactInquiry.specificService` is **singular** — so two of the three were
+**silently discarded**. The admin never saw them, the worker never saw them, and
+the client was at home expecting three jobs doing.
+
+A homeowner asking for switches, sockets and a rewire is describing one visit
+from one electrician. The form was right; the server was throwing two thirds of
+the request away.
+
+## The model
+
+`ContactInquiry.services[]` is the truth. **`specificService` is still the FIRST
+of them** and still populated, because roughly thirty things read it — the admin
+list and modal, the worker's job payload, the client's tracker, six email
+templates, the matcher, the payout engine, the receipt, the printed records.
+`ContactInquiry.mirrorServices()` keeps them in step **both ways**, so a booking
+written by a path that has not been updated does not read as having no services.
+
+The first is not arbitrary: it is the one the client picked first, so every
+screen written before this change still leads with what they think of as the
+main job.
+
+## The cap is PER CATEGORY
+
+`ServiceCategory.maxServicesPerBooking` — **5 by default, 1 for Web
+Development**, admin-settable, and **published on the catalogue tree** so both
+clients read the number instead of hardcoding it. The app hardcoded three.
+
+The reason is what one worker can actually finish in one engagement. An
+electrician genuinely does change switches, replace sockets and rewire a
+building in an afternoon — forcing three bookings sends three workers to one
+house. A **backend developer is a backend developer**: they often cannot do the
+frontend, so "backend and frontend and UI/UX" is three engagements, and
+bundling them would assign one person work they cannot deliver.
+
+**This is NOT the same axis as `allowsMultipleProfessions`, and Web Development
+being the exception to both in opposite directions is the proof.** That flag is
+about MATCHING — several professions are one trade, so a Full Stack Developer
+answers a Frontend search. This is about SCOPE — how much work one booking may
+hold. A category can want either, both or neither.
+
+## The API
+
+`POST /api/contact` accepts **`specificServiceIds`** — repeated keys, a JSON
+array, or one comma-separated string, because multipart delivers all three
+shapes for the same thing. **`specificServiceId` still works** and every shipped
+client keeps booking; the two are merged and de-duplicated, order preserved.
+
+Two refusals, both **422** and both explaining themselves rather than saying
+"invalid":
+
+- over the category's cap — the message names the number, and for a
+  one-service category says each is its own piece of work and to book
+  separately;
+- **a booking cannot be half-remote.** Mixing a remote service with an on-site
+  one would need a lifecycle that both includes and skips the journey: the
+  worker asked to validate an arrival code at an address nobody is visiting, or
+  the client told nobody is coming to a job at their house.
+
+## What every surface shows now
+
+`utils/serviceScope.js` is the one helper, because six places show this and five
+hand-rolled joins is five chances for one to name only the first of three.
+
+| surface | what changed |
+| --- | --- |
+| **Admin email** | numbered `Services Booked (3)` block, and **the count is in the subject** — an admin triaging on a phone decides what to open from that alone |
+| **Admin list** | first service plus a gold count badge, full list on hover. A dispatcher scanning twenty rows triages by size |
+| **Admin modal** | the full numbered list, plus "all 3 are one visit by one professional — quote for the whole job" |
+| **Worker assignment email** | numbered `Services To Do (3)`. **The most important one:** somebody who arrives for a switch and is asked to rewire a building either refuses in a client's hallway or does it for the price of a switch |
+| **Worker job payload** | `service.all[]` and `service.count`, with `service.specific` unchanged. One entry on an ordinary booking, so a client can render it unconditionally |
+| **Worker offer payload** | the same, because somebody weighing up an offer is weighing up all of it |
+| **Worker assignment push** | "Changing switches +2 more" instead of naming only the first |
+| **Client tracker** | `services[]` alongside the unchanged `service` |
+| **Client confirmation email** | their own order read back, numbered — how a mis-tap gets caught before somebody is in their hallway |
+| **Website booking form** | an "Anything else in the same visit?" tick-list, capped from the catalogue, hidden entirely on a one-service category |
+
+**The app needs nothing to keep working**, and two things to take advantage of
+it: send `specificServiceIds`, and read `maxServicesPerBooking` off the
+catalogue tree instead of the hardcoded three. `service.all` and `services[]`
+are additive and present on every booking.
+
+Enforced by `scripts/check-multi-service.js` (no server) and
+`scripts/check-booking-extras.js` (a real browser against the form).

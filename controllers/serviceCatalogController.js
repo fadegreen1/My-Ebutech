@@ -142,6 +142,19 @@ async function buildTree(activeOnly) {
       segments: Array.isArray(cat.segments) ? cat.segments : [],
       deliveryMode: cat.deliveryMode || 'onsite',
       isRemote: (cat.deliveryMode || 'onsite') === 'remote',
+      /* HOW MANY SERVICES ONE BOOKING MAY HOLD, so both clients read the number
+         instead of hardcoding it. The app hardcoded three; the real answer is
+         five for a trade and ONE for Web Development, because a backend
+         developer is not a frontend developer. Here for the same reason every
+         URL lives in one file: change it in the admin and every client is
+         correct on its next launch, with no app release. */
+      maxServicesPerBooking: Number(cat.maxServicesPerBooking) > 0
+        ? Number(cat.maxServicesPerBooking) : 5,
+      /* Several professions are one trade here — a different axis entirely, and
+         Web Development is the exception to both in opposite directions. The
+         app does not need it, but a client that wants to say "one of these
+         people can cover all of it" has the fact available. */
+      allowsMultipleProfessions: !!cat.allowsMultipleProfessions,
       services: svcs,
       // Compatibility shim for older app builds — a single implicit group.
       groups: [
@@ -203,30 +216,93 @@ exports.getAdminTree = async (req, res, next) => {
  * that still send `serviceGroupId` don't error. Only the category and service
  * are validated, and the service must belong to the category.
  */
-exports.resolveSelection = async ({ categoryId, serviceId }) => {
-  if (!isValidId(categoryId) || !isValidId(serviceId)) {
+exports.resolveSelection = async ({ categoryId, serviceId, serviceIds }) => {
+  /* ONE OR SEVERAL, because a homeowner asking for switches, sockets and a
+     rewire is describing one visit. `serviceIds` is the array; `serviceId` is
+     still accepted and still works, because every shipped client sends it and
+     a booking form that stops working is worse than one that books less.
+
+     De-duplicated, and ORDER IS KEPT: the first is what `specificService`
+     mirrors and what every existing reader shows, so "the main thing" is the
+     one the client picked first rather than whichever survived a Set. */
+  const wanted = [];
+  const seen = new Set();
+  [].concat(serviceIds || [], serviceId || []).forEach((raw) => {
+    const id = String(raw || '').trim();
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    wanted.push(id);
+  });
+
+  if (!isValidId(categoryId) || !wanted.length || wanted.some((id) => !isValidId(id))) {
     throw new AppError('Invalid service selection.', 422);
   }
 
-  const [category, service] = await Promise.all([
+  const [category, services] = await Promise.all([
     ServiceCategory.findById(categoryId),
-    Service.findById(serviceId),
+    Service.find({ _id: { $in: wanted } }),
   ]);
 
   if (!category || !category.isActive) {
     throw new AppError('Selected service category is no longer available.', 422);
   }
-  if (!service || !service.isActive || String(service.category) !== String(categoryId)) {
-    throw new AppError('Selected service is no longer available.', 422);
+
+  /* ── THE CAP IS THE CATEGORY'S, NOT A CONSTANT (see the field's own note) ──
+     Checked here rather than trusted from the form, because this endpoint takes
+     a plain multipart POST from anywhere and client-side validation is advice.
+     The message names the number and the category, so a client who hits it
+     knows what to do instead of being told "invalid". */
+  const cap = Number(category.maxServicesPerBooking) > 0
+    ? Number(category.maxServicesPerBooking) : 5;
+  if (wanted.length > cap) {
+    throw new AppError(
+      cap === 1
+        ? `${category.name} is booked one service at a time — each one is its own piece of work, `
+          + 'and a professional who does one of them often does not do the others. '
+          + 'Please book them separately.'
+        : `You can book up to ${cap} ${category.name} services in one request. `
+          + `Please remove ${wanted.length - cap} and book ${wanted.length - cap === 1 ? 'it' : 'them'} separately.`,
+      422,
+    );
+  }
+
+  // Resolved in the order the client chose, so the first stays the first.
+  const byId = new Map(services.map((s) => [String(s._id), s]));
+  const resolved = wanted.map((id) => {
+    const s = byId.get(id);
+    if (!s || !s.isActive || String(s.category) !== String(categoryId)) {
+      throw new AppError('Selected service is no longer available.', 422);
+    }
+    return s;
+  });
+
+  /* ── ONE BOOKING CANNOT BE HALF AT YOUR DOOR ──────────────────────────────
+     `deliveryMode` is per service with a category fallback, so a mostly-onsite
+     category can hold one remote service. Bundling one of each would produce a
+     booking whose lifecycle has to both include and skip the journey: the
+     worker would be asked to validate an arrival code at an address nobody is
+     visiting, or the client would be told nobody is coming to a job at their
+     house. Refused with the reason, rather than resolved to a guess. */
+  const modes = new Set(resolved.map((s) => (isRemoteSelection(category, s) ? 'remote' : 'onsite')));
+  if (modes.size > 1) {
+    throw new AppError(
+      'Those services cannot go in one booking: one of them is done remotely and another needs '
+      + 'somebody at your address. Please book them separately.',
+      422,
+    );
   }
 
   return {
     serviceCategory: { id: category._id, name: category.name },
-    specificService: { id: service._id, name: service.name },
+    // Everything booked, in the order chosen.
+    services: resolved.map((s) => ({ id: s._id, name: s.name })),
+    // The first of them. Still returned under its old name because roughly
+    // thirty things read it — see the note on ContactInquiry.services.
+    specificService: { id: resolved[0]._id, name: resolved[0].name },
     // Resolved once, here, and stamped onto the booking by the caller. Never
     // recomputed afterwards — see the note in utils/deliveryMode.js about why a
     // catalogue change must not rewrite a job already under way.
-    isRemote: isRemoteSelection(category, service),
+    isRemote: modes.has('remote'),
   };
 };
 
@@ -238,7 +314,7 @@ exports.createCategory = async (req, res, next) => {
   try {
     const {
       name, icon, description, isActive, displayOrder, segments, deliveryMode,
-      allowsMultipleProfessions,
+      allowsMultipleProfessions, maxServicesPerBooking,
     } = req.body;
     const category = await ServiceCategory.create({
       name, icon, description, isActive, displayOrder,
@@ -249,6 +325,10 @@ exports.createCategory = async (req, res, next) => {
          never needs a deploy; false unless asked for, because the default is
          the one that cannot send a solar engineer to an AC job. */
       allowsMultipleProfessions: allowsMultipleProfessions === true || allowsMultipleProfessions === 'true',
+      /* How much work one booking may contain. Five unless told otherwise —
+         an electrician does three electrical jobs in a visit; a backend
+         developer is not a frontend developer. See the field's own note. */
+      maxServicesPerBooking: Number(maxServicesPerBooking) > 0 ? Number(maxServicesPerBooking) : 5,
     });
 
     // Create and link the professions this category needs, in the same step.
@@ -268,7 +348,7 @@ exports.updateCategory = async (req, res, next) => {
   try {
     const {
       name, icon, description, isActive, displayOrder, segments, deliveryMode,
-      allowsMultipleProfessions,
+      allowsMultipleProfessions, maxServicesPerBooking,
     } = req.body;
     const patch = { name, icon, description, isActive, displayOrder };
     // `segments` is only touched when the request actually carried it —
@@ -282,6 +362,10 @@ exports.updateCategory = async (req, res, next) => {
     // partial PATCH must not silently turn the flag off.
     if (allowsMultipleProfessions !== undefined) {
       patch.allowsMultipleProfessions = allowsMultipleProfessions === true || allowsMultipleProfessions === 'true';
+    }
+    // Same partial-PATCH care as `segments`: only when the request carried it.
+    if (maxServicesPerBooking !== undefined && Number(maxServicesPerBooking) > 0) {
+      patch.maxServicesPerBooking = Math.min(10, Math.max(1, Number(maxServicesPerBooking)));
     }
     const category = await ServiceCategory.findByIdAndUpdate(
       req.params.id,
@@ -425,6 +509,10 @@ exports.syncCatalogueFromMaster = async (req, res, next) => {
            been told a developer was travelling to their house. */
         deliveryMode: c.deliveryMode === 'remote' ? 'remote' : 'onsite',
         allowsMultipleProfessions: c.allowsMultipleProfessions === true,
+        // Five unless the master list says otherwise. Dropping it here would
+        // let one "Update Catalogue" turn Web Development back into a category
+        // where three unrelated engagements can be bundled into one booking.
+        maxServicesPerBooking: Number(c.maxServicesPerBooking) > 0 ? Number(c.maxServicesPerBooking) : 5,
       }))
     );
     const catIdByName = new Map(catDocs.map((c) => [c.name, c._id]));

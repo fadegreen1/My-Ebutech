@@ -102,6 +102,42 @@ const serviceCategorySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+
+    /* ── HOW MANY SERVICES CAN GO IN ONE BOOKING? ──────────────────────────
+     *
+     * Five almost everywhere, ONE for Web Development, and the reason is what
+     * a worker can actually finish in a single engagement.
+     *
+     * A homeowner wanting switches changed, sockets replaced and the building
+     * rewired is describing ONE visit from ONE electrician. The same is true of
+     * CCTV, solar, AC and interior work: an afternoon, one person, several
+     * jobs. Forcing them to raise three separate bookings would send three
+     * workers to one house.
+     *
+     * Software is the opposite, and the difference is real rather than
+     * administrative: a backend developer is a backend developer. They often
+     * cannot do the frontend, so "backend AND frontend AND UI/UX" is not one
+     * job somebody takes — it is three engagements, and bundling them would
+     * assign one person work they cannot deliver. One service per booking
+     * there, and a client who needs two raises two.
+     *
+     * NOT THE SAME AXIS AS `allowsMultipleProfessions`, and Web Development
+     * being the exception to both in OPPOSITE directions is the clearest proof
+     * of that. That flag is about MATCHING — several professions are one trade,
+     * so a Full Stack Developer answers a Frontend search. This is about
+     * SCOPE — how much work one booking may contain. A category can want
+     * either, both or neither.
+     *
+     * Admin-settable, and read by both clients off the catalogue tree, so the
+     * number has one definition and a change needs no app release. The app
+     * hardcoded three; it should read this.
+     */
+    maxServicesPerBooking: {
+      type: Number,
+      default: 5,
+      min: [1, 'A booking has to contain at least one service'],
+      max: [10, 'More than ten services is a project, not a booking'],
+    },
   },
   { timestamps: true }
 );

@@ -86,6 +86,30 @@
               <option value="" disabled selected>Select a Service Category first</option>
             </select>
 
+            <!-- ── ANYTHING ELSE IN THE SAME VISIT ──────────────────────────
+                 A homeowner wanting switches changed, sockets replaced AND the
+                 building rewired is describing ONE visit from ONE electrician,
+                 and the old form made them raise three bookings — which sends
+                 three workers to one house.
+
+                 The cap is the CATEGORY's, read off the catalogue rather than
+                 hardcoded: five for a trade, and ONE for Web Development,
+                 because a backend developer is not a frontend developer and
+                 bundling those would assign somebody work they cannot deliver.
+                 So this block hides itself entirely on a category of one.
+
+                 The select above stays the main service. These are the extras,
+                 and the hidden field is what posts — the same shape the apply
+                 form's trade tick-list uses, for the same reason: a checkbox
+                 group collapses under a serialiser that stores one value per
+                 name. ─────────────────────────────────────────────────── -->
+            <div class="full-span jw-hidden" id="reqExtrasWrap">
+              <label class="book-extras-label" id="reqExtrasLabel">Anything else in the same visit?</label>
+              <p class="book-extras-hint" id="reqExtrasHint">Optional. One professional, one visit.</p>
+              <div class="book-extras" id="reqExtras"></div>
+              <input type="hidden" id="reqExtrasValue" />
+            </div>
+
             <select class="form-input" id="reqPropertyType" required>
               <option value="" disabled selected>Property Type *</option>
               <% seg.propTypes.forEach(function (pt) { %><option><%= pt %></option><% }); %>

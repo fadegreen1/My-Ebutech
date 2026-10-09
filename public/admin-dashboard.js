@@ -471,7 +471,7 @@ function renderRecentRequests(requests) {
   const rows = requests.map(r => `
     <tr onclick="window.openRequestModal('${r._id}')">
       <td><div class="td-name">${esc(r.name)}</div><div class="td-sub">${esc(r.email)}</div></td>
-      <td>${esc(r.specificService?.name || '—')}</td>
+      <td>${serviceCell(r)}</td>
       <td>${badgeHtml(r.status)}</td>
       <td>${fmtDate(r.createdAt)}</td>
     </tr>`).join('');
@@ -538,7 +538,7 @@ function renderRequestsTable() {
     <tr onclick="window.openRequestModal('${r._id}')">
       <td><div class="td-name">${esc(r.name)}</div><div class="td-sub">${esc(r.email)}</div></td>
       <td>${esc(r.phone)}</td>
-      <td><div class="td-name">${esc(r.specificService?.name || '—')}</div><div class="td-sub">${esc(r.serviceCategory?.name || '')}</div></td>
+      <td><div class="td-name">${serviceCell(r)}</div><div class="td-sub">${esc(r.serviceCategory?.name || '')}</div></td>
       <td>${badgeHtml(r.status)}</td>
       <td>${fmtDate(r.createdAt)}</td>
     </tr>`).join('');
@@ -624,8 +624,14 @@ window.openRequestModal = async (id) => {
           </div>
         </div>` : ''}
         <div class="detail-item full">
-          <div class="detail-label">Service Requested</div>
-          <div class="detail-value">${esc(r.serviceCategory?.name)} › <strong>${esc(r.specificService?.name)}</strong></div>
+          <div class="detail-label">${bookedServices(r).length > 1
+            ? 'Services Requested (' + bookedServices(r).length + ')'
+            : 'Service Requested'}</div>
+          ${bookedServices(r).length > 1 ? `
+          <div class="detail-value" style="margin-bottom:6px;">${esc(r.serviceCategory?.name)}</div>
+          <ol class="svc-scope">${bookedServices(r).map(n => `<li>${esc(n)}</li>`).join('')}</ol>
+          <div class="svc-scope-note">All ${bookedServices(r).length} are one visit by one professional — quote for the whole job.</div>`
+          : `<div class="detail-value">${esc(r.serviceCategory?.name)} › <strong>${esc(bookedServices(r)[0] || '—')}</strong></div>`}
         </div>
         <div class="detail-item"><div class="detail-label">Email</div>
           <div class="detail-value" style="display:flex;align-items:center;gap:6px;">
@@ -1379,6 +1385,33 @@ async function initAssignWorkerPicker(r) {
 }
 
 
+
+/* ── WHAT WAS BOOKED, for the three places the admin sees it ────────────────
+   A booking can hold up to five services under one category (one for Web
+   Development). `specificService` is still the FIRST of them, so everything
+   written before this keeps rendering — but a row that says "Changing
+   switches" on a job that is really three jobs is a row an admin quotes
+   wrongly. Mirrors utils/serviceScope.js on the server. */
+function bookedServices(r) {
+  const list = Array.isArray(r && r.services) ? r.services : [];
+  const names = list.map(x => (x && x.name ? String(x.name).trim() : '')).filter(Boolean);
+  if (names.length) return names;
+  const one = r && r.specificService && r.specificService.name;
+  return one ? [String(one).trim()] : [];
+}
+
+/* One line for a table cell: the first service, plus a count badge when there
+   are more. A dispatcher scanning twenty rows needs the SIZE of each job at a
+   glance; the full list is one click away in the modal. */
+function serviceCell(r) {
+  const names = bookedServices(r);
+  if (!names.length) return '—';
+  const first = esc(names[0]);
+  if (names.length === 1) return first;
+  return first + ' <span class="svc-more" title="' + esc(names.join(' · ')) + '">+'
+    + (names.length - 1) + '</span>';
+}
+
 // ═══════════════════════════════════════════════════════════════
 // TESTIMONIALS
 // ═══════════════════════════════════════════════════════════════
@@ -2001,7 +2034,7 @@ async function generateReport() {
           <td>${i + 1}</td>
           <td>${esc(j.name)}</td>
           <td>${esc(j.phone)}</td>
-          <td>${esc(j.specificService?.name || '—')}</td>
+          <td>${serviceCell(j)}</td>
           <td>${esc(j.assignedWorker?.name || j.technician || '—')}</td>
           <td>${j.appointmentDate ? fmtDate(j.appointmentDate) : fmtDate(j.updatedAt)}</td>
           <td style="font-weight:700;color:#16a34a;">${j.jobPrice != null ? fmtNaira(j.jobPrice) : '—'}</td>
@@ -2012,7 +2045,7 @@ async function generateReport() {
         <td>${i + 1}</td>
         <td>${esc(j.name)}</td>
         <td>${esc(j.phone)}</td>
-        <td>${esc(j.specificService?.name || '—')}</td>
+        <td>${serviceCell(j)}</td>
         <td>${esc(j.assignedWorker?.name || j.technician || '—')}</td>
         <td>${badgeHtml(j.status)}</td>
         <td>${j.appointmentDate ? fmtDate(j.appointmentDate) : '—'}</td>

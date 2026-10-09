@@ -71,6 +71,8 @@ async function ensureCatalogueCategories() {
           isActive: true,
           deliveryMode: c.deliveryMode === 'remote' ? 'remote' : 'onsite',
           allowsMultipleProfessions: c.allowsMultipleProfessions === true,
+          maxServicesPerBooking: Number(c.maxServicesPerBooking) > 0
+            ? Number(c.maxServicesPerBooking) : 5,
         });
 
         const services = [...new Set((c.services || []).map((s) => String(s).trim()).filter(Boolean))];

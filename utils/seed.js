@@ -126,6 +126,8 @@ const seed = async () => {
           // developer is travelling to their house.
           deliveryMode: catData.deliveryMode === 'remote' ? 'remote' : 'onsite',
           allowsMultipleProfessions: catData.allowsMultipleProfessions === true,
+          maxServicesPerBooking: Number(catData.maxServicesPerBooking) > 0
+            ? Number(catData.maxServicesPerBooking) : 5,
         });
         catCount++;
       }

@@ -46,6 +46,7 @@ const { unreadByBooking, threadOpen, threadClosesAt } = require('./jobMessageCon
 const { readPoint } = require('../utils/geo');
 const { estimate, travelView } = require('../utils/travelEstimate');
 const { priceBreakdown, platformRate, pricingView, MAX_NAIRA } = require('../utils/platformFee');
+const { serviceNames, serviceCount, serviceSummary } = require('../utils/serviceScope');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -70,6 +71,15 @@ function jobView(j) {
       category: j.serviceCategory && j.serviceCategory.name,
       group: j.serviceGroup && j.serviceGroup.name,
       specific: j.specificService && j.specificService.name,
+      /* EVERYTHING THEY ARE THERE TO DO, in the order the client chose.
+         `specific` is still the first of them, so every screen written before
+         this keeps working — but a worker whose payload says "Changing
+         switches" on a job that is really three jobs finds out in a client's
+         hallway, and then either refuses or does three for the price of one.
+         `all` has one entry on an ordinary booking, so a client can render it
+         unconditionally. */
+      all: serviceNames(j),
+      count: serviceCount(j),
     },
     propertyType: j.propertyType,
     state: j.state,
@@ -737,6 +747,9 @@ function offerView(j) {
     service: {
       category: j.serviceCategory && j.serviceCategory.name,
       specific: j.specificService && j.specificService.name,
+      // The whole job. Somebody weighing up an offer is weighing up all of it.
+      all: serviceNames(j),
+      count: serviceCount(j),
     },
     state: j.state,
     isRemote: !!j.isRemote,

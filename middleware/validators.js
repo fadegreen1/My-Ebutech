@@ -21,6 +21,32 @@ exports.validate = (req, res, next) => {
 const mongoose = require('mongoose');
 const isObjectId = (value) => mongoose.Types.ObjectId.isValid(value);
 
+/**
+ * Normalise however a list of service ids arrives.
+ *
+ * The booking form posts multipart, so an array reaches Express as repeated
+ * keys, as a single string when only one box was ticked, or — from a client
+ * that joined them itself — as one comma-separated value. All three mean the
+ * same thing and all three have to work, because the alternative is a client
+ * whose second and third choices are silently dropped, which is the bug this
+ * whole change exists to fix.
+ *
+ * Returns undefined for an absent field, so `optional()` still sees nothing.
+ */
+const asIdList = (value) => {
+  if (value === undefined || value === null || value === '') return undefined;
+  const raw = Array.isArray(value) ? value : String(value).split(',');
+  const out = [];
+  const seen = new Set();
+  raw.forEach((v) => {
+    const t = String(v || '').trim();
+    if (!t || seen.has(t)) return;
+    seen.add(t);
+    out.push(t);
+  });
+  return out.length ? out : undefined;
+};
+
 // Allowed property-type values across every booking segment. Kept as a
 // whitelist (not free text) because propertyType is rendered unescaped in the
 // admin notification email (see utils/email.js infoRow), so only known dropdown
@@ -53,8 +79,24 @@ exports.contactFormRules = [
   // catalogue is Category → Service now). Only validated if present.
   body('serviceGroupId').optional({ checkFalsy: true })
     .custom(isObjectId).withMessage('Invalid service group selection'),
-  body('specificServiceId').notEmpty().withMessage('Please select a specific service')
+  /* ONE OR SEVERAL SERVICES. `specificServiceIds` is the array a client sends
+     when somebody ticks switches, sockets and a rewire — one visit, three jobs.
+     `specificServiceId` is the single field every shipped build still sends and
+     still works.
+     Exactly one of the two must be present, and the PER-CATEGORY cap is
+     enforced in resolveSelection, where the category is actually loaded —
+     five for a trade, one for Web Development. */
+  body('specificServiceId').optional({ checkFalsy: true })
     .custom(isObjectId).withMessage('Invalid specific service selection'),
+  body('specificServiceIds').optional({ checkFalsy: true })
+    .customSanitizer(asIdList)
+    .custom((v) => Array.isArray(v) && v.length > 0 && v.every(isObjectId))
+    .withMessage('Invalid service selection'),
+  body().custom((body) => {
+    const list = asIdList(body.specificServiceIds);
+    if ((Array.isArray(list) && list.length) || body.specificServiceId) return true;
+    throw new Error('Please select at least one service');
+  }),
 
   body('state').trim().notEmpty().withMessage('State is required')
     .isLength({ max: 100 }).withMessage('State name cannot exceed 100 characters').escape(),

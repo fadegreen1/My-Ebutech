@@ -39,6 +39,8 @@ node scripts/check-arrival-fraud.js # the arrival code reaches the client and no
 node scripts/check-radial-matcher.js # the three rules the radial matcher cannot trade away
 node scripts/check-matcher-judgement.js # round two: judgement, and only where it is true
 node scripts/check-client-notify.js # every client email goes through one gate
+node scripts/check-multi-service.js # a booking holds the whole job, not just the first bit
+node scripts/check-booking-extras.js # …and the form can express it (boots app.js itself)
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -462,6 +464,35 @@ Three bugs it caught, two of them in the gate I was writing to fix the first:
   drains the fire-and-forget work and drives the real gate rather than stubbing
   it out, because "the code reaches the client and nobody else" is now a
   property of the gate as much as of the controller.
+
+### check-multi-service.js: two thirds of a request was being thrown away
+
+The app let a client tick up to three services under one category.
+`ContactInquiry.specificService` is singular. So **two of the three were
+silently discarded** — the admin never saw them, the worker never saw them, and
+the client was at home expecting three jobs doing. A homeowner asking for
+switches, sockets and a rewire is describing one visit from one electrician; the
+form was right and the server was dropping the rest.
+
+The check guards the whole path: that several services survive in the order
+chosen, that `specificService` stays the FIRST of them (around thirty readers
+depend on it), that the cap is the CATEGORY's rather than a constant, that Web
+Development is the one that caps at one and no trade category does, that a
+booking cannot be half-remote, and that all eight surfaces show the scope.
+
+One lesson worth recording, because it is the one this directory keeps
+relearning. Writing this I left a helper out of `middleware/validators.js`.
+Every file passed `node --check`. The app would not boot — a ReferenceError at
+module scope is not a syntax error. `node --check` tells you a file parses, not
+that it runs, which is the same thing the admin-panel story at the top of this
+file says about rendering a page. The check now requires the module and boots
+`app.js`, and removing the helper again fails it by name.
+
+`check-booking-extras.js` is the other half, in a real browser, because the cap
+is interaction rather than markup: ticking past the ceiling has to disable the
+rest instead of accepting a tick that gets thrown away, and switching to Web
+Development has to make the block disappear rather than offer something that
+will be refused on submit.
 
 ### The ETA had to be on the screens people open
 

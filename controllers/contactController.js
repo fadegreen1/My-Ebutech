@@ -24,6 +24,10 @@ const {
   blockingJobFor, blockedReason, verificationGaps, unverifiedReason,
 } = require('../utils/workerEligibility');
 const { findCandidates } = require('../utils/candidateMatcher');
+/* What was booked, in the shape each surface needs. One file, because six of
+   them show it and five would otherwise be a chance to name only the first of
+   three services. */
+const { serviceNames, serviceSummary } = require('../utils/serviceScope');
 const { readPoint } = require('../utils/geo');
 const { travelView } = require('../utils/travelEstimate');
 const { notifyWorker, notifyBooking } = require('../utils/push');
@@ -111,7 +115,7 @@ exports.submitContactForm = async (req, res, next) => {
   try {
     const {
       name, email, phone,
-      serviceCategoryId, serviceGroupId, specificServiceId,
+      serviceCategoryId, serviceGroupId, specificServiceId, specificServiceIds,
       state, address, propertyType, preferredDate,
       message, consent, segment,
       repeatFromCode,
@@ -130,6 +134,9 @@ exports.submitContactForm = async (req, res, next) => {
     try {
       selection = await resolveSelection({
         categoryId: serviceCategoryId,
+        // Several, in the order the client ticked them. `specificServiceId` is
+        // still accepted for every shipped build — see resolveSelection.
+        serviceIds: specificServiceIds,
         serviceId: specificServiceId,
       });
     } catch (selectionErr) {
@@ -182,6 +189,9 @@ exports.submitContactForm = async (req, res, next) => {
       email,
       phone,
       serviceCategory: selection.serviceCategory,
+      // Everything booked, and the first of them under its old name. The
+      // pre-save hook keeps the two in step; see ContactInquiry.services.
+      services: selection.services,
       specificService: selection.specificService,
       // Stamped once, from the catalogue as it stands right now, and never
       // recomputed. An admin flipping a category to remote next month must not
@@ -240,7 +250,11 @@ exports.submitContactForm = async (req, res, next) => {
       }
     }
 
-    const serviceLabel = `${selection.serviceCategory.name} › ${selection.specificService.name}`;
+    /* One line for a subject and a log, from the one helper six surfaces use —
+       "Changing switches +2 more" rather than silently naming only the first of
+       three. See utils/serviceScope.js. */
+    const bookedNames = selection.services.map((x) => x.name);
+    const serviceLabel = `${selection.serviceCategory.name} › ${serviceSummary({ services: selection.services })}`;
     const portalUrl = `${baseUrl(req)}/admin/dashboard`;
     const trackUrl = `${baseUrl(req)}/track?code=${inquiry.trackingCode}`;
 
@@ -253,6 +267,9 @@ exports.submitContactForm = async (req, res, next) => {
         segment: bookingSegment,
         serviceCategoryName: selection.serviceCategory.name,
         specificServiceName: selection.specificService.name,
+        // All of them, numbered in the email. An admin quoting a three-service
+        // job cannot quote it from the first line alone.
+        serviceNames: bookedNames,
         submittedAt: inquiry.createdAt,
         trackingCode: inquiry.trackingCode,
         portalUrl,
@@ -270,6 +287,9 @@ exports.submitContactForm = async (req, res, next) => {
         name, email, serviceLabel,
         serviceCategoryName: selection.serviceCategory.name,
         specificServiceName: selection.specificService.name,
+        // Their own order read back to them — how a mis-tap gets caught before
+        // somebody is standing in their hallway.
+        serviceNames: bookedNames,
         trackingCode: inquiry.trackingCode,
         trackUrl,
       },
@@ -385,6 +405,11 @@ async function trackView(inquiry) {
       isRemote: !!inquiry.isRemote,
       serviceCategory: inquiry.serviceCategory && inquiry.serviceCategory.name,
       service: inquiry.specificService && inquiry.specificService.name,
+      /* Everything booked. `service` stays the first of them so every shipped
+         tracker keeps rendering; `services` is the whole order, which is what a
+         client checking a three-service booking came to see. One entry on an
+         ordinary booking, so a client can render it unconditionally. */
+      services: serviceNames(inquiry),
       state: inquiry.state,
       createdAt: inquiry.createdAt,
       updatedAt: inquiry.updatedAt,
@@ -1177,6 +1202,10 @@ function announceAssignment(inquiry, worker, assignedAt) {
           propertyType: inquiry.propertyType,
           serviceCategoryName: inquiry.serviceCategory && inquiry.serviceCategory.name,
           specificServiceName: inquiry.specificService && inquiry.specificService.name,
+          /* THE WHOLE SCOPE. A worker who arrives for a switch and is asked to
+             rewire a building either refuses in a client's hallway or does it
+             for the price of a switch. */
+          serviceNames: serviceNames(inquiry),
           preferredDate: inquiry.preferredDate,
           message: inquiry.message,
           assignedAt,
@@ -1190,7 +1219,10 @@ function announceAssignment(inquiry, worker, assignedAt) {
   // phone or address; no worker name). The app fetches detail once tapped.
   notifyWorker(worker._id, {
     title: 'New job assigned',
-    body: `New job in ${inquiry.state || 'your area'} — ${(inquiry.specificService && inquiry.specificService.name) || (inquiry.serviceCategory && inquiry.serviceCategory.name) || 'service'}`,
+    /* "+2 more" rather than naming only the first: a worker deciding whether
+       to accept from a lock screen is deciding about the whole job. Still no
+       client name, phone or address (rule 5). */
+    body: `New job in ${inquiry.state || 'your area'} — ${serviceSummary(inquiry)}`,
     data: { type: 'job_assigned', jobId: String(inquiry._id) },
   }).catch(() => {});
 }

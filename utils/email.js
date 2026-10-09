@@ -282,6 +282,34 @@ function infoRow(label, value) {
     </tr>`;
 }
 
+/**
+ * The full list of services on a booking, numbered.
+ *
+ * NUMBERED, not bulleted, and that choice is for the worker: "3 of 3" is a
+ * checklist they can work down and a client can agree to, where three bullets
+ * read as one vague job. The count is in the label so the size of the job is
+ * legible before anybody reads the items.
+ *
+ * Returns '' for a single-service booking, so the caller renders nothing rather
+ * than a one-item list repeating the row above it.
+ */
+function scopeRow(label, names) {
+  const list = Array.isArray(names) ? names.filter(Boolean) : [];
+  if (list.length < 2) return '';
+  const items = list.map((n, i) => `
+    <tr>
+      <td style="padding:3px 8px 3px 0;font-size:13px;color:${COLOR.textSoft};width:22px;vertical-align:top;font-family:${FONT_STACK};">${i + 1}.</td>
+      <td style="padding:3px 0;font-size:14px;color:${COLOR.text};font-weight:600;vertical-align:top;font-family:${FONT_STACK};">${n}</td>
+    </tr>`).join('');
+  return `
+    <tr>
+      <td style="padding:10px 0;border-bottom:1px solid ${COLOR.border};font-size:13px;color:${COLOR.textSoft};width:150px;vertical-align:top;font-family:${FONT_STACK};">${label} (${list.length})</td>
+      <td style="padding:10px 0;border-bottom:1px solid ${COLOR.border};vertical-align:top;">
+        <table role="presentation" cellpadding="0" cellspacing="0">${items}</table>
+      </td>
+    </tr>`;
+}
+
 function infoCard(rowsHtml) {
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;">
@@ -296,9 +324,17 @@ const sendContactFormEmail = async ({
   name, email, phone, serviceLabel, message,
   state, address, propertyType, preferredDate, segment,
   serviceCategoryName, specificServiceName, submittedAt,
+  // Every service on the booking, in the order the client ticked them. A
+  // homeowner asking for switches, sockets and a rewire is one visit, and an
+  // admin quoting for it has to see all three — the old email showed the first
+  // and the other two were invisible to everybody.
+  serviceNames = [],
   trackingCode,
   portalUrl,
 }) => {
+  const allServices = (Array.isArray(serviceNames) && serviceNames.length)
+    ? serviceNames : [specificServiceName].filter(Boolean);
+  const multi = allServices.length > 1;
 
   const SEGMENT_LABEL = {
     residential: 'Residential',
@@ -316,7 +352,12 @@ const sendContactFormEmail = async ({
     infoRow('Address', address || 'Remote — delivered online'),
     infoRow('State', state),
     infoRow('Service Category', serviceCategoryName || serviceLabel),
-    infoRow('Selected Service', specificServiceName || serviceLabel),
+    /* One row when there is one service, a numbered list when there are
+       several. The dispatcher's first question is "how big is this", and a
+       count in the label answers it before they read a word. */
+    multi
+      ? scopeRow('Services Booked', allServices)
+      : infoRow('Selected Service', allServices[0] || serviceLabel),
     infoRow('Property Type', propertyType || '—'),
     infoRow('Preferred Date', preferredDate ? new Date(preferredDate).toDateString() : '—'),
     infoRow('Submission Time', (submittedAt || new Date()).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
@@ -345,7 +386,9 @@ const sendContactFormEmail = async ({
     </div>`;
 
   const html = emailShell({
-    preheader: `New service request from ${name} — ${serviceLabel}`,
+    preheader: multi
+      ? `New ${allServices.length}-service request from ${name} — ${serviceCategoryName || serviceLabel}`
+      : `New service request from ${name} — ${serviceLabel}`,
     bodyHtml,
   });
 
@@ -353,9 +396,14 @@ const sendContactFormEmail = async ({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     replyTo: email,
-    subject: `New Service Request — ${serviceLabel} — ${name}`,
+    /* The count is in the SUBJECT on a multi-service booking. An admin triaging
+       an inbox on a phone decides what to open from the subject alone, and a
+       five-service job is a different decision from a one-service job. */
+    subject: multi
+      ? `New Service Request (${allServices.length} services) — ${serviceCategoryName || serviceLabel} — ${name}`
+      : `New Service Request — ${serviceLabel} — ${name}`,
     html,
-    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address || 'Remote — delivered online'}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\nSelected Service: ${specificServiceName || serviceLabel}\nProperty Type: ${propertyType || '—'}\nPreferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
+    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address || 'Remote — delivered online'}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\n${multi ? `Services Booked (${allServices.length}):\n${allServices.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Selected Service: ${allServices[0] || serviceLabel}\n`}Property Type: ${propertyType || '—'}\nPreferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
   });
   logger.info(`Admin notification email sent for ${name} (${email})`);
 };
@@ -363,10 +411,19 @@ const sendContactFormEmail = async ({
 /* ══════════════════════════════════════════════════════════════════════
    2. CLIENT CONFIRMATION — auto-reply sent to the client right after submit
    ══════════════════════════════════════════════════════════════════════ */
-const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificServiceName, serviceLabel, trackingCode, trackUrl }) => {
+const sendClientAutoReply = async ({
+  name, email, serviceCategoryName, specificServiceName, serviceLabel,
+  // Everything they ticked. Reading their own order back to them is how
+  // somebody catches a mis-tap before a worker is standing in their hallway.
+  serviceNames = [],
+  trackingCode, trackUrl,
+}) => {
 
   const category = serviceCategoryName || (serviceLabel || '').split('›')[0].trim();
   const specific = specificServiceName || (serviceLabel || '').split('›').pop().trim();
+  const allServices = (Array.isArray(serviceNames) && serviceNames.length)
+    ? serviceNames : [specific].filter(Boolean);
+  const multi = allServices.length > 1;
 
   // Booking reference + a one-tap link to the public status tracker.
   const trackBlock = trackingCode ? `
@@ -384,13 +441,25 @@ const sendClientAutoReply = async ({ name, email, serviceCategoryName, specificS
       Hello, ${name}
     </h1>
     <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Thank you for reaching out to EBUTECH. We've successfully received your enquiry for:
+      Thank you for reaching out to EBUTECH. We've successfully received your ${multi ? `request for ${allServices.length} services` : 'enquiry'}:
     </p>
 
-    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;text-align:center;">
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;${multi ? '' : 'text-align:center;'}">
+      ${multi ? `
+      <p style="margin:0 0 10px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">${category}</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">
+        ${allServices.map((n, i) => `
+        <tr>
+          <td style="padding:4px 10px 4px 0;font-size:14px;color:${COLOR.gold};font-weight:700;width:22px;vertical-align:top;font-family:${FONT_STACK};">${i + 1}.</td>
+          <td style="padding:4px 0;font-size:15px;font-weight:600;color:${COLOR.text};vertical-align:top;font-family:${FONT_STACK};">${n}</td>
+        </tr>`).join('')}
+      </table>
+      <p style="margin:12px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">
+        All ${allServices.length} will be handled in one visit by one professional.
+      </p>` : `
       <p style="margin:0;font-size:15px;font-weight:600;color:${COLOR.text};font-family:${FONT_STACK};">
         ${category} <span style="color:${COLOR.gold};">&rarr;</span> ${specific}
-      </p>
+      </p>`}
     </div>
 
     <p style="margin:0 0 22px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
@@ -497,7 +566,13 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
     infoRow('State', job.state),
     infoRow('Property Type', job.propertyType || '—'),
     infoRow('Service Category', job.serviceCategoryName),
-    infoRow('Service Requested', job.specificServiceName),
+    /* THE WHOLE SCOPE, NUMBERED, and this is the most important instance of it
+       in the product. A worker who arrives expecting to change a switch and is
+       asked to rewire a building either refuses in a client's hallway or does
+       it for the price of a switch. Both are how EBUTECH loses a worker. */
+    (Array.isArray(job.serviceNames) && job.serviceNames.length > 1)
+      ? scopeRow('Services To Do', job.serviceNames)
+      : infoRow('Service Requested', job.specificServiceName),
     infoRow('Scheduled Date', job.preferredDate ? new Date(job.preferredDate).toDateString() : 'To be confirmed with client'),
     infoRow('Assignment Time', job.assignedAt.toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
   ].join('');
@@ -522,7 +597,9 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
     </p>`;
 
   const html = emailShell({
-    preheader: `New job assignment: ${job.specificServiceName} for ${job.clientName}`,
+    preheader: (Array.isArray(job.serviceNames) && job.serviceNames.length > 1)
+      ? `New job assignment: ${job.serviceNames.length} services for ${job.clientName}`
+      : `New job assignment: ${job.specificServiceName} for ${job.clientName}`,
     bodyHtml,
   });
 
@@ -531,7 +608,7 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
     to: worker.email,
     subject: `New Job Assignment — EBUTECH`,
     html,
-    text: `New Job Assignment\n\nClient Name: ${job.clientName}\nClient Phone: ${job.clientPhone}\nAddress: ${job.address}\nState: ${job.state}\nProperty Type: ${job.propertyType || '—'}\nService Category: ${job.serviceCategoryName}\nService Requested: ${job.specificServiceName}\nScheduled Date: ${job.preferredDate || 'To be confirmed with client'}\n\nJob Description:\n${job.message}\n\nYour Verification Code: ${worker.verificationCode}\n\nPlease contact the client before arrival.`,
+    text: `New Job Assignment\n\nClient Name: ${job.clientName}\nClient Phone: ${job.clientPhone}\nAddress: ${job.address}\nState: ${job.state}\nProperty Type: ${job.propertyType || '—'}\nService Category: ${job.serviceCategoryName}\n${(Array.isArray(job.serviceNames) && job.serviceNames.length > 1) ? `Services To Do (${job.serviceNames.length}):\n${job.serviceNames.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Service Requested: ${job.specificServiceName}\n`}Scheduled Date: ${job.preferredDate || 'To be confirmed with client'}\n\nJob Description:\n${job.message}\n\nYour Verification Code: ${worker.verificationCode}\n\nPlease contact the client before arrival.`,
   });
   logger.info(`Worker assignment email sent to ${worker.email} (${worker.name})`);
 };

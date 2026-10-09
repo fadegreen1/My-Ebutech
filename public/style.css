@@ -2788,6 +2788,37 @@ body.focus-mode{ background: var(--gray-bg); }
 }
 .jw-subprof:focus-within{ box-shadow: 0 0 0 3px rgba(197, 160, 71, .25); }
 
+/* ── "Anything else in the same visit?" on the booking form ─────────────────
+   One electrician changing switches, replacing sockets and rewiring a building
+   is ONE booking. Tick-chips rather than a native multi-select, because a
+   multi-select on a phone is a modal list nobody discovers you can multi-pick
+   in — and each chip is its own 44px target. */
+.book-extras-label{
+  display: block; margin: 2px 0 0; font-size: 13.5px; font-weight: 700; color: var(--dark);
+}
+.book-extras-hint{
+  margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--gray-light);
+}
+.book-extras{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.book-extra{
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 9px 14px 9px 12px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: #fff; cursor: pointer;
+  font-size: 13.5px; line-height: 1.3; color: var(--dark);
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease, opacity .18s ease;
+}
+.book-extra:hover{ border-color: var(--gold); }
+.book-extra input{ width: 17px; height: 17px; margin: 0; accent-color: var(--gold-dark); flex: none; }
+.book-extra:has(input:checked){
+  border-color: var(--gold-dark); background: #fdf8ea;
+  box-shadow: inset 0 0 0 1px var(--gold-dark);
+}
+.book-extra:focus-within{ box-shadow: 0 0 0 3px rgba(197, 160, 71, .25); }
+/* At the category's ceiling the rest go quiet rather than accepting a tick that
+   would be thrown away. */
+.book-extra:has(input:disabled){ opacity: .45; cursor: not-allowed; }
+
 .jw-fix{ margin: 5px 0 0; font-size: 12.5px; color: var(--gray); }
 .jw-fix-btn{
   background: none; border: 0; padding: 0; cursor: pointer;

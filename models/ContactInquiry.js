@@ -61,6 +61,36 @@ const contactInquirySchema = new mongoose.Schema(
       id: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceGroup' },
       name: { type: String, trim: true },
     },
+    /* ── WHAT WAS ACTUALLY BOOKED ─────────────────────────────────────────────
+       `services` is the truth. `specificService` is the FIRST of them, kept
+       populated because roughly thirty things read it — the admin list and
+       modal, the worker's job payload, the client's tracker, six email
+       templates, the matcher, the payout engine, the receipt, the printed
+       records — and renaming a field with that many readers is how you find
+       the thirtieth one in production. Write either; the pre-save hook keeps
+       them in step.
+
+       WHY THIS HAD TO CHANGE. The app has let a client tick up to three
+       services under one category for a while, and this field is singular — so
+       two of the three were silently discarded. The admin never saw them, the
+       worker never saw them, and the client was at home expecting three jobs
+       doing. A homeowner asking for switches, sockets and a rewire is one
+       visit in real life, and the form was right; the server was throwing two
+       thirds of the request away.
+
+       The cap is PER CATEGORY (`ServiceCategory.maxServicesPerBooking`), not
+       global, and that is the point: an electrician genuinely does three
+       electrical jobs in one visit, and a backend developer genuinely is not a
+       frontend developer. */
+    services: {
+      type: [{
+        _id: false,
+        id: { type: mongoose.Schema.Types.ObjectId, ref: 'Service', required: true },
+        name: { type: String, required: true, trim: true },
+      }],
+      default: [],
+    },
+
     specificService: {
       id: { type: mongoose.Schema.Types.ObjectId, ref: 'Service', required: true },
       name: { type: String, required: true, trim: true },
@@ -578,8 +608,42 @@ contactInquirySchema.pre('save', function (next) {
     const d = String(this.phone || '').replace(/\D/g, '');
     this.phone10 = d.length >= 10 ? d.slice(-10) : null;
   }
+
+  mirrorServices(this);
   next();
 });
+
+/**
+ * Keep `services` and `specificService` saying the same thing.
+ *
+ * A NAMED FUNCTION called from the hook, not an anonymous block inside it, so
+ * scripts/check-multi-service.js can drive the rule itself. The alternative was
+ * a check reaching into `schema.s.hooks` to fire a pre-save by hand, which
+ * tests mongoose's internals as much as this rule.
+ *
+ * Both directions:
+ *
+ *   services set        → specificService is the first of them
+ *   only the old field  → services is that one, so a booking written by a path
+ *                         that has not been updated does not read as empty
+ *
+ * In the hook rather than in the controllers because bookings are created from
+ * the public form, the account, the app and the admin panel, and a rule that
+ * lives in one of those is a rule the other three break.
+ */
+function mirrorServices(doc) {
+  const list = Array.isArray(doc.services) ? doc.services.filter((s) => s && s.id) : [];
+  if (list.length) {
+    const first = list[0];
+    if (!doc.specificService || String(doc.specificService.id || '') !== String(first.id)) {
+      doc.specificService = { id: first.id, name: first.name };
+    }
+  } else if (doc.specificService && doc.specificService.id) {
+    doc.services = [{ id: doc.specificService.id, name: doc.specificService.name }];
+  }
+  return doc;
+}
+contactInquirySchema.statics.mirrorServices = mirrorServices;
 
 contactInquirySchema.pre(/^find/, function (next) {
   this.where({ isDeleted: false });

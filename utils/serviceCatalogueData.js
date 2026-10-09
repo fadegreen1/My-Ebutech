@@ -361,6 +361,19 @@ module.exports = [
     icon: "💻",
     deliveryMode: "remote",
     allowsMultipleProfessions: true,
+    /* ONE SERVICE PER BOOKING, and this is the only category like it.
+       A backend developer is a backend developer — they often cannot do the
+       frontend, so "backend and frontend and UI/UX" is not one job somebody
+       takes, it is three engagements. Bundling them would assign one person
+       work they cannot deliver. Everywhere else five is right: an electrician
+       really does change switches, replace sockets and rewire a building in
+       one visit.
+
+       Note this is the OPPOSITE exception to `allowsMultipleProfessions`
+       above, and both are correct: several professions are one TRADE here
+       (a Full Stack Developer answers a Frontend search), and one booking is
+       one piece of WORK. Different axes. */
+    maxServicesPerBooking: 1,
     services: [
       "UI/UX Design",
       "Frontend",
