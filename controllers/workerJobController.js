@@ -31,8 +31,12 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const { hashToken } = require('../utils/workerCredentials');
 const baseUrl = require('../utils/baseUrl');
-const { emailEnabled } = require('../utils/email');
-const { sendClientWorkerEnRouteEmail, sendClientArrivalCodeEmail, sendClientRatingRequest } = require('../utils/email');
+/* `emailEnabled()` is not checked here any more: the gate checks it once, for
+   every event, so a controller that forgets cannot send into a void. */
+/* No client email helper is imported here any more (E-1). Everything a client
+   is told goes through the one policy table, which decides email, push, both
+   or neither, reads their preferences, and holds the per-booking ceiling. */
+const { notifyClientEventInBackground } = require('../utils/clientNotify');
 const { paystackEnabled } = require('../utils/paystack');
 const { initiatePaymentForJob } = require('./paymentController');
 const { sendSms } = require('../utils/sms');
@@ -202,16 +206,21 @@ exports.accept = async (req, res, next) => {
         job.phone,
         `EBUTECH: Your start code is ${code}. Give it to your professional when you are ready for work to begin. Do not share otherwise.`,
       ).catch(() => {});
-      if (emailEnabled()) {
-        sendClientArrivalCodeEmail({
+      /* Through the gate (E-1), and NOT exempt: a client who muted job updates
+         still gets this, because `arrival_code` is one of the five that stay —
+         it is needed at the door, and rule 5 means a push can never carry the
+         code itself. Deliberately not `once`: a code gets re-issued. */
+      notifyClientEventInBackground('arrival_code', {
+        booking: job,
+        mail: {
           name: job.name, email: job.email, code, remote: true,
           worker: {
             name: req.worker.fullName,
             profession: req.worker.profession,
             verificationCode: req.worker.verificationCode,
           },
-        }).catch((e) => logger.error(`Start-code email failed: ${e.message}`));
-      }
+        },
+      });
     }
 
     notifyBooking(job, job.isRemote
@@ -396,24 +405,21 @@ exports.onMyWay = async (req, res, next) => {
     await recordTravel(job, req, { startedAt: enRouteAt });
     await job.save();
 
-    if (emailEnabled()) {
-      sendClientWorkerEnRouteEmail({
-        name: job.name, email: job.email,
-        // The estimate, in the email too — an email that says "on the way" and
-        // nothing else makes the client open the app to learn the one thing
-        // the email could have told them.
-        travel: travelView(job.travel),
-        worker: { name: req.worker.fullName, profession: req.worker.profession, phone: req.worker.phone, verificationCode: req.worker.verificationCode },
-      }).catch((e) => logger.error(`En-route email failed: ${e.message}`));
-    }
-    notifyBooking(job, {
-      title: 'EBUTECH',
-      // No distance or ETA in the push body. It renders on a lock screen in
-      // public (rule 5), and "about 2 km away" tells a stranger reading over a
-      // shoulder that somebody is about to be at this person's door.
-      body: 'Your professional is on the way.',
-      data: { type: 'worker_en_route', code: job.trackingCode },
-    }).catch(() => {});
+    /* ON THE WAY IS A PUSH AND NOTHING ELSE NOW (E-2).
+       The timeliest event in the product and the least durable: useful for ten
+       minutes, worthless after. It looked like the most activity and justified
+       a credit the least. The policy table decides that — this call says what
+       happened and the table says it is push-only, so the classification lives
+       in one readable place rather than in the shape of this block.
+
+       No distance or ETA in the body. It renders on a lock screen in public
+       (rule 5), and "about 2 km away" tells a stranger reading over a shoulder
+       that somebody is about to be at this person's door. The estimate is on
+       the tracker, which is behind the booking code. */
+    notifyClientEventInBackground('worker_en_route', {
+      booking: job,
+      push: { title: 'EBUTECH', body: 'Your professional is on the way.', data: { code: job.trackingCode } },
+    });
 
     const t = job.travel || {};
     logger.info(`Job ${job.trackingCode}: worker ${req.worker.workerNumber} EN ROUTE`
@@ -483,24 +489,27 @@ exports.arrived = async (req, res, next) => {
     // Signed QR image link for the client's email (worker can scan instead of type).
     const qrUrl = arrivalQr.url(baseUrl(req), String(job._id));
 
-    if (emailEnabled()) {
-      sendClientArrivalCodeEmail({
-        name: job.name, email: job.email, code, qrUrl,
-        worker: { name: req.worker.fullName, profession: req.worker.profession, verificationCode: req.worker.verificationCode },
-      }).catch((e) => logger.error(`Arrival-code email failed: ${e.message}`));
-    }
+
     // SMS the code straight to the client's phone (best channel for arrival).
     sendSms(job.phone, `EBUTECH: Your arrival code is ${code}. Give it to the professional at your location to confirm they are from EBUTECH. Do not share otherwise.`)
       .catch(() => {});
 
-    // Push the client to the app rather than the code itself — the arrival code
-    // must not sit on a lock screen, and the app can now fetch it over
-    // POST /track/:code/arrival-code once the client opens it.
-    notifyBooking(job, {
-      title: 'Your professional has arrived',
-      body: 'Open EBUTECH for the arrival code to confirm their identity.',
-      data: { type: 'worker_arrived', code: job.trackingCode },
-    }).catch(() => {});
+    /* THE EMAIL AND THE PUSH ARE ONE EVENT, so they are one call (E-1). The
+       email carries the code and the QR; the push carries neither and says to
+       open the app — the arrival code must not sit on a lock screen, and the
+       app fetches it over POST /track/:code/arrival-code once opened. */
+    notifyClientEventInBackground('arrival_code', {
+      booking: job,
+      mail: {
+        name: job.name, email: job.email, code, qrUrl,
+        worker: { name: req.worker.fullName, profession: req.worker.profession, verificationCode: req.worker.verificationCode },
+      },
+      push: {
+        title: 'Your professional has arrived',
+        body: 'Open EBUTECH for the arrival code to confirm their identity.',
+        data: { code: job.trackingCode },
+      },
+    });
 
     logger.info(`Job ${job.trackingCode}: worker ${req.worker.workerNumber} ARRIVED, code sent to client`);
     res.status(200).json({ status: 'success', message: 'Arrival code sent to the client. Ask them for it to validate.', data: jobView(job) });
@@ -683,13 +692,15 @@ exports.complete = async (req, res, next) => {
         logger.error(`Payment initiation failed for ${job.trackingCode}: ${e.message}`);
         message = 'Job complete. Payment could not be requested automatically — an admin will follow up.';
       }
-    } else if (emailEnabled() && job.trackingCode) {
-      // No gateway configured: ask for the rating now, as before.
-      sendClientRatingRequest({
-        name: job.name, email: job.email, workerName: req.worker.fullName,
-        rateUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
-      }).catch((e) => logger.error(`Rating request email failed: ${e.message}`));
     }
+    /* NO RATING-REQUEST EMAIL HERE ANY MORE, and none in paymentController
+       either. It fired from both, so a client who completed and then paid was
+       asked twice — and the answer is not "ask once by email": the app asks at
+       the end of the job, in the ring, and the website's tracker shows the
+       rating form the moment the booking is rateable. An email a day later is a
+       second ask for something already asked once (E-2). The `rating_request`
+       event stays in utils/clientNotify.js sending nothing, so the decision is
+       visible instead of looking like an oversight. */
 
     res.status(200).json({ status: 'success', message, data: jobView(job) });
   } catch (err) {

@@ -87,13 +87,26 @@ const query = (doc) => {
 function world(job) {
   const sent = { sms: [], push: [], email: [] };
 
-  ['models/ContactInquiry', 'models/Worker', 'utils/logger', 'utils/email',
-    'utils/sms', 'utils/push', 'utils/baseUrl', 'utils/arrivalQr',
-    'controllers/workerJobController', 'controllers/contactController'].forEach(purge);
+  ['models/ContactInquiry', 'models/Worker', 'models/Client', 'utils/logger',
+    'utils/email', 'utils/sms', 'utils/push', 'utils/baseUrl', 'utils/arrivalQr',
+    'utils/clientNotify', 'controllers/workerJobController',
+    'controllers/contactController'].forEach(purge);
 
   stub('models/ContactInquiry', {
     findById: () => query(job),
     findOne: () => query(job),
+    /* THE ARRIVAL EMAIL NOW GOES THROUGH utils/clientNotify (round three), and
+       the gate's one conditional write lands here: the `once` mark and the
+       per-booking ceiling. Stubbed rather than stubbing the gate out, because
+       the property this file exists for — the code reaches the client and
+       nobody else — is now a property of the gate as much as of the controller,
+       and a check that bypassed it would stop guarding the real path. */
+    updateOne: async () => ({ modifiedCount: 1 }),
+  });
+  /* The gate reads the client's notification preferences before sending. No
+     account here, which correctly means "send": most EBUTECH clients have none. */
+  stub('models/Client', {
+    findOne: () => ({ select: () => ({ lean: async () => null }) }),
   });
   stub('models/Worker', {
     findById: () => query({ _id: WORKER_ID, rating: { avg: 4.6, count: 12 }, photoUrl: null }),
@@ -132,6 +145,15 @@ function world(job) {
   /* eslint-enable global-require, import/no-dynamic-require */
   return { wj, sent };
 }
+
+/**
+ * Wait for work that was deliberately never awaited.
+ *
+ * Several sends are fire-and-forget by design, and `utils/clientNotify` adds
+ * two database round trips in front of the mail call. A couple of macrotask
+ * turns is enough to drain them, and is much less brittle than a sleep.
+ */
+const settle = () => new Promise((r) => setTimeout(r, 25));
 
 /** Call a worker-job handler as the assigned worker. */
 function asWorker(handler, body = {}) {
@@ -244,6 +266,15 @@ async function cannotSkipTheClient() {
   r = await asWorker(wj.arrived, {});
   ok(!r.err, `arrived was refused from 'en_route': ${r.err && r.err.message}`);
   ok(job.stage === 'arrived', `stage is ${job.stage}, expected arrived`);
+
+  /* LET THE FIRE-AND-FORGET SENDS LAND.
+     The arrival email goes through utils/clientNotify now, and the gate is
+     deliberately not awaited (rule 6: a mail provider having a bad minute must
+     not roll back an arrival that really happened). It reads the client's
+     preferences and claims the once-mark before sending, so the send is
+     several microtasks behind the handler returning — and asserting on the
+     same tick read an empty list and called it "the code was never emailed". */
+  await settle();
 
   /* The code went to the CLIENT — email and SMS — and to nobody else. */
   const issued = job.arrival && job.arrival.code;

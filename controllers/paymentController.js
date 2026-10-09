@@ -22,12 +22,11 @@ const baseUrl = require('../utils/baseUrl');
 const paystack = require('../utils/paystack');
 const { sendSms } = require('../utils/sms');
 const { notifyWorker, notifyBooking, notifyClient } = require('../utils/push');
-const {
-  emailEnabled,
-  sendClientPaymentRequestEmail,
-  sendClientPaymentReceiptEmail,
-  sendClientRatingRequest,
-} = require('../utils/email');
+const { emailEnabled } = require('../utils/email');
+/* Client email goes through the gate, never through a helper (E-1). The policy
+   table in utils/clientNotify.js decides email, push, both or neither, reads
+   the client's preferences, keeps a `once` event once, and holds the ceiling. */
+const { notifyClientEventInBackground } = require('../utils/clientNotify');
 
 /**
  * Create a payment request for a completed job. Used by the worker "Job done"
@@ -93,15 +92,15 @@ async function initiatePaymentForJob(job, req) {
 
   if (emailEnabled()) {
     // No checkoutUrl here on purpose: the email links to our own tracker, never
-    // to the payment provider. See sendClientPaymentRequestEmail for why.
-    sendClientPaymentRequestEmail({
+    // to the payment provider. See utils/email.js for why.
+    notifyClientEventInBackground('payment_requested', { booking: job, mail: {
       name: job.name,
       email: job.email,
       amount: job.quotedAmount,
       account: payment.virtualAccount,
       code: job.trackingCode,
       trackUrl: callbackUrl,
-    }).catch((e) => logger.error(`Payment request email failed: ${e.message}`));
+    } });
   }
 
   // SMS the client the account number + amount (per spec). Fire-and-forget.
@@ -434,16 +433,22 @@ async function settleJobAsPaid(job, { channel, gatewayReference, req } = {}) {
 
   logger.info(`Payment CONFIRMED for job ${job.trackingCode} (₦${job.payment.amount}, ${job.payment.channel})`);
 
-  if (emailEnabled()) {
-    const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
-    sendClientPaymentReceiptEmail({ name: job.name, email: job.email, amount: job.payment.amount, trackUrl })
-      .catch((e) => logger.error(`Receipt email failed: ${e.message}`));
-    sendClientRatingRequest({
-      name: job.name, email: job.email,
-      workerName: job.assignedWorker && job.assignedWorker.name,
-      rateUrl: trackUrl,
-    }).catch((e) => logger.error(`Rating request (post-payment) failed: ${e.message}`));
-  }
+  /* THE RECEIPT, through the one gate (E-1). `once`, which matters here
+     specifically: Paystack redelivers webhooks, and a redelivery used to mean a
+     second receipt for one payment.
+
+     THE RATING REQUEST IS GONE FROM HERE. It also fired from
+     workerJobController.complete, so a client who completed and then paid was
+     asked twice — and the fix is not "ask once by email". The app asks at the
+     end of the job, in the ring, and the tracker shows the rating form as soon
+     as the booking is rateable. An email a day later is a second ask for
+     something already asked. The event is still in the policy table, sending
+     nothing, so the decision is visible rather than looking like an omission. */
+  const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
+  notifyClientEventInBackground('receipt', {
+    booking: job,
+    mail: { name: job.name, email: job.email, amount: job.payment.amount, trackUrl },
+  });
 
   // Tell the worker the money landed, and nudge the client to rate.
   if (job.assignedWorker && job.assignedWorker.id) {

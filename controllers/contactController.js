@@ -10,12 +10,13 @@ const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const { emailEnabled } = require('../utils/email');
 const {
+  // The admin notification and the WORKER's assignment email are not client
+  // email and are sent directly. Everything a CLIENT is told goes through
+  // utils/clientNotify.js (E-1).
   sendContactFormEmail,
-  sendClientAutoReply,
-  sendClientAssignmentEmail,
   sendWorkerAssignmentEmail,
-  sendClientBookingsList,
 } = require('../utils/email');
+const { notifyClientEvent, notifyClientEventInBackground } = require('../utils/clientNotify');
 const { resolveSelection } = require('./serviceCatalogController');
 const { isStateActive } = require('../utils/regions');
 const { professionForJob } = require('../utils/professionForJob');
@@ -243,31 +244,39 @@ exports.submitContactForm = async (req, res, next) => {
     const portalUrl = `${baseUrl(req)}/admin/dashboard`;
     const trackUrl = `${baseUrl(req)}/track?code=${inquiry.trackingCode}`;
 
-    // Fire-and-forget emails
+    /* The ADMIN notification is not a client email and does not go through the
+       gate: it is internal, it is not gated on a client's preferences, and it
+       does not count against their booking's ceiling. */
     if (emailEnabled()) {
-      Promise.all([
-        sendContactFormEmail({
-          name, email, phone, serviceLabel, message, state, address, propertyType, preferredDate,
-          segment: bookingSegment,
-          serviceCategoryName: selection.serviceCategory.name,
-          specificServiceName: selection.specificService.name,
-          submittedAt: inquiry.createdAt,
-          trackingCode: inquiry.trackingCode,
-          portalUrl,
-        })
-          .then(() => ContactInquiry.findByIdAndUpdate(inquiry._id, { emailNotificationSent: true }))
-          .catch((err) => logger.error(`Admin email failed: ${err.message}`)),
-        sendClientAutoReply({
-          name, email, serviceLabel,
-          serviceCategoryName: selection.serviceCategory.name,
-          specificServiceName: selection.specificService.name,
-          trackingCode: inquiry.trackingCode,
-          trackUrl,
-        })
-          .then(() => ContactInquiry.findByIdAndUpdate(inquiry._id, { autoReplySent: true }))
-          .catch((err) => logger.error(`Auto-reply failed: ${err.message}`)),
-      ]);
+      sendContactFormEmail({
+        name, email, phone, serviceLabel, message, state, address, propertyType, preferredDate,
+        segment: bookingSegment,
+        serviceCategoryName: selection.serviceCategory.name,
+        specificServiceName: selection.specificService.name,
+        submittedAt: inquiry.createdAt,
+        trackingCode: inquiry.trackingCode,
+        portalUrl,
+      })
+        .then(() => ContactInquiry.findByIdAndUpdate(inquiry._id, { emailNotificationSent: true }))
+        .catch((err) => logger.error(`Admin email failed: ${err.message}`));
     }
+
+    /* THE CLIENT'S COPY, through the gate (E-1). `once`, and it is the one
+       email a signed-out client cannot do without: it carries the tracking
+       code, which is their only way back to this booking. */
+    notifyClientEvent('booking_received', {
+      booking: inquiry,
+      mail: {
+        name, email, serviceLabel,
+        serviceCategoryName: selection.serviceCategory.name,
+        specificServiceName: selection.specificService.name,
+        trackingCode: inquiry.trackingCode,
+        trackUrl,
+      },
+    }).then((r) => {
+      if (r.emailed) return ContactInquiry.findByIdAndUpdate(inquiry._id, { autoReplySent: true });
+      return null;
+    }).catch(() => {});
 
     logger.info(`New service request #${inquiry._id} (${inquiry.trackingCode}) from ${name} (${email}) – ${serviceLabel} [status: pending]`);
 
@@ -848,19 +857,27 @@ exports.myBookings = async (req, res, next) => {
       .limit(20)
       .select('trackingCode stage status serviceCategory specificService state createdAt');
 
-    if (bookings.length && emailEnabled()) {
-      sendClientBookingsList({
-        email,
-        bookings: bookings.map((b) => ({
-          code: b.trackingCode,
-          stage: b.stage,
-          service: (b.specificService && b.specificService.name) ||
-            (b.serviceCategory && b.serviceCategory.name) || 'Service',
-          state: b.state,
-          createdAt: b.createdAt,
-        })),
-        trackUrl: `${baseUrl(req)}/track`,
-      }).catch((e) => logger.error(`Bookings-list email failed: ${e.message}`));
+    if (bookings.length) {
+      /* EXEMPT in the policy table, and this is the clearest case for it: it is
+         the way back in after a reinstall, and the client asked for it in this
+         same request. Gating somebody's account recovery on a notification
+         preference would be a trap. No `booking` is passed — this is about
+         twenty of them, so it belongs to no single one's ceiling. */
+      notifyClientEventInBackground('bookings_list', {
+        clientEmail: email,
+        mail: {
+          email,
+          bookings: bookings.map((b) => ({
+            code: b.trackingCode,
+            stage: b.stage,
+            service: (b.specificService && b.specificService.name)
+              || (b.serviceCategory && b.serviceCategory.name) || 'Service',
+            state: b.state,
+            createdAt: b.createdAt,
+          })),
+          trackUrl: `${baseUrl(req)}/track`,
+        },
+      });
     }
 
     res.status(202).json(generic);
@@ -1125,19 +1142,31 @@ exports.assignWorker = async (req, res, next) => {
  * minute must never roll back an assignment that really happened.
  */
 function announceAssignment(inquiry, worker, assignedAt) {
-  // Fire both notification emails simultaneously (per spec)
+  /* THE CLIENT'S HALF, through the gate, together with its push — one event,
+     one call (E-1). Not `once`: a worker declines, somebody else is assigned,
+     and the client has to be told who is actually coming. */
+  notifyClientEventInBackground('worker_assigned', {
+    booking: inquiry,
+    mail: {
+      name: inquiry.name,
+      email: inquiry.email,
+      worker: {
+        name: worker.fullName,
+        phone: worker.phone,
+        profession: worker.profession,
+        verificationCode: worker.verificationCode,
+      },
+    },
+    push: {
+      title: 'EBUTECH',
+      body: 'Your worker has been assigned. Tap to view worker details.',
+      data: { code: inquiry.trackingCode },
+    },
+  });
+
+  // The WORKER's half is not a client email and stays a direct send.
   if (emailEnabled()) {
     Promise.all([
-      sendClientAssignmentEmail({
-        name: inquiry.name,
-        email: inquiry.email,
-        worker: {
-          name: worker.fullName,
-          phone: worker.phone,
-          profession: worker.profession,
-          verificationCode: worker.verificationCode,
-        },
-      }).catch((err) => logger.error(`Client assignment email failed: ${err.message}`)),
       sendWorkerAssignmentEmail({
         worker: { name: worker.fullName, email: worker.email, verificationCode: worker.verificationCode },
         job: {
@@ -1163,11 +1192,6 @@ function announceAssignment(inquiry, worker, assignedAt) {
     title: 'New job assigned',
     body: `New job in ${inquiry.state || 'your area'} — ${(inquiry.specificService && inquiry.specificService.name) || (inquiry.serviceCategory && inquiry.serviceCategory.name) || 'service'}`,
     data: { type: 'job_assigned', jobId: String(inquiry._id) },
-  }).catch(() => {});
-  notifyBooking(inquiry, {
-    title: 'EBUTECH',
-    body: 'Your worker has been assigned. Tap to view worker details.',
-    data: { type: 'worker_assigned', code: inquiry.trackingCode },
   }).catch(() => {});
 }
 

@@ -5495,7 +5495,19 @@ around is not a rule.
 
 ---
 
-# ASK: email is for what matters, push is for the rest (round three)
+# ASK: email is for what matters, push is for the rest (round three) ✅ ALL FOUR BUILT
+
+**Backend status: E-1 to E-4 are shipped, and both defects are fixed.** The
+gate is `utils/clientNotify.js`; `scripts/check-client-notify.js` enforces it
+(no server, no database).
+
+**A booking now sends five emails, not seven.** `worker_en_route` and
+`rating_request` are off email.
+
+**THE APP NEEDS NOTHING.** No new push type: every type the table sends is one
+`utils/push.js` already maps and `src/pushRoutes.ts` already routes. (The only
+new push type across both rounds is round two's `job_offered`.)
+
 
 Do this AFTER the matcher round two. It touches many of the same controllers
 and the merge is not worth fighting.
@@ -5516,7 +5528,28 @@ when the client has that switched off. There is no equivalent anywhere for
 email: a controller imports a helper and calls it. That asymmetry is the whole
 bug, and everything below follows from closing it.
 
-## Two defects found while mapping this, worth fixing regardless
+## Two defects found while mapping this, worth fixing regardless ✅ BOTH FIXED
+
+**1. The rating request is gone from both controllers**, and it does not email
+at all now. Fixing the duplicate by picking one of the two sites would have
+been the wrong fix: the app asks at the end of the job, in the ring, and the
+website's tracker shows the rating form the moment the booking is rateable. An
+email a day later is a second ask for something already asked. The
+`rating_request` event stays in the policy table, sending nothing and marked
+`once`, so the decision is visible — and so a future channel cannot bring the
+duplicate back with it.
+
+**2. Email reads `notificationPrefs` now**, through the same kind of table push
+has always had.
+
+**A third, found while wiring it.** The gate originally claimed the `once` mark
+and the ceiling slot BEFORE reading the preference. So a muted client's
+suppressed email was *recorded as sent* — somebody who muted job updates,
+missed their booking confirmation, then switched the setting back on would
+never have received it, because the mark said it had already gone. The
+preference is now read first, and `check-client-notify.js` asserts both halves:
+a suppressed email spends nothing, and un-muting still delivers it.
+
 
 1. **`sendClientRatingRequest` fires from two places** —
    `paymentController.js:441` and `workerJobController.js:688`. A client who
@@ -5526,7 +5559,33 @@ bug, and everything below follows from closing it.
    the setting; email ignores it. That is a trust problem before it is a cost
    problem: the switch is there, the client used it, and it did nothing.
 
-## E-1 · One table, one gate
+## E-1 · One table, one gate ✅ BUILT
+
+`utils/clientNotify.js`. A controller says what happened and the table decides:
+
+```js
+notifyClientEventInBackground('worker_en_route', { booking: job, push: {...} });
+```
+
+Per event the table holds `mail` (the helper in `utils/email.js`, or `null`),
+`push` (the `data.type`, or `null`), `pref` (the key that gates the email),
+`exempt`, `once`, and `why`. **The per-type PUSH preference stays in
+`utils/push.js`** rather than being restated here — a rule in two places is a
+rule one of them gets wrong.
+
+**No controller imports a client email helper**, and the check greps every file
+in `controllers/` to keep it that way. **An event missing from the table sends
+nothing and logs an error**, because sending on an unknown name is how a table
+stops being a gate one commit at a time.
+
+Out of scope, deliberately and noted in the file: worker email (assignment,
+payouts, login setup), the admin's new-request notification, and
+`sendNewDeviceLoginEmail` — which E-2 lists under security but which goes to the
+**main admin**, not a client. Claiming this gate governs it would be a lie about
+where that decision lives.
+
+---
+
 
 Every client email goes through a single function that takes an EVENT name, not
 a helper. One table says, per event, whether it goes by email, by push, or by
@@ -5536,7 +5595,26 @@ so somebody reading one can read the other.
 A controller then says "this booking reached `worker_en_route`" and the table
 decides. No controller imports a client email helper directly after this.
 
-## E-2 · The classification, and the rule behind it
+## E-2 · The classification, and the rule behind it ✅ BUILT
+
+| event | email | push | gated by |
+| --- | --- | --- | --- |
+| `booking_received` | yes, **once** | — | `jobUpdates` |
+| `worker_assigned` | yes | `worker_assigned` | `jobUpdates` |
+| `worker_en_route` | **no** | `worker_en_route` | `jobUpdates` |
+| `arrival_code` | yes | `worker_arrived` | `jobUpdates` |
+| `payment_requested` | yes | `payment_requested` | `payments` |
+| `receipt` | yes, **once** | `payment_confirmed` | `payments` |
+| `rating_request` | **no** | **no** | — |
+| `email_verification` · `password_reset` · `wallet_pin_reset` · `bookings_list` | yes | — | **exempt** |
+
+`worker_assigned`, `arrival_code` and `payment_requested` are **not** `once`:
+a worker declines and somebody else is assigned, a code gets re-issued, an admin
+can re-request a payment. `receipt` is `once` for a concrete reason — Paystack
+redelivers webhooks, which is a documented way to send one receipt twice.
+
+---
+
 
 **An email is for something the client needs when the app is NOT in their hand,
 or needs a durable record of. Everything else is a push.**
@@ -5566,13 +5644,41 @@ That is two of seven off every booking, and the two with the shortest useful
 life. Do not cut further without asking: each remaining one is either money,
 the door, or the way back in.
 
-## E-3 · Email respects the preference, like push does
+## E-3 · Email respects the preference, like push does ✅ BUILT
+
+Read before anything is claimed or sent, matched to a `Client` by the email or
+the last ten digits of the phone on the booking — the same way `push.js` finds
+their devices, because **a booking needs no account**. No account, or no
+preference object, means **send**: anything else silences most of the customer
+base.
+
+Security mail is `exempt: true` **in the table**, not routed around the gate, so
+the exemption is visible to the next reader instead of being an absence they
+have to notice.
+
+---
+
 
 The gate in E-1 reads `client.notificationPrefs` before sending. Security email
 is exempt and should be marked exempt IN THE TABLE rather than by being routed
 around it, so the exemption is visible to the next reader.
 
-## E-4 · A ceiling per booking
+## E-4 · A ceiling per booking ✅ BUILT
+
+`ContactInquiry.notified.count`, capped at **8**
+(`clientNotify.MAX_EMAILS_PER_BOOKING`), enforced in the same conditional write
+as the `once` mark so neither can be raced past. Eight rather than five because
+an arrival code legitimately gets re-issued and an admin can legitimately
+re-request a payment — a cap that fires during normal operations is a cap
+somebody raises without reading it.
+
+Hitting it logs `EMAIL CEILING HIT` at warn with the tracking code and the
+count, and the caller gets `reason: 'cap_reached'` rather than
+`'already_sent'`: one is routine, the other means something upstream is
+retrying.
+
+---
+
 
 Even correctly classified, a pathological job should not be able to send ten
 emails. A simple per-booking counter with a sane cap, logged when it bites, is

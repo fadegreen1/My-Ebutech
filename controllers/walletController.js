@@ -34,7 +34,8 @@ const escapeRegex = require('../utils/escapeRegex');
    to invent. Both of these resolve it. */
 const baseUrl = require('../utils/baseUrl');
 const siteConfig = require('../utils/siteConfig');
-const { emailEnabled, sendClientWalletPinResetEmail } = require('../utils/email');
+const { emailEnabled } = require('../utils/email');
+const { notifyClientEventInBackground } = require('../utils/clientNotify');
 const { settleJobAsPaid } = require('./paymentController');
 
 /* ── Scoping ──────────────────────────────────────────────────────────────
@@ -682,9 +683,14 @@ exports.forgotPin = async (req, res, next) => {
        this route time out — that is exactly what made the worker setup link
        look broken. */
     if (emailEnabled()) {
-      sendClientWalletPinResetEmail({
-        name: req.client.fullName, email, resetUrl, minutes: expiresInMinutes,
-      }).catch((e) => logger.error(`EBUPAY PIN reset email failed: ${e.message}`));
+      /* EXEMPT in the policy table: this is how somebody gets back into the
+         money half of their account, and gating account recovery on a
+         notification preference would be a trap. Marked exempt THERE rather
+         than by bypassing the gate, so the next reader can see it. */
+      notifyClientEventInBackground('wallet_pin_reset', {
+        clientEmail: email,
+        mail: { name: req.client.fullName, email, resetUrl, minutes: expiresInMinutes },
+      });
     } else {
       logger.warn('Email is not configured — no EBUPAY PIN reset link can be sent.');
     }

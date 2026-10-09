@@ -29,9 +29,11 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const siteConfig = require('../utils/siteConfig');
 const { sendSms, normalizeNgPhone, smsEnabled } = require('../utils/sms');
-const {
-  sendClientPasswordResetCode, sendClientEmailVerification, emailEnabled,
-} = require('../utils/email');
+const { emailEnabled } = require('../utils/email');
+/* Client email goes through the one policy table (E-1), including the security
+   mail — which is marked `exempt` THERE rather than routed around the gate, so
+   the exemption is visible to whoever reads it next. */
+const { notifyClientEvent } = require('../utils/clientNotify');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MIN_PASSWORD = 8;
@@ -52,7 +54,7 @@ function issueEmailVerification(client, req) {
   });
   const link = siteConfig.url(`/api/client/auth/verify-email/link?token=${encodeURIComponent(token)}`, req);
   if (emailEnabled()) {
-    sendClientEmailVerification({ name: client.fullName, email: client.email, code, link, minutes: EMAIL_VERIFY_TTL_MIN })
+    notifyClientEvent('email_verification', { clientEmail: client.email, mail: { name: client.fullName, email: client.email, code, link, minutes: EMAIL_VERIFY_TTL_MIN } })
       .catch((e) => logger.warn(`Verification email failed: ${e.message}`));
   } else {
     logger.warn(`Email not configured — verification code for ${client.email} is ${code} (dev only)`);
@@ -498,7 +500,7 @@ exports.forgotPassword = async (req, res, next) => {
         client.pwdResetSentAt = new Date();
         await client.save();
         if (emailEnabled()) {
-          sendClientPasswordResetCode({ name: client.fullName, email, code, minutes: PWD_RESET_TTL_MIN })
+          notifyClientEvent('password_reset', { clientEmail: email, mail: { name: client.fullName, email, code, minutes: PWD_RESET_TTL_MIN } })
             .catch((e) => logger.warn(`Reset email failed: ${e.message}`));
         } else {
           logger.warn(`Email not configured — reset code for ${email} is ${code} (dev only)`);

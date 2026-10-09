@@ -526,6 +526,25 @@ const contactInquirySchema = new mongoose.Schema(
     },
     emailNotificationSent: { type: Boolean, default: false },
     autoReplySent: { type: Boolean, default: false },
+
+    /* ── WHAT WE HAVE ALREADY TOLD THIS CLIENT ────────────────────────────────
+       Written by utils/clientNotify.js, which is the one gate every client
+       email now goes through. Two jobs:
+
+       `sent` is how an event marked `once` stays once. The rating request used
+       to fire from two controllers, so a client who completed and then paid
+       could be asked twice; a redelivered Paystack webhook is a second way to
+       send one receipt twice. Both are now a conditional write against this.
+
+       `count` is the ceiling (E-4). A correctly classified booking sends five.
+       This is the backstop against a retry loop, not a product rule, and it is
+       logged loudly when it bites so the cause gets found. */
+    notified: {
+      // event name → when it went out. A Map rather than named fields so
+      // adding an event to the policy table needs no migration.
+      sent: { type: Map, of: Date, default: undefined },
+      count: { type: Number, default: 0 },
+    },
     isDeleted: { type: Boolean, default: false, select: false },
   },
   {

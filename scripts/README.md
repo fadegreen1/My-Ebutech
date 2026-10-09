@@ -37,6 +37,8 @@ node scripts/check-worker-auth.js   # how many guesses a worker's PIN survives
 node scripts/check-token-separation.js # can one kind of token open another door?
 node scripts/check-arrival-fraud.js # the arrival code reaches the client and nobody else
 node scripts/check-radial-matcher.js # the three rules the radial matcher cannot trade away
+node scripts/check-matcher-judgement.js # round two: judgement, and only where it is true
+node scripts/check-client-notify.js # every client email goes through one gate
 
 node scripts/admin-stub.js &        # (also needed by the two below)
 node scripts/check-professions-chain.js  # admin → application form → the label a client sees
@@ -428,6 +430,38 @@ sweeping for a worker the matcher would itself refuse.
 `Worker.find` in the harness evaluates the filter the matcher actually built,
 rather than returning a canned list. That is what makes "the major pass ran
 first" a property of the code instead of a property of the stub.
+
+### check-client-notify.js: email had no policy, and push always had one
+
+`utils/push.js` has always mapped each type to a preference key and refused to
+send when the client switched it off. Email had nothing — a controller imported
+a helper and called it — so a client who had deliberately muted job updates
+still received all seven emails a booking sends. **The switch was there, they
+used it, and it did nothing.** That is a trust problem before it is a cost one.
+
+The check guards the gate that closes it: that no file in `controllers/` names a
+client email helper, that an event missing from the table sends nothing *and
+says so*, that the five remaining emails are still emails (money, the door, or
+the way back in — a later tidy-up has to argue with this file before cutting
+one), that the preference is read, that security mail is exempt **in the table**
+rather than by bypassing it, and that a runaway loop hits a ceiling loudly.
+
+Three bugs it caught, two of them in the gate I was writing to fix the first:
+
+- the rating request fired from `paymentController` **and**
+  `workerJobController`, so a client who completed and then paid was asked
+  twice;
+- the gate claimed the `once` mark and the ceiling slot **before** reading the
+  preference, so a muted client's suppressed email was recorded as *sent* —
+  somebody who muted job updates, missed their booking confirmation and then
+  switched the setting back on would never have received it;
+- `check-arrival-fraud.js` then failed, and not spuriously: the arrival email
+  goes through the gate now, the gate is deliberately not awaited, and it does
+  two database round trips before the mail call. Asserting on the same tick read
+  an empty list and called it "the code was never emailed". That check now
+  drains the fire-and-forget work and drives the real gate rather than stubbing
+  it out, because "the code reaches the client and nobody else" is now a
+  property of the gate as much as of the controller.
 
 ### The ETA had to be on the screens people open
 
