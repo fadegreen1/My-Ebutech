@@ -5221,14 +5221,58 @@ lookup looks like a tidy-up and would put every new category behind a review.
 
 ---
 
-# ASK: the matcher gets judgement (round two)
+# ASK: the matcher gets judgement (round two) ✅ ALL FOUR STEPS BUILT
+
+**Backend status: M-1 to M-4 are shipped**, in the build order below, enforced
+by `scripts/check-matcher-judgement.js` (no server, no database). The three that
+must not be softened each fail that check when broken: the per-category flag
+needs a graph entry too, so a flagged Air Conditioning category gets nothing;
+the near neighbour is offered privately and stays off the ring; and nobody
+half-provisioned is a candidate or assignable, with no override.
+
+**⚠️ THE ONE APP CHANGE: a new push type, `job_offered`.** Worker-facing,
+`{ type: 'job_offered', jobId }`, belongs on the jobs screen. See M-3.
+
 
 R-1 to R-5 shipped and the app is wired to them. This is what the matcher
 still cannot do, in the order it should be built. The app needs **no change**
 for any of it: the ring renders whatever candidates arrive, and the status
 ladder under it already walks the passes described here.
 
-## M-1 · Web Development is not a bookable category at all
+## M-1 · Web Development is not a bookable category at all ✅ BUILT (backend)
+
+**What shipped.** `Web Development` is in `utils/serviceCatalogueData.js` with
+`deliveryMode: "remote"`, `allowsMultipleProfessions: true`, and six services:
+UI/UX Design, Frontend, Backend, Full Stack, Mobile App, SEO.
+
+**`SEO Specialist` was added to the profession seed in the same commit.** The
+category sells an SEO service and no profession existed to apply under — a
+bookable service nobody can apply for is the same bug as the missing category,
+one service smaller.
+
+**Three plumbing fixes were needed to make it real**, and without them the
+change is invisible in production:
+
+- `utils/ensureCatalogueCategories.js` (new, runs at boot) adds categories that
+  are in the master list but missing from the live database. The only two ways
+  in before were a hand-run seed and the admin's "Update Catalogue" — which
+  **drops both collections first**, so nobody presses it on a live system and
+  the fix would have reached nobody. Additive and idempotent: it never touches a
+  category that already exists, so an admin's renames, ordering and extra
+  services survive.
+- **The sync and the seed were dropping `deliveryMode` and the new flag.** One
+  "Update Catalogue" would have turned Web Development back into an ordinary
+  on-site single-trade category, and clients would have been told a developer
+  was travelling to their house.
+- `ensureProfessions` gains `backfillCategoryLinks()`. The five software roles
+  have carried `categories: ['Web Development']` since they were seeded, and the
+  seed resolves names to ids **once, into an empty collection** — so on every
+  existing install they resolved to nothing and stayed linked to nothing. A
+  profession linked to nothing never wins a match. It writes only where
+  `categories` is empty.
+
+---
+
 
 `utils/serviceCatalogueData.js` seeds 22 categories and Web Development is not
 one of them. It exists only as a PROFESSION (`utils/ensureProfessions.js`), so
@@ -5246,7 +5290,42 @@ label by NAME with a fallback (`src/catalogue.ts`), so a category added here
 draws correctly with no app release. "Web Development" already resolves to a
 globe.
 
-## M-2 · Multiple professions within ONE category, and only where it is true
+## M-2 · Multiple professions within ONE category, and only where it is true ✅ BUILT (backend)
+
+**What shipped.** `ServiceCategory.allowsMultipleProfessions` (default `false`,
+settable by an admin so a second such category never needs a deploy), and
+`utils/professionGraph.js` for the two trade relationships.
+
+**TWO GATES, BOTH REQUIRED.** A category needs the flag **and** an entry in the
+graph. The flag alone does nothing — an admin who sets it on Air Conditioning
+gets no inferences, because there are none to make — and an entry alone does
+nothing either, so clearing the flag on Web Development really does switch this
+off rather than leaving a table quietly in charge. A solar engineer is never
+offered as an AC technician.
+
+| relationship | meaning | what happens |
+| --- | --- | --- |
+| `IMPLIES` | Full Stack **is** Frontend and Backend | a straight match. A Frontend search finds them and the ring draws them |
+| `NEAR` | Frontend is UI/UX's nearest trade | **not** a match. It is the M-3 fallback, offered privately first |
+
+`IMPLIES` is one-directional: Full Stack covers Frontend, Frontend does not
+cover Full Stack — a client who booked Full Stack and got a frontend developer
+got half a developer.
+
+**Inside a flagged category the subs are peers**, found in the same pass as a
+major. **Outside it nothing changed**: major first, sub only when the major pass
+returns nobody, exactly as R-1 fixed it. `matchedOn` is still answered per
+worker, from the field that actually matched.
+
+`professionGraph.specialtyFor()` turns the booked service into the profession
+being asked for ("Frontend" → "Frontend Developer"). It is a table, because the
+two that do not line up are the two that matter: "UI/UX Design" is a service and
+"UI/UX Designer" is a person. A service an admin adds tomorrow resolves too, but
+only when **exactly one** profession in the category matches it — an ambiguous
+guess narrows the search wrongly, which is worse than not narrowing it.
+
+---
+
 
 Today a worker has one `majorProfession` and a list of `subProfessions`, and
 the search tries major first, then subs.
@@ -5273,7 +5352,61 @@ person:
   fallback M-3 uses, and it stays visible as a fallback rather than being
   silently treated as a match.
 
-## M-3 · When nobody holds the specialty: offer, do not display
+## M-3 · When nobody holds the specialty: offer, do not display ✅ BUILT (backend + website)
+
+**⚠️ THE ONE APP CHANGE ROUND TWO NEEDS: a new push type, `job_offered`.**
+It goes to the WORKER, carries `{ type: 'job_offered', jobId }`, and should land
+on the jobs screen. `utils/push.js` maps it to the `newJobs` preference and
+`public/portal-chrome.js` routes it; `src/pushRoutes.ts` needs the matching row.
+
+**The offer lives on the booking** as `matching.offer`, with `matching.offeredTo`
+recording everybody already asked so nobody is ever asked twice:
+
+```
+status: pending    asked, waiting. The client sees a turning ring and NO FACE.
+        accepted   they agreed. NOW they are a candidate and the ring draws them.
+        declined   the next neighbour is asked, silently.
+        expired    same.
+```
+
+Three fields, not one, and the difference is the whole point: `specialty` is
+**what the client booked** (UI/UX Designer), `neighbourTrade` is **what this
+worker was asked about** (Frontend Developer), `profession` is **what they
+actually hold**. A support call asking "why was a frontend developer offered a
+UI/UX job?" has no answer without all three.
+
+**Accepting is not an assignment.** It puts them on the client's ring; the
+client still chooses. The response says so in words, because "accept" means
+assignment everywhere else in this product.
+
+**The offer lifetime is 2 minutes** (`candidateMatcher.OFFER_TTL_MS`), and
+nothing runs a timer: the client's own five-second poll is the tick, which is
+exactly when the answer matters. An expiry closes the offer and asks the next
+neighbour in the same pass.
+
+The worker's side, new:
+
+| endpoint | what it does |
+| --- | --- |
+| `GET /api/worker/offers` | live offers for this worker. **No client contact details or address** — nothing has been assigned, so there is nobody to ring |
+| `POST /api/worker/jobs/:id/offer/accept` | agree to be shown to the client |
+| `POST /api/worker/jobs/:id/offer/decline` | `{ reason? }` — pass. The next worker is asked |
+
+Declining an offer does **not** increment `jobsDeclined`. That signal is for
+turning down work you were **assigned**, and it costs ranking position. Passing
+on a job outside your own trade is the system asking a favour, and charging
+somebody for refusing a favour is how you stop being told the truth about what
+they can do.
+
+Refusals carry codes so the app can tell them apart: `not_your_offer` (403),
+`offer_expired`, `offer_closed` (409). The expiry message says explicitly that
+the worker did nothing wrong — they could not see the timer.
+
+M-4 applies to the offer pass too. Otherwise the one route that bypasses the
+candidate query would be the one that reaches a client.
+
+---
+
 
 A client books UI/UX Design and no worker has it, as major or sub. Today that
 is `searching: false` and a client staring at an empty ring.

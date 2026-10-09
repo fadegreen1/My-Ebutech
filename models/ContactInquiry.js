@@ -232,6 +232,56 @@ const contactInquirySchema = new mongoose.Schema(
        who therefore is not polling at all. */
     matching: {
       candidatesNotifiedAt: { type: Date, default: null },
+
+      /* ── THE PRIVATE OFFER (M-3) ──────────────────────────────────────────
+         Nobody holds the specialty the client booked, so the nearest trade is
+         asked FIRST, in private, and does not appear on the ring until they
+         say yes.
+
+         WHY NOT JUST SHOW THEM. A face that appears on the ring and then
+         vanishes is worse than a slower search: the client has already started
+         choosing somebody who was never available. So this is an offer with a
+         lifetime, not a candidate — and `status` is the whole of it:
+
+           pending   asked, waiting. The client sees a spinning ring and the
+                     status ladder, and no face.
+           accepted  they agreed. NOW they are a candidate and the ring draws
+                     them. Accepting is not an assignment — the client still
+                     chooses.
+           declined  they said no. The next neighbour is asked, silently.
+           expired   they never answered. Same.
+
+         Accepting is deliberately not assignment: the client picked nobody
+         yet, and a worker who agreed to be offered has not been given a job. */
+      offer: {
+        workerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker', default: null },
+        name: { type: String, trim: true },
+        // The trade they actually hold, which is NOT what the client booked —
+        // that difference is the whole reason this is an offer. Recorded so a
+        // support call can be answered without re-deriving the graph.
+        profession: { type: String, trim: true },
+        // What the client asked for and nobody held.
+        specialty: { type: String, trim: true },
+        // The nearest trade to that, which is what this worker was asked
+        // about. Usually the same as `profession`, and separate from it
+        // because a Full Stack Developer can be asked about Frontend: the
+        // question was "Frontend" and the person is "Full Stack".
+        neighbourTrade: { type: String, trim: true },
+        offeredAt: { type: Date, default: null },
+        expiresAt: { type: Date, default: null },
+        status: {
+          type: String,
+          enum: ['pending', 'accepted', 'declined', 'expired'],
+          default: undefined,
+        },
+        reason: { type: String, trim: true, maxlength: 300 },
+      },
+
+      /* Everybody who has already been asked about this booking, however it
+         ended. A worker is never offered the same booking twice — being asked
+         again after declining reads as EBUTECH not listening, and being asked
+         again after an expiry is usually asking somebody who is asleep. */
+      offeredTo: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Worker' }],
     },
 
     // Workers who turned this job down, so the admin can see the history and

@@ -42,13 +42,15 @@
 
 const Worker = require('../models/Worker');
 const Profession = require('../models/Profession');
+const ServiceCategory = require('../models/ServiceCategory');
 const ContactInquiry = require('../models/ContactInquiry');
 const logger = require('./logger');
 const { ALIASES } = require('./ensureProfessions');
 const { avatarUrl } = require('./cloudinary');
 const { computePayout } = require('./payoutEngine');
 const { busyWorkerIdsSafe, VERIFIED_FILTER } = require('./workerEligibility');
-const { notifyBooking } = require('./push');
+const { notifyBooking, notifyWorker } = require('./push');
+const { satisfiedBy, nearNeighbours, specialtyFor } = require('./professionGraph');
 
 /** The ring holds two. See the note above — this is a layout fact, not a knob. */
 const MAX_CANDIDATES = 2;
@@ -264,9 +266,6 @@ async function findCandidates(inquiry, { limit = MAX_CANDIDATES } = {}) {
     const covering = await coveringProfessions(categoryId);
     if (!covering.length) return { searching: stillFresh(), candidates: [] };
 
-    const labels = spellings(covering);
-    const coveringSet = new Set(covering.map(norm));
-
     /* Anyone who turned THIS booking down is gone from it for good. A client
        who has just watched somebody's face slide into the middle of the ring
        must not be offered the same person a minute later. */
@@ -276,28 +275,88 @@ async function findCandidates(inquiry, { limit = MAX_CANDIDATES } = {}) {
 
     const busy = await busyWorkerIdsSafe();
 
-    // ── Pass 1: MAJOR. ──────────────────────────────────────────────────────
-    let matchedOn = 'major';
-    let found = await pass('profession', labels, { excludeIds, busy });
+    /* ── IS THIS A CATEGORY WHERE SEVERAL PROFESSIONS ARE ONE TRADE? ───────
+     *
+     * One extra indexed read, and only while the booking is unassigned. It
+     * buys the flag and the category's name, and `allowsMultiple` needs BOTH
+     * the flag and a table entry — so a category an admin flags by mistake
+     * behaves exactly as it does today. Web Development is the only one.
+     */
+    const category = await ServiceCategory.findById(categoryId)
+      .select('name allowsMultipleProfessions').lean().catch(() => null);
 
-    // ── Pass 2: SUB, and ONLY if the first found nobody. ────────────────────
-    if (!found.length) {
-      matchedOn = 'sub';
-      found = await pass('professions', labels, { excludeIds, busy });
+    const specialty = specialtyFor(category, inquiry.specificService
+      && inquiry.specificService.name, covering);
+
+    let matchedOn = 'major';
+    let found = [];
+    /* The professions that count as a match for THIS search. Category-wide
+       outside a multi-profession category, narrowed to the specialty and
+       whatever implies it inside one. */
+    let wanted = covering;
+
+    if (specialty) {
+      /* ── M-2: PEERS, inside this category only. ────────────────────────────
+       * A Frontend search finds a Full Stack Developer because that is a fact
+       * about software, and it finds somebody who declared Frontend as a SUB
+       * because inside this category the subs are peers rather than a second
+       * choice. One pass, not two.
+       *
+       * `matchedOn` is still answered per worker below, from the field that
+       * actually matched, so a support call can be answered honestly.
+       */
+      wanted = satisfiedBy(category, specialty);
+      const labels = spellings(wanted);
+      const [byMajor, bySub] = await Promise.all([
+        pass('profession', labels, { excludeIds, busy }),
+        pass('professions', labels, { excludeIds, busy }),
+      ]);
+      const seen = new Set(byMajor.map((w) => String(w._id)));
+      found = byMajor.concat(bySub.filter((w) => !seen.has(String(w._id))));
+    } else {
+      /* ── R-1, unchanged, for all 22 other categories. ────────────────────
+       * MAJOR first; SUB only if the major pass returns nobody. Flattening
+       * these two would let somebody's second trade outrank somebody's first,
+       * and a client booking an electrical fault would meet the carpenter who
+       * once did some wiring while an electrician sat free.
+       */
+      const labels = spellings(covering);
+      found = await pass('profession', labels, { excludeIds, busy });
+      if (!found.length) {
+        matchedOn = 'sub';
+        found = await pass('professions', labels, { excludeIds, busy });
+      }
     }
 
-    if (!found.length) return { searching: stillFresh(), candidates: [] };
+    if (!found.length) {
+      /* ── M-3: nobody holds the specialty. Offer the near neighbour, do not
+             display them. Returns `searching: true` with no candidates for as
+             long as an offer is out, because a face appearing and vanishing is
+             worse than a slower search. */
+      if (specialty) {
+        const viaOffer = await runOfferPass(inquiry, category, specialty, { excludeIds, busy });
+        if (viaOffer) return viaOffer;
+      }
+      return { searching: stillFresh(), candidates: [] };
+    }
 
+    const wantedSet = new Set(wanted.map(norm));
     const candidates = rankByStanding(found)
       .slice(0, Math.max(1, limit))
       .map((w) => {
         /* The label to present. Drawn from what the worker actually HOLDS that
-           covers this category — never invented from the category itself, on a
+           answers this search — never invented from the category itself, on a
            platform whose promise is that its people are verified. Same rule,
            and the same reasoning, as utils/professionForJob.js. */
         const held = [w.profession].concat(w.professions || []).filter(Boolean);
-        const hit = held.find((label) => coveringSet.has(norm(canonicalise(label))));
-        return candidateView(w, { matchedOn, profession: hit || w.profession });
+        const hit = held.find((label) => wantedSet.has(norm(canonicalise(label))));
+        // Which FIELD answered, per worker. Inside a peer category the two
+        // passes are merged, so this is the only honest place to decide it.
+        const viaMajor = wantedSet.has(norm(canonicalise(w.profession)));
+        return candidateView(w, {
+          matchedOn: specialty ? (viaMajor ? 'major' : 'sub') : matchedOn,
+          profession: hit || w.profession,
+        });
       });
 
     /* Fired from whichever path first found somebody — the client's own poll,
@@ -322,10 +381,211 @@ function canonicalise(label) {
   return ALIASES[norm(label)] || String(label || '').trim();
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   M-3 · OFFER, DO NOT DISPLAY
+   ══════════════════════════════════════════════════════════════════════════
+   The client booked UI/UX Design and nobody holds it. The nearest trade is
+   asked privately and stays off the ring until they agree.
+
+   The only knob. Long enough for somebody to feel a push, open the app and
+   decide; short enough that a client watching a ring is not waiting on a phone
+   that is face-down on a table. Two minutes, and with one neighbour in the
+   graph today the worst case for the client is one round of it.
+*/
+const OFFER_TTL_MS = 2 * 60 * 1000;
+
+/** Write an outcome onto the live offer and remember we asked this person. */
+async function closeOffer(inquiry, status, reason) {
+  const workerId = inquiry.matching && inquiry.matching.offer && inquiry.matching.offer.workerId;
+  const update = { $set: { 'matching.offer.status': status } };
+  if (reason) update.$set['matching.offer.reason'] = String(reason).slice(0, 300);
+  if (workerId) update.$addToSet = { 'matching.offeredTo': workerId };
+  await ContactInquiry.updateOne({ _id: inquiry._id }, update).catch(() => {});
+
+  /* KEEP THE IN-MEMORY COPY HONEST, AND THAT INCLUDES `offeredTo`.
+     `offerNext` runs next, in the same request, and reads `offeredTo` off this
+     same object to decide who has already been asked. Writing only to the
+     database left that array stale, so the person whose offer had just expired
+     was immediately asked again — the one thing `offeredTo` exists to stop. */
+  if (!inquiry.matching) return;
+  if (inquiry.matching.offer) inquiry.matching.offer.status = status;
+  if (workerId) {
+    inquiry.matching.offeredTo = inquiry.matching.offeredTo || [];
+    if (!inquiry.matching.offeredTo.some((id) => String(id) === String(workerId))) {
+      inquiry.matching.offeredTo.push(workerId);
+    }
+  }
+}
+
+/**
+ * Ask the best near neighbour, privately.
+ *
+ * Returns true when somebody was asked. The client's answer either way is a
+ * spinning ring: the whole point is that they never learn this happened unless
+ * it works.
+ */
+async function offerNext(inquiry, category, specialty, neighbours, { excludeIds, busy }) {
+  const alreadyAsked = ((inquiry.matching && inquiry.matching.offeredTo) || []).map(String);
+  const barred = new Set([...alreadyAsked, ...excludeIds.map(String)]);
+
+  /* Neighbours in order, and the implications of each — a Full Stack Developer
+     answers a Frontend offer for the same reason they answer a Frontend
+     search. First neighbour that yields anybody wins; the ordering in the graph
+     is "best first" and is a judgement about the trade, not about these people,
+     so it is not re-ranked away. */
+  for (const neighbour of neighbours) {
+    const labels = spellings(satisfiedBy(category, neighbour));
+    // eslint-disable-next-line no-await-in-loop
+    const [byMajor, bySub] = await Promise.all([
+      pass('profession', labels, { excludeIds, busy }),
+      pass('professions', labels, { excludeIds, busy }),
+    ]);
+    const seen = new Set(byMajor.map((w) => String(w._id)));
+    const pool = byMajor
+      .concat(bySub.filter((w) => !seen.has(String(w._id))))
+      .filter((w) => !barred.has(String(w._id)));
+    if (!pool.length) continue;
+
+    const chosen = rankByStanding(pool)[0];
+    const offeredAt = new Date();
+    const expiresAt = new Date(offeredAt.getTime() + OFFER_TTL_MS);
+
+    /* CONDITIONAL, so two polls landing together cannot both ask somebody.
+       The filter says "there is no live offer on this booking" in the same
+       terms the read above used. */
+    // eslint-disable-next-line no-await-in-loop
+    const claimed = await ContactInquiry.updateOne(
+      {
+        _id: inquiry._id,
+        stage: 'requested',
+        $or: [
+          { 'matching.offer.status': { $exists: false } },
+          { 'matching.offer.status': { $in: ['declined', 'expired'] } },
+        ],
+      },
+      {
+        $set: {
+          'matching.offer': {
+            workerId: chosen._id,
+            name: chosen.fullName,
+            /* THE TRADE THEY ACTUALLY HOLD, and `specialty` is WHAT THE CLIENT
+               ASKED FOR. Two fields because the gap between them is the entire
+               reason this is an offer rather than a match — storing the
+               neighbour trade in both would lose the question a support call
+               needs answering ("why was a frontend developer offered a UI/UX
+               job?"). */
+            profession: chosen.profession,
+            specialty,
+            neighbourTrade: neighbour,
+            offeredAt,
+            expiresAt,
+            status: 'pending',
+          },
+        },
+      },
+    );
+    if (!(claimed && (claimed.modifiedCount || claimed.nModified))) return false;
+
+    inquiry.matching = inquiry.matching || {};
+    inquiry.matching.offer = {
+      workerId: chosen._id, name: chosen.fullName, profession: chosen.profession,
+      specialty, neighbourTrade: neighbour, offeredAt, expiresAt, status: 'pending',
+    };
+
+    /* Rule 5: no client name, no address, nothing but the trade and the state.
+       `job_offered` is a NEW type and needs a row in the app's
+       src/pushRoutes.ts — it is the only app change round two asks for. */
+    notifyWorker(chosen._id, {
+      title: 'A job is being offered to you',
+      body: `${neighbour} work in ${inquiry.state || 'your area'} — open EBUTECH to accept or pass.`,
+      data: { type: 'job_offered', jobId: String(inquiry._id) },
+    }).catch(() => {});
+
+    logger.info(
+      `Job ${inquiry.trackingCode}: nobody holds ${specialty}, offered privately to `
+      + `${chosen.fullName} (${chosen.profession}, nearest trade ${neighbour}) `
+      + `until ${expiresAt.toISOString()}`,
+    );
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The whole offer pass, run on every client poll while nobody is assigned.
+ *
+ * Returns a `{ searching, candidates }` answer when it has something to say,
+ * or null to let the caller fall through to its ordinary empty answer (which is
+ * the honest one once every neighbour has been asked).
+ */
+async function runOfferPass(inquiry, category, specialty, { excludeIds, busy }) {
+  const neighbours = nearNeighbours(category, specialty);
+  if (!neighbours.length) return null;   // genuinely nobody next door
+
+  const offer = (inquiry.matching && inquiry.matching.offer) || {};
+  const now = Date.now();
+
+  /* ACCEPTED: now, and only now, they are a candidate and the ring draws them.
+     Re-checked rather than trusted — they agreed two minutes ago and may have
+     taken a job since. */
+  if (offer.status === 'accepted' && offer.workerId) {
+    const w = await Worker.findOne({
+      _id: offer.workerId, ...VERIFIED_FILTER, isAvailable: { $ne: false },
+    }).select('fullName profession professions photoUrl rating jobsCompleted flags').lean();
+
+    if (w && !busy.has(String(w._id))) {
+      announceCandidates(inquiry).catch(() => {});
+      /* WHICH FIELD HOLDS THE TRADE THEY WERE ASKED ABOUT — the neighbour
+         trade, not the specialty the client booked. They do not hold that one;
+         that is why they were asked. */
+      const asked = offer.neighbourTrade || offer.profession || '';
+      const viaMajor = norm(canonicalise(w.profession)) === norm(asked);
+      return {
+        searching: true,
+        candidates: [candidateView(w, {
+          /* Still 'major' or 'sub' — the field that holds the trade they
+             actually have. The near-neighbour fact lives on the booking
+             (`matching.offer`) and in the log, which is where support looks,
+             rather than in a third enum value the app has never seen. */
+          matchedOn: viaMajor ? 'major' : 'sub',
+          /* THEIR OWN TRADE, NEVER THE ONE BOOKED. Presenting a frontend
+             developer to the client as a "UI/UX Designer" would claim a
+             qualification they do not have, on a platform whose whole promise
+             is that its people are verified — the same rule, and the same
+             reason, as utils/professionForJob.js. */
+          profession: asked || w.profession,
+        })],
+      };
+    }
+    // They accepted and have since gone. Ask the next one.
+    await closeOffer(inquiry, 'expired', 'accepted but no longer available');
+  }
+
+  /* PENDING and still live: say nothing. This is the silence M-3 is about. */
+  if (offer.status === 'pending' && offer.expiresAt
+      && new Date(offer.expiresAt).getTime() > now) {
+    return { searching: true, candidates: [] };
+  }
+
+  /* PENDING and past its time. Nobody runs a timer: the client's own five-second
+     poll is the tick, which is exactly when the answer matters. */
+  if (offer.status === 'pending') {
+    await closeOffer(inquiry, 'expired');
+    logger.info(`Job ${inquiry.trackingCode}: offer to ${offer.name || offer.workerId} expired unanswered.`);
+  }
+
+  const asked = await offerNext(inquiry, category, specialty, neighbours, { excludeIds, busy });
+  // Asked somebody, or just finished asking everybody. Either way the ring
+  // keeps turning while there is anyone left; `null` lets the caller tell the
+  // client the search is over.
+  return asked ? { searching: true, candidates: [] } : null;
+}
+
 module.exports = {
   findCandidates,
   MAX_CANDIDATES,
   SEARCH_GRACE_MS,
+  OFFER_TTL_MS,
   // Exported for scripts/check-radial-matcher.js.
   __candidateView: candidateView,
   __spellings: spellings,

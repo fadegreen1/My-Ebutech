@@ -71,6 +71,37 @@ const serviceCategorySchema = new mongoose.Schema(
       enum: ['onsite', 'remote'],
       default: 'onsite',
     },
+
+    /* ── ARE SEVERAL PROFESSIONS HERE THE SAME TRADE? ──────────────────────
+     *
+     * False everywhere except Web Development, and that narrowness is the
+     * point rather than a starting position.
+     *
+     * A worker declares one `profession` and a list of `professions` they also
+     * hold, and the matcher tries the first then the second (R-3). What that
+     * cannot express is which combinations are REAL. A solar engineer is not
+     * also an AC technician — those are different trades, and offering one for
+     * the other is how a client ends up with somebody who cannot do the job.
+     * But a Full Stack Developer genuinely is a Frontend Developer and a
+     * Backend Developer, and most Frontend Developers can do UI/UX.
+     *
+     * So this is a fact about a CATEGORY, not about a person. Where it is set,
+     * the worker's declared trades are peers inside this category and the
+     * matcher may offer any of them. Where it is not — which is everywhere
+     * else — the second list stays a second pass, still only what the worker
+     * declared, never an inference.
+     *
+     * The two relationships that are facts about the trade rather than about a
+     * person (Full Stack implies Frontend and Backend; Frontend is UI/UX's near
+     * neighbour) live in utils/professionGraph.js, keyed by this category.
+     *
+     * An admin can set it, which is deliberate: if EBUTECH ever sells another
+     * category where the same thing is true, that should not need a deploy.
+     */
+    allowsMultipleProfessions: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true }
 );

@@ -696,3 +696,180 @@ exports.complete = async (req, res, next) => {
     next(err);
   }
 };
+
+/* ══════════════════════════════════════════════════════════════════════════
+   M-3 · THE PRIVATE OFFER, from the worker's side
+
+   A client booked a specialty nobody holds — UI/UX Design, say — and this
+   worker holds the nearest trade. They are being ASKED, not assigned, and the
+   client cannot see them while this is happening (utils/candidateMatcher.js
+   has the reasoning; the short version is that a face appearing on the ring and
+   then vanishing is worse than a slower search).
+
+   Accepting is NOT being given the job. It puts them on the client's ring as a
+   candidate, and the client still chooses. That is said out loud in the
+   response, because "accept" means assignment everywhere else in this product
+   and a worker who thinks they have a job and then does not is a worker who
+   stops trusting the app.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** The offer as the worker should see it. Client contact details are NOT here:
+    nothing has been assigned, so there is nobody to ring yet. */
+function offerView(j) {
+  const o = (j.matching && j.matching.offer) || {};
+  return {
+    jobId: j._id,
+    // What the client asked for, and what this worker actually holds. Both,
+    // because the gap between them is the reason they are being asked at all.
+    asked: o.specialty || null,
+    yourProfession: o.profession || null,
+    service: {
+      category: j.serviceCategory && j.serviceCategory.name,
+      specific: j.specificService && j.specificService.name,
+    },
+    state: j.state,
+    isRemote: !!j.isRemote,
+    preferredDate: j.preferredDate,
+    // Enough to judge the work without identifying the client.
+    message: j.message,
+    offeredAt: o.offeredAt || null,
+    expiresAt: o.expiresAt || null,
+    createdAt: j.createdAt,
+  };
+}
+exports.__offerView = offerView;
+
+/** GET /api/worker/offers — offers waiting on this worker, newest first. */
+exports.getMyOffers = async (req, res, next) => {
+  try {
+    const now = new Date();
+    const offers = await ContactInquiry.find({
+      'matching.offer.workerId': req.worker._id,
+      'matching.offer.status': 'pending',
+      'matching.offer.expiresAt': { $gt: now },
+      stage: 'requested',
+      'assignedWorker.id': null,
+    }).sort({ 'matching.offer.offeredAt': -1 }).limit(20);
+
+    res.status(200).json({
+      status: 'success',
+      results: offers.length,
+      data: offers.map(offerView),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Load an offer and assert it is live and addressed to this worker.
+ * Deliberately specific about WHY it refused: "expired" and "somebody else got
+ * it" are different things to be told, and a worker who opened a push ninety
+ * seconds too late should be told that rather than shown a generic error.
+ */
+async function loadOwnOffer(req) {
+  const job = await ContactInquiry.findById(req.params.id);
+  if (!job) throw new AppError('That job no longer exists.', 404);
+
+  const offer = (job.matching && job.matching.offer) || {};
+  if (!offer.workerId || String(offer.workerId) !== String(req.worker._id)) {
+    throw new AppError('This job was not offered to you.', 403, 'not_your_offer');
+  }
+  if (offer.status !== 'pending') {
+    throw new AppError(
+      offer.status === 'accepted'
+        ? 'You have already accepted this one. The client is choosing now.'
+        : 'This offer has already closed.',
+      409, 'offer_closed',
+    );
+  }
+  if (offer.expiresAt && new Date(offer.expiresAt).getTime() <= Date.now()) {
+    throw new AppError(
+      'This offer has expired and has gone to somebody else. Nothing you did wrong — '
+      + 'they are time-limited because a client is waiting while we ask.',
+      409, 'offer_expired',
+    );
+  }
+  if (job.stage !== 'requested' || (job.assignedWorker && job.assignedWorker.id)) {
+    throw new AppError('This booking already has a professional.', 409, 'offer_closed');
+  }
+  return job;
+}
+
+/**
+ * POST /api/worker/jobs/:id/offer/accept
+ * They agree to be offered to the client. Not an assignment — see the note
+ * above this block.
+ */
+exports.acceptOffer = async (req, res, next) => {
+  try {
+    const job = await loadOwnOffer(req);
+
+    /* Conditional, so a double-tap cannot accept twice and the client's own
+       poll cannot expire it out from under this write. */
+    const claimed = await ContactInquiry.updateOne(
+      {
+        _id: job._id,
+        'matching.offer.workerId': req.worker._id,
+        'matching.offer.status': 'pending',
+      },
+      { $set: { 'matching.offer.status': 'accepted' } },
+    );
+    if (!(claimed && (claimed.modifiedCount || claimed.nModified))) {
+      return next(new AppError('This offer has already closed.', 409, 'offer_closed'));
+    }
+
+    logger.info(`Job ${job.trackingCode}: offer ACCEPTED by ${req.worker.workerNumber} — now a candidate.`);
+    res.status(200).json({
+      status: 'success',
+      // Says plainly what did and did not just happen.
+      message: 'Thanks — you are now being shown to the client for this job. '
+        + 'They choose from a shortlist, so this is not confirmed yet. '
+        + 'We will notify you if they pick you.',
+      data: offerView(job),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/worker/jobs/:id/offer/decline   { reason? }
+ * They pass. The next nearest worker is asked, silently, on the client's next
+ * poll — the client is never told this happened.
+ */
+exports.declineOffer = async (req, res, next) => {
+  try {
+    const job = await loadOwnOffer(req);
+    const reason = String((req.body && req.body.reason) || '').trim().slice(0, 300);
+
+    await ContactInquiry.updateOne(
+      {
+        _id: job._id,
+        'matching.offer.workerId': req.worker._id,
+        'matching.offer.status': 'pending',
+      },
+      {
+        $set: { 'matching.offer.status': 'declined', 'matching.offer.reason': reason || undefined },
+        // Asked once, never again for this booking.
+        $addToSet: { 'matching.offeredTo': req.worker._id },
+      },
+    );
+
+    /* NOT counted as `jobsDeclined`. That signal exists for turning down work
+       you were ASSIGNED, and it costs the worker ranking position. Passing on
+       a job outside your own trade is the system asking a favour, and charging
+       somebody for saying no to a favour is how you stop being told the truth
+       about what they can do. */
+    logger.info(
+      `Job ${job.trackingCode}: offer DECLINED by ${req.worker.workerNumber}`
+      + `${reason ? ` — ${reason}` : ''}; asking the next one.`,
+    );
+    res.status(200).json({
+      status: 'success',
+      message: 'No problem — we will ask somebody else. This does not affect your standing.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};

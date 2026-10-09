@@ -33,6 +33,15 @@ const startServer = async () => {
   const ensureCatalogueIndexes = require('./utils/ensureCatalogueIndexes');
   await ensureCatalogueIndexes();
 
+  // Add catalogue categories that are in the master list but missing from the
+  // live database. Until this existed, the only two ways in were a hand-run
+  // seed and the admin's "Update Catalogue", which DROPS both collections
+  // first — so adding Web Development to the master list changed nothing in
+  // production, which is the whole of the bug M-1 describes. Additive and
+  // idempotent: it never touches a category that is already there.
+  const ensureCatalogueCategories = require('./utils/ensureCatalogueCategories');
+  await ensureCatalogueCategories();
+
   // Move the per-audience category scoping out of code (utils/segmentRules.js)
   // and onto the categories themselves, so an admin controls it and a newly
   // added category shows up instead of silently appearing nowhere. Writes only

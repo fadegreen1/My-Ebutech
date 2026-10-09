@@ -801,6 +801,9 @@
 
     /* Worker. `jobs` with a job id opens that job on the jobs screen. */
     job_assigned: { worker: 'jobs' },
+    // The private offer (M-3). Lands on the jobs screen, where the offer card
+    // sits above the assigned work.
+    job_offered: { worker: 'jobs' },
     job_cancelled: { worker: 'jobs' },
     payout_processing: { fixed: 'earnings' },
     payout_paid: { fixed: 'earnings' },

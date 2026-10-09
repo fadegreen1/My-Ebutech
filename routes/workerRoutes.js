@@ -117,6 +117,20 @@ router.patch('/jobs/:id/arrived', protectWorker, jobController.arrived);
 router.post('/jobs/:id/validate', protectWorker, jobController.validateArrival);
 router.post('/jobs/:id/complete', protectWorker, jobController.complete);
 
+/* ── The private offer (M-3) ─────────────────────────────────────────────────
+ * A client booked a specialty nobody holds and this worker holds the nearest
+ * trade, so they are being ASKED. Declared before the `/jobs/:id/...` routes
+ * above would matter only if it collided; it does not, because the path
+ * segment is `offer` and a job id cannot be that.
+ *
+ * Accepting puts them on the client's ring. It does NOT assign the job — the
+ * client still chooses — and the response says so, because "accept" means
+ * assignment everywhere else in this product.
+ */
+router.get('/offers', protectWorker, jobController.getMyOffers);
+router.post('/jobs/:id/offer/accept', protectWorker, jobController.acceptOffer);
+router.post('/jobs/:id/offer/decline', protectWorker, jobController.declineOffer);
+
 // ── EBUCHAT ─────────────────────────────────────────────────────────────────
 // The inbox. Declared before the :id route below so it cannot be captured as
 // a job id.

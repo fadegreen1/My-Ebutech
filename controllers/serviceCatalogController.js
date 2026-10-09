@@ -236,11 +236,19 @@ exports.resolveSelection = async ({ categoryId, serviceId }) => {
 
 exports.createCategory = async (req, res, next) => {
   try {
-    const { name, icon, description, isActive, displayOrder, segments, deliveryMode } = req.body;
+    const {
+      name, icon, description, isActive, displayOrder, segments, deliveryMode,
+      allowsMultipleProfessions,
+    } = req.body;
     const category = await ServiceCategory.create({
       name, icon, description, isActive, displayOrder,
       segments: cleanSegments(segments) || [],
       deliveryMode: deliveryMode === 'remote' ? 'remote' : 'onsite',
+      /* "Several professions here are the same trade" — see the field's note on
+         models/ServiceCategory.js. Settable so that a second such category
+         never needs a deploy; false unless asked for, because the default is
+         the one that cannot send a solar engineer to an AC job. */
+      allowsMultipleProfessions: allowsMultipleProfessions === true || allowsMultipleProfessions === 'true',
     });
 
     // Create and link the professions this category needs, in the same step.
@@ -258,7 +266,10 @@ exports.createCategory = async (req, res, next) => {
 
 exports.updateCategory = async (req, res, next) => {
   try {
-    const { name, icon, description, isActive, displayOrder, segments, deliveryMode } = req.body;
+    const {
+      name, icon, description, isActive, displayOrder, segments, deliveryMode,
+      allowsMultipleProfessions,
+    } = req.body;
     const patch = { name, icon, description, isActive, displayOrder };
     // `segments` is only touched when the request actually carried it —
     // omitUndefined would otherwise be the only thing standing between a
@@ -267,6 +278,11 @@ exports.updateCategory = async (req, res, next) => {
     const segs = cleanSegments(segments);
     if (segs !== undefined) patch.segments = segs;
     if (deliveryMode !== undefined) patch.deliveryMode = deliveryMode === 'remote' ? 'remote' : 'onsite';
+    // Only when the request carried it, for the same reason as `segments`: a
+    // partial PATCH must not silently turn the flag off.
+    if (allowsMultipleProfessions !== undefined) {
+      patch.allowsMultipleProfessions = allowsMultipleProfessions === true || allowsMultipleProfessions === 'true';
+    }
     const category = await ServiceCategory.findByIdAndUpdate(
       req.params.id,
       patch,
@@ -402,6 +418,13 @@ exports.syncCatalogueFromMaster = async (req, res, next) => {
         icon: c.icon,
         displayOrder: ci,
         isActive: true,
+        /* Carried from the master list rather than left to default. Both were
+           silently dropped here before, which meant the one category that
+           needs them — Web Development, remote and multi-profession — came
+           back from a sync as an ordinary on-site trade: clients would have
+           been told a developer was travelling to their house. */
+        deliveryMode: c.deliveryMode === 'remote' ? 'remote' : 'onsite',
+        allowsMultipleProfessions: c.allowsMultipleProfessions === true,
       }))
     );
     const catIdByName = new Map(catDocs.map((c) => [c.name, c._id]));

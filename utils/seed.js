@@ -121,6 +121,11 @@ const seed = async () => {
           name: catData.name,
           icon: catData.icon,
           displayOrder: ci,
+          // Both carried from the master list. Without them Web Development
+          // seeds as an on-site single-trade category, and a client is told a
+          // developer is travelling to their house.
+          deliveryMode: catData.deliveryMode === 'remote' ? 'remote' : 'onsite',
+          allowsMultipleProfessions: catData.allowsMultipleProfessions === true,
         });
         catCount++;
       }

@@ -151,6 +151,10 @@ const CLIENT_CATEGORY = {
 
 const WORKER_CATEGORY = {
   job_assigned: 'newJobs',
+  /* Being ASKED about a job outside your own specialty (M-3). Under `newJobs`
+     with the assignment itself, because it is the same kind of interruption and
+     a worker who silenced new work has silenced this too. */
+  job_offered: 'newJobs',
   job_message: 'messages',
   payout_processing: 'payouts',
   payout_paid: 'payouts',

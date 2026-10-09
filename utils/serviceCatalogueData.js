@@ -335,6 +335,41 @@ module.exports = [
       "General repairs & upkeep",
     ],
   },
+  /* ── WEB DEVELOPMENT ───────────────────────────────────────────────────────
+     Added because it was missing, and the absence was the whole bug. The five
+     software roles have been seeded in utils/ensureProfessions.js for months
+     with `categories: ['Web Development']` — pointing at a category that did
+     not exist. So somebody could apply as a UI/UX Designer, be approved, and no
+     client could ever book one. "UX/UI doesn't show up in the app" was correct:
+     there was nothing to show.
+
+     `deliveryMode: 'remote'` so the lifecycle skips the journey — there is no
+     door for anybody to arrive at (utils/deliveryMode.js).
+
+     `allowsMultipleProfessions` is set HERE AND NOWHERE ELSE. See
+     utils/professionGraph.js: inside this category several professions really
+     are the same trade, and outside it they are not. A solar engineer is not an
+     AC technician.
+
+     The service names deliberately line up with the profession names so the
+     specialty lookup has something to match on. "SEO" is the exception and it
+     is why `SEO Specialist` was added to the profession seed in the same
+     commit: a bookable service with no profession to apply under recreates the
+     exact bug this entry fixes. */
+  {
+    name: "Web Development",
+    icon: "💻",
+    deliveryMode: "remote",
+    allowsMultipleProfessions: true,
+    services: [
+      "UI/UX Design",
+      "Frontend",
+      "Backend",
+      "Full Stack",
+      "Mobile App",
+      "SEO",
+    ],
+  },
   {
     name: "Training & Technical Courses",
     icon: "🎓",
