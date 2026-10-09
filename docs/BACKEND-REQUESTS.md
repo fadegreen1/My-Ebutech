@@ -5218,3 +5218,111 @@ The app maps a category to its icon and short label BY NAME with a fallback
 (`src/catalogue.ts`), precisely so a category added in the admin tomorrow draws
 correctly with no app-store release. Recorded here because turning it into an id
 lookup looks like a tidy-up and would put every new category behind a review.
+
+---
+
+# ASK: the matcher gets judgement (round two)
+
+R-1 to R-5 shipped and the app is wired to them. This is what the matcher
+still cannot do, in the order it should be built. The app needs **no change**
+for any of it: the ring renders whatever candidates arrive, and the status
+ladder under it already walks the passes described here.
+
+## M-1 · Web Development is not a bookable category at all
+
+`utils/serviceCatalogueData.js` seeds 22 categories and Web Development is not
+one of them. It exists only as a PROFESSION (`utils/ensureProfessions.js`), so
+somebody can apply as a UI/UX Designer and no client can ever book one. That is
+why UX/UI "doesn't appear in the app or on the website": there is nothing to
+appear in.
+
+Add it as a `ServiceCategory` with `isRemote: true`, and give it the services
+clients would actually ask for, each matching an existing profession name so
+M-2's lookup has something to match on: UI/UX Design, Frontend, Backend, Full
+Stack, Mobile App, SEO.
+
+**The app needs nothing for this.** It maps a category to its icon and short
+label by NAME with a fallback (`src/catalogue.ts`), so a category added here
+draws correctly with no app release. "Web Development" already resolves to a
+globe.
+
+## M-2 · Multiple professions within ONE category, and only where it is true
+
+Today a worker has one `majorProfession` and a list of `subProfessions`, and
+the search tries major first, then subs.
+
+What is missing is the rule about which combinations are real. A solar engineer
+is not also an AC technician; those are different trades and offering one for
+the other is how a client gets somebody who cannot do the job. But a Full Stack
+Developer genuinely is a Frontend Developer and a Backend Developer, and most
+Frontend Developers can do UI/UX.
+
+**The proposal, and it is deliberately narrow:** a category carries a flag,
+something like `allowsMultipleProfessions`, and **only Web Development has it
+set today**. Within such a category the subs are peers and the matcher may
+offer any of them. Outside it, subs stay what they are now: a second pass,
+still the worker's own declared trades, never an inference.
+
+Two relationships are worth encoding inside Web Development rather than leaving
+to the subs list, because they are facts about the trade rather than about a
+person:
+
+- Full Stack **implies** Frontend and Backend. Somebody who declares Full Stack
+  should be found by a Frontend search without having to tick three boxes.
+- Frontend is the **near neighbour** of UI/UX. Not an implication — it is the
+  fallback M-3 uses, and it stays visible as a fallback rather than being
+  silently treated as a match.
+
+## M-3 · When nobody holds the specialty: offer, do not display
+
+A client books UI/UX Design and no worker has it, as major or sub. Today that
+is `searching: false` and a client staring at an empty ring.
+
+**What should happen, in order:**
+
+1. Anyone whose major or sub is UI/UX. (That is M-2, already the behaviour.)
+2. Nobody? Then find the best Frontend Developer by track record and **offer**
+   the job to them privately: an in-app notification, not a candidate.
+3. **Their face does not go on the ring while this is happening.** The client
+   must never see somebody who has not agreed to come. If they accept, they
+   become a candidate and the ring draws them. If they decline or time out,
+   the next one is offered, still silently.
+4. The client sees the status ladder moving the whole time, which is already
+   built: "Looking wider" is exactly this pass.
+
+This needs an offer with a lifetime — an accepted offer becomes a candidate, a
+declined or expired one moves to the next person and is never offered again for
+this booking. `search_resumed` already exists for the decline path.
+
+**Why silent matters.** A face appearing and vanishing is worse than a slower
+search: the client has already started choosing, and the person they were
+looking at was never available.
+
+## M-4 · Nobody unverified is ever offered
+
+This one is not a preference. A candidate must have:
+
+- a worker number issued, and
+- the worker profile verified / activated.
+
+An applicant mid-review must never reach a client's ring. Add it to the
+eligibility filter beside the R-2 rule, and to the admin's manual assignment
+guard, for the same reason R-2 is in both places: a rule the admin can walk
+around is not a rule.
+
+## Build order
+
+1. **M-4** — one clause, and it is the one with a real-world cost if wrong.
+2. **M-1** — data, and it unblocks any testing of the rest.
+3. **M-2** — the category flag and the two Web Development relationships.
+4. **M-3** — the offer loop, which is the only genuinely new machinery.
+
+## What the app already does for all of this
+
+- The status ladder under the ring walks the passes above and is counted from
+  the booking's `createdAt`, so a long search reads as work rather than as a
+  stall. Nothing to send: it is driven by elapsed time, not by the server.
+- `candidates` arriving late is the normal case and is handled.
+- A candidate who disappears between the list being drawn and the client
+  choosing is already a refusal the app answers by name (`worker_taken`,
+  `worker_ineligible`).
