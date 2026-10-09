@@ -92,6 +92,7 @@
     threadTimer: null,
     // The poll that keeps an open, MOVING booking honest — see startDetailPoll.
     detailTimer: null,
+    liveTimer: null,
     /* Whether the Status ledger is open, PER BOOKING. Absent means "whatever
        the stage says" — open while somebody is working, folded away after. A
        client who opens it on a finished job keeps it open on that job only,
@@ -6434,10 +6435,54 @@
       ]);
     })
     .then(render)
+    .then(startLivePoll)
     .catch(function () { /* a 401 has already redirected */ });
 
+  /* ── LIVE, WHILE THE TAB IS IN FRONT ──────────────────────────────────────
+   *
+   * The booking DETAIL has polled since its stage pill was found frozen.
+   * Nothing else did: the list of bookings and the unread badge both waited
+   * for the tab to be left and returned to. So a client sitting on Bookings
+   * while their electrician arrived read "Assigned" until they clicked away
+   * and back.
+   *
+   * ONLY WHILE SOMETHING CAN MOVE, unlike the worker's, which is always on.
+   * Two years of finished bookings must not cost a request every twenty
+   * seconds for ever.
+   */
+  var LIVE_MS = 20000;
+
+  function anythingLive() {
+    return (state.bookings || []).some(function (b) {
+      return WORKING_STAGES.indexOf(b.stage) !== -1
+        || b.stage === 'requested'
+        || b.stage === 'awaiting_payment';
+    });
+  }
+
+  function stopLivePoll() {
+    if (state.liveTimer) { clearInterval(state.liveTimer); state.liveTimer = null; }
+  }
+
+  function startLivePoll() {
+    stopLivePoll();
+    if (document.visibilityState !== 'visible' || !state.client) return;
+    /* THE TIMER RUNS, THE FETCH IS WHAT IS GATED. Stopping the timer when
+       nothing is live would be tidier and wrong: a booking made later in the
+       same session would then never start it again, because nothing restarts
+       it except a tab return. An empty tick costs nothing and this heals. */
+    state.liveTimer = setInterval(function () {
+      if (document.visibilityState !== 'visible' || !state.client) { stopLivePoll(); return; }
+      if (!anythingLive()) return;
+      /* The list and the badge. The detail screen has its own timer, which is
+         the one that knows whether the booking on show is still moving. */
+      Promise.all([loadBookings(), loadNotifUnread()]).then(render);
+    }, LIVE_MS);
+  }
+
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && state.client) {
+    if (document.visibilityState !== 'visible') { stopLivePoll(); return; }
+    if (state.client) {
       var jobs = [loadClient().catch(function () {}), loadBookings(), loadNotifUnread()];
       /* AND THE BOOKING BEING LOOKED AT. This refreshed the list and the badge
          but not the detail screen on show — so a client who put their phone
@@ -6445,7 +6490,7 @@
          doorbell went, came back to the same stage they left. The one screen
          they were actually watching was the one that did not update. */
       if (state.view === 'booking' && state.param) jobs.push(loadDetail(state.param));
-      Promise.all(jobs).then(render);
+      Promise.all(jobs).then(render).then(startLivePoll);
     }
   });
 })();

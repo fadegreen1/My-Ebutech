@@ -73,6 +73,7 @@
     threadError: null,
     sending: false,
     threadTimer: null,
+    liveTimer: null,
     dutySaving: false,
     // How many screens deep inside the portal we are — see goBack().
     depth: 0,
@@ -3382,11 +3383,47 @@
       ]);
     })
     .then(render)
+    .then(startLivePoll)
     .catch(function () { signOutLocal(); });
 
-  // Coming back to the tab after a while: refresh quietly so a job assigned in
-  // the meantime is already there.
+  /* ── LIVE, WHILE THE TAB IS IN FRONT ──────────────────────────────────────
+   *
+   * Coming back to the tab already refreshed. Sitting ON it did not, so a
+   * worker with the portal open watched a screen that could not move: a job
+   * assigned to them, a client paying, a message arriving — none of it showed
+   * until they switched away and back, or reloaded. Waiting for work is the
+   * most common thing anybody does with this page, so the state where nothing
+   * appears to happen is the one that most needs a clock.
+   *
+   * ALWAYS ON, unlike the client's. That is the difference between the two
+   * audiences rather than an oversight: a client with no live booking has
+   * nothing coming, while a worker with no jobs is precisely the person
+   * waiting for one to arrive.
+   *
+   * It stops the moment the tab is hidden. A background tab's interval is
+   * throttled by the browser rather than stopped, and a throttled request is
+   * still a request on somebody's mobile data.
+   */
+  var LIVE_MS = 20000;
+
+  function stopLivePoll() {
+    if (state.liveTimer) { clearInterval(state.liveTimer); state.liveTimer = null; }
+  }
+
+  function startLivePoll() {
+    stopLivePoll();
+    if (document.visibilityState !== 'visible' || !state.worker) return;
+    state.liveTimer = setInterval(function () {
+      if (document.visibilityState !== 'visible' || !state.worker) { stopLivePoll(); return; }
+      refresh().catch(function () {});
+    }, LIVE_MS);
+  }
+
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && state.worker) refresh().catch(function () {});
+    if (document.visibilityState !== 'visible') { stopLivePoll(); return; }
+    if (!state.worker) return;
+    // Once on the way back, then resume the clock.
+    refresh().catch(function () {});
+    startLivePoll();
   });
 })();
