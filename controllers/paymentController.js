@@ -27,6 +27,15 @@ const { emailEnabled } = require('../utils/email');
    table in utils/clientNotify.js decides email, push, both or neither, reads
    the client's preferences, keeps a `once` event once, and holds the ceiling. */
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
+/* Required lazily INSIDE the webhook would be tidier for the cycle, but there
+   is no cycle: jobIssueController requires clientNotify and paystack, neither
+   of which requires this file. */
+const jobIssueController = require('./jobIssueController');
+const paymentRequestController = require('./paymentRequestController');
+const { countCompletedJob } = require('../utils/workerExperience');
+/* Required lazily INSIDE the webhook would be tidier for the cycle, but there
+   is no cycle: jobIssueController requires clientNotify and paystack, neither
+   of which requires this file. */
 
 /**
  * Create a payment request for a completed job. Used by the worker "Job done"
@@ -314,6 +323,46 @@ exports.handleWebhook = async (req, res) => {
       }
     }
 
+    /* 0. AN ADDITIONAL CHARGE, which is NOT the job's own payment.
+          A worker who did work the booking never listed raises a request, an
+          admin approves it, and that approval mints its own reference —
+          `EBU-XXXXXX-X<base36>`. It has to be matched FIRST and settled
+          separately, because `settleJobAsPaid` would rewrite the job's stage
+          and re-issue its receipt number: the client would end up with a
+          receipt for the extra socket and none for the job they actually paid
+          for. See controllers/jobIssueController.js. */
+    if (reference) {
+      const extra = await jobIssueController.settleAdditionalCharge(reference, {
+        channel: event.data.channel,
+        gatewayReference: event.data.reference,
+      }).catch((e) => {
+        logger.error(`Additional-charge settle failed for ${reference}: ${e.message}`);
+        return null;
+      });
+      /* A bare `return`, NOT `res.sendStatus(200)`: this handler acknowledged
+         Paystack before any of this work started, so answering again throws
+         ERR_HTTP_HEADERS_SENT into the outer catch and logs a webhook failure
+         for a delivery that actually succeeded. Every other early exit below
+         returns bare for the same reason. */
+      if (extra) return;
+
+      /* 0b. A PAYMENT REQUEST RAISED WHILE THE JOB WAS UNDER WAY — materials,
+             workmanship, extra work agreed on site, or a balance the worker
+             did not collect. Its own `EBU-XXXXXX-P<base36>` reference, matched
+             here for exactly the same reason as 0: a materials payment is not
+             the job being paid for, and letting it reach settleJobAsPaid would
+             mark the whole booking paid and issue its receipt for the price of
+             a battery. See controllers/paymentRequestController.js. */
+      const workPayment = await paymentRequestController.settleRequest(reference, {
+        channel: event.data.channel,
+        gatewayReference: event.data.reference,
+      }).catch((e) => {
+        logger.error(`Work payment settle failed for ${reference}: ${e.message}`);
+        return null;
+      });
+      if (workPayment) return;
+    }
+
     // 1. Match by our per-job reference (payments made via the checkout link).
     let job = reference ? await ContactInquiry.findOne({ 'payment.reference': reference }) : null;
 
@@ -429,6 +478,15 @@ async function settleJobAsPaid(job, { channel, gatewayReference, req } = {}) {
   if (settledWorker) {
     Worker.updateOne({ _id: settledWorker }, { $inc: { jobsCompleted: 1 } })
       .catch((e) => logger.warn(`jobsCompleted increment failed for ${job.trackingCode}: ${e.message}`));
+    /* AND AGAINST THIS KIND OF WORK. The global figure is a whole career
+       summarised, which stops being the right summary the moment one person
+       covers two trades — a worker with 214 electrical jobs was reading as
+       experienced at UI/UX. The number was true and the impression was false.
+
+       Same moment and the same rule as the line above: counted when payment is
+       CONFIRMED, never when a worker says they finished. Never throws, so a
+       statistic cannot roll back a payment. See utils/workerExperience.js. */
+    countCompletedJob(Worker, settledWorker, job);
   }
 
   logger.info(`Payment CONFIRMED for job ${job.trackingCode} (₦${job.payment.amount}, ${job.payment.channel})`);

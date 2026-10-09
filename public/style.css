@@ -2819,6 +2819,27 @@ body.focus-mode{ background: var(--gray-bg); }
    would be thrown away. */
 .book-extra:has(input:disabled){ opacity: .45; cursor: not-allowed; }
 
+/* ── "EBUTECH estimate" on the booking form ────────────────────────────────
+   A quiet panel, not a price tag. The restraint is deliberate: this is a
+   RANGE that the sentence itself says is not the final bill, and styling it
+   like a checkout total would undo that sentence. Tinted rather than boxed in
+   gold so it reads as information EBUTECH is volunteering, which is what it
+   is. */
+.book-estimate{
+  margin-top: 2px; padding: 13px 15px;
+  border: 1px solid var(--border); border-left: 3px solid var(--gold-dark);
+  border-radius: 10px; background: #fdfaf2;
+}
+.book-estimate-label{
+  display: block; font-size: 11px; font-weight: 800; letter-spacing: .7px;
+  text-transform: uppercase; color: var(--gold-dark);
+}
+.book-estimate-body{
+  /* 14px, not 12.5 like the hints around it: this is a number somebody is
+     deciding on, and a figure in fine print reads as a disclaimer. */
+  margin: 5px 0 0; font-size: 14px; line-height: 1.55; color: var(--dark);
+}
+
 .jw-fix{ margin: 5px 0 0; font-size: 12.5px; color: var(--gray); }
 .jw-fix-btn{
   background: none; border: 0; padding: 0; cursor: pointer;
@@ -4443,3 +4464,142 @@ body.account-app [hidden],
 }
 .repeat-banner strong { font-size: 14.5px; font-weight: 700; color: #33333B; }
 .repeat-banner span { font-size: 13px; line-height: 1.5; color: #6B6B72; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE TRACKER'S MONEY PANELS
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── "EBUTECH estimate" ────────────────────────────────────────────────────
+   On screen from the moment the booking exists, so it is there while a
+   professional is being chosen and still there while somebody is on the way —
+   the Bolt shape: you know the fare before you accept the driver.
+
+   Styled quietly on purpose. It is a RANGE whose own sentence says it is not
+   the final bill, and giving it the weight of a checkout total would undo that
+   sentence. It disappears once a real bill exists; two figures on one screen is
+   a client working out which one they owe. */
+.track-est { margin-top: 18px; }
+.track-est-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+}
+.track-est-label {
+  font-size: 11.5px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase;
+  color: var(--gold-dark);
+}
+.track-est-amt {
+  font-size: 22px; font-weight: 700; letter-spacing: -0.3px; color: var(--dark);
+  font-variant-numeric: tabular-nums;
+}
+.track-est-range { margin: 2px 0 0; font-size: 13px; color: var(--gray-light); text-align: right; }
+.track-est-note { margin: 12px 0 0; font-size: 13.5px; line-height: 1.65; color: var(--gray); }
+
+/* ── "Your answer is needed" ───────────────────────────────────────────────
+   The only panel on this page that blocks the job until it is answered, so it
+   sits above everything and is the one place here that gets a gold edge. The
+   REASON is set larger than the figure, deliberately: the reason is what is
+   being decided on, and a panel leading with a number asks somebody to agree
+   to nothing. */
+.track-adj {
+  margin-top: 18px; border-left: 4px solid var(--gold-dark); background: #fffdf7;
+}
+.track-adj-label {
+  display: block; font-size: 11.5px; font-weight: 800; letter-spacing: .7px;
+  text-transform: uppercase; color: var(--gold-dark);
+}
+.track-adj-title {
+  margin: 8px 0 12px; font-size: 19px; line-height: 1.35; font-weight: 700; color: var(--dark);
+}
+.track-adj-why {
+  margin: 0 0 14px; padding: 13px 15px; border-radius: 10px;
+  background: var(--white); border: 1px solid var(--border);
+  font-size: 15.5px; line-height: 1.6; color: var(--dark);
+}
+.track-adj-note { margin: 0 0 16px; font-size: 13px; line-height: 1.6; color: var(--gray); }
+.track-adj-mail, .trep-body label {
+  display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 700; color: var(--gray);
+}
+.track-adj-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.track-adj-acts .btn { flex: 1 1 160px; }
+.track-adj-msg { margin: 12px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--gray); }
+.track-adj-msg.is-bad { color: #9a2b2b; }
+.track-adj-msg.is-ok { color: #1c7a41; }
+
+/* ── "Payments on this job" ────────────────────────────────────────────────
+   The itemised list is the point. "Pay ₦180,000" is a demand a client cannot
+   evaluate; a list of parts is something they can check against a shop price,
+   question on the spot, and recognise later on a receipt. So the items get
+   real line height and tabular figures rather than being compressed into a
+   caption. */
+.track-reqs { margin-top: 18px; }
+.treq { padding: 16px 0; border-bottom: 1px solid var(--border); }
+.treq:last-of-type { border-bottom: 0; }
+.treq-top { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+.treq-what { font-size: 15.5px; font-weight: 700; color: var(--dark); }
+.treq-amt {
+  font-size: 18px; font-weight: 800; color: var(--dark); white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.treq-st {
+  display: inline-block; margin-top: 6px;
+  font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase;
+  color: var(--gray-light);
+}
+.treq-st.is-due { color: var(--gold-dark); }
+.treq-st.is-ok { color: #1c7a41; }
+.treq-st.is-wait { color: var(--gray); }
+.treq-items { list-style: none; margin: 12px 0 0; padding: 0; }
+.treq-items li {
+  display: flex; justify-content: space-between; gap: 14px;
+  padding: 6px 0; font-size: 14px; line-height: 1.5; color: var(--gray);
+  border-bottom: 1px dashed var(--border);
+}
+.treq-items li:last-child { border-bottom: 0; }
+.treq-items li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.treq-why { margin: 10px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--gray); }
+.treq-note { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--gold-dark); font-weight: 600; }
+.treq .pay-btn { margin-top: 14px; }
+
+/* ── "Something wrong with this job?" ──────────────────────────────────────
+   Collapsed by default, and that is a decision rather than a space saving: a
+   complaint form sitting open on a screen somebody is happy with reads as
+   EBUTECH expecting trouble. It is a door that is there when it is needed. */
+.track-report { margin-top: 18px; }
+.trep > summary {
+  cursor: pointer; list-style: none;
+  padding: 6px 0; font-size: 14px; font-weight: 700; color: var(--gray);
+  min-height: 44px; display: flex; align-items: center;
+}
+.trep > summary::-webkit-details-marker { display: none; }
+.trep > summary::before { content: '+ '; color: var(--gold-dark); margin-right: 4px; }
+.trep[open] > summary::before { content: '– '; }
+.trep > summary:hover { color: var(--dark); }
+.trep-body { padding-top: 10px; }
+.trep-body .form-input { margin-bottom: 14px; }
+.trep-body textarea.form-input { min-height: 110px; resize: vertical; line-height: 1.6; }
+.trep-body .btn { width: 100%; }
+.trep-note { margin: 14px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--gray-light); }
+.trep-msg { margin: 10px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--gray); }
+.trep-msg.is-bad { color: #9a2b2b; }
+.trep-msg.is-ok { color: #1c7a41; }
+.trep-open {
+  margin: 0 0 14px; padding: 12px 14px; border-radius: 10px;
+  background: #fffdf7; border: 1px solid #f0e4c4;
+  font-size: 13.5px; line-height: 1.6; color: var(--dark);
+}
+/* EBUTECH's answer. Shown even once it is closed, because a case that closes
+   silently is a client who concludes nothing happened. */
+.trep-ans {
+  margin: 0 0 14px; padding: 14px 16px; border-radius: 12px;
+  background: var(--gray-bg); border: 1px solid var(--border);
+}
+.trep-ans-h {
+  display: block; font-size: 11.5px; font-weight: 800; letter-spacing: .6px;
+  text-transform: uppercase; color: var(--gray);
+}
+.trep-ans p { margin: 7px 0 0; font-size: 14.5px; line-height: 1.65; color: var(--dark); }
+.trep-ans-money { color: var(--dark); }
+
+@media (max-width: 640px) {
+  .track-adj-acts .btn { flex: 1 1 100%; }
+  .track-est-amt { font-size: 20px; }
+}

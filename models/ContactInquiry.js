@@ -121,14 +121,58 @@ const contactInquirySchema = new mongoose.Schema(
       enum: ['residential', 'commercial', 'institutions', 'general'],
       default: 'general',
     },
-    // Free text (labels are segment-specific and controlled by the booking
-    // form), so it isn't tied to a fixed enum. Required per business rule.
+    // The property type's NAME, and still the field every existing reader uses
+    // — the admin dashboard filters on it, the notification email prints it,
+    // and every booking ever taken carries it. `propertyTypeRef` below is the
+    // link to the priced grid; this stays the display truth.
     propertyType: {
       type: String,
       // Same rule as `address`: a website has no property type.
       required: [function () { return !this.isRemote; }, 'Property type is required'],
       trim: true,
       maxlength: [60, 'Property type cannot exceed 60 characters'],
+    },
+
+    /* ── WHICH PRICED CELL THIS BOOKING LANDS IN ────────────────────────────
+     *
+     * The same mirror pattern as `services`/`specificService`: the new field
+     * is the precise one and the old string stays populated, because roughly
+     * thirty readers expect the string and a booking form that broke the admin
+     * dashboard would be a bad trade for a price estimate.
+     *
+     * Nullable on purpose, in three real cases: remote work (no building at
+     * all), a client who picked "Other" (they have told us the list does not
+     * fit, which is exactly when EBUTECH should not be quoting), and a booking
+     * from a client build that still sends only the free-text label and whose
+     * label matched nothing. All three mean "no estimate", which the estimator
+     * reports honestly as `basis: 'none'` rather than guessing a cell.
+     */
+    propertyTypeRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PropertyType',
+      default: null,
+    },
+
+    /* ── WHAT EBUTECH TOLD THIS CLIENT IT WOULD COST ────────────────────────
+     *
+     * Snapshotted at creation and never recomputed, for the same reason
+     * `isRemote` is (see utils/deliveryMode.js): an admin repricing the
+     * catalogue next month must not silently rewrite what somebody agreed to
+     * today. A client who booked against "₦80,000–₦150,000" is owed that
+     * conversation, not whatever the grid says in March.
+     *
+     * It is also the ceiling the on-site payment requests are measured
+     * against — the one number on a job that nobody standing in the building
+     * has an interest in. See utils/estimator.js → withinBand.
+     */
+    estimate: {
+      // 'banded' every line priced · 'partial' some · 'none' nothing
+      basis: { type: String, enum: ['banded', 'partial', 'none'], default: 'none' },
+      min: { type: Number, default: null },
+      max: { type: Number, default: null },
+      typical: { type: Number, default: null },
+      excludesMaterials: { type: Boolean, default: false },
+      quotedAt: { type: Date },
     },
     preferredDate: {
       type: Date,
@@ -313,6 +357,279 @@ const contactInquirySchema = new mongoose.Schema(
          again after an expiry is usually asking somebody who is asleep. */
       offeredTo: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Worker' }],
     },
+
+    /* ── WHAT THE WORKER SAID WENT WRONG ─────────────────────────────────────
+       A worker could accept, travel, arrive, validate, finish and bill — and
+       had nowhere to say the client was out, the address was wrong, the site
+       was unsafe, or that they did something the booking never listed and have
+       already been paid without it. All of that was happening on WhatsApp, or
+       not at all.
+
+       `missed_service` is the one that carries money, and it is a REQUEST, not
+       a charge: a worker raises it, an ADMIN approves it, and only then does
+       the client see a payment request from EBUTECH. That middle step is the
+       whole design — a worker who could bill a client again on their own has a
+       mechanism for inventing work after the fact, and the client would have no
+       way to tell an honest correction from an invented one. Every request is
+       recorded whether approved or refused, so somebody who raises them
+       constantly becomes visible.
+
+       An approved charge is its OWN payment, with its own reference, and never
+       touches `payment`, `stage` or the receipt number. The original payment is
+       a settled fact a client may have filed; rewriting it to be larger would
+       make that receipt a lie. See controllers/jobIssueController.js. */
+    issues: [
+      {
+        kind: {
+          type: String,
+          enum: ['missed_service', 'client_absent', 'wrong_address', 'could_not_complete',
+            'scope_changed', 'unsafe', 'other'],
+          required: true,
+        },
+        /* In the worker's own words. Optional on most kinds and the only
+           content on `other`, so it is what an admin actually reads. */
+        note: { type: String, trim: true, maxlength: 1000 },
+        raisedAt: Date,
+        raisedBy: {
+          id: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker' },
+          name: String,
+          workerNumber: String,
+        },
+        /* `missed_service` only, and it comes from the CATALOGUE rather than a
+           text box: a catalogue name is something an admin can price against
+           the same service on other jobs and a client recognises from what
+           they booked; a typed one is an argument waiting to happen. */
+        service: {
+          id: { type: mongoose.Schema.Types.ObjectId, ref: 'Service' },
+          name: String,
+        },
+        amount: { type: Number, min: 0 },
+        status: {
+          type: String,
+          enum: ['open', 'approved', 'rejected', 'paid'],
+          default: 'open',
+        },
+        decided: {
+          by: String,
+          at: Date,
+          note: { type: String, trim: true, maxlength: 500 },
+        },
+        /* Its OWN payment, with its own `-X<base36>` reference. It never
+           touches `payment`, `stage` or the receipt number — see the note
+           above. */
+        charge: {
+          reference: { type: String, index: true },
+          checkoutUrl: String,
+          requestedAt: Date,
+          paidAt: Date,
+          channel: String,
+          gatewayReference: String,
+        },
+      },
+    ],
+
+
+    /* ── THE WORKER'S OWN ADJUSTMENT, CAPPED ────────────────────────────────
+     *
+     * "This job is smaller than the trip to it."
+     *
+     * The price grid is EBUTECH's published expectation for a normal instance
+     * of a job in a kind of building, and it is a STALE number: cable prices
+     * move, a band set in January is read in June, and the grid cannot know
+     * that this ₦9,000 socket job is forty minutes across Port Harcourt in
+     * traffic. Without a way to say so, a worker's only options are to decline
+     * — leaving the client with nobody — or to take it and settle it on the
+     * doorstep, which is the conversation the estimate exists to prevent.
+     *
+     * Bolt's shape: ONE proposal, CAPPED, with a reason, and the CLIENT accepts
+     * before anybody travels. The cap is what makes a worker-set figure
+     * acceptable without a human checking each one, and the gate on travelling
+     * is what makes "the client accepts first" true rather than aspirational —
+     * see controllers/priceAdjustmentController.js.
+     */
+    priceAdjustment: {
+      amount: { type: Number, min: 0 },
+      /* Shown to the client, and required. It is the only thing they have to
+         decide on: "₦3,000 more" is a demand, "this is 40 minutes out and the
+         job is one socket" is something somebody can agree with. */
+      reason: { type: String, trim: true, maxlength: 300 },
+      status: { type: String, enum: ['proposed', 'accepted', 'declined'] },
+      proposedAt: Date,
+      decidedAt: Date,
+      by: {
+        id: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker' },
+        name: String,
+        workerNumber: String,
+      },
+    },
+
+    /* ── MONEY ASKED FOR WHILE SOMEBODY IS IN THE BUILDING ──────────────────
+     *
+     * A worker who arrives at a solar job and finds there is no inverter on the
+     * wall needs ₦180,000 of hardware before anything can start. They cannot
+     * buy a client's battery out of their own pocket, and the only route open
+     * to them was to telephone the client and ask for a transfer — which is the
+     * single act every client is warned never to perform (rule 3) and is
+     * indistinguishable from the fraud the arrival code exists to catch.
+     *
+     * So: the worker raises a request, the CLIENT pays EBUTECH directly, and
+     * nothing is ever taken automatically. The control is not an admin on every
+     * one — the figure was agreed between the two of them in person, on
+     * arrival, before work started, which is how these jobs actually happen. It
+     * is that the client sees exactly what and why (itemised, for materials),
+     * pays it themselves, and that every request is a permanent record.
+     *
+     * An admin still stands in the middle for two cases, and only two: an
+     * amount far outside EBUTECH's own published band for this job
+     * (utils/estimator.js → withinBand), and a job already paid and closed,
+     * where there is no live negotiation left to protect the client.
+     *
+     * DISTINCT FROM `issues` BELOW. That array is for a job already finished
+     * and filed; this one is for a job in progress. Same product, different
+     * amount of trust available, so different rules. See
+     * controllers/paymentRequestController.js.
+     */
+    paymentRequests: [
+      {
+        purpose: {
+          type: String,
+          enum: ['materials', 'labour', 'extra_work', 'shortfall'],
+          required: true,
+        },
+        /* Snapshotted so a label EBUTECH rewords next year does not silently
+           relabel what a client already paid for. */
+        label: { type: String, trim: true },
+
+        /* THE ITEMISED LIST, and it is the most important field here.
+           "Pay ₦180,000" is a demand; "1 × 200Ah battery, 1 × 1.5kVA inverter,
+           4 × mounting rails" is an explanation a client can check, question
+           and recognise on a receipt. Required for materials. Per-line amounts
+           are optional on purpose — a worker reading a receipt in a shop
+           should not have to apportion VAT to tell EBUTECH what they bought. */
+        items: [
+          {
+            name: { type: String, trim: true, maxlength: 120 },
+            qty: { type: Number, default: 1, min: 1 },
+            amount: { type: Number, min: 0 },
+          },
+        ],
+
+        amount: { type: Number, required: true, min: 0 },
+
+        /* Required on everything except a FIRST materials request, whose item
+           list explains itself. A second materials request especially:
+           somebody has to say why the first was not enough, and that sentence
+           is the record the client and the admin both read. */
+        reason: { type: String, trim: true, maxlength: 600 },
+
+        /* A worker who did not collect the full agreed amount is standing
+           still on somebody else's time, so these sort to the top of an
+           admin's queue. */
+        urgent: { type: Boolean, default: false },
+
+        /* Materials. Until it is paid there is nothing to install, and both
+           the worker's screen and the client's say so rather than leaving two
+           people wondering why nothing is happening. */
+        blocksWork: { type: Boolean, default: false },
+
+        status: {
+          type: String,
+          enum: ['pending_admin', 'awaiting_payment', 'paid', 'rejected', 'cancelled'],
+          default: 'awaiting_payment',
+        },
+
+        raisedAt: Date,
+        cancelledAt: Date,
+        raisedBy: {
+          id: { type: mongoose.Schema.Types.ObjectId, ref: 'Worker' },
+          name: String,
+          workerNumber: String,
+        },
+
+        /* Only populated where it needed a desk. `becauseOver` and
+           `becauseSettled` record WHY it landed there, so an admin opening it
+           does not have to work that out for themselves. */
+        review: {
+          required: Boolean,
+          becauseOver: Number,
+          becauseSettled: Boolean,
+          by: String,
+          at: Date,
+          note: String,
+        },
+
+        /* Its OWN payment, with its own `-P<base36>` reference. It never
+           touches `payment`, `stage` or the receipt number: a materials
+           payment is not the job being paid for, and folding it in would make
+           the client's receipt for the job say something untrue. */
+        charge: {
+          reference: { type: String, index: true },
+          checkoutUrl: String,
+          requestedAt: Date,
+          paidAt: Date,
+          channel: String,
+          gatewayReference: String,
+        },
+      },
+    ],
+
+    /* ── WHAT THE CLIENT SAID WENT WRONG ────────────────────────────────────
+     *
+     * A worker could report seven kinds of problem. A client could report none.
+     * Their only route was the support number at the bottom of an email, which
+     * puts the complaint in somebody's call log and nowhere near the booking it
+     * is about — so the admin reading the job cannot see it, and the client has
+     * no idea whether anything happened.
+     *
+     * REFUNDS ARE MANUAL AND STAY MANUAL. A client saying "I was overcharged"
+     * is making a claim about what happened in a building, and software cannot
+     * adjudicate that: the figure might be right and the memory wrong, the
+     * materials might genuinely have cost it, or somebody might have collected
+     * cash on top — which is a conduct matter, not a refund. Each needs a
+     * person to read the job.
+     *
+     * So `decision` records what EBUTECH decided, and `decision.refundSent` is
+     * a SEPARATE second step somebody ticks once the transfer has actually
+     * left Paystack. Splitting them is the point: collapsing the two would
+     * make this record claim money has moved when nobody has sent anything.
+     * See controllers/clientReportController.js.
+     */
+    clientReports: [
+      {
+        kind: {
+          type: String,
+          enum: ['overpaid', 'charged_for_work_not_done', 'asked_for_cash', 'work_quality',
+            'damage', 'conduct', 'other'],
+          required: true,
+        },
+        /* In the client's own words, and required. The whole advantage over the
+           phone line is that the complaint ends up ON the booking. */
+        note: { type: String, trim: true, maxlength: 1500 },
+        amount: { type: Number, min: 0 },
+        status: {
+          type: String,
+          enum: ['open', 'resolved', 'declined'],
+          default: 'open',
+        },
+        raisedAt: Date,
+        decision: {
+          outcome: { type: String, enum: ['refund', 'upheld', 'declined'] },
+          refundAmount: { type: Number, min: 0 },
+          /* What the client is told. Required, because "declined" with no
+             explanation is the version of this that loses a customer who was
+             right. */
+          note: { type: String, trim: true, maxlength: 1500 },
+          by: String,
+          at: Date,
+          /* The money half, kept apart from the decision half on purpose. */
+          refundSent: { type: Boolean, default: false },
+          refundSentAt: Date,
+          refundSentBy: String,
+          refundReference: String,
+        },
+      },
+    ],
+
 
     // Workers who turned this job down, so the admin can see the history and
     // reassignment doesn't hand it straight back to the same person.

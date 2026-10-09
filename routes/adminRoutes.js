@@ -10,6 +10,7 @@ const contactController = require('../controllers/contactController');
 const testimonialController = require('../controllers/testimonialController');
 const siteContentController = require('../controllers/siteContentController');
 const serviceCatalogController = require('../controllers/serviceCatalogController');
+const servicePriceController = require('../controllers/servicePriceController');
 const professionController = require('../controllers/professionController');
 const workerController = require('../controllers/workerController');
 const workerPayoutAccount = require('../controllers/workerPayoutAccountController');
@@ -17,6 +18,9 @@ const workerRecord = require('../controllers/workerRecordController');
 const applicationController = require('../controllers/professionalApplicationController');
 const adminWalletController = require('../controllers/adminWalletController');
 const paymentController = require('../controllers/paymentController');
+const jobIssueController = require('../controllers/jobIssueController');
+const paymentRequestController = require('../controllers/paymentRequestController');
+const clientReportController = require('../controllers/clientReportController');
 const payoutController = require('../controllers/payoutController');
 const { protect, restrictTo } = require('../middleware/auth');
 const {
@@ -161,6 +165,63 @@ router.get('/professions', protect, professionController.adminList);
 router.post('/professions', protect, restrictTo('admin'), professionController.create);
 router.patch('/professions/:id', protect, restrictTo('admin'), professionController.update);
 router.delete('/professions/:id', protect, restrictTo('admin'), professionController.remove);
+
+/* ── Decide a worker's report ────────────────────────────────────────────────
+ * The human in the middle. Approving a `missed_service` is what creates the
+ * client's payment request — a worker cannot bill anybody on their own, which
+ * is the whole reason this endpoint exists rather than the worker's one doing
+ * it directly.
+ *
+ * `protect` and not `restrictTo('admin')`: a sub-admin dispatches jobs all day
+ * and is exactly who should be answering these. Every decision is recorded with
+ * the deciding admin's email either way.
+ */
+router.post('/inquiries/:id/issues/:issueId/decide', protect, jobIssueController.decideIssue);
+
+/* ── Decide a payment request that needed a desk ─────────────────────────────
+ * Only the ones that reached here: an amount far outside EBUTECH's own band
+ * for the job, or a job already paid and closed. The rest went straight to the
+ * client, because the figure was agreed with them in person and they pay it
+ * themselves — see controllers/paymentRequestController.js.
+ *
+ * `protect` and not `restrictTo('admin')`, same as the issue decision above: a
+ * sub-admin dispatching jobs all day is exactly who should be answering these,
+ * and every decision records who made it.
+ */
+router.post('/inquiries/:id/payment-requests/:requestId/decide', protect, paymentRequestController.decideRequest);
+
+/* ── Answer a client who said something went wrong ───────────────────────────
+ * Records the decision and tells the client. MOVES NO MONEY: `refund-sent` is
+ * a separate step somebody ticks once the transfer has actually left Paystack,
+ * and keeping those apart is what stops this record claiming money has moved
+ * when nobody has sent anything. See controllers/clientReportController.js.
+ */
+router.post('/inquiries/:id/reports/:reportId/decide', protect, clientReportController.decideReport);
+router.post('/inquiries/:id/reports/:reportId/refund-sent', protect, clientReportController.markRefundSent);
+
+/* ── THE PRICE GRID ──────────────────────────────────────────────────────────
+ *
+ * What each service costs in each kind of building — "full building wiring" in
+ * a home is not the same job as in a school, so a price against the service
+ * alone is wrong for nearly everybody who reads it.
+ *
+ * READING is open to any admin: a sub-admin dispatching a job needs to see
+ * what EBUTECH quoted the client. WRITING is main-admin only, like the
+ * catalogue it prices — a band is a commercial commitment, and it also sets
+ * the ceiling under which a worker can bill a client with nobody approving it
+ * (utils/estimator.js → withinBand), so widening a band quietly widens that
+ * ceiling. That is not a dispatch decision.
+ */
+router.get('/property-types', protect, servicePriceController.listPropertyTypes);
+router.post('/property-types', protect, restrictTo('admin'), servicePriceController.createPropertyType);
+router.patch('/property-types/:id', protect, restrictTo('admin'), servicePriceController.updatePropertyType);
+router.delete('/property-types/:id', protect, restrictTo('admin'), servicePriceController.deletePropertyType);
+
+router.get('/price-grid', protect, servicePriceController.getGrid);
+router.get('/price-grid/coverage', protect, servicePriceController.getCoverage);
+router.put('/price-grid/cell', protect, restrictTo('admin'), servicePriceController.putCell);
+router.post('/price-grid/bulk', protect, restrictTo('admin'), servicePriceController.bulkCells);
+router.post('/price-grid/import', protect, restrictTo('admin'), servicePriceController.importGrid);
 
 // Sync the live catalogue to the built-in master list (main-admin only).
 router.post('/services/sync', protect, restrictTo('admin'), serviceCatalogController.syncCatalogueFromMaster);

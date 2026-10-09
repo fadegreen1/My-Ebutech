@@ -1606,3 +1606,170 @@ body.role-subadmin .subadmin-note {
 @media (prefers-color-scheme: dark) {
   .badge-off { background: rgba(245,158,11,0.16); color: #f6bd52; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE PRICE GRID
+   ══════════════════════════════════════════════════════════════════════════
+   A few hundred cells, and the whole page is shaped around somebody sitting
+   down and filling them: a dense table they can tab across, a coverage strip
+   that shows the hole shrinking, and an "all buildings" column for the common
+   case where a service costs the same everywhere small. */
+.pg-lead {
+  margin: 0 0 16px; font-size: 13.5px; line-height: 1.65;
+  color: var(--text-secondary, #666); max-width: 78ch;
+}
+
+/* ── Coverage ──────────────────────────────────────────────────────────────
+   Not a vanity metric. "Start with the top 20 services" is an intention until
+   something says which 20 are missing, and this is the thing somebody watches
+   move while they work. */
+.pg-cover {
+  margin: 0 0 20px; padding: 14px 16px;
+  border: 1px solid var(--border, #e5e5e5); border-radius: 10px;
+  background: var(--surface-2, #fafafa);
+}
+.pg-cover-bar {
+  height: 6px; margin-bottom: 11px; border-radius: 999px;
+  background: var(--border, #e5e5e5); overflow: hidden;
+}
+.pg-cover-bar > span {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--gold, #c5a047); transition: width .4s ease;
+}
+.pg-cover-t { margin: 0 0 4px; font-size: 13px; line-height: 1.6; color: var(--text-secondary, #666); }
+.pg-jump {
+  background: none; border: 0; padding: 0 2px; cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--gold-dark, #a8842f); text-decoration: underline;
+}
+
+.pg-meta {
+  display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline;
+  margin-bottom: 12px; font-size: 13px; color: var(--text-secondary, #666);
+}
+.pg-meta strong { font-size: 14.5px; color: var(--text, #1a1a1a); }
+
+.pg-table { min-width: 760px; }
+.pg-table th.pg-svc {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--surface, #fff); text-align: left;
+  min-width: 190px; font-size: 13.5px; font-weight: 650;
+}
+.pg-table thead th { font-size: 12px; white-space: nowrap; }
+.pg-cell, .pg-table td.pg-all { padding: 7px 8px; vertical-align: top; }
+/* A priced cell reads differently from an empty one at a glance, which is how
+   somebody scanning a row of twenty finds the gap. */
+.pg-cell.is-set { background: rgba(197, 160, 71, .07); }
+
+.pg-band { display: flex; gap: 5px; }
+.pg-in {
+  width: 74px; min-width: 0; padding: 7px 8px;
+  border: 1px solid var(--border, #e5e5e5); border-radius: 7px;
+  background: var(--surface, #fff); color: var(--text, #1a1a1a);
+  /* 16px, never less: this page is opened on a phone often enough, and iOS
+     zooms the whole viewport on focus below that. */
+  font: inherit; font-size: 16px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pg-in:focus { outline: none; border-color: var(--gold, #c5a047); }
+.pg-in::placeholder { color: var(--text-faint, #aaa); font-size: 13px; }
+.pg-typ {
+  display: block; margin-top: 4px; font-size: 11.5px; color: var(--text-secondary, #666);
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+.pg-off, .pg-rem {
+  display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase;
+  background: var(--border, #e5e5e5); color: var(--text-secondary, #666);
+}
+.pg-rem { background: rgba(197, 160, 71, .18); color: var(--gold-dark, #a8842f); }
+
+/* The column that does most of the work. A socket costs the same in a shop as
+   in a house, so one band across twenty buildings is one action. */
+.pg-table .pg-all {
+  border-left: 2px solid var(--border, #e5e5e5);
+  min-width: 190px; white-space: nowrap;
+}
+.pg-applyall { margin-top: 6px; }
+
+/* ── Property types ───────────────────────────────────────────────────────── */
+.pg-types { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.pg-type {
+  padding: 13px 14px; border: 1px solid var(--border, #e5e5e5); border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.pg-type.is-off { opacity: .55; }
+.pg-type-n { display: block; font-size: 14.5px; font-weight: 650; color: var(--text, #1a1a1a); }
+.pg-type-c { display: block; margin-top: 3px; font-size: 12px; color: var(--text-secondary, #666); }
+.pg-type-h { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary, #666); }
+.pg-type-x {
+  margin-top: 9px; padding: 5px 11px; min-height: 32px;
+  background: none; border: 1px solid var(--border, #e5e5e5); border-radius: 999px;
+  font: inherit; font-size: 12.5px; color: var(--text-secondary, #666); cursor: pointer;
+}
+.pg-type-x:hover { color: var(--text, #1a1a1a); border-color: var(--gold, #c5a047); }
+.pg-addtype { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+.pg-addtype .form-input { flex: 1 1 200px; min-width: 0; }
+
+@media (max-width: 720px) {
+  .pg-table th.pg-svc { position: static; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MONEY ASKED FOR ON A JOB · WHAT THE CLIENT REPORTED
+   ══════════════════════════════════════════════════════════════════════════
+   Both sit on the BOOKING rather than in a queue of their own, because an
+   admin answering a figure or a complaint needs the job in front of them: who
+   was assigned, what was booked, what EBUTECH quoted, what has already been
+   asked for. A separate inbox would make somebody answer with none of that. */
+.amr-h {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 700; margin: 0 0 14px;
+}
+.amr-wrap { display: grid; gap: 12px; }
+.amr {
+  padding: 14px 16px; border: 1px solid var(--border, #e5e5e5); border-radius: 10px;
+  background: var(--surface-2, #fafafa);
+}
+/* "Someone asked me to pay them directly" is the one report here that is about
+   conduct rather than a figure, and it is the behaviour the whole payment flow
+   exists to remove. It does not get the same weight as a dispute over ₦5,000. */
+.amr.is-grave { border-color: #f0b4b4; background: #fff8f8; }
+.amr-top {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+}
+.amr-what { font-size: 14.5px; font-weight: 650; color: var(--text, #1a1a1a); }
+.amr-amt {
+  font-size: 16px; font-weight: 800; white-space: nowrap;
+  font-variant-numeric: tabular-nums; color: var(--text, #1a1a1a);
+}
+.amr-urg, .amr-blk {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase;
+}
+.amr-urg { background: #fee2e2; color: #9a2b2b; }
+.amr-blk { background: #fef3c7; color: #92400e; }
+.amr-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px;
+  font-size: 12px; color: var(--gray-light, #999);
+}
+.amr-items { list-style: none; margin: 11px 0 0; padding: 0; }
+.amr-items li {
+  display: flex; justify-content: space-between; gap: 14px;
+  padding: 5px 0; border-bottom: 1px dashed var(--border, #e5e5e5);
+  font-size: 13px; color: var(--text-secondary, #666);
+}
+.amr-items li:last-child { border-bottom: 0; }
+.amr-items li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amr-why { margin: 10px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--text-secondary, #666); }
+.amr-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.amr-act .form-input { font-size: 16px; }   /* 16px floor: iOS zooms below it */
+.amr-amt-in { width: 120px; flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.amr-note-in { flex: 1 1 220px; min-width: 0; }
+.amr-out { flex: 1 1 240px; min-width: 0; }
+/* What the decision DOES, said beside the button that does it. These two
+   buttons email a client and tell a worker; an admin should not have to
+   remember which. */
+.amr-hint {
+  margin: 9px 0 0; font-size: 12px; line-height: 1.6; color: var(--gray-light, #999);
+  max-width: 76ch;
+}

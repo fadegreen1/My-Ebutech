@@ -420,10 +420,129 @@
     syncExtras();
   }
 
-  if (extrasBox) extrasBox.addEventListener('change', syncExtras);
+  if (extrasBox) extrasBox.addEventListener('change', function () { syncExtras(); refreshEstimate(); });
   /* Changing the MAIN service rebuilds the list, because the main one must not
      also be offered as an extra — and whatever was already ticked survives it. */
-  if (serviceSelect) serviceSelect.addEventListener('change', renderExtras);
+  if (serviceSelect) serviceSelect.addEventListener('change', function () { renderExtras(); refreshEstimate(); });
+
+  /* ── WHAT WILL THIS COST ──────────────────────────────────────────────────
+     Every booking used to go out with no figure on it. A client found out what
+     the job cost when a worker was standing in their hallway, so the decision
+     to book was made blind and the first conversation on arrival was about
+     money.
+
+     Two things make this honest rather than a sales number: it is a RANGE, and
+     it says in the same breath that the exact figure is agreed in person. The
+     server writes that sentence (utils/estimator.js → estimateSentence) so
+     that no surface has to remember to say what an estimate is not.
+
+     PROPERTY TYPE CHANGES IT, which is the whole point — full building wiring
+     in a bungalow is not the same job as in a school — so the picker is one of
+     the triggers.
+
+     Entirely best-effort: a failed estimate leaves the panel hidden and the
+     form works exactly as it did before. Nothing here can block a booking. */
+  const estimateWrap = document.getElementById('reqEstimate');
+  const estimateBody = document.getElementById('reqEstimateBody');
+  let estimateSeq = 0;
+  let estimateTimer = null;
+
+  function selectedServiceIds() {
+    const ids = [];
+    if (serviceSelect && serviceSelect.value) ids.push(serviceSelect.value);
+    chosenExtras().forEach(function (id) { if (ids.indexOf(id) === -1) ids.push(id); });
+    return ids;
+  }
+
+  async function runEstimate() {
+    if (!estimateWrap || !estimateBody) return;
+    const ids = selectedServiceIds();
+    if (!ids.length) { estimateWrap.classList.add('jw-hidden'); return; }
+
+    /* Last request wins. Ticking three services fires three of these and they
+       can come back out of order, which would leave the client reading the
+       price of a selection they no longer have. */
+    const mine = ++estimateSeq;
+    const propOpt = propertyTypeSelect && propertyTypeSelect.selectedOptions
+      && propertyTypeSelect.selectedOptions[0];
+    const propId = propOpt ? (propOpt.dataset.id || '') : '';
+
+    try {
+      const res = await fetch('/api/estimate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ serviceIds: ids, propertyTypeId: propId || undefined }),
+      });
+      if (!res.ok) throw new Error('estimate unavailable');
+      const json = await res.json();
+      if (mine !== estimateSeq) return;
+      const d = (json && json.data) || {};
+
+      /* An on-site job with no building picked yet gets the prompt rather than
+         a number, because a figure that changes the moment they choose reads
+         as a bait. */
+      if (d.propertyTypeRequired && !propId) {
+        estimateBody.textContent = 'Choose a property type and EBUTECH will show you the expected price.';
+        estimateWrap.classList.remove('jw-hidden');
+        return;
+      }
+      estimateBody.textContent = d.sentence || '';
+      estimateWrap.classList.toggle('jw-hidden', !d.sentence);
+    } catch (err) {
+      if (mine !== estimateSeq) return;
+      estimateWrap.classList.add('jw-hidden');
+    }
+  }
+
+  /* Debounced: ticking four extras is one question, not four. */
+  function refreshEstimate() {
+    if (estimateTimer) clearTimeout(estimateTimer);
+    estimateTimer = setTimeout(runEstimate, 220);
+  }
+
+  /* ── THE PROPERTY TYPES COME FROM THE DATABASE ────────────────────────────
+     They used to be four arrays in the page and a fifth copy in a validator
+     whitelist, with a comment reading "MUST stay in sync with". The options
+     rendered server-side are now a FALLBACK — if this fetch fails the form
+     still submits and the server resolves the label by name — and the ids this
+     attaches are what put the booking in the right cell of the price grid. */
+  async function loadPropertyTypes() {
+    if (!propertyTypeSelect) return;
+    const seg = (segmentInput && segmentInput.value) || '';
+    try {
+      const res = await fetch('/api/property-types' + (seg ? '?segment=' + encodeURIComponent(seg) : ''));
+      if (!res.ok) throw new Error('property types unavailable');
+      const json = await res.json();
+      const list = (json && json.data) || [];
+      if (!list.length) return;   // keep the server-rendered fallback
+
+      const previous = propertyTypeSelect.value;
+      const first = propertyTypeSelect.options[0];
+      propertyTypeSelect.innerHTML = '';
+      propertyTypeSelect.appendChild(first || new Option('Property Type *', '', true, true));
+      list.forEach(function (t) {
+        const opt = document.createElement('option');
+        /* The VALUE stays the name, so everything that reads this select —
+           including the saved-address prefill, which matches on text — keeps
+           working. The id rides along in a data attribute. */
+        opt.value = t.name;
+        opt.textContent = t.name;
+        opt.dataset.id = t.id;
+        if (t.hint) opt.title = t.hint;
+        propertyTypeSelect.appendChild(opt);
+      });
+      if (previous) {
+        const match = Array.prototype.find.call(propertyTypeSelect.options,
+          function (o) { return o.value === previous; });
+        if (match) propertyTypeSelect.value = previous;
+      }
+    } catch (err) {
+      /* The fallback options are already in the page. Nothing to do. */
+    }
+  }
+
+  if (propertyTypeSelect) propertyTypeSelect.addEventListener('change', refreshEstimate);
+  loadPropertyTypes();
 
   function preselectCategoryFromURL() {
     try {
@@ -659,6 +778,14 @@
       fd.append('segment', (segmentInput && segmentInput.value) || 'general');
       const propertyType = propertyTypeSelect.value;
       if (propertyType) fd.append('propertyType', propertyType);
+      /* The id too, where the list came from the API, so the booking lands in
+         the right cell of the price grid without the server having to match a
+         label by name. The name is still sent and still resolves on its own —
+         this is the precise route, not the only one. */
+      const propSel = propertyTypeSelect.selectedOptions && propertyTypeSelect.selectedOptions[0];
+      if (propSel && propSel.dataset && propSel.dataset.id) {
+        fd.append('propertyTypeId', propSel.dataset.id);
+      }
       const preferredDate = document.getElementById('reqDate').value;
       if (preferredDate) fd.append('preferredDate', preferredDate);
       fd.append('message', document.getElementById('reqMessage').value.trim());

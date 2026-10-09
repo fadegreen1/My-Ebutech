@@ -112,6 +112,17 @@ exports.contactFormRules = [
   body('propertyType').optional({ checkFalsy: true }).trim()
     .isIn(ALLOWED_PROPERTY_TYPES)
     .withMessage('Invalid property type selection'),
+  /* The id of a PropertyType, which is what the booking form sends now that
+     the list comes from the database rather than from four hardcoded arrays.
+     Only the SHAPE is checked here; the controller looks it up and takes the
+     NAME off the document it finds. That is the point: the name printed in the
+     admin email is then admin-authored rather than client-supplied, which is a
+     stronger guarantee than the whitelist above and the reason the whitelist
+     can stay frozen at the labels already in the wild rather than having to
+     grow every time an admin adds a type. */
+  body('propertyTypeId').optional({ checkFalsy: true }).trim()
+    .isMongoId()
+    .withMessage('Invalid property type selection'),
   body('preferredDate').optional({ checkFalsy: true })
     .isISO8601().withMessage('Please provide a valid preferred date').toDate(),
 

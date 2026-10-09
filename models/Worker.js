@@ -176,6 +176,35 @@ const workerSchema = new mongoose.Schema(
       avg: { type: Number, default: 0, min: 0, max: 5 },
       count: { type: Number, default: 0 },
     },
+    /* ── WHAT THIS WORKER HAS DONE, PER KIND OF WORK ──────────────────────
+     *
+     * `jobsCompleted` and `rating` above are a whole career summarised. For
+     * most of this roster that is the right summary, and it stops being right
+     * the moment one person covers two trades — which is the normal case here,
+     * and the entire point of `professions` and the Web Development graph.
+     *
+     * A client booking UI/UX design was being shown "214 jobs" that were all
+     * electrical. The number was true and the impression it gave was false.
+     *
+     * Written at the same two moments the global figures are and never
+     * anywhere else — the count when PAYMENT IS CONFIRMED, the rating when the
+     * client reviews. Read by the matcher's ranking and the admin's worker
+     * record. See utils/workerExperience.js.
+     */
+    byCategory: [
+      {
+        categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'ServiceCategory' },
+        /* A snapshot, refreshed on each job, so a renamed category stops being
+           wrong on the next one rather than staying wrong forever. */
+        name: String,
+        jobsCompleted: { type: Number, default: 0, min: 0 },
+        rating: {
+          avg: { type: Number, default: 0, min: 0, max: 5 },
+          count: { type: Number, default: 0, min: 0 },
+        },
+      },
+    ],
+
     jobsCompleted: { type: Number, default: 0 },
     // Declined assignments. A ranking signal: a worker who repeatedly turns
     // work down should surface below one who takes it.
@@ -339,7 +368,7 @@ workerSchema.methods.correctPin = async function (candidatePin) {
  * The hash is of a value nothing can be set to: PIN_RE allows only
  * alphanumerics, so no real PIN can ever match it.
  */
-const DUMMY_PIN_HASH = bcrypt.hashSync('  no such worker  ', 12);
+const DUMMY_PIN_HASH = bcrypt.hashSync('\x00 no such worker \x00', 12);
 workerSchema.statics.burnPinComparison = async function (candidatePin) {
   await bcrypt.compare(String(candidatePin), DUMMY_PIN_HASH);
   return false;

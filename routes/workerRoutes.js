@@ -7,6 +7,9 @@ const router = express.Router();
 
 const authController = require('../controllers/workerAuthController');
 const jobController = require('../controllers/workerJobController');
+const jobIssues = require('../controllers/jobIssueController');
+const paymentRequests = require('../controllers/paymentRequestController');
+const priceAdjustments = require('../controllers/priceAdjustmentController');
 const jobMessages = require('../controllers/jobMessageController');
 const payoutController = require('../controllers/payoutController');
 const payoutAccount = require('../controllers/workerPayoutAccountController');
@@ -130,6 +133,69 @@ router.post('/jobs/:id/complete', protectWorker, jobController.complete);
 router.get('/offers', protectWorker, jobController.getMyOffers);
 router.post('/jobs/:id/offer/accept', protectWorker, jobController.acceptOffer);
 router.post('/jobs/:id/offer/decline', protectWorker, jobController.declineOffer);
+
+/* ── Report an issue ─────────────────────────────────────────────────────────
+ * The worker's only way to say something went wrong. Six of the seven kinds
+ * are operational reports an admin needs to see; `missed_service` is a REQUEST
+ * for an additional charge, reviewed by a human before any client is billed.
+ * See controllers/jobIssueController.js for why that middle step is the whole
+ * design.
+ *
+ * Rate-limited: a report costs an admin's attention, and a worker hammering
+ * this is either a bug or somebody trying to bury a decision in noise. Generous
+ * enough that a bad day on site never hits it.
+ */
+const issueLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: { status: 'fail', message: 'Too many reports. Please contact EBUTECH support.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.get('/jobs/:id/issue-kinds', protectWorker, jobIssues.getIssueKinds);
+router.post('/jobs/:id/issues', protectWorker, issueLimiter, jobIssues.raiseIssue);
+
+/* ── Ask the client for money, during the job ────────────────────────────────
+ *
+ * Materials and equipment, workmanship, extra work agreed on site, or a balance
+ * that was not collected. The client pays EBUTECH directly and nothing is ever
+ * taken automatically; a request far outside EBUTECH's own band for the job, or
+ * on a job already settled, reaches an admin first. See
+ * controllers/paymentRequestController.js for why an admin is NOT on every one.
+ *
+ * Its own limiter, tighter than reports: this one puts a figure in front of a
+ * client, and a worker sending ten in an hour is a situation a person should
+ * look at rather than a flow to keep serving. Still well clear of a real day —
+ * materials once, workmanship once, and a correction is three.
+ */
+const paymentRequestLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  message: {
+    status: 'fail',
+    message: 'Too many payment requests. Please contact EBUTECH support — we will sort this out '
+      + 'with you rather than over the client.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.get('/jobs/:id/payment-purposes', protectWorker, paymentRequests.getPurposes);
+router.post('/jobs/:id/payment-requests', protectWorker, paymentRequestLimiter, paymentRequests.raiseRequest);
+/* Cancelling shares the limiter deliberately: "ask, cancel, ask, cancel" is the
+   same pressure on a client as asking repeatedly, and should meet the same
+   ceiling. */
+router.post('/jobs/:id/payment-requests/:requestId/cancel', protectWorker, paymentRequestLimiter, paymentRequests.cancelRequest);
+
+/* ── "This job is smaller than the trip to it." ───────────────────────────────
+ * One capped proposal per job, at `assigned` only, with a reason the client
+ * reads. Nobody travels until the client accepts — enforced in `on-my-way`,
+ * not merely hidden in a UI. See controllers/priceAdjustmentController.js.
+ *
+ * Shares the payment-request limiter: both put a figure in front of a client,
+ * and should meet the same ceiling.
+ */
+router.post('/jobs/:id/adjustment', protectWorker, paymentRequestLimiter, priceAdjustments.propose);
+
 
 // ── EBUCHAT ─────────────────────────────────────────────────────────────────
 // The inbox. Declared before the :id route below so it cannot be captured as

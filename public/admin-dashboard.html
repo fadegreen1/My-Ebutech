@@ -71,6 +71,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
         Services
       </button>
+      <button class="nav-item" data-tab="prices">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        Prices
+      </button>
       <div class="nav-divider"></div>
       <button class="nav-item" data-tab="settings">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
@@ -393,6 +397,57 @@
       </div>
 
       <!-- ══ SETTINGS TAB ══ -->
+      <!--
+        THE PRICE GRID. "Full building wiring" in a two-bedroom flat is an
+        afternoon; in a secondary school it is a fortnight. Same words,
+        different job — so a price against the service alone is wrong for
+        nearly everybody who reads it, and the grid is keyed on the building.
+
+        BUILT TO BE FILLED, because a grid nobody can fill is the same as not
+        having built it. The coverage strip says what is still missing, one
+        band can be applied across several building types in a single action,
+        and a spreadsheet can be pasted straight in.
+      -->
+      <div class="tab-panel" id="tab-prices">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Price bands</h2>
+            <div class="toolbar">
+              <select id="priceCategory" class="form-input" style="min-width:220px"></select>
+              <button class="btn btn-secondary btn-sm" id="priceImportBtn" data-admin-only
+                      title="Paste rows from a spreadsheet">Paste from a spreadsheet</button>
+            </div>
+          </div>
+          <div class="panel-card-body">
+            <p class="pg-lead">
+              What EBUTECH expects a job to cost, per kind of building. Clients see the band on
+              the booking form and on their tracker, and it is the figure a worker's on-site
+              request is measured against — so a band here is a commercial commitment, not a note.
+            </p>
+            <div id="priceCoverage" class="pg-cover"></div>
+            <div id="priceGrid" class="pg-wrap"></div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-top:18px">
+          <div class="panel-card-header"><h2>Property types</h2></div>
+          <div class="panel-card-body">
+            <p class="pg-lead">
+              The buildings the grid is keyed on. Clients pick one when they book, and the
+              booking form reads this list — adding one here puts it on every booking surface
+              with no release. A type with prices against it is hidden rather than deleted,
+              because bookings already taken refer to it by name.
+            </p>
+            <div id="propertyTypes" class="pg-types"></div>
+            <div class="pg-addtype" data-admin-only>
+              <input class="form-input" id="ptName" placeholder="Name, e.g. Filling Station" />
+              <input class="form-input" id="ptHint" placeholder="One line a client reads under it" />
+              <button class="btn btn-primary btn-sm" id="ptAdd">Add</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="tab-panel" id="tab-settings">
 
         <div class="settings-grid">

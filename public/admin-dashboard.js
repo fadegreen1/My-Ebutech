@@ -93,6 +93,10 @@ window.copyText = (text, label) => {
 // colour their surroundings use, which the <img> version could never do.
 const ICON_PATHS = {
   'check': '<path d="M20 6 9 17l-5-5"/>',
+  /* A NAIRA mark, not a dollar sign. This is a Nigerian product and every
+     figure in it is in naira; a $ on a money heading is simply the wrong
+     currency on the screen where currency matters most. */
+  'naira': '<path d="M6 4v16M18 4v16M4 9h16M4 15h16M7 4l10 16"/>',
   'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
   'clipboard-list': '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
   'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
@@ -274,6 +278,7 @@ const TAB_TITLES = {
   ebupay:       'EBUPAY Wallets',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
+  prices:       'Price bands',
   settings:     'Settings',
 };
 
@@ -289,6 +294,7 @@ function switchTab(tab) {
   if (tab === 'ebupay')       loadWallets();
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     { loadCatalogue(); loadProfessions(); }
+  if (tab === 'prices')       initPrices();
   if (tab === 'reports')      initReports();
   if (tab === 'settings')     populateSettings();
   // Close sidebar on mobile
@@ -652,6 +658,15 @@ window.openRequestModal = async (id) => {
         <div class="detail-item"><div class="detail-label">State</div><div class="detail-value">${esc(r.state)}</div></div>
         <div class="detail-item"><div class="detail-label">Booked From</div><div class="detail-value">${segmentBadge(r.segment)}</div></div>
         <div class="detail-item"><div class="detail-label">Property Type</div><div class="detail-value">${esc(r.propertyType || '—')}</div></div>
+        ${r.estimate && r.estimate.typical ? `
+        <div class="detail-item"><div class="detail-label">EBUTECH estimate</div>
+          <div class="detail-value" title="What the client was shown when they booked. Snapshotted — not today's price grid.">
+            <strong>${fmtNaira(r.estimate.typical)}</strong>
+            <span style="color:var(--gray-light);font-size:12px;"> (${fmtNaira(r.estimate.min)}–${fmtNaira(r.estimate.max)})</span>
+            ${r.estimate.basis === 'partial' ? '<span style="color:#92400e;font-size:12px;display:block;">part of this booking is priced on site</span>' : ''}
+            ${r.estimate.excludesMaterials ? '<span style="color:#92400e;font-size:12px;display:block;">excludes materials</span>' : ''}
+          </div>
+        </div>` : ''}
         <div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(r.address || (r.isRemote ? 'Remote — delivered online' : '—'))}</div></div>
         <div class="detail-item"><div class="detail-label">Preferred Date</div><div class="detail-value">${r.preferredDate ? fmtDate(r.preferredDate) : '—'}</div></div>
         <div class="detail-item"><div class="detail-label">Submitted</div><div class="detail-value">${fmtTime(r.createdAt)}</div></div>
@@ -673,6 +688,9 @@ window.openRequestModal = async (id) => {
         </div>
         ${attachmentsHtml}
       </div>
+
+      ${moneyOnJobHtml(r)}
+      ${clientReportsHtml(r)}
 
       <div class="modal-divider"></div>
       <h4 style="font-size:14px;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px;">
@@ -2933,3 +2951,502 @@ window.startRefund = async (reference, most) => {
 boot();
 
 })();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// THE PRICE GRID
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// "Full building wiring" in a two-bedroom flat is an afternoon; in a secondary
+// school it is a fortnight. Same words, different job — so a price against the
+// service alone is wrong for nearly everybody who reads it, and the grid is
+// keyed on the building.
+//
+// THIS PAGE IS SHAPED AROUND FILLING IT, because a grid nobody can fill is the
+// same as not having built it. There are a few hundred cells. So:
+//
+//   · the whole category arrives in ONE request and renders as a table
+//   · a row's band can be set ACROSS every building in one action, which is
+//     the common case — a socket costs the same in a shop as in a house
+//   · a spreadsheet pastes straight in
+//   · the coverage strip says what is still missing, so "start with the top 20
+//     services" is a worklist rather than an intention
+//
+// Writing is main-admin only: a band is a commercial commitment AND it sets the
+// ceiling under which a worker can bill a client with nobody approving it, so
+// widening a band quietly widens that ceiling.
+
+const pgState = { categories: [], categoryId: null, grid: null, loading: false, types: [] };
+
+function pgNaira(n) {
+  return n || n === 0 ? '₦' + Number(n).toLocaleString('en-NG') : '—';
+}
+
+async function initPrices() {
+  await Promise.all([pgLoadCategories(), pgLoadTypes(), pgLoadCoverage()]);
+}
+
+async function pgLoadCategories() {
+  try {
+    const res = await api('GET', '/admin/services/tree');
+    pgState.categories = (res.data || []).map((c) => ({ id: c._id, name: c.name }));
+    const sel = document.getElementById('priceCategory');
+    if (!sel) return;
+    sel.innerHTML = pgState.categories
+      .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    if (!pgState.categoryId && pgState.categories.length) pgState.categoryId = pgState.categories[0].id;
+    sel.value = pgState.categoryId || '';
+    await pgLoadGrid();
+  } catch (err) {
+    toast(err.message || 'Could not load the catalogue', 'error');
+  }
+}
+
+async function pgLoadGrid() {
+  const host = document.getElementById('priceGrid');
+  if (!host || !pgState.categoryId) return;
+  host.innerHTML = '<p class="pg-lead">Loading…</p>';
+  try {
+    const res = await api('GET', '/admin/price-grid?categoryId=' + encodeURIComponent(pgState.categoryId));
+    pgState.grid = res.data;
+    pgRenderGrid();
+  } catch (err) {
+    host.innerHTML = `<p class="pg-lead">${esc(err.message || 'Could not load the grid')}</p>`;
+  }
+}
+
+function pgRenderGrid() {
+  const host = document.getElementById('priceGrid');
+  const g = pgState.grid;
+  if (!host || !g) return;
+
+  if (!g.rows.length) {
+    host.innerHTML = '<p class="pg-lead">No services in this category yet.</p>';
+    return;
+  }
+
+  /* A CELL IS TWO INPUTS, not a dialog. Opening a modal per cell would be a
+     few hundred modals; the whole point of a table is that somebody can work
+     across it with a keyboard. */
+  const header = '<tr><th class="pg-svc">Service</th>'
+    + g.columns.map((c) => `<th>${esc(c.name)}</th>`).join('')
+    + '<th class="pg-all">All buildings</th></tr>';
+
+  const rows = g.rows.map((r) => {
+    const cells = r.cells.map((c) => {
+      const id = `${r.serviceId}|${c.propertyTypeId || 'null'}`;
+      return `<td class="pg-cell${c.priced ? ' is-set' : ''}">
+        <div class="pg-band">
+          <input class="pg-in" data-cell="${esc(id)}" data-k="min" inputmode="numeric"
+                 value="${c.priced ? c.min : ''}" placeholder="low" aria-label="Lowest price for ${esc(r.name)} in a ${esc(c.propertyTypeName)}" />
+          <input class="pg-in" data-cell="${esc(id)}" data-k="max" inputmode="numeric"
+                 value="${c.priced ? c.max : ''}" placeholder="high" aria-label="Highest price for ${esc(r.name)} in a ${esc(c.propertyTypeName)}" />
+        </div>
+        ${c.priced ? `<span class="pg-typ">${pgNaira(c.typical)}</span>` : ''}
+      </td>`;
+    }).join('');
+    /* The "all buildings" column writes one band to every column in the row.
+       Most services are flat across small buildings and only diverge at
+       school or factory scale, so this is the gesture an admin makes over and
+       over — and typing it twenty times is how a grid stays empty. */
+    return `<tr data-svc="${esc(r.serviceId)}">
+      <th class="pg-svc">${esc(r.name)}${r.isActive ? '' : ' <span class="pg-off">off</span>'}${r.remote ? ' <span class="pg-rem">remote</span>' : ''}</th>
+      ${cells}
+      <td class="pg-all">
+        <div class="pg-band">
+          <input class="pg-in" data-all="${esc(r.serviceId)}" data-k="min" inputmode="numeric" placeholder="low" aria-label="Lowest price for ${esc(r.name)} in every building" />
+          <input class="pg-in" data-all="${esc(r.serviceId)}" data-k="max" inputmode="numeric" placeholder="high" aria-label="Highest price for ${esc(r.name)} in every building" />
+        </div>
+        <button class="btn btn-secondary btn-sm pg-applyall${offClass()}" data-apply-all="${esc(r.serviceId)}">Apply to all</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  host.innerHTML = `
+    <div class="pg-meta">
+      <strong>${esc(g.category.name)}</strong>
+      <span>${g.coverage.priced} of ${g.coverage.total} cells priced</span>
+      ${g.category.remote ? '<span class="pg-rem">Remote — no building, one price each</span>' : ''}
+    </div>
+    <div class="table-scroll"><table class="data-table pg-table">
+      <thead>${header}</thead><tbody>${rows}</tbody>
+    </table></div>
+    <p class="pg-lead">Type a low and a high figure and tab out — it saves on its own.
+      Empty both to clear a cell. The typical price is the midpoint unless you set one.</p>`;
+
+  host.querySelectorAll('[data-cell]').forEach((el) => {
+    el.addEventListener('change', () => pgSaveCell(el.dataset.cell));
+  });
+  host.querySelectorAll('[data-apply-all]').forEach((el) => {
+    el.addEventListener('click', () => pgApplyAll(el.dataset.applyAll));
+  });
+}
+
+function pgPair(selector) {
+  const min = document.querySelector(`${selector}[data-k="min"]`);
+  const max = document.querySelector(`${selector}[data-k="max"]`);
+  return {
+    minAmount: min ? min.value.replace(/[^\d]/g, '') : '',
+    maxAmount: max ? max.value.replace(/[^\d]/g, '') : '',
+  };
+}
+
+async function pgSaveCell(cellId) {
+  if (!isMainAdmin()) { toast('Only a main admin can change prices', 'error'); return; }
+  const [serviceId, propertyTypeId] = String(cellId).split('|');
+  const band = pgPair(`[data-cell="${cellId}"]`);
+  /* Half a band is a typo in progress, not an instruction — wait for the
+     second figure rather than refusing and clearing what they typed. */
+  if ((band.minAmount && !band.maxAmount) || (!band.minAmount && band.maxAmount)) return;
+  try {
+    await api('PUT', '/admin/price-grid/cell', {
+      serviceId,
+      propertyTypeId: propertyTypeId === 'null' ? null : propertyTypeId,
+      minAmount: band.minAmount,
+      maxAmount: band.maxAmount,
+    });
+    toast(band.minAmount ? 'Saved' : 'Cleared');
+    await Promise.all([pgLoadGrid(), pgLoadCoverage()]);
+  } catch (err) {
+    toast(err.message || 'Could not save that', 'error');
+  }
+}
+
+async function pgApplyAll(serviceId) {
+  if (!isMainAdmin()) { toast('Only a main admin can change prices', 'error'); return; }
+  const band = pgPair(`[data-all="${serviceId}"]`);
+  if (!band.minAmount || !band.maxAmount) {
+    toast('Enter a low and a high figure first', 'error');
+    return;
+  }
+  const ids = (pgState.grid.columns || []).map((c) => c.id);
+  try {
+    const res = await api('POST', '/admin/price-grid/bulk', {
+      serviceId, propertyTypeIds: ids, minAmount: band.minAmount, maxAmount: band.maxAmount,
+    });
+    const d = res.data || {};
+    toast(`${d.saved} saved${d.failed ? `, ${d.failed} refused` : ''}`);
+    if (d.failed && (d.problems || []).length) {
+      // Named, not counted. "3 refused" is not something anybody can act on.
+      toast((d.problems[0].reason || 'One cell was refused'), 'error', 6000);
+    }
+    await Promise.all([pgLoadGrid(), pgLoadCoverage()]);
+  } catch (err) {
+    toast(err.message || 'Could not save those', 'error');
+  }
+}
+
+async function pgLoadCoverage() {
+  const host = document.getElementById('priceCoverage');
+  if (!host) return;
+  try {
+    const res = await api('GET', '/admin/price-grid/coverage');
+    const d = res.data || {};
+    const t = d.totals || { priced: 0, total: 0 };
+    const pct = t.total ? Math.round((t.priced / t.total) * 100) : 0;
+    const worst = (d.categories || []).filter((c) => c.total > c.priced).slice(0, 4);
+    host.innerHTML = `
+      <div class="pg-cover-bar"><span style="width:${pct}%"></span></div>
+      <p class="pg-cover-t"><strong>${t.priced} of ${t.total}</strong> prices set across
+        ${d.propertyTypes} building types.</p>
+      ${worst.length
+        ? `<p class="pg-cover-t">Most still to do:
+            ${worst.map((c) => `<button class="pg-jump" data-jump="${esc(c.categoryId)}">${esc(c.name)} (${c.total - c.priced})</button>`).join(' ')}</p>`
+        : '<p class="pg-cover-t">Every service is priced for every building.</p>'}`;
+    host.querySelectorAll('[data-jump]').forEach((el) => {
+      el.addEventListener('click', () => {
+        pgState.categoryId = el.dataset.jump;
+        const sel = document.getElementById('priceCategory');
+        if (sel) sel.value = el.dataset.jump;
+        pgLoadGrid();
+      });
+    });
+  } catch (err) {
+    host.innerHTML = '';
+  }
+}
+
+async function pgLoadTypes() {
+  const host = document.getElementById('propertyTypes');
+  if (!host) return;
+  try {
+    const res = await api('GET', '/admin/property-types');
+    pgState.types = res.data || [];
+    host.innerHTML = pgState.types.map((t) => `
+      <div class="pg-type${t.isActive ? '' : ' is-off'}">
+        <span class="pg-type-n">${esc(t.icon || '')} ${esc(t.name)}</span>
+        <span class="pg-type-c">${t.pricedServices} priced</span>
+        ${t.hint ? `<span class="pg-type-h">${esc(t.hint)}</span>` : ''}
+        <button class="pg-type-x${offClass()}" data-pt-toggle="${esc(t.id)}"
+                data-active="${t.isActive ? '1' : ''}">${t.isActive ? 'Hide' : 'Show'}</button>
+      </div>`).join('');
+    host.querySelectorAll('[data-pt-toggle]').forEach((el) => {
+      el.addEventListener('click', async () => {
+        if (!isMainAdmin()) { toast('Only a main admin can change these', 'error'); return; }
+        try {
+          await api('PATCH', '/admin/property-types/' + encodeURIComponent(el.dataset.ptToggle),
+            { isActive: !el.dataset.active });
+          await Promise.all([pgLoadTypes(), pgLoadGrid(), pgLoadCoverage()]);
+        } catch (err) { toast(err.message || 'Could not change that', 'error'); }
+      });
+    });
+  } catch (err) {
+    host.innerHTML = `<p class="pg-lead">${esc(err.message || 'Could not load these')}</p>`;
+  }
+}
+
+/* Paste from a spreadsheet. Matched by NAME, because the thing an admin has in
+   front of them is a spreadsheet of names — asking them to paste ObjectIds is
+   asking them not to use it. Unmatched rows come back listed rather than
+   silently dropped: a price that quietly did not import is a client quoted
+   nothing. */
+async function pgImport() {
+  if (!isMainAdmin()) { toast('Only a main admin can change prices', 'error'); return; }
+  const text = window.prompt(
+    'Paste rows — one per line, tab or comma separated:\n\n'
+    + 'Service, Property type, low, high, typical (optional), note (optional)\n\n'
+    + 'Changing sockets, Home / House, 8000, 15000\n'
+    + 'Full building wiring, School, 600000, 1200000, 850000\n\n'
+    + 'Use "Remote" as the property type for web work.',
+  );
+  if (!text) return;
+  try {
+    const res = await api('POST', '/admin/price-grid/import', { text });
+    const d = res.data || {};
+    toast(`${d.saved} imported${d.failed ? `, ${d.failed} could not be` : ''}`);
+    (d.problems || []).slice(0, 3).forEach((p) => toast(p.reason || 'A row was refused', 'error', 7000));
+    await Promise.all([pgLoadGrid(), pgLoadCoverage()]);
+  } catch (err) {
+    toast(err.message || 'Could not import that', 'error');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const sel = document.getElementById('priceCategory');
+  if (sel) {
+    sel.addEventListener('change', () => { pgState.categoryId = sel.value; pgLoadGrid(); });
+  }
+  const imp = document.getElementById('priceImportBtn');
+  if (imp) imp.addEventListener('click', pgImport);
+  const add = document.getElementById('ptAdd');
+  if (add) {
+    add.addEventListener('click', async () => {
+      if (!isMainAdmin()) { toast('Only a main admin can add these', 'error'); return; }
+      const name = (document.getElementById('ptName') || {}).value || '';
+      const hint = (document.getElementById('ptHint') || {}).value || '';
+      if (!name.trim()) { toast('Give it a name', 'error'); return; }
+      try {
+        await api('POST', '/admin/property-types', { name: name.trim(), hint: hint.trim() });
+        document.getElementById('ptName').value = '';
+        document.getElementById('ptHint').value = '';
+        toast('Added');
+        await Promise.all([pgLoadTypes(), pgLoadGrid(), pgLoadCoverage()]);
+      } catch (err) { toast(err.message || 'Could not add that', 'error'); }
+    });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MONEY ASKED FOR ON A JOB, AND WHAT THE CLIENT SAID WENT WRONG
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Both live on the booking, not on a queue of their own, and that is the
+// decision: a request for money and a complaint are facts ABOUT A JOB, and an
+// admin answering either needs the job in front of them — who was assigned,
+// what was booked, what EBUTECH quoted, what has already been asked for. A
+// separate inbox would make somebody answer a figure with none of that.
+//
+// Only requests that reached a desk can be decided here. The rest went straight
+// to the client, because the figure was agreed with them in person and they pay
+// it themselves — see controllers/paymentRequestController.js.
+
+const REQ_STATE = {
+  pending_admin: ['Waiting on you', '#92400e', '#fef3c7'],
+  awaiting_payment: ['With the client', '#1e40af', '#dbeafe'],
+  paid: ['Paid', '#166534', '#dcfce7'],
+  rejected: ['Not approved', '#6b7280', '#f3f4f6'],
+  cancelled: ['Withdrawn', '#6b7280', '#f3f4f6'],
+};
+
+function reqPill(status) {
+  const [label, fg, bg] = REQ_STATE[status] || [status, '#6b7280', '#f3f4f6'];
+  return `<span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;
+    font-weight:800;letter-spacing:.3px;color:${fg};background:${bg};">${esc(label)}</span>`;
+}
+
+function moneyOnJobHtml(r) {
+  const list = (r.paymentRequests || []);
+  const adj = r.priceAdjustment;
+  if (!list.length && !(adj && adj.status)) return '';
+
+  /* WAITING ON YOU FIRST, and urgent above that. A worker with an unanswered
+     request is standing still on somebody else's time; a list in the order it
+     was created buries that under the ones already settled. */
+  const order = { pending_admin: 0, awaiting_payment: 1, paid: 2, rejected: 3, cancelled: 4 };
+  const sorted = list.slice().sort((a, b) => (order[a.status] - order[b.status])
+    || (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
+
+  const rows = sorted.map((q) => `
+    <div class="amr">
+      <div class="amr-top">
+        <span class="amr-what">${esc(q.label || q.purpose)}
+          ${q.urgent ? '<span class="amr-urg">urgent</span>' : ''}
+          ${q.blocksWork ? '<span class="amr-blk">work is waiting</span>' : ''}</span>
+        <span class="amr-amt">${fmtNaira(q.amount)}</span>
+      </div>
+      <div class="amr-meta">
+        ${reqPill(q.status)}
+        <span>${esc(q.raisedBy || 'the professional')}${q.raisedAt ? ' · ' + fmtTime(q.raisedAt) : ''}</span>
+      </div>
+      ${(q.items || []).length ? `<ul class="amr-items">${q.items.map((i) => `
+        <li><span>${Number(i.qty) > 1 ? esc(String(i.qty)) + ' × ' : ''}${esc(i.name)}</span>
+        <span>${i.amount ? fmtNaira(i.amount) : ''}</span></li>`).join('')}</ul>` : ''}
+      ${q.reason ? `<p class="amr-why"><strong>Why:</strong> ${esc(q.reason)}</p>` : ''}
+      ${q.reviewNote ? `<p class="amr-why"><strong>Your note:</strong> ${esc(q.reviewNote)}</p>` : ''}
+      ${q.status === 'pending_admin' ? `
+        <div class="amr-act">
+          <input class="form-input amr-amt-in" id="reqAmt-${esc(q.id)}" inputmode="numeric"
+                 value="${q.amount}" aria-label="Amount to approve" />
+          <input class="form-input amr-note-in" id="reqNote-${esc(q.id)}"
+                 placeholder="A note (the worker sees this)" aria-label="Note" />
+          <button class="btn btn-primary btn-sm" onclick="decideRequest('${esc(r._id)}','${esc(q.id)}',true)">Approve</button>
+          <button class="btn btn-secondary btn-sm" onclick="decideRequest('${esc(r._id)}','${esc(q.id)}',false)">Refuse</button>
+        </div>
+        <p class="amr-hint">Your figure is the one the client is asked for. Approving creates the
+          payment request and emails them; refusing tells the worker and the client never hears
+          about it.</p>` : ''}
+    </div>`).join('');
+
+  const adjHtml = adj && adj.status ? `
+    <div class="amr">
+      <div class="amr-top">
+        <span class="amr-what">Added to the price by the professional</span>
+        <span class="amr-amt">${fmtNaira(adj.amount)}</span>
+      </div>
+      <div class="amr-meta">
+        ${adj.status === 'proposed' ? reqPill('awaiting_payment') : reqPill(adj.status === 'accepted' ? 'paid' : 'rejected')}
+        <span>${adj.status === 'proposed' ? 'the client has not answered — nobody is travelling'
+          : adj.status === 'accepted' ? 'the client agreed' : 'the client said no'}</span>
+      </div>
+      ${adj.reason ? `<p class="amr-why"><strong>Why:</strong> ${esc(adj.reason)}</p>` : ''}
+      <p class="amr-hint">Capped at ${fmtNaira(adj.cap || 10000)}, once per job. There is nothing
+        for you to do here — the client decides.</p>
+    </div>` : '';
+
+  return `
+    <div class="modal-divider"></div>
+    <h4 class="amr-h">${icon('naira', 18)} Money asked for on this job</h4>
+    <div class="amr-wrap">${adjHtml}${rows}</div>`;
+}
+
+const REPORT_LABEL = {
+  overpaid: 'Charged more than agreed',
+  charged_for_work_not_done: 'Paid for work not done',
+  asked_for_cash: 'Asked to pay someone directly',
+  work_quality: 'Work not done properly',
+  damage: 'Something was damaged',
+  conduct: 'How they were treated',
+  other: 'Something else',
+};
+
+function clientReportsHtml(r) {
+  const list = (r.clientReports || []);
+  if (!list.length) return '';
+
+  const rows = list.map((c) => `
+    <div class="amr${c.kind === 'asked_for_cash' ? ' is-grave' : ''}">
+      <div class="amr-top">
+        <span class="amr-what">${esc(REPORT_LABEL[c.kind] || c.kind)}
+          ${c.kind === 'asked_for_cash' ? '<span class="amr-urg">conduct</span>' : ''}</span>
+        ${c.amount ? `<span class="amr-amt">${fmtNaira(c.amount)}</span>` : ''}
+      </div>
+      <div class="amr-meta">
+        ${reqPill(c.status === 'open' ? 'pending_admin' : c.status === 'resolved' ? 'paid' : 'rejected')}
+        <span>${c.raisedAt ? fmtTime(c.raisedAt) : ''}</span>
+      </div>
+      ${c.note ? `<p class="amr-why">${esc(c.note)}</p>` : ''}
+      ${c.decision && c.decision.note
+        ? `<p class="amr-why"><strong>Answered:</strong> ${esc(c.decision.note)}</p>` : ''}
+      ${c.decision && c.decision.outcome === 'refund' ? `
+        <p class="amr-why"><strong>Refund agreed:</strong> ${fmtNaira(c.decision.refundAmount)} —
+          ${c.decision.refundSent
+            ? `sent ${c.decision.refundSentAt ? fmtTime(c.decision.refundSentAt) : ''}`
+            : '<span style="color:#9a3412;font-weight:700;">NOT SENT YET</span>'}</p>
+        ${!c.decision.refundSent ? `
+        <div class="amr-act">
+          <input class="form-input amr-note-in" id="refRef-${esc(c.id)}"
+                 placeholder="Paystack refund reference (optional)" aria-label="Refund reference" />
+          <button class="btn btn-primary btn-sm" onclick="markRefundSent('${esc(r._id)}','${esc(c.id)}')">
+            I have sent it</button>
+        </div>
+        <p class="amr-hint">Make the transfer in Paystack first. Nothing here moves money —
+          this only records that it has gone.</p>` : ''}` : ''}
+      ${c.status === 'open' ? `
+        <div class="amr-act">
+          <select class="form-input amr-out" id="repOut-${esc(c.id)}" aria-label="Outcome">
+            <option value="upheld">They were right — sorted out</option>
+            <option value="refund">They were right — refund owed</option>
+            <option value="declined">No change needed</option>
+          </select>
+          <input class="form-input amr-amt-in" id="repRefund-${esc(c.id)}" inputmode="numeric"
+                 value="${c.amount || ''}" placeholder="Refund ₦" aria-label="Refund amount" />
+          <input class="form-input amr-note-in" id="repNote-${esc(c.id)}"
+                 placeholder="What you found — the client reads this" aria-label="Your answer" />
+          <button class="btn btn-primary btn-sm" onclick="decideReport('${esc(r._id)}','${esc(c.id)}')">Answer</button>
+        </div>
+        <p class="amr-hint">The client is emailed your note, so write it for them. A decision with
+          no explanation is worse than no answer. Refunds are never automatic — choosing "refund
+          owed" records it and tells them; you still make the transfer by hand.</p>` : ''}
+    </div>`).join('');
+
+  return `
+    <div class="modal-divider"></div>
+    <h4 class="amr-h">${icon('triangle-alert', 18)} What the client reported</h4>
+    <div class="amr-wrap">${rows}</div>`;
+}
+
+async function decideRequest(inquiryId, requestId, approve) {
+  const amt = (document.getElementById('reqAmt-' + requestId) || {}).value || '';
+  const note = (document.getElementById('reqNote-' + requestId) || {}).value || '';
+  try {
+    await api('POST', `/admin/inquiries/${inquiryId}/payment-requests/${requestId}/decide`, {
+      approve, amount: approve ? amt.replace(/[^\d]/g, '') : undefined, note,
+    });
+    toast(approve ? 'Approved — the client has been asked' : 'Refused — the worker has been told');
+    openRequestModal(inquiryId);
+  } catch (err) {
+    toast(err.message || 'Could not record that', 'error');
+  }
+}
+window.decideRequest = decideRequest;
+
+async function decideReport(inquiryId, reportId) {
+  const outcome = (document.getElementById('repOut-' + reportId) || {}).value || '';
+  const note = (document.getElementById('repNote-' + reportId) || {}).value || '';
+  const refund = (document.getElementById('repRefund-' + reportId) || {}).value || '';
+  if (note.trim().length < 5) {
+    toast('Say what you found — the client reads this', 'error');
+    return;
+  }
+  try {
+    const res = await api('POST', `/admin/inquiries/${inquiryId}/reports/${reportId}/decide`, {
+      outcome, note, refundAmount: outcome === 'refund' ? refund.replace(/[^\d]/g, '') : undefined,
+    });
+    toast((res && res.message) || 'Recorded and the client has been told', 'success', 6000);
+    openRequestModal(inquiryId);
+  } catch (err) {
+    toast(err.message || 'Could not record that', 'error');
+  }
+}
+window.decideReport = decideReport;
+
+async function markRefundSent(inquiryId, reportId) {
+  const ref = (document.getElementById('refRef-' + reportId) || {}).value || '';
+  try {
+    await api('POST', `/admin/inquiries/${inquiryId}/reports/${reportId}/refund-sent`, { reference: ref });
+    toast('Recorded as sent');
+    openRequestModal(inquiryId);
+  } catch (err) {
+    toast(err.message || 'Could not record that', 'error');
+  }
+}
+window.markRefundSent = markRefundSent;

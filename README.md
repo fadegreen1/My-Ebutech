@@ -1730,6 +1730,41 @@ internals never appear.
 
 ---
 
+## Prices, and money asked for mid-job
+
+Three things landed together, and they depend on each other.
+
+**Price bands.** `models/ServicePrice.js` is a grid of **service × property
+type**. "Full building wiring" in a two-bedroom flat is an afternoon; in a
+secondary school it is a fortnight — so a price against the service alone is
+wrong for nearly everybody who reads it. Managed in the admin panel's **Prices**
+tab, which is built around filling a few hundred cells: one band across every
+building in a single action, a spreadsheet paste, and a coverage worklist.
+
+**It starts empty, deliberately.** A made-up band quotes a client a number
+EBUTECH never agreed to. An unpriced cell never borrows one — the client reads
+"we will confirm on site", which is what they were told before any of this
+existed. Remote work (web development) prices against `propertyType: null` and
+is never asked which building it is in.
+
+**Payment requests.** A worker on site can ask the client for money —
+materials (itemised, required), workmanship, extra work, or a balance they did
+not collect. **The client pays EBUTECH and nothing is ever taken
+automatically.** There is no admin on every request, because the figure was
+agreed in person on arrival; an admin stands in the middle only when the amount
+is far outside EBUTECH's own band for the job, or the job is already paid and
+closed. See the header of `controllers/paymentRequestController.js` for the
+full reasoning — it is the load-bearing decision in this part of the product.
+
+**Refunds are manual and will stay manual.** There is no refund API call
+anywhere in this codebase. Deciding a refund and sending one are two separate
+acts; see `controllers/clientReportController.js`.
+
+Verified by `scripts/check-price-bands.js`, `scripts/check-work-payments.js` and
+`scripts/check-pay-flow.js` (a real browser at 360px, driving the worker's
+stepped flow end to end). Each was mutation-tested — break one rule, and the
+check has to catch it.
+
 ## Keeping the docs true
 
 These three files ARE the memory of this project — sessions start cold and read

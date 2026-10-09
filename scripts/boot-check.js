@@ -28,8 +28,22 @@ app.get('/api/testimonials', (q, r) => r.json(ok([])));
 app.get('/api/site-content', (q, r) => r.json(ok({})));
 app.all(/^\/api\/.*/, (q, r) => r.json(ok([], { total: 0 })));
 
+/* This harness builds its OWN express app, so it does NOT get app.js's
+   res.locals middleware. Anything the shared partials read has to be supplied
+   here or every page 500s on a ReferenceError — which is what happened when the
+   footer's scroll banner started choosing its destination from `LINKS`. Take
+   the real object rather than a literal, so a link added to siteConfig is
+   covered here without anybody remembering to come back. */
+const siteConfig = require(path.join(ROOT, 'utils', 'siteConfig'));
 const render = (view, locals) => (q, r) => r.render(view, Object.assign({
   title: 'T', desc: 'D', active: '', mode: 'personal', segment: 'general',
+  LINKS: siteConfig.LINKS,
+  currentPath: q.path,
+  siteOrigin: 'https://example.test',
+  socialProfiles: siteConfig.SOCIAL_PROFILES,
+  isClientAuthed: false,
+  clientName: '',
+  heroVer: '1',
 }, locals || {}));
 app.get('/book-a-service', render('pages/book-a-service'));
 app.get('/apply', render('pages/apply'));

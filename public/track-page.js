@@ -159,14 +159,24 @@
         (data.appointmentDate ? '<p class="track-appt">Scheduled for <strong>' + esc(fmtDate(data.appointmentDate)) + '</strong></p>' : '') +
         '<p class="track-updated">Submitted ' + esc(fmtDate(data.createdAt)) + '</p>' +
       '</div>' +
+      /* THE ADJUSTMENT FIRST, above everything. It is the only panel on this
+         page that blocks the job until it is answered — nobody travels on a
+         price the client has not agreed to — so it must not sit below a
+         payment panel somebody has to scroll past. */
+      adjustmentSection(data) +
       arrivalSection(data) +
+      estimateSection(data) +
       paymentSection(data) +
+      requestsSection(data) +
       ratingSection(data) +
+      reportSection(data) +
       cancelSection(data);
     result.hidden = false;
     wireRating(data);
     wireArrival(data);
     wireCancel(data);
+    wireAdjustment(data);
+    wireReport(data);
   }
 
   /* ── Arrival code ────────────────────────────────────────────────────────
@@ -290,6 +300,304 @@
   }
 
   function naira(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
+
+
+  /* ── WHAT EBUTECH SAID THIS WOULD COST ───────────────────────────────────
+     Here from the moment the booking exists, which means it is on screen while
+     a professional is being chosen and still there while somebody is on the
+     way — the Bolt shape: you know the fare before you accept the driver.
+
+     The SENTENCE is written server-side (utils/estimator.js) and says what the
+     figure is and what it is not in one breath. Those two facts arriving
+     separately is how an estimate becomes a grievance, so this renders the
+     sentence rather than composing one from the numbers. */
+  function estimateSection(data) {
+    var e = data.estimate;
+    if (!e || !e.typical) return '';
+    /* Once the real bill exists there is no reason to keep showing a guess
+       beside it — two figures on one screen is a client working out which one
+       they owe. */
+    if (data.payment && (data.payment.status === 'paid' || data.payment.status === 'pending')) return '';
+    return '<div class="track-card track-est">' +
+      '<div class="track-est-head">' +
+        '<span class="track-est-label">EBUTECH estimate</span>' +
+        '<span class="track-est-amt">' + naira(e.typical) + '</span>' +
+      '</div>' +
+      (e.min && e.max && e.min !== e.max
+        ? '<p class="track-est-range">usually ' + naira(e.min) + ' – ' + naira(e.max) + '</p>'
+        : '') +
+      '<p class="track-est-note">' + esc(e.sentence || '') + '</p>' +
+    '</div>';
+  }
+
+  /* ── THE WORKER HAS ASKED ABOUT THE PRICE ────────────────────────────────
+     The one thing on this page that BLOCKS the job until the client answers:
+     nobody travels on an adjusted price they have not agreed to. So it sits
+     above everything else and leads with the reason, because the reason is the
+     whole of what is being decided on — a panel showing only a figure asks
+     somebody to agree to nothing. */
+  function adjustmentSection(data) {
+    var a = data.priceAdjustment;
+    if (!a || a.status !== 'proposed') return '';
+    return '<div class="track-card track-adj" id="adjBox">' +
+      '<span class="track-adj-label">Your answer is needed</span>' +
+      '<h4 class="track-adj-title">' +
+        esc((data.assignedWorker && data.assignedWorker.name
+          ? data.assignedWorker.name.split(' ')[0]
+          : 'Your professional')) +
+        ' has asked to add ' + naira(a.amount) + '</h4>' +
+      '<p class="track-adj-why">' + esc(a.reason || '') + '</p>' +
+      '<p class="track-adj-note">Nobody is travelling until you answer, and you can say no — ' +
+        'the original price stands if you do. ' + naira(a.cap || 10000) + ' is the most a ' +
+        'professional can ever add, and they can only ask once.</p>' +
+      '<label class="track-adj-mail" for="adjEmail">Confirm the email on this booking</label>' +
+      '<input class="form-input" id="adjEmail" type="email" inputmode="email" ' +
+        'autocomplete="email" placeholder="you@example.com" />' +
+      '<div class="track-adj-acts">' +
+        '<button class="btn btn-primary" id="adjYes">Accept ' + naira(a.amount) + '</button>' +
+        '<button class="btn btn-ghost" id="adjNo">No thanks</button>' +
+      '</div>' +
+      '<p class="track-adj-msg" id="adjMsg" role="status"></p>' +
+    '</div>';
+  }
+
+  /* ── MONEY THE PROFESSIONAL HAS ASKED FOR ────────────────────────────────
+     The itemised list is the point of this whole panel. "Pay ₦180,000" is a
+     demand a client cannot evaluate; "1 × 200Ah battery, 1 × 1.5kVA inverter,
+     4 × mounting rails" is something they can check against a shop price,
+     question on the spot, and recognise later on a receipt.
+
+     `pending_admin` rows are shown too. A worker who has told the client "I
+     have sent it" and a client who sees nothing is the worst version of this,
+     so the panel says EBUTECH is checking it rather than showing nothing. */
+  function requestsSection(data) {
+    var list = (data.paymentRequests || []).filter(function (r) {
+      return r.status !== 'cancelled' && r.status !== 'rejected';
+    });
+    if (!list.length) return '';
+
+    var STATE = {
+      pending_admin: ['EBUTECH is checking this', 'is-wait'],
+      awaiting_payment: ['To pay', 'is-due'],
+      paid: ['Paid', 'is-ok'],
+    };
+
+    return '<div class="track-card track-reqs">' +
+      '<div class="pay-head"><span class="pay-head-label">Payments on this job</span></div>' +
+      list.map(function (r) {
+        var st = STATE[r.status] || [r.status, ''];
+        return '<div class="treq">' +
+          '<div class="treq-top">' +
+            '<span class="treq-what">' + esc(r.label || r.purpose) + '</span>' +
+            '<span class="treq-amt">' + naira(r.amount) + '</span>' +
+          '</div>' +
+          '<span class="treq-st ' + st[1] + '">' + esc(st[0]) + '</span>' +
+          ((r.items || []).length
+            ? '<ul class="treq-items">' + r.items.map(function (i) {
+              return '<li><span>' + (Number(i.qty) > 1 ? esc(String(i.qty)) + ' × ' : '') +
+                esc(i.name) + '</span>' +
+                (Number(i.amount) > 0 ? '<span>' + naira(i.amount) + '</span>' : '') + '</li>';
+            }).join('') + '</ul>'
+            : '') +
+          (r.reason ? '<p class="treq-why">' + esc(r.reason) + '</p>' : '') +
+          (r.blocksWork && r.status !== 'paid'
+            ? '<p class="treq-note">Work starts as soon as this is paid.</p>' : '') +
+          (r.status === 'awaiting_payment' && r.checkoutUrl
+            ? '<a class="btn btn-primary pay-btn" href="' + esc(r.checkoutUrl) + '">Pay ' +
+              naira(r.amount) + '</a>'
+            : '') +
+        '</div>';
+      }).join('') +
+      /* Once per panel rather than once per request: the warning has to be
+         read, and five copies of it is five things nobody reads. */
+      '<p class="pay-warn">These are collected by EBUTECH. Never pay a worker or a personal ' +
+        'account directly, and if anyone asks you to, tell us.</p>' +
+    '</div>';
+  }
+
+  /* ── TELLING EBUTECH SOMETHING WENT WRONG ────────────────────────────────
+     A worker could report seven kinds of problem; a client could report none,
+     and their only route was a phone number at the bottom of an email — which
+     puts the complaint in a call log and nowhere near the booking.
+
+     Collapsed by default. It is not an invitation; it is a door that is there
+     when somebody needs it, and a complaint form open on a screen somebody is
+     happy with reads as EBUTECH expecting trouble. */
+  function reportSection(data) {
+    var answered = (data.reports || []).filter(function (r) { return r.status !== 'open'; });
+    var open = (data.reports || []).filter(function (r) { return r.status === 'open'; });
+
+    var answers = answered.map(function (r) {
+      return '<div class="trep-ans">' +
+        '<span class="trep-ans-h">' + esc(r.label || r.kind) + '</span>' +
+        (r.answer ? '<p>' + esc(r.answer) + '</p>' : '') +
+        (r.refundAmount
+          ? '<p class="trep-ans-money">Refund agreed: <strong>' + naira(r.refundAmount) +
+            '</strong>. It goes back to the account you paid from, usually within 3–5 working ' +
+            'days. We will never ask you for your bank details.</p>'
+          : '') +
+      '</div>';
+    }).join('');
+
+    var pending = open.length
+      ? '<p class="trep-open">EBUTECH is looking at what you reported. We will email you.</p>'
+      : '';
+
+    return '<div class="track-card track-report">' +
+      answers + pending +
+      '<details class="trep">' +
+        '<summary>Something wrong with this job?</summary>' +
+        '<div class="trep-body">' +
+          '<label for="repKind">What happened?</label>' +
+          '<select class="form-input" id="repKind"><option value="">Choose one</option></select>' +
+          '<label for="repNote">Tell us about it</label>' +
+          '<textarea class="form-input" id="repNote" rows="4" ' +
+            'placeholder="A sentence or two is enough."></textarea>' +
+          '<div class="trep-amt-wrap" id="repAmtWrap" hidden>' +
+            '<label for="repAmt">How much was wrong? (optional)</label>' +
+            '<input class="form-input" id="repAmt" type="text" inputmode="numeric" ' +
+              'placeholder="₦" />' +
+          '</div>' +
+          '<label for="repEmail">Confirm the email on this booking</label>' +
+          '<input class="form-input" id="repEmail" type="email" inputmode="email" ' +
+            'autocomplete="email" placeholder="you@example.com" />' +
+          '<button class="btn btn-primary" id="repSend">Send to EBUTECH</button>' +
+          '<p class="trep-note">A person reads every one of these. Where money is involved we ' +
+            'look at the job and what was charged on it, and we email you what we find — ' +
+            'refunds are never automatic.</p>' +
+          '<p class="trep-msg" id="repMsg" role="status"></p>' +
+        '</div>' +
+      '</details>' +
+    '</div>';
+  }
+
+  /** The client's answer to a capped adjustment. */
+  function wireAdjustment(data) {
+    var box = document.getElementById('adjBox');
+    if (!box) return;
+    var msg = document.getElementById('adjMsg');
+
+    function answer(accept) {
+      var email = (document.getElementById('adjEmail') || {}).value || '';
+      if (!email.trim()) {
+        msg.textContent = 'Please enter the email address this booking was made with.';
+        msg.className = 'track-adj-msg is-bad';
+        return;
+      }
+      msg.textContent = 'Sending…';
+      msg.className = 'track-adj-msg';
+      fetch('/api/contact/track/' + encodeURIComponent(data.code) + '/adjustment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accept: accept, email: email.trim() }),
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (!res.ok) {
+            msg.textContent = (res.j && res.j.message) || 'Could not send that.';
+            msg.className = 'track-adj-msg is-bad';
+            return;
+          }
+          msg.textContent = (res.j && res.j.message) || 'Thank you.';
+          msg.className = 'track-adj-msg is-ok';
+          /* Refetch, so the panel goes and the worker's state is current —
+             leaving an answered question on screen reads as nothing having
+             happened. */
+          setTimeout(function () { if (typeof lookup === 'function') lookup(data.code); }, 900);
+        })
+        .catch(function () {
+          msg.textContent = 'Could not reach EBUTECH. Please try again.';
+          msg.className = 'track-adj-msg is-bad';
+        });
+    }
+
+    var yes = document.getElementById('adjYes');
+    var no = document.getElementById('adjNo');
+    if (yes) yes.addEventListener('click', function () { answer(true); });
+    if (no) no.addEventListener('click', function () { answer(false); });
+  }
+
+  /** Reporting a problem. The kinds come from the server — the stage and
+   *  whether anything has been paid decide what applies. */
+  function wireReport(data) {
+    var send = document.getElementById('repSend');
+    var kindSel = document.getElementById('repKind');
+    if (!send || !kindSel) return;
+    var msg = document.getElementById('repMsg');
+    var amtWrap = document.getElementById('repAmtWrap');
+    var loaded = false;
+
+    function loadKinds() {
+      if (loaded) return;
+      loaded = true;
+      fetch('/api/contact/track/' + encodeURIComponent(data.code) + '/report-kinds')
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var kinds = (j && j.data && j.data.kinds) || [];
+          kinds.forEach(function (k) {
+            var o = document.createElement('option');
+            o.value = k.kind;
+            o.textContent = k.label;
+            o.dataset.needsAmount = k.needsAmount ? '1' : '';
+            o.dataset.hint = k.hint || '';
+            o.disabled = !!k.alreadyOpen;
+            kindSel.appendChild(o);
+          });
+        })
+        .catch(function () { /* the select stays with its placeholder */ });
+    }
+
+    /* Loaded when the panel is OPENED, not on every page render: most clients
+       never open it, and this is one request per booking view otherwise. */
+    var det = send.closest('details');
+    if (det) det.addEventListener('toggle', function () { if (det.open) loadKinds(); });
+
+    kindSel.addEventListener('change', function () {
+      var opt = kindSel.selectedOptions && kindSel.selectedOptions[0];
+      if (amtWrap) amtWrap.hidden = !(opt && opt.dataset.needsAmount);
+      var note = document.querySelector('#repNote');
+      if (note && opt && opt.dataset.hint) note.placeholder = opt.dataset.hint;
+    });
+
+    send.addEventListener('click', function () {
+      var kind = kindSel.value;
+      var note = (document.getElementById('repNote') || {}).value || '';
+      var email = (document.getElementById('repEmail') || {}).value || '';
+      var amt = (document.getElementById('repAmt') || {}).value || '';
+      if (!kind) { msg.textContent = 'Please choose what happened.'; msg.className = 'trep-msg is-bad'; return; }
+      if (note.trim().length < 10) {
+        msg.textContent = 'Please tell us a little more — a sentence or two.';
+        msg.className = 'trep-msg is-bad';
+        return;
+      }
+      if (!email.trim()) {
+        msg.textContent = 'Please enter the email address this booking was made with.';
+        msg.className = 'trep-msg is-bad';
+        return;
+      }
+      msg.textContent = 'Sending…';
+      msg.className = 'trep-msg';
+      fetch('/api/contact/track/' + encodeURIComponent(data.code) + '/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: kind, note: note.trim(), email: email.trim(),
+          amount: amt ? amt.replace(/[^\d]/g, '') : undefined,
+        }),
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          msg.textContent = (res.j && res.j.message) || (res.ok ? 'Thank you.' : 'Could not send that.');
+          msg.className = 'trep-msg ' + (res.ok ? 'is-ok' : 'is-bad');
+          if (res.ok) {
+            send.disabled = true;
+            document.getElementById('repNote').value = '';
+          }
+        })
+        .catch(function () {
+          msg.textContent = 'Could not reach EBUTECH. Please try again.';
+          msg.className = 'trep-msg is-bad';
+        });
+    });
+  }
 
   function paymentSection(data) {
     var p = data.payment;

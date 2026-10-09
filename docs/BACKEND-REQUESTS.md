@@ -5962,3 +5962,671 @@ A booking now sends five emails, not seven. **On the way** and the **rating
 request** are no longer emailed. Both already arrive as pushes the app routes,
 and the completion moment already asks for a rating in the ring, so nothing
 changes on screen — there are just two fewer messages.
+
+---
+
+# BUILT: a worker can report what went wrong (and bill for missed work)
+
+A worker could accept, travel, arrive, validate, finish and bill, and had
+nowhere to say the client was out, the address was wrong, the site was unsafe,
+or — the one that costs money — that they did work the booking never listed and
+have already been paid without it. All of that was happening on WhatsApp, or
+not at all.
+
+## The seven kinds
+
+`GET /api/worker/jobs/:id/issue-kinds` → which ones apply **right now**. The app
+must read this rather than hardcoding the list, because the stage decides.
+
+| kind | allowed stages | money |
+|---|---|---|
+| `missed_service` | `completed`, `awaiting_payment`, `paid`, `closed` | **yes** |
+| `client_absent` | `assigned`, `en_route`, `arrived` | no |
+| `wrong_address` | `assigned`, `en_route`, `arrived` | no |
+| `could_not_complete` | `arrived`, `in_progress` | no |
+| `scope_changed` | `arrived`, `in_progress` | no |
+| `unsafe` | **every stage, including `closed`** | no |
+| `other` | every stage | no |
+
+`unsafe` is deliberately ungated. Somebody reporting that they were threatened,
+or that a site was dangerous, must never meet a rule about when they were
+allowed to say so.
+
+Response:
+
+```json
+{ "status": "success", "data": {
+  "kinds": [{ "kind": "unsafe", "label": "The site or the situation was unsafe", "needsAmount": false }],
+  "alreadyBooked": ["<serviceId>", "..."],
+  "canRaiseMoneyRequest": true,
+  "windowDays": 7
+} }
+```
+
+## Raising one
+
+`POST /api/worker/jobs/:id/issues` — `{ kind, note?, serviceId?, amount? }`
+
+`serviceId` and `amount` are required for `missed_service` only. The service
+comes from **the catalogue**, never a text box: it must be active, belong to the
+booking's own category, and must not already be on the booking. A catalogue name
+is something an admin can price against the same service on other jobs and a
+client recognises from what they booked; a typed one is an argument.
+
+Refusals carry a machine-readable `code`:
+
+| code | status | means |
+|---|---|---|
+| `wrong_stage` | 409 | that report does not apply at this stage |
+| `already_booked` | 409 | that service is on the booking — it is what they were paid for |
+| `already_open` | 409 | one money request at a time, per booking |
+| `window_closed` | 409 | the job finished more than 7 days ago |
+| — | 422 | the service is not active, or belongs to another category |
+
+**Raising a `missed_service` bills nobody.** No reference is minted, the client
+is not told, and the status stays `open`. This case — unlike the on-site payment
+requests documented in the next section — happens on a job the client has
+already **paid and filed a receipt for**, so there is no live conversation to
+protect them. An admin reviews it.
+
+## Deciding one (admin)
+
+`POST /api/admin/inquiries/:id/issues/:issueId/decide` — `{ approve, amount?, note? }`
+
+Behind `protect`, **not** `restrictTo('admin')`: a sub-admin dispatches jobs all
+day and is exactly who should answer these. Every decision records the deciding
+admin's email either way.
+
+- The **admin's `amount` wins** where they give one. That is the normal case, not
+  the exception: the worker knows what they did, EBUTECH knows what it charges.
+- Approval mints its **own** reference, `EBU-XXXXXX-X<base36>`, and its own
+  Paystack checkout. It never touches `job.payment`, `job.stage` or the receipt
+  number — the client's filed receipt must not become a lie.
+- Approval stands even when Paystack is unavailable (rule 6); the log carries the
+  reference and the client can be collected from by hand.
+- The **worker is always told**, approved or refused. A request that vanishes
+  silently sends somebody back to ringing the client directly, which is the
+  behaviour this feature exists to replace.
+
+## `issue_decided` — a NEW worker push type · the app must route it
+
+```json
+{ "type": "issue_decided", "jobId": "<id>" }
+```
+
+Sent on rejection, on acknowledgement, on approval, and again when the client
+pays an approved charge. Rule 5: the title and body carry no amount, no service
+and no client detail — the app fetches the job and reads `issues[]`.
+
+## The worker's job payload now carries `issues[]`
+
+```json
+{ "id": "...", "kind": "missed_service", "label": "Did work that was not on the booking",
+  "note": "Fitted an extra socket", "service": { "id": "...", "name": "Changing sockets" },
+  "amount": 12000, "status": "open|approved|rejected|paid",
+  "raisedAt": "...", "raisedBy": "Musa Bello",
+  "decidedAt": null, "decisionNote": null,
+  "charge": null }
+```
+
+`charge` is `{ requestedAt, paidAt }` once approved — deliberately **not** the
+checkout URL, so the worker can see that EBUTECH asked without being able to
+chase it.
+
+## The client can add a service they forgot
+
+`POST /api/contact/track/:code/add-service` — `{ serviceId, email }`
+
+Email-checked, like `choose`, and for the same reason: the assigned worker holds
+the tracking code. Allowed **only while nobody is assigned** — the scope a worker
+accepted is the scope they accepted. Codes: `already_assigned`, `not_your_booking`.
+Goes through the same `resolveSelection` as a new booking, so the per-category
+cap, the belongs-to-this-category rule and the no-half-remote rule are enforced
+once, in one place.
+
+## Experience is now per category
+
+`Worker.byCategory[]` — `{ categoryId, name, jobsCompleted, rating { avg, count } }`.
+
+A worker with 214 electrical jobs was reading as experienced at UI/UX. The
+number was true and the impression was false. Written at the same two moments the
+global figures are — the count when **payment is confirmed**, the rating when the
+client reviews — and read by the matcher's ranking and the admin's worker record.
+
+**The candidate payload the client reads still carries the global figures**, so
+there is nothing for the app to change here. Narrowing what a client sees is a
+separate decision about how EBUTECH presents people.
+
+## Two bugs fixed while building this
+
+- The Paystack webhook answered a second time (`res.sendStatus(200)`) after
+  settling an additional charge, having already acknowledged up front. That
+  throws `ERR_HTTP_HEADERS_SENT` and logs a failure for a delivery that
+  succeeded. Every early exit in that handler now returns bare.
+- `scripts/boot-check.js` builds its own Express app and so never got
+  `res.locals.LINKS`. Every page carrying the footer 500'd **in the harness
+  only** — the real app was fine. The stub now takes the real `siteConfig`
+  object, so a link added there is covered without anybody remembering.
+
+---
+
+---
+
+# BUILT: price bands per service × property type — the client gets a number
+
+Every booking used to go out with no figure on it. The client found out what
+the job cost when a worker was standing in their hallway, so the decision to
+book was made blind and the first conversation on arrival was about money.
+
+**"Full building wiring" in a two-bedroom flat is an afternoon; in a secondary
+school it is a fortnight.** Same words, different job. So a price attached to
+the service alone is wrong for almost everybody who reads it — too high for the
+flat, and so far too low for the school that EBUTECH would have to walk it back
+on site. The missing variable is the building, and that is what the grid is
+keyed on.
+
+## `GET /api/property-types[?segment=residential]`
+
+```json
+{ "status": "success", "results": 21, "data": [
+  { "id": "...", "name": "Home / House", "slug": "home-house",
+    "hint": "A standard family house", "icon": "🏠" }
+] }
+```
+
+**This replaces four hardcoded lists.** They lived in
+`views/pages/book-a-service.ejs` (one per audience) and were mirrored by a
+whitelist in `middleware/validators.js` under a comment reading *"MUST stay in
+sync with"* — so a type added to one and not the other was either invisible on
+the form or rejected on submit. Exactly the trap the category segments were in
+before `utils/segmentRules.js` was retired.
+
+**The app should read this instead of holding a list.** An unknown or absent
+`segment` returns everything rather than nothing.
+
+### Aliases, and why the short labels still work
+
+The general form said `"Home"`; the residential one said `"Home / House"`. Both
+are on real bookings. A `PropertyType` therefore carries `aliases[]`, and a
+booking's free-text label resolves against name, slug **and** aliases. The
+alternative was a column per spelling in the price grid, each needing its own
+band and each a chance to disagree about what a house costs.
+
+## `POST /api/estimate` — `{ serviceIds: [...], propertyTypeId? }`
+
+```json
+{ "status": "success", "data": {
+  "basis": "banded",
+  "min": 88000, "max": 165000, "typical": 121500, "currency": "NGN",
+  "propertyTypeName": "Home / House",
+  "excludesMaterials": false,
+  "lines": [
+    { "serviceId": "...", "name": "Full building wiring", "priced": true,
+      "min": 80000, "max": 150000, "typical": 110000, "note": null,
+      "excludesMaterials": false },
+    { "serviceId": "...", "name": "CCTV installation", "priced": false,
+      "min": null, "max": null, "typical": null }
+  ],
+  "pricedCount": 1, "serviceCount": 2,
+  "sentence": "Expected: ₦121,500 (usually ₦88,000 – ₦165,000) for a home / house. This is EBUTECH's estimate, not a final bill: the exact figure is agreed with you in person before work starts.",
+  "propertyTypeRequired": true, "remote": false,
+  "categoryName": "Electrical Services"
+} }
+```
+
+### `basis` is the field that matters
+
+| value | means | what to show |
+|---|---|---|
+| `banded` | every line priced | the figure |
+| `partial` | some lines priced | the figure **and** that part is priced on site |
+| `none` | nothing priced | "EBUTECH will confirm the price with you on site" — **no number** |
+
+**An unpriced cell never borrows a number.** Not from another building type,
+not from the remote cell, not from a midpoint of nothing. A borrowed figure
+presented as this building's figure is worse than silence, because nobody
+checks a number that looks computed.
+
+### Render `sentence`, don't compose your own
+
+It is written server-side and deliberately says what the number is **and what
+it is not**, in one breath. Those two facts arriving separately is how an
+estimate becomes a grievance. It also carries the materials caveat — the
+inverter problem — where the band excludes hardware.
+
+### `propertyTypeRequired` tells the app whether to ask
+
+`false` for remote work. Web Development is delivered to an inbox: there is no
+building, so asking is a question with no honest answer, and a required field
+with no honest answer is one people put rubbish in. **Do not ask for a property
+type on a remote category**, and do not infer remoteness from a category name —
+this field is the answer.
+
+## The booking carries both
+
+`POST /api/contact` now accepts **`propertyTypeId`** alongside the existing
+free-text `propertyType`. Send both; the server prefers the id and falls back to
+resolving the label by name or alias, so an older build still lands in the right
+cell.
+
+Stored on the booking:
+
+- `propertyType` — the name, **still the field every existing reader uses**
+- `propertyTypeRef` — the id, the link to the grid (nullable: remote work,
+  `"Other"`, or an unrecognised label)
+- `estimate` — `{ basis, min, max, typical, excludesMaterials, quotedAt }`,
+  **snapshotted and never recomputed**, for the same reason `isRemote` is: an
+  admin repricing the catalogue in March must not rewrite what somebody agreed
+  to today.
+
+## The admin grid (reference — website only)
+
+| route | who |
+|---|---|
+| `GET /api/admin/price-grid?categoryId=` | any admin |
+| `GET /api/admin/price-grid/coverage` | any admin |
+| `PUT /api/admin/price-grid/cell` | main admin |
+| `POST /api/admin/price-grid/bulk` | main admin |
+| `POST /api/admin/price-grid/import` | main admin |
+| `GET/POST/PATCH/DELETE /api/admin/property-types` | read any · write main |
+
+`bulk` takes either `{ cells: [...] }` or **`{ serviceId, propertyTypeIds: [...], minAmount, maxAmount }`** — one band across several buildings in one call,
+which is the common move: a socket costs the same in a shop as in a house, and
+typing it twenty times is how a grid stays nine-tenths empty.
+
+Writing is main-admin only because a band is a commercial commitment **and** it
+sets the ceiling under which a worker can bill a client with nobody approving it
+(below). Widening a band quietly widens that ceiling.
+
+**No prices are seeded.** The grid starts empty on purpose: a made-up band
+quotes a client a number EBUTECH never agreed to.
+
+## The second job the band does: `withinBand`
+
+The estimate is the only number on a job that nobody standing in the building
+has an interest in — the client wants it low, the worker wants it high, and
+EBUTECH published it last month in the cold light of day. That makes it the
+right thing to measure an on-site payment request against:
+
+- **inside `estimate.max × 1.5`** → no permission needed
+- **beyond it** → an admin agrees first
+- **no band at all** → an absolute ceiling of ₦150,000 stands in
+
+Measured against the **whole job**, not one request: three requests of ₦40,000
+each on a ₦50,000 job is the pattern worth catching, and checking them one at a
+time never would. And against the booking's **snapshot**, not today's grid.
+
+---
+
+---
+
+# BUILT: a worker can ask the client for money, mid-job
+
+A worker who arrives at a solar job and finds no inverter on the wall needs
+₦180,000 of hardware before anything can start. They cannot buy a client's
+battery out of their own pocket, and the only route open to them was to
+telephone the client and ask for a transfer — **the single act every client is
+warned never to perform (rule 3)**, and indistinguishable from the fraud the
+arrival code exists to catch. An honest worker doing the only thing available
+to them looked exactly like a thief.
+
+## This is NOT the same thing as `issues` / `missed_service`
+
+| | `paymentRequests` (this) | `issues.missed_service` |
+|---|---|---|
+| when | somebody is **in the building** | job finished, **paid and filed** |
+| price agreed | in person, on arrival | never — it is remembered afterwards |
+| who approves | **the client, by paying it** | an admin, first |
+| why | there is a live conversation to protect them | there is none |
+
+Both exist. Neither replaces the other.
+
+## The four purposes
+
+`GET /api/worker/jobs/:id/payment-purposes` — **read this, do not hardcode it.**
+
+| purpose | stages | items | reason | notes |
+|---|---|---|---|---|
+| `materials` | `arrived`, `in_progress` | **required** | 2nd+ only | blocks work |
+| `labour` | `arrived`, `in_progress`, `completed`, `paid` | — | **required** | |
+| `extra_work` | `in_progress`, `completed`, `paid` | — | **required** | |
+| `shortfall` | `in_progress`, `completed`, `paid` | — | **required** | `urgent` |
+
+- **`materials` only from `arrived`.** The whole point is that somebody has
+  *seen* the place — a materials request before arrival is a guess, and the
+  price grid already guesses better.
+- **`paid` is in three of these lists on purpose.** "I did not collect the full
+  amount" is something a worker discovers when the money lands and it is short.
+  Not `closed` — that is `missed_service`'s path, with its own window.
+- **`materials` is meant to happen once.** A second is allowed (walls come
+  down) but requires a written reason, and both the client and the admin see
+  that it is the second.
+
+```json
+{ "status": "success", "data": {
+  "purposes": [{ "purpose": "materials", "label": "Materials and equipment",
+    "hint": "What the professional needs to buy before the work can be done.",
+    "needsItems": true, "blocksWork": true, "urgent": false,
+    "blocked": false, "reasonRequired": false, "timesRaised": 0 }],
+  "alreadyRequested": 0,
+  "goesToAdminAbove": 180000,
+  "estimate": { "typical": 90000, "min": 60000, "max": 120000 },
+  "blockedOnMaterials": false
+} }
+```
+
+`goesToAdminAbove` lets the flow warn **before** somebody types a figure that
+will go to a desk. A worker who finds that out after submitting assumes the
+feature is broken.
+
+## Raising one
+
+`POST /api/worker/jobs/:id/payment-requests`
+— `{ purpose, amount, reason?, items? }`
+
+`items` is `[{ name, qty?, amount? }]`. **Per-line amounts are optional** — a
+worker reading a receipt in a shop should not have to apportion VAT to tell
+EBUTECH what they bought.
+
+Response carries **`needsAdmin`** and **`sentToClient`** so the flow's last
+screen can say which of the two things happened in the worker's own terms.
+
+| code | status | means |
+|---|---|---|
+| `wrong_stage` | 409 | not at this stage |
+| `already_open` | 409 | one live request per purpose |
+| `items_required` | 400 | materials with no list |
+| `reason_required` | 400 | anything but a first materials request |
+
+### Who it goes to, and why
+
+**Straight to the client** when the amount is inside EBUTECH's own band —
+`estimate.max × 1.5`, measured across the **whole job**, or a flat ₦150,000 on
+an unpriced one. The client gets an email with the itemised list and a Paystack
+checkout. **Nothing is ever taken automatically.**
+
+**To an admin first** when it is beyond that, or the job is already `paid`.
+`review.becauseOver` / `review.becauseSettled` record which, so the admin
+opening it does not have to work it out.
+
+`POST /api/admin/inquiries/:id/payment-requests/:requestId/decide`
+— `{ approve, amount?, note? }`. The admin's amount wins. Behind `protect`,
+not `restrictTo('admin')`.
+
+### `POST /api/worker/jobs/:id/payment-requests/:requestId/cancel`
+
+"I asked for the wrong thing." Only while unpaid, and **only the worker who
+raised it** — a job can be reassigned, and the first worker may already have
+bought the materials.
+
+## The flow must be stepped, not one screen
+
+The worker picks a purpose → adds items (materials only) → enters the amount →
+writes the reason → reviews → sends. **One step per screen.** A single form
+carrying an itemised list, a figure and a free-text box is a wall of inputs on
+a phone in somebody's compound.
+
+## `-P` is the reference marker
+
+An approved request mints `EBU-XXXXXX-P<base36>`, matched by the webhook
+**before** the job's own reference. A materials payment is not the job being
+paid for: letting it reach `settleJobAsPaid` would mark the whole booking paid
+and issue its receipt for the price of a battery. It never touches `payment`,
+`stage` or `receiptNumber`.
+
+## New push types the app must route
+
+```json
+{ "type": "payment_request_decided", "jobId": "..." }   // worker
+{ "type": "payment_request_paid",    "jobId": "..." }   // worker
+{ "type": "price_adjustment_decided","jobId": "..." }   // worker
+```
+
+`payment_request_paid` on a **materials** request is the difference between a
+worker waiting and working — its title says "Materials paid — you can start".
+Rule 5 still applies: no amount, no item list, no client detail.
+
+Client-side pushes reuse the existing `payment_requested` / `payment_confirmed`
+types, so nothing new to route there.
+
+---
+
+# BUILT: "this job is smaller than the trip to it" — a capped adjustment
+
+The price grid is a good number and a **stale** one: cable prices move, a band
+set in January is read in June, and the grid cannot know this ₦9,000 socket job
+is forty minutes across Port Harcourt in traffic.
+
+```
+worker accepts → proposes ONE adjustment, capped, with a reason
+               → the CLIENT accepts → only then does anybody travel
+```
+
+- `POST /api/worker/jobs/:id/adjustment` — `{ amount, reason }`, at `assigned`
+  only, **once per job**. Codes: `over_cap`, `reason_required`, `already_asked`,
+  `wrong_stage`.
+- `POST /api/contact/track/:code/adjustment` — `{ accept, email }`. **Email**,
+  never phone: the worker's job screen shows the client's phone number.
+- **`PATCH /jobs/:id/on-my-way` now refuses with `adjustment_pending`** while
+  the client has not answered. Enforced server-side, because a UI that hides
+  the button is not the rule — an older app build still shows it.
+
+**The cap is ₦10,000** and it is load-bearing: it is what makes a worker-set
+figure acceptable without a human checking each one. A decline strands nothing
+— the original price stands and the worker may travel or decline the job
+normally. Nobody is forced: not the client into paying more, not the worker into
+a job that does not pay for itself.
+
+On the booking: `priceAdjustment { amount, reason, status, proposedAt, decidedAt, cap }`,
+and on the tracker as `priceAdjustment`. **Carry the reason** — a screen showing
+only a figure asks somebody to agree to nothing.
+
+---
+
+# BUILT: the client can report a problem, and refunds are MANUAL
+
+A worker could report seven kinds of problem. A client could report none — their
+only route was the support number at the bottom of an email, which puts the
+complaint in a call log and nowhere near the booking.
+
+`GET /api/contact/track/:code/report-kinds` ·
+`POST /api/contact/track/:code/reports` — `{ kind, note, amount?, email }`
+
+| kind | money | available |
+|---|---|---|
+| `overpaid` | yes | once something has been paid |
+| `charged_for_work_not_done` | yes | once something has been paid |
+| `asked_for_cash` | no | **any stage, never gated** |
+| `work_quality` · `damage` · `conduct` · `other` | no | any stage |
+
+`asked_for_cash` is ungated deliberately: it is the exact behaviour rule 3 and
+this whole flow exist to remove, and it is logged at `warn`.
+
+A `note` of at least 10 characters is required — the whole advantage over the
+phone line is that the complaint ends up **on the booking, in the client's own
+words**.
+
+## Refunds are manual, and will stay manual
+
+**There is no automatic refund rail in this product.** A client saying "I was
+overcharged" is making a claim about what happened in a building, and software
+cannot adjudicate that. A one-click refund is how a wrong one gets issued at
+speed, and a refund wrongly issued cannot be taken back.
+
+Two separate admin acts:
+
+1. `POST /api/admin/inquiries/:id/reports/:reportId/decide` —
+   `{ outcome: 'refund'|'upheld'|'declined', refundAmount?, note }`. A `note` is
+   **required**: "declined" with no explanation is how you lose a customer who
+   was right. Sets `decision.refundSent = false`.
+2. `POST /api/admin/inquiries/:id/reports/:reportId/refund-sent` — ticked once
+   the transfer has actually left Paystack.
+
+Collapsing those two would make the record claim money has moved when nobody
+has sent anything.
+
+## What the worker sees of a client's report
+
+**The kind and the status only.** Not the note, not the amount. A worker reading
+a complaint about themselves verbatim, with a figure attached, is a conversation
+on a doorstep rather than one at EBUTECH.
+
+## On the tracker
+
+```json
+{ "estimate": { "typical": 90000, "sentence": "...", "excludesMaterials": false },
+  "paymentRequests": [{ "purpose": "materials", "label": "Materials and equipment",
+    "amount": 95000, "items": [{ "name": "200Ah battery", "qty": 1, "amount": 60000 }],
+    "status": "awaiting_payment", "blocksWork": true,
+    "checkoutUrl": "https://...", "reference": "EBU-K7M2QP-P..." }],
+  "awaitingMaterials": true,
+  "priceAdjustment": null,
+  "reports": [{ "kind": "overpaid", "status": "resolved", "outcome": "refund",
+    "answer": "You are right — the extra was not agreed.", "refundAmount": 20000 }] }
+```
+
+`pending_admin` requests **are** included: a worker who has told the client "I
+have sent it" and a client who sees nothing is the worst version of this.
+
+---
+
+# 📋 FOR THE APP SESSION — round two of the task list
+
+Everything in this block is already live on the backend. The app is a pure
+client on top of it; nothing here needs a backend change.
+
+**Read the three sections above this one first** — they carry the contracts.
+This is the build order and the things that will bite.
+
+## 1. Property type and the estimate on the booking form · HIGH
+
+**Stop holding a property-type list.** `GET /api/property-types?segment=…`
+returns it. Four hardcoded lists on the website were just retired for the
+reason the app will hit too: a type added in the admin panel appeared nowhere.
+
+Send **`propertyTypeId`** on `POST /api/contact` alongside the existing
+free-text `propertyType`. Both, not one — the name still resolves on its own, so
+an older build keeps working, but the id is what lands the booking in the right
+priced cell.
+
+Then call `POST /api/estimate` as the selection changes and render
+**`data.sentence`** verbatim. Do not compose your own from `min`/`max`/`typical`:
+the sentence says what the figure is **and what it is not** in one breath, and
+those two facts arriving separately is how an estimate becomes a grievance.
+
+**Do not ask for a property type when `propertyTypeRequired` is `false`.** That
+is remote work — web development is delivered to an inbox, so the question has
+no honest answer. Read the flag; do not infer it from a category name.
+
+Debounce it (~200ms) and **take the last response, not the last to arrive** —
+ticking three services fires three requests and they come back out of order.
+
+## 2. The worker's "Request a payment" flow · HIGH
+
+The single biggest addition. `GET /jobs/:id/payment-purposes` →
+`POST /jobs/:id/payment-requests`.
+
+**Build it as a flow, one question per screen**, not a form:
+
+```
+purpose  →  items (materials only)  →  amount  →  reason  →  review  →  done
+```
+
+Four inputs on one screen is a wall on a phone held in one hand, in somebody's
+compound, often with the client standing there. The website's worker portal
+does it this way (`public/worker-dashboard.js`, `viewPayRequest`) — match the
+shape so a worker who uses both does not learn it twice.
+
+Things that are easy to get wrong and expensive:
+
+- **Hold the step state outside the view.** The web portal re-renders on every
+  background poll; whatever your equivalent is, four typed items must survive
+  it. This is the worst failure available to this flow.
+- **Carry typed values BACKWARDS too.** Stepping back to fix a figure and
+  finding the reason gone is what makes people abandon it.
+- **Return focus to the item-name field after adding one.** Five items should be
+  five words, not five hunts for the right box.
+- **Only suggest a total when every line is priced.** A sum over a part-priced
+  list understates it, and a suggestion that is quietly too low is the one a
+  tired worker taps.
+- **State `goesToAdminAbove` before a figure is typed.** A worker who finds out
+  after submitting that it went to a desk assumes the feature is broken.
+- **The review screen is the client's view, shown back.** Put rule 3 on it —
+  "the client pays EBUTECH, never take cash" — because that is the screen
+  immediately before somebody sends a request for money.
+- **The last screen must say WHICH of two things happened**, from `sentToClient`.
+  A worker who thinks they billed a client and then hears nothing picks the
+  phone back up, which is the whole thing this replaces.
+- **Never show the worker a checkout link.** The server withholds it from their
+  payload deliberately; do not reconstruct one.
+
+## 3. "This job is too small for the trip" · HIGH
+
+`POST /jobs/:id/adjustment` at `assigned` only, once per job, capped at
+**₦10,000**, reason required.
+
+**`on-my-way` now returns 409 `adjustment_pending`** while the client has not
+answered. Handle that code with the real sentence — "they have not answered
+yet" — rather than a generic failure, or a worker will think the button is
+broken.
+
+State the cap on the first screen. Somebody who writes a paragraph for a figure
+that cannot be sent loses the paragraph.
+
+## 4. Three new worker push types to route · HIGH
+
+```json
+{ "type": "payment_request_decided", "jobId": "..." }
+{ "type": "payment_request_paid",    "jobId": "..." }
+{ "type": "price_adjustment_decided","jobId": "..." }
+```
+
+Plus `issue_decided` from the section above, if it is not routed yet. All four
+open the job. `payment_request_paid` on a materials request is the difference
+between a worker waiting and working, so do not batch or delay it.
+
+## 5. The job screen carries four new things · HIGH
+
+`paymentRequests[]`, `priceAdjustment`, `awaitingMaterials`, `clientReports[]`.
+
+- **`awaitingMaterials` is a headline, not a footnote.** It is the most common
+  reason a worker is standing in a compound doing nothing.
+- **`clientReports[]` carries the kind and status only** — no note, no amount,
+  by design. Do not go looking for the detail; a worker reading a complaint
+  about themselves verbatim is a conversation on a doorstep.
+
+## 6. The client's side · MEDIUM
+
+On the client app's booking screen:
+
+- **`estimate`** — render `sentence`. Hide it once a real bill exists; two
+  figures on one screen is somebody working out which they owe.
+- **`priceAdjustment`** when `status === 'proposed'` — this **blocks the job**,
+  so it goes above everything, leads with the **reason**, and has Accept /
+  Decline. `POST /api/contact/track/:code/adjustment` with `{ accept, email }`.
+- **`paymentRequests[]`** — the **itemised list is the point**. Show it. Include
+  `pending_admin` rows as "EBUTECH is checking this": a worker who said "I have
+  sent it" and a client who sees nothing is the worst version of this.
+- **`reports[]`** plus `GET /track/:code/report-kinds` →
+  `POST /track/:code/reports`. Keep it **collapsed by default** — a complaint
+  form open on a screen somebody is happy with reads as EBUTECH expecting
+  trouble.
+
+**Refunds are manual. Never imply money has moved.** The decision email says
+what was decided; `decision.refundSent` is a separate fact an admin ticks once
+the transfer has actually left Paystack.
+
+## 7. Email, phone, and what authorises what · reference
+
+Both new client endpoints (`/reports`, `/adjustment`) take the booking's
+**EMAIL**, never the phone — the assigned worker holds the tracking code *and*
+is shown the client's phone number on their job screen. Same rule as `choose`
+and `add-service`. Do not offer a phone fallback "for convenience".
+
+## 8. Two things NOT to build · reference
+
+- **No refund button anywhere.** There is no refund API in this product and
+  there is not going to be one.
+- **No worker-facing "chase the client" action.** No checkout link, no "remind
+  them" button. The money is not theirs to collect (rule 3), and a reminder
+  button is a way to lean on somebody.

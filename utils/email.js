@@ -330,6 +330,10 @@ const sendContactFormEmail = async ({
   // and the other two were invisible to everybody.
   serviceNames = [],
   trackingCode,
+  /* What EBUTECH quoted this client, snapshotted on the booking. The
+     dispatcher needs the figure the client already has in their head, because
+     it is the number the worker will be held to on the doorstep. */
+  estimate = null,
   portalUrl,
 }) => {
   const allServices = (Array.isArray(serviceNames) && serviceNames.length)
@@ -359,6 +363,20 @@ const sendContactFormEmail = async ({
       ? scopeRow('Services Booked', allServices)
       : infoRow('Selected Service', allServices[0] || serviceLabel),
     infoRow('Property Type', propertyType || '—'),
+    /* WHAT THE CLIENT WAS SHOWN. Not a nicety: the dispatcher assigning this
+       needs to know what figure the client already has in their head, because
+       it is the number the worker will be held to on the doorstep. Absent on a
+       booking with no priced cell, which reads correctly as "we quoted
+       nothing" rather than as a missing field. */
+    ...(estimate && estimate.typical
+      ? [infoRow('Client was quoted',
+        `<strong>₦${Number(estimate.typical).toLocaleString('en-NG')}</strong>`
+        + ` <span style="color:${COLOR.textSoft};font-size:13px;">`
+        + `(₦${Number(estimate.min || 0).toLocaleString('en-NG')}`
+        + `–₦${Number(estimate.max || 0).toLocaleString('en-NG')}`
+        + `${estimate.basis === 'partial' ? ', part priced on site' : ''}`
+        + `${estimate.excludesMaterials ? ', excludes materials' : ''})</span>`)]
+      : []),
     infoRow('Preferred Date', preferredDate ? new Date(preferredDate).toDateString() : '—'),
     infoRow('Submission Time', (submittedAt || new Date()).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
   ].join('');
@@ -403,7 +421,7 @@ const sendContactFormEmail = async ({
       ? `New Service Request (${allServices.length} services) — ${serviceCategoryName || serviceLabel} — ${name}`
       : `New Service Request — ${serviceLabel} — ${name}`,
     html,
-    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address || 'Remote — delivered online'}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\n${multi ? `Services Booked (${allServices.length}):\n${allServices.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Selected Service: ${allServices[0] || serviceLabel}\n`}Property Type: ${propertyType || '—'}\nPreferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
+    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address || 'Remote — delivered online'}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\n${multi ? `Services Booked (${allServices.length}):\n${allServices.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Selected Service: ${allServices[0] || serviceLabel}\n`}Property Type: ${propertyType || '—'}\n${estimate && estimate.typical ? `Client was quoted: \u20a6${Number(estimate.typical).toLocaleString('en-NG')} (\u20a6${Number(estimate.min || 0).toLocaleString('en-NG')}-\u20a6${Number(estimate.max || 0).toLocaleString('en-NG')})\n` : ''}Preferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
   });
   logger.info(`Admin notification email sent for ${name} (${email})`);
 };
@@ -1006,6 +1024,405 @@ const sendClientPaymentRequestEmail = async ({ name, email, amount, account, cod
 /* ══════════════════════════════════════════════════════════════════════
    CLIENT — payment receipt (confirmed)
    ══════════════════════════════════════════════════════════════════════ */
+/**
+ * "A worker reported doing something the booking never listed, and EBUTECH has
+ * agreed with them."
+ *
+ * The hardest message in the product. A bill arriving on a job the client
+ * considers finished and paid for is exactly the shape of the scam every one of
+ * them is warned about, so this email has three jobs: say what the extra work
+ * was, say that EBUTECH reviewed and approved it rather than the worker
+ * demanding it, and make the "pay EBUTECH, never a worker" line impossible to
+ * miss. Drop any one of those and an honest correction reads as a shakedown.
+ */
+/* ── WORKER-TYPED TEXT GOES INTO HTML, SO IT GETS ESCAPED ────────────────────
+ *
+ * The emails below carry things a WORKER typed on their phone: the itemised
+ * materials list ("2 × 4mm twin-and-earth"), and the reason they are asking for
+ * more money. Both go into an HTML document that lands in a client's inbox.
+ *
+ * Every other field in this file is either EBUTECH's own copy or a value a
+ * validator has already constrained to a known list — which is why
+ * `middleware/validators.js` keeps a whitelist for `propertyType`, with a
+ * comment saying exactly that. Free text from a worker has no such whitelist
+ * and cannot have one, so it is escaped here instead.
+ *
+ * An ampersand in "screws & rawl plugs" would otherwise render as mojibake, and
+ * an angle bracket would end a tag. Those are the everyday failures; the
+ * reason it is mandatory rather than tidy is the other one.
+ */
+const esc = (v) => String(v == null ? '' : v)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+/**
+ * "A worker is asking you for money, mid-job, and here is exactly why."
+ *
+ * The hardest email in the product to get right, and the itemised table is the
+ * reason it works at all. "Pay ₦180,000" is a demand a client has no way to
+ * evaluate. "1 × 200Ah battery, 1 × 1.5kVA inverter, 4 × mounting rails —
+ * ₦180,000" is something they can check against a shop price, question on the
+ * spot, and recognise later on a receipt.
+ *
+ * It also has to be unmistakably NOT the thing every client is warned about:
+ * a worker ringing them for a transfer. Hence the amount is collected by
+ * EBUTECH, said plainly, in a box, every time.
+ */
+const sendClientWorkPaymentRequestEmail = async ({
+  name, email, code, purpose, purposeLabel, purposeHint, amount, reason, items,
+  workerName, blocksWork, checkoutUrl, trackUrl,
+}) => {
+  const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
+  const first = workerName ? String(workerName).split(' ')[0] : 'Your professional';
+  const label = purposeLabel || 'Payment';
+
+  const itemRows = (items || []).length
+    ? `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 0;border-top:1px solid ${COLOR.border};">
+        ${(items || []).map((i) => `
+        <tr>
+          <td style="padding:9px 0 0;font-size:14px;color:${COLOR.text};font-family:${FONT_STACK};">
+            ${i.qty > 1 ? `<strong>${esc(i.qty)} ×</strong> ` : ''}${esc(i.name)}
+          </td>
+          <td style="padding:9px 0 0;font-size:14px;color:${COLOR.textSoft};text-align:right;font-family:${FONT_STACK};white-space:nowrap;">
+            ${i.amount ? '₦' + Number(i.amount).toLocaleString('en-NG') : ''}
+          </td>
+        </tr>`).join('')}
+      </table>`
+    : '';
+
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">
+      ${esc(label)} · booking ${esc(code)}
+    </p>
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      Hello, ${esc(name)}
+    </h1>
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      ${esc(first)} has asked EBUTECH to collect <strong style="color:${COLOR.text};">${naira}</strong>
+      on your job${purposeHint ? ` — ${esc(purposeHint).toLowerCase()}` : ''}
+      ${blocksWork ? '<strong style="color:' + COLOR.text + '"> Work can start as soon as this is paid.</strong>' : ''}
+    </p>
+
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+          <td style="font-size:14px;color:${COLOR.textSoft};font-family:${FONT_STACK};">What for</td>
+          <td style="font-size:15px;font-weight:700;color:${COLOR.text};text-align:right;font-family:${FONT_STACK};">${esc(label)}</td>
+        </tr>
+        <tr>
+          <td style="padding-top:8px;font-size:14px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Amount</td>
+          <td style="padding-top:8px;font-size:19px;font-weight:800;color:${COLOR.text};text-align:right;font-family:${FONT_STACK};">${naira}</td>
+        </tr>
+      </table>
+      ${itemRows}
+      ${reason ? `<p style="margin:14px 0 0;padding-top:12px;border-top:1px solid ${COLOR.border};font-size:13.5px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};"><strong style="color:${COLOR.text};">Why:</strong> ${esc(reason)}</p>` : ''}
+    </div>
+
+    ${checkoutUrl ? `
+    <div style="text-align:center;margin:0 0 22px;">
+      <a href="${esc(checkoutUrl)}" style="display:inline-block;background:${COLOR.gold};color:#1a1a1a;font-weight:700;font-size:15px;text-decoration:none;padding:13px 28px;border-radius:9px;font-family:${FONT_STACK};">Pay ${naira}</a>
+    </div>` : ''}
+
+    <!-- Non-negotiable, on every one of these. A request for money arriving
+         mid-job is exactly the shape of the scam clients are warned about, and
+         this box is what separates the two. -->
+    <div style="border:1px solid ${COLOR.border};border-radius:12px;padding:16px 18px;margin:0 0 22px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay EBUTECH, never a worker</p>
+      <p style="margin:0;font-size:13.5px;color:${COLOR.textSoft};line-height:1.65;font-family:${FONT_STACK};">
+        This amount is collected by EBUTECH. If anyone asks you to transfer money to them
+        directly, or to hand over cash, that is not us — please report it.
+      </p>
+    </div>
+
+    <p style="margin:0;font-size:14.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Not what you agreed? Do not pay it. Reply to this email or call
+      <a href="tel:${SUPPORT_PHONE_TEL}" style="color:${COLOR.gold};text-decoration:none;">${SUPPORT_PHONE}</a>
+      and EBUTECH will take it up. ${trackUrl ? `You can also <a href="${esc(trackUrl)}" style="color:${COLOR.gold};text-decoration:none;">open your booking</a>.` : ''}
+    </p>`;
+
+  const html = emailShell({
+    preheader: `${label} on booking ${code} — ${naira}`,
+    bodyHtml,
+  });
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `${label}: ${naira} on your EBUTECH booking ${code}`,
+    html,
+    text: `Hello ${name},\n\n`
+      + `${workerName || 'Your professional'} has asked EBUTECH to collect ${naira} on booking ${code}.\n\n`
+      + `What for: ${label}\nAmount: ${naira}\n`
+      + ((items || []).length
+        ? `\n${(items || []).map((i) => `  - ${i.qty > 1 ? `${i.qty} x ` : ''}${i.name}`
+          + `${i.amount ? ` — ₦${Number(i.amount).toLocaleString('en-NG')}` : ''}`).join('\n')}\n`
+        : '')
+      + `${reason ? `\nWhy: ${reason}\n` : ''}`
+      + `${blocksWork ? '\nWork can start as soon as this is paid.\n' : ''}`
+      + `${checkoutUrl ? `\nPay here: ${checkoutUrl}\n` : ''}`
+      + `\nPAY EBUTECH, NEVER A WORKER. If anyone asks you to transfer money to them directly, or to hand over cash, that is not us.\n`
+      + `\nNot what you agreed? Do not pay it. Reply to this email or call ${SUPPORT_PHONE}.`,
+  });
+  logger.info(`Work payment request email sent to ${email} for ${code} (${purpose}, ${naira})`);
+};
+
+/**
+ * "Your professional has asked for a little more, and here is their reason."
+ *
+ * The client has to ANSWER this before anybody travels, which makes it the
+ * rare email in this product that blocks a job until it is read. So it leads
+ * with the decision rather than the amount, and it carries the worker's reason
+ * prominently — that sentence is the entire thing being decided on, and an
+ * email that showed only a figure would be asking somebody to agree to nothing.
+ *
+ * It also says the cap out loud. A ceiling a client can read is a different
+ * proposition from an open box, and knowing ₦10,000 is the most anyone can ever
+ * add is most of what makes this acceptable.
+ */
+const sendClientPriceAdjustmentEmail = async ({
+  name, email, code, amount, reason, workerName, estimateTypical, cap, trackUrl,
+}) => {
+  const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
+  const ceiling = '₦' + Number(cap || 10000).toLocaleString('en-NG');
+  const first = workerName ? String(workerName).split(' ')[0] : 'Your professional';
+  const newTotal = estimateTypical
+    ? '₦' + Number(Number(estimateTypical) + Number(amount || 0)).toLocaleString('en-NG')
+    : null;
+
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">
+      Your answer is needed · booking ${esc(code)}
+    </p>
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      ${esc(first)} has asked about the price
+    </h1>
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      They would like to add <strong style="color:${COLOR.text};">${naira}</strong> to this job.
+      <strong style="color:${COLOR.text};">Nobody is travelling until you answer</strong>, and you
+      can say no — the original price stands if you do.
+    </p>
+
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Their reason</p>
+      <p style="margin:0 0 14px;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">${esc(reason)}</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${COLOR.border};">
+        <tr>
+          <td style="padding-top:12px;font-size:14px;color:${COLOR.textSoft};font-family:${FONT_STACK};">They are asking for</td>
+          <td style="padding-top:12px;font-size:19px;font-weight:800;color:${COLOR.text};text-align:right;font-family:${FONT_STACK};">${naira}</td>
+        </tr>
+        ${newTotal ? `
+        <tr>
+          <td style="padding-top:8px;font-size:14px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Expected total if you accept</td>
+          <td style="padding-top:8px;font-size:15px;font-weight:700;color:${COLOR.text};text-align:right;font-family:${FONT_STACK};">${newTotal}</td>
+        </tr>` : ''}
+      </table>
+    </div>
+
+    ${trackUrl ? `
+    <div style="text-align:center;margin:0 0 22px;">
+      <a href="${esc(trackUrl)}" style="display:inline-block;background:${COLOR.gold};color:#1a1a1a;font-weight:700;font-size:15px;text-decoration:none;padding:13px 28px;border-radius:9px;font-family:${FONT_STACK};">Accept or decline</a>
+    </div>` : ''}
+
+    <!-- The cap, said out loud. A ceiling a client can read in advance is a
+         different proposition from an open box, and it is most of what makes
+         a worker-set figure acceptable at all. -->
+    <div style="border:1px solid ${COLOR.border};border-radius:12px;padding:16px 18px;margin:0 0 22px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">There is a limit on this</p>
+      <p style="margin:0;font-size:13.5px;color:${COLOR.textSoft};line-height:1.65;font-family:${FONT_STACK};">
+        ${ceiling} is the most a professional can ever add to a job, they can only ask once, and
+        they cannot set off until you agree. Anything bigger than that is repriced by EBUTECH, not
+        by them.
+      </p>
+    </div>
+
+    <p style="margin:0;font-size:14.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Not sure? Reply to this email or call
+      <a href="tel:${SUPPORT_PHONE_TEL}" style="color:${COLOR.gold};text-decoration:none;">${SUPPORT_PHONE}</a>
+      and we will look at the job with you.
+    </p>`;
+
+  const html = emailShell({
+    preheader: `${first} has asked to add ${naira} to booking ${code} — your answer is needed`,
+    bodyHtml,
+  });
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `${first} has asked about the price on booking ${code}`,
+    html,
+    text: `Hello ${name},\n\n`
+      + `${workerName || 'Your professional'} would like to add ${naira} to booking ${code}.\n\n`
+      + `Their reason: ${reason}\n\n`
+      + `${newTotal ? `Expected total if you accept: ${newTotal}\n\n` : ''}`
+      + `Nobody is travelling until you answer, and you can say no — the original price stands.\n\n`
+      + `${ceiling} is the most a professional can ever add, they can only ask once, and they cannot `
+      + `set off until you agree.\n\n`
+      + `${trackUrl ? `Accept or decline: ${trackUrl}\n\n` : ''}`
+      + `Not sure? Reply to this email or call ${SUPPORT_PHONE}.`,
+  });
+  logger.info(`Price adjustment email sent to ${email} for ${code} (${naira})`);
+};
+
+/**
+ * "You told us something was wrong with the money, and here is our answer."
+ *
+ * REFUNDS ARE MANUAL AND THIS EMAIL SAYS SO WITHOUT SAYING IT. It never claims
+ * money has moved — it says what EBUTECH decided and, where a refund is owed,
+ * that it is being sent and roughly when. An automatic refund rail does not
+ * exist in this product on purpose: a refund is somebody checking what actually
+ * happened on a job, and a one-click button on an admin screen is how a wrong
+ * one gets issued at speed.
+ */
+const sendClientRefundDecisionEmail = async ({
+  name, email, code, kindLabel, outcome, amount, note, trackUrl,
+}) => {
+  const naira = amount ? '₦' + Number(amount).toLocaleString('en-NG') : null;
+  const upheld = outcome === 'refund' || outcome === 'upheld';
+
+  const headline = outcome === 'refund'
+    ? `A refund of ${naira} is on its way`
+    : upheld ? 'We have sorted this out' : 'We have looked into this';
+
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">
+      Your report · booking ${esc(code)}
+    </p>
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      ${esc(headline)}
+    </h1>
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Thank you for telling us${kindLabel ? ` — you reported: <strong style="color:${COLOR.text};">${esc(kindLabel)}</strong>` : ''}.
+      A person at EBUTECH has looked at your job and what was charged on it.
+    </p>
+
+    ${note ? `
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">What we found</p>
+      <p style="margin:0;font-size:14.5px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">${esc(note)}</p>
+    </div>` : ''}
+
+    ${outcome === 'refund' ? `
+    <div style="border:1px solid ${COLOR.border};border-radius:12px;padding:16px 18px;margin:0 0 22px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Your refund</p>
+      <p style="margin:0;font-size:14.5px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">
+        <strong>${naira}</strong> is being returned to the account you paid from. Bank transfers
+        usually land within 3–5 working days. We will not ask you for your bank details to do
+        this — if anyone does, that is not us.
+      </p>
+    </div>` : ''}
+
+    <p style="margin:0;font-size:14.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Still not right? Reply to this email or call
+      <a href="tel:${SUPPORT_PHONE_TEL}" style="color:${COLOR.gold};text-decoration:none;">${SUPPORT_PHONE}</a>.
+      ${trackUrl ? `You can also <a href="${esc(trackUrl)}" style="color:${COLOR.gold};text-decoration:none;">open your booking</a>.` : ''}
+    </p>`;
+
+  const html = emailShell({ preheader: `${headline} — booking ${code}`, bodyHtml });
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: outcome === 'refund'
+      ? `Refund of ${naira} on your EBUTECH booking ${code}`
+      : `We have looked into your report on booking ${code}`,
+    html,
+    text: `Hello ${name},\n\n${headline}.\n\n`
+      + `${kindLabel ? `You reported: ${kindLabel}\n` : ''}`
+      + `${note ? `\nWhat we found: ${note}\n` : ''}`
+      + `${outcome === 'refund'
+        ? `\n${naira} is being returned to the account you paid from. Bank transfers usually land `
+          + 'within 3-5 working days. We will not ask you for your bank details to do this.\n'
+        : ''}`
+      + `\nStill not right? Reply to this email or call ${SUPPORT_PHONE}.`,
+  });
+  logger.info(`Refund decision email sent to ${email} for ${code} (${outcome})`);
+};
+
+const sendClientAdditionalChargeEmail = async ({
+  name, email, amount, serviceName, workerName, code, note, checkoutUrl, trackUrl,
+}) => {
+  const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
+
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">
+      Extra work on booking ${code}
+    </p>
+    <h1 style="margin:0 0 18px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">
+      Hello, ${name}
+    </h1>
+    <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      ${workerName ? workerName.split(' ')[0] : 'Your professional'} reported doing work on your job
+      that was not on the original booking. <strong style="color:${COLOR.text};">EBUTECH has reviewed
+      and approved it</strong>, and there is an additional amount to settle.
+    </p>
+
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        <tr>
+          <td style="font-size:14px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Extra work</td>
+          <td style="font-size:15px;font-weight:700;color:${COLOR.text};text-align:right;font-family:${FONT_STACK};">${serviceName || 'Additional work'}</td>
+        </tr>
+        <tr>
+          <td style="padding-top:8px;font-size:14px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Amount</td>
+          <td style="padding-top:8px;font-size:19px;font-weight:800;color:${COLOR.text};text-align:right;font-family:${FONT_STACK};">${naira}</td>
+        </tr>
+      </table>
+      ${note ? `<p style="margin:12px 0 0;font-size:13.5px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">${note}</p>` : ''}
+    </div>
+
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Your original payment and receipt are unchanged — this is a separate amount for the extra work only.
+    </p>
+
+    ${checkoutUrl ? `
+    <div style="text-align:center;margin:0 0 22px;">
+      <a href="${checkoutUrl}" style="display:inline-block;background:${COLOR.gold};color:#1a1a1a;font-weight:700;font-size:15px;text-decoration:none;padding:13px 28px;border-radius:9px;font-family:${FONT_STACK};">Pay ${naira}</a>
+    </div>` : ''}
+
+    <!-- The one sentence that keeps this distinguishable from the fraud every
+         client is warned about. -->
+    <div style="border:1px solid ${COLOR.border};border-radius:12px;padding:16px 18px;margin:0 0 22px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay EBUTECH, never a worker</p>
+      <p style="margin:0;font-size:13.5px;color:${COLOR.textSoft};line-height:1.65;font-family:${FONT_STACK};">
+        This amount is collected by EBUTECH. If anyone asks you to transfer money to them directly,
+        that is not us — please report it.
+      </p>
+    </div>
+
+    <p style="margin:0;font-size:14.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Does this not look right? Reply to this email or call
+      <a href="tel:${SUPPORT_PHONE_TEL}" style="color:${COLOR.gold};text-decoration:none;">${SUPPORT_PHONE}</a>
+      and we will look at it again. ${trackUrl ? `You can also <a href="${trackUrl}" style="color:${COLOR.gold};text-decoration:none;">open your booking</a>.` : ''}
+    </p>`;
+
+  const html = emailShell({
+    preheader: `Extra work on booking ${code} — ${naira}`,
+    bodyHtml,
+  });
+
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `Additional ${naira} on your EBUTECH booking ${code}`,
+    html,
+    text: `Hello ${name},\n\n`
+      + `${workerName || 'Your professional'} reported doing work on booking ${code} that was not on `
+      + `the original booking. EBUTECH has reviewed and approved it.\n\n`
+      + `Extra work: ${serviceName || 'Additional work'}\nAmount: ${naira}\n`
+      + `${note ? `Note: ${note}\n` : ''}`
+      + `\nYour original payment and receipt are unchanged — this is a separate amount for the extra work only.\n`
+      + `${checkoutUrl ? `\nPay here: ${checkoutUrl}\n` : ''}`
+      + `\nPAY EBUTECH, NEVER A WORKER. If anyone asks you to transfer money to them directly, that is not us.\n`
+      + `\nDoes this not look right? Reply to this email or call ${SUPPORT_PHONE}.`,
+  });
+  logger.info(`Additional-charge email sent to ${email} for ${code} (${naira})`);
+};
+
 const sendClientPaymentReceiptEmail = async ({ name, email, amount, trackUrl }) => {
   const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
   const bodyHtml = `
@@ -1307,6 +1724,10 @@ module.exports = {
   sendClientPaymentReceiptEmail,
   sendWorkerPayoutEmail,
   sendPayoutAccountChangedEmail,
+  sendClientAdditionalChargeEmail,
+  sendClientWorkPaymentRequestEmail,
+  sendClientPriceAdjustmentEmail,
+  sendClientRefundDecisionEmail,
   emailEnabled,
   verifyEmailTransport,
 };

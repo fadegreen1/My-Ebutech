@@ -117,6 +117,63 @@ const POLICY = Object.freeze({
        + 'because Paystack redelivers webhooks, which is a real way to send a '
        + 'second receipt for one payment.',
   },
+  additional_charge: {
+    mail: 'sendClientAdditionalChargeEmail',
+    push: 'payment_requested',
+    pref: 'payments',
+    /* NOT `once`. An admin can legitimately approve a second piece of extra
+       work on a long job, and each one is its own charge with its own
+       reference — capping this at one would silently drop the second. */
+    why: 'Money owed, on a job the client thought was finished. The hardest '
+       + 'message in the product: it has to say what the extra work was, that '
+       + 'EBUTECH approved it rather than the worker demanding it, and how to '
+       + 'query it. Under `payments` because somebody who muted job updates has '
+       + 'not agreed to stop being told what they owe.',
+  },
+  price_adjustment: {
+    mail: 'sendClientPriceAdjustmentEmail',
+    push: 'payment_requested',
+    pref: 'payments',
+    /* NOT `once`, but the controller allows only ONE adjustment per job
+       anyway, so this can never fire twice on a booking. Left off the `once`
+       list deliberately rather than as an oversight: the cap belongs to the
+       rule, not to the notifier, and duplicating it here would be a second
+       place for it to drift. */
+    why: 'The client has to ANSWER this one before anybody travels, so it is '
+       + 'the rare notification that blocks the job until it is read. Under '
+       + '`payments` because it is a figure, and always emailed because the '
+       + "worker's reason is what the client is deciding on and a push cannot "
+       + 'carry it (rule 5).',
+  },
+  work_payment_request: {
+    mail: 'sendClientWorkPaymentRequestEmail',
+    push: 'payment_requested',
+    pref: 'payments',
+    /* NOT `once`. A job can legitimately need materials AND workmanship, and a
+       long job can need materials twice — each is its own request with its own
+       reference, so capping this at one would silently drop the second and
+       leave a worker waiting on money the client was never asked for. */
+    why: 'Money owed on a job in progress, raised by the worker standing in the '
+       + "building. Under `payments` rather than `jobUpdates` because somebody "
+       + 'who muted job updates has not agreed to stop being told what they '
+       + 'owe. The email has to carry the ITEMISED list — that list is what '
+       + 'makes an honest request obviously honest, and it is the difference '
+       + 'between this and the phone call asking for a transfer that rule 3 '
+       + 'exists to stamp out.',
+  },
+  refund_decision: {
+    mail: 'sendClientRefundDecisionEmail',
+    push: 'payment_confirmed',
+    pref: 'payments',
+    /* NOT `once` either: a client can raise more than one report on a long
+       job, and each decision is its own answer. */
+    why: 'EBUTECH answering a client who said they were overcharged, charged '
+       + 'for work not done, or similar. Always emailed: this is a money '
+       + 'decision somebody may need to forward or keep, and a push that '
+       + 'disappears off a lock screen is not a record. Refunds themselves are '
+       + 'MANUAL — this message says what was decided, never that money has '
+       + 'moved on its own.',
+  },
   rating_request: {
     /* NEITHER, and that is the whole of this entry.
        It fired from two places — paymentController and workerJobController — so

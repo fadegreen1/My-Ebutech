@@ -5978,3 +5978,253 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    step somebody is on has to out-weigh the six around it. 700 keeps the step
    above the 600 of its neighbours without the slab. */
 [data-portal="account"] .tl-row.is-now .tl-label { font-weight: 700; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ASKING THE CLIENT FOR MONEY — one question per screen.
+   ══════════════════════════════════════════════════════════════════════════
+
+   A request carries a purpose, an itemised list, a figure and a written
+   reason. All four on one screen is a wall of inputs on a phone, held in one
+   hand, in somebody's compound, often with the client standing there. So the
+   flow gets its own screen treatment: wide type, one decision visible, a
+   progress bar that says how much is left, and a primary button pinned to the
+   bottom of the thought rather than floating in the middle of the page.
+
+   Shared by the payment flow and the capped price adjustment, because they are
+   the same gesture at two sizes.
+   ══════════════════════════════════════════════════════════════════════════ */
+[data-portal="worker"] .payf {
+  padding: 6px var(--sp-wrap-x) calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
+}
+[data-portal="worker"] .payf-top { display: flex; align-items: center; min-height: var(--tap); }
+
+/* How much is left. Not decoration: the single most common reason somebody
+   abandons a multi-step form is not knowing whether it is three steps or
+   eleven. */
+[data-portal="worker"] .payf-prog {
+  height: 3px; margin: 8px 0 20px;
+  background: var(--border); border-radius: 999px; overflow: hidden;
+}
+[data-portal="worker"] .payf-prog-bar {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--gold);
+  transition: width var(--motion-control) ease;
+}
+
+[data-portal="worker"] .payf-title {
+  margin: 0 0 8px; font-size: 25px; line-height: 1.22; font-weight: 700;
+  letter-spacing: -0.4px; color: var(--text);
+}
+[data-portal="worker"] .payf-sub {
+  margin: 0 0 22px; font-size: 14.5px; line-height: 1.6; color: var(--text-dim);
+}
+
+/* ── Picking a purpose ─────────────────────────────────────────────────────
+   Full-width rows, not chips: each one carries a second line explaining what
+   the client will read, and that line is the thing that makes somebody pick
+   the right one. */
+[data-portal="worker"] .payf-opts { display: grid; gap: 10px; }
+[data-portal="worker"] .payf-opt {
+  display: block; width: 100%; text-align: left;
+  padding: 15px 16px; min-height: var(--tap);
+  background: var(--surface-strong);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+  color: var(--text); font-family: inherit; cursor: pointer;
+  transition: border-color var(--motion-control) ease, background-color var(--motion-control) ease;
+}
+[data-portal="worker"] .payf-opt:hover { border-color: var(--gold); }
+[data-portal="worker"] .payf-opt:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+[data-portal="worker"] .payf-opt.is-off { opacity: .5; cursor: not-allowed; }
+[data-portal="worker"] .payf-opt-t {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 16px; font-weight: 650; color: var(--text);
+}
+[data-portal="worker"] .payf-opt-s {
+  display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.5; color: var(--text-dim);
+}
+[data-portal="worker"] .payf-opt-s.is-warn { color: var(--gold); }
+[data-portal="worker"] .payf-tag {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+  padding: 3px 7px; border-radius: 999px;
+  background: var(--gold); color: #1a1a1a;
+}
+
+/* ── The amount ────────────────────────────────────────────────────────────
+   Deliberately the largest thing on any screen in this portal. It is the one
+   figure a client will be asked for, and a mistyped digit here is the most
+   expensive error in the flow — so it is set at a size where a wrong one is
+   obvious before it is sent. */
+[data-portal="worker"] .payf-money {
+  display: flex; align-items: baseline; gap: 6px;
+  padding: 6px 0 10px; border-bottom: 2px solid var(--border-strong);
+}
+[data-portal="worker"] .payf-money:focus-within { border-bottom-color: var(--gold); }
+[data-portal="worker"] .payf-money-sym {
+  font-size: 30px; font-weight: 700; color: var(--text-dim);
+}
+[data-portal="worker"] .payf-money-in {
+  flex: 1; min-width: 0; padding: 0; border: 0; background: none;
+  color: var(--text); font-family: inherit;
+  /* 34px. Never below 16px on any input in this product — iOS zooms the whole
+     page on focus below that — and far above it here for the reason above. */
+  font-size: 34px; font-weight: 700; letter-spacing: -0.8px;
+}
+[data-portal="worker"] .payf-money-in:focus { outline: none; }
+[data-portal="worker"] .payf-money-in::placeholder { color: var(--text-faint); }
+
+[data-portal="worker"] .payf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+[data-portal="worker"] .payf-chip {
+  min-height: 40px; padding: 9px 14px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border-strong); border-radius: 999px;
+  color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer;
+  margin-top: 14px;
+}
+[data-portal="worker"] .payf-chips .payf-chip { margin-top: 0; }
+[data-portal="worker"] .payf-chip:hover { border-color: var(--gold); }
+
+/* ── The itemised list ─────────────────────────────────────────────────────
+   The most important input in the flow: it is what turns "pay ₦180,000" into
+   something a client can check against a shop price. So adding a line is three
+   fields and one tap, on one row, and the focus returns to the name box — five
+   items is five words, not five hunts for the right box. */
+[data-portal="worker"] .payf-items { display: grid; gap: 1px; margin-bottom: 14px; }
+[data-portal="worker"] .payf-item {
+  display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center;
+  padding: 11px 0; border-bottom: 1px solid var(--hair);
+  font-size: 14.5px;
+}
+[data-portal="worker"] .payf-item-q { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+[data-portal="worker"] .payf-item-n { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+[data-portal="worker"] .payf-item-a {
+  color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+[data-portal="worker"] .payf-item-x {
+  display: grid; place-items: center; width: 32px; height: 32px;
+  background: none; border: 0; border-radius: 8px; cursor: pointer; color: var(--text-faint);
+}
+[data-portal="worker"] .payf-item-x:hover { color: var(--text); background: var(--surface-strong); }
+[data-portal="worker"] .payf-item-x svg { width: 16px; height: 16px; }
+[data-portal="worker"] .payf-empty {
+  margin: 0 0 14px; font-size: 14px; color: var(--text-faint);
+}
+[data-portal="worker"] .payf-add {
+  display: grid; grid-template-columns: 62px 1fr; gap: 8px; align-items: start;
+}
+[data-portal="worker"] .payf-add .payf-amt { grid-column: 1 / 2; }
+[data-portal="worker"] .payf-add .payf-additem { grid-column: 2 / 3; }
+[data-portal="worker"] .payf-add .field { font-size: 16px; }
+
+[data-portal="worker"] .payf-text { min-height: 120px; resize: vertical; line-height: 1.6; }
+
+[data-portal="worker"] .payf-note {
+  margin: 14px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--text-dim);
+}
+[data-portal="worker"] .payf-note.is-warn { color: var(--gold); }
+/* Rule 3, on the screen immediately before somebody sends a request for money.
+   Boxed because it is the one line here that is not advice. */
+[data-portal="worker"] .payf-note.is-rule {
+  padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+  background: var(--surface-strong); color: var(--text);
+}
+[data-portal="worker"] .payf-err {
+  margin: 14px 0 0; padding: 11px 13px; border-radius: var(--radius-md);
+  background: rgba(200, 60, 60, .09); border: 1px solid rgba(200, 60, 60, .3);
+  font-size: 14px; line-height: 1.55; color: var(--text);
+}
+[data-portal="worker"] .payf-next { width: 100%; margin-top: 24px; }
+
+/* ── The review step ──────────────────────────────────────────────────────
+   Framed as a record rather than a form, because that is what it is: this is
+   the client's view, shown back before it is sent. */
+[data-portal="worker"] .payf-review {
+  border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+  padding: 4px 16px 14px;
+}
+[data-portal="worker"] .payf-rev-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+  padding: 13px 0; border-bottom: 1px solid var(--hair);
+}
+[data-portal="worker"] .payf-rev-row:last-child { border-bottom: 0; }
+[data-portal="worker"] .payf-rev-row .lbl { font-size: 13.5px; color: var(--text-dim); }
+[data-portal="worker"] .payf-rev-row .val { font-size: 15px; font-weight: 650; text-align: right; }
+[data-portal="worker"] .payf-rev-row .val.is-big {
+  font-size: 22px; font-weight: 700; letter-spacing: -0.3px;
+}
+[data-portal="worker"] .payf-rev-items { padding: 12px 0 4px; border-bottom: 1px solid var(--hair); }
+[data-portal="worker"] .payf-rev-item {
+  display: flex; justify-content: space-between; gap: 12px;
+  padding: 4px 0; font-size: 13.5px; color: var(--text-dim);
+}
+[data-portal="worker"] .payf-rev-why { padding: 13px 0 0; }
+[data-portal="worker"] .payf-rev-why .lbl { font-size: 13.5px; color: var(--text-dim); }
+[data-portal="worker"] .payf-rev-why p {
+  margin: 5px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--text);
+}
+
+/* ── The last screen ──────────────────────────────────────────────────────
+   It has to say WHICH of two things happened — the client has it, or EBUTECH
+   is checking it first. A worker who thinks they have billed a client and then
+   hears nothing stops using this and picks the phone back up. */
+[data-portal="worker"] .payf-done { padding: 40px 0 0; text-align: center; }
+[data-portal="worker"] .payf-done-ic {
+  display: grid; place-items: center; width: 62px; height: 62px; margin: 0 auto 20px;
+  border-radius: 50%; background: rgba(40, 150, 90, .13); color: #2e9a62;
+}
+[data-portal="worker"] .payf-done-ic.is-wait { background: rgba(197, 160, 71, .15); color: var(--gold); }
+[data-portal="worker"] .payf-done-ic svg { width: 28px; height: 28px; stroke-width: 2; }
+[data-portal="worker"] .payf-done .payf-title { font-size: 23px; }
+[data-portal="worker"] .payf-done .payf-sub { max-width: 34ch; margin: 0 auto 26px; }
+[data-portal="worker"] .payf-done .btn { width: 100%; }
+
+/* ── What has been asked for, on the job screen ───────────────────────────
+   A worker who sends a request and then sees nothing on the job assumes the
+   channel does not work and telephones the client — the behaviour this whole
+   feature replaces. So the state of every request lives on the screen they are
+   already looking at. */
+[data-portal="worker"] .req {
+  padding: 14px var(--sp-wrap-x);
+  border-bottom: 1px solid var(--hair);
+}
+[data-portal="worker"] .req-top {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+}
+[data-portal="worker"] .req-what { font-size: 15px; font-weight: 650; color: var(--text); }
+[data-portal="worker"] .req-amt {
+  font-size: 16px; font-weight: 700; white-space: nowrap;
+  font-variant-numeric: tabular-nums; color: var(--text);
+}
+[data-portal="worker"] .req-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 7px;
+}
+[data-portal="worker"] .req-st {
+  font-size: 11.5px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase;
+  color: var(--text-dim);
+}
+[data-portal="worker"] .req-st.is-ok { color: #2e9a62; }
+[data-portal="worker"] .req-st.is-wait { color: var(--gold); }
+[data-portal="worker"] .req-st.is-no { color: var(--text-faint); }
+[data-portal="worker"] .req-x {
+  min-height: 34px; padding: 6px 11px;
+  background: none; border: 1px solid var(--border-strong); border-radius: 999px;
+  color: var(--text-dim); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+[data-portal="worker"] .req-x:hover { color: var(--text); border-color: var(--gold); }
+[data-portal="worker"] .req-items {
+  display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 9px;
+  font-size: 13px; color: var(--text-dim);
+}
+[data-portal="worker"] .req-why {
+  margin: 9px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--text-dim);
+}
+[data-portal="worker"] .req-note {
+  margin: 7px 0 0; font-size: 13px; line-height: 1.5; color: var(--gold);
+}
+
+/* Why nothing is happening, as the headline it is. */
+[data-portal="worker"] .jdet-block {
+  margin: 0; padding: 14px var(--sp-wrap-x);
+  background: rgba(197, 160, 71, .1);
+  border-bottom: 1px solid var(--hair);
+  font-size: 14.5px; line-height: 1.6; color: var(--text);
+}

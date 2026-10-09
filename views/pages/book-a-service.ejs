@@ -3,6 +3,15 @@
 <%
   // The form adapts to the section the client booked from (segment). Each
   // segment gets its own heading, microcopy and property-type list.
+  //
+  // `propTypes` IS NOW A FALLBACK, NOT THE LIST. The real one comes from
+  // GET /api/property-types?segment=… and public/script.js replaces these
+  // options with it on load, carrying each type's id so the booking lands in
+  // the right cell of the price grid. These stay because a booking form must
+  // work when an endpoint does not (rule 6) — a client who cannot book is a
+  // worse outcome than a client who books without an estimate. The labels
+  // match the seeded types exactly, so the fallback path still resolves by
+  // name server-side. See utils/ensurePropertyTypes.js.
   var segKey = (typeof segment !== 'undefined' && segment) ? segment : 'general';
   var SEG = {
     residential: {
@@ -118,6 +127,27 @@
               <option value="" disabled selected>State</option>
             </select>
             <input type="text" placeholder="<%= seg.addr %>" class="form-input full-span" id="reqAddress" />
+
+            <%#
+              WHAT WILL THIS COST — before anybody travels.
+
+              Every booking used to go out with no figure on it, so the client
+              decided to book blind and the first conversation on the doorstep
+              was about money.
+
+              The whole sentence is written server-side (utils/estimator.js →
+              estimateSentence) and deliberately says what the number is AND
+              what it is not, in one breath: those two facts arriving
+              separately is how an estimate becomes a grievance. No surface
+              composes its own.
+
+              Hidden until there is something to say, and it never blocks the
+              form — a failed estimate leaves the booking exactly as it was.
+            %>
+            <div class="full-span book-estimate jw-hidden" id="reqEstimate" aria-live="polite">
+              <span class="book-estimate-label">EBUTECH estimate</span>
+              <p class="book-estimate-body" id="reqEstimateBody"></p>
+            </div>
           </div>
           <button type="button" class="btn btn-primary full-span form-submit" id="nextBtn">
             Continue <span class="btn-arrow">→</span>

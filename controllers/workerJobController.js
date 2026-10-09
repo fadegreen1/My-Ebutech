@@ -47,6 +47,15 @@ const { readPoint } = require('../utils/geo');
 const { estimate, travelView } = require('../utils/travelEstimate');
 const { priceBreakdown, platformRate, pricingView, MAX_NAIRA } = require('../utils/platformFee');
 const { serviceNames, serviceCount, serviceSummary } = require('../utils/serviceScope');
+const { __issueView: issueView } = require('./jobIssueController');
+const {
+  __requestView: paymentRequestView,
+  blockedOnMaterials,
+} = require('./paymentRequestController');
+const {
+  blockedFromTravelling,
+  __adjustmentView: adjustmentView,
+} = require('./priceAdjustmentController');
 
 // Map the granular worker stage onto the coarse admin status so existing admin
 // views/stats keep working.
@@ -127,6 +136,49 @@ function jobView(j) {
     // failure than having no pin at all.
     travel: travelView(j.travel),
     times: j.stageTimes,
+    /* WHAT THEY HAVE ALREADY REPORTED, and what EBUTECH decided.
+       A worker who raises a request and then sees nothing goes back to ringing
+       the client directly, which is the behaviour the whole feature exists to
+       replace — so the outcome has to be visible on the job itself, not only in
+       a push they may have missed. */
+    issues: (j.issues || []).map(issueView),
+    /* ── MONEY THEY HAVE ASKED THE CLIENT FOR ─────────────────────────────
+       Same reasoning as `issues`: a worker who sends a request and then sees
+       nothing assumes the channel does not work and telephones the client,
+       which is exactly what this replaces.
+
+       NO CHECKOUT URL on this side — `requestView` withholds it for the worker
+       deliberately. They can see that EBUTECH asked, which is what they need
+       in order to stop chasing, and nothing that would let them chase it
+       (rule 3: the money is not theirs to collect). */
+    paymentRequests: (j.paymentRequests || [])
+      .filter((r) => r.status !== 'cancelled')
+      .map((r) => paymentRequestView(r)),
+
+    /* Why they cannot start. A materials request the client has not paid is
+       the single most common reason a worker is standing in a compound doing
+       nothing, and it has to say so on the job rather than leaving them to
+       work it out. Computed by the controller that owns the rule, so this
+       screen and the client's tracker cannot disagree. */
+    awaitingMaterials: blockedOnMaterials(j),
+
+    /* The capped adjustment they asked for, and whether the client has
+       answered. On the job itself, because a worker waiting on this cannot
+       travel and must be able to see why. */
+    priceAdjustment: adjustmentView(j.priceAdjustment),
+
+    /* WHAT THE CLIENT SAID WENT WRONG — the kind and the status only.
+       Deliberately NOT the client's note or the amount: a worker reading a
+       complaint about themselves verbatim, with a figure attached, is a
+       conversation on a doorstep rather than one at EBUTECH. They can see that
+       something was raised and that it is being looked at, which is fair
+       notice; the detail is the admin's. */
+    clientReports: (j.clientReports || []).map((r) => ({
+      kind: r.kind,
+      status: r.status,
+      raisedAt: r.raisedAt || null,
+    })),
+
     createdAt: j.createdAt,
   };
 }
@@ -404,6 +456,12 @@ exports.onMyWay = async (req, res, next) => {
     if (job.stage !== 'assigned') {
       return next(new AppError('You can only start heading out for a newly assigned job.', 409));
     }
+    /* THE GATE ON THE CAPPED ADJUSTMENT. "The client accepts, and then the
+       worker sets off" is only true if something refuses the second without
+       the first, and a hidden button is not that something — an older app
+       build still shows it. See controllers/priceAdjustmentController.js. */
+    const waiting = blockedFromTravelling(job);
+    if (waiting) return next(waiting);
     const enRouteAt = new Date();
     job.stage = 'en_route';
     job.status = statusForStage('en_route');

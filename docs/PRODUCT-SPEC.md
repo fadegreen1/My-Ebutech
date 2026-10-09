@@ -429,6 +429,73 @@ already read that.
   settlement account; verify completion via **Paystack webhook** (not just the
   client's browser), then transition the job to `paid`.
 
+### 5a. What EBUTECH says a job will cost — price bands — **BUILT**
+
+A booking used to go out with no figure on it, so the client decided blind and
+the first conversation on the doorstep was about money.
+
+**"Full building wiring" in a two-bedroom flat is an afternoon; in a secondary
+school it is a fortnight.** Same words, different job — so a price against the
+service alone is wrong for nearly everybody who reads it. The grid is keyed on
+**service × property type** (`models/ServicePrice.js`), admin-managed, and
+starts empty: a made-up band quotes a client a number EBUTECH never agreed to.
+
+- An unpriced cell **never borrows a number** — not from another building type,
+  not from the remote cell. "We will confirm on site" is the honest answer.
+- Remote work (web development) has **no property type**; `null` is a real cell,
+  not a wildcard.
+- The booking **snapshots** what it was quoted, so repricing the catalogue next
+  month cannot rewrite what somebody agreed to today.
+- The band is also the only figure on a job that nobody standing in the building
+  has an interest in, which makes it the right thing to measure an on-site
+  request against (§5b).
+
+### 5b. Money asked for DURING a job — **BUILT**
+
+A worker who arrives at a solar job and finds no inverter on the wall needs
+₦180,000 of hardware before anything can start. They cannot buy a client's
+battery out of their own pocket, and the only route open to them was to ring
+the client and ask for a transfer — the one act every client is warned never to
+perform, and indistinguishable from the fraud the arrival code exists to catch.
+
+Four purposes — **materials**, **workmanship**, **extra work agreed on site**,
+**balance not collected** — raised by the worker, **paid by the client to
+EBUTECH**. Materials carries a required **itemised list**: "Pay ₦180,000" is a
+demand; a list of parts is something a client can check and recognise on a
+receipt.
+
+**An admin is not a gate on every request.** The figure was agreed between the
+client and the worker in person, on arrival, which is how these jobs actually
+happen. The controls are that the client sees exactly what and why, pays it
+themselves, and that every request is a permanent record. An admin stands in
+the middle for exactly two cases: **far outside EBUTECH's own band** for the
+job, and **a job already paid and closed**, where there is no live negotiation
+left to protect the client.
+
+A **capped adjustment** (₦10,000, once per job, reason required) covers the
+stale-band case — "this job is smaller than the trip to it" — and **nobody
+travels until the client accepts it**.
+
+### 5c. Refunds — **MANUAL, PERMANENTLY**
+
+A client can report `overpaid`, `charged_for_work_not_done`, `asked_for_cash`,
+`work_quality`, `damage`, `conduct` or `other` against their booking, which
+opens a case an admin answers.
+
+**There is no automatic refund rail in this product and there is not going to
+be one.** "I was overcharged" is a claim about what happened in a building, and
+software cannot adjudicate it: the figure might be right and the memory wrong,
+the materials might genuinely have cost it, or somebody might have collected
+cash on top — which is a conduct matter, not a refund. A one-click refund is
+how a wrong one gets issued at speed, and a refund wrongly issued cannot be
+taken back.
+
+So **deciding a refund and sending one are two separate acts**:
+`decision.outcome = 'refund'` records what was agreed and emails the client;
+`decision.refundSent` is ticked once the transfer has actually left Paystack.
+Collapsing the two would make the record claim money has moved when nobody has
+sent anything.
+
 ---
 
 ## 6. Ratings & smart worker ranking

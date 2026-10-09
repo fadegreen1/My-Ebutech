@@ -69,6 +69,14 @@ const startServer = async () => {
   const ensureWorkerAvailability = require('./utils/ensureWorkerAvailability');
   await ensureWorkerAvailability();
 
+  // The building types the price grid is keyed on — "full building wiring" in a
+  // home is not the same job as in a school, so a price against the service
+  // alone is wrong for nearly everybody who reads it. Seeds the types only;
+  // NO prices, because a made-up band quotes a client a number EBUTECH never
+  // agreed to. Additive and idempotent.
+  const ensurePropertyTypes = require('./utils/ensurePropertyTypes');
+  await ensurePropertyTypes();
+
   // Populate `phone10` on bookings made before the field existed. Until it is
   // set, those bookings do not appear in the client's account history — and the
   // rule it replaces was worse, matching a regex against the raw typed phone so

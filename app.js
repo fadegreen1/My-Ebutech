@@ -24,6 +24,7 @@ const testimonialRoutes = require('./routes/testimonialRoutes');
 const siteContentRoutes = require('./routes/siteContentRoutes');
 const serviceRoutes = require('./routes/serviceRoutes');
 const professionRoutes = require('./routes/professionRoutes');
+const estimateRoutes = require('./routes/estimateRoutes');
 const careerRoutes = require('./routes/careerRoutes');
 const newsletterRoutes = require('./routes/newsletterRoutes');
 const workerRoutes = require('./routes/workerRoutes');
@@ -778,6 +779,12 @@ app.use('/api/testimonials', testimonialRoutes);
 app.use('/api/site-content', siteContentRoutes); // Public CMS content for the main website
 app.use('/api/services', serviceRoutes); // Public Service Catalogue (Category → Group → Specific Service)
 app.use('/api/professions', professionRoutes); // Public profession list (worker application form, app)
+/* The price grid's public half: which building types exist, and what a
+   selection costs in one of them. Separate from /api/services because it is a
+   different question — the catalogue says what EBUTECH sells, this says what
+   it costs — and because every booking surface reads it, so it gets a mount of
+   its own rather than hiding under the catalogue. See utils/estimator.js. */
+app.use('/api', estimateRoutes);
 app.use('/api/careers', careerRoutes);   // Public "Become an EBUTECH Professional" applications
 app.use('/api/subscribe', newsletterRoutes); // Public footer newsletter signups
 app.use('/api/worker', workerRoutes); // Worker portal: auth + job lifecycle

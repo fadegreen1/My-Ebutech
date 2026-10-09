@@ -38,6 +38,19 @@ let JOBS = [
     message: 'Kitchen tap dripping and the cupboard underneath is damp.',
     stageTimes: { acceptedAt: '2026-08-22T08:10:00Z', startedAt: '2026-08-22T09:05:00Z' },
     createdAt: '2026-08-22T08:00:00Z' },
+  /* A job AT `arrived`, which is the only stage the payment flow opens from —
+     the whole point of asking for materials then rather than beforehand is
+     that somebody has SEEN the place. Without it the flow's first screen had
+     nothing to offer and every rule in it was unproven. */
+  { id: 'j-arrived', trackingCode: 'EBU-ARRIV', stage: 'arrived', status: 'in-progress',
+    isRemote: false, accepted: true, unreadMessages: 0,
+    client: { name: 'Ada Okafor', phone: '2348012345678' },
+    service: { category: 'Solar Services', specific: 'Inverter installation' },
+    state: 'Imo', address: '14 Okigwe Road, Owerri', propertyType: 'Home / House',
+    message: 'Inverter and battery for the whole flat.',
+    paymentRequests: [], clientReports: [], priceAdjustment: null, awaitingMaterials: false,
+    stageTimes: { acceptedAt: '2026-08-23T08:10:00Z', arrivedAt: '2026-08-23T09:00:00Z' },
+    createdAt: '2026-08-23T08:00:00Z' },
 ];
 /** The fixture as written, so /__reset can put each job back where it started
  *  rather than where the last check left it. */
@@ -378,4 +391,108 @@ app.all('/__reset', (q, r) => {
    hole in it exactly where a worker starts. */
 app.get('/worker', (q, r) => r.sendFile(path.join(ROOT, 'public', 'worker-login.html')));
 app.get('/worker/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'worker-dashboard.html')));
+/* ── Asking the client for money ─────────────────────────────────────────────
+ * The stub answers the shape the real controller answers, including the two
+ * fields the flow is built around: `goesToAdminAbove`, so a figure over the
+ * band can be exercised, and `sentToClient`, so the final screen's two
+ * outcomes are both reachable.
+ */
+app.get('/api/worker/jobs/:id/payment-purposes', (q, r) => {
+  const job = JOBS.filter((j) => j.id === q.params.id)[0];
+  if (!job) return r.status(404).json({ status: 'fail', message: 'Job not found.' });
+  const BY_STAGE = {
+    arrived: ['materials', 'labour'],
+    in_progress: ['materials', 'labour', 'extra_work', 'shortfall'],
+    completed: ['labour', 'extra_work', 'shortfall'],
+    paid: ['labour', 'extra_work', 'shortfall'],
+  };
+  const SPEC = {
+    materials: { label: 'Materials and equipment', needsItems: true, blocksWork: true,
+      hint: 'What the professional needs to buy before the work can be done.' },
+    labour: { label: 'Workmanship', needsItems: false, blocksWork: false,
+      hint: "The professional's charge for doing the work." },
+    extra_work: { label: 'Extra work agreed on site', needsItems: false, blocksWork: false,
+      hint: 'Work beyond what you booked, agreed with you on site.' },
+    shortfall: { label: 'Balance not collected', needsItems: false, blocksWork: false, urgent: true,
+      hint: 'The remainder of what was agreed for this job.' },
+  };
+  const live = (job.paymentRequests || []).filter(
+    (x) => x.status === 'pending_admin' || x.status === 'awaiting_payment');
+  r.json({ status: 'success', data: {
+    purposes: (BY_STAGE[job.stage] || []).map((k) => {
+      const seen = (job.paymentRequests || []).filter((x) => x.purpose === k).length;
+      return Object.assign({ purpose: k, timesRaised: seen,
+        blocked: live.some((x) => x.purpose === k),
+        reasonRequired: seen > 0 || !SPEC[k].needsItems }, SPEC[k]);
+    }),
+    alreadyRequested: (job.paymentRequests || []).reduce((t, x) => t + (x.amount || 0), 0),
+    goesToAdminAbove: 180000,
+    estimate: { typical: 90000, min: 60000, max: 120000 },
+    blockedOnMaterials: !!job.awaitingMaterials,
+  } });
+});
+
+app.post('/api/worker/jobs/:id/payment-requests', (q, r) => {
+  const job = JOBS.filter((j) => j.id === q.params.id)[0];
+  if (!job) return r.status(404).json({ status: 'fail', message: 'Job not found.' });
+  const b = q.body || {};
+  if (!b.purpose) return r.status(400).json({ status: 'fail', message: 'What is this payment for?' });
+  if (!(Number(b.amount) > 0)) return r.status(400).json({ status: 'fail', message: 'How much is this payment for?' });
+  if (b.purpose === 'materials' && !(b.items || []).length) {
+    return r.status(400).json({ status: 'fail', code: 'items_required',
+      message: 'List what you need to buy — the client sees this list.' });
+  }
+  const over = Number(b.amount) > 180000;
+  const LABEL = { materials: 'Materials and equipment', labour: 'Workmanship',
+    extra_work: 'Extra work agreed on site', shortfall: 'Balance not collected' };
+  job.paymentRequests = job.paymentRequests || [];
+  const made = {
+    id: 'req-' + (job.paymentRequests.length + 1),
+    purpose: b.purpose, label: LABEL[b.purpose] || b.purpose,
+    amount: Number(b.amount), reason: b.reason || null, items: b.items || [],
+    status: over ? 'pending_admin' : 'awaiting_payment',
+    blocksWork: b.purpose === 'materials', urgent: b.purpose === 'shortfall',
+    raisedAt: new Date().toISOString(), raisedBy: WORKER.fullName,
+  };
+  job.paymentRequests.push(made);
+  if (made.blocksWork) job.awaitingMaterials = true;
+  r.status(201).json({ status: 'success',
+    message: over
+      ? "That is more than EBUTECH's estimate for this job, so we will check it before asking the "
+        + 'client. We will come back to you quickly.'
+      : 'Sent to the client. They pay EBUTECH directly — never collect cash or a transfer '
+        + 'yourself.',
+    data: Object.assign({}, made, { needsAdmin: over, sentToClient: !over }) });
+});
+
+app.post('/api/worker/jobs/:id/payment-requests/:requestId/cancel', (q, r) => {
+  const job = JOBS.filter((j) => j.id === q.params.id)[0];
+  if (!job) return r.status(404).json({ status: 'fail', message: 'Job not found.' });
+  const req = (job.paymentRequests || []).filter((x) => x.id === q.params.requestId)[0];
+  if (!req) return r.status(404).json({ status: 'fail', message: 'That request no longer exists.' });
+  req.status = 'cancelled';
+  job.awaitingMaterials = (job.paymentRequests || []).some(
+    (x) => x.blocksWork && (x.status === 'awaiting_payment' || x.status === 'pending_admin'));
+  r.json({ status: 'success', data: req });
+});
+
+app.post('/api/worker/jobs/:id/adjustment', (q, r) => {
+  const job = JOBS.filter((j) => j.id === q.params.id)[0];
+  if (!job) return r.status(404).json({ status: 'fail', message: 'Job not found.' });
+  const b = q.body || {};
+  if (Number(b.amount) > 10000) {
+    return r.status(400).json({ status: 'fail', code: 'over_cap',
+      message: 'The most you can add is ₦10,000.' });
+  }
+  if (String(b.reason || '').trim().length < 5) {
+    return r.status(400).json({ status: 'fail', code: 'reason_required',
+      message: 'Tell the client why. They see this.' });
+  }
+  job.priceAdjustment = { amount: Number(b.amount), reason: b.reason, status: 'proposed',
+    proposedAt: new Date().toISOString(), cap: 10000 };
+  r.status(201).json({ status: 'success',
+    message: 'Sent to the client. Wait for them to accept before you set off.',
+    data: job.priceAdjustment });
+});
+
 app.listen(4602, () => console.log('worker stub on 4602'));

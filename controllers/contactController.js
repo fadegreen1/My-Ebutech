@@ -2,6 +2,7 @@
 // Handles Service Request Form submissions from the EBUTECH website
 
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const ContactInquiry = require('../models/ContactInquiry');
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
@@ -29,6 +30,19 @@ const { findCandidates } = require('../utils/candidateMatcher');
    three services. */
 const { serviceNames, serviceSummary } = require('../utils/serviceScope');
 const { readPoint } = require('../utils/geo');
+const PropertyType = require('../models/PropertyType');
+const { estimateFor, snapshotOf, estimateSentence } = require('../utils/estimator');
+/* The tracker shows the money a worker has asked for mid-job, and what the
+   client reported. Both views are defined by the controller that owns the
+   rules, not re-shaped here — two spellings of the same object is how the
+   client's screen and the worker's end up disagreeing. One-directional:
+   neither of those files requires this one. */
+const {
+  __requestView: paymentRequestView,
+  blockedOnMaterials,
+} = require('./paymentRequestController');
+const { __reportView: clientReportView } = require('./clientReportController');
+const { __adjustmentView: adjustmentView } = require('./priceAdjustmentController');
 const { travelView } = require('../utils/travelEstimate');
 const { notifyWorker, notifyBooking } = require('../utils/push');
 const { sendSms } = require('../utils/sms');
@@ -68,6 +82,50 @@ function makeTrackingCode() {
  * become an oracle. Worst case the client gets whoever is available, which is
  * exactly what happens today.
  */
+/**
+ * Which priced cell is this booking in?
+ *
+ * Takes an id where a client sent one, and otherwise matches the FREE-TEXT
+ * label by name or slug. The name path is the one that matters: every shipped
+ * build — the website, the web app and every phone already out there — sends
+ * only the label, so without it the estimate would appear for nobody until
+ * three clients were released.
+ *
+ * Returns null freely, and a null is never an error. Remote work has no
+ * building, "Other" means the list did not fit the client's place, and an
+ * unrecognised label means EBUTECH genuinely does not know which cell this is.
+ * All three mean no estimate, which the client reads as "we will confirm on
+ * site" — the same thing they were told before any of this existed.
+ *
+ * Never throws (rule 6): an estimate is an improvement to a booking, never a
+ * condition of one.
+ */
+async function resolvePropertyType({ id, name }) {
+  try {
+    if (id && mongoose.Types.ObjectId.isValid(id)) {
+      const byId = await PropertyType.findOne({ _id: id, isActive: true }).select('name').lean();
+      if (byId) return byId;
+    }
+    const label = String(name || '').trim();
+    if (!label) return null;
+    /* Anchored and escaped — a label arrives from a request body, and a
+       regex metacharacter in it must not become a pattern.
+
+       `aliases` is in here because the four audience forms never agreed with
+       each other: the general one said "Home", the residential one said
+       "Home / House", and both are on real bookings. Without the alias those
+       bookings land in no cell and silently get no estimate. */
+    const exact = new RegExp(`^${escapeRegex(label)}$`, 'i');
+    return await PropertyType.findOne({
+      isActive: true,
+      $or: [{ name: exact }, { slug: exact }, { aliases: exact }],
+    }).select('name').lean();
+  } catch (err) {
+    logger.warn(`Property type lookup failed: ${err.message}`);
+    return null;
+  }
+}
+
 async function resolvePreferredWorker(code, { phone, email }) {
   try {
     const raw = String(code || '').trim().toUpperCase();
@@ -116,7 +174,7 @@ exports.submitContactForm = async (req, res, next) => {
     const {
       name, email, phone,
       serviceCategoryId, serviceGroupId, specificServiceId, specificServiceIds,
-      state, address, propertyType, preferredDate,
+      state, address, propertyType, propertyTypeId, preferredDate,
       message, consent, segment,
       repeatFromCode,
     } = req.body;
@@ -174,6 +232,29 @@ exports.submitContactForm = async (req, res, next) => {
     const allowedSegments = ['residential', 'commercial', 'institutions', 'general'];
     const bookingSegment = allowedSegments.includes(segment) ? segment : 'general';
 
+    /* ── WHICH PRICED CELL, AND WHAT EBUTECH SAID IT WOULD COST ─────────────
+     *
+     * Resolved by id where the client sent one, and otherwise BY NAME off the
+     * free-text label every shipped build still sends. The name match is the
+     * part that matters: without it, the estimate would only appear for
+     * clients on the newest build, and the website, the web app and every
+     * phone already out there would carry on showing nothing.
+     *
+     * A miss is not an error. Remote work has no building, "Other" means the
+     * list did not fit, and an unrecognised label means we genuinely do not
+     * know which cell this is. All three are `basis: 'none'` and the client
+     * reads "EBUTECH will confirm on site" — which is the honest answer and
+     * the one they got before any of this existed.
+     */
+    const propertyRef = remote
+      ? null
+      : await resolvePropertyType({ id: propertyTypeId, name: propertyType });
+    const estimate = await estimateFor({
+      services: selection.services,
+      propertyTypeId: propertyRef ? propertyRef._id : null,
+      propertyTypeName: propertyRef ? propertyRef.name : null,
+    });
+
     const attachments = (req.files || []).map((f) => ({
       filename: f.originalname,
       // Cloudinary gives a permanent secure_url; local storage serves from /uploads.
@@ -203,7 +284,13 @@ exports.submitContactForm = async (req, res, next) => {
       // every place that reads it, forever.
       address: remote ? (String(address || '').trim() || undefined) : address,
       segment: bookingSegment,
-      propertyType: String(propertyType || '').trim() || undefined,
+      /* The RESOLVED name wins where there is one, so the string and the ref
+         can never disagree — and so the name printed in the admin email comes
+         from the database rather than from the request body (that field is
+         rendered unescaped; see the note on ALLOWED_PROPERTY_TYPES). */
+      propertyType: (propertyRef && propertyRef.name) || String(propertyType || '').trim() || undefined,
+      propertyTypeRef: propertyRef ? propertyRef._id : null,
+      estimate: snapshotOf(estimate),
       preferredDate: preferredDate || undefined,
       message,
       attachments,
@@ -272,6 +359,18 @@ exports.submitContactForm = async (req, res, next) => {
         serviceNames: bookedNames,
         submittedAt: inquiry.createdAt,
         trackingCode: inquiry.trackingCode,
+        /* The figure the client was shown. The dispatcher reading this email
+           needs it: it is the number the worker will be held to on the
+           doorstep, and quoting the job without it is quoting blind. */
+        estimate: inquiry.estimate && inquiry.estimate.typical
+          ? {
+            typical: inquiry.estimate.typical,
+            min: inquiry.estimate.min,
+            max: inquiry.estimate.max,
+            basis: inquiry.estimate.basis,
+            excludesMaterials: inquiry.estimate.excludesMaterials,
+          }
+          : null,
         portalUrl,
       })
         .then(() => ContactInquiry.findByIdAndUpdate(inquiry._id, { emailNotificationSent: true }))
@@ -452,6 +551,74 @@ async function trackView(inquiry) {
          check for the object and fall back to the single amount, so a
          half-populated object would render three empty money rows. */
       pricing: pricingView(inquiry),
+
+      /* ── WHAT EBUTECH SAID IT WOULD COST ──────────────────────────────
+       *
+       * Here from the moment the booking exists, which means it is on screen
+       * when the shortlist appears and still there while somebody is on the
+       * way — the Bolt shape: you know the fare before you accept the driver.
+       *
+       * The booking's SNAPSHOT, not today's grid. A client who booked against
+       * ₦80,000–₦150,000 is owed that conversation, not whatever the catalogue
+       * says next month.
+       *
+       * `sentence` is composed here so no surface has to remember to say what
+       * an estimate is not — a range a client reads as a quote is a grievance
+       * on somebody's doorstep. `null` on a booking with no priced cell, and
+       * every reader must handle that: it means "we will confirm on site",
+       * which is what clients were told before any of this existed.
+       */
+      estimate: inquiry.estimate && inquiry.estimate.typical ? {
+        basis: inquiry.estimate.basis,
+        min: inquiry.estimate.min,
+        max: inquiry.estimate.max,
+        typical: inquiry.estimate.typical,
+        excludesMaterials: !!inquiry.estimate.excludesMaterials,
+        propertyType: inquiry.propertyType || null,
+        quotedAt: inquiry.estimate.quotedAt || null,
+        sentence: estimateSentence({
+          ...inquiry.estimate.toObject ? inquiry.estimate.toObject() : inquiry.estimate,
+          propertyTypeName: inquiry.propertyType || null,
+        }),
+      } : null,
+
+      /* ── MONEY THE WORKER HAS ASKED FOR, MID-JOB ──────────────────────
+       *
+       * Materials, workmanship, extra work agreed on site, or a balance that
+       * was not collected. The client pays EBUTECH — the checkout link is
+       * here, on the CLIENT's payload only, because the worker's copy
+       * deliberately does not carry it (rule 3: the money is not theirs to
+       * collect).
+       *
+       * `pending_admin` rows are included on purpose. A worker who has told
+       * the client "I have sent it" and a client who sees nothing is the worst
+       * version of this, so the tracker shows that EBUTECH is checking it
+       * rather than nothing at all.
+       */
+      paymentRequests: (inquiry.paymentRequests || [])
+        .filter((r) => r.status !== 'cancelled')
+        .map((r) => paymentRequestView(r, { forClient: true })),
+
+      /* Why nothing is happening on site, said once, in one place, so the
+         worker's screen and the client's cannot disagree about it. */
+      awaitingMaterials: blockedOnMaterials(inquiry),
+
+      /* ── THE WORKER'S CAPPED ADJUSTMENT ───────────────────────────────
+       *
+       * The one notification in this product that BLOCKS the job until the
+       * client answers: nobody travels on an adjusted price the client has
+       * not agreed to. So the tracker has to carry it, and carry the REASON —
+       * that sentence is the whole of what is being decided on, and a screen
+       * showing only a figure would be asking somebody to agree to nothing.
+       *
+       * `null` when nothing was ever asked, which is almost every booking.
+       */
+      priceAdjustment: adjustmentView(inquiry.priceAdjustment),
+
+      /* What the client reported, and what EBUTECH answered. A case that
+         closes silently is a client who concludes nothing happened. */
+      reports: (inquiry.clientReports || []).map(clientReportView),
+
       payment: inquiry.payment && inquiry.payment.status && inquiry.payment.status !== 'none' ? {
         status: inquiry.payment.status,
         amount: inquiry.payment.amount,
@@ -859,6 +1026,92 @@ exports.cancelBooking = async (req, res, next) => {
 };
 
 /**
+ * POST /api/contact/track/:code/add-service   { serviceId, email }
+ *
+ * "I forgot one." Adds a service to a booking NOBODY IS ASSIGNED TO YET.
+ *
+ * TWO RULES, AND BOTH ARE THE POINT.
+ *
+ * It is EMAIL-CHECKED, like `choose` and for the same reason: the assigned
+ * worker holds the tracking code (rule 4), so a code-only caller could
+ * otherwise grow the job they are about to be sent to.
+ *
+ * And it is refused ONCE SOMEBODY IS ASSIGNED. The scope a worker accepted is
+ * the scope they accepted — growing it underneath them is how a person arrives
+ * expecting one job and is asked for another, which is exactly the surprise
+ * the offer flow exists to remove. After assignment the route is a
+ * conversation with the client and, if it comes to money, a payment request.
+ *
+ * Goes through `resolveSelection` rather than appending by hand, so the
+ * per-category cap, the belongs-to-this-category rule and the no-half-remote
+ * rule are enforced in one place instead of drifting into a second copy. The
+ * cap is checked against the WHOLE booking, or a client could add past it one
+ * service at a time.
+ */
+exports.addService = async (req, res, next) => {
+  try {
+    const code = String((req.params && req.params.code) || '').trim().toUpperCase();
+    const inquiry = await ContactInquiry.findOne({ trackingCode: code });
+    if (!inquiry) return next(new AppError('No booking found with that reference.', 404));
+
+    /* THE BOOKING'S EMAIL, never the phone — the worker's job screen shows the
+       client's phone number. Same rule as chooseCandidate. */
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    if (!email || email !== String(inquiry.email || '').trim().toLowerCase()) {
+      return next(new AppError(
+        'Please confirm the email address this booking was made with.',
+        403, 'not_your_booking',
+      ));
+    }
+
+    if (inquiry.assignedWorker && inquiry.assignedWorker.id) {
+      return next(new AppError(
+        'Somebody is already assigned to this booking, so we cannot add to it — the scope they '
+        + 'accepted is what they are coming for. Message them about anything else you need and '
+        + 'they will sort it out with you on site.',
+        409, 'already_assigned',
+      ));
+    }
+
+    const serviceId = String((req.body && req.body.serviceId) || '').trim();
+    if (!mongoose.Types.ObjectId.isValid(serviceId)) {
+      return next(new AppError('Please choose which service to add.', 400));
+    }
+
+    const existing = (inquiry.services || []).map((s) => String(s.id));
+    if (existing.includes(serviceId)) {
+      return next(new AppError('That service is already on this booking.', 409, 'already_booked'));
+    }
+
+    let selection;
+    try {
+      selection = await resolveSelection({
+        categoryId: inquiry.serviceCategory && (inquiry.serviceCategory.id || inquiry.serviceCategory._id),
+        serviceIds: existing.concat([serviceId]),
+      });
+    } catch (selectionErr) {
+      return next(selectionErr);
+    }
+
+    inquiry.services = selection.services;
+    await inquiry.save();
+
+    logger.info(`Job ${inquiry.trackingCode}: client added a service (${serviceNames(inquiry).length} now)`);
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Added. One professional will handle all of it in a single visit.',
+      data: {
+        services: serviceNames(inquiry),
+        summary: serviceSummary(inquiry),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
  * POST /api/contact/my-bookings   { email }   →  202 (always)
  * Public — clients have no accounts, so a reinstalled app loses the device-local
  * list of tracking codes. This emails the list to the address on the bookings.
@@ -938,6 +1191,16 @@ exports.getAllInquiries = async (req, res, next) => {
         { email:   { $regex: safeSearch, $options: 'i' } },
         { message: { $regex: safeSearch, $options: 'i' } },
         { 'specificService.name': { $regex: safeSearch, $options: 'i' } },
+        /* EVERY booked service, not just the first. `specificService` is a
+           mirror of `services[0]`, so searching only it made the second and
+           third services on a booking unfindable — a dispatcher looking for
+           "rewiring" would not see the booking that has it third. */
+        { 'services.name': { $regex: safeSearch, $options: 'i' } },
+        /* EVERY booked service, not just the first. `specificService` is a
+           mirror of `services[0]`, so searching only it made the second and
+           third services on a booking unfindable — a dispatcher looking for
+           "rewiring" would not see the booking that has it third. */
+        { 'services.name': { $regex: safeSearch, $options: 'i' } },
         /* EVERY service, not just the first. A booking can hold five, and
            `specificService` is only the one the client picked first — so
            searching "Full wiring" used to miss the booking where it was the

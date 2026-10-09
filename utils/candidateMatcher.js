@@ -48,6 +48,7 @@ const logger = require('./logger');
 const { ALIASES } = require('./ensureProfessions');
 const { avatarUrl } = require('./cloudinary');
 const { computePayout } = require('./payoutEngine');
+const { experienceIn } = require('./workerExperience');
 const { busyWorkerIdsSafe, VERIFIED_FILTER } = require('./workerEligibility');
 const { notifyBooking, notifyWorker } = require('./push');
 const { satisfiedBy, nearNeighbours, specialtyFor } = require('./professionGraph');
@@ -129,7 +130,7 @@ function candidateView(w, { matchedOn, profession }) {
  * No jobs are passed, so this is the standing multiplier rather than a payout;
  * the figure never leaves this function.
  */
-function rankByStanding(workers) {
+function rankByStanding(workers, categoryId) {
   return workers
     .map((w) => {
       let score = 1;
@@ -138,9 +139,17 @@ function rankByStanding(workers) {
       } catch (_) {
         // A ranking is not worth failing a search over. Everyone ties.
       }
-      return { w, score };
+      /* THE TIE-BREAK IS THIS CATEGORY'S RECORD, not the whole career.
+         Offering whoever has done the most jobs of ANY kind puts an
+         electrician with 214 jobs above a UI/UX designer with 30 on a design
+         booking — the number is true and the ranking it produces is wrong.
+         Falls back to the global figure where this worker has no row yet,
+         which is everyone's first job in a category. */
+      const inCat = categoryId ? experienceIn(w, categoryId).inCategory : null;
+      return { w, score, inCat: (inCat && inCat.jobsCompleted) || 0 };
     })
     .sort((a, b) => (b.score - a.score)
+      || (b.inCat - a.inCat)
       || ((b.w.jobsCompleted || 0) - (a.w.jobsCompleted || 0))
       || String(a.w.fullName || '').localeCompare(String(b.w.fullName || '')))
     .map((r) => r.w);
@@ -189,7 +198,7 @@ async function pass(field, labels, { excludeIds, busy }) {
     /* The field list IS the privacy boundary. `phone`, `email`, `address`,
        `notes` and the payout sub-document are never loaded, so no later change
        to candidateView can put one on the wire by accident. */
-    .select('fullName profession professions photoUrl rating jobsCompleted flags')
+    .select('fullName profession professions photoUrl rating jobsCompleted flags byCategory')
     .lean();
 
   return rows.filter((w) => !busy.has(String(w._id)));
@@ -341,7 +350,7 @@ async function findCandidates(inquiry, { limit = MAX_CANDIDATES } = {}) {
     }
 
     const wantedSet = new Set(wanted.map(norm));
-    const candidates = rankByStanding(found)
+    const candidates = rankByStanding(found, categoryId)
       .slice(0, Math.max(1, limit))
       .map((w) => {
         /* The label to present. Drawn from what the worker actually HOLDS that
@@ -446,7 +455,14 @@ async function offerNext(inquiry, category, specialty, neighbours, { excludeIds,
       .filter((w) => !barred.has(String(w._id)));
     if (!pool.length) continue;
 
-    const chosen = rankByStanding(pool)[0];
+    /* Derived here rather than taken from the caller: `offerNext` is reached
+       from two paths and only one of them had a `categoryId` in scope, so
+       passing it in was a ReferenceError waiting for the offer pass to run.
+       The booking is the authority on which category this is anyway. */
+    const offerCategoryId = (category && (category._id || category.id))
+      || (inquiry.serviceCategory && (inquiry.serviceCategory.id || inquiry.serviceCategory._id))
+      || null;
+    const chosen = rankByStanding(pool, offerCategoryId)[0];
     const offeredAt = new Date();
     const expiresAt = new Date(offeredAt.getTime() + OFFER_TTL_MS);
 
