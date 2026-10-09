@@ -44,6 +44,69 @@ const logger = require('./logger');
  */
 const BUSY_STAGES = Object.freeze(['assigned', 'en_route', 'arrived']);
 
+/* ── IS THIS PERSON ACTUALLY ON THE BOOKS (M-4) ───────────────────────────────
+ *
+ * Not a preference, and unlike the busy rule above there is no circumstance in
+ * which breaking it is defensible. EBUTECH's entire promise is that the person
+ * who knocks on your door was checked, so somebody half-provisioned must never
+ * reach a client's ring — and must not be assignable by hand either.
+ *
+ * There is no single `isVerified` column; being verified here is four facts
+ * that each mean something on their own, which is why they are listed rather
+ * than collapsed:
+ *
+ *   isActive          an admin put them on the roster and has not taken them off
+ *   workerNumber      their portal login was issued — the half that proves
+ *                     EBUTECH created this account deliberately
+ *   accessEnabled     they set a PIN through a link emailed to an address
+ *                     EBUTECH already held, which is also what proves they
+ *                     control that mailbox. A worker without this cannot open
+ *                     the app or the portal, so a job assigned to them is a job
+ *                     nobody will ever see.
+ *   verificationCode  the EBT- badge the client checks at the door. A candidate
+ *                     with no code cannot be verified on arrival, which is the
+ *                     one thing the client was promised.
+ *
+ * An applicant mid-review has no Worker record at all and so was never
+ * reachable; this is about the record that exists but is not finished.
+ */
+const VERIFIED_FILTER = Object.freeze({
+  isActive: true,
+  accessEnabled: true,
+  workerNumber: { $exists: true, $nin: [null, ''] },
+  verificationCode: { $exists: true, $nin: [null, ''] },
+});
+
+/**
+ * Which of those four a worker fails, in words a dispatcher can act on.
+ *
+ * The filter above answers the query; this answers the refusal. A message that
+ * says only "this worker is not verified" sends somebody hunting through a
+ * record for the field that is missing, and they usually guess wrong.
+ *
+ * @returns {string[]} empty when the worker is fully provisioned
+ */
+function verificationGaps(worker) {
+  if (!worker) return ['there is no such worker'];
+  const gaps = [];
+  if (worker.isActive === false) gaps.push('they are not on the active roster');
+  if (!String(worker.workerNumber || '').trim()) gaps.push('no worker number has been issued');
+  if (!worker.accessEnabled) gaps.push('they have never set a portal PIN, so they cannot open the app or see the job');
+  if (!String(worker.verificationCode || '').trim()) gaps.push('they have no verification code for the client to check at the door');
+  return gaps;
+}
+
+/** How to say it to a dispatcher. */
+function unverifiedReason(worker, gaps) {
+  const who = (worker && worker.fullName) || 'This worker';
+  const list = gaps.length === 1
+    ? gaps[0]
+    : `${gaps.slice(0, -1).join(', ')} and ${gaps[gaps.length - 1]}`;
+  return `${who} cannot be sent to a client: ${list}. `
+    + 'EBUTECH\'s promise is that the person who arrives was checked, so this one is not '
+    + 'overridable — finish provisioning the worker first (Workers → open the record → Send login).';
+}
+
 /**
  * Every worker currently holding a job they have not started.
  *
@@ -129,4 +192,7 @@ module.exports = {
   busyWorkerIdsSafe,
   blockingJobFor,
   blockedReason,
+  VERIFIED_FILTER,
+  verificationGaps,
+  unverifiedReason,
 };

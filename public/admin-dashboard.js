@@ -1313,10 +1313,16 @@ async function initAssignWorkerPicker(r) {
       // is offering a click that cannot work. Unlike off-duty, this is not a
       // "ring them and ask" — a second address means the first client is
       // waiting for a professional who is not coming.
+      // Not fully provisioned — no worker number, no PIN, no badge code, or off
+      // the roster. The assign endpoint refuses these outright and takes no
+      // override, so they go below even the busy ones: there is nothing a
+      // dispatcher can do here except finish setting the worker up.
+      const unverified = (w) => (w.verificationGaps || []).length > 0;
       const free = (w) => w.isAvailable !== false;
       const onAJob = (w) => w.onAJob === true;
       const ranked = workers.slice().sort((a, b) =>
-        (onAJob(a) ? 1 : 0) - (onAJob(b) ? 1 : 0)
+        (unverified(a) ? 1 : 0) - (unverified(b) ? 1 : 0)
+        || (onAJob(a) ? 1 : 0) - (onAJob(b) ? 1 : 0)
         || (canDoIt(b) ? 1 : 0) - (canDoIt(a) ? 1 : 0)
         || (free(b) ? 1 : 0) - (free(a) ? 1 : 0));
 
@@ -1336,7 +1342,11 @@ async function initAssignWorkerPicker(r) {
             ? ` · OFF DUTY${w.availabilityChangedAt ? ' ' + sinceLabel(w.availabilityChangedAt) : ''}`
             : '';
           const busy = onAJob(w) ? ' · ON A JOB — not yet arrived' : '';
-          return `<option value="${w._id}"${onAJob(w) ? ' disabled' : ''}>${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}${esc(duty)}${esc(busy)}</option>`;
+          // Says WHICH of the four is missing. "Not verified" on its own sends
+          // an admin hunting through a record for the field, and they guess.
+          const gaps = unverified(w) ? ` · NOT SET UP — ${(w.verificationGaps || []).join('; ')}` : '';
+          const blocked = onAJob(w) || unverified(w);
+          return `<option value="${w._id}"${blocked ? ' disabled' : ''}>${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}${esc(duty)}${esc(busy)}${esc(gaps)}</option>`;
         }).join('');
     } catch (err) {
       workerSelect.innerHTML = '<option value="">Failed to load workers</option>';

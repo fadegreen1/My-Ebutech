@@ -19,7 +19,9 @@ const {
 const { resolveSelection } = require('./serviceCatalogController');
 const { isStateActive } = require('../utils/regions');
 const { professionForJob } = require('../utils/professionForJob');
-const { blockingJobFor, blockedReason } = require('../utils/workerEligibility');
+const {
+  blockingJobFor, blockedReason, verificationGaps, unverifiedReason,
+} = require('../utils/workerEligibility');
 const { findCandidates } = require('../utils/candidateMatcher');
 const { readPoint } = require('../utils/geo');
 const { travelView } = require('../utils/travelEstimate');
@@ -1000,7 +1002,22 @@ exports.assignWorker = async (req, res, next) => {
 
     const worker = await Worker.findById(workerId);
     if (!worker) return next(new AppError('Worker not found', 404));
-    if (!worker.isActive) return next(new AppError('This worker is inactive and cannot be assigned', 400));
+
+    /* ── M-4: NOBODY HALF-PROVISIONED GOES TO A CLIENT ────────────────────
+     *
+     * The candidate query refuses these four facts and so does this. Note what
+     * is NOT here: a `force` escape. The busy rule below has one, because a
+     * worker five minutes from finishing genuinely can take a second job and a
+     * dispatcher may know that. There is no equivalent knowledge about an
+     * unverified record — EBUTECH's whole promise is that the person who
+     * knocks was checked, and a rule staff can walk around is not a rule.
+     *
+     * This replaces a bare `isActive` check, which was one of the four.
+     */
+    const gaps = verificationGaps(worker);
+    if (gaps.length) {
+      return next(new AppError(unverifiedReason(worker, gaps), 409, 'worker_unverified'));
+    }
 
     /* ── THE SAME ELIGIBILITY RULE THE MATCHER USES ────────────────────────
      *

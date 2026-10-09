@@ -47,7 +47,7 @@ const logger = require('./logger');
 const { ALIASES } = require('./ensureProfessions');
 const { avatarUrl } = require('./cloudinary');
 const { computePayout } = require('./payoutEngine');
-const { busyWorkerIdsSafe } = require('./workerEligibility');
+const { busyWorkerIdsSafe, VERIFIED_FILTER } = require('./workerEligibility');
 const { notifyBooking } = require('./push');
 
 /** The ring holds two. See the note above — this is a layout fact, not a knob. */
@@ -167,13 +167,13 @@ async function coveringProfessions(categoryId) {
 async function pass(field, labels, { excludeIds, busy }) {
   const filter = {
     [field]: { $in: labels },
-    isActive: true,
-    /* CAN THEY ACTUALLY RECEIVE THIS JOB. A worker who has never set a PIN
-       cannot open the portal or the app, so a client sliding their face into
-       the ring would assign a job to somebody who will never see it. The admin
-       can still assign them by hand and ring them; the ring cannot ring
-       anybody. */
-    accessEnabled: true,
+    /* M-4: on the roster, worker number issued, PIN set, badge code present.
+       Spelled out in utils/workerEligibility.js because the admin's manual
+       assignment refuses on exactly the same four facts — a rule enforced on
+       one of two doors is not enforced. `accessEnabled` is in there and carries
+       its own weight twice over: a worker who never set a PIN cannot open the
+       app, so a job the client assigns them is a job nobody will ever see. */
+    ...VERIFIED_FILTER,
     /* OFF DUTY IS A HARD NO HERE, and only here. The admin's picker sorts
        off-duty workers down but keeps them, because a human can phone them and
        ask. Nobody is on the phone in this path: the client picks and the job is

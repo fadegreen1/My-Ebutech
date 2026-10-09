@@ -74,6 +74,13 @@ function makeWorker(over = {}) {
     email: `worker${WORKER_SEQ}@example.com`,
     isActive: true,
     isAvailable: true,
+    /* FULLY PROVISIONED, because M-4 (round two) made that the bar for being a
+       candidate at all: on the roster, worker number issued, PIN set, badge
+       code present. A fixture missing `accessEnabled` used to pass every
+       assertion here and now fails them all — which is the check doing its job
+       on the fixture rather than on the code. `eligible()` further down says
+       the same thing out loud at the call sites that care. */
+    accessEnabled: true,
     verificationCode: `EBT-00000${WORKER_SEQ}`,
     workerNumber: `EBW-0000000${WORKER_SEQ}`,
     photoUrl: null,

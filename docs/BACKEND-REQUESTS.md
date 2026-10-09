@@ -5298,7 +5298,40 @@ this booking. `search_resumed` already exists for the decline path.
 search: the client has already started choosing, and the person they were
 looking at was never available.
 
-## M-4 · Nobody unverified is ever offered
+## M-4 · Nobody unverified is ever offered ✅ BUILT (backend + website)
+
+**What shipped.** `utils/workerEligibility.js` gains `VERIFIED_FILTER` and
+`verificationGaps()`, and both doors read them — the candidate query and
+`POST /api/admin/inquiries/:id/assign`.
+
+There is no single `isVerified` column, so being verified is **four facts**,
+listed rather than collapsed because each means something on its own:
+
+| fact | why it is in the list |
+| --- | --- |
+| `isActive` | an admin put them on the roster and has not taken them off |
+| `workerNumber` | the portal login was issued, so EBUTECH created this deliberately |
+| `accessEnabled` | they set a PIN through an emailed link, which also proves they control that mailbox. Without it they cannot open the app, so a job assigned to them is a job nobody will ever see |
+| `verificationCode` | the `EBT-` badge the client checks at the door — the one thing the client was actually promised |
+
+**There is no `force` override, and that is the difference from R-2.** The busy
+rule takes one from a main admin because a worker five minutes from finishing
+genuinely can take a second job and a dispatcher may know that. There is no
+fact anybody can know that makes an unchecked person safe to send to a
+stranger's house. The refusal is **409 `worker_unverified`** and it **names
+which of the four is missing** — "not verified" on its own sends an admin
+hunting through a record, and they guess.
+
+The assign picker shows it before the click: `GET /api/admin/workers?withDuty=1`
+now also returns `verificationGaps[]`, and those workers sort below even the
+busy ones, disabled, labelled `· NOT SET UP — <what is missing>`. Unlike
+**ON A JOB**, there is nothing a dispatcher can do in the moment except finish
+provisioning the worker.
+
+This replaced a bare `isActive` check on the assign endpoint, which was one of
+the four.
+
+---
 
 This one is not a preference. A candidate must have:
 

@@ -9,7 +9,7 @@ const { generateUniqueVerificationCode } = require('../utils/generateVerificatio
 const { provisionWorkerLogin } = require('../utils/workerCredentials');
 const { emailEnabled, sendWorkerLoginSetupEmail } = require('../utils/email');
 const escapeRegex = require('../utils/escapeRegex');
-const { busyWorkerIdsSafe } = require('../utils/workerEligibility');
+const { busyWorkerIdsSafe, verificationGaps } = require('../utils/workerEligibility');
 const { sweepInBackground } = require('../utils/candidateSweep');
 
 // Provision a worker's portal login and email them the set-your-PIN link.
@@ -95,6 +95,12 @@ exports.getAllWorkers = async (req, res, next) => {
       payload = workers.map((w) => {
         const o = w.toObject({ virtuals: true });
         o.onAJob = busy.has(String(w._id));
+        /* Why this person cannot be sent to a client at all (M-4). The assign
+           endpoint refuses on these four facts and does NOT take an override,
+           so the picker has to say so before the click — the same reasoning as
+           `onAJob`, and more strongly, because there is nothing a dispatcher
+           can do in the moment to make it go through. */
+        o.verificationGaps = verificationGaps(w);
         return o;
       });
     }
