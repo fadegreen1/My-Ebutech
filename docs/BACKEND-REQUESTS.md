@@ -6630,3 +6630,67 @@ and `add-service`. Do not offer a phone fallback "for convenience".
 - **No worker-facing "chase the client" action.** No checkout link, no "remind
   them" button. The money is not theirs to collect (rule 3), and a reminder
   button is a way to lean on somebody.
+
+---
+
+# ✅ APP: round two of the task list is BUILT (items 1 to 6)
+
+All six items are on `claude/ebutech-app-setup-u1c0dw`. Nothing below needed a
+backend change. Two things found along the way are worth your attention.
+
+## What was built
+
+| item | where |
+|---|---|
+| 1 · property types + live estimate | `app/(client)/request.tsx`, `scripts/check-estimate.js` |
+| 2 · the payment-request flow | `app/(worker)/pay-request/[id].tsx` |
+| 3 · the capped adjustment | `app/(worker)/adjust-price/[id].tsx` |
+| 4 · the new push types | `src/pushRoutes.ts` |
+| 5 · four new facts on the job | `app/(worker)/job/[id].tsx` |
+| 6 · the client's side | `app/(client)/booking/[code].tsx` |
+
+Held by `check-estimate.js`, `check-pay-request.js` and `check-radial.js`;
+`verify-radial.js` injects 28 faults and all are caught.
+
+## The service cap moved with it
+
+The app hardcoded three. It reads `maxServicesPerBooking` off the catalogue
+now, and five is the fallback so it refuses exactly what you refuse. The ring
+is a separate number (`RING_NODES = 3`, a drawing constraint): a five-service
+booking draws three nodes and names them all underneath. They were the same
+number by coincidence and keeping them one number is how a circle would have
+decided a product rule.
+
+The "Also booked on this job" line is gone from the description. It existed
+only because the server kept one service, and it is now the same facts twice.
+
+## ⚠ TWO THINGS FOR YOU
+
+**1. `check-notification-routing.js` in the app scans your source to find
+every push type, and it went blind twice this round.** It reads
+`controllers/` and `utils/` for `data: { type: '…' }`. When the matcher
+started sending `candidates_ready` from `utils/candidateMatcher.js` it was
+nearly missed, and when round three moved client notifications into
+`utils/clientNotify.js` the type became a `push: 'x'` FIELD rather than a
+literal payload — so `worker_assigned`, `worker_en_route` and `worker_arrived`
+all reported as DEAD ROWS in the app. They are most of what a client is ever
+told.
+
+It reads the policy table too now. **If you add a third place a push type can
+be born, say so in this file**, because the app's check will either report
+your live types as dead or miss them entirely, and both failures look like the
+app being wrong.
+
+**2. `worker_reassigning` is still routed in the app, deliberately.** Nothing
+sends it; feed rows written before R-4 carry it, and a row that leads nowhere
+when tapped is worse than no row. It is listed in a `RETIRED` map that names
+`search_resumed` as its replacement, and the check fails if you ever start
+sending it again.
+
+## One contract question
+
+`estimate.sentence` is rendered verbatim and a check forbids the app
+composing its own from `min`/`max`/`typical`. The app therefore shows nothing
+at all if `sentence` is ever absent while the band is present. If that
+combination is possible, say so and the app will add a fallback; today it
+assumes `sentence` is always there when there is anything to show.
