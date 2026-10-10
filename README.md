@@ -1765,6 +1765,46 @@ Verified by `scripts/check-price-bands.js`, `scripts/check-work-payments.js` and
 stepped flow end to end). Each was mutation-tested — break one rule, and the
 check has to catch it.
 
+### One booking form, and it takes more than one service
+
+`public/basket.js` owns how many services a booking may carry and the rule
+that they come from one category. It is a plain `<script>` that hangs one
+frozen `window.EBUBasket` off the page, and it is the web's copy of the app's
+`src/basket.ts` — same function names, same refusal sentences.
+
+**It exists because the account's booking form was a `<select>`.** A booking
+carries up to five pieces of work for one professional and has done since the
+server started keeping them, so a client who booked switches, sockets and a
+rewire as one job on their phone could book exactly one of them on a laptop.
+A `<select>` is right for one choice out of forty — a state, a property type —
+and wrong for a handful you are choosing between, and it cannot express more
+than one at all.
+
+- The cap comes down on the catalogue as `maxServicesPerBooking` and
+  `EBUBasket.cap()` is the only place a fallback (5) is written.
+- Everything on a booking comes from ONE category, because the booking is
+  assigned to one verified professional and a professional is verified for a
+  trade. The electrician who can rewire a flat cannot service the AC on the way
+  out.
+- A cap of **one** gets its own sentence. "1 service is the most this booking
+  can carry" reads as a limit to work around; under Web Development it really
+  is two pieces of work for two people.
+- Every refusal carries a fix. A row that goes quiet is a row somebody taps
+  three times and then decides the site is broken.
+
+The form, a category screen and search all read it, and all three send
+`specificServiceIds` plus the first id in `specificServiceId`.
+`public/script.js` (the public request form) is a fourth reader that still has
+its own `categoryCap()`; the check below holds its default equal to this one's.
+
+Verified three ways, because each catches what the others cannot:
+`check-basket-rule.js` **executes** basket.js against a bare `window` and does
+the arithmetic (a regex can confirm `cap()` mentions the field; it cannot
+confirm Web Development comes back 1); `check-account-booking.js` drives the
+real page in Chromium at 390px, ticks two services, is refused a second trade,
+and asserts the POST body; `check-client-parity.js` holds the source to the
+rule and `verify-client-parity.js` breaks it 17 ways.
+
 ### The client's booking is the same booking in both places
 
 Four of those blocks existed only in the app for a while, and

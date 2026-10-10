@@ -41,11 +41,23 @@ const CLIENT = {
 // stale-stub trap as RATED below.
 const CLIENT_PRISTINE = JSON.parse(JSON.stringify(CLIENT));
 
+/* `maxServicesPerBooking` IS ON EVERY ROW, because the real
+   /api/services/tree sends it on every row and a fixture thinner than the
+   server is a fixture that cannot fail — the same lesson the app-config note
+   below records. Without it the booking form fell back to its default of five
+   under Web Development, so a browser check could watch a client tick a
+   backend AND a frontend service and call it a pass.
+
+   ONE under Web Development, five elsewhere, which is production's own answer:
+   an electrician changes switches, replaces sockets and rewires a flat in an
+   afternoon; a backend developer is a backend developer. */
 const TREE = [
   { _id: 'cat-web', name: 'Web Development', segments: [], deliveryMode: 'remote', isRemote: true,
+    maxServicesPerBooking: 1,
     services: [ { _id: 'svc-site', name: 'Website build', deliveryMode: 'inherit', isRemote: true },
                 { _id: 'svc-shop', name: 'E-commerce store', deliveryMode: 'inherit', isRemote: true } ] },
   { _id: 'cat-elec', name: 'Electrical Services', segments: [], deliveryMode: 'onsite', isRemote: false,
+    maxServicesPerBooking: 5,
     services: [ { _id: 'svc-fan', name: 'Fan repairs', deliveryMode: 'inherit', isRemote: false },
                 { _id: 'svc-wire', name: 'Full wiring / rewiring', deliveryMode: 'inherit', isRemote: false } ] },
   /* Two categories was enough to prove the booking form works and not enough
@@ -53,12 +65,15 @@ const TREE = [
      and picks each glyph from the category NAME, so a two-item catalogue left
      half the row empty and exercised two of the seven icon branches. */
   { _id: 'cat-plumb', name: 'Plumbing Services', segments: [], deliveryMode: 'onsite', isRemote: false,
+    maxServicesPerBooking: 5,
     services: [ { _id: 'svc-tap', name: 'Leaking tap', deliveryMode: 'inherit', isRemote: false },
                 { _id: 'svc-bore', name: 'Borehole repair', deliveryMode: 'inherit', isRemote: false } ] },
   { _id: 'cat-clean', name: 'Cleaning Services', segments: [], deliveryMode: 'onsite', isRemote: false,
+    maxServicesPerBooking: 5,
     services: [ { _id: 'svc-deep', name: 'Deep clean', deliveryMode: 'inherit', isRemote: false },
                 { _id: 'svc-ten', name: 'End of tenancy clean', deliveryMode: 'inherit', isRemote: false } ] },
   { _id: 'cat-ac', name: 'AC and Refrigeration', segments: [], deliveryMode: 'onsite', isRemote: false,
+    maxServicesPerBooking: 5,
     services: [ { _id: 'svc-ac', name: 'AC servicing', deliveryMode: 'inherit', isRemote: false } ] },
   /* SEVEN, WHICH IS WHAT PRODUCTION HAS, AND SIX WAS NOT ENOUGH.
      Home's browse takes `slice(0, 7)` and adds a "More" tile, so a full
@@ -71,11 +86,14 @@ const TREE = [
      both two and three columns, so the bug could not appear here at all. The
      stub was quietly rendering a nicer grid than the product. */
   { _id: 'cat-cctv', name: 'CCTV and Security Systems', segments: [], deliveryMode: 'onsite', isRemote: false,
+    maxServicesPerBooking: 5,
     services: [ { _id: 'svc-cctv', name: 'CCTV installation', deliveryMode: 'inherit', isRemote: false } ] },
   { _id: 'cat-solar', name: 'Solar and Inverters', segments: [], deliveryMode: 'onsite', isRemote: false,
+    maxServicesPerBooking: 5,
     services: [ { _id: 'svc-inv', name: 'Inverter installation', deliveryMode: 'inherit', isRemote: false },
                 { _id: 'svc-batt', name: 'Battery installation', deliveryMode: 'inherit', isRemote: false } ] },
   { _id: 'cat-furn', name: 'Furniture and Interior', segments: [], deliveryMode: 'onsite', isRemote: false,
+    maxServicesPerBooking: 5,
     services: [ { _id: 'svc-fit', name: 'Fitted wardrobe', deliveryMode: 'inherit', isRemote: false } ] },
 ];
 

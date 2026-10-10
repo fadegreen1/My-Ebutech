@@ -179,11 +179,163 @@ if (rawRadius.length) {
 } else {
   ok('every curve in the new block comes off the six-step scale');
 }
-const rawColour = [...added.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)].map((m) => m[0]);
+const rawColour = [...added.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g)]
+  .map((m) => m[0])
+  .filter((v) => !/^rgba?\(0, 0, 0, 0\)$/.test(v));
 if (rawColour.length) {
   fail('every colour is a token', `raw colour: ${[...new Set(rawColour)].join(', ')}`);
 } else {
   ok('every colour in the new block comes from a variable');
+}
+
+/* A VARIABLE THAT DOES NOT EXIST IS NOT A TOKEN, and the rule above cannot
+   tell the difference: `var(--card)` passed it while nothing defined `--card`,
+   so the basket bar had no background and sat transparent over a scrolling
+   list. An undefined custom property resolves to nothing and the browser says
+   nothing about it. */
+const used = [...new Set([...added.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]))];
+const defined = new Set([...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]));
+const undef = used.filter((v) => !defined.has(v));
+if (undef.length) {
+  fail('every token it reaches for is defined',
+    `${undef.join(', ')} — an undefined custom property resolves to nothing, silently`);
+} else {
+  ok(`${used.length} tokens used, every one defined in portal.css`);
+}
+
+/* ── 10. The account's booking form takes more than one service ──────────── */
+/* THE COMPLAINT THIS SECTION EXISTS FOR. A booking carries up to five pieces
+   of work for one professional, and has since the server started keeping them.
+   The account's form was still a single `<select>`, so a client who booked
+   switches, sockets and a rewire as one job on their phone could book exactly
+   one of them on a laptop. */
+const basket = fs.existsSync(path.join(ROOT, 'public/basket.js'))
+  ? read('public/basket.js') : null;
+const pub = read('public/script.js');
+
+if (!basket) {
+  fail('the service rule is one file', 'public/basket.js is gone');
+} else if (!/<script src="\/basket\.js">/.test(sprite)
+  || sprite.indexOf('/basket.js') > sprite.indexOf('/account-page.js')) {
+  fail('the rule loads before the page that reads it',
+    'account.ejs does not load /basket.js ahead of /account-page.js, so '
+    + '`EBUBasket` is undefined when the first screen renders');
+} else {
+  ok('the service rule is one file, loaded before the page that reads it');
+}
+
+/* NO SECOND COPY OF THE NUMBER. Three pickers each carrying their own `3`
+   while the server had moved to five is how the app's form came to allow what
+   its next screen refused. */
+const ownCap = /maxServicesPerBooking\s*\)\s*;?\s*\n?\s*return[\s\S]{0,40}:\s*\d/.test(js)
+  || /\b(?:cap|max)\w*\s*=\s*\d+\s*;/.test(js);
+check: {
+  if (ownCap) {
+    fail('the account page keeps no copy of the cap',
+      'account-page.js writes its own fallback number. It must read '
+      + '`EBUBasket.cap(category)` and nothing else.');
+    break check;
+  }
+  if (!/EBUBasket\.cap\(/.test(js)) {
+    fail('the account page keeps no copy of the cap',
+      'account-page.js never calls `EBUBasket.cap`, so it is deciding the '
+      + 'limit some other way');
+    break check;
+  }
+  ok('the account page takes the cap from that file and never writes one');
+}
+
+/* THE PUBLIC FORM IS A SECOND READER and still has its own `categoryCap()`.
+   Not worth rewriting that form to find out, but the two fallbacks must agree:
+   different defaults mean the same category allows four services on one page
+   and five on the other. */
+if (basket) {
+  const a = (basket.match(/var DEFAULT_MAX = (\d+)/) || [])[1];
+  const b = (pub.match(/maxServicesPerBooking\);?\s*\n\s*return n > 0 \? n : (\d+)/) || [])[1];
+  if (!a || !b) {
+    note.push(`default cap: basket.js=${a || '?'} script.js=${b || '?'} (could not read both)`);
+  } else if (a !== b) {
+    fail('the two forms agree on the default cap',
+      `basket.js allows ${a} and public/script.js allows ${b} when the `
+      + 'catalogue has not said. The same category then permits a different '
+      + 'number on each page.');
+  } else {
+    ok(`both forms default to ${a} when the catalogue has not said`);
+  }
+}
+
+/* A LIST WITH CHECKS, NOT A DROPDOWN. A `<select>` is right for one choice out
+   of forty and wrong for a handful you are choosing between — and it cannot
+   express more than one at all. */
+if (/id="bkService"/.test(js) || /data-book="service"/.test(js)) {
+  fail('the service is chosen from a list of checkboxes',
+    'the form still has the single-service `<select>` (`bkService`). That '
+    + 'element is the bug: it can only ever carry one.');
+} else if (!/function servicePicker\(/.test(js) || !/data-pick="/.test(js)) {
+  fail('the service is chosen from a list of checkboxes',
+    'there is no servicePicker() rendering `data-pick` rows');
+} else {
+  ok('the service is chosen from a list of checkboxes, not a dropdown');
+}
+
+/* THE COUNTER BEFORE THE CAP BITES. "0 of 5" is what tells somebody they may
+   pick more than one before they have picked any, which is the whole feature
+   and is invisible if the counter only appears once they have. */
+check2: {
+  const pick = fnBody(js, 'servicePicker');
+  if (!/n \+ ' of ' \+ max/.test(pick)) {
+    fail('the limit is shown before it is reached',
+      'servicePicker() does not render an "n of max" counter');
+    break check2;
+  }
+  /* RENDERED, not merely mentioned: the line that hides the hint under a
+     refusal also names `pickRefused`, so testing for the word alone passed
+     with the refusal itself deleted. The verifier caught that. */
+  if (!/esc\(state\.pickRefused\)/.test(pick)) {
+    fail('and a refused tap says why',
+      'servicePicker() never shows `pickRefused`. A row that goes quiet is a '
+      + 'row somebody taps three times and then decides the site is broken.');
+    break check2;
+  }
+  ok('the limit is shown from the first pick, and a refused tap says why');
+}
+
+/* ONE IS A DIFFERENT SENTENCE. Under Web Development it really is two pieces
+   of work for two people, so the honest line says so rather than reading as a
+   limit to work around. */
+if (basket && !/own piece of work and goes to a different/.test(basket)) {
+  fail('a cap of one explains itself',
+    'basket.js has no separate sentence for a category that allows one '
+    + 'service. The generic "N services is the most" line reads as a limit to '
+    + 'work around, and under Web Development it is not one.');
+} else if (basket) {
+  ok('a cap of one explains itself instead of reading as a limit');
+}
+
+/* AND EVERY SERVICE REACHES THE SERVER. The form could collect five and still
+   post one, which is the version of this bug nobody would see on the screen. */
+const send = fnBody(js, 'sendBooking');
+if (!/specificServiceIds:\s*state\.basket\.services\.map/.test(send)) {
+  fail('every service picked is sent',
+    'sendBooking() does not send `specificServiceIds` from the basket. The '
+    + 'form would collect five and book one.');
+} else if (!/specificServiceId:/.test(send)) {
+  fail('and the first one goes as `specificServiceId` too',
+    'older readers on the server still reach for the single field; dropping '
+    + 'it is a quiet regression for anything that does.');
+} else {
+  ok('every service picked is sent, with the first one in the old field too');
+}
+
+/* CHANGING THE CATEGORY EMPTIES THE BASKET. Everything in it belongs to the
+   category it was picked under, and one booking goes to one professional. */
+if (!/key === 'category'[\s\S]{0,260}state\.basket = EBUBasket\.empty\(\)/.test(js)) {
+  fail('changing the category empties the basket',
+    'the basket survives a category change, so every service on the new '
+    + 'category gets refused with a sentence about one that is no longer on '
+    + 'the screen.');
+} else {
+  ok('changing the category empties the basket');
 }
 
 console.log('');
@@ -191,4 +343,5 @@ if (bad) {
   console.log(`${bad} problem(s). The website's booking is not the app's booking.`);
   process.exit(1);
 }
-console.log('PASS — one booking, two clients, the same four blocks on both.');
+console.log('PASS — one booking, two clients: the same four blocks on both, and a\n'
+  + 'form that takes every service the category allows.');

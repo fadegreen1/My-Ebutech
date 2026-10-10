@@ -43,6 +43,14 @@ const slugify = (s) => String(s).trim().toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 async function ensureCatalogueCategories() {
+  await addMissingCategories();
+  /* ALWAYS, not only when something was added. On a live install nothing is
+     missing, and an early return above this line is exactly how the cap fix
+     would never have run where it was needed. */
+  await ensureServiceCaps();
+}
+
+async function addMissingCategories() {
   try {
     const existing = await ServiceCategory.find({}).select('name').lean();
 
@@ -102,4 +110,62 @@ async function ensureCatalogueCategories() {
   }
 }
 
+/**
+ * The ONE thing this file does update on an existing row: a service cap the
+ * master list sets LOWER than the default, on a live category still sitting on
+ * that default.
+ *
+ * WHY THIS EXCEPTION, when the header says nothing existing is touched.
+ * Web Development caps at ONE service in the master list, because a backend
+ * developer is not a frontend developer and bundling both assigns somebody a
+ * job they cannot deliver. But the live Web Development category existed
+ * before the cap did, so the insert above never ran for it and nothing ever
+ * wrote the 1. Mongoose filled in the schema default of five on every read, so
+ * production let a client book a backend AND a frontend service as one job,
+ * and the server accepted it, while every check in this repo (reading the
+ * master list, not the database) reported the cap as one.
+ *
+ * WHY IT CANNOT OVERWRITE AN ADMIN'S CHOICE.
+ *   - It only ever LOWERS a cap, to the master list's number. It never raises.
+ *   - It only acts on a row whose cap is missing or exactly the default (5).
+ *     There is no field for this in the admin dashboard, so a stored 5 is the
+ *     default and not a decision; a cap somebody set to 2 through the API is
+ *     left alone.
+ * Idempotent: once the row says 1, the filter no longer matches it.
+ */
+async function ensureServiceCaps() {
+  const DEFAULT_CAP = 5;
+  const lowered = serviceCatalogueData.filter((c) => {
+    const n = Number(c.maxServicesPerBooking);
+    return Number.isFinite(n) && n > 0 && n < DEFAULT_CAP;
+  });
+  for (const c of lowered) {
+    try {
+      const name = String(c.name).trim();
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // eslint-disable-next-line no-await-in-loop
+      const r = await ServiceCategory.updateMany(
+        {
+          name: { $regex: `^${escaped}$`, $options: 'i' },
+          $or: [
+            { maxServicesPerBooking: { $exists: false } },
+            { maxServicesPerBooking: null },
+            { maxServicesPerBooking: DEFAULT_CAP },
+          ],
+        },
+        { $set: { maxServicesPerBooking: Number(c.maxServicesPerBooking) } },
+      );
+      const changed = (r && (r.modifiedCount ?? r.nModified)) || 0;
+      if (changed) {
+        logger.info(`Catalogue: "${name}" now caps at ${c.maxServicesPerBooking} service(s) per booking.`);
+      }
+    } catch (e) {
+      /* Best-effort, like the rest of boot: a cap that could not be written is
+         logged, and the server still starts. */
+      logger.warn(`Could not apply the service cap for "${c.name}": ${e.message}`);
+    }
+  }
+}
+
 module.exports = ensureCatalogueCategories;
+module.exports.ensureServiceCaps = ensureServiceCaps;

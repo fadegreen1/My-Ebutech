@@ -5785,6 +5785,69 @@ are additive and present on every booking.
 Enforced by `scripts/check-multi-service.js` (no server) and
 `scripts/check-booking-extras.js` (a real browser against the form).
 
+### Production said FIVE for Web Development, and every check said one
+
+The owner booked a backend and a frontend service as one job in the app and
+it went through. The app was reading the cap correctly. The cap it read was 5.
+
+Every check in this repo that "proved" Web Development caps at one read
+`utils/serviceCatalogueData.js`, the master list, and never the database.
+The live Web Development category existed before the cap did, so the boot
+routine that adds missing categories never ran for it and nothing ever wrote
+the 1. Mongoose filled in the schema default of five on every read, the tree
+sent five, the app allowed five, and `resolveSelection` accepted five. There
+is also no field for this in the admin dashboard, so nobody could have fixed
+it by hand.
+
+`utils/ensureCatalogueCategories.js` now has a second pass,
+`ensureServiceCaps()`, that runs on EVERY boot (not only when a category was
+added: on a live install nothing is missing, and an early return is how it
+would have skipped the one place it was needed). It lowers a live category's
+cap to the master list's number when:
+
+- the master list sets a cap BELOW the default of five, and
+- the live row's cap is missing, null, or exactly five.
+
+It never raises a cap and never touches one somebody set to anything else.
+Idempotent. **The next deploy fixes production with nothing to run.** The
+server logs `Catalogue: "Web Development" now caps at 1 service(s) per booking.`
+the first time, and nothing after.
+
+Verified by driving the real routine against production's state with a
+MongoDB query engine (the container cannot download a mongod): the cap lands,
+an operator's deliberate 2 is untouched, a trade on the default is not
+rewritten, a category merely containing the words is not matched, and a
+second boot changes nothing.
+
+### The ACCOUNT's form was the one that never caught up
+
+"Website booking form" above meant `/book-a-service`. The form inside
+`/account` was still a single `<select>`, which cannot express more than one
+service however the server behaves — so a client who booked switches, sockets
+and a rewire as one job in the app could book exactly one of them on a laptop,
+and nothing on the screen said why. It sends `specificServiceIds` now.
+
+**`public/basket.js` is the one place the rule lives on the web** — the cap off
+`maxServicesPerBooking`, the one-category rule, and the refusal sentences. It
+mirrors the app's `src/basket.ts` function for function so the two cannot
+answer differently. Three readers in the account (the form, a category screen,
+search) and a fourth on the public site. If you change what a booking may
+carry, change it on the catalogue and nothing else: every reader takes the
+number from there, and `EBUBasket.cap()` holds the only fallback (5, matching
+the server's own).
+
+One contract detail worth stating because it is easy to drop: the account sends
+**both** `specificServiceIds` (all of them, in tick order) **and**
+`specificServiceId` (the first). Readers on the server still reach for the
+single field, so sending only the array is a quiet regression for anything that
+does.
+
+`scripts/account-stub.js` now carries `maxServicesPerBooking` on every
+category — 1 for Web Development, 5 elsewhere, which is production's answer.
+It did not before, so every browser check watched the form fall back to its
+default and a run could tick a backend AND a frontend service and call it a
+pass. A fixture thinner than the server is a fixture that cannot fail.
+
 ---
 
 # BUILT: the three booking surfaces, and the web app stops leaking

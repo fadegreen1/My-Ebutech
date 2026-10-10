@@ -86,6 +86,20 @@
     states: null,          // { active: [...], all: [...] }
     searchQ: '',           // what is typed on #/search
     searchAll: false,      // "Browse all services" was pressed
+    /* `services` IS THE BOOKING NOW, not `service`.
+       A booking carries up to five pieces of work for one professional — the
+       app has done this since the server started keeping them — and this page
+       was still a single `<select>`, so a client who booked switches, sockets
+       and a rewire on their phone could only book one of them on a laptop.
+       `service` stays alongside it as the FIRST pick, because `bookIsRemote()`
+       resolves remoteness off one service and the server still accepts
+       `specificServiceId` from older clients. */
+    basket: { categoryId: '', services: [] },
+    /** True once a basket arrived from a category or search screen, so the
+     *  form shows what was chosen instead of asking all over again. */
+    basketHandedOver: false,
+    /** Why the last tap was refused, shown where it was tapped. */
+    pickRefused: null,
     book: { category: '', service: '', state: '', address: '', propertyType: '',
             preferredDate: '', message: '', consent: false,
             // "I'm at this address now" — off unless the client says otherwise.
@@ -2664,7 +2678,7 @@
             '<span class="rep-row-h">' +
               (k.alreadyOpen ? 'Already with EBUTECH' : esc(k.hint || '')) + '</span>' +
           '</span>' +
-          icon(k.alreadyOpen ? 'i-check' : 'i-chev', 'rep-row-ic') +
+          icon(k.alreadyOpen ? 'i-tick' : 'i-chev', 'rep-row-ic') +
         '</button>';
       }).join('');
       if (loaded.refundNote) {
@@ -3713,23 +3727,57 @@
       '</div>';
     }
 
-    /* REMOTE IS MARKED ON THE SERVICE, not left to be discovered on the form.
+    /* A TICK, NOT A CHEVRON, because a row here no longer means "go to the
+       form about this one thing". One professional does up to five of these in
+       one visit, so this screen collects and the bar at the foot moves on —
+       the same shape as the app's category screen. A chevron on a row that
+       collects is a chevron that lies about where the tap goes.
+
+       REMOTE IS MARKED ON THE SERVICE, not left to be discovered on the form.
        "Delivered online" is the difference between somebody expecting a knock
        at the door and somebody expecting an email, and it is resolved the same
        way the server resolves it: the service wins if it has an opinion,
        otherwise the category's. */
+    /* A CATEGORY SCREEN STARTS ITS OWN BASKET. Carried in from somewhere else,
+       a basket from another category turned every row here into a refusal,
+       and the bar at the foot named a service from a different trade. The app
+       never did this, because each screen it opens starts empty. Idempotent:
+       once cleared the condition is false, so the first paint is already
+       right. */
+    if (state.basket.categoryId && state.basket.categoryId !== String(cat._id)) {
+      state.basket = EBUBasket.empty();
+      state.basketHandedOver = false;
+      state.pickRefused = null;
+      state.book.category = '';
+      state.book.service = '';
+    }
+    var max = EBUBasket.cap(cat);
+    var n = state.basket.categoryId === String(cat._id) ? state.basket.services.length : 0;
+    head += '<div class="pick-head" style="padding:0 var(--sp-wrap-x)">' +
+      '<span class="field-label" style="margin:0">' +
+        (max === 1 ? 'Choose one' : 'Choose up to ' + max) + '</span>' +
+      '<span class="pick-count' + (n >= max ? ' is-full' : '') + '">' + n + ' of ' + max + '</span>' +
+    '</div>';
+
     return head + svcs.map(function (s) {
       var remote = typeof s.isRemote === 'boolean' ? s.isRemote : !!cat.isRemote;
-      return '<button class="row" data-service="' + esc(s._id) + '" ' +
-          'data-service-cat="' + esc(cat._id) + '">' +
-        '<span class="row-icon">' + icon(catIcon(cat.name)) + '</span>' +
+      var on = EBUBasket.has(state.basket, s._id);
+      return '<button class="row' + (on ? ' is-on' : '') + '" role="checkbox" ' +
+          'aria-checked="' + (on ? 'true' : 'false') + '" ' +
+          'data-pick="' + esc(s._id) + '" data-pick-cat="' + esc(cat._id) + '" ' +
+          'data-pick-name="' + esc(s.name) + '">' +
+        '<span class="pick-box">' + (on ? icon('i-tick', 'pick-box-ic') : '') + '</span>' +
         '<span class="row-body">' +
           '<span class="row-label">' + esc(s.name) + '</span>' +
           (remote ? '<span class="row-hint">Delivered online</span>' : '') +
         '</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
       '</button>';
-    }).join('');
+    }).join('') +
+      (state.pickRefused
+        ? '<p class="hint" style="color:var(--danger);padding:10px var(--sp-wrap-x) 0">' +
+          esc(state.pickRefused) + '</p>'
+        : '') +
+      basketBar();
   }
 
   // ── Search ───────────────────────────────────────────────────────────────
@@ -3824,17 +3872,29 @@
       '</div>';
     }
 
+    /* SEARCH COLLECTS TOO, and it has to: somebody looking for "rewiring"
+       and "sockets" by name should not have to find a category screen to put
+       them on one booking. The CATEGORY stays on the row, so the basket's
+       one-category rule can refuse a second trade by name rather than by a row
+       that quietly does nothing. */
     return list.map(function (hit) {
-      return '<button class="row" data-service="' + esc(hit.serviceId) + '" ' +
-          'data-service-cat="' + esc(hit.categoryId) + '">' +
-        '<span class="row-icon">' + icon(catIcon(hit.categoryName)) + '</span>' +
+      var on = EBUBasket.has(state.basket, hit.serviceId);
+      return '<button class="row' + (on ? ' is-on' : '') + '" role="checkbox" ' +
+          'aria-checked="' + (on ? 'true' : 'false') + '" ' +
+          'data-pick="' + esc(hit.serviceId) + '" data-pick-cat="' + esc(hit.categoryId) + '" ' +
+          'data-pick-name="' + esc(hit.name) + '">' +
+        '<span class="pick-box">' + (on ? icon('i-tick', 'pick-box-ic') : '') + '</span>' +
         '<span class="row-body">' +
           '<span class="row-label">' + esc(hit.name) + '</span>' +
           '<span class="row-hint">' + esc(shortCat(hit.categoryName)) + '</span>' +
         '</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
       '</button>';
-    }).join('');
+    }).join('') +
+      (state.pickRefused
+        ? '<p class="hint" style="color:var(--danger);padding:10px var(--sp-wrap-x) 0">' +
+          esc(state.pickRefused) + '</p>'
+        : '') +
+      basketBar();
   }
 
   // ── Profile ──────────────────────────────────────────────────────────────
@@ -3866,6 +3926,164 @@
     if (svc && typeof svc.isRemote === 'boolean') return svc.isRemote;
     var cat = bookCategory();
     return !!(cat && cat.isRemote);
+  }
+
+  /* ── PICKING SERVICES ─────────────────────────────────────────────────────
+   *
+   * The rule is in basket.js and never here. These are the three screens that
+   * read it: the booking form, a category, and search.
+   */
+
+  /** The category a basket belongs to, or the one being booked. */
+  function categoryById(id) {
+    return (state.catalogue || []).filter(function (c) {
+      return String(c._id) === String(id);
+    })[0] || null;
+  }
+
+  /** This basket's cap, off the catalogue. Never a number written here. */
+  function basketCap() {
+    var id = state.basket.categoryId || state.book.category;
+    return EBUBasket.cap(categoryById(id));
+  }
+
+  /**
+   * One tap on a service row.
+   *
+   * KEEPS `book.category` AND `book.service` IN STEP, because the rest of the
+   * form is built from them: the category decides the service list, and the
+   * first service decides whether anybody is travelling. An emptied basket
+   * clears both — a form still claiming a category whose services are all gone
+   * is a form that would submit one.
+   */
+  function pickService(categoryId, serviceId, name) {
+    var r = EBUBasket.toggle(state.basket, categoryId, { id: serviceId, name: name },
+      EBUBasket.cap(categoryById(categoryId)));
+    if (r.refused) {
+      state.pickRefused = r.refused;
+      render();
+      return;
+    }
+    state.basket = r.basket;
+    state.pickRefused = null;
+    state.book.category = r.basket.categoryId || '';
+    state.book.service = r.basket.services.length ? r.basket.services[0].id : '';
+    render();
+  }
+
+  /** Every service on a category, flattened the one way this page flattens. */
+  function servicesOfId(categoryId) {
+    var cat = categoryById(categoryId);
+    return cat ? servicesOf(cat) : [];
+  }
+
+  /**
+   * A LIST WITH CHECKS, NOT A DROPDOWN, and that is the point of this block.
+   *
+   * A `<select>` is right for one choice out of forty — a state, a property
+   * type — and wrong for a handful you are choosing BETWEEN: picking three
+   * services through a dropdown is nine interactions and three moments of not
+   * being able to see what you already have. A category holds between one and
+   * eight services, which fits on the screen, so it goes on the screen.
+   *
+   * THE COUNTER IS THERE BEFORE THE CAP BITES. "0 of 5" is what tells somebody
+   * they may pick more than one before they have picked any — which is the
+   * whole feature, and it is invisible if the counter only appears once they
+   * have.
+   */
+  function servicePicker(categoryId, opts) {
+    var o = opts || {};
+    var svcs = servicesOfId(categoryId);
+    var max = EBUBasket.cap(categoryById(categoryId));
+    var n = state.basket.services.length;
+
+    if (!svcs.length) {
+      return '<p class="hint" style="margin-top:8px">' +
+        esc(o.empty || 'Pick a category first.') + '</p>';
+    }
+
+    var head = '<div class="pick-head">' +
+      '<span class="field-label" style="margin:0">Services</span>' +
+      '<span class="pick-count' + (n >= max ? ' is-full' : '') + '">' +
+        n + ' of ' + max + '</span>' +
+    '</div>';
+
+    /* WHAT WAS ALREADY CHOSEN, AND A WAY TO CHANGE IT. The choosing happened
+       on a category screen or in search, so meeting the whole list a second
+       time reads as the site not having heard you — and it is the longest
+       block on a form whose job is to be short. The list is one tap away,
+       because "and one more thing" is a real thing to want. */
+    if (o.collapsed && n) {
+      return head + '<div class="pick-chosen">' +
+        '<div class="pick-chips">' +
+          state.basket.services.map(function (s) {
+            return '<span class="pick-chip">' + icon('i-tick', 'pick-chip-ic') +
+              esc(s.name) + '</span>';
+          }).join('') +
+        '</div>' +
+        '<button type="button" class="pick-change" data-pick-open="1">' +
+          (n >= max ? 'Change' : 'Add or change') + icon('i-chev', 'pick-change-ic') +
+        '</button>' +
+      '</div>';
+    }
+
+    return head + '<div class="pick-list">' + svcs.map(function (s) {
+      var on = EBUBasket.has(state.basket, s._id);
+      return '<button type="button" class="pick-row' + (on ? ' is-on' : '') + '" ' +
+          'role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '" ' +
+          'data-pick="' + esc(s._id) + '" data-pick-cat="' + esc(categoryId) + '" ' +
+          'data-pick-name="' + esc(s.name) + '">' +
+        '<span class="pick-box">' + (on ? icon('i-tick', 'pick-box-ic') : '') + '</span>' +
+        '<span class="pick-name">' + esc(s.name) + '</span>' +
+        (s.isRemote ? '<span class="pill">Remote</span>' : '') +
+      '</button>';
+    }).join('') + '</div>' +
+      (state.pickRefused
+        ? '<p class="hint" style="color:var(--danger);margin-top:9px">' +
+          esc(state.pickRefused) + '</p>'
+        : '') +
+      /* ONE IS NOT A SMALLER VERSION OF FIVE. Under a category that allows a
+         single service the honest line says these go to different people,
+         rather than inviting somebody to add a second and be refused.
+         NOT UNDER A REFUSAL: the refusal already says it, and two sentences
+         making the same point one above the other read as the page talking to
+         itself. */
+      (state.pickRefused ? '' :
+        '<p class="hint" style="margin-top:9px">' +
+          (max === 1
+            ? 'Each of these goes to a different professional, so one at a time.'
+            : n > 1
+              ? 'One professional will do all of these in one visit.'
+              : 'Add up to ' + max + ' from this category and one professional does them all.') +
+        '</p>');
+  }
+
+  /**
+   * The bar that says what is in the basket and moves on.
+   *
+   * STICKY, on search and on a category, because both are scrolling lists: a
+   * "Continue" at the bottom of forty results is a Continue somebody has to
+   * hunt for after every pick. It renders only when there is something in the
+   * basket — an empty bar over a list is a permanent strip of nothing.
+   */
+  function basketBar() {
+    var n = state.basket.services.length;
+    if (!n) return '';
+    var max = basketCap();
+    return '<div class="bsk">' +
+      '<div class="bsk-row">' +
+        '<span class="bsk-body">' +
+          '<span class="bsk-count">' + n + ' of ' + max + ' chosen</span>' +
+          '<span class="bsk-names">' +
+            esc(state.basket.services.map(function (s) { return s.name; }).join(' · ')) +
+          '</span>' +
+        '</span>' +
+        '<button type="button" class="icon-btn" data-basket-clear="1" ' +
+            'aria-label="Clear the services you have chosen">' + icon('i-close') + '</button>' +
+      '</div>' +
+      '<button type="button" class="btn" data-basket-go="1">Continue with ' + n +
+        ' service' + (n === 1 ? '' : 's') + '</button>' +
+    '</div>';
   }
 
   function viewBook() {
@@ -3926,15 +4144,16 @@
           esc(cat.name) + '</option>';
       }).join('') + '</select>';
 
-    var cat = bookCategory();
-    h += '<label class="field-label" for="bkService" style="margin-top:14px">Which service?</label>';
-    h += '<select class="field" id="bkService" data-book="service"' + (cat ? '' : ' disabled') + '>' +
-      '<option value="">' + (cat ? 'Choose the service you need' : 'Pick a category first') + '</option>' +
-      (cat ? (cat.services || []).map(function (svc) {
-        return '<option value="' + esc(svc._id) + '"' +
-          (String(svc._id) === String(b.service) ? ' selected' : '') + '>' +
-          esc(svc.name) + '</option>';
-      }).join('') : '') + '</select>';
+    /* WHICH SERVICES, PLURAL, and as a list with checks rather than a
+       dropdown. This was a `<select>`, which meant a client who booked
+       switches, sockets and a rewire in one booking on their phone could book
+       exactly one of them here. See servicePicker. */
+    h += '<div style="margin-top:16px">' +
+      servicePicker(b.category, {
+        collapsed: state.basketHandedOver,
+        empty: 'Pick a category first.',
+      }) +
+    '</div>';
 
     var remote = bookIsRemote();
     if (remote && b.service) {
@@ -6051,10 +6270,20 @@
     if (!f) return;
     var key = f.dataset.book;
     state.book[key] = f.type === 'checkbox' ? f.checked : f.value;
-    // Changing the category invalidates the service under it, and changing
-    // either can flip the form between on-site and remote — so both redraw.
-    if (key === 'category') { state.book.service = ''; render(); return; }
-    if (key === 'service') { render(); }
+    /* CHANGING THE CATEGORY EMPTIES THE BASKET, and it has to: everything in
+       it belongs to the category it was picked under, and one booking goes to
+       one professional. A basket carried across would be refused service by
+       service with a sentence about a category no longer on the screen.
+       It also opens the list again — somebody who has just changed what they
+       need is not looking at a summary of what they needed before. */
+    if (key === 'category') {
+      state.book.service = '';
+      state.basket = EBUBasket.empty();
+      state.basketHandedOver = false;
+      state.pickRefused = null;
+      render();
+      return;
+    }
   });
 
   viewEl.addEventListener('click', function (e) {
@@ -6168,10 +6397,63 @@
     /* A SERVICE opens the form with BOTH ids already chosen. Setting only the
        category — which is all the old tiles did — left somebody on a form
        still asking the question they had just answered. */
+    /* A SERVICE ROW IS A TICK NOW, not a door. It was "go to the form about
+       this one thing", which is why a client could only ever book one. */
+    var pickEl = t.closest('[data-pick]');
+    if (pickEl) {
+      pickService(pickEl.dataset.pickCat || '', pickEl.dataset.pick || '',
+        pickEl.dataset.pickName || '');
+      /* ON SEARCH, REPAINT ONLY THE RESULTS. render() reaches for
+         viewEl.innerHTML and would destroy the <input> somebody is typing in:
+         the field loses focus, the caret jumps, and on a phone the keyboard
+         closes. Same reason paintSearchResults exists at all. */
+      if (state.view === 'search') paintSearchResults();
+      return;
+    }
+
+    /* Carry what was chosen to the form, and tell the form it was already
+       chosen so it shows the names instead of the whole list again. */
+    if (t.closest('[data-basket-go]')) {
+      state.basketHandedOver = true;
+      state.pickRefused = null;
+      go('book');
+      return;
+    }
+    if (t.closest('[data-basket-clear]')) {
+      state.basket = EBUBasket.empty();
+      state.basketHandedOver = false;
+      state.pickRefused = null;
+      state.book.category = '';
+      state.book.service = '';
+      render();
+      return;
+    }
+    /* "Add or change" on the form: open the full list under the category that
+       is already chosen. */
+    if (t.closest('[data-pick-open]')) {
+      state.basketHandedOver = false;
+      render();
+      return;
+    }
+
+    /* STILL HONOURED, because links into the account carry it: Home's
+       "book again" rows and any `#/book` deep link with a service on it. It
+       seeds the basket rather than setting a lone service. */
     var svcEl = t.closest('[data-service]');
     if (svcEl) {
-      state.book.category = svcEl.dataset.serviceCat || '';
-      state.book.service = svcEl.dataset.service || '';
+      var sCat = svcEl.dataset.serviceCat || '';
+      var sId = svcEl.dataset.service || '';
+      var sName = (servicesOfId(sCat).filter(function (s) {
+        return String(s._id) === String(sId);
+      })[0] || {}).name || '';
+      state.basket = EBUBasket.empty();
+      state.basketHandedOver = false;
+      state.pickRefused = null;
+      state.book.category = sCat;
+      state.book.service = sId;
+      if (sId && sName) {
+        state.basket = { categoryId: sCat, services: [{ id: sId, name: sName }] };
+      }
       go('book');
       return;
     }
@@ -6402,7 +6684,7 @@
     // Checked here so the message names the field, rather than letting the
     // server answer with whichever rule it happened to hit first.
     if (!b.category) { toast('Choose a service category.', 'error'); return; }
-    if (!b.service) { toast('Choose the service you need.', 'error'); return; }
+    if (!state.basket.services.length) { toast('Choose the service you need.', 'error'); return; }
     if (!String(c.fullName || '').trim()) { toast('Add your name in your profile first.', 'error'); return; }
     if (!String(c.phone || '').trim()) { toast('Add your phone number in your profile first.', 'error'); return; }
     if (!String(c.email || '').trim()) { toast('Add your email in your profile first.', 'error'); return; }
@@ -6553,6 +6835,12 @@
       email: c.email,
       phone: c.phone,
       serviceCategoryId: b.category,
+      /* EVERY SERVICE, in the order they were ticked. `specificServiceId` goes
+         too, as the first of them: the server accepts it from older clients
+         and a few of its own readers still reach for it, so sending only the
+         array would be a quiet regression for anything that does. Same pair
+         the app and the public form send. */
+      specificServiceIds: state.basket.services.map(function (s) { return s.id; }),
       specificServiceId: b.service,
       state: b.state,
       // Sent empty on a remote job rather than omitted, so the server sees the
@@ -6578,6 +6866,11 @@
                      preferredDate: '', message: '', consent: false,
                      atAddress: false, atBusy: false,
                      repeatFrom: null, repeatName: null };
+      /* The basket goes with it. Left behind, the next booking opens with
+         three services already ticked from the one that just succeeded. */
+      state.basket = EBUBasket.empty();
+      state.basketHandedOver = false;
+      state.pickRefused = null;
       toast('Booking received.', 'ok');
       // Straight to the new booking — the thing they now want to look at is
       // its progress, not an empty form they have just finished with.

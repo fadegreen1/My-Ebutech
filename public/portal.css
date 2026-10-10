@@ -6364,3 +6364,117 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .btn-danger:hover { background: var(--danger); color: var(--on-gold); }
 [data-portal] .btn-danger[disabled] { opacity: .55; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PICKING SERVICES IN THE ACCOUNT
+   ═══════════════════════════════════════════════════════════════════════════
+   A list with checks, not a dropdown. The account's booking form asked for ONE
+   service through a <select>, so a client who booked switches, sockets and a
+   rewire as one job on their phone could book exactly one of them on a laptop.
+   A <select> is right for one choice out of forty — a state, a property type —
+   and wrong for a handful you are choosing between. ───────────────────────── */
+
+[data-portal] .pick-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 16px; margin-bottom: 9px;
+}
+/* THE COUNTER IS THERE BEFORE THE CAP BITES. "0 of 5" is what says you may
+   pick more than one, and it is invisible if it only appears once you have. */
+[data-portal] .pick-count {
+  flex: 0 0 auto;
+  font-size: 11.5px; font-weight: 800; color: var(--n300);
+  font-variant-numeric: tabular-nums;
+}
+[data-portal] .pick-count.is-full { color: var(--gold); }
+
+/* Hairline-separated rows inside one bordered block: the services in a
+   category are one list, not five cards. */
+[data-portal] .pick-list {
+  border: 1px solid var(--hair); border-radius: var(--radius-md);
+  overflow: hidden;
+}
+[data-portal] .pick-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  min-height: 52px; padding: 13px;
+  background: none; border: 0; border-top: 1px solid var(--hair);
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+[data-portal] .pick-row:first-child { border-top: 0; }
+[data-portal] .pick-row.is-on { background: var(--surface-strong); }
+[data-portal] .pick-name {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 14.5px; font-weight: 600; color: var(--text-dim);
+}
+[data-portal] .pick-row.is-on .pick-name { color: var(--text); font-weight: 700; }
+
+/* The box is the GROUND role for the gold, so it takes the real gold on both
+   themes: a fill is never read against the page. */
+[data-portal] .pick-box {
+  flex: 0 0 auto;
+  width: 21px; height: 21px; border-radius: var(--radius-xs);
+  border: 1.5px solid var(--rule);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+[data-portal] .pick-row.is-on .pick-box,
+[data-portal] .row.is-on .pick-box {
+  background: var(--gold); border-color: var(--gold);
+}
+[data-portal] .pick-box-ic { width: 14px; height: 14px; color: var(--on-gold); }
+
+/* A service row on a category or a search screen: same tick, the page's own
+   row shape around it. The chevron is gone, because the row no longer goes
+   anywhere — a chevron on a row that collects lies about where the tap goes. */
+[data-portal] .row.is-on .row-label { color: var(--gold); }
+
+/* What was already chosen, and the door back to the list. */
+[data-portal] .pick-chosen {
+  border: 1px solid var(--hair); border-radius: var(--radius-md);
+  padding: 12px 12px 4px;
+}
+[data-portal] .pick-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+[data-portal] .pick-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  padding: 7px 10px; border-radius: var(--radius-sm);
+  background: var(--surface-strong);
+  font-size: 13.5px; font-weight: 700; color: var(--text);
+}
+[data-portal] .pick-chip-ic { width: 12px; height: 12px; color: var(--gold); flex: 0 0 auto; }
+[data-portal] .pick-change {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  min-height: 40px; padding: 0 6px 0 0;
+  background: none; border: 0; cursor: pointer;
+  font-family: inherit; font-size: 13px; font-weight: 800; color: var(--gold);
+}
+[data-portal] .pick-change-ic { width: 13px; height: 13px; }
+
+/* ── The basket bar ──────────────────────────────────────────────────────────
+   Sticky, on search and on a category, because both are scrolling lists: a
+   Continue at the bottom of forty results is a Continue somebody has to hunt
+   for after every pick. A full-bleed band at the foot of the screen, so it is
+   square per the curve rule. */
+[data-portal] .bsk {
+  position: sticky; bottom: 0; z-index: 3;
+  margin-top: 18px;
+  padding: 12px var(--sp-wrap-x);
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  /* NO LINE ACROSS THE TOP. It was a 2px full-width rule, and the owner has
+     asked more than once for no long horizontal lines. The bar is told apart
+     from the list by its own surface. */
+  background: var(--surface);
+}
+[data-portal] .bsk-row {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+}
+[data-portal] .bsk-body { flex: 1 1 auto; min-width: 0; }
+[data-portal] .bsk-count {
+  display: block;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+[data-portal] .bsk-names {
+  display: block; margin-top: 3px;
+  font-size: 13.5px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal] .bsk .btn { margin-top: 0; }
