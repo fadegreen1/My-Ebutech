@@ -123,6 +123,13 @@ function reportView(r) {
        happened. */
     answer: (r.decision && r.decision.note) || null,
     refundAmount: (r.decision && r.decision.refundAmount) || null,
+    /* THE DECISION AND THE TRANSFER ARE TWO FACTS, and this is the second one.
+       An admin ticks it once the money has actually left Paystack, so the
+       client can be told "sent" rather than "agreed" — and, until then, told
+       "agreed" rather than "sent". It was stored and shown on the admin
+       dashboard but withheld here, which left the app with an agreed refund it
+       could never report as having arrived. */
+    refundSent: !!(r.decision && r.decision.refundSent),
     decidedAt: (r.decision && r.decision.at) || null,
   };
 }

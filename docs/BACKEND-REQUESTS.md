@@ -6446,6 +6446,53 @@ A `note` of at least 10 characters is required — the whole advantage over the
 phone line is that the complaint ends up **on the booking, in the client's own
 words**.
 
+## The exact envelopes — written down because guessing them cost a red screen
+
+The table above says `money`; **the wire does not**. The app read this section,
+typed `report-kinds` as a bare array of `{ kind, label, hint, money }`, and a
+client tapping "something went wrong with this job" got
+`kinds.map is not a function`. Both halves were wrong, and nothing but running
+it on a phone could have said so. So, verbatim:
+
+```
+GET /api/contact/track/:code/report-kinds   ->  200
+{ status: 'success',
+  data: {
+    kinds: [{ kind, label, hint, needsAmount, alreadyOpen }],
+    refundsAreManual: true,
+    refundNote: '…'                    // show it on the form
+  } }
+```
+
+- **`needsAmount`**, not `money` — true on the two money kinds, so the form
+  asks for a figure.
+- **`alreadyOpen`** — one open case per kind per booking. Draw the row as
+  already-with-EBUTECH instead of letting the tap come back `409 already_open`,
+  which reads to a client as the app being broken.
+- `data` is the **wrapper**. The list is `data.kinds`.
+
+```
+POST /api/contact/track/:code/reports       ->  201
+{ status: 'success', message: '…', data: <the one report> }
+```
+
+**The response is the REPORT, not the booking.** A client putting that into a
+booking screen's state empties the screen. Reload the booking after a 201.
+
+```
+<report> = { id, kind, label, note, amount, status,
+             outcome, answer, refundAmount, refundSent, raisedAt, decidedAt }
+```
+
+`raisedAt`, never `createdAt`. Same on `paymentRequests[]`, which also carries
+`urgent`, `paidAt`, `raisedBy` and `reviewNote`.
+
+**`refundSent` is now on this view** (it was stored and drawn on the admin
+dashboard but withheld from the client). It is a **separate fact** from
+`outcome: 'refund'`: the decision is "a refund is owed", `refundSent` is "the
+money has left Paystack". A screen may say *agreed* before the tick and *sent*
+after it, and must never say sent before.
+
 ## Refunds are manual, and will stay manual
 
 **There is no automatic refund rail in this product.** A client saying "I was
