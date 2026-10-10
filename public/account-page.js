@@ -62,6 +62,22 @@
     rateStarsFor: null,
     rateBusy: null,
     rateError: null,
+    /* THE WORKER'S CAPPED PRICE CHANGE. It blocks the job — nobody travels
+       until the client answers — so it is a decision this screen owns rather
+       than a notice it displays. One at a time: a booking has at most one. */
+    adjustBusy: null,
+    adjustError: null,
+    adjustErrorFor: null,
+    /* "Something went wrong with this job." Collapsed until it is wanted: a
+       complaint form open on a booking somebody is happy with reads as EBUTECH
+       expecting trouble, and it invites one.
+       `reportKinds` is per booking because which kinds are offered depends on
+       the stage and on whether anything has been paid. */
+    reportOpen: null,      // the booking code whose form is open
+    reportKinds: {},       // code -> { kinds, refundNote }
+    reportKind: null,      // the kind being written up
+    reportBusy: false,
+    reportError: null,
     // Book-a-service, held in state rather than read off the DOM: this view
     // re-renders whenever the catalogue or the state list arrives, and a form
     // that reads itself from the DOM loses half of what was typed each time.
@@ -1743,6 +1759,11 @@
     var journey = journeyFor(remote);
     var idx = journeyIndex(d.stage, remote);
 
+    /* ABOVE THE JOB CARD, not below it. This is the one block on the screen
+       that stops the job: a client who scrolls past the status ledger to find
+       out why nobody has set off is a client who rings instead. */
+    if (!cancelled) h += adjustBlock(code, d);
+
     h += '<div class="card">' +
       '<div class="job-head">' +
         '<div style="min-width:0">' +
@@ -1975,6 +1996,13 @@
     h += arrivalSection(code, d, remote);
     h += chatLink(code, d);
 
+    /* WHAT IT WAS EXPECTED TO COST, then WHAT WAS ASKED FOR SINCE, then the
+       bill. That is the order the money happened in, and the order a client
+       reads it in: an estimate is a promise, a request is a change to it, and
+       the payment block is what is actually owed. */
+    if (!cancelled) h += estimateBlock(d);
+    h += workRequestsBlock(code, d);
+
     /* WHAT THE MONEY IS MADE OF, above the payment block rather than inside it.
        A client asked to pay ₦56,000 with no breakdown has to take the number on
        trust, and the one question they always have — what am I paying for? —
@@ -2027,6 +2055,9 @@
         'data-rebook-name="' + esc(d.assignedWorker.name) + '">' +
         icon('i-repeat') + ' Book ' + esc(d.assignedWorker.name.split(' ')[0]) + ' again</button>';
     }
+
+    /* LAST ON THE SCREEN, and quiet. See reportBlock. */
+    h += reportBlock(code, d);
 
     /* THE ENDING, over the top of all of it, once. Last in the markup so it
        paints above without needing a z-index argument, and OUTSIDE nothing:
@@ -2453,6 +2484,221 @@
     '</div>';
   }
 
+  /* ── THE PRICE CHANGE, AND IT OUTRANKS EVERYTHING ON THE SCREEN ───────────
+   *
+   * The one notification in this product that BLOCKS the job: nobody travels
+   * on a price the client has not agreed to. So it goes above the route, the
+   * status and the money, and it LEADS WITH THE REASON — a block showing only
+   * a figure asks somebody to agree to nothing.
+   *
+   * The account knows the client's email, so unlike the public tracker there
+   * is nothing to type. The endpoint still checks it: the assigned worker
+   * holds the tracking code (rule 4), so a code-only accept would be a worker
+   * accepting their own price rise.
+   */
+  function adjustBlock(code, d) {
+    var a = d && d.priceAdjustment;
+    if (!a || a.status !== 'proposed') return '';
+    var busy = state.adjustBusy === code;
+    return '<div class="card card-gold card-decide">' +
+      '<div class="group-title" style="margin:0 0 8px 0">Your professional has asked</div>' +
+      '<p class="decide-reason">' + esc(a.reason || '') + '</p>' +
+      '<div class="decide-amount">' + esc(naira(a.amount)) + ' more</div>' +
+      '<p class="hint" style="margin-top:8px">Nobody travels until you answer. ' +
+        'If you say no the original price stands.</p>' +
+      (state.adjustError && state.adjustErrorFor === code
+        ? '<p class="hint" style="color:var(--danger);margin-top:10px">' +
+          esc(state.adjustError) + '</p>'
+        : '') +
+      '<div class="decide-row">' +
+        '<button class="btn" data-adjust="' + esc(code) + '" data-adjust-yes="1"' +
+          (busy ? ' disabled' : '') + '>' + (busy ? 'Sending…' : 'Accept') + '</button>' +
+        '<button class="btn btn-quiet" data-adjust="' + esc(code) + '"' +
+          (busy ? ' disabled' : '') + '>Decline</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ── WHAT EBUTECH EXPECTED IT TO COST ─────────────────────────────────────
+   *
+   * On screen from the moment the booking exists — the Bolt shape: you know
+   * the fare before you accept the driver. It HIDES the moment a real bill
+   * exists, because two figures on one screen is a client working out which of
+   * them they owe.
+   *
+   * `sentence` is composed on the server so no surface has to remember to say
+   * what an estimate is not. A range a client reads as a quote is a grievance
+   * on somebody's doorstep.
+   */
+  function estimateBlock(d) {
+    var e = d && d.estimate;
+    if (!e || !e.sentence) return '';
+    if (d.payment && d.payment.amount) return '';
+    return '<div class="card est-card">' +
+      icon('i-tag', 'est-ic') +
+      '<p class="est-text">' + esc(e.sentence) + '</p>' +
+    '</div>';
+  }
+
+  /* ── WHAT THE PROFESSIONAL ASKED FOR, MID-JOB ─────────────────────────────
+   *
+   * THE ITEMISED LIST IS THE POINT. A figure with no list is the phone call
+   * this whole flow replaced — "send me ₦40,000 for cement" with nothing
+   * behind it is also exactly what a scam looks like.
+   *
+   * The ones EBUTECH is still checking are here too: a worker who said "I have
+   * sent it" and a client who sees nothing is the worst version of this.
+   *
+   * The checkout link is the CLIENT's and only the client's — the worker's
+   * copy of the same request deliberately does not carry one (rule 3).
+   */
+  function workRequestsBlock(code, d) {
+    var list = (d && d.paymentRequests) || [];
+    if (!list.length) return '';
+    var h = '<div class="card">' +
+      '<div class="group-title" style="margin:0 0 4px 0">Asked for during the job</div>';
+    list.forEach(function (r) {
+      h += '<div class="pr-block">' +
+        '<div class="pr-top">' +
+          '<span class="pr-label">' + esc(r.label || r.purpose || 'Request') + '</span>' +
+          '<span class="pr-amount">' + esc(naira(r.amount)) + '</span>' +
+        '</div>' +
+        ((r.items || []).length
+          ? '<div class="pr-items">' + r.items.map(function (it) {
+              return '<div class="pr-item"><span>' +
+                (it.qty ? esc(it.qty) + ' × ' : '') + esc(it.name || '') + '</span>' +
+                (typeof it.amount === 'number'
+                  ? '<span class="pr-item-amt">' + esc(naira(it.amount)) + '</span>' : '') +
+              '</div>';
+            }).join('') + '</div>'
+          : '') +
+        (r.reason ? '<p class="pr-reason">' + esc(r.reason) + '</p>' : '') +
+        '<div class="pr-status">' + esc(clientPayStatus(r.status)) + '</div>' +
+        (r.status === 'awaiting_payment' && r.checkoutUrl
+          ? '<a class="btn" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
+            'href="' + esc(r.checkoutUrl) + '">Pay this ' + icon('i-arrow') + '</a>'
+          : '') +
+      '</div>';
+    });
+    h += '<p class="hint" style="margin-top:12px">EBUTECH collects every one of these. ' +
+      'Never pay a professional directly.</p>';
+    return h + '</div>';
+  }
+
+  /** The client's half of a request's status. Same words as the app's. */
+  function clientPayStatus(status) {
+    switch (status) {
+      /* NOT "pending admin". The client's half of that fact is that EBUTECH is
+         looking at it, which is also why these rows are shown at all. */
+      case 'pending_admin': return 'EBUTECH is checking this';
+      case 'awaiting_payment': return 'Waiting for you';
+      case 'paid': return 'Paid';
+      case 'cancelled': return 'Withdrawn by the professional';
+      case 'declined': return 'EBUTECH did not approve this';
+      default: return String(status || '');
+    }
+  }
+
+  /* ── SOMETHING WENT WRONG ─────────────────────────────────────────────────
+   *
+   * COLLAPSED, AND AT THE BOTTOM. A complaint form sitting open on a booking
+   * somebody is happy with reads as EBUTECH expecting trouble, and it invites
+   * one. One quiet line until it is wanted.
+   *
+   * What was already reported is shown ABOVE it, because the thing a client
+   * wants after complaining is to know it did not vanish.
+   *
+   * THE KINDS COME FROM THE SERVER. Which are available depends on the stage
+   * and on whether anything has been paid, and a list written here would offer
+   * "I was overcharged" on a job nobody has paid for.
+   */
+  function reportBlock(code, d) {
+    var h = '';
+    var existing = (d && d.reports) || [];
+
+    if (existing.length) {
+      h += '<div class="card">' +
+        '<div class="group-title" style="margin:0 0 10px 0">What you reported</div>' +
+        existing.map(function (r) {
+          return '<div class="rep-block">' +
+            '<div class="rep-kind">' + esc(r.label || r.kind) + '</div>' +
+            '<div class="rep-status">' +
+              (r.status === 'open' ? 'With EBUTECH' : 'EBUTECH has answered') + '</div>' +
+            (r.answer ? '<p class="rep-answer">' + esc(r.answer) + '</p>' : '') +
+            /* NEVER "REFUNDED" BEFORE IT IS SENT. The decision and the
+               transfer are two facts and an admin ticks the second once the
+               money has actually left Paystack. Saying it has moved before it
+               has is the one thing that cannot be walked back. */
+            (r.outcome === 'refund'
+              ? '<p class="rep-refund">' + (r.refundSent
+                  ? 'Refund of ' + esc(naira(r.refundAmount || 0)) + ' has been sent.'
+                  : 'A refund of ' + esc(naira(r.refundAmount || 0)) + ' has been agreed. ' +
+                    'EBUTECH will send it and tell you when it is on its way.') + '</p>'
+              : '') +
+          '</div>';
+        }).join('') +
+      '</div>';
+    }
+
+    if (state.reportOpen !== code) {
+      return h + '<button class="btn btn-quiet rep-open" data-report-open="' + esc(code) + '">' +
+        icon('i-flag') + ' Something went wrong with this job</button>';
+    }
+
+    var loaded = state.reportKinds[code];
+    h += '<div class="card">' +
+      '<div class="group-title" style="margin:0 0 10px 0">What went wrong?</div>';
+
+    if (!loaded) {
+      h += '<div class="status-wait"><span class="status-spin"></span></div>';
+    } else if (!state.reportKind) {
+      h += (loaded.kinds || []).map(function (k) {
+        /* AN ALREADY-OPEN ONE IS SHOWN AS OPEN, not offered again: one open
+           case per kind per booking, so a second tap came back a 409 in red —
+           which reads as the app failing rather than as EBUTECH already
+           having it. */
+        return '<button class="rep-row' + (k.alreadyOpen ? ' is-off' : '') + '"' +
+            (k.alreadyOpen ? ' disabled' : ' data-report-kind="' + esc(k.kind) + '"') + '>' +
+          '<span class="rep-row-b">' +
+            '<span class="rep-row-l">' + esc(k.label) + '</span>' +
+            '<span class="rep-row-h">' +
+              (k.alreadyOpen ? 'Already with EBUTECH' : esc(k.hint || '')) + '</span>' +
+          '</span>' +
+          icon(k.alreadyOpen ? 'i-check' : 'i-chev', 'rep-row-ic') +
+        '</button>';
+      }).join('');
+      if (loaded.refundNote) {
+        h += '<p class="hint" style="margin-top:12px">' + esc(loaded.refundNote) + '</p>';
+      }
+    } else {
+      var k = (loaded.kinds || []).filter(function (x) {
+        return x.kind === state.reportKind;
+      })[0] || { label: state.reportKind };
+      h += '<div class="row-label" style="margin-bottom:10px">' + esc(k.label) + '</div>' +
+        (k.needsAmount
+          ? '<label class="field-label" for="repAmount">Amount, if you know it</label>' +
+            '<input class="field" id="repAmount" data-report-amount type="text" ' +
+              'inputmode="numeric" placeholder="20000" />'
+          : '') +
+        '<label class="field-label" for="repNote">What happened</label>' +
+        '<textarea class="field" id="repNote" data-report-note rows="4" maxlength="800" ' +
+          'placeholder="In your own words. An EBUTECH staff member reads this."></textarea>' +
+        '<p class="hint" style="margin-top:8px">EBUTECH looks into it and answers you. ' +
+          'Nothing is decided automatically.</p>' +
+        (state.reportError
+          ? '<p class="hint" style="color:var(--danger);margin-top:10px">' +
+            esc(state.reportError) + '</p>'
+          : '') +
+        '<button class="btn btn-danger" style="margin-top:12px" ' +
+            'data-report-send="' + esc(code) + '"' + (state.reportBusy ? ' disabled' : '') + '>' +
+          (state.reportBusy ? 'Sending…' : 'Send it to EBUTECH') + '</button>';
+    }
+
+    h += '<button class="btn btn-quiet" style="margin-top:10px" data-report-close="1">' +
+      (state.reportKind ? 'Back' : 'Close') + '</button>';
+    return h + '</div>';
+  }
+
   function arrivalSection(code, d, remote) {
     var wanted = remote
       ? (d.stage === 'assigned' && d.startCodeSent)
@@ -2497,6 +2743,118 @@
           esc(state.arrivalError) + '</p>'
         : '') +
     '</div>';
+  }
+
+  /**
+   * Accept or decline the worker's capped price change.
+   *
+   * EMAIL, NEVER PHONE, and that is the same rule as the arrival code in
+   * reverse: the assigned worker holds the tracking code AND is shown the
+   * client's phone number on their own job screen, so a phone fallback would
+   * hand the proof to exactly the party this check keeps out.
+   *
+   * RELOADS THE BOOKING AFTERWARDS. The endpoint answers with the ADJUSTMENT,
+   * not the booking — putting that straight into `state.detail` would leave
+   * this screen holding an object with no stage, no worker and no code.
+   */
+  function decideAdjust(code, accept) {
+    if (state.adjustBusy) return;
+    var email = String((state.client && state.client.email) || '').trim();
+    if (!email) {
+      state.adjustError = 'Add your email in your profile to answer this.';
+      state.adjustErrorFor = code;
+      render();
+      return;
+    }
+    state.adjustBusy = code;
+    state.adjustError = null;
+    render();
+
+    api('POST', '/api/contact/track/' + encodeURIComponent(code) + '/adjustment',
+      { accept: !!accept, email: email })
+      .then(function (r) {
+        state.adjustBusy = null;
+        toast((r && r.message)
+          || (accept ? 'Accepted. Your professional can set off.' : 'Declined.'),
+          accept ? 'ok' : null);
+        return loadDetail(code).catch(function () {});
+      })
+      .then(function () { render(); })
+      .catch(function (err) {
+        state.adjustBusy = null;
+        state.adjustError = err.message;
+        state.adjustErrorFor = code;
+        render();
+      });
+  }
+
+  /** Open the complaint form, and fetch what can be reported on THIS booking. */
+  function openReport(code) {
+    state.reportOpen = code;
+    state.reportKind = null;
+    state.reportError = null;
+    render();
+    if (state.reportKinds[code]) return;
+    api('GET', '/api/contact/track/' + encodeURIComponent(code) + '/report-kinds')
+      .then(function (r) {
+        /* `data` IS THE WRAPPER, not the list. Reading it as an array is what
+           made the app's version of this form a crash. */
+        var d = (r && r.data) || {};
+        state.reportKinds[code] = {
+          kinds: Array.isArray(d.kinds) ? d.kinds : [],
+          refundNote: d.refundNote || '',
+        };
+        render();
+      })
+      .catch(function () {
+        state.reportKinds[code] = { kinds: [], refundNote: '' };
+        render();
+      });
+  }
+
+  function sendReport(code) {
+    if (state.reportBusy) return;
+    var email = String((state.client && state.client.email) || '').trim();
+    if (!email) {
+      state.reportError = 'Add your email in your profile to report a problem.';
+      render();
+      return;
+    }
+    var noteEl = document.querySelector('[data-report-note]');
+    var amtEl = document.querySelector('[data-report-amount]');
+    var note = String((noteEl && noteEl.value) || '').trim();
+    /* THE FLOOR IS THE SERVER'S, said here first. The whole advantage this has
+       over the support number is that the complaint lands on the booking in
+       the client's own words, so "a sentence or two" is the requirement rather
+       than a formality. */
+    if (note.length < 10) {
+      state.reportError = 'Please tell us what happened. A sentence or two is enough.';
+      render();
+      return;
+    }
+    var body = { kind: state.reportKind, note: note, email: email };
+    var amt = Number(String((amtEl && amtEl.value) || '').replace(/[^0-9]/g, ''));
+    if (amt > 0) body.amount = amt;
+
+    state.reportBusy = true;
+    state.reportError = null;
+    render();
+
+    api('POST', '/api/contact/track/' + encodeURIComponent(code) + '/reports', body)
+      .then(function (r) {
+        state.reportBusy = false;
+        state.reportOpen = null;
+        state.reportKind = null;
+        toast((r && r.message) || 'Thank you. This is with EBUTECH now.', 'ok');
+        /* The answer is the REPORT, not the booking. Reload. */
+        return loadDetail(code).catch(function () {});
+      })
+      .then(function () { render(); })
+      .catch(function (err) {
+        state.reportBusy = false;
+        state.reportError = err.message;
+        render();
+      });
   }
 
   function fetchArrivalCode(code) {
@@ -5866,6 +6224,30 @@
 
     var arr = t.closest('[data-arrival]');
     if (arr) { fetchArrivalCode(arr.dataset.arrival); return; }
+
+    var adj = t.closest('[data-adjust]');
+    if (adj) { decideAdjust(adj.dataset.adjust, adj.dataset.adjustYes === '1'); return; }
+
+    var repOpen = t.closest('[data-report-open]');
+    if (repOpen) { openReport(repOpen.dataset.reportOpen); return; }
+    if (t.closest('[data-report-close]')) {
+      /* "Back" from the form, "Close" from the list — one button, because
+         there is only ever one step behind you. */
+      if (state.reportKind) state.reportKind = null;
+      else state.reportOpen = null;
+      state.reportError = null;
+      render();
+      return;
+    }
+    var repKind = t.closest('[data-report-kind]');
+    if (repKind) {
+      state.reportKind = repKind.dataset.reportKind;
+      state.reportError = null;
+      render();
+      return;
+    }
+    var repSend = t.closest('[data-report-send]');
+    if (repSend) { sendReport(repSend.dataset.reportSend); return; }
 
     /* Open or fold the Status ledger. Read the CURRENT state the same way
        viewBooking does — through the stage default — so the first tap on a

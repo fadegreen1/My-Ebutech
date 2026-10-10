@@ -1765,6 +1765,27 @@ Verified by `scripts/check-price-bands.js`, `scripts/check-work-payments.js` and
 stepped flow end to end). Each was mutation-tested — break one rule, and the
 check has to catch it.
 
+### The client's booking is the same booking in both places
+
+Four of those blocks existed only in the app for a while, and
+`ebutechglobal.com/account` showed none of them even though the tracker payload
+had carried all four the whole time:
+
+| block | reads | where |
+|---|---|---|
+| the capped price change, which **blocks the job** | `priceAdjustment` | above the job card |
+| what EBUTECH expected it to cost | `estimate.sentence` | before the bill, hidden once one exists |
+| what the professional asked for mid-job, **itemised** | `paymentRequests[]` | before the payment block |
+| something went wrong with this job | `reports[]` + `/report-kinds` | last, collapsed |
+
+One product, two clients: somebody books on a phone and checks on a laptop, and
+for a while those were different bookings. `scripts/check-client-parity.js`
+holds the website against the app — the four blocks, the fields they read, the
+email-not-phone rule on both client decisions, the agreed-before-sent refund
+wording, and two failures that are invisible rather than loud: an `icon('i-x')`
+with no `i-x` in the sprite draws **nothing at all**, and a class with no rule
+draws unstyled.
+
 ## Keeping the docs true
 
 These three files ARE the memory of this project — sessions start cold and read

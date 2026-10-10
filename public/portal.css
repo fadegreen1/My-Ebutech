@@ -6228,3 +6228,139 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   border-bottom: 1px solid var(--hair);
   font-size: 14.5px; line-height: 1.6; color: var(--text);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE CLIENT'S BOOKING, CAUGHT UP WITH THE APP
+   ═══════════════════════════════════════════════════════════════════════════
+   Four things the app had and the website did not: the price EBUTECH expected,
+   what the professional asked for mid-job, the capped price change that blocks
+   the job, and "something went wrong". One product, two clients — a client who
+   books on the phone and checks on a laptop should not find a different
+   booking there.
+
+   Every curve is a token off the six-step scale and every colour is a
+   variable; check-swiss.js fails on either. ─────────────────────────────── */
+
+/* ── The decision that stops the job ─────────────────────────────────────── */
+/* The REASON first and largest. A block that leads with the figure is asking
+   somebody to agree to nothing, which is how a price change gets declined for
+   being rude rather than for being wrong. */
+[data-portal] .card-decide .decide-reason {
+  margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--text);
+  max-width: 52ch;
+}
+[data-portal] .card-decide .decide-amount {
+  margin-top: 10px;
+  font-size: 26px; font-weight: 800; letter-spacing: -.02em;
+  color: var(--gold); font-variant-numeric: tabular-nums;
+}
+/* Two buttons, and only one of them is gold: Accept is what is being asked
+   for, Decline is always available and never needs selling. */
+[data-portal] .decide-row {
+  display: flex; gap: 10px; margin-top: 16px;
+}
+[data-portal] .decide-row .btn { margin-top: 0; flex: 1 1 0; min-width: 0; }
+
+/* ── What it was expected to cost ────────────────────────────────────────── */
+/* A SENTENCE WITH A GLYPH, not a card with a heading: it is one fact, and a
+   heading above one line of prose is furniture. It disappears the moment a
+   real bill exists. */
+[data-portal] .est-card {
+  display: flex; align-items: flex-start; gap: 11px;
+}
+[data-portal] .est-ic {
+  flex: 0 0 auto; width: 17px; height: 17px; margin-top: 2px; color: var(--gold);
+}
+[data-portal] .est-text {
+  margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-dim);
+  max-width: 54ch;
+}
+
+/* ── What the professional asked for, mid-job ────────────────────────────── */
+/* Hairline-separated entries in one card: these are one running account of a
+   job, not four unrelated bills. */
+[data-portal] .pr-block {
+  padding: 14px 0 0;
+  border-top: 1px solid var(--hair);
+  margin-top: 14px;
+}
+[data-portal] .pr-block:first-of-type { border-top: 0; margin-top: 6px; }
+[data-portal] .pr-top {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+}
+[data-portal] .pr-label { font-size: 14.5px; font-weight: 700; color: var(--text); }
+[data-portal] .pr-amount {
+  flex: 0 0 auto;
+  font-size: 17px; font-weight: 800; color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+/* THE ITEMISED LIST IS THE POINT. "₦40,000 for cement" with nothing behind it
+   is both the phone call this replaced and what a scam looks like. */
+[data-portal] .pr-items { margin-top: 9px; }
+[data-portal] .pr-item {
+  display: flex; justify-content: space-between; gap: 14px;
+  padding: 4px 0; font-size: 13.5px; color: var(--text-dim);
+}
+[data-portal] .pr-item-amt { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+[data-portal] .pr-reason {
+  margin: 9px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--text-dim);
+}
+[data-portal] .pr-status {
+  margin-top: 9px;
+  font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--n300);
+}
+
+/* ── Something went wrong ────────────────────────────────────────────────── */
+/* ONE QUIET LINE until it is wanted. A complaint form open on a booking
+   somebody is happy with reads as EBUTECH expecting trouble. */
+[data-portal] .rep-open { margin-top: 14px; }
+[data-portal] .rep-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 14px 0; min-height: 56px;
+  background: none; border: 0; border-top: 1px solid var(--hair);
+  text-align: left; color: inherit; cursor: pointer; font: inherit;
+}
+[data-portal] .rep-row:first-of-type { border-top: 0; }
+/* Weight, not colour: the row is still legible, it is simply not a door. */
+[data-portal] .rep-row.is-off { opacity: .55; cursor: default; }
+[data-portal] .rep-row-b { flex: 1 1 auto; min-width: 0; }
+[data-portal] .rep-row-l {
+  display: block; font-size: 14.5px; font-weight: 700; color: var(--text);
+}
+[data-portal] .rep-row-h {
+  display: block; margin-top: 3px;
+  font-size: 12.5px; line-height: 1.45; color: var(--n300);
+}
+[data-portal] .rep-row-ic { flex: 0 0 auto; width: 16px; height: 16px; color: var(--n200); }
+[data-portal] .rep-row.is-off .rep-row-ic { color: var(--gold); }
+
+/* What was already reported, so a client knows it did not vanish. */
+[data-portal] .rep-block {
+  padding: 13px 0 0; margin-top: 13px; border-top: 1px solid var(--hair);
+}
+[data-portal] .rep-block:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+[data-portal] .rep-kind { font-size: 14.5px; font-weight: 700; color: var(--text); }
+[data-portal] .rep-status {
+  margin-top: 3px;
+  font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--n300);
+}
+[data-portal] .rep-answer {
+  margin: 9px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--text-dim);
+}
+/* NEVER "REFUNDED" BEFORE IT IS SENT — see reportBlock. Gold because it is
+   money owed, which is one of the two things the accent is for. */
+[data-portal] .rep-refund {
+  margin: 9px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--gold);
+}
+
+/* The one button on the client's side that is about a complaint. Outlined in
+   the danger colour rather than filled with it: a filled red button reads as
+   the destructive confirm at the end of a flow, and this is the start of one. */
+[data-portal] .btn-danger {
+  background: none; color: var(--danger);
+  border: 1px solid var(--danger); border-radius: var(--radius-md);
+}
+[data-portal] .btn-danger:hover { background: var(--danger); color: var(--on-gold); }
+[data-portal] .btn-danger[disabled] { opacity: .55; }
