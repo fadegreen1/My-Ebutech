@@ -857,7 +857,80 @@
     return null;
   }
 
+  /* ── Appearance: Match my phone, Light, Dark ────────────────────────────
+   *
+   * THE APP'S CONTROL, the app's words (src/components/ThemePicker.tsx): a
+   * three-way switch under an "Appearance" label, the short "Phone" in the
+   * segment because "Match my phone" does not fit a third of a phone, and the
+   * sentence underneath. Stored under the app's key, ebutech_theme_v1, and
+   * read by each shell before first paint, so a reload never flashes the
+   * other theme. "Match my phone" removes the attribute and the device's own
+   * setting decides through the media query in portal.css.
+   *
+   * One implementation for both portals, so the worker's Settings and the
+   * client's cannot drift.
+   */
+  var THEME_KEY = 'ebutech_theme_v1';
+  var THEME_ICON = {
+    system: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+    light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>',
+    dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  };
+  var THEME_OPTIONS = [
+    { value: 'system', label: 'Phone', full: 'Match my phone' },
+    { value: 'light', label: 'Light', full: 'Light' },
+    { value: 'dark', label: 'Dark', full: 'Dark' },
+  ];
+
+  function themeChoice() {
+    try {
+      var t = localStorage.getItem(THEME_KEY);
+      return t === 'light' || t === 'dark' ? t : 'system';
+    } catch (e) { return 'system'; }
+  }
+
+  function setTheme(t) {
+    try {
+      if (t === 'light' || t === 'dark') localStorage.setItem(THEME_KEY, t);
+      else localStorage.removeItem(THEME_KEY);
+    } catch (e) { /* private mode: it still applies for this visit */ }
+    var root = document.documentElement;
+    if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t);
+    else root.removeAttribute('data-theme');
+  }
+
+  function themePicker() {
+    var c = themeChoice();
+    return '<div class="theme-pick">' +
+      '<div class="theme-pick-l">Appearance</div>' +
+      '<div class="theme-seg" role="radiogroup" aria-label="Appearance">' +
+        THEME_OPTIONS.map(function (o) {
+          var on = o.value === c;
+          return '<button type="button" class="theme-opt' + (on ? ' is-on' : '') + '" role="radio" ' +
+              'aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + o.full + '" ' +
+              'data-theme-pick="' + o.value + '">' + THEME_ICON[o.value] + '<span>' + o.label + '</span></button>';
+        }).join('') +
+      '</div>' +
+      '<p class="theme-pick-h">' + (c === 'system'
+        ? 'EBUTECH follows your phone, so it turns dark when your phone does.'
+        : 'Always ' + c + ', whatever your phone is set to.') + '</p>' +
+    '</div>';
+  }
+
+  /* Delegated once, for whichever portal drew the picker. It redraws only
+     itself: the page repaints through the tokens, nothing needs a render. */
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-theme-pick]');
+    if (!b) return;
+    setTheme(b.getAttribute('data-theme-pick'));
+    var host = b.closest('.theme-pick');
+    if (host) host.outerHTML = themePicker();
+  });
+
   window.EbuPortal = {
+    themePicker: themePicker,
+    themeChoice: themeChoice,
+    setTheme: setTheme,
     chrome: chrome,
     btnState: btnState,
     CHROME: CHROME,

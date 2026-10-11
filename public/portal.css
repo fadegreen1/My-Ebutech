@@ -612,7 +612,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; min-height: var(--tap); padding: 10px 16px;
   border: 1px solid transparent; border-radius: var(--radius-md);
-  background: var(--gold); color: var(--on-gold);
+  background: var(--gold-fill, var(--gold)); color: var(--on-gold);
   font-family: inherit; font-size: var(--fs-body); font-weight: var(--fw-medium);
   cursor: pointer; text-decoration: none;
   transition: filter var(--motion-control) ease, transform var(--motion-tap) ease, background-color var(--motion-control) ease;
@@ -749,7 +749,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
   box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
   transition: transform var(--motion-control) cubic-bezier(.2, .8, .2, 1);
 }
-.switch input:checked + .switch-track { background: var(--gold); }
+.switch input:checked + .switch-track { background: var(--gold-fill, var(--gold)); }
 .switch input:checked + .switch-track .switch-thumb { transform: translateX(18px); }
 .switch input:disabled + .switch-track { opacity: .55; }
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -772,7 +772,7 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
 .avatar-edit-badge {
   position: absolute; right: -1px; bottom: -1px;
   width: 26px; height: 26px; border-radius: var(--radius-pill);
-  background: var(--gold); color: var(--on-gold);
+  background: var(--gold-fill, var(--gold)); color: var(--on-gold);
   display: flex; align-items: center; justify-content: center;
   border: 2.5px solid var(--bg);
 }
@@ -850,7 +850,7 @@ button.pill {
   border: 1px solid var(--border);
 }
 button.pill:hover { border-color: var(--gold-line); }
-.pill-gold, button.pill-gold { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.pill-gold, button.pill-gold { background: var(--gold-fill, var(--gold)); color: var(--on-gold); border-color: var(--gold); }
 .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 /* Stage colour comes in as --stage-c on the element's own style attribute, so
    one rule covers every stage.
@@ -1081,7 +1081,7 @@ button.pill:hover { border-color: var(--gold-line); }
 .earn-sub { font-size: var(--fs-meta); color: var(--text-dim); }
 .earn-processing {
   display: inline-block; margin-top: 12px; padding: 6px 13px;
-  border-radius: var(--radius-pill); background: var(--gold); color: var(--on-gold);
+  border-radius: var(--radius-pill); background: var(--gold-fill, var(--gold)); color: var(--on-gold);
   font-size: var(--fs-small); font-weight: var(--fw-medium);
 }
 .payout-row {
@@ -1256,7 +1256,7 @@ button.pill:hover { border-color: var(--gold-line); }
 .tl-row.is-done .tl-line { background: var(--success); }
 .tl-row.is-done .tl-label { color: var(--text-dim); }
 .tl-row.is-now .tl-dot {
-  background: var(--gold); border-color: var(--gold);
+  background: var(--gold-fill, var(--gold)); border-color: var(--gold);
   box-shadow: 0 0 0 4px var(--gold-soft);
 }
 .tl-row.is-now .tl-label { color: var(--text); font-weight: var(--fw-medium); }
@@ -1333,7 +1333,7 @@ button.pill:hover { border-color: var(--gold-line); }
 .chat-dot {
   position: absolute; top: 0; right: 0; z-index: 2;
   width: 12px; height: 12px; border-radius: 50%;
-  background: var(--gold); border: 2px solid var(--bg);
+  background: var(--gold-fill, var(--gold)); border: 2px solid var(--bg);
 }
 
 .chat-main { flex: 1; min-width: 0; }
@@ -1360,7 +1360,7 @@ button.pill:hover { border-color: var(--gold-line); }
 .chat-closed { font-size: var(--fs-nav); font-weight: var(--fw-medium); color: var(--text-faint); }
 .chat-badge {
   flex: 0 0 auto; min-width: 20px; height: 20px; padding: 0 6px;
-  border-radius: 10px; background: var(--gold); color: var(--on-gold);
+  border-radius: 10px; background: var(--gold-fill, var(--gold)); color: var(--on-gold);
   display: inline-flex; align-items: center; justify-content: center;
   font-size: var(--fs-tiny); font-weight: var(--fw-figure);
 }
@@ -1433,7 +1433,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 .msg-mine {
   align-self: flex-end;
-  background: var(--gold); border-color: transparent;
+  background: var(--gold-fill, var(--gold)); border-color: transparent;
   border-radius: 18px 18px 6px 18px;
 }
 /* A run from one side sits tighter, so it reads as one turn. */
@@ -1474,7 +1474,7 @@ button.pill:hover { border-color: var(--gold-line); }
 .chat-input:focus { outline: none; border-color: var(--gold); }
 .chat-send {
   flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%;
-  background: var(--gold); color: var(--on-gold); border: none; cursor: pointer;
+  background: var(--gold-fill, var(--gold)); color: var(--on-gold); border: none; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
 }
 /* Without this the button is an empty gold circle: an inline <svg> with a
@@ -1580,12 +1580,12 @@ button.pill:hover { border-color: var(--gold-line); }
     transition: background var(--motion-tap) ease, width var(--motion-tap) ease;
   }
   .chat-grip:hover::before,
-  .chat-grip:focus-visible::before { width: 2px; background: var(--gold); }
+  .chat-grip:focus-visible::before { width: 2px; background: var(--gold-fill, var(--gold)); }
   .chat-grip:focus-visible { outline: none; }
   /* While dragging, the cursor stays a resize cursor everywhere and nothing
      selects — without this a fast drag highlights the whole conversation. */
   body.is-resizing { cursor: col-resize; user-select: none; }
-  body.is-resizing .chat-grip::before { width: 2px; background: var(--gold); }
+  body.is-resizing .chat-grip::before { width: 2px; background: var(--gold-fill, var(--gold)); }
   @media (prefers-reduced-motion: reduce) {
     .chat-grip::before { transition: none; }
   }
@@ -1666,7 +1666,7 @@ button.pill:hover { border-color: var(--gold-line); }
   background: var(--surface-strong); border: 1px solid var(--border-strong);
   transition: background-color var(--motion-control) ease, border-color var(--motion-control) ease;
 }
-.duty.is-on .duty-switch { background: var(--gold); border-color: transparent; }
+.duty.is-on .duty-switch { background: var(--gold-fill, var(--gold)); border-color: transparent; }
 /* The knob is LIGHT in both themes, not --bg-elevated. In dark, --bg-elevated
    is #151517 — a near-black knob on a near-black track, so the switch had no
    visible off state at all: the "I'm at this address now" toggle on the
@@ -2124,9 +2124,33 @@ button.pill:hover { border-color: var(--gold-line); }
   --gold-hi: #FFE9A8;
   --gold-deep: #DCA624;
   --gold-soft: rgba(242, 203, 87, 0.13);
+  /* The app's goldWash: the ground under the live job. */
+  --gold-wash: rgba(242, 203, 87, 0.05);
   --gold-halo: rgba(242, 203, 87, 0.22);
   --gold-line: rgba(242, 203, 87, 0.34);
   --on-gold: #17140C;
+  /* GOLD IS TWO TOKENS, as in the app (src/tokens.ts: accent and
+     accentFill). `--gold` is the INK: type, an outline, a small mark. On the
+     dark ground it is the real gold; on the light one it is a deep gold,
+     because #F2CB57 on white is 1.6:1. `--gold-fill` is the GROUND: a button,
+     a tag, a checked box. The real gold on both, because a fill is never read
+     against the page. On dark the two are the same value, so nothing about the
+     dark account changed when they were split. */
+  --gold-fill: #F2CB57;
+  /* Washes laid over the page: a hover, a press, a tile's ground. White on the
+     dark theme, ink on the light one. They were raw rgba(255, 255, 255, …)
+     values written into forty rules, which is why the account could not have
+     a light theme: every one of them would have been a white smear on white. */
+  --fill-1: rgba(255, 255, 255, 0.04);
+  --fill-2: rgba(255, 255, 255, 0.05);
+  --fill-3: rgba(255, 255, 255, 0.07);
+  --fill-4: rgba(255, 255, 255, 0.09);
+  --fill-5: rgba(255, 255, 255, 0.12);
+  --scrim: rgba(0, 0, 0, 0.70);
+  /* The route strip's own ground, and a drawer's: solid, because both sit
+     over content that must not show through. */
+  --strip-bg: #101218;
+  --panel: #101116;
 
   --danger: #FF8A80;
   --danger-bg: rgba(255, 138, 128, 0.10);
@@ -2285,8 +2309,11 @@ button.pill:hover { border-color: var(--gold-line); }
    Rendered as elements rather than borders because a section rule has to be
    able to sit between two blocks that own no border of their own — the same
    reason the app has a <Rule> component. */
-[data-portal] .rule { height: 1px; background: var(--hair); border: 0; margin: 0; }
-[data-portal] .rule.is-strong { height: 2px; background: var(--rule); }
+/* NOW SPACE, NOT A LINE, exactly as the app's <Rule /> is. The owner asked
+   for no long horizontal lines; every call site became a gap in one edit.
+   scripts/check-no-lines.js fails on a line drawn anywhere on these screens. */
+[data-portal] .rule { height: 6px; background: none; border: 0; margin: 0; }
+[data-portal] .rule.is-strong { height: 14px; background: none; }
 
 /* ── An eyebrow ────────────────────────────────────────────────────────────
    Tracked-out uppercase above the thing it names. `is-accent` for what a row
@@ -2354,13 +2381,14 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 0 0 calc(var(--nav-h) + 28px + env(safe-area-inset-bottom));
 }
 
-/* The top bar. A hairline and a flat ground — no blur, no translucency: a
-   frosted bar is a surface, and this system has one surface. */
+/* The top bar. A flat ground and NO rule under it: the app's masthead has
+   none, and a line the width of the screen under every page was the most
+   repeated long line on the site. */
 [data-portal] .topbar {
   background: var(--bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 0;
   padding-left: var(--sp-wrap-x);
   padding-right: var(--sp-wrap-x);
 }
@@ -2430,8 +2458,8 @@ button.pill:hover { border-color: var(--gold-line); }
   width: var(--tap); height: var(--tap);
   background: none; border: 1px solid var(--rule); color: var(--text);
 }
-[data-portal] .icon-btn:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
-[data-portal] .icon-btn:active { transform: none; background: rgba(255, 255, 255, 0.09); }
+[data-portal] .icon-btn:hover { background: var(--fill-2); color: var(--text); }
+[data-portal] .icon-btn:active { transform: none; background: var(--fill-4); }
 /* The unread count on the top bar's bell. Square, gold, ground-coloured
    figure — an unread notification is something owed, which is one of the two
    things rule 4 lets the accent mark.
@@ -2443,7 +2471,7 @@ button.pill:hover { border-color: var(--gold-line); }
    in the ground colour does exactly the same job with a property this system
    allows, which is what `.rw-unread` and `.chat-dot` already do. */
 [data-portal] .bell-badge {
-  background: var(--gold); color: var(--on-gold); border-radius: var(--radius-pill);
+  background: var(--gold-fill); color: var(--on-gold); border-radius: var(--radius-pill);
   border: 2px solid var(--bg); box-shadow: none;
   font-weight: 800;
 }
@@ -2460,7 +2488,8 @@ button.pill:hover { border-color: var(--gold-line); }
   background: var(--s-floating);
   backdrop-filter: saturate(180%) blur(var(--blur-floating));
   -webkit-backdrop-filter: saturate(180%) blur(var(--blur-floating));
-  border-top: 1px solid var(--e-chrome);
+  /* No rule along the top, as in the app: blur, tone and lift say "above". */
+  border-top: 0;
   box-shadow: var(--lift-floating);
 }
 [data-portal] .tab {
@@ -2480,10 +2509,10 @@ button.pill:hover { border-color: var(--gold-line); }
    the same construction the current row of the status record uses. */
 [data-portal] .tab[aria-selected="true"]::before {
   content: ""; position: absolute; top: -2px; left: 0; right: 0;
-  height: 2px; background: var(--gold);
+  height: 2px; background: var(--gold-fill);
 }
 [data-portal] .tab-badge {
-  background: var(--gold); color: var(--on-gold);
+  background: var(--gold-fill); color: var(--on-gold);
   font-size: var(--fs-badge); font-weight: 800;
   min-width: 17px; height: 17px; line-height: 17px;
 }
@@ -2496,7 +2525,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
   width: 100%; min-height: 50px; padding: 15px 18px;
-  background: var(--gold); color: var(--on-gold);
+  background: var(--gold-fill); color: var(--on-gold);
   border: 0; box-shadow: none;
   font-family: inherit; font-size: 15px; font-weight: 800; letter-spacing: -.01em;
   cursor: pointer;
@@ -2542,7 +2571,7 @@ button.pill:hover { border-color: var(--gold-line); }
   background: none; color: var(--text);
   border: 1px solid var(--rule);
 }
-[data-portal] .btn-quiet:hover { background: rgba(255, 255, 255, 0.05); opacity: 1; }
+[data-portal] .btn-quiet:hover { background: var(--fill-2); opacity: 1; }
 [data-portal] .btn-sm { min-height: 40px; padding: 10px 14px; font-size: 13px; }
 
 /* ── The segmented control ─────────────────────────────────────────────────
@@ -2564,7 +2593,7 @@ button.pill:hover { border-color: var(--gold-line); }
   font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: .02em;
   cursor: pointer;
 }
-[data-portal] .seg-btn.is-on { background: var(--gold); color: var(--on-gold); }
+[data-portal] .seg-btn.is-on { background: var(--gold-fill); color: var(--on-gold); }
 [data-portal] .seg-count { font-size: 11px; font-weight: 800; color: var(--n300); }
 [data-portal] .seg-btn.is-on .seg-count { color: var(--on-gold); opacity: .7; }
 
@@ -2622,7 +2651,7 @@ button.pill:hover { border-color: var(--gold-line); }
    rectangles. The affordance is the TRAVEL, not the corner radius. */
 [data-portal] .switch-track {
   width: 46px; height: 26px; padding: 2px; flex: 0 0 auto;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--fill-2);
   border: 1px solid var(--rule); border-radius: var(--radius-pill);
   transition: background-color var(--motion-control) ease, border-color var(--motion-control) ease;
 }
@@ -2636,7 +2665,7 @@ button.pill:hover { border-color: var(--gold-line); }
   transition: transform var(--motion-control) cubic-bezier(.33, 0, .2, 1), background-color var(--motion-control) ease;
 }
 [data-portal] .switch input:checked + .switch-track {
-  background: var(--gold); border-color: var(--gold);
+  background: var(--gold-fill); border-color: var(--gold);
 }
 [data-portal] .switch input:checked + .switch-track .switch-thumb {
   background: var(--on-gold); transform: translateX(20px);
@@ -2654,7 +2683,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 /* A native option list is painted by the OS, so it takes the OS's colours
    unless it is told otherwise — on a dark page that is black text on white. */
-[data-portal] select option { background: #14151B; color: var(--text); }
+[data-portal] select option { background: var(--bg); color: var(--text); }
 
 /* ── A tag ─────────────────────────────────────────────────────────────────
    A rectangle, never a pill. */
@@ -2664,7 +2693,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .vchip {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 3px 10px; border-radius: var(--radius-pill);
-  background: rgba(237, 237, 240, 0.07); border: 1px solid transparent;
+  background: var(--fill-3); border: 1px solid transparent;
   color: var(--n500);
   font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: .02em;
   text-transform: none;
@@ -2718,7 +2747,7 @@ button.pill:hover { border-color: var(--gold-line); }
    profile photo, on the account masthead. */
 [data-portal] .band .avatar-wrap,
 [data-portal] .ident .avatar-wrap {
-  border-radius: 50%; padding: 2px; background: var(--gold);
+  border-radius: 50%; padding: 2px; background: var(--gold-fill);
 }
 [data-portal] .band .avatar,
 [data-portal] .ident .avatar {
@@ -2726,7 +2755,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .band .avatar-edit-badge,
 [data-portal] .ident .avatar-edit-badge {
-  border-radius: 50%; background: var(--gold); color: var(--on-gold);
+  border-radius: 50%; background: var(--gold-fill); color: var(--on-gold);
   border: 3px solid var(--bg);
   right: 0; bottom: 0; width: 26px; height: 26px;
 }
@@ -2763,8 +2792,8 @@ button.pill:hover { border-color: var(--gold-line); }
   font-family: inherit; color: var(--text); cursor: pointer;
 }
 [data-portal] .row-static { cursor: default; }
-[data-portal] .row:hover { background: rgba(255, 255, 255, 0.05); }
-[data-portal] .row:active { background: rgba(255, 255, 255, 0.09); }
+[data-portal] .row:hover { background: var(--fill-2); }
+[data-portal] .row:active { background: var(--fill-4); }
 /* ── ROWS IN A GROUP ARE JOINED ────────────────────────────────────────────
    THE HAIRLINES ARE BACK, and this reverses a decision made here that turned
    out to be wrong on a phone.
@@ -2783,10 +2812,15 @@ button.pill:hover { border-color: var(--gold-line); }
    space before the next group's title is what separates them. That is the part
    the original note got right. */
 [data-portal] .group-body .row + .row::before { content: none; }
+/* AND NOW THEY GO AGAIN, for the reason the app's settings rows lost theirs:
+   the owner asked for no long horizontal lines. The "scattered" problem the
+   rules answered is answered by the icon squares lining up on one column and
+   by the group title above them; the gap does the rest, as it does in the
+   app. */
 [data-portal] .group-body .row + .row,
 [data-portal] .group-body .row + .row-static,
 [data-portal] .group-body .row-static + .row {
-  border-top: 1px solid var(--hair);
+  border-top: 0;
 }
 
 /* A button that sizes to its label rather than to its row. .btn is full-width
@@ -2802,7 +2836,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .row-icon {
   width: 38px; height: 38px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--fill-2);
   border: 0; border-radius: var(--radius-sm); color: var(--n500);
 }
 [data-portal] .row-icon svg { width: 19px; height: 19px; }
@@ -2884,7 +2918,7 @@ button.pill:hover { border-color: var(--gold-line); }
    job with no address is otherwise a row with a gap where a place should be. */
 [data-portal] .rw-rem {
   flex: 0 0 auto; padding: 2px 7px;
-  background: rgba(237, 237, 240, 0.07); color: var(--n400);
+  background: var(--fill-3); color: var(--n400);
   font-size: 9.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
 }
 /* Unread is a DOT on the face — same information, on the thing it is about
@@ -2892,7 +2926,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .rw-unread {
   position: absolute; top: -3px; right: -3px;
   width: 12px; height: 12px; border-radius: var(--radius-pill);
-  background: var(--gold); border: 2px solid var(--bg);
+  background: var(--gold-fill); border: 2px solid var(--bg);
 }
 [data-portal] .amt { font-size: 13px; font-weight: 800; color: var(--text); }
 [data-portal] .row-b .chip { max-width: 46vw; }
@@ -2945,7 +2979,7 @@ button.pill:hover { border-color: var(--gold-line); }
 
 /* A skeleton is a hairline box, not a shimmering rounded card. */
 [data-portal] .skeleton {
-  border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--radius-sm); background: var(--fill-1);
   border: 1px solid var(--hair);
 }
 [data-portal] .skeleton-card { height: 96px; margin: 0 var(--sp-wrap-x) 12px; }
@@ -3016,7 +3050,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 /* The hairline between blocks is gone: the gap IS the separator now, and a
    line as well as a gap says the same thing twice. */
-[data-portal] .card + .card { border-top: 1px solid var(--e-hair); }
+[data-portal] .card + .card { border-top: 0; }
 
 /* A CARD THAT IS ITS OWN OBJECT — a booking, a job, a wallet entry — takes
    the level above, so a list of them reads as a stack of things rather than
@@ -3029,14 +3063,13 @@ button.pill:hover { border-color: var(--gold-line); }
   box-shadow: var(--lift-raised);
 }
 /* The one construction for "this is the loudest thing here": a faint gold
-   ground between two gold rules. It marks without enclosing. */
+   ground with a corner, and no rules. It sat between two gold rules, the
+   same as the app's did, and lost them in the same change. */
 [data-portal] .card-gold {
   background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
-  border-left: 0; border-right: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
 }
-[data-portal] .card + .card-gold,
-[data-portal] .card-gold + .card { border-top-width: 2px; }
 
 /* A pushed screen's header: back, then what you are looking at. */
 [data-portal] .detail-head {
@@ -3055,7 +3088,7 @@ button.pill:hover { border-color: var(--gold-line); }
   margin-left: -10px;
   border: 0; background: none; color: var(--text);
 }
-[data-portal] .detail-head .icon-btn:hover { background: rgba(255, 255, 255, 0.06); }
+[data-portal] .detail-head .icon-btn:hover { background: var(--fill-3); }
 [data-portal] .detail-head .icon-btn svg { width: 22px; height: 22px; }
 
 /* A NAV BAR: arrow on the left edge, title centred on the SCREEN.
@@ -3167,7 +3200,7 @@ button.pill:hover { border-color: var(--gold-line); }
   border: 1px solid var(--rule); background: var(--surface-strong);
   transition: background var(--motion-tap) ease, border-color var(--motion-tap) ease;
 }
-[data-portal] .pin-dot.is-on { background: var(--gold); border-color: var(--gold); }
+[data-portal] .pin-dot.is-on { background: var(--gold-fill); border-color: var(--gold); }
 [data-portal] .pin-dots.is-wrong .pin-dot { border-color: var(--danger); }
 @media (prefers-reduced-motion: reduce) {
   [data-portal] .pin-dot { transition: none; }
@@ -3205,8 +3238,8 @@ button.pill:hover { border-color: var(--gold-line); }
   cursor: pointer; user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-[data-portal] .pin-key:hover { background: rgba(255, 255, 255, 0.05); }
-[data-portal] .pin-key:active { background: rgba(255, 255, 255, 0.11); }
+[data-portal] .pin-key:hover { background: var(--fill-2); }
+[data-portal] .pin-key:active { background: var(--fill-5); }
 [data-portal] .pin-key.is-blank { pointer-events: none; }
 [data-portal] .pin-del { color: var(--n300); }
 [data-portal] .pin-del svg { width: 22px; height: 22px; }
@@ -3279,9 +3312,9 @@ button.pill:hover { border-color: var(--gold-line); }
   width: 86px; height: 86px;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--radius-pill);
-  background: rgba(47, 191, 113, 0.12);
+  background: var(--success-bg);
   border: 1px solid rgba(47, 191, 113, 0.24);
-  color: #2fbf71;
+  color: var(--success);
   margin-bottom: 26px;
   animation: jd-mark var(--motion-surface) var(--ease) both;
 }
@@ -3330,7 +3363,7 @@ button.pill:hover { border-color: var(--gold-line); }
   margin-top: 4px;
   font-size: 12px; color: var(--n300);
 }
-[data-portal] .jd-shield { width: 13px; height: 13px; color: #2fbf71; flex: 0 0 auto; }
+[data-portal] .jd-shield { width: 13px; height: 13px; color: var(--success); flex: 0 0 auto; }
 [data-portal] .jd-star {
   display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
   padding: 5px 9px;
@@ -3416,9 +3449,9 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .wal-act svg { width: 17px; height: 17px; }
 [data-portal] .wal-act.is-primary {
-  background: var(--gold); border-color: var(--gold); color: #17140C;
+  background: var(--gold-fill); border-color: var(--gold); color: var(--on-gold);
 }
-[data-portal] .wal-act:not(.is-primary):hover { background: rgba(255, 255, 255, 0.05); }
+[data-portal] .wal-act:not(.is-primary):hover { background: var(--fill-2); }
 
 /* One movement. The amount is the loudest thing in the row because a ledger is
    read down its right edge — you scan the numbers, not the labels. */
@@ -3483,9 +3516,9 @@ button.pill:hover { border-color: var(--gold-line); }
   font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap;
   cursor: pointer; transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
 }
-[data-portal] .wal-chip:hover { background: rgba(255, 255, 255, .05); }
+[data-portal] .wal-chip:hover { background: var(--fill-2); }
 [data-portal] .wal-chip.is-on {
-  background: var(--gold); border-color: var(--gold);
+  background: var(--gold-fill); border-color: var(--gold);
   color: var(--on-gold); font-weight: 700;
 }
 /* FOUR SEGMENTS THAT HAVE TO FIT A 360px PHONE. `[data-portal] .seg` is
@@ -3604,7 +3637,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .pay-bal {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 14px; padding: 14px var(--sp-wrap-x) 16px;
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 0;
 }
 [data-portal] .pay-bal .lbl {
   display: inline-flex; align-items: center; gap: 7px;
@@ -3650,7 +3683,7 @@ button.pill:hover { border-color: var(--gold-line); }
 
    The question goes to full strength when it opens: it is the heading of the
    answer underneath it then, not one item in a list of many. */
-[data-portal] .faq { border-bottom: 1px solid var(--hair); }
+[data-portal] .faq { border-bottom: 0; }
 [data-portal] .group-body > .faq:last-child { border-bottom: none; }
 [data-portal] .faq-q {
   display: flex; align-items: center; gap: 12px;
@@ -3707,7 +3740,7 @@ button.pill:hover { border-color: var(--gold-line); }
   background: none; border: 0; text-align: left;
   font-family: inherit; color: var(--text); cursor: pointer;
 }
-[data-portal] .prompt:hover { background: rgba(255, 255, 255, 0.04); }
+[data-portal] .prompt:hover { background: var(--fill-1); }
 [data-portal] .prompt-ic {
   width: 42px; height: 42px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
@@ -3731,8 +3764,25 @@ button.pill:hover { border-color: var(--gold-line); }
 /* ── The live job ──────────────────────────────────────────────────────────
    The loudest thing on the screen, and it is built the way this system
    builds a loud thing: content on the ground, no box. */
-[data-portal] .lv { padding: 4px 0 20px; }
-[data-portal] .lv-body { padding: 0 var(--sp-wrap-x); }
+/* THE APP'S LIVE JOB: a faint gold ground with a corner, in the gutter. It
+   was content on the bare page; the app's block has a ground, and the two
+   surfaces are one design. */
+[data-portal] .lv {
+  margin: 4px var(--sp-wrap-x) 20px;
+  background: var(--gold-wash);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+[data-portal] .lv-body { padding: 18px; }
+[data-portal] .lv-acts { display: flex; gap: 10px; margin-top: 16px; }
+[data-portal] .lv-track { flex: 1; }
+[data-portal] .lv-book {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 18px; min-height: var(--tap);
+  background: none; border: 1px solid var(--gold); border-radius: var(--radius-md);
+  font-family: inherit; font-size: 14.5px; font-weight: 800; color: var(--gold); cursor: pointer;
+}
+[data-portal] .lv-book svg { width: 16px; height: 16px; }
 [data-portal] .lv-top {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-bottom: 14px;
@@ -3774,15 +3824,17 @@ button.pill:hover { border-color: var(--gold-line); }
    `display: flex` says, so the gold bar was 260px of "Show your arrival code"
    floating in a 760px column instead of the band across the card it is drawn
    as. The width is stated as the column plus both pulls. */
+/* NOW THE APP'S CUE: an outlined button with a corner, inside the live
+   block, not a full-bleed band between two gold rules. The rules were two of
+   the long lines the owner asked to be rid of; the outline is a control's
+   edge, all four sides, the width of the block. */
 [data-portal] .lv-cue {
   display: flex; align-items: center; gap: 10px;
-  width: calc(100% + var(--sp-wrap-x) * 2);
-  margin-top: 16px; padding: 13px var(--sp-wrap-x);
-  margin-left: calc(var(--sp-wrap-x) * -1); margin-right: calc(var(--sp-wrap-x) * -1);
-  background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
-  border-left: 0; border-right: 0;
-  font-family: inherit; font-size: 14px; font-weight: 800; color: var(--gold-hi);
+  width: 100%;
+  margin-top: 14px; padding: 13px;
+  background: var(--gold-wash);
+  border: 1px solid var(--gold); border-radius: var(--radius-md);
+  font-family: inherit; font-size: 14px; font-weight: 800; color: var(--gold);
   text-align: left; cursor: pointer;
 }
 [data-portal] .lv-cue svg { width: 17px; height: 17px; flex: 0 0 auto; }
@@ -3808,10 +3860,10 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .tks { display: flex; gap: 4px; margin-top: 14px; }
 [data-portal] .tk {
   flex: 1; height: 3px; border-radius: var(--radius-xs);
-  background: rgba(237, 237, 240, 0.13);
+  background: var(--hair);
 }
 [data-portal] .tk.on,
-[data-portal] .tk.now { background: var(--gold); }
+[data-portal] .tk.now { background: var(--gold-fill); }
 [data-portal] .tks-cap {
   display: flex; justify-content: space-between; gap: 12px; margin-top: 8px;
   font-size: 11.5px; font-weight: 600; letter-spacing: .1em;
@@ -3825,7 +3877,7 @@ button.pill:hover { border-color: var(--gold-line); }
    is only ever rendered while a professional is genuinely on the way. */
 [data-portal] .strip {
   position: relative; height: 132px; overflow: hidden;
-  background: #101218; margin-bottom: 18px;
+  background: var(--strip-bg); margin-bottom: 18px;
 }
 /* DIRECT CHILD. `.strip svg` also matched the pin inside .strip-chip, which
    sits inside the band — so a 24px glyph was stretched to 402×132 and painted
@@ -3839,14 +3891,23 @@ button.pill:hover { border-color: var(--gold-line); }
   font-size: 12px; font-weight: 600; color: var(--text);
 }
 
-/* A live job below the hero, as a row. */
+/* A live job below the hero, as a CARD, the app's: every live job is its
+   own object, raised, with air between it and the next. */
 [data-portal] .lrow {
-  display: flex; align-items: center; gap: 14px; width: 100%;
-  padding: 13px var(--sp-wrap-x);
-  background: none; border: 0; text-align: left;
+  display: flex; align-items: center; gap: 14px;
+  width: calc(100% - var(--sp-wrap-x) * 2);
+  margin: 10px var(--sp-wrap-x) 0;
+  padding: 14px 16px;
+  background: var(--s-raised); border: 1px solid var(--e-line);
+  border-radius: var(--radius-lg); box-shadow: var(--lift-raised);
+  text-align: left;
   font-family: inherit; color: var(--text); cursor: pointer;
 }
-[data-portal] .lrow:hover { background: rgba(255, 255, 255, 0.04); }
+[data-portal] .lrow:hover { background: var(--s-floating); }
+/* The bill on Home: the app's band, a faint gold ground edge to edge. Full
+   bleed, so square. */
+[data-portal] .row.is-owed { background: var(--gold-wash); }
+[data-portal] .row.is-owed:hover { background: var(--gold-soft); }
 /* `display: block` because the markup builds these from spans — a <button>
    may not contain a <div>, and a row of inline spans runs the name and the
    professional together on one line. */
@@ -3895,28 +3956,26 @@ button.pill:hover { border-color: var(--gold-line); }
  * background. An incomplete row paints nothing, at ANY tile count and any
  * number of columns, which is the property that matters: the next category
  * the admin adds must not be able to bring this back. */
+/* TILES, NOT A RULED GRID, the way the app's Browse draws them: each
+   category its own rounded object in the gutter, with air between. The grid
+   of hairlines it replaces was four long lines on a phone. */
 [data-portal] .cats {
   display: grid; grid-template-columns: repeat(2, 1fr);
-  gap: 0; background: var(--bg);
-  border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+  gap: 10px; padding: 0 var(--sp-wrap-x); background: none;
+  border: 0;
 }
 [data-portal] .cat {
   display: flex; align-items: center; gap: 12px;
-  padding: 16px var(--sp-wrap-x);
-  background: var(--bg); text-align: left;
-  border: 0;
-  /* Between rows and between columns. The container already draws the outer
-     top and bottom, so the first row and the first column drop theirs. */
-  border-top: 1px solid var(--hair); border-left: 1px solid var(--hair);
+  padding: 14px;
+  background: var(--s-raised); text-align: left;
+  border: 1px solid var(--e-line); border-radius: var(--radius-lg);
   font-family: inherit; color: var(--text); cursor: pointer; min-height: 62px;
 }
-[data-portal] .cat:nth-child(-n+2) { border-top: 0; }
-[data-portal] .cat:nth-child(2n+1) { border-left: 0; }
-[data-portal] .cat:hover { background: rgba(255, 255, 255, 0.04); }
+[data-portal] .cat:hover { background: var(--fill-1); }
 [data-portal] .cat-ic {
   width: 34px; height: 34px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
-  background: rgba(255, 255, 255, 0.05); color: var(--n500); border-radius: var(--radius-sm);
+  background: var(--fill-2); color: var(--n500); border-radius: var(--radius-sm);
 }
 [data-portal] .cat-ic svg { width: 18px; height: 18px; }
 [data-portal] .cat-t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; min-width: 0; }
@@ -3992,10 +4051,9 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .srch-x svg { width: 15px; height: 15px; }
 [data-portal] .srch-x[hidden] { display: none; }
-/* A rule under the field, so results hang off it the way a list hangs off a
-   masthead everywhere else. */
-[data-portal] #srchResults { border-top: 1px solid var(--hair); }
-[data-portal] #srchResults .row { border-bottom: 1px solid var(--hair); }
+/* Results hang off the field by position and air, not by a rule. */
+[data-portal] #srchResults { border-top: 0; }
+[data-portal] #srchResults .row { border-bottom: 0; }
 
 /* A category's services, and the browse grid on its own screen. */
 [data-portal] .cats + * { margin-top: 0; }
@@ -4073,16 +4131,16 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; align-items: flex-start; gap: 14px;
   padding: 13px 0; position: relative;
 }
-[data-portal] .tl-row + .tl-row { border-top: 1px solid var(--hair); }
-/* The current entry: a faint gold ground between two gold rules. It marks
-   without enclosing, and it is the only lit row. The ground bleeds past the
-   text column so it reads as a band across the record, not as a card. */
+/* No hairline between entries: the spine joins them. */
+[data-portal] .tl-row + .tl-row { border-top: 0; }
+/* The current entry: a faint gold ground with a corner, as in the app. It
+   sat between two gold rules; those went with every other long line. The
+   ground bleeds past the text column, and it is the only lit row. */
 [data-portal] .tl-row.is-now {
   background: var(--gold-soft);
   padding: 15px 12px; margin: 0 -12px;
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  border: 0; border-radius: var(--radius-md);
 }
-[data-portal] .tl-row.is-now + .tl-row { border-top: 0; }
 /* ── The spine ─────────────────────────────────────────────────────────────
    A NUMBER IS NOT PROGRESS. This column read "01 02 03 04", which tells
    somebody the position of a step in a list they are not counting; a client
@@ -4119,7 +4177,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .tl-row.is-done .tl-mark { background: var(--n300); border-color: var(--n300); }
 [data-portal] .tl-row.is-now .tl-mark {
   width: 13px; height: 13px; margin: 1px 0;
-  background: var(--gold); border-color: var(--gold);
+  background: var(--gold-fill); border-color: var(--gold);
 }
 /* A finished job needs no special mark: `settled` already adds `is-done` to
    its last row, so it fills in the neutral ramp rather than in gold, which is
@@ -4169,14 +4227,17 @@ button.pill:hover { border-color: var(--gold-line); }
 
    The one that names a bill sits on the faint gold ground the rest of the app
    uses for what is owed. No card and no shadow: a ground between two edges. */
+/* A ground with a corner inside the gutter, as the app's WalletPrompt is.
+   It was a full-width strip between two hairlines. */
 [data-portal] .hp {
   display: flex; align-items: center;
-  padding-left: var(--sp-wrap-x); padding-right: 6px;
-  border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+  margin: 0 var(--sp-wrap-x);
+  padding-left: 16px; padding-right: 6px;
+  background: var(--s-base);
+  border: 0; border-radius: var(--radius-md);
 }
 [data-portal] .hp.is-lit {
   background: var(--gold-soft);
-  border-top-color: var(--gold-line); border-bottom-color: var(--gold-line);
 }
 [data-portal] .hp-main {
   flex: 1; min-width: 0;
@@ -4188,7 +4249,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .hp-ic {
   width: 36px; height: 36px; flex: 0 0 auto;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(255,255,255,.05); color: var(--n400);
+  background: var(--fill-2); color: var(--n400);
 }
 [data-portal] .hp-ic svg { width: 18px; height: 18px; }
 [data-portal] .hp.is-lit .hp-ic { background: var(--gold-halo); color: var(--gold); }
@@ -4228,12 +4289,11 @@ button.pill:hover { border-color: var(--gold-line); }
 
 /* ── The arrival code ──────────────────────────────────────────────────────
    The loudest thing on the screen when it is on it, so it gets the
-   construction: a faint gold ground between two gold rules. */
+   construction: a faint gold ground, and no rules around it. */
 [data-portal] .verify-box {
   padding: 20px var(--sp-wrap-x);
   background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
-  border-left: 0; border-right: 0; border-radius: var(--radius-lg); box-shadow: none;
+  border: 0; border-radius: var(--radius-lg); box-shadow: none;
   text-align: center;
 }
 [data-portal] .verify-code {
@@ -4254,11 +4314,11 @@ button.pill:hover { border-color: var(--gold-line); }
 /* ── The inbox ──────────────────────────────────────────────────────────── */
 [data-portal] .chat-row {
   gap: 14px; padding: 13px var(--sp-wrap-x);
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 0;
 }
-[data-portal] .chat-row:last-child { border-bottom: 1px solid var(--hair); }
-[data-portal] .chat-row:hover { background: rgba(255, 255, 255, 0.04); }
-[data-portal] .chat-row.is-open { background: rgba(255, 255, 255, 0.05); }
+[data-portal] .chat-row:last-child { border-bottom: 0; }
+[data-portal] .chat-row:hover { background: var(--fill-1); }
+[data-portal] .chat-row.is-open { background: var(--fill-2); }
 [data-portal] .chat-avatar,
 [data-portal] .chat-avatar img {
   border-radius: var(--radius-sm); background: var(--block); color: var(--gold);
@@ -4268,7 +4328,7 @@ button.pill:hover { border-color: var(--gold-line); }
    crescent clipped by a circle. */
 [data-portal] .chat-dot {
   border-radius: var(--radius-pill); width: 12px; height: 12px;
-  background: var(--gold); border: 2px solid var(--bg);
+  background: var(--gold-fill); border: 2px solid var(--bg);
 }
 [data-portal] .chat-name {
   font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: var(--text);
@@ -4301,7 +4361,7 @@ button.pill:hover { border-color: var(--gold-line); }
 /* ── The conversation ───────────────────────────────────────────────────── */
 [data-portal] .chat-head {
   padding: 10px var(--sp-wrap-x); gap: 12px;
-  border-bottom: 1px solid var(--hair); background: var(--bg);
+  border-bottom: 0; background: var(--bg);
 }
 [data-portal] .chat-head-name { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
 [data-portal] .chat-head-role { font-size: 12.5px; color: var(--n300); }
@@ -4365,7 +4425,7 @@ button.pill:hover { border-color: var(--gold-line); }
 
 [data-portal] .msg {
   border-radius: var(--radius-md); padding: 11px 14px;
-  background: rgba(255, 255, 255, 0.05); border: 0;
+  background: var(--fill-2); border: 0;
   border-left: 2px solid var(--rule);
 }
 /* NOT gold. See the note at the top of this section. */
@@ -4386,17 +4446,17 @@ button.pill:hover { border-color: var(--gold-line); }
 
 [data-portal] .chat-composer {
   padding: 8px var(--sp-wrap-x) calc(10px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--hair); background: var(--bg);
+  border-top: 0; background: var(--bg);
 }
 [data-portal] .chat-input {
   border-radius: var(--radius-sm); padding: 12px 14px;
-  background: rgba(255, 255, 255, 0.05); border: 1px solid var(--rule);
+  background: var(--fill-2); border: 1px solid var(--rule);
 }
 [data-portal] .chat-input:focus { border-color: var(--gold); }
 /* The one piece of gold on the screen, which is the point of reserving it. */
 [data-portal] .chat-send { border-radius: var(--radius-pill); }
 [data-portal] .chat-closed-bar {
-  border-top: 1px solid var(--hair); color: var(--n200); font-size: 12.5px;
+  border-top: 0; color: var(--n200); font-size: 12.5px;
 }
 
 /* ── Searching your own conversations ──────────────────────────────────────
@@ -4408,10 +4468,14 @@ button.pill:hover { border-color: var(--gold-line); }
    IT SEARCHES THREADS THAT EXIST, never a directory of professionals. See the
    note in account-page.js: a directory would be an oracle for who works for
    EBUTECH, and a channel for arranging a job off the platform. */
+/* A FIELD, not a bar ruled off from the list: a filled pill in the gutter,
+   the same as the app's inbox search. */
 [data-portal] .chat-search {
   display: flex; align-items: center; gap: 11px;
-  padding: 11px var(--sp-wrap-x);
-  border-bottom: 1px solid var(--hair);
+  margin: 6px var(--sp-wrap-x) 8px;
+  padding: 11px 16px;
+  background: var(--s-raised);
+  border: 0; border-radius: var(--radius-pill);
 }
 [data-portal] .chat-search > svg {
   width: 17px; height: 17px; flex: 0 0 auto; color: var(--n200);
@@ -4432,14 +4496,14 @@ button.pill:hover { border-color: var(--gold-line); }
   background: none; border: 0; border-radius: var(--radius-sm);
   color: var(--n300); cursor: pointer;
 }
-[data-portal] .chat-search-x:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+[data-portal] .chat-search-x:hover { color: var(--text); background: var(--fill-3); }
 [data-portal] .chat-search-x svg { width: 15px; height: 15px; }
 
 /* The countdown, above a composer that is still open. Quiet — it is a notice,
    not a warning, and a thread with four hours left should not look urgent. */
 [data-portal] .chat-closing {
   padding: 10px var(--sp-wrap-x);
-  border-top: 1px solid var(--hair);
+  border-top: 0;
   font-size: 12px; color: var(--n300); text-align: center;
 }
 
@@ -4527,7 +4591,7 @@ button.pill:hover { border-color: var(--gold-line); }
  *
  * Square, flat, solid: a bottom sheet on a phone, centred on a laptop. */
 [data-portal] .sheet-backdrop {
-  background: rgba(0, 0, 0, 0.72);
+  background: var(--scrim);
   padding: 0;
 }
 [data-portal] .sheet-backdrop .sheet {
@@ -4618,8 +4682,8 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 [data-portal] .auth-head {
-  margin-bottom: 26px; padding-bottom: 22px;
-  border-bottom: 2px solid var(--rule);
+  margin-bottom: 30px; padding-bottom: 0;
+  border-bottom: 0;
 }
 [data-portal] .auth-eyebrow {
   display: block; margin-bottom: 12px;
@@ -4642,7 +4706,7 @@ button.pill:hover { border-color: var(--gold-line); }
   border: 1px solid var(--rule); color: var(--text);
   text-decoration: none; font-size: 17px;
 }
-[data-portal] .auth-back:hover { background: rgba(255, 255, 255, 0.05); }
+[data-portal] .auth-back:hover { background: var(--fill-2); }
 
 /* An error and a confirmation, both as a ground between two rules — the
    system's one construction for "read this now". Red for a refusal, gold for
@@ -4654,11 +4718,13 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .auth-alert {
   background: var(--danger-bg); color: var(--danger);
-  border-top: 2px solid var(--danger); border-bottom: 2px solid var(--danger);
+  border-top: 0; border-bottom: 0;
+  border-radius: var(--radius-md);
 }
 [data-portal] .auth-note {
   background: var(--gold-soft); color: var(--gold-hi);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  border-top: 0; border-bottom: 0;
+  border-radius: var(--radius-md);
 }
 
 /* HIDDEN MEANS HIDDEN. `[hidden]` is an attribute selector and loses to any
@@ -4688,7 +4754,7 @@ button.pill:hover { border-color: var(--gold-line); }
 
 [data-portal] .auth-input {
   width: 100%; min-height: 52px; padding: 14px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--fill-2);
   border: 1px solid var(--rule); border-radius: var(--radius-sm); box-shadow: none;
   color: var(--text); font-family: inherit;
   /* 16px is the floor: below it iOS zooms the page on focus, and a zoomed
@@ -4697,7 +4763,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .auth-input:focus {
   outline: none; box-shadow: none;
-  border-color: var(--gold); background: rgba(255, 255, 255, 0.07);
+  border-color: var(--gold); background: var(--fill-3);
 }
 [data-portal] .auth-input::placeholder { color: var(--n200); }
 [data-portal] .auth-hint { font-size: 11.5px; color: var(--n200); }
@@ -4711,7 +4777,7 @@ button.pill:hover { border-color: var(--gold-line); }
   font-family: inherit; font-size: 10px; font-weight: 800;
   letter-spacing: .1em; text-transform: uppercase;
 }
-[data-portal] .auth-pw-toggle:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+[data-portal] .auth-pw-toggle:hover { background: var(--fill-2); color: var(--text); }
 
 /* The submit button carries .btn from the shared layer, which this file has
    already made a flat gold block. All that is left is the height. */
@@ -4841,12 +4907,12 @@ button.pill:hover { border-color: var(--gold-line); }
     font-size: 13px; font-weight: 700; letter-spacing: .02em; text-transform: none;
     min-height: 46px;
   }
-  [data-portal] .tab:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+  [data-portal] .tab:hover { background: var(--fill-2); color: var(--text); }
   /* Rule 4 again: the tab you are on is neither live nor owed. Weight and a
      lit edge say "here"; the shared layer's gold fill and gold ink would
      spend the accent on navigation. */
   [data-portal] .tab[aria-selected="true"] {
-    background: rgba(255, 255, 255, 0.05); color: var(--text);
+    background: var(--fill-2); color: var(--text);
   }
   /* The marker moves to the leading edge, where a vertical list reads it. */
   [data-portal] .tab[aria-selected="true"]::before {
@@ -4856,7 +4922,7 @@ button.pill:hover { border-color: var(--gold-line); }
     border-radius: var(--radius-sm); border: 1px solid var(--rule); color: var(--n300);
   }
   [data-portal] .rail-toggle:hover {
-    background: rgba(255, 255, 255, 0.05); color: var(--text);
+    background: var(--fill-2); color: var(--text);
   }
   /* The rail is navigation, and the bottom of the viewport is not reserved
      for a bar that is no longer there. */
@@ -4910,7 +4976,7 @@ button.pill:hover { border-color: var(--gold-line); }
    "Can't take this job" rendered as two identical gold blocks, which is not a
    styling slip: it is the screen giving equal weight to taking work and
    refusing it, at the moment a client is waiting. */
-[data-portal] .btn-primary { background: var(--gold); color: var(--on-gold); border: 0; }
+[data-portal] .btn-primary { background: var(--gold-fill); color: var(--on-gold); border: 0; }
 /* The quietest control this system has, for the one action on a job block
    that should be possible but never inviting. AUTO WIDTH AND LEFT ALIGNED: as
    a full-width centred block it read as a heading — a grey sentence across the
@@ -4961,7 +5027,7 @@ button.pill:hover { border-color: var(--gold-line); }
   text-align: left; font-family: inherit; color: var(--text); cursor: pointer;
 }
 [data-portal] .duty.is-on { background: none; border-color: transparent; }
-[data-portal] .duty:hover { background: rgba(255, 255, 255, 0.04); }
+[data-portal] .duty:hover { background: var(--fill-1); }
 [data-portal] .duty:disabled { opacity: .55; cursor: default; }
 /* A square, not a dot. It is a state lamp, and everything here is square. */
 [data-portal] .duty-dot {
@@ -4981,10 +5047,10 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal] .duty-switch {
   width: 46px; height: 26px; padding: 2px; flex: 0 0 auto;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--fill-2);
   border: 1px solid var(--rule); border-radius: var(--radius-md);
 }
-[data-portal] .duty.is-on .duty-switch { background: var(--gold); border-color: var(--gold); }
+[data-portal] .duty.is-on .duty-switch { background: var(--gold-fill); border-color: var(--gold); }
 [data-portal] .duty-knob { width: 20px; height: 20px; }
 
 /* ── Figures ───────────────────────────────────────────────────────────────
@@ -5026,9 +5092,8 @@ button.pill:hover { border-color: var(--gold-line); }
    row under it. */
 [data-portal] .job-row {
   display: flex; gap: 14px; align-items: flex-start;
-  padding: 9px 0; border-top: 1px solid var(--hair);
+  padding: 11px 0; border-top: 0;
 }
-[data-portal] .job-row:first-child { border-top: 0; }
 [data-portal] .job-row .lbl {
   flex: 0 0 88px;
   font-size: var(--fs-caps-sm); font-weight: 600; letter-spacing: .1em;
@@ -5041,9 +5106,10 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .job-msg:empty { display: none; }
 [data-portal] .job-msg {
   margin-top: 12px; padding: 12px 14px;
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  border-top: 0; border-bottom: 0;
   background: var(--gold-soft);
   font-size: 13px; line-height: 1.45; color: var(--gold-hi);
+  border-radius: var(--radius-md);
 }
 
 /* A hint that reports something already true reads as reassurance, not as an
@@ -5061,7 +5127,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: flex; gap: 13px; align-items: flex-start;
   margin: 16px 0; padding: 14px var(--sp-wrap-x);
   background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  border-top: 0; border-bottom: 0;
   border-radius: var(--radius-md);
 }
 [data-portal] .notice-icon { flex: 0 0 auto; color: var(--gold); }
@@ -5074,7 +5140,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .earn-hero {
   padding: 20px var(--sp-wrap-x);
   background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  border-top: 0; border-bottom: 0;
   /* The shared layer rounds this; the portal does not, because it runs edge
      to edge. Explicit rather than inherited: that is how it kept its curve. */
   border-radius: 0;
@@ -5088,7 +5154,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .earn-processing {
   display: flex; align-items: center; gap: 11px; flex-wrap: wrap;
   margin-top: 16px; padding-top: 14px;
-  border-top: 1px solid rgba(242, 203, 87, .25);
+  border-top: 0;
   font-size: 12.5px; color: var(--n400);
 }
 
@@ -5098,7 +5164,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .payout-row {
   display: flex; align-items: center; gap: 14px;
   padding: 14px var(--sp-wrap-x);
-  border-top: 1px solid var(--hair);
+  border-top: 0;
 }
 [data-portal] .payout-amt {
   font-size: 15px; font-weight: 800; letter-spacing: -.01em;
@@ -5122,7 +5188,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .idcard {
   padding: 22px var(--sp-wrap-x);
   background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  border-top: 0; border-bottom: 0;
   border-radius: 0; text-align: left;
 }
 [data-portal] .idcard-logo { display: none; }
@@ -5152,8 +5218,8 @@ button.pill:hover { border-color: var(--gold-line); }
   font-variant-numeric: tabular-nums;
 }
 [data-portal] .idcard-code-label {
-  display: block; margin-top: 20px; padding-top: 16px;
-  border-top: 1px solid rgba(242, 203, 87, .25);
+  display: block; margin-top: 28px; padding-top: 0;
+  border-top: 0;
   font-size: var(--fs-caps-sm); font-weight: 600; letter-spacing: .12em;
   text-transform: uppercase; color: var(--n300);
 }
@@ -5188,20 +5254,20 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .py-intro-text { margin-top: 4px; font-size: 12.5px; color: var(--n300); line-height: 1.45; }
 [data-portal] .py-card {
   padding: 16px var(--sp-wrap-x);
-  background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0;
+  background: none; border: 0; border-radius: 0;
 }
 [data-portal] .py-card-name { font-size: 16px; font-weight: 800; letter-spacing: -.015em; }
 [data-portal] .py-card-bank,
 [data-portal] .py-card-acct { margin-top: 4px; font-size: 13px; color: var(--n300); font-variant-numeric: tabular-nums; }
 [data-portal] .py-card-status {
   display: inline-flex; margin-top: 10px; padding: 3px 10px;
-  background: rgba(237, 237, 240, .07); border-radius: var(--radius-md);
+  background: var(--fill-3); border-radius: var(--radius-md);
   font-size: 11px; font-weight: 600; color: var(--n500);
 }
 [data-portal] .py-confirm {
   margin-top: 14px; padding: 14px;
   background: var(--gold-soft);
-  border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold);
+  border-top: 0; border-bottom: 0;
   border-radius: var(--radius-md);
 }
 [data-portal] .py-confirm-label {
@@ -5227,7 +5293,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .scan-close {
   border-radius: var(--radius-sm);
   border: 1px solid rgba(255, 255, 255, .4);
-  background: rgba(255, 255, 255, .12);
+  background: var(--fill-5);
   font-weight: 800;
 }
 
@@ -5235,10 +5301,12 @@ button.pill:hover { border-color: var(--gold-line); }
    Push is missable — phone off, alert swiped, battery dead on the way to the
    job. This is the record, so "nobody told me" has an answer. */
 [data-portal] .notif-list { margin-top: 4px; }
+/* Air between notifications, not a rule above each. `border: 0` clears the
+   old layer's bottom rule as well as this layer's top one. */
 [data-portal] .notif {
   display: flex; gap: 14px; align-items: flex-start;
-  padding: 15px var(--sp-wrap-x);
-  border-top: 1px solid var(--hair);
+  padding: 16px var(--sp-wrap-x);
+  border: 0;
   background: none;
 }
 /* Unread is the one thing on this screen that is still owed attention. */
@@ -5257,7 +5325,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: inline-flex; align-items: center; justify-content: center;
   background: none; border: 0; border-radius: var(--radius-sm); color: var(--n200); cursor: pointer;
 }
-[data-portal] .notif-x:hover { background: rgba(255, 255, 255, .06); color: var(--text); }
+[data-portal] .notif-x:hover { background: var(--fill-3); color: var(--text); }
 
 /* ── The confirm sheet ─────────────────────────────────────────────────────
    Square, and it asks once. */
@@ -5267,7 +5335,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .sheet-actions .btn { flex: 1; }
 
 /* A row that is an offer rather than a setting. */
-[data-portal] .row-prompt { background: var(--gold-soft); }
+[data-portal] .row-prompt { background: var(--gold-soft); border-radius: 0; }   /* full bleed, so square */
 
 /* ── The price, itemised ───────────────────────────────────────────────────
    ONE BLOCK, TWO AUDIENCES, and that is the whole design of it. The worker
@@ -5399,8 +5467,9 @@ button.pill:hover { border-color: var(--gold-line); }
    that reads as ordinary body copy is one somebody scrolls past. A hairline,
    not a bar, and only on the error. */
 [data-portal="worker"] .job-msg.is-err {
-  border-top: 1px solid rgba(255, 138, 128, .45);
-  border-bottom: 1px solid rgba(255, 138, 128, .45);
+  /* A ground with a corner. It sat between two red rules, which are long
+     lines like any other. */
+  border-top: 0; border-bottom: 0; border-radius: var(--radius-md);
 }
 /* The hero gives up its bars and takes the air instead: the figure inside it
    is 46px and does not need a box to be found. */
@@ -5456,7 +5525,7 @@ button.pill:hover { border-color: var(--gold-line); }
      would float away from the circle it belongs to. */
   position: absolute; top: 1px; right: 1px;
   width: 11px; height: 11px; border-radius: 999px;
-  background: var(--gold); border: 2px solid var(--bg);
+  background: var(--gold-fill); border: 2px solid var(--bg);
 }
 
 /* ── 3. The drawer ────────────────────────────────────────────────────────
@@ -5471,7 +5540,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal="worker"] .wdrawer-scrim {
   position: absolute; inset: 0;
-  background: rgba(0, 0, 0, .66);
+  background: var(--scrim);
   opacity: 0;
   transition: opacity var(--motion-control) ease;
 }
@@ -5479,7 +5548,7 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wdrawer-panel {
   position: absolute; inset: 0 auto 0 0;
   width: min(340px, 86vw);
-  background: #101116;
+  background: var(--panel);
   /* A hairline on the open edge and NO SHADOW. Rule 2 says separation is a
      rule or air, and the sliver of dimmed app to the right is already doing
      the separating; a drop shadow here would be the one floating thing in the
@@ -5564,7 +5633,7 @@ button.pill:hover { border-color: var(--gold-line); }
   background: none; border: 0; text-align: left; cursor: pointer;
   color: inherit;
 }
-[data-portal="worker"] .wlive:hover { background: rgba(255, 255, 255, .04); }
+[data-portal="worker"] .wlive:hover { background: var(--fill-1); }
 /* A COLUMN, NOT A LINE OF INLINE SPANS.
  *
  * Everything inside is a `<span>`, and a span is inline. The live-jobs block
@@ -5623,7 +5692,7 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 0 6px;
   border-radius: var(--radius-xs);
 }
-[data-portal="worker"] .code-copy.is-inline:hover { background: rgba(255, 255, 255, .05); }
+[data-portal="worker"] .code-copy.is-inline:hover { background: var(--fill-2); }
 [data-portal="worker"] .code-copy.is-copied { color: var(--gold); }
 
 /* ══ ONE JOB, ON ITS OWN SCREEN ═══════════════════════════════════════════
@@ -5641,20 +5710,20 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .jrow {
   display: flex; align-items: center; gap: 12px;
   width: 100%; padding: 16px var(--sp-wrap-x);
-  background: none; border: 0; border-bottom: 1px solid var(--hair);
+  background: none; border: 0;
   text-align: left; cursor: pointer; color: inherit;
   /* The press, not a hover: this is a phone first. Backgrounds only — a
      transform on a full-width row makes the whole list feel loose. */
   transition: background-color var(--motion-control) ease;
 }
-[data-portal="worker"] .jrow:hover { background: rgba(255, 255, 255, .04); }
-[data-portal="worker"] .jrow:active { background: rgba(255, 255, 255, .07); }
+[data-portal="worker"] .jrow:hover { background: var(--fill-1); }
+[data-portal="worker"] .jrow:active { background: var(--fill-3); }
 /* The job waiting on an answer is marked by its PILL, not by a ground behind
    the whole row. A wash reads well on one row in a list of eight and floods
    the screen when two of three jobs are new, which is the ordinary case on a
    busy morning — and an accent covering half a list marks nothing. */
 [data-portal="worker"] .pill-stage.is-waiting {
-  background: var(--gold); color: #000; font-weight: 800;
+  background: var(--gold-fill); color: var(--on-gold); font-weight: 800;
 }
 
 /* THE ROW IS ARRANGED AGAINST TWO EDGES.
@@ -5785,10 +5854,8 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .tl-row.is-now {
   background: none;
   padding: 13px 0; margin: 0;
-  border-top: 1px solid var(--hair); border-bottom: 0;
+  border: 0; border-radius: 0;
 }
-[data-portal="worker"] .tl-row:first-child.is-now { border-top: 0; }
-[data-portal="worker"] .tl-row.is-now + .tl-row { border-top: 1px solid var(--hair); }
 /* The rail bleeds by exactly the row's padding, so it follows the padding back
    to 13px or it steps in and out at the one row everybody is looking at. */
 [data-portal="worker"] .tl-row.is-now .tl-spine { margin-top: -13px; margin-bottom: -13px; }
@@ -6007,7 +6074,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal="worker"] .payf-prog-bar {
   display: block; height: 100%; border-radius: 999px;
-  background: var(--gold);
+  background: var(--gold-fill);
   transition: width var(--motion-control) ease;
 }
 
@@ -6046,7 +6113,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .payf-tag {
   font-size: 10.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
   padding: 3px 7px; border-radius: 999px;
-  background: var(--gold); color: #1a1a1a;
+  background: var(--gold-fill); color: var(--on-gold);
 }
 
 /* ── The amount ────────────────────────────────────────────────────────────
@@ -6056,7 +6123,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    obvious before it is sent. */
 [data-portal="worker"] .payf-money {
   display: flex; align-items: baseline; gap: 6px;
-  padding: 6px 0 10px; border-bottom: 2px solid var(--border-strong);
+  padding: 6px 0 10px; border-bottom: 0;
 }
 [data-portal="worker"] .payf-money:focus-within { border-bottom-color: var(--gold); }
 [data-portal="worker"] .payf-money-sym {
@@ -6091,7 +6158,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .payf-items { display: grid; gap: 1px; margin-bottom: 14px; }
 [data-portal="worker"] .payf-item {
   display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center;
-  padding: 11px 0; border-bottom: 1px solid var(--hair);
+  padding: 11px 0; border-bottom: 0;
   font-size: 14.5px;
 }
 [data-portal="worker"] .payf-item-q { color: var(--text-dim); font-variant-numeric: tabular-nums; }
@@ -6143,7 +6210,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal="worker"] .payf-rev-row {
   display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
-  padding: 13px 0; border-bottom: 1px solid var(--hair);
+  padding: 13px 0; border-bottom: 0;
 }
 [data-portal="worker"] .payf-rev-row:last-child { border-bottom: 0; }
 [data-portal="worker"] .payf-rev-row .lbl { font-size: 13.5px; color: var(--text-dim); }
@@ -6151,7 +6218,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .payf-rev-row .val.is-big {
   font-size: 22px; font-weight: 700; letter-spacing: -0.3px;
 }
-[data-portal="worker"] .payf-rev-items { padding: 12px 0 4px; border-bottom: 1px solid var(--hair); }
+[data-portal="worker"] .payf-rev-items { padding: 12px 0 4px; border-bottom: 0; }
 [data-portal="worker"] .payf-rev-item {
   display: flex; justify-content: space-between; gap: 12px;
   padding: 4px 0; font-size: 13.5px; color: var(--text-dim);
@@ -6169,7 +6236,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .payf-done { padding: 40px 0 0; text-align: center; }
 [data-portal="worker"] .payf-done-ic {
   display: grid; place-items: center; width: 62px; height: 62px; margin: 0 auto 20px;
-  border-radius: 50%; background: rgba(40, 150, 90, .13); color: #2e9a62;
+  border-radius: 50%; background: rgba(40, 150, 90, .13); color: var(--success);
 }
 [data-portal="worker"] .payf-done-ic.is-wait { background: rgba(197, 160, 71, .15); color: var(--gold); }
 [data-portal="worker"] .payf-done-ic svg { width: 28px; height: 28px; stroke-width: 2; }
@@ -6184,7 +6251,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    already looking at. */
 [data-portal="worker"] .req {
   padding: 14px var(--sp-wrap-x);
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 0;
 }
 [data-portal="worker"] .req-top {
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
@@ -6201,7 +6268,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   font-size: 11.5px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase;
   color: var(--text-dim);
 }
-[data-portal="worker"] .req-st.is-ok { color: #2e9a62; }
+[data-portal="worker"] .req-st.is-ok { color: var(--success); }
 [data-portal="worker"] .req-st.is-wait { color: var(--gold); }
 [data-portal="worker"] .req-st.is-no { color: var(--text-faint); }
 [data-portal="worker"] .req-x {
@@ -6225,7 +6292,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .jdet-block {
   margin: 0; padding: 14px var(--sp-wrap-x);
   background: rgba(197, 160, 71, .1);
-  border-bottom: 1px solid var(--hair);
+  border-bottom: 0;
   font-size: 14.5px; line-height: 1.6; color: var(--text);
 }
 
@@ -6281,7 +6348,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    job, not four unrelated bills. */
 [data-portal] .pr-block {
   padding: 14px 0 0;
-  border-top: 1px solid var(--hair);
+  border-top: 0;
   margin-top: 14px;
 }
 [data-portal] .pr-block:first-of-type { border-top: 0; margin-top: 6px; }
@@ -6337,7 +6404,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 
 /* What was already reported, so a client knows it did not vanish. */
 [data-portal] .rep-block {
-  padding: 13px 0 0; margin-top: 13px; border-top: 1px solid var(--hair);
+  padding: 13px 0 0; margin-top: 13px; border-top: 0;
 }
 [data-portal] .rep-block:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
 [data-portal] .rep-kind { font-size: 14.5px; font-weight: 700; color: var(--text); }
@@ -6417,7 +6484,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .pick-row.is-on .pick-box,
 [data-portal] .row.is-on .pick-box {
-  background: var(--gold); border-color: var(--gold);
+  background: var(--gold-fill); border-color: var(--gold);
 }
 [data-portal] .pick-box-ic { width: 14px; height: 14px; color: var(--on-gold); }
 
@@ -6478,3 +6545,492 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 [data-portal] .bsk .btn { margin-top: 0; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE RADIAL, ON THE WEB
+   ═══════════════════════════════════════════════════════════════════════════
+   The same drawing as the app's src/components/RadialSearch.tsx, number for
+   number: a 330 stage, a 118 orb, a reach that grows from 84 to 112, a 64
+   degree beam, chips over the top, faces seated at 116. Every size below is a
+   fraction of `--rd-w`, the stage's own width, so it scales with the screen
+   exactly as the app's `k` does.
+
+   Every loop runs on a 2400ms period and is started in phase by an
+   `animation-delay` taken from the wall clock, so the page redrawing on a poll
+   never restarts the beam. ─────────────────────────────────────────────── */
+
+[data-portal] .rd {
+  display: flex; flex-direction: column;
+  min-height: calc(100vh - 40px); min-height: calc(100dvh - 40px);
+}
+[data-portal] .rd-nav { margin-bottom: 0; }
+[data-portal] .rd-mid {
+  flex: 1 1 auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 8px 0 12px;
+}
+[data-portal] .rd-code {
+  font-size: 11.5px; font-weight: 700; letter-spacing: .14em; color: var(--n200);
+  font-variant-numeric: tabular-nums; margin-bottom: 6px;
+}
+
+[data-portal] .rd-stage {
+  --rd-w: min(330px, calc(100vw - 44px));
+  position: relative; width: var(--rd-w); height: var(--rd-w);
+  flex: 0 0 auto;
+}
+
+/* ── The reach: one orbit and the beam, scaled to where the search has got ── */
+[data-portal] .rd-reach {
+  position: absolute; inset: 0;
+  transform: scale(var(--rd-to));
+  animation: rd-widen 700ms cubic-bezier(.34, 1.56, .64, 1) 1 both;
+}
+@keyframes rd-widen {
+  from { transform: scale(var(--rd-from)); }
+  to   { transform: scale(var(--rd-to)); }
+}
+[data-portal] .rd-orbit,
+[data-portal] .rd-beam {
+  position: absolute; left: 16.06%; top: 16.06%; width: 67.88%; height: 67.88%;
+  border-radius: 50%;
+}
+[data-portal] .rd-orbit { border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent); }
+/* THE BEAM. A conic gradient, which the browser has natively: bright at the
+   leading edge (straight up at rotation 0) and falling away on a curve behind
+   it, so it reads as light rather than as a pie chart. */
+[data-portal] .rd-beam {
+  background: conic-gradient(from -64deg,
+    transparent 0deg,
+    color-mix(in srgb, var(--gold) 3%, transparent) 20deg,
+    color-mix(in srgb, var(--gold) 12%, transparent) 40deg,
+    color-mix(in srgb, var(--gold) 36%, transparent) 64deg,
+    transparent 64.2deg);
+  animation: rd-spin 2400ms linear infinite;
+}
+/* The leading edge, crisp, so the beam has a direction. */
+[data-portal] .rd-beam::after {
+  content: ''; position: absolute; left: calc(50% - .75px); top: 0;
+  width: 1.5px; height: 50%;
+  background: color-mix(in srgb, var(--gold) 90%, transparent);
+  border-radius: var(--radius-pill);
+}
+@keyframes rd-spin { to { transform: rotate(360deg); } }
+
+/* ── The services: upright, opaque, and lit as the beam crosses them ── */
+/* TWO LINES, NOT AN ELLIPSIS. One line cut "Socket replacement" to "Socket
+   repla...", which tells a client nothing about what they booked; the side
+   positions are the narrow ones, and a second line costs them nothing. */
+[data-portal] .rd-chip {
+  position: absolute; transform: translate(-50%, -50%);
+  /* As wide as its text, up to its allowance, then two lines. Without
+     max-content an absolute box near the right edge only gets the room
+     between its left offset and the edge, and wraps after every word. */
+  width: max-content;
+  min-height: 32px; padding: 6px 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+}
+[data-portal] .rd-chip-t {
+  font-size: 12px; font-weight: 700; color: var(--n400); letter-spacing: -.01em;
+  line-height: 1.25; text-align: center;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* The same chip lit, laid over the resting one including its border, so its
+   text box is the same width and truncates the same way: no ghost. */
+[data-portal] .rd-chip-lit {
+  position: absolute; inset: -1px;
+  display: flex; align-items: center; justify-content: center; padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--gold);
+  background: var(--gold-soft);
+  opacity: 0;
+  animation: rd-lit 2400ms linear infinite;
+}
+[data-portal] .rd-chip-lit .rd-chip-t { color: var(--text); }
+@keyframes rd-lit {
+  0% { opacity: 1; }
+  22% { opacity: 0; }
+  98% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* ── The journey, once somebody has the job ── */
+[data-portal] .rd-journey { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-portal] .rd-track { fill: none; stroke: var(--hair); stroke-width: 2; }
+[data-portal] .rd-arc { fill: none; stroke: var(--gold); stroke-width: 2.5; stroke-linecap: round; }
+[data-portal] .rd-mark { fill: var(--bg); stroke: var(--rule); stroke-width: 2; }
+[data-portal] .rd-mark.is-past { fill: var(--gold); stroke: var(--gold); }
+[data-portal] .rd-mark.is-live { fill: var(--gold); stroke: var(--gold); animation: rd-breath 2600ms ease-in-out infinite; }
+@keyframes rd-breath { 50% { opacity: .55; } }
+
+/* ── The orb: lit, opaque, so the beam is behind it ── */
+[data-portal] .rd-orb {
+  position: absolute; left: 50%; top: 50%;
+  width: calc(var(--rd-w) * 118 / 330); height: calc(var(--rd-w) * 118 / 330);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--text) 13%, transparent), transparent 62%),
+    linear-gradient(var(--surface-strong), var(--surface-strong));
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  z-index: 1;
+}
+[data-portal] .rd-orb.is-open { border: 1.5px solid var(--gold); }
+[data-portal] .rd-orb.is-face { border: 2px solid var(--gold); }
+[data-portal] .rd-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+[data-portal] .rd-initials {
+  font-size: calc(var(--rd-w) * 30 / 330); font-weight: 800; color: var(--gold); letter-spacing: .04em;
+}
+
+/* THE GLYPH LEANS with the beam: left, back, right, forward. Skew and scale,
+   never a 3D turn, which on iOS slices the orb in half. */
+[data-portal] .rd-glyph {
+  position: relative; width: 34%; aspect-ratio: 1;
+  display: flex; align-items: center; justify-content: center; color: var(--gold);
+}
+[data-portal] .rd-glyph svg { width: 100%; height: 100%; }
+[data-portal] .rd-glyph-depth { position: absolute; inset: 0; opacity: .28; display: flex; }
+[data-portal] .rd-glyph-face { position: relative; display: flex; width: 100%; height: 100%; }
+[data-portal] .rd-glyph.is-leaning .rd-glyph-face { animation: rd-lean 2400ms linear infinite; }
+[data-portal] .rd-glyph.is-leaning .rd-glyph-depth { animation: rd-depth 2400ms linear infinite; }
+@keyframes rd-lean {
+  0%, 100% { transform: skewX(0deg) skewY(7deg) scaleX(.86) scaleY(1); }
+  25% { transform: skewX(-7deg) skewY(0deg) scaleX(1) scaleY(.86); }
+  50% { transform: skewX(0deg) skewY(-7deg) scaleX(.86) scaleY(1); }
+  75% { transform: skewX(7deg) skewY(0deg) scaleX(1) scaleY(.86); }
+}
+@keyframes rd-depth {
+  0%, 100% { transform: translate(2px, 0); }
+  25% { transform: translate(0, 2px); }
+  50% { transform: translate(-2px, 0); }
+  75% { transform: translate(0, -2px); }
+}
+
+/* ── The shortlist: a face you pick up and slide in ── */
+[data-portal] .rd-cand {
+  position: absolute;
+  width: calc(var(--rd-w) * 76 / 330); height: calc(var(--rd-w) * 76 / 330);
+  transform: translate(calc(-50% + var(--rd-dx, 0px)), calc(-50% + var(--rd-dy, 0px)));
+  transition: transform var(--motion-surface) cubic-bezier(.34, 1.56, .64, 1);
+  border-radius: 50%;
+  border: 1.5px solid var(--rule);
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--surface-strong), var(--surface-strong));
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; cursor: grab; touch-action: none; user-select: none;
+  z-index: 2; font: inherit; color: inherit;
+}
+[data-portal] .rd-cand .rd-photo { border-radius: 50%; }
+[data-portal] .rd-cand.is-held {
+  transition: none; cursor: grabbing; z-index: 3;
+  border: 2px solid var(--gold);
+  scale: 1.18;
+}
+[data-portal] .rd-cand:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+[data-portal] .rd-cand-initials {
+  font-size: calc(var(--rd-w) * 23 / 330); font-weight: 800; color: var(--gold); letter-spacing: .04em;
+}
+/* Name and rating hang below the face without changing its box, so the box
+   IS the face and the drop test measures the right thing. */
+[data-portal] .rd-cand-name {
+  position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  max-width: 118px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 12.5px; font-weight: 800; color: var(--text);
+}
+[data-portal] .rd-cand-meta {
+  position: absolute; top: calc(100% + 27px); left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+  font-size: 11px; font-weight: 700; color: var(--n300); font-variant-numeric: tabular-nums;
+}
+[data-portal] .rd-star { width: 11px; height: 11px; color: var(--gold); fill: var(--gold); }
+
+/* ── Under the drawing ── */
+[data-portal] .rd-slot {
+  min-height: 46px; margin-top: 22px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px;
+  text-align: center; padding: 0 16px;
+}
+[data-portal] .rd-cat {
+  font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--gold);
+}
+[data-portal] .rd-pro { font-size: 17px; font-weight: 800; color: var(--text); }
+[data-portal] .rd-svcs { font-size: 13px; color: var(--n300); }
+[data-portal] .rd-status {
+  margin-top: 8px; padding: 0 16px; text-align: center;
+  font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text);
+}
+[data-portal] .rd-dots { display: inline-flex; gap: 2px; margin-left: 2px; }
+[data-portal] .rd-dots i {
+  width: 4px; height: 4px; border-radius: 50%; background: var(--n300);
+  animation: rd-dot 1200ms ease-in-out infinite;
+}
+[data-portal] .rd-dots i:nth-child(2) { animation-delay: 200ms; }
+[data-portal] .rd-dots i:nth-child(3) { animation-delay: 400ms; }
+@keyframes rd-dot { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
+[data-portal] .rd-detail { margin-top: 6px; font-size: 14px; color: var(--n300); text-align: center; padding: 0 16px; }
+[data-portal] .rd-hint { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--gold); text-align: center; }
+[data-portal] .rd-notice { margin-top: 10px; font-size: 13px; color: var(--danger); text-align: center; padding: 0 16px; }
+
+[data-portal] .rd-foot { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--sp-wrap-x) 8px; }
+[data-portal] .rd-foot .btn { margin-top: 0; }
+[data-portal] .rd-quiet { color: var(--n300); }
+[data-portal] .rd-back { margin-bottom: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .rd-beam,
+  [data-portal] .rd-chip-lit,
+  [data-portal] .rd-dots { display: none; }
+  [data-portal] .rd-reach,
+  [data-portal] .rd-glyph-face,
+  [data-portal] .rd-glyph-depth,
+  [data-portal] .rd-mark.is-live { animation: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE BOOKING, ON THE WEB: the app's masthead, its three tabs, its flat
+   sections and its sticky bar. Same order, same words, same marks: see the
+   booking screen in the app (app/(client)/booking/[code].tsx). A client who
+   books on the phone and pays on a laptop should not feel they have moved
+   between products.
+   ═══════════════════════════════════════════════════════════════════════════ */
+[data-portal] .bk-head { padding: 6px var(--sp-wrap-x) 0; }
+[data-portal] .bk-title {
+  margin-top: 6px;
+  font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1;
+  color: var(--text);
+}
+[data-portal] .bk-status {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px;
+}
+[data-portal] .bk-when { margin-top: 10px; font-size: 13px; color: var(--n300); }
+[data-portal] .bk-head .rd-back { margin-top: 14px; }
+
+/* THE TABS. Neutral, not the gold segmented control: the gold on this screen
+   belongs to the Pay button. The groove is sunken, the chosen tab raised, and
+   weight rather than colour says which. The dot is the one gold mark: owed. */
+[data-portal] .stabs {
+  display: flex; gap: 4px; padding: 4px;
+  margin: 20px var(--sp-wrap-x) 8px;
+  background: var(--s-sunken);
+  border-radius: var(--radius-pill);
+}
+[data-portal] .stab {
+  flex: 1; height: 40px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  background: none; border: 0; border-radius: var(--radius-pill);
+  font-family: inherit; font-size: 13.5px; font-weight: 600; letter-spacing: .01em;
+  color: var(--n300); cursor: pointer;
+  transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
+}
+[data-portal] .stab:hover { color: var(--text); }
+[data-portal] .stab.is-on { background: var(--s-raised); color: var(--text); font-weight: 800; }
+[data-portal] .stab-dot {
+  width: 7px; height: 7px; flex: 0 0 auto;
+  border-radius: var(--radius-pill); background: var(--gold);
+}
+
+/* FLAT SECTIONS, as in the app: inside the tabs a block is space and a
+   heading, not a bordered box. The gold grounds keep their ground (the price
+   change, the arrival code), edge to edge and square, the app's band. */
+[data-portal] .bk-body { padding-bottom: 12px; }
+[data-portal] .bk-body > .card {
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+  margin: 0; padding: 18px var(--sp-wrap-x);
+}
+[data-portal] .bk-body > .card.card-gold {
+  background: var(--gold-soft);
+  border-radius: 0;
+  margin: 8px 0; padding: 22px var(--sp-wrap-x);
+}
+[data-portal] .bk-body > .row { margin-top: 6px; }
+[data-portal] .bk-empty { padding: 22px var(--sp-wrap-x); }
+[data-portal] .bk-empty-t { font-size: 17px; font-weight: 800; letter-spacing: -.01em; color: var(--text); }
+[data-portal] .bk-empty .hint { margin-top: 6px; }
+
+/* THE BAR. The one thing there is to do, never a scroll away: sticky to the
+   bottom of the screen while the booking is on it, lifted by the floating
+   level (blur, tone, shadow) rather than ruled off. */
+[data-portal] .bk-bar {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px var(--sp-wrap-x) calc(14px + env(safe-area-inset-bottom));
+  background: var(--s-floating);
+  backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  -webkit-backdrop-filter: saturate(180%) blur(var(--blur-floating));
+  box-shadow: var(--lift-floating);
+}
+[data-portal] .bk-pay { justify-content: space-between; padding-left: 18px; padding-right: 18px; }
+[data-portal] .bk-pay svg { width: 18px; height: 18px; }
+[data-portal] .bk-sub {
+  display: block; width: 100%; padding: 8px 0 2px;
+  background: none; border: 0;
+  font-family: inherit; font-size: 14px; font-weight: 700; text-align: center;
+  color: var(--n300); text-decoration: none; cursor: pointer;
+}
+[data-portal] .bk-sub:hover { color: var(--text); }
+
+/* Inside the booking the status record sits on the page's own gutter, once:
+   the section already pays it, so the header and the ledger do not again. */
+[data-portal] .bk-body > .card-status .status-head,
+[data-portal] .bk-body > .card-status .tl { padding-left: 0; padding-right: 0; }
+[data-portal] .bk-status .code-copy { margin-top: 0; }
+[data-portal] .bk-code-prompt {
+  font-size: 18px; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; color: var(--text);
+}
+[data-portal] .pay-rail.is-short .job-row .lbl { flex: 1 1 auto; }
+
+/* THE MARK SITS ON THE LABEL'S FIRST LINE, not at the middle of a row with a
+   note under it: the stem above it is a fixed length (the row's bleed plus
+   half the label's line, less half the mark), as in the app. */
+[data-portal] .tl-spine .tl-stem:first-child { flex: 0 0 15px; min-height: 15px; }
+[data-portal] .tl-row.is-now .tl-spine .tl-stem:first-child { flex: 0 0 18px; min-height: 18px; }
+[data-portal] .pay-rail.is-short .job-row .val { margin-left: auto; text-align: right; }
+[data-portal] .bk { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+[data-portal] .bk > .bk-bar { margin-top: auto; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THE LIGHT THEME, the app's own (src/tokens.ts, lightTheme), value for value.
+   Three choices, exactly as in the app's Settings → Appearance: Match my
+   phone (the default: no data-theme, so the device decides through the media
+   query), Light, and Dark. The shell sets data-theme before first paint from
+   the same key the app uses, ebutech_theme_v1.
+
+   The account was dark only, with a note saying half its vocabulary would
+   not survive a light ground. That was true while forty rules painted raw
+   white washes and gold was one token; the washes are --fill-* now and gold
+   is two tokens (ink and fill), which is what makes this possible.
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (prefers-color-scheme: light) {
+  :root[data-portal]:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #F7F6F3;
+    --s-sunken: rgba(20, 21, 26, 0.05);
+    --s-base: #FCFBF8;
+    --s-raised: #FFFFFF;
+    --s-floating: rgba(255, 255, 255, 0.92);
+    --s-overlay: rgba(255, 255, 255, 0.97);
+    --e-hair: rgba(20, 21, 26, 0.07);
+    --e-line: rgba(20, 21, 26, 0.11);
+    --e-chrome: rgba(20, 21, 26, 0.14);
+    --lift-raised: 0 6px 14px rgba(20, 21, 26, 0.10);
+    --lift-floating: 0 -2px 20px rgba(20, 21, 26, 0.14);
+    --lift-overlay: 0 10px 30px rgba(20, 21, 26, 0.20);
+    --block: #22242B;
+    --text: #14151A;
+    --n100: rgba(20, 21, 26, 0.34);
+    --n200: rgba(20, 21, 26, 0.52);
+    --n300: rgba(20, 21, 26, 0.66);
+    --n400: rgba(20, 21, 26, 0.78);
+    --n500: rgba(20, 21, 26, 0.88);
+    --hair: rgba(20, 21, 26, 0.10);
+    --rule: rgba(20, 21, 26, 0.17);
+    --gold: #8A6410;
+    --gold-fill: #F2CB57;
+    --gold-hi: #5E440A;
+    --gold-deep: #8A6410;
+    --gold-soft: rgba(242, 203, 87, 0.26);
+    --gold-wash: rgba(242, 203, 87, 0.10);
+    --gold-halo: rgba(242, 203, 87, 0.42);
+    --gold-line: rgba(138, 100, 16, 0.34);
+    --on-gold: #17140C;
+    --danger: #B3261E;
+    --danger-bg: rgba(179, 38, 30, 0.10);
+    --success: #1B7A46;
+    --success-bg: rgba(27, 122, 70, 0.12);
+    --info: #1F5FA8;
+    --fill-1: rgba(20, 21, 26, 0.035);
+    --fill-2: rgba(20, 21, 26, 0.045);
+    --fill-3: rgba(20, 21, 26, 0.06);
+    --fill-4: rgba(20, 21, 26, 0.08);
+    --fill-5: rgba(20, 21, 26, 0.10);
+    --scrim: rgba(20, 21, 26, 0.42);
+    --strip-bg: #ECEAE4;
+    --panel: #FFFFFF;
+  }
+}
+:root[data-portal][data-theme="light"] {
+  color-scheme: light;
+  --bg: #F7F6F3;
+  --s-sunken: rgba(20, 21, 26, 0.05);
+  --s-base: #FCFBF8;
+  --s-raised: #FFFFFF;
+  --s-floating: rgba(255, 255, 255, 0.92);
+  --s-overlay: rgba(255, 255, 255, 0.97);
+  --e-hair: rgba(20, 21, 26, 0.07);
+  --e-line: rgba(20, 21, 26, 0.11);
+  --e-chrome: rgba(20, 21, 26, 0.14);
+  --lift-raised: 0 6px 14px rgba(20, 21, 26, 0.10);
+  --lift-floating: 0 -2px 20px rgba(20, 21, 26, 0.14);
+  --lift-overlay: 0 10px 30px rgba(20, 21, 26, 0.20);
+  --block: #22242B;
+  --text: #14151A;
+  --n100: rgba(20, 21, 26, 0.34);
+  --n200: rgba(20, 21, 26, 0.52);
+  --n300: rgba(20, 21, 26, 0.66);
+  --n400: rgba(20, 21, 26, 0.78);
+  --n500: rgba(20, 21, 26, 0.88);
+  --hair: rgba(20, 21, 26, 0.10);
+  --rule: rgba(20, 21, 26, 0.17);
+  --gold: #8A6410;
+  --gold-fill: #F2CB57;
+  --gold-hi: #5E440A;
+  --gold-deep: #8A6410;
+  --gold-soft: rgba(242, 203, 87, 0.26);
+  --gold-wash: rgba(242, 203, 87, 0.10);
+  --gold-halo: rgba(242, 203, 87, 0.42);
+  --gold-line: rgba(138, 100, 16, 0.34);
+  --on-gold: #17140C;
+  --danger: #B3261E;
+  --danger-bg: rgba(179, 38, 30, 0.10);
+  --success: #1B7A46;
+  --success-bg: rgba(27, 122, 70, 0.12);
+  --info: #1F5FA8;
+  --fill-1: rgba(20, 21, 26, 0.035);
+  --fill-2: rgba(20, 21, 26, 0.045);
+  --fill-3: rgba(20, 21, 26, 0.06);
+  --fill-4: rgba(20, 21, 26, 0.08);
+  --fill-5: rgba(20, 21, 26, 0.10);
+  --scrim: rgba(20, 21, 26, 0.42);
+  --strip-bg: #ECEAE4;
+  --panel: #FFFFFF;
+}
+
+/* ── Appearance: the app's ThemePicker, on both portals ──────────────────── */
+[data-portal] .theme-pick { padding: 18px var(--sp-wrap-x) 4px; }
+[data-portal] .theme-pick-l {
+  margin-bottom: 10px;
+  font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--n300);
+}
+/* The control is curved and clips its buttons, which stay square inside it. */
+[data-portal] .theme-seg {
+  display: flex;
+  background: var(--s-sunken);
+  border: 1px solid var(--e-hair); border-radius: var(--radius-md);
+  overflow: hidden;
+}
+[data-portal] .theme-opt {
+  flex: 1; min-height: 46px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  background: none; border: 0; border-radius: 0;
+  font-family: inherit; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em;
+  color: var(--n400); cursor: pointer;
+  transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
+}
+[data-portal] .theme-opt svg { width: 16px; height: 16px; flex: 0 0 auto; }
+[data-portal] .theme-opt.is-on { background: var(--gold-fill); color: var(--on-gold); font-weight: 800; }
+[data-portal] .theme-pick-h { margin-top: 9px; font-size: 12px; line-height: 1.4; color: var(--n200); }
+/* The live distance under the status, while they are on the road. */
+[data-portal] .rd-eta {
+  margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+[data-portal] .bk-stars { font-size: 22px; letter-spacing: .12em; color: var(--gold); }

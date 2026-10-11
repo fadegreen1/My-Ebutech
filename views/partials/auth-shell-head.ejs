@@ -7,7 +7,8 @@
   <meta name="description" content="<%= desc %>" />
   <!-- Sign-in, sign-up and the two code screens: never indexed. -->
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="theme-color" content="#0A0B0F" />
+  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A0B0F" media="(prefers-color-scheme: dark)" />
   <link rel="icon" type="image/png" href="/images/logo55.png" />
   <link rel="apple-touch-icon" href="/images/logo55.png" />
 
@@ -27,7 +28,15 @@
        they are the product, not the brochure. `data-portal="account"` is set
        before first paint so there is no white flash on the way in. -->
   <script>
-    document.documentElement.setAttribute('data-theme', 'dark');
+    /* THE THEME, BEFORE FIRST PAINT: the same three choices and the same key
+       as the app (src/useTheme.tsx, ebutech_theme_v1). Light or dark when
+       somebody chose one; otherwise no attribute, and the device decides. */
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('ebutech_theme_v1') || 'system'; } catch (e) { /* private mode */ }
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    })();
     document.documentElement.setAttribute('data-portal', 'account');
   </script>
 

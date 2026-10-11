@@ -292,11 +292,17 @@ const barTop = (pg) => pg.evaluate(() => {
 
   /* ══ A SHORT SCREEN has nothing to scroll away from ══════════════════════ */
   {
+    /* TALL ENOUGH THAT HOME CANNOT SCROLL AT ALL. 1400 was, until Home took
+       the app's layout (the live job on its own ground, the others as cards
+       with air between them), at which point the "short" page scrolled and
+       this tested the wrong rule. The property is unchanged: nothing to
+       scroll, nothing hides. */
     const { ctx, pg } = await open(
-      { viewport: { width: 390, height: 1400 }, isMobile: true, hasTouch: true },
+      { viewport: { width: 390, height: 4200 }, isMobile: true, hasTouch: true },
       'http://localhost:4601/account#/home', false,
     );
-    // A tall viewport makes the screen unscrollable; the bar must simply stay.
+    const room = await pg.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    if (room > 0) note(`Home still scrolls ${room}px at a 4200px window; this test needs a taller one`);
     await pg.evaluate(() => window.scrollBy(0, 400));
     await pg.waitForTimeout(400);
     if (await hidden(pg)) {

@@ -12,23 +12,29 @@
   <link rel="apple-touch-icon" href="/images/logo55.png" />
 
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="theme-color" content="#0A0B0F" />
+  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A0B0F" media="(prefers-color-scheme: dark)" />
 
-  <!-- DARK, FULL STOP — no toggle, no stored preference, same as the customer
-       account. Set before first paint so navigating between screens never
-       flashes white.
-
-       The toggle that used to be here was defended on the grounds that a
-       worker is outdoors at night. That is an argument for this ground, not
-       for a switch: half the design's vocabulary does not survive a light
-       ground (a faint gold wash between two gold rules is a smudge on white),
-       and a toggle that quietly downgrades the design is worse than none.
+  <!-- Light, dark, or the phone's own setting, exactly as the app's worker
+       Settings offers. It was dark only because half the design's vocabulary
+       (raw white washes, one gold for type and fills alike, gold rules around
+       blocks) did not survive a light ground; those are tokens and corners
+       now, so both grounds hold. Set before first paint so navigating never
+       flashes the other theme.
 
        `data-portal` is the OPT-IN to the Swiss layer in portal.css. The value
        says which portal this is; setting it at all is what turns the design
        on. -->
   <script>
-    document.documentElement.setAttribute('data-theme', 'dark');
+    /* THE THEME, BEFORE FIRST PAINT: the same three choices and the same key
+       as the app (src/useTheme.tsx, ebutech_theme_v1). Light or dark when
+       somebody chose one; otherwise no attribute, and the device decides. */
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('ebutech_theme_v1') || 'system'; } catch (e) { /* private mode */ }
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    })();
     document.documentElement.setAttribute('data-portal', 'worker');
   </script>
 

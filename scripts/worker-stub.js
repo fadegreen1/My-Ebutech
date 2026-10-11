@@ -495,4 +495,5 @@ app.post('/api/worker/jobs/:id/adjustment', (q, r) => {
     data: job.priceAdjustment });
 });
 
-app.listen(4602, () => console.log('worker stub on 4602'));
+const PORT = Number(process.env.PORT) || 4602;   // PORT lets a second copy run beside the first
+app.listen(PORT, () => console.log('worker stub on ' + PORT));

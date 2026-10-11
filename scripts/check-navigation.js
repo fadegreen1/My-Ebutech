@@ -196,7 +196,8 @@ const litTab = (pg) => pg.evaluate(() => {
     await pg.waitForTimeout(1100);
     const lowered = await pg.evaluate(() => ({
       hash: location.hash,
-      titled: !!document.querySelector('.job-service'),
+      // The booking opened: its detail, or its ring (which owns in_progress).
+      titled: !!document.querySelector('.job-service, [data-rd]'),
     }));
     if (!lowered.titled) {
       note(`a lower-case booking code in the URL (${lowered.hash}) did not open the booking — `

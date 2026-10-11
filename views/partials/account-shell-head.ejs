@@ -7,8 +7,8 @@
   <meta name="description" content="<%= desc %>" />
   <!-- Personal account area: never indexed. -->
   <meta name="robots" content="noindex, nofollow" />
-  <meta name="theme-color" content="#F2F2F4" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0C0C0D" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A0B0F" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/png" href="/images/logo55.png" />
   <link rel="apple-touch-icon" href="/images/logo55.png" />
@@ -16,16 +16,22 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="EBUTECH" />
 
-  <!-- The customer account is DARK, full stop — no toggle, no stored
-       preference. It is a single designed surface (see the "account gloss"
-       layer in portal.css): gold on near-black, gradient edges, gradient
-       numerals. Half of that vocabulary does not survive a light ground, and a
-       theme switch that quietly downgrades the design is worse than not having
-       one. The worker portal keeps its toggle — a worker is outdoors at night.
-       Set before first paint so there is no white flash on navigation.
-       `data-portal` scopes the gloss so none of it can reach the worker. -->
+  <!-- Light, dark, or the device's own choice, exactly as the app offers in
+       Settings → Appearance. It was dark only while half the design's
+       vocabulary was raw white washes and one gold; those are tokens now
+       (--fill-*, and gold as ink and fill), so both grounds hold. Set before
+       first paint so there is no flash on navigation.  scopes the
+       design layer so none of it can reach the marketing site. -->
   <script>
-    document.documentElement.setAttribute('data-theme', 'dark');
+    /* THE THEME, BEFORE FIRST PAINT: the same three choices and the same key
+       as the app (src/useTheme.tsx, ebutech_theme_v1). Light or dark when
+       somebody chose one; otherwise no attribute, and the device decides. */
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('ebutech_theme_v1') || 'system'; } catch (e) { /* private mode */ }
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    })();
     document.documentElement.setAttribute('data-portal', 'account');
   </script>
 

@@ -98,13 +98,14 @@ const BLOCKS = [
        + 'through steps that will never happen is worse than saying so',
   },
   {
-    /* The ledger itself folds once the work is done, so the price and the pay
-       button are not ten ruled entries down the page. Open before that. */
+    /* OPEN AT EVERY STAGE NOW. It folded once the work was done so the bill
+       was not ten entries down the page; the bill has its own tab since the
+       booking split into Job, Payment and Help, so the record stays open. */
     name: 'the Status ledger',
     sel: '.tl',
-    when: ['requested', 'assigned', 'en_route', 'arrived', 'in_progress'],
-    why: 'once the work is finished the screen is about money, and the record '
-       + 'in front of the bill is the record in the way — it folds, and reopens on a tap',
+    when: STAGES.filter((s) => s !== 'cancelled'),
+    why: 'a cancelled booking gets a plain statement instead of a record of '
+       + 'steps that will never happen',
   },
   {
     name: 'the cancelled notice',
@@ -113,6 +114,24 @@ const BLOCKS = [
     why: 'it is the whole content of a cancelled booking',
   },
 ];
+
+/* THE DETAIL SCREEN, AS A CLIENT REACHES IT. From requested to in_progress
+   (bar arrived) the booking opens on the ring, and "See what you booked" is
+   the way through; past it, these blocks all live on the Job tab, which is
+   not the default while money is owed. A check that measured the ring, or the
+   Payment tab, would report every block here as missing. */
+async function toJob(pg) {
+  /* By selector, not by handle: the screen re-renders on its own refresh, and
+     a handle taken a moment before can belong to a node that has just gone. */
+  if (await pg.$('[data-rd-details]')) {
+    await pg.click('[data-rd-details]', { timeout: 3000 }).catch(() => {});
+    await pg.waitForTimeout(500);
+  }
+  if (await pg.$('[data-btab="job"]')) {
+    await pg.click('[data-btab="job"]', { timeout: 3000 }).catch(() => {});
+    await pg.waitForTimeout(300);
+  }
+}
 
 /** Read which of the blocks are actually on screen, measured not merely present. */
 async function blocksOn(pg) {
@@ -153,6 +172,7 @@ async function blocksOn(pg) {
     await pg.goto(`${ORIGIN}/__stage/${stage}`, { waitUntil: 'domcontentloaded' });
     await pg.goto(`${ORIGIN}/account#/booking/EBU-DOOR01`, { waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(900);
+    await toJob(pg);
 
     // The screen must actually BE at that stage, or the rest of this loop is
     // asserting against a booking that never moved.
@@ -197,6 +217,7 @@ async function blocksOn(pg) {
   for (const [code, want, why] of CHAT_CASES) {
     await pg.goto(`${ORIGIN}/account#/booking/${code}`, { waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1000);
+    await toJob(pg);
     const shown = await pg.evaluate(() => {
       const el = document.querySelector('.row-chat');
       return !!(el && el.offsetHeight > 0);
@@ -322,7 +343,12 @@ async function blocksOn(pg) {
       bad(`${f} still says "Pay by card" — Paystack takes transfer, USSD and bank too, `
         + 'and in Nigeria the card is the least of them');
     }
-    if (!/Make payment/.test(copy)) bad(`${f} has no "Make payment" button`);
+    /* The account's gateway button is the app's now: "Pay ₦25,000" in the
+       bar under the booking. Either wording names no method, which is the
+       property this guards; what must exist is a payment button at all. */
+    if (!/Make payment/.test(copy) && !/'Pay ' \+ esc\(naira\(/.test(copy)) {
+      bad(`${f} has no payment button ("Make payment", or "Pay" and the amount)`);
+    }
   });
 
   if (pageErrs.length) bad(`page errors — ${pageErrs.slice(0, 3).join(' | ')}`);

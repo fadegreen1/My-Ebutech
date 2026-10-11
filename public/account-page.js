@@ -100,6 +100,20 @@
     basketHandedOver: false,
     /** Why the last tap was refused, shown where it was tapped. */
     pickRefused: null,
+    /* ── THE RADIAL ──
+       `handedOver` is per booking: the client tapped "See what you booked" and
+       wants the details, so the ring steps aside until they ask for it back.
+       `rdWatched` remembers that this visit SAW the search, which is what earns
+       the short arrival beat when somebody is assigned. `rdReach` is the
+       widening last drawn, so a re-render can spring from it rather than jump.
+       `rdHint` is what a tap on a face is told; `rdNotice` is a refusal. */
+    handedOver: {},
+    rdWatched: {},
+    rdReach: {},
+    rdHint: null,
+    rdNotice: null,
+    rdTaken: null,
+    rdDragging: false,
     book: { category: '', service: '', state: '', address: '', propertyType: '',
             preferredDate: '', message: '', consent: false,
             // "I'm at this address now" — off unless the client says otherwise.
@@ -128,6 +142,9 @@
        client who opens it on a finished job keeps it open on that job only,
        which is the useful memory; nothing leaks to the next booking. */
     statusOpen: {},
+    /* Which of the booking's three tabs is open, per booking, once somebody
+       has picked one. Unset means the booking decides. */
+    bookingTab: {},
     /* Whether the Status ledger is currently loading, per booking. Opening it
        refreshes the booking behind a loader — see the handler. */
     statusBusy: {},
@@ -336,20 +353,15 @@
   }
 
   // ── Theme ────────────────────────────────────────────────────────────────
-  // The customer account is DARK ONLY. The shell writes data-theme="dark"
-  // before first paint and there is no button to change it — see the account
-  // gloss layer in portal.css for why, and views/pages/account.ejs where the
-  // toggle used to live.
-  //
-  // This is left as a no-op function rather than deleted because the previous
-  // version ended with an UNGUARDED
-  // `document.getElementById('themeBtn').addEventListener(...)` at module
-  // scope. Removing the button from the template turns that line into a
-  // TypeError at load, which kills the whole script before boot() ever runs —
-  // the account would render as a permanently empty page with nothing in the
-  // console pointing here. That exact failure is the reason scripts/ exists;
-  // see its README.
-  function currentTheme() { return 'dark'; }
+  // Light, Dark, or Match my phone, as in the app. The shell sets data-theme
+  // from ebutech_theme_v1 before first paint; Settings → Appearance changes it
+  // through EbuPortal.setTheme (portal-chrome.js), and portal.css carries both
+  // palettes. This reports the theme actually on screen.
+  function currentTheme() {
+    var t = P.themeChoice();
+    if (t !== 'system') return t;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
 
   // ── Sheets ───────────────────────────────────────────────────────────────
   var sheetOpen = false;
@@ -517,7 +529,7 @@
   }
 
   function stopDetailPoll() {
-    if (state.detailTimer) { clearInterval(state.detailTimer); state.detailTimer = null; }
+    if (state.detailTimer) { clearTimeout(state.detailTimer); state.detailTimer = null; }
   }
 
   /**
@@ -537,19 +549,54 @@
    * `startThreadPoll` above: it checks it is still the screen on show and stops
    * itself otherwise, so leaving the view cannot leave a timer running.
    */
+  /* WHILE SEARCHING, EVERY FIVE SECONDS. This poll used to stop the moment it
+     saw a stage outside WORKING_STAGES, and `requested` is not in it: a client
+     watching their search on the website was never told that two
+     professionals had been found, or that one had been assigned, until they
+     switched tabs and back. Same cadence as the app (SEARCH_POLL_MS). */
+  var SEARCH_POLL_MS = 5000;
+  var WORKING_POLL_MS = 20000;
+
   function startDetailPoll(code) {
     stopDetailPoll();
-    state.detailTimer = setInterval(function () {
-      if (state.view !== 'booking' || state.param !== code) { stopDetailPoll(); return; }
+    var schedule = function () {
+      var d = state.detail[code];
+      /* UNKNOWN COUNTS AS SEARCHING. This is first scheduled the instant the
+         screen opens, before the booking has loaded; reading "no stage" as
+         "not searching" put the first refresh twenty seconds out, so the
+         shortlist sat unseen on a screen whose whole job is to show it. */
+      var ms = !d || d.stage === 'requested' ? SEARCH_POLL_MS : WORKING_POLL_MS;
+      state.detailTimer = setTimeout(tick, ms);
+    };
+    var tick = function () {
+      state.detailTimer = null;
+      if (state.view !== 'booking' || state.param !== code) return;
       var d = state.detail[code];
       /* WORKING_STAGES, not UNDERWAY: `assigned → en_route` is the transition a
          client is most often sitting there waiting for, and UNDERWAY starts one
          step later. Everything past `in_progress` changes because somebody does
          something — completing, paying — and those come back through
          visibilitychange rather than needing a clock. */
-      if (d && WORKING_STAGES.indexOf(d.stage) === -1) { stopDetailPoll(); return; }
-      loadDetail(code).then(render);
-    }, 20000);
+      if (d && d.stage !== 'requested' && WORKING_STAGES.indexOf(d.stage) === -1) return;
+      var hadWorker = !!(d && d.assignedWorker && d.assignedWorker.name);
+      loadDetail(code).then(function () {
+        var n = state.detail[code];
+        var nowWorker = !!(n && n.assignedWorker && n.assignedWorker.name);
+        /* THE ARRIVAL BEAT, as in the app: somebody who watched the search
+           sees the face land in the middle for a moment, then the booking. */
+        if (!hadWorker && nowWorker && state.rdWatched[code] && !state.handedOver[code]) {
+          setTimeout(function () {
+            state.handedOver[code] = true;
+            if (state.view === 'booking' && state.param === code && !state.rdDragging) render();
+          }, 2800);
+        }
+        /* NEVER MID-DRAG. A redraw while a face is under a finger would drop
+           it; the drop renders anyway. */
+        if (state.rdDragging) state.rdPending = true;
+        else render();
+      }).catch(function () { /* the next tick tries again */ }).then(schedule);
+    };
+    schedule();
   }
 
   /* ── EBUPAY ───────────────────────────────────────────────────────────────
@@ -783,7 +830,10 @@
   var FINISHED_STAGES = ['completed', 'awaiting_payment', 'paid', 'closed', 'cancelled'];
 
   function stagePill(stage) {
-    return '<span class="pill pill-stage" style="--stage-c: var(--stage-' + esc(stage) +
+    /* GOLD ONLY WHEN MONEY IS OWED, the app's Tag rule: "Payment due" is the
+       one stage that is the client's to act on, so it is the one gold tag. */
+    return '<span class="pill pill-stage' + (stage === 'awaiting_payment' ? ' is-accent' : '') +
+      '" style="--stage-c: var(--stage-' + esc(stage) +
       ', var(--text-dim))">' + esc(STAGE_LABEL[stage] || stage) + '</span>';
   }
 
@@ -845,7 +895,19 @@
        who has not set off, are WAITING — real, but nothing is happening on
        them, and nine of those turn Home into a queue. They are all in
        Bookings, which is the screen for the whole list. */
-    var live = all.filter(function (b) { return UNDERWAY.indexOf(b.stage) !== -1; });
+    /* MOST URGENT FIRST, the app's order (URGENCY in its Home): somebody at
+       the door, then somebody on the road, then work under way. The web kept
+       the list's own order, so the same four jobs led with a different one
+       on each surface. */
+    var URGENCY = { arrived: 0, en_route: 1, in_progress: 2 };
+    var live = all.filter(function (b) { return UNDERWAY.indexOf(b.stage) !== -1; })
+      .map(function (b, i) { return { b: b, i: i }; })
+      .sort(function (x, y) {
+        var ux = URGENCY[x.b.stage] === undefined ? 9 : URGENCY[x.b.stage];
+        var uy = URGENCY[y.b.stage] === undefined ? 9 : URGENCY[y.b.stage];
+        return (ux - uy) || (x.i - y.i);
+      })
+      .map(function (x) { return x.b; });
     var owed = all.filter(function (b) { return b.stage === 'awaiting_payment'; });
 
     /* THREE OF THESE SECTIONS ARE THE CLIENT'S TO SWITCH OFF — Account →
@@ -1241,8 +1303,14 @@
           '<span>' + esc(j[at] ? j[at].label : '') + '</span>' +
         '</div>' +
 
-        '<button class="btn" style="margin-top:18px" data-booking="' + esc(b.code) + '">' +
-          'Track this booking ' + icon('i-arrow') + '</button>' +
+        /* THE APP'S TWO: Track, gold and wide, and Book beside it, outlined,
+           because the next thing somebody with a job on the go often wants
+           is another one. */
+        '<div class="lv-acts">' +
+          '<button class="btn lv-track" data-booking="' + esc(b.code) + '">' +
+            'Track ' + icon('i-arrow') + '</button>' +
+          '<button class="lv-book" data-go="book">' + icon('i-plus') + 'Book</button>' +
+        '</div>' +
       '</div>' +
     '</div>';
   }
@@ -1304,8 +1372,13 @@
       avatarHtml({ avatarUrl: w && w.photoUrl, fullName: w && w.name }, 'avatar-md') +
       '<span class="row-body">' +
         '<span class="lrow-n">' + esc(serviceName(b)) + '</span>' +
+        /* THE ETA ON THE ROW TOO, while they are on the road. The hero is the
+           most urgent job, so somebody on the way is often a row under a job
+           at the door, and the minutes were then on no screen but the ring. */
         '<span class="lrow-m">' +
-          esc((w && w.name) || 'Finding your professional') + '</span>' +
+          esc(((w && w.name) || 'Finding your professional') +
+            (stage === 'en_route' && b.travel && b.travel.etaMinutes
+              ? ' · ' + b.travel.etaMinutes + ' min away' : '')) + '</span>' +
       '</span>' +
       '<span class="tag' + (moving ? ' is-accent' : '') + '">' +
         (moving ? '<span class="dot"></span>' : '') +
@@ -1320,7 +1393,7 @@
   function homeOwed(owed) {
     if (!owed.length) return '';
     return owed.map(function (b) {
-      return '<button class="row" data-booking="' + esc(b.code) + '">' +
+      return '<button class="row is-owed" data-booking="' + esc(b.code) + '">' +
         '<span class="row-icon row-icon-gold">' + icon('i-receipt') + '</span>' +
         '<span class="row-body">' +
           '<span class="eyebrow is-accent is-sm">Payment due</span>' +
@@ -1344,7 +1417,7 @@
       // ended up 48px short on one side.
       '<button class="isearch" data-go="search">' +
         icon('i-search') +
-        '<span class="isearch-ph">Fan repairs, leaking tap, deep clean…</span>' +
+        '<span class="isearch-ph">Search services</span>' +
       '</button>' +
       '<button class="btn" style="margin-top:12px" data-go="book">' +
         icon('i-plus') + 'Book a service</button>' +
@@ -1741,68 +1814,532 @@
     '</button>';
   }
 
+  /* ══════════════════════════════════════════════════════════════════════
+     THE RADIAL: the search, the shortlist and the job, on one drawing
+     ══════════════════════════════════════════════════════════════════════
+   *
+   * The app's booking screen IS this ring from the moment a booking is made
+   * until the work is under way, and the website had nothing like it: a client
+   * on a laptop saw a status ledger with nine rows, could not choose between
+   * the two professionals the matcher found, and was never told when one was
+   * found, because the detail refresh skipped `requested` entirely. Same
+   * drawing as src/components/RadialSearch.tsx, number for number, so a client
+   * moving between the phone and the laptop sees one product.
+   *
+   * IT SURVIVES A RE-RENDER. This page redraws the whole view on every poll,
+   * which would snap the beam back to the top every five seconds. Every loop
+   * here therefore takes its phase from the wall clock (`rdPhase`), so a
+   * freshly drawn beam carries on exactly where the last one was. The reach
+   * springs from the value last drawn (`state.rdReach`), and a poll that lands
+   * mid-drag is held until the face is dropped.
+   */
+
+  /* The real passes the matcher makes, in order: the same table as the app's,
+     and check-client-parity holds the two equal. */
+  var RD_LADDER = [
+    { at: 0, line: 'Searching for available workers' },
+    { at: 5, line: 'Matching your trade' },
+    { at: 11, line: 'Checking who is free' },
+    { at: 19, line: 'Looking wider' },
+    { at: 32, line: 'Still looking' },
+  ];
+  var RD_JOURNEY = [
+    { key: 'way', label: 'On the way' },
+    { key: 'arrived', label: 'Arrived' },
+    { key: 'working', label: 'Working' },
+    { key: 'done', label: 'Done' },
+  ];
+  /* `arrived` IS NOT HERE, on purpose. At the door the arrival code is the
+     only thing on this screen that matters, and it is on the booking. A ring
+     saying "Arrived" with the code one tap away is a client reading a number
+     off a second screen while somebody waits on their step. */
+  var RD_RING_STAGES = ['assigned', 'en_route', 'in_progress'];
+  var RD_SWEEP_MS = 2400;
+  var RD_STAGE = 330;
+  var RD_HUB = 118;
+  var RD_CAND = 76;
+  var RD_SEAT = 116;
+  var RD_REACH_MIN = 84;
+  var RD_REACH_MAX = 112;
+  var RD_WIDEN_MAX = 3;
+  var RD_HOLD_MS = 240;
+
+  function rdLadderIndex(secs) {
+    var out = 0;
+    for (var i = 0; i < RD_LADDER.length; i++) if (secs >= RD_LADDER[i].at) out = i;
+    return out;
+  }
+
+  function rdJourneyIndex(stage) {
+    switch (stage) {
+      case 'assigned': case 'en_route': return 0;
+      case 'arrived': return 1;
+      case 'in_progress': return 2;
+      case 'completed': case 'awaiting_payment': case 'paid': case 'closed': return 3;
+      default: return -1;
+    }
+  }
+
+  /** Should this booking open on the ring rather than on the details? */
+  function radialDue(code, d) {
+    if (!d || state.handedOver[code] || d.stage === 'cancelled') return false;
+    var hasWorker = !!(d.assignedWorker && d.assignedWorker.name);
+    if (d.stage === 'requested') return true;
+    return hasWorker && RD_RING_STAGES.indexOf(d.stage) !== -1;
+  }
+
+  /** A negative delay off the wall clock, so a loop redrawn by a poll carries
+      on in phase. `frac` shifts it: a chip at `frac` of the way round peaks
+      exactly when the beam's leading edge reaches it. */
+  function rdPhase(frac) {
+    var p = (Date.now() - (frac || 0) * RD_SWEEP_MS) % RD_SWEEP_MS;
+    return '-' + Math.round(p) + 'ms';
+  }
+
+  /** Where a point `r` units out at `deg` sits on the stage, in percent. */
+  function rdAt(deg, r) {
+    var a = deg * Math.PI / 180;
+    return {
+      x: 50 + Math.cos(a) * r / RD_STAGE * 100,
+      y: 50 + Math.sin(a) * r / RD_STAGE * 100,
+    };
+  }
+
+  function rdName(c) {
+    return [c && c.firstName, c && c.lastName].filter(Boolean).join(' ').trim() || 'Professional';
+  }
+  function rdShort(c) { return String((c && c.lastName) || rdName(c).split(/\s+/).pop() || '').trim(); }
+  function rdInitials(name) {
+    var p = String(name || '').trim().split(/\s+/).filter(Boolean);
+    var a = (p[0] || '').charAt(0);
+    var b = p.length > 1 ? p[p.length - 1].charAt(0) : '';
+    return (a + b).toUpperCase() || '?';
+  }
+
+  /* The four marks and the arc filled to where the job has got to. */
+  function rdJourneySvg(at) {
+    var c = RD_STAGE / 2;
+    var r = 130 * 0.86;
+    var circ = 2 * Math.PI * r;
+    var frac = at < 0 ? 0 : Math.min(1, (at + 1) / RD_JOURNEY.length);
+    var marks = RD_JOURNEY.map(function (s, i) {
+      var a = -Math.PI / 2 + (i * 2 * Math.PI) / RD_JOURNEY.length;
+      var cls = i < at ? 'is-past' : i === at ? 'is-live' : '';
+      return '<circle class="rd-mark ' + cls + '" cx="' + (c + Math.cos(a) * r).toFixed(1) +
+        '" cy="' + (c + Math.sin(a) * r).toFixed(1) + '" r="9" />';
+    }).join('');
+    return '<svg class="rd-journey" viewBox="0 0 ' + RD_STAGE + ' ' + RD_STAGE + '" aria-hidden="true">' +
+      '<circle class="rd-track" cx="' + c + '" cy="' + c + '" r="' + r.toFixed(1) + '" />' +
+      '<circle class="rd-arc" cx="' + c + '" cy="' + c + '" r="' + r.toFixed(1) + '" ' +
+        'stroke-dasharray="' + (frac * circ).toFixed(1) + ' ' + circ.toFixed(1) + '" ' +
+        'transform="rotate(-90 ' + c + ' ' + c + ')" />' +
+      marks +
+    '</svg>';
+  }
+
+  function radialView(code, d) {
+    var worker = d.assignedWorker && d.assignedWorker.name ? d.assignedWorker : null;
+    var taken = state.rdTaken && state.rdTaken.code === code ? state.rdTaken.pick : null;
+    var face = worker || (taken
+      ? { name: rdName(taken), profession: taken.profession, photoUrl: taken.photoUrl }
+      : null);
+    var shortlist = (d.candidates || []).slice(0, 2);
+    var choosing = !face && shortlist.length > 0;
+    var searching = d.searching !== false;
+    var hunting = !face && !choosing;
+    var cat = d.serviceCategory || 'Your booking';
+    var names = (d.services && d.services.length ? d.services : [d.service || cat])
+      .map(function (s) { return typeof s === 'string' ? s : (s && s.name); })
+      .filter(Boolean);
+    var since = d.createdAt ? Date.parse(d.createdAt) : NaN;
+    var secs = isFinite(since) ? Math.max(0, Math.round((Date.now() - since) / 1000)) : 0;
+    var at = rdJourneyIndex(d.stage);
+    if (hunting) state.rdWatched[code] = true;
+
+    /* THE REACH STEPS OUTWARD with the search, sprung from what was last
+       drawn. It starts tight and grows to REACH_MAX, never past it: the app's
+       first version grew outward from full size and pushed every service off
+       the side of the phone. */
+    var step = hunting && searching ? Math.min(rdLadderIndex(secs), RD_WIDEN_MAX) : RD_WIDEN_MAX;
+    var reach = (RD_REACH_MIN + (step * (RD_REACH_MAX - RD_REACH_MIN)) / RD_WIDEN_MAX) / RD_REACH_MAX;
+    var from = state.rdReach[code] == null ? reach : state.rdReach[code];
+    state.rdReach[code] = reach;
+
+    var lastName = face ? (String(face.name).trim().split(/\s+/).pop() || face.name) : '';
+    var status;
+    var detail = '';
+    /* HOW FAR AWAY, while they are on the road. The ring took this stage over
+       from the tracker, and the tracker's ledger was where "about 18 min away"
+       lived: without this line the one thing a client at home is waiting to
+       know went with it. Gold, because it is the live figure (rule 4). */
+    var eta = '';
+    if (face) {
+      status = at >= 0 ? RD_JOURNEY[at].label : lastName + ' is on this job';
+      detail = face.profession || '';
+      if (d.stage === 'en_route' && d.travel && d.travel.line) {
+        eta = d.travel.line + (d.travel.startedAt ? ' · set off ' + P.clockOf(d.travel.startedAt) : '');
+      }
+    } else if (choosing) {
+      status = shortlist.length > 1 ? 'Two professionals are free' : 'One professional is free';
+      detail = 'Hold a face, slide it to the middle.';
+    } else if (searching) {
+      status = RD_LADDER[rdLadderIndex(secs)].line;
+    } else {
+      status = 'No one free right now';
+      detail = 'We will keep looking and tell you.';
+    }
+    var cancellable = ['requested', 'assigned', 'en_route', 'arrived'].indexOf(d.stage) !== -1;
+
+    var h = '<div class="rd" data-rd="' + esc(code) + '">';
+    h += '<div class="detail-head is-nav rd-nav">' +
+      '<button class="icon-btn" data-back="bookings" aria-label="Back to bookings">' +
+        icon('i-back') + '</button></div>';
+    h += '<div class="rd-mid">';
+    h += '<div class="rd-code">' + esc(code) + '</div>';
+    h += '<div class="rd-stage' + (hunting ? ' is-hunting' : '') + '">';
+
+    /* ── The orbit and the beam ── */
+    if (hunting) {
+      h += '<div class="rd-reach" style="--rd-from:' + from.toFixed(4) +
+          ';--rd-to:' + reach.toFixed(4) + '">' +
+        '<div class="rd-orbit"></div>' +
+        '<div class="rd-beam" style="animation-delay:' + rdPhase(0) + '"></div>' +
+      '</div>';
+
+      /* ── The services, and the beam reading them ── */
+      var ANG = { 1: [-90], 2: [-130, -50], 3: [-90, -160, -20] };
+      var angs = ANG[Math.min(names.length, 3)] || ANG[3];
+      names.slice(0, 3).forEach(function (n, i) {
+        var deg = angs[i];
+        var p = rdAt(deg, RD_REACH_MAX);
+        var hit = ((((deg + 90) % 360) + 360) % 360) / 360;
+        var x = Math.abs(Math.cos((deg * Math.PI) / 180) * RD_REACH_MAX);
+        var maxW = Math.min(156, 2 * (RD_STAGE / 2 - x - 6));
+        h += '<span class="rd-chip" style="left:' + p.x.toFixed(2) + '%;top:' + p.y.toFixed(2) +
+            '%;max-width:' + ((maxW / RD_STAGE) * 100).toFixed(2) + '%">' +
+          '<span class="rd-chip-t">' + esc(n) + '</span>' +
+          '<span class="rd-chip-lit" aria-hidden="true" style="animation-delay:' + rdPhase(hit) + '">' +
+            '<span class="rd-chip-t">' + esc(n) + '</span></span>' +
+        '</span>';
+      });
+    }
+
+    /* ── The journey, once there is somebody ── */
+    if (face) h += rdJourneySvg(at);
+
+    /* ── The orb: the category, then the face ── */
+    h += '<div class="rd-orb' + (face ? ' is-face' : '') + (choosing ? ' is-open' : '') + '">';
+    if (face) {
+      h += face.photoUrl
+        ? '<img class="rd-photo" src="' + esc(face.photoUrl) + '" alt="" />'
+        : '<span class="rd-initials">' + esc(rdInitials(face.name)) + '</span>';
+    } else {
+      var lean = hunting ? ' style="animation-delay:' + rdPhase(0) + '"' : '';
+      h += '<span class="rd-glyph' + (hunting ? ' is-leaning' : '') + '">' +
+        '<span class="rd-glyph-depth"' + lean + '>' + icon(catIcon(cat)) + '</span>' +
+        '<span class="rd-glyph-face"' + lean + '>' + icon(catIcon(cat)) + '</span>' +
+      '</span>';
+    }
+    h += '</div>';
+
+    /* ── The shortlist: two faces, each picked up and slid in ── */
+    if (choosing) {
+      var off = (RD_SEAT / RD_STAGE) * 100;
+      shortlist.forEach(function (c, i) {
+        var sx = shortlist.length === 1 ? 50 : (i === 0 ? 50 - off : 50 + off);
+        var sy = shortlist.length === 1 ? 50 - off : 50;
+        var rating = typeof c.rating === 'number' ? Number(c.rating).toFixed(1) : 'New';
+        h += '<button type="button" class="rd-cand" data-rd-cand="' + esc(c.id) + '" ' +
+            'style="left:' + sx.toFixed(2) + '%;top:' + sy.toFixed(2) + '%" ' +
+            'aria-label="' + esc(rdName(c) + (c.profession ? ', ' + c.profession : '') + ', ' +
+              (rating === 'New' ? 'no rating yet' : 'rated ' + rating) +
+              '. Hold, then slide into the middle to choose. Or press Enter.') + '">' +
+          (c.photoUrl
+            ? '<img class="rd-photo" src="' + esc(c.photoUrl) + '" alt="" />'
+            : '<span class="rd-cand-initials">' + esc(rdInitials(rdName(c))) + '</span>') +
+          '<span class="rd-cand-name">' + esc(rdShort(c)) + '</span>' +
+          '<span class="rd-cand-meta">' + icon('i-star', 'rd-star') + esc(rating) + '</span>' +
+        '</button>';
+      });
+    }
+    h += '</div>'; // .rd-stage
+
+    /* The slot under the drawing, occupied or not, so the line below it never
+       jumps when the best news on the screen arrives. */
+    h += '<div class="rd-slot">' +
+      (face
+        ? '<div class="rd-pro">' + esc(face.name) + '</div>' +
+          '<div class="rd-svcs">' + esc(names.join(' · ')) + '</div>'
+        : choosing
+          ? '<div class="rd-svcs">' + esc(names.join(' · ')) + '</div>'
+          : '<div class="rd-cat">' + esc(cat) + '</div>') +
+    '</div>';
+    h += '<div class="rd-status" aria-live="polite">' + esc(status) +
+      (hunting && searching ? '<span class="rd-dots" aria-hidden="true"><i></i><i></i><i></i></span>' : '') +
+    '</div>';
+    if (eta) h += '<div class="rd-eta">' + esc(eta) + '</div>';
+    if (detail) h += '<div class="rd-detail">' + esc(detail) + '</div>';
+    if (state.rdHint) h += '<div class="rd-hint" aria-live="polite">' + esc(state.rdHint) + '</div>';
+    if (state.rdNotice) h += '<div class="rd-notice" aria-live="polite">' + esc(state.rdNotice) + '</div>';
+    h += '</div>'; // .rd-mid
+
+    h += '<div class="rd-foot">' +
+      '<button type="button" class="btn btn-quiet" data-rd-details="' + esc(code) + '">See what you booked</button>' +
+      (!face && cancellable
+        ? '<button type="button" class="btn btn-quiet rd-quiet" data-rd-cancel="' + esc(code) + '">Cancel this booking</button>'
+        : '') +
+    '</div>';
+    return h + '</div>';
+  }
+
+  /**
+   * Choose a shortlisted professional.
+   *
+   * THE FACE GOES INTO THE ORB AT ONCE, before the server answers, so the drop
+   * is the end of the gesture rather than the start of a wait. The server
+   * re-runs the search before agreeing, because the list on screen was built
+   * up to five seconds ago and the person picked may have taken another job.
+   *
+   * EMAIL, NEVER PHONE: the assigned worker holds the tracking code AND is
+   * shown the client's phone number on their own screen.
+   */
+  function chooseCandidate(code, workerId) {
+    var d = state.detail[code] || {};
+    var pick = (d.candidates || []).filter(function (c) { return String(c.id) === String(workerId); })[0];
+    var email = String((state.client && state.client.email) || '').trim();
+    if (!pick) return;
+    if (!email) {
+      state.rdNotice = 'Add your email in your profile to choose a professional.';
+      render();
+      return;
+    }
+    state.rdTaken = { code: code, pick: pick };
+    state.rdNotice = null;
+    state.rdHint = null;
+    render();
+    api('POST', '/api/contact/track/' + encodeURIComponent(code) + '/choose',
+      { workerId: String(workerId), email: email })
+      .then(function () { return loadDetail(code); })
+      .then(function () { state.rdTaken = null; render(); })
+      .catch(function (err) {
+        state.rdTaken = null;
+        var why = String((err && err.code) || '');
+        state.rdNotice = why === 'worker_taken'
+          ? 'They have just taken another job. Pick the other one.'
+          : why === 'worker_ineligible'
+            ? 'They are no longer free for this booking. Pick the other one.'
+            : why === 'booking_not_choosable'
+              ? 'This booking already has a professional.'
+              : (err && err.message) || 'Could not choose that professional.';
+        loadDetail(code).then(render, render);
+      });
+  }
+
+  /** The same choice for somebody who cannot drag: a keyboard, a switch. */
+  function confirmCandidate(code, workerId) {
+    var d = state.detail[code] || {};
+    var c = (d.candidates || []).filter(function (x) { return String(x.id) === String(workerId); })[0];
+    if (!c) return;
+    var rating = typeof c.rating === 'number' ? Number(c.rating).toFixed(1) + ' stars' : 'New on EBUTECH';
+    sheet({
+      title: 'Choose ' + rdName(c) + '?',
+      text: [c.profession, rating, (c.jobsCompleted || 0) + ' jobs done'].filter(Boolean).join('. ') + '.',
+      confirm: 'Choose ' + (c.firstName || 'them'),
+      cancel: 'Not yet',
+    }).then(function (v) { if (v !== null) chooseCandidate(code, workerId); });
+  }
+
+  /**
+   * Cancel a booking from the account.
+   *
+   * The website had no way to do this at all, which the app has always had. A
+   * client who booked the wrong address had to telephone.
+   */
+  function cancelBooking(code) {
+    var c = state.client || {};
+    var d = state.detail[code] || {};
+    var hasWorker = !!(d.assignedWorker && d.assignedWorker.name);
+    var contact = c.email ? { email: c.email } : (c.phone ? { phone: c.phone } : null);
+    if (!contact) { toast('Add your email in your profile first.', 'error'); return; }
+    sheet({
+      title: 'Cancel this booking?',
+      text: hasWorker
+        ? 'A professional has already been assigned. Cancelling now lets them take another job, and you can rebook whenever you are ready.'
+        : 'You can rebook at any time.',
+      input: true,
+      placeholder: 'Why are you cancelling? (optional)',
+      confirm: 'Cancel booking',
+      cancel: 'Keep it',
+      danger: true,
+    }).then(function (reason) {
+      if (reason === null) return;
+      var body = Object.assign({}, contact, reason ? { reason: reason } : {});
+      api('POST', '/api/contact/track/' + encodeURIComponent(code) + '/cancel', body)
+        .then(function () {
+          toast('Booking cancelled.', 'ok');
+          state.handedOver[code] = true;
+          return loadDetail(code);
+        })
+        .then(function () { loadBookings(); render(); })
+        .catch(function (err) { toast((err && err.message) || 'Could not cancel that booking.', 'error'); });
+    });
+  }
+
+  /* ── Hold and slide ──────────────────────────────────────────────────────
+     A tap alone does nothing on purpose: choosing who comes to your house
+     should take a deliberate movement, not a mis-tap. Pointer events, so the
+     same code serves a mouse and a thumb. */
+  var rdDrag = null;
+  function rdPointerDown(e) {
+    var el = e.target.closest && e.target.closest('[data-rd-cand]');
+    if (!el || e.button > 0) return;
+    e.preventDefault();
+    var g = {
+      el: el,
+      id: el.getAttribute('data-rd-cand'),
+      code: (el.closest('[data-rd]') || {}).getAttribute
+        ? el.closest('[data-rd]').getAttribute('data-rd') : state.param,
+      x0: e.clientX,
+      y0: e.clientY,
+      held: false,
+    };
+    g.timer = setTimeout(function () {
+      if (rdDrag !== g) return;
+      g.held = true;
+      state.rdDragging = true;
+      el.classList.add('is-held');
+      /* They have learned it: the "hold the face" line goes now, by hand
+         rather than by render, which would destroy the face under the thumb. */
+      if (state.rdHint) {
+        state.rdHint = null;
+        var hint = document.querySelector('.rd-hint');
+        if (hint) hint.remove();
+      }
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* optional */ }
+    }, RD_HOLD_MS);
+    rdDrag = g;
+    try { el.setPointerCapture(e.pointerId); } catch (x) { /* optional */ }
+  }
+  function rdPointerMove(e) {
+    if (!rdDrag || !rdDrag.held) return;
+    rdDrag.el.style.setProperty('--rd-dx', (e.clientX - rdDrag.x0) + 'px');
+    rdDrag.el.style.setProperty('--rd-dy', (e.clientY - rdDrag.y0) + 'px');
+  }
+  function rdPointerUp() {
+    var g = rdDrag;
+    if (!g) return;
+    rdDrag = null;
+    clearTimeout(g.timer);
+    state.rdDragging = false;
+    if (!g.held) {
+      /* A TAP, NOT A HOLD: somebody choosing the only way a face on a screen
+         has ever worked. They are told how, rather than nothing happening. */
+      state.rdHint = 'Hold the face, then slide it to the middle.';
+      render();
+      setTimeout(function () {
+        if (!state.rdHint) return;
+        state.rdHint = null;
+        if (state.view === 'booking' && !state.rdDragging) render();
+      }, 4000);
+      return;
+    }
+    var stage = g.el.closest('.rd-stage');
+    var sr = stage.getBoundingClientRect();
+    var fr = g.el.getBoundingClientRect();
+    var k = sr.width / RD_STAGE;
+    var dist = Math.hypot(
+      (fr.left + fr.width / 2) - (sr.left + sr.width / 2),
+      (fr.top + fr.height / 2) - (sr.top + sr.height / 2));
+    /* The CENTRE of the face inside the orb, plus a little: the target
+       somebody is actually aiming at. */
+    if (dist <= (RD_HUB / 2 + RD_CAND / 4) * k) {
+      chooseCandidate(g.code, g.id);
+    } else {
+      g.el.classList.remove('is-held');
+      g.el.style.removeProperty('--rd-dx');
+      g.el.style.removeProperty('--rd-dy');
+      if (state.rdPending) { state.rdPending = false; render(); }
+    }
+  }
+
   function viewBooking() {
     var code = state.param;
     var d = state.detail[code];
-    /* A NAV BAR: the arrow on the left edge, the title CENTRED on the screen.
-       It used to sit beside the arrow, which centres it on whatever is left
-       over rather than on the page. The code moves out of here entirely — it
-       is on the job card below with a copy button, where it is a thing you
-       take rather than a subtitle. */
-    /* THE TITLE IS WHAT YOU ARE LOOKING AT, not where you came from. It read
-       "Bookings" on every stage of every booking — the name of the LIST, on
-       the detail screen the list opens. A header that says the same word on
-       nine different screens tells you nothing about any of them, and it is
-       the first line on the page.
-
-       It falls back to "Booking" only for the frame before the fetch lands,
-       where the service is not known yet; the loading state below is what is
-       actually on screen at that moment. */
-    var title = (d && (d.service || d.serviceCategory)) || 'Booking';
+    /* A NAV BAR, AS IN THE APP: the arrow on the left edge and "Bookings"
+       centred, because the row names where back goes. What you are looking at
+       is the masthead right under it, in type three times the size. This used
+       to put the service in the bar instead; with the masthead below it that
+       said the same words twice in the first hundred pixels. */
     var h = '<div class="detail-head is-nav">' +
       '<button class="icon-btn" data-back="bookings" aria-label="Back to bookings">' +
         icon('i-back') + '</button>' +
-      '<div class="h1 detail-title">' + esc(title) + '</div>' +
+      '<div class="h1 detail-title">Bookings</div>' +
     '</div>';
 
     if (state.detailError) return h + errorBlock(state.detailError, 'data-retry-detail');
     if (!d) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+
+    /* THE RING FIRST, as in the app: from the moment a booking is made until
+       the work is under way, this screen is the drawing. The details are one
+       tap away ("See what you booked") and the ring one tap back. */
+    if (radialDue(code, d)) return radialView(code, d);
 
     var cancelled = d.stage === 'cancelled';
     var remote = !!d.isRemote;
     var journey = journeyFor(remote);
     var idx = journeyIndex(d.stage, remote);
 
-    /* ABOVE THE JOB CARD, not below it. This is the one block on the screen
-       that stops the job: a client who scrolls past the status ledger to find
-       out why nobody has set off is a client who rings instead. */
-    if (!cancelled) h += adjustBlock(code, d);
-
-    h += '<div class="card">' +
-      '<div class="job-head">' +
-        '<div style="min-width:0">' +
-          '<div class="job-service">' + esc(d.service || d.serviceCategory || 'Service request') + '</div>' +
-          '<div class="job-meta">' + esc(d.serviceCategory || '') +
-            (d.state ? ' · ' + esc(d.state) : '') + '</div>' +
-        '</div>' +
+    /* ── The masthead, the app's: the category in gold over the service in
+       large type, then the stage and the code you copy. */
+    h += '<div class="bk-head">' +
+      (d.serviceCategory ? '<div class="eyebrow is-accent is-sm">' + esc(d.serviceCategory) + '</div>' : '') +
+      '<div class="bk-title job-service">' + esc(d.service || d.serviceCategory || 'Service request') + '</div>' +
+      '<div class="bk-status">' +
         stagePill(d.stage) +
+        /* THE CODE IS THE THING PEOPLE ARE ASKED FOR, by support, by the
+           tracker, as a bank reference, and retyping it is how an O becomes a
+           0. One tap copies it, through the same `data-copy` handler the
+           virtual account number uses. */
+        '<button class="code-copy" data-copy="' + esc(code || '') + '" ' +
+            'aria-label="Copy booking code ' + esc(code || '') + '">' +
+          '<span class="code-copy-t">' + esc(code || '') + '</span>' +
+          icon('i-copy') +
+        '</button>' +
       '</div>' +
-      /* THE CODE IS THE THING PEOPLE ARE ASKED FOR — by support, by the
-         tracker, as a bank reference — and it could only be read off the
-         screen and retyped, which is how an O becomes a 0. One tap copies it,
-         through the same `data-copy` handler the virtual account number uses.
-         It sits here rather than in the nav bar because it belongs to this
-         booking, not to the screen. */
-      '<button class="code-copy" data-copy="' + esc(code || '') + '" ' +
-          'aria-label="Copy booking code ' + esc(code || '') + '">' +
-        '<span class="code-copy-t">' + esc(code || '') + '</span>' +
-        icon('i-copy') +
-      '</button>' +
       (d.appointmentDate
-        ? '<div class="job-rows"><div class="job-row"><span class="lbl">Scheduled</span>' +
-          '<span class="val">' + esc(fmtDate(d.appointmentDate)) + '</span></div></div>'
+        ? '<div class="bk-when">Scheduled ' + esc(fmtDate(d.appointmentDate)) + '</div>'
+        : '') +
+      (d.stage === 'requested' && !(d.assignedWorker && d.assignedWorker.name)
+        ? '<button type="button" class="btn btn-quiet rd-back" data-rd-watch="' + esc(code) + '">' +
+            icon('i-spark') + ' Watch the search</button>'
         : '') +
     '</div>';
+
+    /* ── THREE TABS, BECAUSE THIS SCREEN HAD THREE JOBS ─────────────────────
+       The work, the money, and help, as in the app. Stacked, they made one
+       scroll long enough that the bill sat under the whole status record and
+       the complaint form under the bill. Nobody picked one yet means the
+       booking decides: Payment when money is owed, the job otherwise. The
+       gold dot is the one gold mark the tabs carry, and it means owed. */
+    var owed = bookingOwes(d);
+    var tab = state.bookingTab[code] || (owed ? 'pay' : 'job');
+    h += '<div class="stabs" role="tablist">' + [
+      ['job', 'Job'], ['pay', 'Payment'], ['help', 'Help'],
+    ].map(function (t) {
+      var on = t[0] === tab;
+      return '<button type="button" class="stab' + (on ? ' is-on' : '') + '" role="tab" ' +
+          'aria-selected="' + (on ? 'true' : 'false') + '" data-btab="' + t[0] + '" data-code="' + esc(code) + '">' +
+          esc(t[1]) + (t[0] === 'pay' && owed ? '<span class="stab-dot" aria-label="something is owed"></span>' : '') +
+        '</button>';
+    }).join('') + '</div>';
+
+    h += '<div class="bk-body">';
+
+    if (tab === 'job') {
+      /* The price change first: it blocks the job, so it outranks everything
+         on this tab. Then the code at the door, the record, the person. */
+      if (!cancelled) h += adjustBlock(code, d);
+      h += arrivalSection(code, d, remote);
 
     // The journey. A cancelled booking gets a plain statement instead — walking
     // someone through steps that will never happen is worse than saying so.
@@ -1850,7 +2387,11 @@
          only thing on it: a client who has just booked and wants to know what
          happens next. The rule is the one that was asked for — it folds when
          the job is done and the money comes into view. */
-      var openDefault = FINISHED_STAGES.indexOf(d.stage) === -1;
+      /* OPEN AT EVERY STAGE NOW. It folded once the work was done because the
+         bill sat directly under it; the bill has its own tab now (see the
+         tabs below), so folding bought nothing and left a finished job's Job
+         tab nearly empty. It still folds on a tap. Same rule as the app. */
+      var openDefault = true;
       var open = state.statusOpen[code] === undefined ? openDefault : state.statusOpen[code];
 
       h += '<div class="card card-status' + (open ? ' is-open' : '') + '">' +
@@ -1956,131 +2497,197 @@
       }  // end: the ledger only renders while Status is open
     }
 
-    /* The professional — the face and the code the customer checks at the door.
-       ONLY WHILE ONE IS WORKING ON THIS. Everything in this card is about a
-       person who is on their way, at the door, or in the room: recognising
-       them, checking their ID against them, calling them. Once the work is
-       finished none of that is true any more, and the two blocks that still
-       name them — the rating card and "Book … again" — carry the name where
-       it is actually needed. See the note by `working()`. */
-    if (d.assignedWorker && d.assignedWorker.name && working({ stage: d.stage })) {
-      var w = d.assignedWorker;
-      h += '<div class="card">' +
-        '<div class="group-title" style="margin:0 0 12px 0">Your professional</div>' +
-        '<div class="worker-row">' +
-          avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-lg worker-photo') +
-          '<div style="flex:1;min-width:0">' +
-            '<div class="row-label">' + esc(w.name) + '</div>' +
-            (w.profession ? '<div class="row-hint">' + esc(w.profession) + '</div>' : '') +
-            (w.rating && w.rating.count
-              ? '<div class="row-hint">' + icon('i-star', 'inline-ic') + ' ' +
-                esc(Number(w.rating.avg).toFixed(1)) + ' (' + esc(w.rating.count) + ')</div>'
-              : '') +
+      if (d.assignedWorker && d.assignedWorker.name && working({ stage: d.stage })) {
+        var w = d.assignedWorker;
+        h += '<div class="card">' +
+          '<div class="group-title" style="margin:0 0 12px 0">Your professional</div>' +
+          '<div class="worker-row">' +
+            avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-lg worker-photo') +
+            '<div style="flex:1;min-width:0">' +
+              '<div class="row-label">' + esc(w.name) + '</div>' +
+              (w.profession ? '<div class="row-hint">' + esc(w.profession) + '</div>' : '') +
+              (w.rating && w.rating.count
+                ? '<div class="row-hint">' + icon('i-star', 'inline-ic') + ' ' +
+                  esc(Number(w.rating.avg).toFixed(1)) + ' (' + esc(w.rating.count) + ')</div>'
+                : '') +
+            '</div>' +
           '</div>' +
-        '</div>' +
-        /* The ID goes one step before the card does. It is a door check —
-           "ask to see this before you let anyone in" — so it is spent the
-           moment work starts, and leaving it up turns an instruction into
-           decoration. See `checkable()`. */
-        (w.verificationCode && checkable({ stage: d.stage })
-          ? '<div class="verify-box">' +
-              '<div class="small faint">Their EBUTECH ID</div>' +
-              '<div class="verify-code">' + esc(w.verificationCode) + '</div>' +
-              // Nobody is coming to the door on a remote job, so the warning
-              // that belongs on one would just be noise.
-              '<p class="hint">' + (remote
-                ? 'Their EBUTECH identity, if you want to check who you are dealing with.'
-                : 'Ask to see this before you let anyone in. It must match.') + '</p>' +
-            '</div>'
-          : '') +
-        /* Calling used to be offered through `awaiting_payment` too, which is
-           the one stage where a client most wants to ring somebody and the one
-           where they must not: the work is done, the money is owed to EBUTECH,
-           and a phone call about a bill between a client and a professional is
-           exactly the conversation the payment flow exists to prevent. The
-           card no longer renders at all by then, and this is the second lock
-           on it. */
-        (w.phone && working({ stage: d.stage })
-          ? '<a class="btn btn-quiet" style="margin-top:12px" href="tel:' + esc(w.phone) + '">' +
-            icon('i-phone') + ' Call ' + esc(w.name.split(' ')[0]) + '</a>'
-          : '') +
-      '</div>';
+          /* The ID goes one step before the card does. It is a door check —
+             "ask to see this before you let anyone in" — so it is spent the
+             moment work starts, and leaving it up turns an instruction into
+             decoration. See `checkable()`. */
+          (w.verificationCode && checkable({ stage: d.stage })
+            ? '<div class="verify-box">' +
+                '<div class="small faint">Their EBUTECH ID</div>' +
+                '<div class="verify-code">' + esc(w.verificationCode) + '</div>' +
+                // Nobody is coming to the door on a remote job, so the warning
+                // that belongs on one would just be noise.
+                '<p class="hint">' + (remote
+                  ? 'Their EBUTECH identity, if you want to check who you are dealing with.'
+                  : 'Ask to see this before you let anyone in. It must match.') + '</p>' +
+              '</div>'
+            : '') +
+          /* Calling used to be offered through `awaiting_payment` too, which is
+             the one stage where a client most wants to ring somebody and the one
+             where they must not: the work is done, the money is owed to EBUTECH,
+             and a phone call about a bill between a client and a professional is
+             exactly the conversation the payment flow exists to prevent. The
+             card no longer renders at all by then, and this is the second lock
+             on it. */
+          (w.phone && working({ stage: d.stage })
+            ? '<a class="btn btn-quiet" style="margin-top:12px" href="tel:' + esc(w.phone) + '">' +
+              icon('i-phone') + ' Call ' + esc(w.name.split(' ')[0]) + '</a>'
+            : '') +
+        '</div>';
+      }
+
+      h += chatLink(code, d);
+
+      // Rate. The rating form is HERE now; it used to be a link to
+      // the public tracker, which is a strange place to send somebody who is
+      // already signed in and looking at the job they want to rate.
+      if (d.rateable && !d.rated) h += rateCard(code);
+      /* THE STARS THEY GAVE, as the app shows them: a rating is a record of
+         this booking, and "thank you" said nothing about what was recorded. */
+      if (d.rated) {
+        var given = Math.max(0, Math.min(5, Number(d.reviewStars) || 0));
+        h += '<div class="card">' +
+          '<div class="group-title" style="margin:0 0 6px 0">Your rating</div>' +
+          '<div class="bk-stars" aria-label="' + given + ' of 5 stars">' +
+            new Array(given + 1).join('★') + new Array(5 - given + 1).join('☆') + '</div>' +
+        '</div>';
+      }
     }
 
-    h += arrivalSection(code, d, remote);
-    h += chatLink(code, d);
+    if (tab === 'pay') {
+      /* WHAT IT WAS EXPECTED TO COST, then WHAT WAS ASKED FOR SINCE, then the
+         bill: the order the money happened in. */
+      var payShown = h.length;
+      if (!cancelled) h += estimateBlock(d);
+      h += workRequestsBlock(code, d);
+      /* What the money is made of, above the payment block: the SAME markup
+         the professional fills in on their side, so the two cannot differ. */
+      h += priceBlock(d);
 
-    /* WHAT IT WAS EXPECTED TO COST, then WHAT WAS ASKED FOR SINCE, then the
-       bill. That is the order the money happened in, and the order a client
-       reads it in: an estimate is a promise, a request is a change to it, and
-       the payment block is what is actually owed. */
-    if (!cancelled) h += estimateBlock(d);
-    h += workRequestsBlock(code, d);
+      /* Payment. NOT ON A CANCELLED BOOKING, unless it was already paid — an
+         outstanding request on a cancelled job would put a "Make payment" button
+         under the words "Nothing further will happen on it", which is how a
+         client ends up paying for work nobody is going to do. A payment already
+         taken stays visible: that one they need, for the receipt. */
+      if (d.payment && d.payment.status && d.payment.status !== 'none'
+          && (!cancelled || d.payment.status === 'paid')) {
+        var paid = d.payment.status === 'paid';
+        /* THE TOTAL ONCE. When the price block above has drawn the bill, its
+           Total line IS the amount, and saying "₦25,000, payment requested"
+           again under it is the same fact twice, as the app learnt. The
+           amount stays for a bill with no breakdown, where nothing above has
+           said it. Paid, with a breakdown, there is nothing left to add: the
+           receipt is in the bar. */
+        var priced = !!priceBlock(d);
+        if (paid && priced) { /* the breakdown and the bar say it all */ } else {
+        h += '<div class="card">' +
+          (priced ? '' :
+            '<div class="group-title" style="margin:0 0 8px 0">Payment</div>' +
+            '<div class="pay-amount">' + esc(naira(d.payment.amount)) + '</div>' +
+            '<div class="small ' + (paid ? '' : 'dim') + '" style="' + (paid ? 'color:var(--success)' : '') + '">' +
+              (paid ? 'Paid. Thank you.' : 'Payment requested.') + '</div>') +
+          // Pay HERE, not on the public tracker. This used to be a link to
+          // /track, which threw a signed-in client out of their account to do
+          // the single most important thing on it — and the account already has
+          // every field it needs, because it loads the same tracker payload.
+          (!paid
+            ? payDetails(d.payment, code) +
+              '<p class="hint" style="margin-top:10px">EBUTECH collects every payment. ' +
+              'Never pay a professional directly, and never send money to anyone who ' +
+              'contacts you claiming to be from EBUTECH.</p>'
+            // Paid with no breakdown: the amount above is the record, and the
+            // receipt (a new tab, so the account survives reading it) is in
+            // the bar.
+            : '') +
+        '</div>';
+        }
+      }
 
-    /* WHAT THE MONEY IS MADE OF, above the payment block rather than inside it.
-       A client asked to pay ₦56,000 with no breakdown has to take the number on
-       trust, and the one question they always have — what am I paying for? —
-       had no answer on this screen. It is the SAME markup the professional
-       fills in on their side (`.money-row` in portal.css), so the figures a
-       worker was shown as they typed and the figures their client is charged
-       cannot come apart. */
-    h += priceBlock(d);
-
-    /* Payment. NOT ON A CANCELLED BOOKING, unless it was already paid — an
-       outstanding request on a cancelled job would put a "Make payment" button
-       under the words "Nothing further will happen on it", which is how a
-       client ends up paying for work nobody is going to do. A payment already
-       taken stays visible: that one they need, for the receipt. */
-    if (d.payment && d.payment.status && d.payment.status !== 'none'
-        && (!cancelled || d.payment.status === 'paid')) {
-      var paid = d.payment.status === 'paid';
-      h += '<div class="card">' +
-        '<div class="group-title" style="margin:0 0 8px 0">Payment</div>' +
-        '<div class="pay-amount">' + esc(naira(d.payment.amount)) + '</div>' +
-        '<div class="small ' + (paid ? '' : 'dim') + '" style="' + (paid ? 'color:var(--success)' : '') + '">' +
-          (paid ? 'Paid. Thank you.' : 'Payment requested.') + '</div>' +
-        // Pay HERE, not on the public tracker. This used to be a link to
-        // /track, which threw a signed-in client out of their account to do
-        // the single most important thing on it — and the account already has
-        // every field it needs, because it loads the same tracker payload.
-        (!paid
-          ? payDetails(d.payment, code) +
-            '<p class="hint" style="margin-top:10px">EBUTECH collects every payment. ' +
-            'Never pay a professional directly, and never send money to anyone who ' +
-            'contacts you claiming to be from EBUTECH.</p>'
-          // The receipt is a server-rendered page with no API behind it, so it
-          // stays a link — but a NEW TAB, so the account survives reading it.
-          : '<a class="btn btn-quiet" style="margin-top:14px" target="_blank" rel="noopener noreferrer" ' +
-            'href="/receipt?code=' + encodeURIComponent(code) + '">' +
-            icon('i-receipt') + ' View receipt</a>') +
-      '</div>';
+      /* NOTHING TO PAY YET, said rather than left blank: an empty tab reads
+         as a screen that failed to load. */
+      if (h.length === payShown) {
+        h += '<div class="bk-empty">' +
+          '<div class="bk-empty-t">' + (cancelled ? 'Nothing to pay' : 'Nothing to pay yet') + '</div>' +
+          '<p class="hint">' + (cancelled
+            ? 'This booking was cancelled before anything was owed.'
+            : 'Your bill appears here once the work is done. You only ever pay EBUTECH.') + '</p>' +
+        '</div>';
+      }
     }
 
-    // Rate, and rebook. The rating form is HERE now; it used to be a link to
-    // the public tracker, which is a strange place to send somebody who is
-    // already signed in and looking at the job they want to rate.
-    if (d.rateable && !d.rated) h += rateCard(code);
-    if (d.rated) {
-      h += '<div class="card"><div class="row-label">' +
-        icon('i-star', 'inline-ic') + ' Thank you for rating this job</div></div>';
-    }
-    if (d.assignedWorker && d.assignedWorker.name && !isActive({ stage: d.stage }) && !cancelled) {
-      h += '<button class="btn btn-quiet" data-rebook="' + esc(code) + '" ' +
-        'data-rebook-name="' + esc(d.assignedWorker.name) + '">' +
-        icon('i-repeat') + ' Book ' + esc(d.assignedWorker.name.split(' ')[0]) + ' again</button>';
+    if (tab === 'help') {
+      h += reportBlock(code, d);
+      /* A PERSON, as well as a form. Somebody with a question rather than a
+         complaint should not have to file a report to ask it. */
+      h += '<button class="row" data-go="care">' +
+        '<span class="row-icon">' + icon('i-chat') + '</span>' +
+        '<span class="row-body"><span class="row-label">Customer care</span>' +
+          '<span class="row-hint">A question about this booking</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
     }
 
-    /* LAST ON THE SCREEN, and quiet. See reportBlock. */
-    h += reportBlock(code, d);
+    h += '</div>';
 
-    /* THE ENDING, over the top of all of it, once. Last in the markup so it
-       paints above without needing a z-index argument, and OUTSIDE nothing:
-       the booking page underneath is complete and correct on its own, which is
-       what somebody sees the moment they close this. See jobDoneOverlay. */
+    /* ── The action bar, the app's: the one thing there is to DO, never a
+       scroll away. Pay, or book them again, gold; cancel or the receipt,
+       quiet. Not rendered at all when there is nothing to do. */
+    h += bookingBar(code, d);
+
+    /* THE ENDING, over the top of all of it, once. See jobDoneOverlay. */
     if (jobDoneDue(code, d)) h += jobDoneOverlay(code, d);
 
-    return h;
+    /* A FULL-HEIGHT COLUMN, so the bar sits at the foot of the screen on a
+       short tab as well as a long one. Sticky alone parks it straight under
+       the content, which on the Help tab is half way up the page. */
+    return '<div class="bk">' + h + '</div>';
   }
+
+  /** Money owed on this booking right now: the bill, or a request for more. */
+  function bookingOwes(d) {
+    var p = d && d.payment;
+    var bill = !!p && !!p.status && p.status !== 'paid' && p.status !== 'none' && d.stage !== 'cancelled';
+    var asked = (d && d.paymentRequests || []).some(function (r) { return r.status === 'awaiting_payment'; });
+    return bill || asked;
+  }
+
+  /* The sticky bar under the booking. ONE GOLD BUTTON: when EBUPAY covers the
+     bill it is the gold one in the Payment tab and the gateway steps down to
+     quiet here, as in the app's ActionBar. */
+  function bookingBar(code, d) {
+    var p = d.payment || {};
+    var cancelled = d.stage === 'cancelled';
+    var finished = d.stage === 'paid' || d.stage === 'closed';
+    var payNow = !cancelled && p.status && p.status !== 'paid' && p.status !== 'none'
+      && /^https:\/\//.test(String(p.checkoutUrl || '').trim());
+    var cancellable = ['requested', 'assigned', 'en_route', 'arrived'].indexOf(d.stage) !== -1;
+    var w = d.assignedWorker;
+    var out = '';
+    if (payNow) {
+      /* Paystack's own hosted page: card, transfer, USSD or bank, so the
+         button names none of them. */
+      out += '<a class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" target="_blank" ' +
+        'rel="noopener noreferrer" href="' + esc(String(p.checkoutUrl).trim()) + '">' +
+        '<span>Pay ' + esc(naira(p.amount)) + '</span>' + icon('i-arrow') + '</a>';
+    }
+    if (finished && w && w.name) {
+      out += '<button class="btn bk-pay" data-rebook="' + esc(code) + '" data-rebook-name="' + esc(w.name) + '">' +
+        '<span>Book ' + esc(w.name.split(' ')[0]) + ' again</span>' + icon('i-arrow') + '</button>';
+    }
+    if (finished) {
+      out += '<a class="bk-sub" target="_blank" rel="noopener noreferrer" ' +
+        'href="/receipt?code=' + encodeURIComponent(code) + '">View receipt</a>';
+    } else if (cancellable) {
+      out += '<button type="button" class="bk-sub" data-rd-cancel="' + esc(code) + '">Cancel this booking</button>';
+    }
+    return out ? '<div class="bk-bar">' + out + '</div>' : '';
+  }
+
 
 
   /* ── Paying, inside the account ───────────────────────────────────────────
@@ -2096,13 +2703,9 @@
        let it stand in for a virtual account Paystack has not issued yet, on
        the one screen where the client needs to be told to wait. */
     var out = '';
-    /* ONE GOLD BUTTON ON A SCREEN, and when the balance covers the bill it is
-       the EBUPAY one. Both rails were full-width gold, which is two equally
-       loud answers to "how do I pay" stacked eight inches apart — and gold in
-       this system means LIVE or OWED, not "a button". The gateway steps down
-       to the quiet treatment when EBUPAY is leading, and takes the gold back
-       when it is the only way to pay. */
-    var walletLeads = ebupayCovers(p);
+    /* ONE GOLD BUTTON ON A SCREEN: when the balance covers the bill it is the
+       EBUPAY one, and the gateway in the bar steps down to quiet (see
+       bookingBar, which asks ebupayCovers the same question). */
     if (p.virtualAccount && p.virtualAccount.accountNumber) {
       var v = p.virtualAccount;
       out += '<div class="pay-acct">' +
@@ -2119,20 +2722,14 @@
           '<span class="val">' + esc(v.accountName || 'EBUTECH') + '</span></div>' +
       '</div>';
     }
+    /* THE GATEWAY BUTTON MOVED TO THE BAR under the booking (bookingBar), as
+       in the app: the one thing there is to do, never a scroll away. What it
+       leads to is said here, beside the other ways to pay. "Pay by card" was
+       wrong about it: Paystack's page offers card, transfer, USSD and a bank
+       debit, and in Nigeria the card is the least of those. */
     if (p.checkoutUrl) {
-      /* Paystack's own hosted page, so this one genuinely does leave: a card
-         form must live on the processor's origin, never ours.
-
-         "PAY BY CARD" WAS WRONG ABOUT WHAT IS BEHIND IT. That page offers
-         card, bank transfer, USSD and a direct bank debit — and in Nigeria the
-         card is the least of those. Naming one method told a client without a
-         working card that this button was not for them, and sent them looking
-         for a route that was already on the other side of it. */
-      out += '<a class="btn' + (walletLeads ? ' btn-quiet' : '') +
-        '" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
-        'href="' + esc(p.checkoutUrl) + '">Make payment ' + icon('i-arrow') + '</a>' +
-        '<p class="hint" style="margin-top:8px">Card, transfer, USSD or bank. ' +
-          'Choose on the next screen.</p>';
+      out += '<p class="hint" style="margin-top:12px">Or pay below: ' +
+        'card, transfer, USSD or bank, chosen on the next screen.</p>';
     }
     if (!out) {
       out = '<p class="hint" style="margin-top:10px">Payment details are being prepared. ' +
@@ -2655,8 +3252,14 @@
     }
 
     if (state.reportOpen !== code) {
-      return h + '<button class="btn btn-quiet rep-open" data-report-open="' + esc(code) + '">' +
-        icon('i-flag') + ' Something went wrong with this job</button>';
+      /* A ROW, the app's Help tab draws the same two: an icon tile, what it
+         is, one line on what happens, a chevron. */
+      return h + '<button class="row rep-open" data-report-open="' + esc(code) + '">' +
+        '<span class="row-icon">' + icon('i-flag') + '</span>' +
+        '<span class="row-body"><span class="row-label">Something went wrong</span>' +
+          '<span class="row-hint">Tell EBUTECH and someone looks into it</span></span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
     }
 
     var loaded = state.reportKinds[code];
@@ -2722,16 +3325,33 @@
     var got = state.arrivalCode[code];
     var label = remote ? 'Your start code' : 'Your arrival code';
 
+    /* THE APP'S WORDS, in the app's order: a gold eyebrow, the news in large
+       type, one line on what to do, the button. Once the code is showing, the
+       eyebrow names it and the line under the digits says what it is for. */
+    if (got) {
+      return '<div class="card card-gold">' +
+        '<div class="eyebrow is-accent" style="margin-bottom:12px">' + esc(label) + '</div>' +
+        '<div class="code-digits" aria-label="' + esc(label) + '">' +
+          String(got).split('').map(function (ch) {
+            return '<span class="code-digit">' + esc(ch) + '</span>';
+          }).join('') +
+        '</div>' +
+        '<p class="hint" style="margin-top:12px">' + (remote
+          ? 'Give this to your professional when you are happy for work to begin. '
+            + 'Nothing is billed until they enter it.'
+          : 'Read this to your professional so they can start. Never let anyone '
+            + 'begin work without it.') + '</p>' +
+      '</div>';
+    }
     return '<div class="card card-gold">' +
-      '<div class="group-title" style="margin:0 0 6px 0">' +
-        (remote ? 'Ready to start' : 'Your professional has arrived') + '</div>' +
-      '<p class="hint" style="margin-bottom:12px">' +
+      '<div class="eyebrow is-accent" style="margin-bottom:8px">' +
+        (remote ? 'Ready to start' : 'At your door') + '</div>' +
+      '<div class="bk-code-prompt">' +
+        (remote ? 'Your professional is ready to start' : 'Your professional has arrived') + '</div>' +
+      '<p class="hint" style="margin:8px 0 16px">' +
         (remote
-          ? 'Give this code to your professional when you are happy for work to begin. '
-            + 'It is what starts the job on your booking.'
-          : 'Give this code to the person at your door so they can confirm they are '
-            + 'the professional EBUTECH sent. <strong>Only give it to the person at '
-            + 'your door.</strong>') +
+          ? 'Give them your 6-digit start code when you are happy for work to begin.'
+          : 'Give them your 6-digit arrival code to confirm you are here and start the job.') +
       '</p>' +
       (got
         // DIGIT BOXES, not the same `.verify-code` block the worker's EBUTECH
@@ -4417,7 +5037,9 @@
    * scan into a page you read.
    */
   function viewSettings() {
-    return subHead('Settings') + group('', [
+    /* Appearance first, as in the app's Settings: it is the one setting you
+       see take effect the moment you touch it. */
+    return subHead('Settings') + P.themePicker() + group('', [
       rowBtn('i-key', 'Sign-in and security', '', 'data-go="security"'),
       rowBtn('i-bell', 'Notification settings', '', 'data-go="notifications"'),
       rowBtn('i-home', 'Homepage settings', '', 'data-go="home-settings"'),
@@ -6286,6 +6908,12 @@
     }
   });
 
+  /* Hold and slide, for the radial's shortlist. See rdPointerDown. */
+  viewEl.addEventListener('pointerdown', rdPointerDown);
+  document.addEventListener('pointermove', rdPointerMove);
+  document.addEventListener('pointerup', rdPointerUp);
+  document.addEventListener('pointercancel', rdPointerUp);
+
   viewEl.addEventListener('click', function (e) {
     var t = e.target;
 
@@ -6504,6 +7132,26 @@
       return;
     }
 
+    /* ── The radial ── */
+    var rdDet = t.closest('[data-rd-details]');
+    if (rdDet) { state.handedOver[rdDet.dataset.rdDetails] = true; state.rdHint = null; render(); return; }
+    var rdWatch = t.closest('[data-rd-watch]');
+    if (rdWatch) { state.handedOver[rdWatch.dataset.rdWatch] = false; render(); return; }
+    var rdCancel = t.closest('[data-rd-cancel]');
+    if (rdCancel) { cancelBooking(rdCancel.dataset.rdCancel); return; }
+    var rdCand = t.closest('[data-rd-cand]');
+    if (rdCand) {
+      /* A KEYBOARD PRESS arrives as a click with no pointer behind it
+         (`detail` 0). Somebody who cannot drag still gets to choose, through a
+         confirm step rather than a single keystroke. A pointer's own click is
+         ignored here: the hold-and-slide above is the pointer's way. */
+      if (e.detail === 0) {
+        var rdc = rdCand.closest('[data-rd]');
+        confirmCandidate(rdc ? rdc.getAttribute('data-rd') : state.param, rdCand.dataset.rdCand);
+      }
+      return;
+    }
+
     var arr = t.closest('[data-arrival]');
     if (arr) { fetchArrivalCode(arr.dataset.arrival); return; }
 
@@ -6534,13 +7182,21 @@
     /* Open or fold the Status ledger. Read the CURRENT state the same way
        viewBooking does — through the stage default — so the first tap on a
        finished booking opens it rather than doing nothing. */
+    /* The booking's three tabs. */
+    var bt = t.closest('[data-btab]');
+    if (bt) {
+      state.bookingTab[bt.dataset.code] = bt.dataset.btab;
+      render();
+      window.scrollTo(0, 0);
+      return;
+    }
+
     var st = t.closest('[data-status]');
     if (st) {
       var sc = st.dataset.status;
       var dd = state.detail[sc];
-      var wasOpen = state.statusOpen[sc] === undefined
-        ? FINISHED_STAGES.indexOf(dd && dd.stage) === -1
-        : state.statusOpen[sc];
+      /* Open by default at every stage now; see viewBooking. */
+      var wasOpen = state.statusOpen[sc] === undefined ? !!dd : state.statusOpen[sc];
       state.statusOpen[sc] = !wasOpen;
       if (wasOpen) {
         // Folding: nothing to load, and a spinner left behind would be waiting

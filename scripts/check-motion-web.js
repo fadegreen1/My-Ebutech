@@ -98,7 +98,13 @@ if (fs.existsSync(APP)) {
  * on the app's — one tone across the whole product, which is what made both
  * halves read as flat. Two scales that can drift are two products again.
  */
-const APP_SURFACES = path.join(ROOT, '..', 'ebutech-app', 'src', 'surfaces.ts');
+/* THE TONES LIVE IN src/tokens.ts NOW. They moved out of surfaces.ts when the
+   app gained a light theme and every level needed a value per palette; this
+   kept reading the old file, found nothing, and reported every level as
+   drifted from "null". The dark palette is the first one in tokens.ts, and the
+   first match is what is compared, because the website's levels are the dark
+   ones by default. */
+const APP_SURFACES = path.join(ROOT, '..', 'ebutech-app', 'src', 'tokens.ts');
 if (fs.existsSync(APP_SURFACES)) {
   const app = fs.readFileSync(APP_SURFACES, 'utf8');
   const appTone = (k) => {
@@ -114,7 +120,7 @@ if (fs.existsSync(APP_SURFACES)) {
     .filter((k) => appTone(k) !== webTone(k))
     .map((k) => `${k}: app ${appTone(k)}, web ${webTone(k)}`);
   check(!drifted.length,
-    `the ${levels.length} surface levels match src/surfaces.ts number for number`,
+    `the ${levels.length} surface levels match src/tokens.ts number for number`,
     `drifted: ${drifted.join('; ')}. One design in two runtimes means the same `
     + 'tone in both, the way --radius-* and --motion-* already do.');
 

@@ -250,6 +250,56 @@ app.get('/__live/:n', (q, r) => {
    DETAIL responses, so there was nothing in the list to reorder and the
    control silently did nothing. */
 let STAGE_OVERRIDE = null;
+/* THE SEARCH, AS A STATE THE STUB CAN BE PUT IN. The real tracker always
+   sends `searching` and `candidates` (and `services`); this stub sent none of
+   them, so the radial could never be drawn against it. Sticky, like the stage:
+     /__search/searching   still looking, nobody on the shortlist yet
+     /__search/choosing    two professionals found, pick one
+     /__search/none        the search found nobody right now
+     /__search/gone        two found, and the first has just taken another job
+     /__search/reset       back to searching, and forget any choice */
+let SEARCH_MODE = 'searching';
+let CHOSEN = {};      // code -> the candidate the client slid in
+let CANCELLED = {};   // code -> true
+/* What the page last SENT, so a check can assert the body: email, never the
+   phone, on both. Read with /__last-search (`/__last` is the booking form's). */
+let LAST_CHOOSE = null;
+let LAST_CANCEL = null;
+app.get('/__last-search', (q, r) => r.json({ choose: LAST_CHOOSE, cancel: LAST_CANCEL }));
+const CANDIDATES = [
+  { id: 'w-ada', firstName: 'Adaeze', lastName: 'Okafor', profession: 'Electrician',
+    rating: 4.9, jobsCompleted: 214, photoUrl: null, matchedOn: 'major' },
+  { id: 'w-chi', firstName: 'Chidi', lastName: 'Uche', profession: 'Electrician',
+    rating: null, jobsCompleted: 3, photoUrl: null, matchedOn: 'sub' },
+];
+app.get('/__search/:mode', (q, r) => {
+  const m = q.params.mode;
+  if (m === 'reset') { SEARCH_MODE = 'searching'; CHOSEN = {}; CANCELLED = {}; LAST_CHOOSE = null; LAST_CANCEL = null; }
+  else if (['searching', 'choosing', 'none', 'gone'].indexOf(m) !== -1) SEARCH_MODE = m;
+  r.json({ status: 'success', data: { search: SEARCH_MODE } });
+});
+
+/* Choosing: the real endpoint re-runs the search and refuses a professional
+   who has gone. `w-gone` stands in for that, so the refusal path renders. */
+app.post('/api/contact/track/:code/choose', (q, r) => {
+  const id = String((q.body && q.body.workerId) || '');
+  if (id === 'w-gone') {
+    LAST_CHOOSE = q.body;
+    return r.status(409).json({ status: 'fail', code: 'worker_taken',
+      message: 'That professional has just taken another job. Please choose someone else.' });
+  }
+  const c = CANDIDATES.filter((x) => x.id === id)[0];
+  if (!c) return r.status(409).json({ status: 'fail', code: 'worker_ineligible', message: 'No longer available.' });
+  LAST_CHOOSE = q.body;
+  CHOSEN[q.params.code] = c;
+  r.json({ status: 'success', data: { code: q.params.code } });
+});
+app.post('/api/contact/track/:code/cancel', (q, r) => {
+  LAST_CANCEL = q.body;
+  CANCELLED[q.params.code] = true;
+  r.json({ status: 'success', message: 'Booking cancelled.' });
+});
+
 app.get('/__stage/:stage', (q, r) => {
   const ok = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress',
     'completed', 'awaiting_payment', 'paid', 'closed', 'cancelled'];
@@ -685,7 +735,9 @@ app.get('/api/contact/track/:code', (q, r) => {
      which is what scripts/check-stale-ui.js does.
 
      Sticky, like the other knobs: reset with /__stage/reset. */
-  const stage = q.query.stage || STAGE_OVERRIDE || STAGES[c] || 'in_progress';
+  let stage = q.query.stage || STAGE_OVERRIDE || STAGES[c] || 'in_progress';
+  if (CANCELLED[c]) stage = 'cancelled';
+  else if (stage === 'requested' && CHOSEN[c]) stage = 'assigned';
   /* THE CARD AND THE SCREEN IT OPENS MUST AGREE.
      This response used to invent every field — always "Fan repairs" under
      "Electrical Services", or the remote pair — so tapping a booking in the
@@ -742,7 +794,18 @@ app.get('/api/contact/track/:code', (q, r) => {
        "Ngozi Eze · Cleaner · 4.8" and the detail screen it opened said "Chidi
        Obi · Electrician · 4.9". Anything reviewing the two side by side would
        have been reviewing a disagreement the real API cannot produce. */
-    assignedWorker: stage === 'requested' ? null
+    /* THE SEARCH, always present, exactly as the real tracker sends it. */
+    services: listed && listed.services ? listed.services
+      : (listed ? [listed.service] : ['Fan repairs', 'Socket replacement', 'Full wiring / rewiring']),
+    searching: stage === 'requested' ? SEARCH_MODE !== 'none' : false,
+    candidates: stage === 'requested' && SEARCH_MODE === 'choosing' ? CANDIDATES
+      : stage === 'requested' && SEARCH_MODE === 'gone'
+        ? [Object.assign({}, CANDIDATES[0], { id: 'w-gone' }), CANDIDATES[1]] : [],
+    assignedWorker: CHOSEN[c] && stage !== 'cancelled'
+      ? { name: CHOSEN[c].firstName + ' ' + CHOSEN[c].lastName, profession: CHOSEN[c].profession,
+          phone: '2348019999999', verificationCode: 'EBU-VC-4471',
+          rating: { avg: CHOSEN[c].rating || 0, count: CHOSEN[c].rating ? 37 : 0 }, photoUrl: null }
+      : stage === 'requested' ? null
       : (listed && listed.worker
         ? Object.assign({
           verificationCode: 'EBU-VC-4471',
@@ -1042,4 +1105,5 @@ app.get('/forgot-password', authPage('pages/forgot-password', 'Reset your passwo
 app.get('/verify-email', authPage('pages/verify-email', 'Verify your email | EBUTECH',
   'Confirm your EBUTECH email address.', 'login'));
 
-app.listen(4601, () => console.log('stub on 4601'));
+const PORT = Number(process.env.PORT) || 4601;   // PORT lets a second copy run beside the first
+app.listen(PORT, () => console.log('stub on ' + PORT));

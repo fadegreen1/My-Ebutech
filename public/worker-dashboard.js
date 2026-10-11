@@ -347,11 +347,10 @@
     toLogin();
   }
 
-  /* THERE IS NO THEME SWITCH ANY MORE. The portal is dark, full stop, like
-     the customer account and like the app — see the note in the <head> of
-     worker-dashboard.html for why an outdoor worker is an argument FOR this
-     ground rather than for a toggle. What used to be here: currentTheme(),
-     applyTheme(), a top-bar button and an Appearance row in Preferences. */
+  /* THE THEME IS THE APP'S: Light, Dark or Match my phone, chosen under
+     Settings → Appearance (EbuPortal.themePicker, shared with the client
+     account) and applied by the shell before first paint. The app's worker
+     Settings carries the same control. */
 
   // ── Sheets (confirm / prompt), replacing window.confirm and prompt ───────
   function closeSheet(el) {
@@ -1025,7 +1024,7 @@
     // list competes with the job underneath it.
     if ((state.conversations || []).length) {
       var unread = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
-      h += '<button class="row" data-action="chats" style="border-bottom:1px solid var(--hair)">' +
+      h += '<button class="row" data-action="chats">' +
         '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
         '<span class="row-body">' +
           '<span class="row-label">EBUCHAT</span>' +
@@ -2051,6 +2050,10 @@
        read `worker.isAvailable`, so they cannot disagree. */
     h += dutyToggle();
     h += '<div class="rule is-strong"></div>';
+
+    /* Appearance, the app's control: the worker's Settings in the app carries
+       it too (app/(worker)/settings.tsx). */
+    h += window.EbuPortal.themePicker();
 
     h += group('Money', [
       rowBtn('i-card', 'Payout account',

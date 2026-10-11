@@ -756,6 +756,29 @@ product; money and identity end the row.
 That is the line every app people already use draws, which is why somebody can
 find a setting in one they have never opened before.
 
+**A booking is the ring, then three tabs, on both surfaces.** From `requested`
+to `in_progress` (except `arrived`, where the arrival code is) the booking is
+the radial: the search, the two faces to hold and slide, then the professional
+in the hub. Past it, under the masthead, the screen is split by what a block is
+for: **Job** (the price change, the route, the arrival code, the status record,
+the professional and the chat, the rating), **Payment** (the estimate, what was
+asked for during the job, the breakdown and the ways to pay) and **Help** (what
+was reported, "Something went wrong", customer care). Payment opens first while
+money is owed and carries the one gold dot. The action bar (Pay, Book them
+again, View receipt, Cancel) is under every tab.
+
+**Two themes, on both surfaces.** Light, Dark and Match my phone (the
+default), chosen under Settings → Appearance in the app and on the web alike,
+from the same palette (`src/tokens.ts` in the app, the `[data-portal]` tokens
+in `portal.css`). Gold is the ink of type and marks and, separately, the fill
+of buttons and tags; on light the ink is a deep gold, because the real gold on
+white is 1.6:1.
+
+**No long horizontal lines, on either surface.** Content is separated by space
+and grouping: a surface level, a corner, the soft gold ground behind the one
+thing that is live. The app's `scripts/check-lines.js` and this repo's
+`scripts/check-no-lines.js` fail on a line coming back.
+
 **The interface follows the task, on both surfaces.** Navigation and controls
 are on screen when they help and gone when they do not, and **nothing is hidden
 for the look of it**. A screen is either a PLACE you navigate from, which keeps

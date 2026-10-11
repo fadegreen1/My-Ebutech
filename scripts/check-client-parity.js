@@ -170,7 +170,14 @@ if (unstyled.length) {
 /* ── 9. the curve comes off the scale, and the colours off tokens ─────────── */
 /* Same two rules the app's check-swiss.js enforces, pointed at the block this
    commit added rather than at the whole stylesheet. */
-const added = css.slice(css.indexOf('THE CLIENT\'S BOOKING, CAUGHT UP WITH THE APP'));
+/* UP TO THE LIGHT PALETTE, not to the end of the file. That block is where
+   the tokens are DEFINED for the light theme, value for value with the app's
+   src/tokens.ts, so it is made of raw colours by design, exactly like the
+   :root block at the top; scanning it as if it were a component was the
+   check failing on the one place colours are supposed to be written. */
+const startAt = css.indexOf('THE CLIENT\'S BOOKING, CAUGHT UP WITH THE APP');
+const lightAt = css.indexOf('THE LIGHT THEME, the app\'s own', startAt);
+const added = css.slice(startAt, lightAt > startAt ? lightAt : undefined);
 const rawRadius = [...added.matchAll(/border-radius:\s*([^;]+);/g)]
   .map((m) => m[1].trim())
   .filter((v) => !/^var\(--radius-|^0$|^50%$|^999px$/.test(v));
@@ -195,6 +202,11 @@ if (rawColour.length) {
    nothing about it. */
 const used = [...new Set([...added.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]))];
 const defined = new Set([...css.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]));
+/* Set by the page itself: inline in a style string it builds, or by
+   setProperty during a drag. Those are defined where they are used. */
+for (const m of js.matchAll(/(--[a-z0-9-]+):'/g)) defined.add(m[1]);
+for (const m of js.matchAll(/(--[a-z0-9-]+):\s*'?\s*\+/g)) defined.add(m[1]);
+for (const m of js.matchAll(/setProperty\('(--[a-z0-9-]+)'/g)) defined.add(m[1]);
 const undef = used.filter((v) => !defined.has(v));
 if (undef.length) {
   fail('every token it reaches for is defined',

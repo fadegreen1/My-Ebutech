@@ -128,6 +128,19 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
      column of short timestamps wraps to three lines and breaks the ledger.
      Same property, same place on screen, different element. */
   const acct = await pg.evaluate(() => {
+    /* THE RING IS THE SCREEN while somebody is on the way (as in the app),
+       and the estimate rides under its status line. Same property: the
+       figure is on the screen the client opens, once, and legible. */
+    const ringEta = document.querySelector('.rd .rd-eta');
+    if (document.querySelector('.rd')) {
+      return {
+        eta: ringEta ? ringEta.textContent.trim() : null,
+        onCurrentStep: !!ringEta,
+        currentLabel: ((document.querySelector('.rd-status') || {}).textContent || '').trim(),
+        count: document.querySelectorAll('.rd-eta').length,
+        w: ringEta ? Math.round(ringEta.getBoundingClientRect().width) : 0,
+      };
+    }
     const now = document.querySelector('.tl-row.is-now');
     const eta = now ? now.querySelector('.tl-note') : null;
     return {
@@ -180,7 +193,18 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
        a headline, and the progress rail is drawn. */
     const hero = document.querySelector('.lv');
     const card = hero && /on the way/i.test(hero.textContent || '') ? hero : null;
-    if (!card) return { cards: document.querySelectorAll('.lv, .lrow').length, card: false };
+    /* NOT THE HERO: MOST URGENT FIRST, the app's order, so a job on the way is
+       a row whenever another job is at the door. The minutes ride on that
+       row's second line then; the claim is that they reach Home at all. */
+    if (!card) {
+      const row = [...document.querySelectorAll('.lrow')].find((r) => /on the way/i.test(r.textContent || ''));
+      const m = row ? row.querySelector('.lrow-m') : null;
+      return {
+        cards: document.querySelectorAll('.lv, .lrow').length,
+        card: false, row: !!row, rowEta: m ? m.textContent.trim() : null,
+        rowW: m ? Math.round(m.getBoundingClientRect().width) : 0,
+      };
+    }
 
     const fig = card.querySelector('.lv-fig');
     const unit = card.querySelector('.lv-unit');
@@ -218,7 +242,13 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     };
   });
 
-  if (!home.card) {
+  if (!home.card && home.row) {
+    if (!/18 min away/.test(home.rowEta || '')) {
+      note(`the job on the way is a row on Home and its line reads ${JSON.stringify(home.rowEta)}, `
+        + 'expected the 18 min estimate. The estimate is on the wire; this is the screen it has to reach.');
+    }
+    if (home.rowW < 40) note(`the row's ETA renders ${home.rowW}px wide — invisible`);
+  } else if (!home.card) {
     note(`the home screen shows no live card for the job that is on the way `
        + `(${home.cards} live card(s) rendered)`);
   } else {
@@ -268,6 +298,9 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     note(`${underwayOnWire} bookings are underway but Home drew ${home.cards} live card(s) `
        + '— a client with several jobs running can only see some of them');
   }
+
+  // The stage knob is sticky; put it back before the list reads the stub.
+  await pg.goto('http://localhost:4601/__stage/reset', { waitUntil: 'domcontentloaded' });
 
   /* BOOKINGS — the list, deliberately NOT a second copy of Home's hero. */
   await pg.goto('http://localhost:4601/account#/bookings', { waitUntil: 'domcontentloaded' });

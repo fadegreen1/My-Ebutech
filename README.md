@@ -20,6 +20,47 @@ is unchanged and is still the fallback whenever the search finds nobody. The
 whole contract is in `docs/BACKEND-REQUESTS.md` under "the radial becomes the
 matcher", and `scripts/check-radial-matcher.js` enforces it.
 
+**The web account draws the same ring.** `/account#/booking/:code` opens on the
+radial while a booking is `requested`, `assigned`, `en_route` or `in_progress`,
+exactly as the app does: the same search lines at the same seconds, the beam,
+the services on chips, the two faces held and slid into the middle (pointer
+events, so a mouse and a thumb are one code path; Enter on a face opens a
+confirm sheet), and cancel from the ring. It steps aside at `arrived`, where the
+client's arrival code is. While searching the detail refreshes every 5s, not
+20s, or the shortlist never arrives. The module is the "THE RADIAL, ON THE WEB"
+block in `public/account-page.js` and `public/portal.css`;
+`scripts/check-web-radial.js` drives it in Chromium against
+`scripts/account-stub.js` and `scripts/verify-web-radial.js` proves the check
+notices its four worst regressions.
+
+**The web booking is the app's booking.** Past the ring, `/account#/booking/:code`
+draws the app's masthead (category, service, stage, the code to copy), the
+same three tabs (**Job**: price change, arrival code, status, professional,
+chat, rating. **Payment**: estimate, requests, breakdown, ways to pay.
+**Help**: reports and customer care) and the same sticky bar (Pay, Book them
+again, View receipt, Cancel). Payment opens first when money is owed and
+carries the one gold dot. `bookingTab` in `public/account-page.js` holds the
+choice per booking.
+
+**No long horizontal lines, on either portal.** The owner asked for this more
+than once. `.rule` is space now, as the app's `<Rule />` is, and every border
+or 1px stripe that ran across a screen is gone. `scripts/check-no-lines.js`
+measures every painted element (and its `::before`/`::after`) on 39 screens
+at phone and desktop width and fails on a long edge, stripe or `<hr>`;
+`scripts/verify-no-lines.js` puts four of them back and requires it to
+notice.
+
+**Two themes on the web, the app's.** Both signed-in portals offer Light,
+Dark and **Match my phone** (the default) under Settings → Appearance, the
+same control and the same words as the app, stored under the app's key
+`ebutech_theme_v1` and applied by each shell before first paint. `portal.css`
+carries the app's light palette value for value; gold is two tokens there as
+in the app (`--gold` is the ink, a deep gold on light; `--gold-fill` is the
+ground of a button or a tag), and every wash over the page is a `--fill-*`
+token. `scripts/check-web-theme.js` fails if a colour token has no light
+value, a raw white wash or an ink-gold fill comes back, a shell forces dark,
+or a key text pair drops under WCAG on either palette.
+
 > **Working on the app?** Read `docs/PRODUCT-SPEC.md` (how the whole system
 > works) and `docs/BACKEND-REQUESTS.md` (live API contracts + the handoff
 > channel between the two repos). Then read the rule immediately below.

@@ -66,6 +66,17 @@ async function waitForServer(tries = 60) {
 (async () => {
   console.log('\ncheck-account-booking — can a client book more than one service?\n');
 
+  /* REFUSE A STUB THAT IS ALREADY RUNNING: a stale one from a crashed run
+     serves old code, ours fails to bind silently, and the check then tests
+     the stale copy. See check-web-radial.js, where that happened. */
+  try {
+    if ((await fetch(`${BASE}/api/services/tree`)).ok) {
+      console.log('✗ something is already serving on 4601, probably a stale stub.');
+      console.log('  Stop it by its pid (not pkill -f) and run this again.');
+      process.exit(1);
+    }
+  } catch { /* nothing there, which is what we want */ }
+
   const stub = spawn(process.execPath, [path.join(ROOT, 'scripts/account-stub.js')],
     { cwd: ROOT, stdio: 'ignore' });
   let browser;

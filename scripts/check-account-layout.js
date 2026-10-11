@@ -58,7 +58,7 @@ const SIZES = [
   /* ── 1. Full-bleed things reach both edges ──────────────────────────────
      Measured against the category grid, which is the widest full-bleed block
      on the screen and the thing a misaligned bar is visibly out of line with. */
-  console.log('\n1. Full-bleed blocks share both edges');
+  console.log('\n1. Blocks in one column share their edges');
 
   for (const [label, opts] of SIZES) {
     const ctx = await browser.newContext(opts);
@@ -75,25 +75,37 @@ const SIZES = [
         const b = e.getBoundingClientRect();
         return { l: Math.round(b.left), r: Math.round(b.right) };
       };
-      return { cats: box('.cats'), search: box('.isearch'), cue: box('.lv-cue') };
+      /* THE TILES, not the grid box: the grid pays the gutter as padding now
+         and the tiles sit inside it, rounded, the app's Browse. The search bar
+         must line up with the tiles' outer edges. The arrival cue lives INSIDE
+         the live job's ground now (the app's construction), so it lines up
+         with that block's own buttons, not with the page. */
+      const tiles = [...document.querySelectorAll('.cat')].map((e) => e.getBoundingClientRect());
+      const row = tiles.length ? tiles.filter((t) => Math.abs(t.top - tiles[0].top) < 2) : [];
+      const acts = box('.lv-acts');
+      return {
+        cats: row.length ? { l: Math.round(Math.min(...row.map((t) => t.left))), r: Math.round(Math.max(...row.map((t) => t.right))) } : null,
+        search: box('.isearch'), cue: box('.lv-cue'), acts,
+      };
     });
 
-    if (!m.cats) { bad(`${label}: no category grid on Home — nothing to measure against`); }
-    else {
-      [['the search bar', m.search], ['the arrival cue', m.cue]].forEach(([what, b]) => {
-        if (!b) { bad(`${label}: ${what} is not on screen`); return; }
-        // 1px of rounding is fine; a shifted or shrunken box is tens of px out.
-        if (Math.abs(b.l - m.cats.l) > 1 || Math.abs(b.r - m.cats.r) > 1) {
-          bad(`${label}: ${what} spans ${b.l}–${b.r} but the grid beside it spans `
-            + `${m.cats.l}–${m.cats.r}. A negative side margin widens \`width: auto\` on a DIV, `
-            + 'moves a fixed width, and does neither on a <button>, which sizes to its content.');
-        }
-      });
+    const same = (a, b) => Math.abs(a.l - b.l) <= 1 && Math.abs(a.r - b.r) <= 1;
+    if (!m.cats) { bad(`${label}: no category tiles on Home, nothing to measure against`); }
+    else if (!m.search) { bad(`${label}: the search bar is not on screen`); }
+    else if (!same(m.search, m.cats)) {
+      bad(`${label}: the search bar spans ${m.search.l}–${m.search.r} but the tiles under it span `
+        + `${m.cats.l}–${m.cats.r}. Two blocks in one column with different edges read as a mistake.`);
+    }
+    if (!m.cue) bad(`${label}: the arrival cue is not on screen`);
+    else if (!m.acts) bad(`${label}: the live job has no Track and Book row to measure the cue against`);
+    else if (!same(m.cue, m.acts)) {
+      bad(`${label}: the arrival cue spans ${m.cue.l}–${m.cue.r} but the buttons in the same block `
+        + `span ${m.acts.l}–${m.acts.r}. A <button> sizes to its content unless told otherwise.`);
     }
     await pg.goto(`${ORIGIN}/__stage/reset`, { waitUntil: 'domcontentloaded' });
     await ctx.close();
   }
-  console.log(`   ${SIZES.length} widths × 2 blocks`);
+  console.log(`   ${SIZES.length} widths × 2 alignments`);
 
   /* ── 2. An incomplete grid row paints nothing ───────────────────────────
      Asserted as the PROPERTY, not as "eight tiles happen to fit": the grid
@@ -131,7 +143,9 @@ const SIZES = [
     }
     /* THE PROPERTY: whatever shows through an empty cell must be the page
        ground. A container painted --hair is what made one a grey block. */
-    if (grid.catsBg !== grid.pageBg) {
+    /* Transparent IS the page ground: the tiles carry their own surface now
+       and the grid behind them paints nothing at all. */
+    if (grid.catsBg !== grid.pageBg && grid.catsBg !== 'rgba(0, 0, 0, 0)') {
       bad(`an empty cell would paint ${grid.catsBg} against a page of ${grid.pageBg} — `
         + 'the grid is drawing its hairlines with a container background again, '
         + 'which is invisible only while the last row happens to be full');
@@ -140,85 +154,78 @@ const SIZES = [
   console.log(`   ${grid ? grid.tiles : 0} tiles, ${grid ? grid.cols : 0} columns, `
     + `${grid ? grid.empty : 0} empty`);
 
-  /* ── 3. Status folds away, and the bill comes up the screen ─────────────*/
-  console.log('\n3. Status folds once the work is done, and the bill rises');
+  /* ── 3. The bill opens first when money is owed; Status stays the Job's ──
+     THIS WAS "Status folds once the work is done, and the bill rises": the
+     bill sat under the record, so the record folded to bring it up. The
+     booking is three tabs now (Job, Payment, Help, as in the app), so the
+     property is stated directly: owing money opens the Payment tab with the
+     bill on screen and no scroll; on the Job tab the record is open, folds on
+     a tap, and opens again with the loader acknowledging the tap at once. */
+  console.log('\n3. Owing money opens Payment with the bill on screen; Status lives on Job');
 
   const ctx3 = await browser.newContext(SIZES[0][1]);
   const pg3 = await ctx3.newPage();
   const errs = [];
   pg3.on('pageerror', (e) => errs.push(e.message));
 
-  /** Where the price/payment block sits down the page, and the ledger state. */
-  async function atStage(stage) {
+  /* TWO FIXTURES, because the stage knob moves a booking's stage and not its
+     bill: EBU-BILL01 carries an outstanding payment at any stage, so "on the
+     way" is asked of EBU-DOOR01, which owes nothing. */
+  async function open(stage, code) {
     await pg3.goto(`${ORIGIN}/__stage/${stage}`, { waitUntil: 'domcontentloaded' });
-    await pg3.goto(`${ORIGIN}/account#/booking/EBU-BILL01`, { waitUntil: 'domcontentloaded' });
+    await pg3.goto(`${ORIGIN}/account#/booking/${code}`, { waitUntil: 'domcontentloaded' });
     await pg3.waitForTimeout(1100);
-    return pg3.evaluate(() => {
-      const head = document.querySelector('.status-head');
-      const tl = document.querySelector('.tl');
-      const money = document.querySelector('.price-block') || document.querySelector('.pay-amount');
-      return {
-        head: !!head,
-        label: head ? (head.textContent || '').replace(/\s+/g, ' ').trim() : '',
-        open: head ? head.getAttribute('aria-expanded') === 'true' : null,
-        ledger: !!(tl && tl.offsetHeight > 0),
-        // The stage, where it actually belongs: the job header at the top.
-        pill: (document.querySelector('.pill-stage') || {}).textContent
-          ? document.querySelector('.pill-stage').textContent.trim() : '',
-        moneyTop: money ? Math.round(money.getBoundingClientRect().top + window.scrollY) : null,
-        viewport: window.innerHeight,
-      };
-    });
+    // From requested to in_progress the booking opens on the ring; through it.
+    if (await pg3.$('[data-rd-details]')) {
+      await pg3.click('[data-rd-details]', { timeout: 3000 }).catch(() => {});
+      await pg3.waitForTimeout(500);
+    }
+  }
+  const read = () => pg3.evaluate(() => {
+    const on = document.querySelector('.stab.is-on');
+    const head = document.querySelector('.status-head');
+    const money = document.querySelector('.price-block') || document.querySelector('.pay-amount');
+    return {
+      tab: on ? on.getAttribute('data-btab') : null,
+      dot: !!document.querySelector('.stab[data-btab="pay"] .stab-dot'),
+      head: !!head,
+      label: head ? (head.textContent || '').replace(/\s+/g, ' ').trim() : '',
+      open: head ? head.getAttribute('aria-expanded') === 'true' : null,
+      ledger: !!document.querySelector('.tl'),
+      pill: ((document.querySelector('.pill-stage') || {}).textContent || '').trim(),
+      moneyTop: money ? Math.round(money.getBoundingClientRect().top + window.scrollY) : null,
+      viewport: window.innerHeight,
+    };
+  });
+
+  await open('en_route', 'EBU-DOOR01');
+  const live = await read();
+  if (live.tab !== 'job') bad(`nothing is owed on the way, yet the booking opened on "${live.tab}" — the job is the screen then`);
+  if (live.dot) bad('the Payment tab carries the gold dot while nothing is owed');
+  if (!live.head) bad('the Job tab has no Status header');
+  if (!/^Status$/.test(live.label)) bad(`the header reads "${live.label}": it says Status and nothing else, the stage is the pill`);
+  if (!live.open || !live.ledger) bad('the Status record is folded on the Job tab while somebody is on the way');
+
+  await open('awaiting_payment', 'EBU-BILL01');
+  const owed = await read();
+  if (owed.tab !== 'pay') bad(`money is owed and the booking opened on "${owed.tab}", not Payment`);
+  if (!owed.dot) bad('money is owed and the Payment tab has no gold dot');
+  if (!owed.pill) bad('no stage pill in the masthead');
+  if (owed.moneyTop == null) bad('no price or payment block on the Payment tab of a booking that owes money');
+  else if (owed.moneyTop > owed.viewport) {
+    bad(`the bill is ${owed.moneyTop}px down a ${owed.viewport}px screen — a client still scrolls to find what they owe`);
   }
 
-  const live = await atStage('en_route');
-  const done = await atStage('awaiting_payment');
-
-  if (!live.head) bad('the booking screen has no Status header');
-  if (!/Status/.test(live.label)) bad(`the header reads "${live.label}" — it must say Status`);
-  if (/Progress/i.test(live.label)) bad('the header still says "Progress"');
-
-  // While somebody is working, the record is the screen and stays open.
-  if (!live.open || !live.ledger) {
-    bad('the Status ledger is folded away while a professional is on the way — '
-      + 'that is the one time it is the point of the screen');
-  }
-  // Once the work is done it folds, and the header still answers the question.
-  if (done.open || done.ledger) {
-    bad('the Status ledger is still open at awaiting_payment — it pushes the bill '
-      + 'and the pay button below the fold, which is what the client came back for');
-  }
-  /* FOLDING HIDES THE HISTORY, NEVER THE ANSWER — and the answer lives in the
-     stage pill at the top of the screen, not on this header. It was on both
-     for a while, a few hundred pixels apart saying the same words, which reads
-     as two facts until you work out it is one. So the assertion is that the
-     pill is there and says the stage, and that the header does NOT repeat it. */
-  if (!done.pill) {
-    bad('a folded Status leaves no stage anywhere on the screen — the job header pill is gone');
-  }
-  if (done.label.replace(/Status/i, '').trim()) {
-    bad(`the Status header reads "${done.label}" — the stage is already the pill above it, `
-      + 'and one screen saying "Payment due" twice reads as two different facts');
-  }
-
-  // The measurement that matters: the bill has to come up the screen.
-  if (done.moneyTop == null) bad('no price or payment block on a booking awaiting payment');
-  else if (live.moneyTop != null && done.moneyTop >= live.moneyTop) {
-    bad(`the bill sits at ${done.moneyTop}px folded and ${live.moneyTop}px open — folding freed nothing`);
-  } else if (done.moneyTop > done.viewport) {
-    bad(`the bill is still ${done.moneyTop}px down a ${done.viewport}px screen — `
-      + 'a client still has to scroll to find what they owe');
-  }
-
-  /* And it opens again on a tap, because the record does not go away.
-   *
-   * TWO MEASUREMENTS NOW, and the first is the one that matters more. Opening
-   * Status refetches the booking behind a loader for 1.5s, so a single check
-   * 400ms after the tap found no ledger and reported the toggle broken — it
-   * was looking at the loader. Asserting only the ledger, after a long enough
-   * wait, would have hidden the opposite failure: a tap that shows NOTHING for
-   * a second and a half while it fetches. So: the tap is acknowledged
-   * immediately, and the ledger arrives after the settle. */
+  /* The record on the Job tab: open, folds, and opens again with the tap
+     acknowledged at once (the loader) and the ledger after the settle. */
+  await pg3.click('[data-btab="job"]');
+  await pg3.waitForTimeout(400);
+  const jobTab = await read();
+  if (!jobTab.open || !jobTab.ledger) bad('the Status record is folded on the Job tab of a finished job: the bill is on its own tab now, nothing needs the room');
+  await pg3.click('.status-head');
+  await pg3.waitForTimeout(400);
+  const folded = await read();
+  if (folded.open || folded.ledger) bad('tapping Status did not fold it');
   await pg3.click('.status-head');
   await pg3.waitForTimeout(300);
   const acked = await pg3.evaluate(() => ({
@@ -227,23 +234,18 @@ const SIZES = [
     ledger: !!document.querySelector('.tl'),
   }));
   if (!acked.open) bad('tapping Status did not mark the header expanded');
-  if (!acked.waiting && !acked.ledger) {
-    bad('tapping Status showed neither a loader nor the ledger — the tap looks ignored');
-  }
-
+  if (!acked.waiting && !acked.ledger) bad('tapping Status showed neither a loader nor the ledger: the tap looks ignored');
   await pg3.waitForTimeout(1800);
   const reopened = await pg3.evaluate(() => ({
-    open: document.querySelector('.status-head').getAttribute('aria-expanded') === 'true',
     ledger: !!document.querySelector('.tl'),
     waiting: !!document.querySelector('.status-wait'),
   }));
-  if (!reopened.open || !reopened.ledger) bad('tapping Status did not reopen the ledger');
-  if (reopened.waiting) bad('the Status loader is still up after the settle — it never resolves');
+  if (!reopened.ledger) bad('tapping Status did not reopen the ledger');
+  if (reopened.waiting) bad('the Status loader is still up after the settle: it never resolves');
 
   await pg3.goto(`${ORIGIN}/__stage/reset`, { waitUntil: 'domcontentloaded' });
   if (errs.length) bad(`page errors — ${errs.slice(0, 3).join(' | ')}`);
-  console.log(`   bill at ${live.moneyTop}px open → ${done.moneyTop}px folded `
-    + `(screen ${done.viewport}px)`);
+  console.log(`   bill at ${owed.moneyTop}px on a ${owed.viewport}px screen, Payment first while owed`);
 
   await browser.close();
 
@@ -254,8 +256,8 @@ const SIZES = [
     console.log('');
     process.exit(1);
   }
-  console.log('✓ full-bleed blocks share their edges, no empty cell paints, '
-    + 'and the bill is on screen once the work is done\n');
+  console.log('✓ blocks share their edges, no empty cell paints, and a booking that '
+    + 'owes money opens on its bill\n');
 })().catch((e) => {
   console.error('\n✗ check-account-layout crashed:', e.message);
   process.exit(1);
