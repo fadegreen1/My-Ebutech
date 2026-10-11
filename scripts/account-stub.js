@@ -647,6 +647,224 @@ app.all('/__wallet/:state', (q, r) => {
   r.json({ ok: true, wallet: WALLET });
 });
 
+/* ══ THE SHOP ════════════════════════════════════════════════════════════════
+   The real pricing module (utils/shopPricing, which is pure) and the real
+   view functions off the controller, so every figure and every field here is
+   what the server would answer. Only storage is faked.
+
+   THE PRODUCTS BELOW ARE DEVELOPMENT SAMPLES. The prices, specifications and
+   photographs are placeholders for rendering the screens; the real ones are
+   entered in the admin dashboard. Nothing here is seeded into production
+   (utils/ensureShopSeed adds an unpriced, switched-off draft and nothing more). */
+const shopPricing = require('../utils/shopPricing');
+const shopViews = require('../controllers/shopController');
+
+/* A drawn stand-in for the product shot: a carry-case generator with a
+   display and a folded panel, so a screenshot shows a product rather than a
+   grey box. */
+/* BASE64, not percent-encoded: react-native-web re-encodes a URI it is
+   given, so `%3C` arrived as `%253C` and the app's render harness drew the
+   empty-photo panel instead of the product. */
+const svgUri = (svg) => 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
+const TANK_SVG = (angle) => svgUri(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1000" viewBox="0 0 1200 1000">'
+  + '<defs><radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#2A2C33"/><stop offset="1" stop-color="#121318"/></radialGradient>'
+  + '<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A3D46"/><stop offset="1" stop-color="#1E2026"/></linearGradient>'
+  + '<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7DA7E"/><stop offset="1" stop-color="#C9962A"/></linearGradient>'
+  + '<linearGradient id="cell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D3B6B"/><stop offset="1" stop-color="#0E1F3D"/></linearGradient></defs>'
+  + '<rect width="1200" height="1000" fill="url(#bg)"/>'
+  + '<ellipse cx="600" cy="820" rx="390" ry="38" fill="#000" opacity="0.45"/>'
+  + (angle === 2
+    ? '<g transform="translate(150 250) rotate(-8)"><rect width="420" height="300" rx="14" fill="#C9CED6"/><rect x="12" y="12" width="396" height="276" rx="8" fill="url(#cell)"/>'
+      + '<path d="M144 12v276M276 12v276M12 104h396M12 196h396" stroke="#4E6C9C" stroke-width="3"/></g>'
+    : '')
+  + '<g transform="translate(' + (angle === 2 ? 520 : 330) + ' 300)">'
+  + '<rect x="70" y="-70" width="400" height="80" rx="40" fill="none" stroke="#2C2E35" stroke-width="34"/>'
+  + '<rect x="0" y="0" width="540" height="500" rx="46" fill="url(#body)"/>'
+  + '<rect x="0" y="0" width="540" height="500" rx="46" fill="none" stroke="#4A4D57" stroke-width="3"/>'
+  + '<rect x="0" y="420" width="540" height="80" rx="0" fill="#16171C" opacity="0.6"/>'
+  + '<rect x="46" y="54" width="250" height="150" rx="16" fill="#0B0C10"/>'
+  + '<text x="72" y="140" font-family="Helvetica, Arial" font-size="64" font-weight="700" fill="#F2CB57">86%</text>'
+  + '<rect x="72" y="160" width="190" height="10" rx="5" fill="#2A2C33"/><rect x="72" y="160" width="160" height="10" rx="5" fill="url(#gold)"/>'
+  + '<circle cx="420" cy="128" r="56" fill="#0B0C10"/><circle cx="420" cy="128" r="34" fill="none" stroke="url(#gold)" stroke-width="8"/>'
+  + '<g fill="#0B0C10"><rect x="46" y="250" width="92" height="64" rx="12"/><rect x="156" y="250" width="92" height="64" rx="12"/><rect x="266" y="250" width="92" height="64" rx="12"/>'
+  + '<rect x="376" y="250" width="56" height="64" rx="12"/><rect x="448" y="250" width="46" height="64" rx="12"/></g>'
+  + '<g fill="#3A3D46"><circle cx="78" cy="282" r="9"/><circle cx="106" cy="282" r="9"/><circle cx="188" cy="282" r="9"/><circle cx="216" cy="282" r="9"/><circle cx="298" cy="282" r="9"/><circle cx="326" cy="282" r="9"/></g>'
+  + '<text x="46" y="388" font-family="Helvetica, Arial" font-size="30" font-weight="800" letter-spacing="8" fill="#F2CB57">EBUTECH</text>'
+  + '<text x="46" y="456" font-family="Helvetica, Arial" font-size="22" letter-spacing="4" fill="#9A9DA6">SOLAR TANK</text>'
+  + '</g></svg>');
+const PANEL_SVG = svgUri(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1000" viewBox="0 0 1200 1000">'
+  + '<defs><radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#2A2C33"/><stop offset="1" stop-color="#121318"/></radialGradient>'
+  + '<linearGradient id="cell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22457C"/><stop offset="1" stop-color="#0E1F3D"/></linearGradient></defs>'
+  + '<rect width="1200" height="1000" fill="url(#bg)"/><ellipse cx="600" cy="830" rx="400" ry="34" fill="#000" opacity="0.45"/>'
+  + '<g transform="translate(250 190) skewX(-6)"><rect width="700" height="560" rx="18" fill="#C9CED6"/><rect x="16" y="16" width="668" height="528" rx="10" fill="url(#cell)"/>'
+  + '<path d="M183 16v528M350 16v528M517 16v528M16 148h668M16 280h668M16 412h668" stroke="#4E6C9C" stroke-width="4"/></g></svg>');
+
+const PRODUCTS_0 = [
+  {
+    _id: '650000000000000000000001', slug: 'ebutech-solar-tank', name: 'EBUTECH Solar Tank',
+    tagline: 'Portable 5-in-1 solar generator',
+    description: 'Power for the hours the grid takes away. Charge it from the sun or from a wall socket, then run your lights, fan, phones and television from one quiet case you can carry from room to room.',
+    highlights: ['Charges from solar panels or a wall socket', 'Silent, with no fuel and no fumes', 'Carry handle, ready for a car boot', 'Built and backed by EBUTECH in Nigeria'],
+    specs: [
+      { label: 'Battery', value: 'Sample value' }, { label: 'Output', value: 'Sample value' },
+      { label: 'Sockets', value: 'Sample value' }, { label: 'Solar input', value: 'Sample value' },
+      { label: 'Weight', value: 'Sample value' },
+    ],
+    images: [{ url: TANK_SVG(1) }, { url: TANK_SVG(2) }],
+    priceNaira: 450000, compareAtNaira: 520000, deliveryFeeNaira: 5000,
+    deliveryNote: 'Delivered in 3 to 5 working days', warranty: '12 months, repaired by EBUTECH',
+    stock: 3, maxPerOrder: 2, active: true, sortOrder: 0,
+  },
+  {
+    _id: '650000000000000000000002', slug: 'ebutech-solar-panel', name: 'EBUTECH Solar Panel',
+    tagline: 'Folding panel for the Solar Tank',
+    description: 'A folding panel that charges the Solar Tank from the sun.',
+    highlights: ['Folds flat for carrying', 'Plugs straight into the Solar Tank'],
+    specs: [{ label: 'Rating', value: 'Sample value' }],
+    images: [{ url: PANEL_SVG }],
+    priceNaira: 95000, compareAtNaira: null, deliveryFeeNaira: 3000,
+    deliveryNote: 'Delivered with your Solar Tank, or in 3 to 5 working days', warranty: '12 months',
+    stock: null, maxPerOrder: 4, active: true, sortOrder: 1,
+  },
+];
+const ORDER_0 = () => ({
+  _id: 'o-seed-1', number: 'EBS-7QK2MD', client: 'c1', status: 'shipped',
+  items: [{ product: PRODUCTS_0[1]._id, slug: PRODUCTS_0[1].slug, name: PRODUCTS_0[1].name,
+    image: PANEL_SVG, unitNaira: 95000, qty: 1, lineNaira: 95000 }],
+  subtotalNaira: 95000, deliveryNaira: 3000, totalNaira: 98000,
+  delivery: { name: 'Ada Okafor', phone: '2348012345678', address: '23 Mbaise Road, New Owerri', state: 'Imo', notes: '' },
+  payment: { status: 'paid', channel: 'card', checkoutUrl: null, paidAt: '2026-10-02T10:14:00.000Z', reference: 'EBUS-7QK2MD-a1b2c3' },
+  trackingNote: 'With GIG Logistics, tracking 77201945',
+  history: [
+    { status: 'pending_payment', at: '2026-10-02T10:02:00.000Z', note: 'Order placed' },
+    { status: 'paid', at: '2026-10-02T10:14:00.000Z', note: 'Paid' },
+    { status: 'processing', at: '2026-10-03T09:00:00.000Z', note: '' },
+    { status: 'shipped', at: '2026-10-04T15:30:00.000Z', note: 'With GIG Logistics, tracking 77201945' },
+  ],
+  expiresAt: null, createdAt: '2026-10-02T10:02:00.000Z',
+});
+let PRODUCTS = PRODUCTS_0.map((p) => Object.assign({}, p));
+let ORDERS = [ORDER_0()];
+let SHOP_SEQ = 0;
+const pv = (p, q) => shopViews._productView(p, q);
+const ov = (o) => shopViews._orderView(o);
+const findOrder = (n) => ORDERS.filter((o) => o.number === String(n || '').toUpperCase())[0];
+
+app.get('/api/shop/products', (q, r) => r.json({ status: 'success',
+  data: PRODUCTS.filter((p) => p.active).map((p) => pv(p, q)) }));
+app.get('/api/shop/products/:slug', (q, r) => {
+  const p = PRODUCTS.filter((x) => x.slug === q.params.slug && x.active)[0];
+  if (!p) return r.status(404).json({ status: 'fail', message: 'We could not find that product.' });
+  r.json({ status: 'success', data: pv(p, q) });
+});
+app.post('/api/shop/quote', (q, r) => r.json({ status: 'success',
+  data: shopPricing.priceBasket((q.body && q.body.items) || [], PRODUCTS) }));
+app.post('/api/shop/orders', (q, r) => {
+  const d = (q.body && q.body.delivery) || {};
+  if (!d.name || !d.phone || !d.address || !d.state) {
+    return r.status(400).json({ status: 'fail', code: 'DELIVERY_REQUIRED',
+      message: 'Add a name, a phone number, an address and a state for the delivery.' });
+  }
+  const quote = shopPricing.priceBasket((q.body && q.body.items) || [], PRODUCTS);
+  if (!quote.ok) {
+    return r.status(409).json({ status: 'fail', code: 'BASKET_CHANGED',
+      message: (quote.problems[0] && quote.problems[0].message) || 'Something in your basket has changed.', data: quote });
+  }
+  quote.lines.forEach((l) => {
+    const p = PRODUCTS.filter((x) => x._id === l.productId)[0];
+    if (p && p.stock !== null) p.stock -= l.qty;
+  });
+  SHOP_SEQ += 1;
+  const number = 'EBS-' + ('N' + SHOP_SEQ + 'XYZW').slice(0, 6).toUpperCase().replace(/[01IO]/g, 'K');
+  const o = {
+    _id: 'o-' + SHOP_SEQ, number, client: 'c1', status: 'pending_payment',
+    items: quote.lines.map((l) => ({ product: l.productId, slug: l.slug, name: l.name, image: l.image,
+      unitNaira: l.unitNaira, qty: l.qty, lineNaira: l.lineNaira })),
+    subtotalNaira: quote.subtotalNaira, deliveryNaira: quote.deliveryNaira, totalNaira: quote.totalNaira,
+    delivery: { name: d.name, phone: d.phone, address: d.address, state: d.state, notes: d.notes || '' },
+    payment: { status: 'unpaid', channel: null, checkoutUrl: `/__checkout?order=${number}`, paidAt: null },
+    trackingNote: '',
+    history: [{ status: 'pending_payment', at: new Date().toISOString(), note: 'Order placed' }],
+    expiresAt: new Date(Date.now() + 120 * 60000).toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+  ORDERS.unshift(o);
+  r.status(201).json({ status: 'success', data: ov(o) });
+});
+app.get('/api/shop/orders', (q, r) => r.json({ status: 'success', data: ORDERS.map(ov) }));
+app.get('/api/shop/orders/:number', (q, r) => {
+  const o = findOrder(q.params.number);
+  if (!o) return r.status(404).json({ status: 'fail', message: 'We could not find that order.' });
+  r.json({ status: 'success', data: ov(o) });
+});
+app.post('/api/shop/orders/:number/checkout', (q, r) => {
+  const o = findOrder(q.params.number);
+  if (!o) return r.status(404).json({ status: 'fail', message: 'We could not find that order.' });
+  if (o.status !== 'pending_payment') return r.status(409).json({ status: 'fail', message: 'This order is no longer waiting for payment.' });
+  r.json({ status: 'success', data: { checkoutUrl: `/__checkout?order=${o.number}` } });
+});
+app.post('/api/shop/orders/:number/cancel', (q, r) => {
+  const o = findOrder(q.params.number);
+  if (!o || o.status !== 'pending_payment') {
+    return r.status(409).json({ status: 'fail', message: 'This order can no longer be cancelled here. Contact us and we will help.' });
+  }
+  o.status = 'cancelled';
+  o.expiresAt = null;
+  o.history.push({ status: 'cancelled', at: new Date().toISOString(), note: 'Cancelled by you' });
+  o.items.forEach((l) => {
+    const p = PRODUCTS.filter((x) => x._id === l.product)[0];
+    if (p && p.stock !== null) p.stock += l.qty;
+  });
+  r.json({ status: 'success', data: ov(o) });
+});
+app.post('/api/shop/orders/:number/pay-wallet', (q, r) => {
+  const o = findOrder(q.params.number);
+  if (!o) return r.status(404).json({ status: 'fail', message: 'We could not find that order.' });
+  if (o.payment.status === 'paid') return r.json({ status: 'success', data: { alreadyPaid: true, order: ov(o) } });
+  if (!WALLET.hasPin || FORCE_PIN_REQUIRED) {
+    return r.status(428).json({ status: 'fail', code: 'PIN_REQUIRED', message: 'Create a payment PIN first.' });
+  }
+  if (String((q.body && q.body.pin) || '') !== '1234') {
+    return r.status(403).json({ status: 'fail', code: 'PIN_WRONG', message: 'That PIN is not right. 4 tries left.' });
+  }
+  if (WALLET.balance < o.totalNaira) {
+    return r.status(402).json({ status: 'fail', code: 'INSUFFICIENT_FUNDS',
+      message: `You need ₦${(o.totalNaira - WALLET.balance).toLocaleString('en-NG')} more in EBUPAY.`,
+      data: { shortfall: o.totalNaira - WALLET.balance } });
+  }
+  WALLET.balance -= o.totalNaira;
+  WALLET.balanceKobo = WALLET.balance * 100;
+  WALLET.lifetimeSpent += o.totalNaira;
+  WALLET_ENTRIES.unshift({ id: `we-${o.number}`, kind: 'payment', amount: -o.totalNaira, balanceAfter: WALLET.balance,
+    status: 'posted', jobCode: null, channel: 'ebupay', note: `EBUTECH shop order ${o.number}`,
+    reference: `SHOP:${o.number}`, at: new Date().toISOString() });
+  o.status = 'paid';
+  o.payment = Object.assign({}, o.payment, { status: 'paid', channel: 'ebupay', paidAt: new Date().toISOString(), checkoutUrl: null });
+  o.expiresAt = null;
+  o.history.push({ status: 'paid', at: new Date().toISOString(), note: 'Paid from EBUPAY' });
+  r.json({ status: 'success', data: { paid: true, order: ov(o) } });
+});
+/* Knobs: reset, an empty shop, an order paid by card (as the webhook would),
+   and the solar tank sold out. */
+app.all('/__shop/:state/:arg?', (q, r) => {
+  const s = q.params.state;
+  if (s === 'reset') { PRODUCTS = PRODUCTS_0.map((p) => Object.assign({}, p)); ORDERS = [ORDER_0()]; SHOP_SEQ = 0; }
+  if (s === 'empty') PRODUCTS.forEach((p) => { p.active = false; });
+  if (s === 'soldout') PRODUCTS[0].stock = 0;
+  if (s === 'paid') {
+    const o = findOrder(q.params.arg);
+    if (o && o.status === 'pending_payment') {
+      o.status = 'paid';
+      o.payment = Object.assign({}, o.payment, { status: 'paid', channel: 'card', paidAt: new Date().toISOString(), checkoutUrl: null });
+      o.expiresAt = null;
+      o.history.push({ status: 'paid', at: new Date().toISOString(), note: 'Paid' });
+    }
+  }
+  r.json({ ok: true, products: PRODUCTS.length, orders: ORDERS.map((o) => [o.number, o.status]) });
+});
+
 let LAST_BOOKING = null;
 app.post('/api/contact', (q, r) => {
   LAST_BOOKING = q.body;

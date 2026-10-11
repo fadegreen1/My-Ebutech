@@ -1,0 +1,271 @@
+#!/usr/bin/env node
+/**
+ * check-shop.js — the EBUTECH shop takes the right money, once, for things
+ * it can actually deliver.
+ *
+ * The shop sells EBUTECH's own products (the solar tank first) from the app
+ * and the web account. Everything that can go wrong with it is about money
+ * or stock, and none of it shows on a screen until somebody has paid the
+ * wrong amount or bought a generator that is not on the shelf. So:
+ *
+ *   1. THE PRICE IS THE SERVER'S. utils/shopPricing is EXECUTED against
+ *      product rows: caps, stock, merged lines, one delivery per order, and a
+ *      basket that names its own price being ignored.
+ *   2. THE LIFECYCLE ONLY MOVES FORWARD. Nothing reaches the warehouse
+ *      unpaid, a paid order never goes back to unpaid, a delivered one
+ *      cannot be cancelled from the dashboard.
+ *   3. SETTLING IS SAFE. markOrderPaid runs against the real controller
+ *      with the database calls replaced: a payment for the wrong amount is
+ *      refused before the order is touched, and a stock hold is all or
+ *      nothing.
+ *   4. WHAT LEAVES THE SERVER. A buyer sees availability, never EBUTECH's
+ *      unit count; a checkout link only while there is something to pay.
+ *   5. THE RULES IN CLAUDE.md, read off the source: no URL written by hand,
+ *      push carries no personal detail, an EBUS- payment never falls through
+ *      to job matching, orders are scoped to the account, the draft seed is
+ *      switched off and unpriced.
+ *
+ * Run: node scripts/check-shop.js   (no database, no server)
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const problems = [];
+const bad = (m) => problems.push(m);
+const ok = (m) => console.log(`  ok    ${m}`);
+
+const {
+  priceBasket, orderNumber, toKobo, canMove, ORDER_STAGES,
+} = require('../utils/shopPricing');
+
+/* ── 1. The price is the server's ──────────────────────────────────────── */
+console.log('\n1. A basket becomes a price on the server, and only there');
+
+const TANK = {
+  _id: 'a'.repeat(24), slug: 'tank', name: 'Tank', priceNaira: 450000, deliveryFeeNaira: 5000,
+  stock: 3, maxPerOrder: 2, active: true, images: [{ url: 'https://x/t.jpg' }],
+};
+const PANEL = {
+  _id: 'b'.repeat(24), slug: 'panel', name: 'Panel', priceNaira: 95000, deliveryFeeNaira: 3000,
+  stock: null, maxPerOrder: 4, active: true, images: [],
+};
+const DRAFT = { _id: 'c'.repeat(24), slug: 'draft', name: 'Draft', priceNaira: 0, stock: null, active: true };
+const OFF = { _id: 'd'.repeat(24), slug: 'off', name: 'Off', priceNaira: 1000, stock: null, active: false };
+const ROWS = [TANK, PANEL, DRAFT, OFF];
+
+const cases = [];
+const expect = (why, got, want) => {
+  const same = JSON.stringify(got) === JSON.stringify(want);
+  if (!same) bad(`${why}\n     expected ${JSON.stringify(want)}\n     got      ${JSON.stringify(got)}`);
+  cases.push(same);
+};
+
+let q = priceBasket([{ productId: TANK._id, qty: 1 }, { productId: PANEL._id, qty: 2 }], ROWS);
+expect('two products: lines, subtotal, ONE delivery at the higher fee, total',
+  [q.ok, q.subtotalNaira, q.deliveryNaira, q.totalNaira], [true, 640000, 5000, 645000]);
+
+q = priceBasket([{ productId: TANK._id, qty: 1, unitNaira: 1, priceNaira: 1, totalNaira: 1 }], ROWS);
+expect('a basket that names its own price is priced from the product row',
+  [q.lines[0].unitNaira, q.totalNaira], [450000, 455000]);
+
+q = priceBasket([{ productId: TANK._id, qty: 5 }], ROWS);
+expect('over the product cap: capped, said so, and not ok to order as asked',
+  [q.ok, q.lines[0].qty, q.problems[0].code, q.problems[0].available], [false, 2, 'over_limit', 2]);
+
+q = priceBasket([{ productId: TANK._id, qty: 1 }, { productId: TANK._id, qty: 1 }, { productId: TANK._id, qty: 1 }], ROWS);
+expect('the same product on three lines is ONE line, so a cap cannot be split around',
+  [q.lines.length, q.lines[0].qty, q.problems[0] && q.problems[0].code], [1, 2, 'over_limit']);
+
+q = priceBasket([{ productId: TANK._id, qty: 2 }], [Object.assign({}, TANK, { stock: 1 })]);
+expect('more than the shelf holds: capped to what is left',
+  [q.ok, q.lines[0].qty, q.problems[0].code], [false, 1, 'low_stock']);
+
+q = priceBasket([{ productId: TANK._id, qty: 1 }], [Object.assign({}, TANK, { stock: 0 })]);
+expect('out of stock: no line at all', [q.ok, q.lines.length, q.problems[0].code], [false, 0, 'out_of_stock']);
+
+q = priceBasket([{ productId: DRAFT._id, qty: 1 }], ROWS);
+expect('a product with no price is not for sale, whatever `active` says',
+  [q.ok, q.lines.length, q.problems[0].code], [false, 0, 'unpriced']);
+
+q = priceBasket([{ productId: OFF._id, qty: 1 }], ROWS);
+expect('a switched-off product is not for sale', [q.ok, q.problems[0].code], [false, 'unavailable']);
+
+q = priceBasket([{ productId: 'e'.repeat(24), qty: 1 }], ROWS);
+expect('a product that does not exist is refused', [q.ok, q.problems[0].code], [false, 'unavailable']);
+
+q = priceBasket([{ productId: PANEL._id, qty: 0 }], ROWS);
+expect('zero of something is not an order line', [q.ok, q.problems[0].code], [false, 'bad_quantity']);
+
+q = priceBasket([{ productId: PANEL._id, qty: 1.7 }], ROWS);
+expect('a fractional quantity is floored, never rounded up into a bigger bill', [q.lines[0].qty], [1]);
+
+q = priceBasket([], ROWS);
+expect('an empty basket says so', [q.ok, q.problems[0].code], [false, 'empty']);
+
+q = priceBasket([{ productId: PANEL._id, qty: 1 }], [Object.assign({}, PANEL, { deliveryFeeNaira: 0 })]);
+expect('free delivery is 0, not missing', [q.deliveryNaira, q.totalNaira], [0, 95000]);
+
+expect('kobo for Paystack is computed once, exactly', [toKobo(645000), toKobo(1)], [64500000, 100]);
+if (cases.every(Boolean)) ok(`${cases.length} pricing cases, every figure the server's own`);
+
+/* ── 2. The lifecycle ──────────────────────────────────────────────────── */
+console.log('\n2. An order only moves forward');
+const moves = [
+  ['pending_payment', 'paid', true], ['pending_payment', 'cancelled', true],
+  ['pending_payment', 'processing', false], ['pending_payment', 'shipped', false],
+  ['paid', 'processing', true], ['paid', 'pending_payment', false],
+  ['processing', 'shipped', true], ['shipped', 'delivered', true],
+  ['shipped', 'cancelled', false], ['delivered', 'cancelled', false],
+  ['cancelled', 'paid', false], ['delivered', 'paid', false],
+];
+let moved = 0;
+moves.forEach(([from, to, want]) => {
+  if (canMove(from, to) !== want) bad(`${from} → ${to} should be ${want ? 'allowed' : 'refused'}`);
+  else moved += 1;
+});
+if (moved === moves.length) ok(`${moves.length} moves, nothing skips payment and nothing goes backwards`);
+
+const nums = new Set();
+let shaped = 0;
+for (let i = 0; i < 400; i += 1) {
+  const n = orderNumber();
+  if (/^EBS-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(n)) shaped += 1;
+  nums.add(n);
+}
+if (shaped !== 400) bad('an order number came out outside EBS- and the unambiguous alphabet (no 0, O, 1, I)');
+else ok('order numbers are EBS- and six unambiguous characters, which the app\'s push table also checks');
+if (ORDER_STAGES.join() !== 'pending_payment,paid,processing,shipped,delivered,cancelled') {
+  bad(`ORDER_STAGES changed (${ORDER_STAGES.join(', ')}). The app and the web account both name these; change them together.`);
+}
+
+/* ── 3. Settling, against the real controller ─────────────────────────── */
+console.log('\n3. Settling refuses the wrong money and holds stock all or nothing');
+
+const Product = require('../models/Product');
+const ShopOrder = require('../models/ShopOrder');
+const shop = require('../controllers/shopController');
+
+(async () => {
+  // A payment for the wrong amount never touches the order's status.
+  const calls = [];
+  ShopOrder.findOneAndUpdate = async (...a) => { calls.push(['findOneAndUpdate', a]); return null; };
+  ShopOrder.updateOne = async (...a) => { calls.push(['updateOne', a]); return {}; };
+  const order = { _id: 'o1', number: 'EBS-AAAAAA', totalNaira: 455000, stockHeld: true, items: [] };
+  const r = await shop.markOrderPaid(order, { channel: 'card', gatewayReference: 'EBUS-x', amountKobo: 100 });
+  if (r.ok || r.reason !== 'amount_mismatch') bad(`a ₦1 payment against a ₦455,000 order answered ${JSON.stringify(r)}`);
+  else if (calls.some(([m]) => m === 'findOneAndUpdate')) bad('a payment for the wrong amount reached the update that marks an order paid');
+  else if (!calls.some(([m, a]) => m === 'updateOne' && JSON.stringify(a).includes('needsAttention'))) {
+    bad('a payment for the wrong amount was refused SILENTLY: the order must carry needsAttention for a person to see');
+  } else ok('a payment for the wrong amount is refused, flagged for a person, and the order is not marked paid');
+
+  // The right amount, already paid: idempotent, no second notification path.
+  calls.length = 0;
+  ShopOrder.findOneAndUpdate = async () => null; // the guarded update matched nothing: already paid
+  const again = await shop.markOrderPaid(order, { channel: 'card', amountKobo: toKobo(455000) });
+  if (!again.ok || !again.already) bad(`a second delivery of the same payment answered ${JSON.stringify(again)}, expected { ok, already }`);
+  else ok('a second delivery of the same payment is a no-op, not a second settlement');
+
+  // All or nothing: the second line fails, the first is given back.
+  const log = [];
+  Product.updateOne = async (filter, update) => {
+    log.push([String(filter._id), JSON.stringify(update)]);
+    if (filter.stock && filter.stock.$gte !== undefined) {
+      return { modifiedCount: String(filter._id) === TANK._id ? 1 : 0 };
+    }
+    return { modifiedCount: 1 };
+  };
+  Product.exists = async () => null; // the second product is not an uncounted one either
+  const failed = await shop._holdStock([{ productId: TANK._id, qty: 1 }, { productId: PANEL._id, qty: 1 }]);
+  const gaveBack = log.some(([id, u]) => id === TANK._id && u.includes('"$inc":{"stock":1}'));
+  if (failed !== PANEL._id) bad(`holdStock reported ${failed} as the line that failed, expected the panel`);
+  else if (!gaveBack) bad('the second line could not be held and the first line\'s unit was NOT given back');
+  else ok('a basket that cannot be held in full gives back what it had already held');
+
+  /* ── 4. What leaves the server ─────────────────────────────────────── */
+  console.log('\n4. A buyer sees availability, never the stock count');
+  const many = shop._productView(Object.assign({}, TANK, { stock: 214 }), null);
+  const few = shop._productView(Object.assign({}, TANK, { stock: 2 }), null);
+  const none = shop._productView(Object.assign({}, TANK, { stock: 0 }), null);
+  const uncounted = shop._productView(PANEL, null);
+  if ('stock' in many || JSON.stringify(many).includes('214')) bad('the product view carries the unit count (214)');
+  else if (JSON.stringify(many.availability) !== '{"state":"in_stock"}') bad(`214 on the shelf reads ${JSON.stringify(many.availability)}`);
+  else if (JSON.stringify(few.availability) !== '{"state":"low","left":2}') bad(`2 on the shelf reads ${JSON.stringify(few.availability)}`);
+  else if (none.availability.state !== 'out_of_stock') bad('none on the shelf does not read out of stock');
+  else if (uncounted.availability.state !== 'in_stock') bad('a made-to-order product (stock null) does not read in stock');
+  else ok('in stock, "only 2 left" under five, out of stock; the count itself never leaves');
+
+  const paidView = shop._orderView({ number: 'EBS-AAAAAA', status: 'paid', items: [],
+    payment: { status: 'paid', checkoutUrl: 'https://checkout.paystack.com/x' }, history: [], expiresAt: new Date() });
+  if (paidView.payment.checkoutUrl || paidView.expiresAt) bad('a paid order still hands out its checkout link or its hold time');
+  else ok('a checkout link and a hold time only exist while there is something to pay');
+
+  /* ── 5. The standing rules, off the source ─────────────────────────── */
+  console.log('\n5. The rules in CLAUDE.md');
+  const ctl = read('controllers/shopController.js');
+  const pay = read('controllers/paymentController.js');
+  const site = read('utils/siteConfig.js');
+  const routes = read('routes/shopRoutes.js');
+  const admin = read('routes/adminRoutes.js');
+
+  if (!/accountShop:\s*'\/account#\/shop'/.test(site) || !/accountOrder:\s*'\/account#\/order\/'/.test(site)) {
+    bad('siteConfig.LINKS has no accountShop / accountOrder: rule 1, every destination lives there');
+  } else if (/['"`]\/account#/.test(ctl)) {
+    bad('shopController writes an /account# path by hand instead of LINKS.accountOrder (rule 1)');
+  } else ok('the order link and the Paystack return address come from siteConfig.LINKS');
+
+  /* Rule 3, the money: a figure in a request body is never what is charged. */
+  const bodyMoney = ctl.split('\n').filter((l) => /req\.body/.test(l) && /price|total|amount|naira|kobo/i.test(l));
+  if (bodyMoney.length) bad(`shopController reads a money figure off the request:\n       ${bodyMoney.join('\n       ').trim()}`);
+  else ok('no figure from a request body is ever what is charged');
+
+  /* Rule 5: the push body is a fixed sentence, and the data is the order number. */
+  const pushes = [...ctl.matchAll(/notifyClient\([^)]*?\{([\s\S]*?)\}\s*\)/g)].map((m) => m[1]);
+  const leaky = pushes.filter((b) => /\$\{|delivery|fullName|address|phone|name\b/.test(b.replace(/number: (order|moved)\.number/g, '')));
+  if (!pushes.length) bad('found no notifyClient call in shopController: this section is blind');
+  else if (leaky.length) bad(`a shop push carries something personal:\n       ${leaky[0].trim().slice(0, 160)}`);
+  else ok(`${pushes.length} shop pushes, each a fixed sentence and an order number (rule 5)`);
+
+  const ebus = pay.indexOf('/^EBUS-/i.test(');
+  const jobs = pay.indexOf('0. AN ADDITIONAL CHARGE');
+  const topup = pay.indexOf('EBUPAY TOP-UP, CHECKED BEFORE ANYTHING ELSE');
+  const branch = ebus > 0 ? pay.slice(ebus, ebus + 400) : '';
+  if (ebus < 0) bad('the webhook has no EBUS- branch: a shop payment would fall into job matching');
+  else if (!(ebus < topup && ebus < jobs)) bad('the EBUS- branch comes after the wallet or job matching, which match more loosely');
+  else if (!/return;/.test(branch)) bad('the EBUS- branch does not return: a shop payment could still fall through');
+  else ok('an EBUS- payment is recognised first and never falls through to a job');
+
+  if (!/findOne\(\{ number: [^}]*client: req\.client\._id/.test(ctl)) bad('getOrder is not scoped to the signed-in client');
+  else ok('an order opens for its own account and nobody else\'s (and the 404 is the same either way)');
+
+  const open = ['/products', '/products/:slug', '/quote'];
+  const guarded = routes.split('\n').filter((l) => /router\.(get|post)\('\/orders/.test(l));
+  if (guarded.some((l) => !/protectClient/.test(l))) bad('an /orders route is not behind protectClient');
+  else if (open.some((p) => !routes.includes(`'${p}'`))) bad('the public catalogue routes are missing');
+  else ok(`${guarded.length} order routes behind the client session; the catalogue and quote are public`);
+
+  const adminShop = admin.split('\n').filter((l) => /router\.\w+\('\/shop\//.test(l));
+  if (!adminShop.length || adminShop.some((l) => !/protect,\s*restrictTo\(/.test(l))) bad('an /api/admin/shop route is not behind protect + restrictTo');
+  else if (adminShop.filter((l) => /\/shop\/products/.test(l)).some((l) => /subadmin/.test(l))) bad('a sub-admin can change a product (and so a price)');
+  else ok('the catalogue is the main admin\'s; orders are staff work; every route is guarded');
+  if (!/to === 'cancelled' && !\(req\.admin && req\.admin\.role === 'admin'\)/.test(ctl)) {
+    bad('a sub-admin can cancel an order, which on a paid order means a refund');
+  }
+
+  const { DRAFT: seed } = require('../utils/ensureShopSeed');
+  if (seed.active !== false || seed.priceNaira !== 0) bad('the seeded draft is switched on or carries a price: a fresh deploy would sell a made-up figure');
+  else if (seed.specs.length || seed.highlights.length) bad('the seeded draft carries specifications nobody at EBUTECH has written');
+  else ok('the seed is a switched-off, unpriced draft with nothing invented on it');
+
+  if (problems.length) {
+    console.log('\nISSUES:');
+    problems.forEach((p) => console.log(' - ' + p));
+    console.log('');
+    process.exit(1);
+  }
+  console.log('\nPASS: the shop prices on the server, moves forward only, refuses the wrong money,'
+    + '\nholds stock all or nothing, and keeps the rules.\n');
+})().catch((e) => { console.error(e); process.exit(1); });

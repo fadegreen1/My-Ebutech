@@ -1443,6 +1443,58 @@ const sendClientPaymentReceiptEmail = async ({ name, email, amount, trackUrl }) 
 };
 
 /* ══════════════════════════════════════════════════════════════════════
+   SHOP: an order from the EBUTECH shop has been paid
+   ══════════════════════════════════════════════════════════════════════
+   The receipt for a product order (the solar tank first). What was bought,
+   what it cost, where it is going, and a link back to the order in the
+   account, where its progress (packed, on its way, delivered) is shown.
+   Every figure is the ORDER's, copied when it was placed, so this email and
+   the order page can never disagree. */
+const sendShopOrderPaidEmail = async ({ name, email, order, orderUrl }) => {
+  const naira = (n) => '₦' + Number(n || 0).toLocaleString('en-NG');
+  const cell = `padding:7px 0;font-size:15px;color:${COLOR.text};font-family:${FONT_STACK};`;
+  const soft = `padding:7px 0;font-size:14px;color:${COLOR.textSoft};font-family:${FONT_STACK};`;
+  const lines = (order.items || []).map((l) => `
+      <tr>
+        <td style="${cell}">${esc(l.name)}${l.qty > 1 ? ` <span style="color:${COLOR.textSoft};">× ${l.qty}</span>` : ''}</td>
+        <td align="right" style="${cell}white-space:nowrap;">${naira(l.lineNaira)}</td>
+      </tr>`).join('');
+  const d = order.delivery || {};
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#1c7a41;text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Order paid</p>
+    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Thank you, ${esc(name)}</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      We have your payment for order <strong style="color:${COLOR.text};">${esc(order.number)}</strong>. We will tell you when it is packed and on its way.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 6px;">
+      ${lines}
+      <tr><td style="${soft}">Delivery</td><td align="right" style="${soft}white-space:nowrap;">${order.deliveryNaira ? naira(order.deliveryNaira) : 'Free'}</td></tr>
+      <tr>
+        <td style="${cell}font-weight:700;">Total paid</td>
+        <td align="right" style="${cell}font-weight:700;white-space:nowrap;">${naira(order.totalNaira)}</td>
+      </tr>
+    </table>
+    <p style="margin:18px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Delivering to ${esc(d.name)}, ${esc(d.address)}, ${esc(d.state)}.
+    </p>
+    ${orderUrl ? emailButton({ href: orderUrl, label: 'See your order' }) : ''}`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `Order ${order.number} is paid. Thank you for buying from EBUTECH`,
+    html: emailShell({ preheader: `Order ${order.number}: ${naira(order.totalNaira)} paid`, bodyHtml }),
+    text: `Thank you, ${name}.\n\nWe have your payment for order ${order.number}.\n\n`
+      + (order.items || []).map((l) => `${l.name}${l.qty > 1 ? ` x ${l.qty}` : ''}: ${naira(l.lineNaira)}`).join('\n')
+      + `\nDelivery: ${order.deliveryNaira ? naira(order.deliveryNaira) : 'Free'}`
+      + `\nTotal paid: ${naira(order.totalNaira)}\n`
+      + `\nDelivering to ${d.name}, ${d.address}, ${d.state}.\n`
+      + (orderUrl ? `\nSee your order: ${orderUrl}\n` : '')
+      + `\nA question about it? Reply to this email or call ${SUPPORT_PHONE}.`,
+  });
+  logger.info(`Shop order paid email sent to ${email} for ${order.number}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
    WORKER — payout being processed / paid (amount shown in USD, like X)
    ══════════════════════════════════════════════════════════════════════ */
 const sendWorkerPayoutEmail = async ({ name, email, amountUsd, status, portalUrl }) => {
@@ -1722,6 +1774,7 @@ module.exports = {
   sendClientRatingRequest,
   sendClientPaymentRequestEmail,
   sendClientPaymentReceiptEmail,
+  sendShopOrderPaidEmail,
   sendWorkerPayoutEmail,
   sendPayoutAccountChangedEmail,
   sendClientAdditionalChargeEmail,

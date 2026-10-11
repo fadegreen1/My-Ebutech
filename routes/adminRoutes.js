@@ -22,6 +22,8 @@ const jobIssueController = require('../controllers/jobIssueController');
 const paymentRequestController = require('../controllers/paymentRequestController');
 const clientReportController = require('../controllers/clientReportController');
 const payoutController = require('../controllers/payoutController');
+const shopController = require('../controllers/shopController');
+const { uploadProductPhoto } = require('../middleware/avatarUpload');
 const { protect, restrictTo } = require('../middleware/auth');
 const {
   adminLoginRules,
@@ -268,5 +270,18 @@ router.delete('/services/:id', protect, restrictTo('admin'), serviceCatalogContr
 router.get('/wallets', protect, adminWalletController.search);
 router.get('/wallets/:clientId', protect, adminWalletController.detail);
 router.post('/wallets/:clientId/refund', protect, restrictTo('admin'), adminWalletController.refund);
+
+/* ── THE SHOP ────────────────────────────────────────────────────────────────
+   EBUTECH's own products and the orders for them. The CATALOGUE is the main
+   admin's: a product page carries a price. ORDERS are day-to-day work, so a
+   sub-admin can see them and move them along (packed, sent, delivered); only
+   the main admin can cancel one, because cancelling a paid order means a
+   refund, and refunds stay manual (shopController.adminUpdateOrder). */
+router.get('/shop/products', protect, restrictTo('admin'), shopController.adminListProducts);
+router.post('/shop/products', protect, restrictTo('admin'), shopController.adminCreateProduct);
+router.patch('/shop/products/:id', protect, restrictTo('admin'), shopController.adminUpdateProduct);
+router.post('/shop/products/:id/photos', protect, restrictTo('admin'), uploadProductPhoto, shopController.adminAddPhoto);
+router.get('/shop/orders', protect, restrictTo('admin', 'subadmin'), shopController.adminListOrders);
+router.patch('/shop/orders/:number', protect, restrictTo('admin', 'subadmin'), shopController.adminUpdateOrder);
 
 module.exports = router;

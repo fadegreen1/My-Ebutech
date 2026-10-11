@@ -81,6 +81,13 @@ const LINKS = {
      something links to, so it lives here. The hash is part of the path as far
      as a link is concerned; the account's own router reads it. */
   accountBook: '/account#/book',
+  /* THE SHOP, inside the account. `accountOrder` is a prefix: the order
+     number goes on the end (`/account#/order/EBS-K7M2QP`). It is where
+     Paystack returns somebody after paying for an order, and where the
+     order-paid email points, so it is a destination something links to and
+     it lives here. */
+  accountShop: '/account#/shop',
+  accountOrder: '/account#/order/',
   /* Sign-in and sign-up. These were referenced as bare strings in four files
      before the account page needed a server-side gate that redirects to one of
      them — and a redirect target is exactly the kind of destination rule 1

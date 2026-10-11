@@ -91,6 +91,18 @@ const startServer = async () => {
   const { repairClientIndexes } = require('./utils/repairClientIndexes');
   await repairClientIndexes();
 
+  // The shop's first product, the solar tank, as an inactive DRAFT with no
+  // price, so the admin has something to finish. Only when the catalogue is
+  // empty; never fatal.
+  const ensureShopSeed = require('./utils/ensureShopSeed');
+  await ensureShopSeed();
+
+  // Unpaid shop orders give their units back when their hold lapses. The
+  // busy read paths sweep too; this timer covers a quiet night. Unref'd so it
+  // never keeps a shutting-down process alive.
+  const { sweepLapsed } = require('./controllers/shopController');
+  setInterval(() => { sweepLapsed().catch(() => {}); }, 10 * 60 * 1000).unref();
+
   // Non-blocking email connectivity check — surfaces a clear log at boot so a
   // blocked SMTP port (connect ETIMEDOUT) or misconfig is obvious before a form
   // is submitted. Provider-aware: true for SMTP *or* Brevo.

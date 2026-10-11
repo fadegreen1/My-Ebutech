@@ -237,6 +237,20 @@ exports.handleWebhook = async (req, res) => {
     if (!event || event.event !== 'charge.success' || !event.data) return;
     const reference = event.data.reference;
 
+    /* ── A SHOP ORDER, CHECKED FIRST ──────────────────────────────────────
+     * The shop's checkouts carry our own `EBUS-…` reference and the order id
+     * in their metadata, so they are recognised by that and nothing looser.
+     * They go before the wallet and the job matching below because the job
+     * fallback matches on customer code plus amount, which could otherwise
+     * claim a ₦X order payment for a ₦X bill. An EBUS- reference never falls
+     * through, even when no order matches: it is logged loudly instead
+     * (shopController.handleShopCharge), the way an orphan top-up is. */
+    if (/^EBUS-/i.test(String(reference || ''))) {
+      await require('./shopController').handleShopCharge(event.data)
+        .catch((e) => logger.error(`Shop webhook failed for ${reference}: ${e.message}`));
+      return;
+    }
+
     /* ── EBUPAY TOP-UP, CHECKED BEFORE ANYTHING ELSE ──────────────────────
      *
      * Money can reach a wallet down two rails, and each is recognised by the

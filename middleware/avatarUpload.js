@@ -60,8 +60,9 @@ const upload = multer({
 /**
  * Parses the upload and, when Cloudinary is on, streams it up.
  * @param {string} folder Cloudinary folder to store the image in.
+ * @param {number} [maxEdge=800] longest edge kept, in pixels.
  */
-function avatarParser(folder) {
+function avatarParser(folder, maxEdge = 800) {
   return (req, res, next) => {
     upload(req, res, async (err) => {
       if (err) {
@@ -76,7 +77,8 @@ function avatarParser(folder) {
         try {
           // An avatar is shown at 96px at most. 800 leaves room for a retina
           // profile header and turns a 6MB phone photo into tens of KB.
-          await attachUploads([req.file], { folder, maxEdge: 800 });
+          // A product photograph is shown edge to edge, so it keeps more.
+          await attachUploads([req.file], { folder, maxEdge });
         } catch (e) {
           return next(new AppError('Could not store that photo. Please try again.', 502));
         }
@@ -88,5 +90,10 @@ function avatarParser(folder) {
 
 exports.uploadWorkerAvatar = avatarParser('ebutech/worker-avatars');
 exports.uploadClientAvatar = avatarParser('ebutech/client-avatars');
+/* A SHOP PRODUCT'S PHOTOGRAPH, uploaded by an admin. The same parser and the
+   same rules (JPG, PNG or WEBP, under 5MB, extension from the type), public
+   for the same reason an avatar is: it is shown to everybody. 1600 on the
+   long edge, because it fills the width of a phone and a desktop column. */
+exports.uploadProductPhoto = avatarParser('ebutech/products', 1600);
 
 exports.AVATAR_DIR = AVATAR_DIR;

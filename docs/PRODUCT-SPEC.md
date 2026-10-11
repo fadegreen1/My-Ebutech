@@ -717,6 +717,44 @@ Phase B needs the worker's explicit, per-job consent before it can ship.
 
 ---
 
+## 9b. The EBUTECH shop (products EBUTECH makes) — **BUILT**
+
+EBUTECH makes products as well as sending people to fix things. The first is
+the **solar tank**, a portable 5-in-1 solar generator. The shop sits beside
+the services marketplace in both clients (app: `shop/`, `orders`,
+`order/[number]`; web account: `#/shop`, `#/product/:slug`, `#/cart`,
+`#/checkout`, `#/orders`, `#/order/:number`) and shares its design and its
+money rule. It does not share the job lifecycle: nobody is assigned, there is
+no arrival code, and an order's states mean nothing on a booking.
+
+- **Catalogue.** `Product` rows, edited by the main admin (dashboard → Shop):
+  name, tagline, description, highlights, specification table, up to eight
+  photographs, price, an optional previous price shown struck through, a
+  delivery fee and promise, warranty, stock (or none, for made to order), a
+  per-order cap, and on/off. A product cannot be switched on without a price.
+  A fresh deploy seeds one switched-off, unpriced draft ("EBUTECH Solar
+  Tank") and invents nothing on it.
+- **Pricing is the server's** (`utils/shopPricing.js`). A basket is ids and
+  quantities; the server returns lines, ONE delivery per order at the highest
+  fee among its products, and the total. Both clients show that quote.
+- **Stock cannot oversell.** Placing an order reserves its units with a
+  conditional decrement; an unpaid order gives them back after two hours
+  (`SHOP_HOLD_MIN`). Buyers see "In stock", "Only N left" (under five) or
+  "Out of stock", never the count.
+- **Money goes to EBUTECH.** Paystack hosted checkout (reference `EBUS-…`,
+  recognised first by the webhook so it can never settle a booking) or the
+  client's EBUPAY balance with their PIN (`SHOP:<number>`, debited once). One
+  function settles an order whichever rail paid; a payment for the wrong
+  amount is refused and flagged for a person. Opening an unpaid order asks
+  Paystack directly, so a late webhook never leaves a paid order unpaid.
+- **Lifecycle:** pending payment → paid → being packed → on its way →
+  delivered, or cancelled. Clients cancel only while unpaid; staff move paid
+  orders along; only the main admin cancels a paid one, and the refund is
+  manual, as for jobs.
+- **Notifications** (rule 5): "Your EBUTECH order has been paid / is on its
+  way / has been delivered", data `{ type: 'shop_order', number }`, landing on
+  the order. A receipt email goes out when an order is paid.
+
 ## 10. Architecture — one backend, two clients
 
 **Key principle: build the business logic ONCE, in the backend API, and let both

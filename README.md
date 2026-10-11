@@ -1867,6 +1867,40 @@ wording, and two failures that are invisible rather than loud: an `icon('i-x')`
 with no `i-x` in the sprite draws **nothing at all**, and a class with no rule
 draws unstyled.
 
+## The EBUTECH shop
+
+EBUTECH makes products now as well as sending people to fix things. The first
+is the **solar tank**, a portable 5-in-1 solar generator. The shop sells them
+from the app and from the web account (`/account#/shop`), screen for screen the
+same, and is paid to EBUTECH like everything else. The contract is
+`docs/BACKEND-REQUESTS.md` NEW-37; the blueprint is `docs/PRODUCT-SPEC.md` §9b.
+
+| piece | file |
+|---|---|
+| the one place a basket becomes a price (pure) | `utils/shopPricing.js` |
+| products, orders, stock holds, settling, admin | `controllers/shopController.js` |
+| `/api/shop` (public catalogue + quote, client orders) | `routes/shopRoutes.js` |
+| `/api/admin/shop` (products: main admin; orders: staff) | `routes/adminRoutes.js` |
+| the EBUS- branch, checked before wallets and jobs | `controllers/paymentController.js` |
+| the switched-off, unpriced first draft | `utils/ensureShopSeed.js` |
+
+- **Prices live on the Product row, in whole naira.** A basket is ids and
+  quantities; the server prices it, with one delivery per order at the highest
+  fee among its products. Nothing a client sends can change what is charged.
+- **Stock cannot oversell**: a conditional decrement per line, all or nothing,
+  and an unpaid order gives its units back after `SHOP_HOLD_MIN` minutes
+  (default 120; a timer in `server.js` and the busy read paths sweep).
+- **Two rails, one settlement**: Paystack's hosted checkout (`EBUS-…`) or
+  EBUPAY with the PIN (`SHOP:<number>`). A wrong amount is refused and flagged;
+  a late payment is honoured; opening an unpaid order asks Paystack directly.
+- **To put the solar tank on sale**: admin dashboard → Shop → open the draft,
+  set the price, add photographs, fill in the description, highlights and
+  specifications, set stock (blank = made to order), then switch it on.
+
+`node scripts/check-shop.js` runs the pricing, the lifecycle, the settlement
+and the rules with no database. The account stub serves the shop with two
+development sample products (placeholders, not real figures).
+
 ## Keeping the docs true
 
 These three files ARE the memory of this project — sessions start cold and read
@@ -2198,6 +2232,25 @@ mail hop cannot make the route look broken. Proven by
 `scripts/check-wallet.js` §10, `scripts/check-wallet-pin-reset.js` and
 `scripts/check-wallet-limits.js`; `scripts/verify-wallet-pin-reset.js` injects
 18 faults and each one turns those red.
+
+### Shop Endpoints (`/api/shop`)
+
+| Method | Route | Who | What |
+|---|---|---|---|
+| GET | `/api/shop/products` | public | switched-on products |
+| GET | `/api/shop/products/:slug` | public | one product |
+| POST | `/api/shop/quote` | public | price a basket `{ items: [{ productId, qty }] }` |
+| POST | `/api/shop/orders` | client | place an order (holds stock) |
+| GET | `/api/shop/orders` | client | my orders |
+| GET | `/api/shop/orders/:number` | client | one order, scoped to the account |
+| POST | `/api/shop/orders/:number/checkout` | client | a fresh Paystack checkout |
+| POST | `/api/shop/orders/:number/cancel` | client | cancel while unpaid |
+| POST | `/api/shop/orders/:number/pay-wallet` | client | pay from EBUPAY with the PIN |
+| GET/POST | `/api/admin/shop/products` | admin | list / create |
+| PATCH | `/api/admin/shop/products/:id` | admin | edit, reorder or remove photos, switch on |
+| POST | `/api/admin/shop/products/:id/photos` | admin | upload a photograph (`photo`) |
+| GET | `/api/admin/shop/orders` | admin, sub-admin | orders, `?status=` |
+| PATCH | `/api/admin/shop/orders/:number` | admin, sub-admin | move it on; cancel is admin only |
 
 ### Admin Endpoints (require JWT)
 

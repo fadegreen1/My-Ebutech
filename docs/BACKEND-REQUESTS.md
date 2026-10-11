@@ -33,6 +33,7 @@
 | **NEW-19** | **The website's client side is now the app's design — no API change** | ✅ done | ℹ️ read this |
 | **NEW-20** | **Avatars are delivered at the size they are painted (photos were slow)** | ✅ built | ℹ️ automatic |
 | **NEW-21** | **`worker` on a chat thread now carries `rating` + `jobsCompleted`** | ✅ built | ⚠️ read this |
+| **NEW-37** | **The EBUTECH shop: `/api/shop` products, quote, orders, Paystack + EBUPAY** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -4547,6 +4548,114 @@ server demands exactly the set the form asked for**. `verify-apply-shape.js`
 breaks ten of those on purpose; all ten are caught.
 
 ---
+
+## NEW-37 — The EBUTECH shop: products, basket, orders, payment ✅ BUILT (backend + website + app)
+
+EBUTECH makes products now, the first being the **solar tank**, a portable
+5-in-1 solar generator. The shop sells them from the app and the web account,
+paid to EBUTECH. Everything is under **`/api/shop`**; the admin half is under
+`/api/admin/shop`. Code: `controllers/shopController.js`,
+`utils/shopPricing.js` (pure), `models/Product.js`, `models/ShopOrder.js`,
+`routes/shopRoutes.js`. Check: `node scripts/check-shop.js`.
+
+### Public (no session)
+
+| Call | Answer |
+|---|---|
+| `GET /api/shop/products` | `{ data: Product[] }`, switched-on products in the admin's order |
+| `GET /api/shop/products/:slug` | `{ data: Product }`, or 404 |
+| `POST /api/shop/quote` `{ items: [{ productId, qty }] }` | `{ data: Quote }` |
+
+```ts
+Product = {
+  id, slug, name, tagline, description,
+  highlights: string[], specs: { label, value }[], images: { url }[],   // url is absolute
+  priceNaira: number, compareAtNaira: number | null,                   // whole naira
+  deliveryFeeNaira: number, deliveryNote: string, warranty: string,
+  maxPerOrder: number,
+  availability: { state: 'in_stock' | 'low' | 'out_of_stock', left?: number }, // left only when low (< 5)
+}
+Quote = {
+  ok: boolean,                       // false when any line cannot be sold as asked
+  lines: { productId, slug, name, image, unitNaira, qty, lineNaira, deliveryFeeNaira }[],
+  subtotalNaira, deliveryNaira, totalNaira,   // ONE delivery per order, the highest fee
+  problems: { productId | null, code, message, available? }[],
+}
+```
+
+`problems[].code` is one of `empty`, `too_many_lines`, `unavailable`,
+`unpriced`, `bad_quantity`, `over_limit`, `out_of_stock`, `low_stock`.
+`over_limit` and `low_stock` carry `available` and the line comes back capped
+to it, so a client can follow the server rather than refuse the whole basket.
+**Anything else on a basket item (a price, a total) is ignored.** The stock
+count itself is never sent.
+
+### Client (protectClient)
+
+| Call | Answer |
+|---|---|
+| `POST /api/shop/orders` `{ items, delivery: { name, phone, address, state, notes? } }` | 201 `{ data: Order }` |
+| `GET /api/shop/orders` | `{ data: Order[] }`, newest first |
+| `GET /api/shop/orders/:number` | `{ data: Order }` (asks Paystack first if unpaid) |
+| `POST /api/shop/orders/:number/checkout` | `{ data: { checkoutUrl } }`, a fresh Paystack checkout |
+| `POST /api/shop/orders/:number/cancel` | `{ data: Order }`, only while unpaid |
+| `POST /api/shop/orders/:number/pay-wallet` `{ pin }` | `{ data: { paid \| alreadyPaid, order } }` |
+
+```ts
+Order = {
+  number: 'EBS-XXXXXX',
+  status: 'pending_payment' | 'paid' | 'processing' | 'shipped' | 'delivered' | 'cancelled',
+  items: { productId, slug, name, image, unitNaira, qty, lineNaira }[],   // copies, never re-priced
+  subtotalNaira, deliveryNaira, totalNaira,
+  delivery: { name, phone, address, state, notes },
+  payment: { status: 'unpaid' | 'paid', channel, checkoutUrl /* only while pending */, paidAt },
+  trackingNote: string,                         // the courier line, set at "shipped"
+  history: { status, at, note }[],
+  expiresAt: string | null,                     // the hold, only while pending
+  createdAt,
+}
+```
+
+Refusals: 400 `DELIVERY_REQUIRED`; 409 `BASKET_CHANGED` (with a fresh quote in
+`data`) when a price changed or the last unit sold between quote and order;
+`pay-wallet` answers exactly like `/api/client/wallet/pay`: 428
+`PIN_REQUIRED`, 403 `PIN_WRONG` (never 401), 429 `PIN_LOCKED`, 402
+`INSUFFICIENT_FUNDS` with `data.shortfall`, 409 `PAYMENT_IN_FLIGHT`;
+`checkout` answers 503 `CARD_UNAVAILABLE` without a Paystack key and 409
+`EMAIL_REQUIRED` without an email on the account.
+
+**Placing is not paying.** An order holds its units for `SHOP_HOLD_MIN`
+(default 120) minutes and gives them back if unpaid. The Paystack callback
+returns to `LINKS.accountOrder + number` (`/account#/order/EBS-…`).
+
+### Money (rule 3)
+
+Paystack references are ours, `EBUS-<6>-<hex>`, with `metadata.orderId`; the
+webhook recognises them BEFORE the wallet and job matching and never lets one
+fall through. EBUPAY debits `SHOP:<number>`, once for all time. Both settle
+through one function, which refuses a payment whose amount is not the order
+total and flags it (`needsAttention`) for a person. A payment that lands after
+the hold lapsed is honoured; if the units have since sold, the order is
+flagged rather than refused.
+
+### Push (rule 5)
+
+`{ type: 'shop_order', number }` with a fixed body: paid, on its way,
+delivered. **App: route it to `/(client)/order/<number>`** (done,
+`src/pushRoutes.ts`; validate `EBS-` and six characters). An email receipt
+(`sendShopOrderPaidEmail`) goes out when an order is paid.
+
+### Admin
+
+`GET/POST /api/admin/shop/products`, `PATCH /api/admin/shop/products/:id`,
+`POST /api/admin/shop/products/:id/photos` (multipart `photo`, up to eight)
+are the main admin's. `GET /api/admin/shop/orders`,
+`PATCH /api/admin/shop/orders/:number` `{ status, note }` are open to
+sub-admins too, except moving an order to `cancelled`, which is the main
+admin's (a paid order's refund is manual). A product cannot be switched on
+without a price; photographs are added through the upload only. A fresh
+deploy seeds one switched-off, unpriced draft, "EBUTECH Solar Tank".
+
 
 ## Context-aware UI — one rule, two surfaces, no API change
 

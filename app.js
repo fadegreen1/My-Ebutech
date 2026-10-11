@@ -30,6 +30,7 @@ const newsletterRoutes = require('./routes/newsletterRoutes');
 const workerRoutes = require('./routes/workerRoutes');
 const clientRoutes = require('./routes/clientRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const shopRoutes = require('./routes/shopRoutes');
 
 const app = express();
 
@@ -790,6 +791,10 @@ app.use('/api/subscribe', newsletterRoutes); // Public footer newsletter signups
 app.use('/api/worker', workerRoutes); // Worker portal: auth + job lifecycle
 app.use('/api/client', clientRoutes); // Client accounts (app): OTP auth, bookings, addresses
 app.use('/api/payments', paymentRoutes); // Paystack: webhook + client pay status
+/* The EBUTECH shop: EBUTECH's own products (the solar tank first). The
+   catalogue and the quote are public; orders are behind the client session.
+   The admin half is under /api/admin/shop. See controllers/shopController. */
+app.use('/api/shop', shopRoutes);
 
 // ── Keep-alive ping ───────────────────────────────────────────────────────────
 // Ultra-light endpoint for uptime pingers (UptimeRobot/cron-job.org) to keep the
