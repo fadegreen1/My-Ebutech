@@ -93,6 +93,14 @@
       security: 'off',
       legal: 'off',
       care: 'off',
+      /* The shop: every screen of it is pushed from Home or the account in
+         the app, so none of them keeps either bar. */
+      shop: 'off',
+      product: 'off',
+      cart: 'off',
+      checkout: 'off',
+      orders: 'off',
+      order: 'off',
     },
     worker: {
       /* Home, Jobs, Earnings and EBUCHAT are the four tabs. Everything below

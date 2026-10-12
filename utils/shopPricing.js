@@ -134,11 +134,19 @@ function priceBasket(basket, products) {
   };
 }
 
-/** A short, unambiguous order number: EBS- and six characters, no 0/O or 1/I. */
-function orderNumber(random = Math.random) {
+/** A short, unambiguous order number: EBS- and six characters, no 0/O or 1/I.
+    CRYPTOGRAPHIC, not Math.random and not a counter: a sequential or
+    predictable number is one somebody can walk, and the order routes only
+    ever answer the account that owns the number, but there is no reason to
+    make the walk easy. 32^6 is about a billion; a collision is retried by the
+    caller against the unique index. `random` is injectable for tests. */
+function orderNumber(random) {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const pick = typeof random === 'function'
+    ? () => Math.floor(random() * A.length)
+    : () => require('crypto').randomInt(A.length);
   let s = '';
-  for (let i = 0; i < 6; i += 1) s += A[Math.floor(random() * A.length)];
+  for (let i = 0; i < 6; i += 1) s += A[pick()];
   return `EBS-${s}`;
 }
 

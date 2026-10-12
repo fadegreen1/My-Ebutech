@@ -276,6 +276,7 @@ const TAB_TITLES = {
   reports:      'Monthly Reports',
   applications: 'Professional Applications',
   ebupay:       'EBUPAY Wallets',
+  shop:         'Shop',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
   prices:       'Price bands',
@@ -292,6 +293,7 @@ function switchTab(tab) {
   if (tab === 'workers')      loadWorkers();
   if (tab === 'applications') loadApplications();
   if (tab === 'ebupay')       loadWallets();
+  if (tab === 'shop')         loadShop();
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     { loadCatalogue(); loadProfessions(); }
   if (tab === 'prices')       initPrices();
@@ -2944,6 +2946,419 @@ window.startRefund = async (reference, most) => {
     });
   }
 })();
+
+// ═══════════════════════════════════════════════════════════════
+// THE SHOP: products, the ordering switch, and orders
+// ═══════════════════════════════════════════════════════════════
+// The catalogue (price, photographs, stock, on/off) is the main admin's;
+// orders are day-to-day work a sub-admin can move along. The server enforces
+// both (routes/adminRoutes.js); the controls here only follow it.
+const SHOP_WORDS = {
+  pending_payment: ['Waiting for payment', 'badge-pending'],
+  paid: ['Paid, to pack', 'badge-progress'],
+  processing: ['Being packed', 'badge-progress'],
+  shipped: ['On its way', 'badge-progress'],
+  delivered: ['Delivered', 'badge-completed'],
+  cancelled: ['Cancelled', 'badge-cancelled'],
+};
+const SHOP_NEXT = {
+  paid: [['processing', 'Mark as being packed']],
+  processing: [['shipped', 'Mark as sent']],
+  shipped: [['delivered', 'Mark as delivered']],
+};
+const naira0 = (n) => '₦' + Number(n || 0).toLocaleString('en-NG');
+state.shop = { settings: null, products: [], orders: [], editing: null };
+
+/** The same api() envelope, for a multipart upload. */
+async function apiUpload(path, formData) {
+  const headers = {};
+  const token = sessionStorage.getItem('ebutech_admin_token');
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch('/api' + path, { method: 'POST', credentials: 'include', headers, body: formData });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : {};
+  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+  return data;
+}
+
+async function loadShop() {
+  await Promise.all([loadShopSettings(), loadShopProducts(), loadShopOrders()]);
+}
+
+async function loadShopSettings() {
+  try {
+    const r = await api('GET', '/admin/shop/settings');
+    state.shop.settings = r.data;
+  } catch (e) { state.shop.settings = null; }
+  renderShopSwitch();
+}
+
+function renderShopSwitch() {
+  const s = state.shop.settings;
+  const btn = document.getElementById('shopSwitchBtn');
+  const txt = document.getElementById('shopSwitchText');
+  if (!btn || !txt) return;
+  if (!s) { txt.textContent = 'Could not read the switch.'; btn.style.display = 'none'; return; }
+  btn.style.display = '';
+  btn.textContent = s.checkoutOpen ? 'Stop taking orders' : 'Start taking orders';
+  btn.classList.toggle('btn-danger', !!s.checkoutOpen);
+  btn.classList.toggle('btn-primary', !s.checkoutOpen);
+  const when = s.changedAt ? ` Changed by ${s.changedBy || 'an admin'} on ${fmtTime(s.changedAt)}.` : '';
+  txt.textContent = s.checkoutOpen
+    ? 'The shop is taking orders. Clients can check out in the app and on the website.' + when
+    : 'The shop is NOT taking orders yet. Clients can see products on sale and fill a basket, but checkout '
+      + 'says "Ordering opens soon". Before switching on: set PAYSTACK_SECRET_KEY on Render, register the '
+      + 'webhook in Paystack, and make one real test payment end to end.' + when;
+}
+
+document.getElementById('shopSwitchBtn')?.addEventListener('click', () => {
+  if (!requireAdmin()) return;
+  const open = !(state.shop.settings && state.shop.settings.checkoutOpen);
+  openConfirm(
+    open ? 'Start taking orders?' : 'Stop taking orders?',
+    open
+      ? 'Clients will be able to place and pay for orders in the app and on the website. Do this only after a test payment has gone through end to end.'
+      : 'Clients will no longer be able to place new orders. Orders already placed can still be paid and delivered.',
+    async () => {
+      const r = await api('PATCH', '/admin/shop/settings', { checkoutOpen: open });
+      state.shop.settings = r.data;
+      renderShopSwitch();
+      toast(open ? 'The shop is taking orders.' : 'The shop has stopped taking orders.');
+    },
+    { confirmText: open ? 'Start taking orders' : 'Stop taking orders', danger: !open },
+  );
+});
+
+async function loadShopProducts() {
+  const wrap = document.getElementById('shopProductsWrap');
+  if (!wrap) return;
+  try {
+    const r = await api('GET', '/admin/shop/products');
+    state.shop.products = r.data || [];
+    if (!state.shop.products.length) {
+      wrap.innerHTML = '<p class="empty-state">No products yet. Add the first one.</p>';
+      return;
+    }
+    wrap.innerHTML = `
+    <table class="data-table">
+      <thead><tr><th></th><th>Product</th><th>Price</th><th>Stock</th><th>Status</th><th></th></tr></thead>
+      <tbody>${state.shop.products.map((p) => `
+        <tr>
+          <td style="width:64px">${p.images && p.images[0]
+            ? `<img src="${esc(p.images[0].thumb || p.images[0].url)}" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:10px;display:block">`
+            : '<span style="display:block;width:48px;height:48px;border-radius:10px;background:var(--light-bg,#f3f4f6)"></span>'}</td>
+          <td><strong>${esc(p.name)}</strong><div style="font-size:12px;color:var(--gray-light)">${esc(p.tagline || p.slug)}</div></td>
+          <td>${p.priceNaira ? esc(naira0(p.priceNaira)) : '<span style="color:#b45309">No price yet</span>'}</td>
+          <td>${p.stock === null || p.stock === undefined ? 'Made to order' : esc(String(p.stock))}</td>
+          <td><span class="badge ${p.active ? 'badge-published' : 'badge-draft'}">${p.active ? 'On sale' : 'Off'}</span></td>
+          <td><button class="btn-ghost${offClass()}" ${offAttr()} onclick="openProduct('${esc(p.id)}')">Edit</button></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+    wrapTables();
+  } catch (err) {
+    wrap.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+  }
+}
+
+/* ── The product editor ──────────────────────────────────────── */
+const PF = (id) => document.getElementById(id);
+function productAlert(msg) {
+  const el = PF('productAlert');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'inline-alert' + (msg ? ' show error' : '');
+}
+
+window.openProduct = (id) => {
+  if (!requireAdmin()) return;
+  const p = id ? state.shop.products.find((x) => x.id === id) : null;
+  state.shop.editing = p ? { id: p.id, images: (p.images || []).slice() } : { id: null, images: [] };
+  PF('productModalTitle').textContent = p ? p.name : 'New product';
+  PF('pName').value = p ? p.name : '';
+  PF('pSlug').value = p ? p.slug : '';
+  PF('pTagline').value = p ? p.tagline : '';
+  PF('pPrice').value = p && p.priceNaira ? p.priceNaira : '';
+  PF('pCompare').value = p && p.compareAtNaira ? p.compareAtNaira : '';
+  PF('pDelivery').value = p ? (p.deliveryFeeNaira || 0) : 0;
+  PF('pDeliveryNote').value = p ? p.deliveryNote : '';
+  PF('pWarranty').value = p ? p.warranty : '';
+  PF('pStock').value = p && p.stock !== null && p.stock !== undefined ? p.stock : '';
+  PF('pMax').value = p ? (p.maxPerOrder || 5) : 5;
+  PF('pSort').value = p ? (p.sortOrder || 0) : 0;
+  PF('pDesc').value = p ? p.description : '';
+  PF('pHighlights').value = p ? (p.highlights || []).join('\n') : '';
+  PF('pSpecs').value = p ? (p.specs || []).map((x) => `${x.label}: ${x.value}`).join('\n') : '';
+  PF('pActive').checked = !!(p && p.active);
+  productAlert('');
+  renderProductPhotos();
+  PF('productModal').classList.add('open');
+};
+document.getElementById('addProductBtn')?.addEventListener('click', () => window.openProduct(null));
+closeModalOn('productModal', ['closeProductModal', 'cancelProductBtn']);
+
+function renderProductPhotos() {
+  const wrap = PF('pPhotos');
+  const ed = state.shop.editing;
+  if (!wrap || !ed) return;
+  PF('pPhotoInput').disabled = !ed.id || ed.images.length >= 8;
+  PF('pPhotoNote').textContent = !ed.id
+    ? 'Save the product first, then add its photographs.'
+    : 'Photos are resized in your browser before they upload, so a large phone picture goes up quickly.';
+  wrap.innerHTML = ed.images.map((im, i) => `
+    <div class="shop-photo">
+      <img src="${esc(im.thumb || im.url)}" alt="" />
+      <div class="shop-photo-acts">
+        ${i ? `<button type="button" class="btn-ghost" data-photo-cover="${i}">Make cover</button>` : '<span class="shop-photo-cover">Cover</span>'}
+        <button type="button" class="btn-ghost" data-photo-remove="${i}">Remove</button>
+      </div>
+    </div>`).join('') || '<p style="font-size:13px;color:var(--gray-light)">No photographs yet.</p>';
+}
+
+PF('pPhotos')?.addEventListener('click', async (e) => {
+  const ed = state.shop.editing;
+  if (!ed || !ed.id) return;
+  const cover = e.target.closest('[data-photo-cover]');
+  const remove = e.target.closest('[data-photo-remove]');
+  if (!cover && !remove) return;
+  const i = Number((cover || remove).dataset[cover ? 'photoCover' : 'photoRemove']);
+  const next = ed.images.slice();
+  if (cover) next.unshift(next.splice(i, 1)[0]);
+  if (remove) next.splice(i, 1);
+  try {
+    // The server keeps only photographs the product already has, in this order.
+    await api('PATCH', `/admin/shop/products/${ed.id}`, { images: next.map((x) => ({ url: x.url })) });
+    ed.images = next;
+    renderProductPhotos();
+    loadShopProducts();
+  } catch (err) { productAlert(err.message); }
+});
+
+/* COMPRESSED IN THE BROWSER. A phone photo is often 4 to 8MB and the CDN
+   serves it at 1600px at most; shrinking it here first means seconds, not a
+   minute, on a mobile connection. If anything about it fails, the original
+   goes up instead: the image pipeline never blocks a save. */
+function compressImage(file, maxEdge = 1600, quality = 0.85) {
+  return new Promise((resolve) => {
+    try {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return resolve(file);
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+          c.toBlob((blob) => {
+            if (!blob || blob.size >= file.size) return resolve(file);
+            resolve(new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }));
+          }, 'image/jpeg', quality);
+        } catch (e) { resolve(file); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    } catch (e) { resolve(file); }
+  });
+}
+
+PF('pPhotoInput')?.addEventListener('change', async (e) => {
+  const ed = state.shop.editing;
+  const input = e.target;
+  const files = Array.from(input.files || []).slice(0, Math.max(0, 8 - ((ed && ed.images.length) || 0)));
+  input.value = '';
+  if (!ed || !ed.id || !files.length) return;
+  input.disabled = true;
+  PF('pPhotoNote').textContent = `Preparing ${files.length} photograph${files.length === 1 ? '' : 's'}…`;
+  try {
+    // Shrunk side by side; uploaded one after another so they keep the order chosen.
+    const ready = await Promise.all(files.map((f) => compressImage(f)));
+    for (let i = 0; i < ready.length; i += 1) {
+      PF('pPhotoNote').textContent = `Uploading ${i + 1} of ${ready.length}…`;
+      const fd = new FormData();
+      fd.append('photo', ready[i]);
+      const r = await apiUpload(`/admin/shop/products/${ed.id}/photos`, fd);
+      ed.images = (r.data && r.data.images) || ed.images;
+      renderProductPhotos();
+    }
+    toast('Photographs added.');
+    loadShopProducts();
+  } catch (err) {
+    productAlert(err.message);
+  } finally {
+    renderProductPhotos();
+  }
+});
+
+function readProductForm() {
+  const num = (id) => (PF(id).value === '' ? null : Math.floor(Number(PF(id).value)));
+  const specs = PF('pSpecs').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const at = l.indexOf(':');
+    return at > 0 ? { label: l.slice(0, at).trim(), value: l.slice(at + 1).trim() } : { label: l, value: '' };
+  });
+  return {
+    name: PF('pName').value.trim(),
+    slug: PF('pSlug').value.trim().toLowerCase(),
+    tagline: PF('pTagline').value.trim(),
+    priceNaira: num('pPrice') || 0,
+    compareAtNaira: num('pCompare'),
+    deliveryFeeNaira: num('pDelivery') || 0,
+    deliveryNote: PF('pDeliveryNote').value.trim(),
+    warranty: PF('pWarranty').value.trim(),
+    stock: num('pStock'),
+    maxPerOrder: num('pMax') || 5,
+    sortOrder: num('pSort') || 0,
+    description: PF('pDesc').value.trim(),
+    highlights: PF('pHighlights').value.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 8),
+    specs: specs.slice(0, 24),
+    active: PF('pActive').checked,
+  };
+}
+
+/* ONE SAVE AT A TIME. On a slow connection a save takes seconds, and a second
+   press would make a second product; the button is disabled until it lands. */
+PF('saveProductBtn')?.addEventListener('click', async () => {
+  const btn = PF('saveProductBtn');
+  if (btn.disabled) return;
+  const ed = state.shop.editing;
+  const body = readProductForm();
+  if (!body.name || !body.slug) { productAlert('A product needs a name and a web address.'); return; }
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)) { productAlert('The web address is lower-case words joined by hyphens.'); return; }
+  if (body.active && !(body.priceNaira > 0)) { productAlert('Set a price before putting it on sale.'); return; }
+  btn.disabled = true; btn.classList.add('loading');
+  try {
+    if (ed && ed.id) {
+      await api('PATCH', `/admin/shop/products/${ed.id}`, body);
+      closeModal('productModal');
+      toast('Product saved.');
+    } else {
+      const r = await api('POST', '/admin/shop/products', body);
+      // Straight on to the photographs, which need the product to exist.
+      state.shop.editing = { id: String(r.data._id || r.data.id), images: [] };
+      PF('productModalTitle').textContent = body.name;
+      renderProductPhotos();
+      toast('Product created. Add its photographs.');
+    }
+    loadShopProducts();
+  } catch (err) {
+    productAlert(err.message);
+  } finally {
+    btn.disabled = false; btn.classList.remove('loading');
+  }
+});
+
+/* ── Orders ──────────────────────────────────────────────────── */
+async function loadShopOrders() {
+  const wrap = document.getElementById('shopOrdersWrap');
+  if (!wrap) return;
+  const status = (document.getElementById('shopOrderFilter') || {}).value || '';
+  try {
+    const r = await api('GET', '/admin/shop/orders' + (status ? '?status=' + encodeURIComponent(status) : ''));
+    state.shop.orders = r.data || [];
+    const toPack = state.shop.orders.filter((o) => o.status === 'paid').length;
+    const badge = document.getElementById('shopNavBadge');
+    if (badge && !status) { badge.style.display = toPack ? '' : 'none'; badge.textContent = toPack; }
+    if (!state.shop.orders.length) {
+      wrap.innerHTML = '<p class="empty-state">No orders here.</p>';
+      return;
+    }
+    wrap.innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Order</th><th>Client</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead>
+      <tbody>${state.shop.orders.map((o) => {
+        const w = SHOP_WORDS[o.status] || [o.status, 'badge-draft'];
+        return `
+        <tr>
+          <td><strong>${esc(o.number)}</strong><div style="font-size:12px;color:var(--gray-light)">${esc(fmtTime(o.createdAt))}</div>
+            ${o.needsAttention ? `<div style="font-size:12px;color:#b91c1c;font-weight:700;margin-top:4px">${esc(o.needsAttention)}</div>` : ''}</td>
+          <td>${esc((o.client && o.client.name) || (o.delivery && o.delivery.name) || '')}</td>
+          <td>${esc(o.items.map((l) => `${l.name} x ${l.qty}`).join(', '))}</td>
+          <td><strong>${esc(naira0(o.totalNaira))}</strong></td>
+          <td><span class="badge ${w[1]}">${esc(w[0])}</span></td>
+          <td><button class="btn-ghost" onclick="openShopOrder('${esc(o.number)}')">Open</button></td>
+        </tr>`;
+      }).join('')}
+      </tbody>
+    </table>`;
+    wrapTables();
+  } catch (err) {
+    wrap.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+  }
+}
+document.getElementById('shopOrderFilter')?.addEventListener('change', loadShopOrders);
+closeModalOn('shopOrderModal', ['closeShopOrderModal']);
+
+window.openShopOrder = (number) => {
+  const o = state.shop.orders.find((x) => x.number === number);
+  if (!o) return;
+  const d = o.delivery || {};
+  const w = SHOP_WORDS[o.status] || [o.status, 'badge-draft'];
+  const next = SHOP_NEXT[o.status] || [];
+  const canCancel = ['pending_payment', 'paid', 'processing'].includes(o.status);
+  document.getElementById('shopOrderTitle').textContent = `Order ${o.number}`;
+  document.getElementById('shopOrderBody').innerHTML = `
+    ${o.needsAttention ? `<div class="inline-alert show error">${esc(o.needsAttention)}</div>` : ''}
+    <p><span class="badge ${w[1]}">${esc(w[0])}</span>
+      <span style="margin-left:8px;font-size:13px;color:var(--gray)">${o.payment && o.payment.status === 'paid'
+        ? esc(`Paid ${o.payment.channel === 'ebupay' ? 'from EBUPAY' : 'through Paystack'}${o.payment.paidAt ? ' on ' + fmtTime(o.payment.paidAt) : ''}`)
+        : 'Not paid'}</span></p>
+    <table class="data-table" style="margin-top:12px">
+      <tbody>${o.items.map((l) => `<tr><td>${esc(l.name)} x ${esc(String(l.qty))}</td><td style="text-align:right">${esc(naira0(l.lineNaira))}</td></tr>`).join('')}
+        <tr><td>Delivery</td><td style="text-align:right">${o.deliveryNaira ? esc(naira0(o.deliveryNaira)) : 'Free'}</td></tr>
+        <tr><td><strong>Total</strong></td><td style="text-align:right"><strong>${esc(naira0(o.totalNaira))}</strong></td></tr>
+      </tbody>
+    </table>
+    <h4 style="margin:18px 0 6px">Deliver to</h4>
+    <p style="font-size:14px;line-height:1.6">${esc(d.name)}<br>${esc(d.phone)}<br>${esc(d.address)}, ${esc(d.state)}
+      ${d.notes ? `<br><em>${esc(d.notes)}</em>` : ''}</p>
+    ${o.client ? `<p style="font-size:13px;color:var(--gray)">Account: ${esc(o.client.name || '')} ${esc(o.client.email || '')} ${esc(o.client.phone || '')}</p>` : ''}
+    <h4 style="margin:18px 0 6px">History</h4>
+    <ul style="font-size:13px;line-height:1.7;padding-left:18px">${(o.history || []).map((h) =>
+      `<li>${esc((SHOP_WORDS[h.status] || [h.status])[0])}, ${esc(fmtTime(h.at))}${h.by ? ' by ' + esc(h.by) : ''}${h.note ? ': ' + esc(h.note) : ''}</li>`).join('')}</ul>
+    ${o.status === 'processing' ? `
+      <div class="form-group" style="margin-top:14px"><label>Courier and tracking (shown to the client)</label>
+        <input type="text" id="shopTrackNote" maxlength="200" placeholder="With GIG Logistics, tracking 77201945" /></div>` : ''}
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+      ${next.map(([to, label]) => `<button class="btn btn-primary btn-sm" data-shop-move="${esc(to)}" data-shop-order="${esc(o.number)}">${esc(label)}</button>`).join('')}
+      ${canCancel ? `<button class="btn btn-danger btn-sm${offClass()}" ${offAttr()} data-shop-move="cancelled" data-shop-order="${esc(o.number)}">Cancel order</button>` : ''}
+    </div>`;
+  document.getElementById('shopOrderModal').classList.add('open');
+};
+
+document.getElementById('shopOrderBody')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-shop-move]');
+  if (!b || b.disabled) return;
+  const to = b.dataset.shopMove;
+  const number = b.dataset.shopOrder;
+  const o = state.shop.orders.find((x) => x.number === number) || {};
+  const run = async () => {
+    const noteEl = document.getElementById('shopTrackNote');
+    const note = to === 'shipped' && noteEl ? noteEl.value.trim() : '';
+    b.disabled = true;
+    try {
+      await api('PATCH', `/admin/shop/orders/${encodeURIComponent(number)}`, { status: to, note });
+      closeModal('shopOrderModal');
+      toast(to === 'cancelled' ? 'Order cancelled.' : 'Order updated. The client has been told.');
+      loadShopOrders();
+    } catch (err) {
+      toast(err.message, 'error');
+      b.disabled = false;
+    }
+  };
+  if (to === 'cancelled') {
+    if (!requireAdmin()) return;
+    openConfirm('Cancel this order?',
+      o.payment && o.payment.status === 'paid'
+        ? `${number} is PAID. Cancelling returns its stock, and the client's money must be refunded by hand.`
+        : `${number} has not been paid. Cancelling returns its stock.`,
+      run, { confirmText: 'Cancel order' });
+    return;
+  }
+  run();
+});
 
 // ═══════════════════════════════════════════════════════════════
 // START

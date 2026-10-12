@@ -49,6 +49,10 @@ router.get('/products', shop.listProducts);
 router.get('/products/:slug', shop.getProduct);
 router.post('/quote', shop.quote);
 
+// ── The basket, following the person between app and website ────────────────
+router.get('/cart', protectClient, shop.getCart);
+router.put('/cart', protectClient, shop.putCart);
+
 // ── Orders (signed in) ──────────────────────────────────────────────────────
 router.post('/orders', protectClient, orderLimiter, shop.createOrder);
 router.get('/orders', protectClient, shop.myOrders);

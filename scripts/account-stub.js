@@ -734,7 +734,8 @@ const ORDER_0 = () => ({
   items: [{ product: PRODUCTS_0[1]._id, slug: PRODUCTS_0[1].slug, name: PRODUCTS_0[1].name,
     image: PANEL_SVG, unitNaira: 95000, qty: 1, lineNaira: 95000 }],
   subtotalNaira: 95000, deliveryNaira: 3000, totalNaira: 98000,
-  delivery: { name: 'Ada Okafor', phone: '2348012345678', address: '23 Mbaise Road, New Owerri', state: 'Imo', notes: '' },
+  delivery: { name: 'Ada Okafor', phone: '2348012345678', address: '23 Mbaise Road, New Owerri', state: 'Imo',
+    notes: 'Blue gate opposite the pharmacy' },
   payment: { status: 'paid', channel: 'card', checkoutUrl: null, paidAt: '2026-10-02T10:14:00.000Z', reference: 'EBUS-7QK2MD-a1b2c3' },
   trackingNote: 'With GIG Logistics, tracking 77201945',
   history: [
@@ -752,16 +753,37 @@ const pv = (p, q) => shopViews._productView(p, q);
 const ov = (o) => shopViews._orderView(o);
 const findOrder = (n) => ORDERS.filter((o) => o.number === String(n || '').toUpperCase())[0];
 
-app.get('/api/shop/products', (q, r) => r.json({ status: 'success',
+/* OPEN in the stub, so the screens can be driven end to end; /__shop/closed
+   shows what a client sees before the admin has switched ordering on. */
+let SHOP_OPEN = true;
+app.get('/api/shop/products', (q, r) => r.json({ status: 'success', checkoutOpen: SHOP_OPEN,
   data: PRODUCTS.filter((p) => p.active).map((p) => pv(p, q)) }));
 app.get('/api/shop/products/:slug', (q, r) => {
   const p = PRODUCTS.filter((x) => x.slug === q.params.slug && x.active)[0];
   if (!p) return r.status(404).json({ status: 'fail', message: 'We could not find that product.' });
-  r.json({ status: 'success', data: pv(p, q) });
+  r.json({ status: 'success', checkoutOpen: SHOP_OPEN, data: pv(p, q) });
 });
 app.post('/api/shop/quote', (q, r) => r.json({ status: 'success',
-  data: shopPricing.priceBasket((q.body && q.body.items) || [], PRODUCTS) }));
+  data: Object.assign(shopPricing.priceBasket((q.body && q.body.items) || [], PRODUCTS), { checkoutOpen: SHOP_OPEN }) }));
+/* The basket that follows the account: ids and quantities, drawn from the
+   products like the real route (shopController.getCart / putCart). */
+let SERVER_CART = [];
+const cartLines = () => SERVER_CART.map((x) => {
+  const p = PRODUCTS.filter((y) => y._id === x.productId)[0];
+  return p ? { productId: p._id, slug: p.slug, name: p.name, image: (p.images[0] && p.images[0].url) || null,
+    qty: x.qty, maxPerOrder: p.maxPerOrder } : null;
+}).filter(Boolean);
+app.get('/api/shop/cart', (q, r) => r.json({ status: 'success', data: cartLines() }));
+app.put('/api/shop/cart', (q, r) => {
+  SERVER_CART = ((q.body && q.body.items) || []).filter((x) => x && x.productId && x.qty >= 1)
+    .map((x) => ({ productId: String(x.productId), qty: Math.min(20, Math.floor(x.qty)) }));
+  r.json({ status: 'success', data: cartLines() });
+});
 app.post('/api/shop/orders', (q, r) => {
+  if (!SHOP_OPEN) {
+    return r.status(503).json({ status: 'fail', code: 'CHECKOUT_CLOSED',
+      message: 'Ordering opens soon. Your basket is kept for you until then.' });
+  }
   const d = (q.body && q.body.delivery) || {};
   if (!d.name || !d.phone || !d.address || !d.state) {
     return r.status(400).json({ status: 'fail', code: 'DELIVERY_REQUIRED',
@@ -850,7 +872,20 @@ app.post('/api/shop/orders/:number/pay-wallet', (q, r) => {
    and the solar tank sold out. */
 app.all('/__shop/:state/:arg?', (q, r) => {
   const s = q.params.state;
-  if (s === 'reset') { PRODUCTS = PRODUCTS_0.map((p) => Object.assign({}, p)); ORDERS = [ORDER_0()]; SHOP_SEQ = 0; }
+  if (s === 'reset') { PRODUCTS = PRODUCTS_0.map((p) => Object.assign({}, p)); ORDERS = [ORDER_0()]; SHOP_SEQ = 0; SHOP_OPEN = true; SERVER_CART = []; }
+  // A basket left on ANOTHER device: the panel, twice.
+  if (s === 'elsewhere') SERVER_CART = [{ productId: PRODUCTS_0[1]._id, qty: 2 }];
+  // An order waiting for payment, at a fixed number a check can open.
+  if (s === 'pending' && !findOrder('EBS-WAITPY')) {
+    const o = ORDER_0();
+    Object.assign(o, { _id: 'o-wait', number: 'EBS-WAITPY', status: 'pending_payment',
+      payment: { status: 'unpaid', channel: null, checkoutUrl: '/__checkout?order=EBS-WAITPY', paidAt: null },
+      trackingNote: '', expiresAt: new Date(Date.now() + 120 * 60000).toISOString(),
+      history: [{ status: 'pending_payment', at: new Date().toISOString(), note: 'Order placed' }] });
+    ORDERS.unshift(o);
+  }
+  if (s === 'closed') SHOP_OPEN = false;
+  if (s === 'open') SHOP_OPEN = true;
   if (s === 'empty') PRODUCTS.forEach((p) => { p.active = false; });
   if (s === 'soldout') PRODUCTS[0].stock = 0;
   if (s === 'paid') {
@@ -881,10 +916,13 @@ app.post('/api/contact/track/:code/arrival-code', (q, r) => {
   r.json({ status: 'success', data: { code: '481902' } });
 });
 let RATED = false;
+let RATED_STARS = null;
 app.post('/api/contact/track/:code/rate', (q, r) => {
   const n = Number(q.body && q.body.rating);
   if (!(n >= 1 && n <= 5)) return r.status(400).json({ message: 'Choose a rating from 1 to 5.' });
   RATED = true;
+  // Kept, because the real tracker sends `reviewStars` once a job is rated.
+  RATED_STARS = n;
   r.json({ status: 'success', data: {} });
 });
 
@@ -1069,6 +1107,7 @@ app.get('/api/contact/track/:code', (q, r) => {
        of the bug where `state.rateStars` followed the client to a different
        professional. */
     rated: c === 'EBU-RATE01' ? RATED : (listed ? !!listed.rated : false),
+    reviewStars: c === 'EBU-RATE01' && RATED ? RATED_STARS : null,
     rateable: ['completed', 'awaiting_payment', 'paid', 'closed'].indexOf(stage) !== -1
       && !(c === 'EBU-RATE01' ? RATED : (listed ? !!listed.rated : false)) } });
 });
@@ -1273,6 +1312,7 @@ app.all('/__reset', (q, r) => {
   // leaves the next run with no form to press. Same stale-stub trap as the
   // worker portal's job stages — see scripts/README.
   RATED = false;
+  RATED_STARS = null;
   /* RESTORE, do not FILTER. This used to be
        THREAD = THREAD.filter(m => m.from === 'worker')
      which drops every client message — including the SEEDED one, which is

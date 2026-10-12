@@ -1495,6 +1495,37 @@ const sendShopOrderPaidEmail = async ({ name, email, order, orderUrl }) => {
 };
 
 /* ══════════════════════════════════════════════════════════════════════
+   SHOP: a new paid order, for the office
+   ══════════════════════════════════════════════════════════════════════
+   The buyer has their receipt (above); this is the other half: somebody at
+   EBUTECH has a parcel to pack. Who, what, where, and the link to the
+   dashboard. Sent to ADMIN_EMAIL; skipped quietly when that is not set. */
+const sendShopOrderAdminEmail = async ({ order, adminUrl }) => {
+  if (!process.env.ADMIN_EMAIL) return;
+  const naira = (n) => '₦' + Number(n || 0).toLocaleString('en-NG');
+  const d = order.delivery || {};
+  const lines = (order.items || []).map((l) => `${l.name} x ${l.qty}: ${naira(l.lineNaira)}`);
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#1c7a41;text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">New paid order</p>
+    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};font-family:${FONT_STACK};">${esc(order.number)}: ${esc(naira(order.totalNaira))}</h1>
+    <p style="margin:0 0 12px;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">${lines.map(esc).join('<br>')}</p>
+    <p style="margin:0 0 12px;font-size:14px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Deliver to <strong style="color:${COLOR.text};">${esc(d.name)}</strong>, ${esc(d.phone)}<br>${esc(d.address)}, ${esc(d.state)}${d.notes ? `<br><em>${esc(d.notes)}</em>` : ''}
+    </p>
+    ${adminUrl ? emailButton({ href: adminUrl, label: 'Open the dashboard' }) : ''}`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: process.env.ADMIN_EMAIL,
+    subject: `Shop order ${order.number} paid: ${naira(order.totalNaira)}`,
+    html: emailShell({ preheader: `${order.number} is paid and needs packing`, bodyHtml }),
+    text: `New paid order ${order.number}: ${naira(order.totalNaira)}\n\n${lines.join('\n')}\n\n`
+      + `Deliver to ${d.name}, ${d.phone}\n${d.address}, ${d.state}${d.notes ? `\n${d.notes}` : ''}\n`
+      + (adminUrl ? `\nDashboard: ${adminUrl}\n` : ''),
+  });
+  logger.info(`Shop admin alert sent for ${order.number}`);
+};
+
+/* ══════════════════════════════════════════════════════════════════════
    WORKER — payout being processed / paid (amount shown in USD, like X)
    ══════════════════════════════════════════════════════════════════════ */
 const sendWorkerPayoutEmail = async ({ name, email, amountUsd, status, portalUrl }) => {
@@ -1775,6 +1806,7 @@ module.exports = {
   sendClientPaymentRequestEmail,
   sendClientPaymentReceiptEmail,
   sendShopOrderPaidEmail,
+  sendShopOrderAdminEmail,
   sendWorkerPayoutEmail,
   sendPayoutAccountChangedEmail,
   sendClientAdditionalChargeEmail,

@@ -751,9 +751,13 @@ no arrival code, and an order's states mean nothing on a booking.
   delivered, or cancelled. Clients cancel only while unpaid; staff move paid
   orders along; only the main admin cancels a paid one, and the refund is
   manual, as for jobs.
+- **The switch.** Ordering is OFF until the main admin turns it on in the
+  dashboard, after one real test-mode payment has gone end to end. While off,
+  the shop and basket work and checkout says "Ordering opens soon".
 - **Notifications** (rule 5): "Your EBUTECH order has been paid / is on its
   way / has been delivered", data `{ type: 'shop_order', number }`, landing on
-  the order. A receipt email goes out when an order is paid.
+  the order. A receipt email goes out when an order is paid, and the office
+  is emailed a parcel to pack. Every order move records who made it.
 
 ## 10. Architecture — one backend, two clients
 

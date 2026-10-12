@@ -4562,14 +4562,22 @@ paid to EBUTECH. Everything is under **`/api/shop`**; the admin half is under
 
 | Call | Answer |
 |---|---|
-| `GET /api/shop/products` | `{ data: Product[] }`, switched-on products in the admin's order |
-| `GET /api/shop/products/:slug` | `{ data: Product }`, or 404 |
-| `POST /api/shop/quote` `{ items: [{ productId, qty }] }` | `{ data: Quote }` |
+| `GET /api/shop/products` | `{ data: Product[], checkoutOpen }`, switched-on products in the admin's order |
+| `GET /api/shop/products/:slug` | `{ data: Product, checkoutOpen }`, or 404 |
+| `POST /api/shop/quote` `{ items: [{ productId, qty }] }` | `{ data: Quote }` (`Quote.checkoutOpen` too) |
+
+**`checkoutOpen` is the shop's switch** (models/ShopSettings, off by default,
+flipped by the main admin in the dashboard). While it is `false` the
+catalogue, product pages, basket and quote all work, `POST /orders` answers
+**503 `CHECKOUT_CLOSED`**, and both clients say "Ordering opens soon" and hold
+the Check out button. It is switched on after one real test-mode payment has
+gone end to end. Orders already placed can still be paid while it is off.
 
 ```ts
 Product = {
   id, slug, name, tagline, description,
-  highlights: string[], specs: { label, value }[], images: { url }[],   // url is absolute
+  highlights: string[], specs: { label, value }[],
+  images: { url, thumb }[],   // absolute; url ~1200px for the gallery, thumb ~400px for rows (CDN, best format)
   priceNaira: number, compareAtNaira: number | null,                   // whole naira
   deliveryFeeNaira: number, deliveryNote: string, warranty: string,
   maxPerOrder: number,
@@ -4594,6 +4602,8 @@ count itself is never sent.
 
 | Call | Answer |
 |---|---|
+| `GET /api/shop/cart` | `{ data: CartLine[] }`, the basket kept for the account |
+| `PUT /api/shop/cart` `{ items: [{ productId, qty }] }` | `{ data: CartLine[] }`, replaced (unknown products dropped, 1 to 20 each) |
 | `POST /api/shop/orders` `{ items, delivery: { name, phone, address, state, notes? } }` | 201 `{ data: Order }` |
 | `GET /api/shop/orders` | `{ data: Order[] }`, newest first |
 | `GET /api/shop/orders/:number` | `{ data: Order }` (asks Paystack first if unpaid) |
@@ -4615,6 +4625,11 @@ Order = {
   createdAt,
 }
 ```
+
+`CartLine = { productId, slug, name, image, qty, maxPerOrder }`, never a
+price. **The basket follows the person**: both clients keep it locally, merge
+it with this copy on the first shop screen after signing in (each product
+once, at the larger quantity), then PUT it a moment after every change.
 
 Refusals: 400 `DELIVERY_REQUIRED`; 409 `BASKET_CHANGED` (with a fresh quote in
 `data`) when a price changed or the last unit sold between quote and order;
@@ -4638,12 +4653,15 @@ total and flags it (`needsAttention`) for a person. A payment that lands after
 the hold lapsed is honoured; if the units have since sold, the order is
 flagged rather than refused.
 
+Line and item `image`s on a quote and an order are absolute ~400px thumbnails.
+
 ### Push (rule 5)
 
 `{ type: 'shop_order', number }` with a fixed body: paid, on its way,
 delivered. **App: route it to `/(client)/order/<number>`** (done,
 `src/pushRoutes.ts`; validate `EBS-` and six characters). An email receipt
-(`sendShopOrderPaidEmail`) goes out when an order is paid.
+(`sendShopOrderPaidEmail`) goes out when an order is paid, and the office is
+told at `ADMIN_EMAIL` (`sendShopOrderAdminEmail`): a parcel to pack.
 
 ### Admin
 
@@ -4652,9 +4670,20 @@ delivered. **App: route it to `/(client)/order/<number>`** (done,
 are the main admin's. `GET /api/admin/shop/orders`,
 `PATCH /api/admin/shop/orders/:number` `{ status, note }` are open to
 sub-admins too, except moving an order to `cancelled`, which is the main
-admin's (a paid order's refund is manual). A product cannot be switched on
-without a price; photographs are added through the upload only. A fresh
-deploy seeds one switched-off, unpriced draft, "EBUTECH Solar Tank".
+admin's (a paid order's refund is manual). Every move is recorded on the
+order's history with WHO made it (`by`: the admin's email, `client` or
+`system`); the staff view shows it, the client's does not. A product cannot be
+switched on without a price; photographs are added through the upload only
+(the dashboard shrinks them in the browser first). `GET/PATCH
+/api/admin/shop/settings` `{ checkoutOpen }` is the switch (PATCH: main admin).
+A fresh deploy seeds one switched-off, unpriced draft, "EBUTECH Solar Tank".
+
+### Hardening (from a previous store's lessons)
+
+The settling claim reads the order as it was AT the claim, so a payment that
+races the lapse sweep re-holds its units; a webhook replay, a forged
+signature, an under- or overpayment and a closed shop are each exercised in
+`scripts/check-shop.js` §6. Order numbers are crypto-random.
 
 
 ## Context-aware UI — one rule, two surfaces, no API change

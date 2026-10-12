@@ -147,7 +147,17 @@ console.log('\n3. Settling refuses the wrong money and holds stock all or nothin
 
 const Product = require('../models/Product');
 const ShopOrder = require('../models/ShopOrder');
+/* No database here: the notifications a settlement fires are stubbed, so
+   they neither wait on a connection nor send anything. */
+require('../utils/push').notifyClient = async () => ({ sent: 0 });
+require('../models/Client').findById = () => ({ select: () => ({ lean: async () => null }) });
 const shop = require('../controllers/shopController');
+
+const ctl = read('controllers/shopController.js');
+const pay = read('controllers/paymentController.js');
+const site = read('utils/siteConfig.js');
+const routes = read('routes/shopRoutes.js');
+const admin = read('routes/adminRoutes.js');
 
 (async () => {
   // A payment for the wrong amount never touches the order's status.
@@ -185,6 +195,85 @@ const shop = require('../controllers/shopController');
   else if (!gaveBack) bad('the second line could not be held and the first line\'s unit was NOT given back');
   else ok('a basket that cannot be held in full gives back what it had already held');
 
+  /* The race: the sweep released the units a moment before the payment
+     claimed the order. The claim reads the order as it was at that instant,
+     so the units are held again rather than a paid order holding none. */
+  const held = [];
+  ShopOrder.findOneAndUpdate = async () => ({ _id: 'o2', number: 'EBS-BBBBBB', stockHeld: false,
+    items: [{ product: PANEL._id, qty: 1 }] });
+  ShopOrder.findById = () => ({ lean: async () => ({ _id: 'o2', number: 'EBS-BBBBBB', client: 'c',
+    items: [], history: [], payment: {}, totalNaira: 95000 }) });
+  ShopOrder.updateOne = async (f, u) => { held.push(JSON.stringify(u)); return {}; };
+  Product.updateOne = async () => ({ modifiedCount: 0 });
+  Product.exists = async () => ({ _id: PANEL._id }); // made to order: nothing to count
+  const stale = { _id: 'o2', number: 'EBS-BBBBBB', totalNaira: 95000, stockHeld: true, items: [] };
+  await shop.markOrderPaid(stale, { channel: 'card', amountKobo: toKobo(95000) });
+  if (!held.some((u) => u.includes('"stockHeld":true'))) {
+    bad('a payment that claimed an order whose hold had just lapsed did not hold the units again '
+      + '(it trusted a stale copy of the order instead of the document at the claim)');
+  } else ok('a payment racing the lapse sweep re-holds the units from the order as it was at the claim');
+
+  /* ── 6. The definition of done ────────────────────────────────────── */
+  console.log('\n6. Replays, forgeries, overpayment and a closed shop');
+
+  // A webhook delivered twice: the first settles, the second is a no-op.
+  let claims = 0;
+  ShopOrder.findById = async () => ({ _id: 'o3', number: 'EBS-CCCCCC', totalNaira: 1000, stockHeld: true, items: [] });
+  ShopOrder.findOne = async () => null;
+  ShopOrder.findOneAndUpdate = async () => { claims += 1; return claims === 1
+    ? { _id: 'o3', number: 'EBS-CCCCCC', stockHeld: true, items: [] } : null; };
+  ShopOrder.updateOne = async () => ({});
+  const evt = { reference: 'EBUS-CCCCCC-abc123', amount: 100000, channel: 'card',
+    metadata: { orderId: 'c'.repeat(24) } };
+  const findByIdLean = ShopOrder.findById;
+  ShopOrder.findById = (id) => { const pr = findByIdLean(id); pr.lean = async () => pr; return pr; };
+  const first = await shop.handleShopCharge(evt);
+  const second = await shop.handleShopCharge(evt);
+  if (!first || !second) bad('an EBUS- webhook was not recognised as the shop\'s');
+  else if (claims !== 2) bad(`replaying a webhook made ${claims} claims, expected exactly 2 attempts and 1 success`);
+  else ok('a replayed webhook makes one settlement; the second delivery claims nothing');
+
+  // Overpayment is flagged exactly like underpayment: the amount must BE the total.
+  let flagged = false;
+  ShopOrder.updateOne = async (f, u) => { if (JSON.stringify(u).includes('needsAttention')) flagged = true; return {}; };
+  ShopOrder.findOneAndUpdate = async () => { throw new Error('the order was touched'); };
+  const over = await shop.markOrderPaid({ _id: 'o4', number: 'EBS-DDDDDD', totalNaira: 1000, stockHeld: true, items: [] },
+    { channel: 'card', amountKobo: toKobo(2000) }).catch((e) => ({ ok: true, err: e.message }));
+  if (over.ok || !flagged) bad(`a payment of twice the total answered ${JSON.stringify(over)}: it must be flagged, not fulfilled`);
+  else ok('an overpayment is flagged for a person, the same as an underpayment');
+
+  // A forged signature is refused, and the check happens before anything is read.
+  process.env.PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY || 'sk_test_check_shop';
+  const paystack = require('../utils/paystack');
+  const crypto = require('crypto');
+  const raw = Buffer.from(JSON.stringify({ event: 'charge.success', data: evt }));
+  const good = crypto.createHmac('sha512', process.env.PAYSTACK_SECRET_KEY).update(raw).digest('hex');
+  const sigOk = paystack.verifySignature(raw, good);
+  const sigBad = paystack.verifySignature(raw, good.replace(/^./, (c) => (c === 'a' ? 'b' : 'a')));
+  const sigNone = paystack.verifySignature(raw, undefined);
+  const hook = pay.slice(pay.indexOf('exports.handleWebhook'));
+  const verifyAt = hook.indexOf('verifySignature');
+  const parseAt = hook.indexOf('JSON.parse');
+  if (!sigOk || sigBad || sigNone) bad(`signature check: right ${sigOk}, wrong ${sigBad}, missing ${sigNone}`);
+  else if (!(verifyAt > 0 && verifyAt < parseAt && /sendStatus\(401\)/.test(hook.slice(verifyAt, parseAt)))) {
+    bad('the webhook reads the body before it has checked the signature, or does not refuse a bad one with 401');
+  } else if (!/req\.path === '\/api\/payments\/webhook' \? next\(\)/.test(read('app.js'))) {
+    bad('the JSON parser no longer skips the webhook, so the signature would be computed over a re-serialised body');
+  } else ok('a forged webhook is refused with 401 before its body is read; the raw body is what is signed');
+
+  // A closed shop takes no new orders, and says so in a sentence.
+  const ShopSettings = require('../models/ShopSettings');
+  ShopSettings.findById = () => ({ lean: async () => ({ checkoutOpen: false }) });
+  shop._resetSettings();
+  let status = 0; let body = null;
+  const fakeRes = { status(c) { status = c; return this; }, json(b) { body = b; return this; } };
+  await shop.createOrder({ body: { items: [{ productId: TANK._id, qty: 1 }] }, client: { _id: 'c' } }, fakeRes, (e) => { throw e; });
+  if (status !== 503 || !body || body.code !== 'CHECKOUT_CLOSED') bad(`a closed shop answered ${status} ${JSON.stringify(body)} to a new order`);
+  else ok('with checkout switched off, a new order is refused (503 CHECKOUT_CLOSED) and nothing is held');
+  const settingsModel = read('models/ShopSettings.js');
+  if (!/checkoutOpen: \{ type: Boolean, default: false \}/.test(settingsModel)) bad('the checkout switch is not OFF by default');
+  if (!/router\.patch\('\/shop\/settings', protect, restrictTo\('admin'\)/.test(admin)) bad('anybody but the main admin can open the shop');
+
   /* ── 4. What leaves the server ─────────────────────────────────────── */
   console.log('\n4. A buyer sees availability, never the stock count');
   const many = shop._productView(Object.assign({}, TANK, { stock: 214 }), null);
@@ -205,11 +294,6 @@ const shop = require('../controllers/shopController');
 
   /* ── 5. The standing rules, off the source ─────────────────────────── */
   console.log('\n5. The rules in CLAUDE.md');
-  const ctl = read('controllers/shopController.js');
-  const pay = read('controllers/paymentController.js');
-  const site = read('utils/siteConfig.js');
-  const routes = read('routes/shopRoutes.js');
-  const admin = read('routes/adminRoutes.js');
 
   if (!/accountShop:\s*'\/account#\/shop'/.test(site) || !/accountOrder:\s*'\/account#\/order\/'/.test(site)) {
     bad('siteConfig.LINKS has no accountShop / accountOrder: rule 1, every destination lives there');
@@ -241,6 +325,10 @@ const shop = require('../controllers/shopController');
   if (!/findOne\(\{ number: [^}]*client: req\.client\._id/.test(ctl)) bad('getOrder is not scoped to the signed-in client');
   else ok('an order opens for its own account and nobody else\'s (and the 404 is the same either way)');
 
+  const cartRoutes = routes.split('\n').filter((l) => /router\.(get|put)\('\/cart'/.test(l));
+  if (cartRoutes.length !== 2 || cartRoutes.some((l) => !/protectClient/.test(l))) {
+    bad('the basket that follows the account is not behind protectClient');
+  }
   const open = ['/products', '/products/:slug', '/quote'];
   const guarded = routes.split('\n').filter((l) => /router\.(get|post)\('\/orders/.test(l));
   if (guarded.some((l) => !/protectClient/.test(l))) bad('an /orders route is not behind protectClient');

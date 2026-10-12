@@ -1773,3 +1773,11 @@ body.role-subadmin .subadmin-note {
   margin: 9px 0 0; font-size: 12px; line-height: 1.6; color: var(--gray-light, #999);
   max-width: 76ch;
 }
+
+/* ═══ SHOP: the product editor's photographs ═══════════════════════════════ */
+.shop-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+.shop-photo { display: flex; flex-direction: column; gap: 6px; }
+.shop-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #f3f4f6; }
+.shop-photo-acts { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.shop-photo-cover { font-size: 12px; font-weight: 700; color: var(--gold-dark, #b8860f); padding: 6px 0; }
+.shop-onsale { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }

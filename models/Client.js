@@ -135,6 +135,20 @@ const clientSchema = new mongoose.Schema(
       select: false,
     },
 
+    /* THE SHOP BASKET, so it follows the person from the app to the website
+       and back. Ids and quantities only: a basket is a wish list, and what it
+       costs is priced by the server from the product rows every time it is
+       read (utils/shopPricing). Not selected unless asked for. */
+    shopCart: {
+      type: [{
+        _id: false,
+        product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+        qty: { type: Number, min: 1, max: 20, required: true },
+      }],
+      default: [],
+      select: false,
+    },
+
     // What this client wants to be notified about. Checked in utils/push.js
     // before a push is sent, so turning one off actually stops the send rather
     // than merely hiding it in the app.

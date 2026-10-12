@@ -212,6 +212,25 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .row-b:hover', 'hover state'],
   ['[data-portal] .chat-row:hover', 'hover state'],
   ['[data-portal] .lrow:hover', 'hover state'],
+  ['[data-portal] .sp-card:hover', 'hover state'],
+  ['[data-portal] .sp-feat:hover', 'hover state'],
+  ['[data-portal] .sp-orow:hover', 'hover state'],
+  ['[data-portal] .sp-gallery::-webkit-scrollbar', 'pseudo-element'],
+  ['[data-portal] .sp-opt.is-on .sp-radio::after', 'pseudo-element'],
+  ['[data-portal] .sp-skel', 'the catalogue loading, for a moment'],
+  ['[data-portal] .sp-skel-hero', 'a product loading, for a moment'],
+  /* After a payment from EBUPAY, or one that failed: drawn by payOrderWithPin
+     on the order it lands on, which a sweep reaches only by paying. */
+  ['[data-portal] .sp-notice', 'after a payment lands on the order'],
+  ['[data-portal] .sp-notice svg', 'after a payment lands on the order'],
+  ['[data-portal] .sp-notice.is-ok', 'after a payment lands on the order'],
+  ['[data-portal] .sp-notice.is-ok svg', 'after a payment lands on the order'],
+  ['[data-portal] .sp-notice.is-bad', 'after a payment fails'],
+  ['[data-portal] .sp-notice.is-bad svg', 'after a payment fails'],
+  // A product withdrawn while it sat in somebody's basket.
+  ['[data-portal] .sp-line.is-dead', 'a basket line for a product taken off sale'],
+  ['[data-portal] .sp-problem', 'a basket line the server refuses'],
+  ['[data-portal] .sp-err', 'a quote or an order the server refuses'],
   ['[data-portal] .prompt:hover', 'hover state'],
   ['[data-portal] .chat-input:focus', 'focus state'],
   ['[data-portal] .tab:hover', 'hover state'],
@@ -454,6 +473,31 @@ function scopedSelectors(cssText) {
     await page.goto(BASE.replace(/\/account$/, '') + setup, { waitUntil: 'domcontentloaded' });
     await visit(hash);
   }
+
+  /* ── THE SHOP ───────────────────────────────────────────────────────────
+     Six screens and the states only a basket, an unpaid order, a closed shop
+     or a sold-out product produce. The basket comes from the account's copy
+     (`/__shop/elsewhere` leaves one "on another device"), which is also how
+     the sync that merges it is exercised. Each setup is a real navigation, so
+     the page reloads and starts the shop afresh. */
+  const stub = (k) => page.goto(BASE.replace(/\/account$/, '') + '/__shop/' + k, { waitUntil: 'domcontentloaded' });
+  await stub('reset');
+  await stub('pending');
+  await stub('elsewhere');
+  for (const h of ['#/shop', '#/product/ebutech-solar-panel', '#/product/ebutech-solar-tank',
+    '#/cart', '#/orders', '#/order/EBS-7QK2MD', '#/order/EBS-WAITPY']) await visit(h);
+  // A checkout pressed with a field left empty: the errors under the fields.
+  await visit('#/checkout', async () => {
+    await page.fill('#coName', '').catch(() => {});
+    await page.click('[data-sp-place]').catch(() => {});
+    await page.waitForTimeout(300);
+  });
+  await stub('closed');
+  await visit('#/shop');
+  await stub('open');
+  await stub('soldout');
+  await visit('#/shop');
+  await stub('reset');
 
   /* ── States behind a TAP, not behind a fixture ──────────────────────────
      Some markup only exists after somebody presses something, and no amount

@@ -929,6 +929,7 @@
       homeBook() +
       (hp.again ? homeAgain(all) : '') +
       homeBrowse() +
+      homeShop() +
       homePlace(c);
   }
 
@@ -2555,6 +2556,7 @@
           '<div class="group-title" style="margin:0 0 6px 0">Your rating</div>' +
           '<div class="bk-stars" aria-label="' + given + ' of 5 stars">' +
             new Array(given + 1).join('★') + new Array(5 - given + 1).join('☆') + '</div>' +
+          '<p class="hint" style="margin-top:6px">Thank you for rating this job.</p>' +
         '</div>';
       }
     }
@@ -4139,16 +4141,16 @@
       rowBtn('i-pin', 'Saved addresses',
              addrN ? 'Home, work, anywhere you book for' : 'Save a place for faster booking',
              'data-go="addresses"'),
-      rowBtn('i-jobs', 'Booking history', 'Everything you have booked', 'data-go="bookings"'),
+      /* MY ORDERS, WHERE "BOOKING HISTORY" WAS, as in the app: that row only
+         opened the Bookings tab, which is in the bar on every screen, and the
+         account is kept short on purpose. */
+      rowBtn('i-receipt', 'My orders', 'What you have bought from the EBUTECH shop', 'data-go="orders"'),
       rowBtn('i-bell', 'Notifications', 'Everything we have told you', 'data-go="alerts"'),
     ]);
 
-    // The Appearance row is gone. The account is one designed dark surface
-    // now — gradient edges, gradient numerals, gold on near-black — and half
-    // of that vocabulary does not survive a light ground. A switch that
-    // quietly downgrades the design is worse than no switch, and a row that
-    // sits there doing nothing is worse still. The WORKER portal keeps its
-    // toggle: a worker is outdoors at night and has a real reason to want it.
+    // Appearance (Match my phone, Light, Dark) lives in Settings, as in the
+    // app: it changes how the account looks, so it is a lever, not a fact
+    // about the person, and this group is facts.
 
     /* Two rows carrying ten. Both are named for what somebody would be looking
        FOR rather than for what is inside them: nobody goes hunting for "Help
@@ -5913,6 +5915,12 @@
     var w = state.wallet || {};
     var d = state.detail[code] || {};
     var amount = (d.payment && d.payment.amount) || 0;
+    /* A SHOP ORDER uses the same keypad. Its number says so, and its total
+       is the order's (display only: the server reads the order). */
+    if (/^EBS-/.test(String(code))) {
+      var so = state.shop.order[code];
+      amount = (so && so.totalNaira) || 0;
+    }
 
     // No PIN yet: make one, then come straight back to this payment.
     if (!w.hasPin) return startPin(code);
@@ -6047,7 +6055,8 @@
       /* THE AMOUNT AND THE JOB, on the screen where the money actually leaves.
          A keypad that says only "Enter your PIN" is a keypad somebody can be
          talked into filling in for the wrong thing. */
-      ? ['Enter your PIN', 'Paying ' + naira(pin.amount) + ' for ' + pin.code]
+      ? ['Enter your PIN', 'Paying ' + naira(pin.amount) + ' for '
+          + (/^EBS-/.test(String(pin.code)) ? 'order ' : '') + pin.code]
       : PIN_COPY[pin.step];
     /* ARRIVED FROM THE EMAIL. "Choose a PIN" is right for a first one and
        wrong here — somebody who followed a link because they forgot theirs
@@ -6222,6 +6231,7 @@
     var code = pin.code;
     pin.busy = true;
     render();
+    if (/^EBS-/.test(String(code))) { payOrderWithPin(code, entered); return; }
 
     api('POST', CLIENT + '/wallet/pay', { code: code, pin: entered })
       .then(function (d) {
@@ -6268,6 +6278,43 @@
         pin.step = null;
         toast(e.message, 'error');
         go('booking', code);
+      });
+  }
+
+  /* A shop order from EBUPAY: the same keypad, the same three endings as a
+     booking (wrong PIN stays, no PIN becomes the create flow, anything else
+     goes back to the order with the server's sentence). */
+  function payOrderWithPin(n, entered) {
+    api('POST', SHOP + '/orders/' + encodeURIComponent(n) + '/pay-wallet', { pin: entered })
+      .then(function (d) {
+        var data = (d && d.data) || {};
+        if (data.order) state.shop.order[n] = data.order;
+        state.shop.orders = null;
+        pin.busy = false;
+        pin.step = null;
+        state.shop.notice[n] = { ok: true, message: data.alreadyPaid
+          ? 'That order was already paid.'
+          : 'Paid. Thank you. We will tell you when it is on its way.' };
+        go('order', n);
+        Promise.all([loadOrder(n), loadWallet(), loadWalletEntries()]).then(render);
+      })
+      .catch(function (e) {
+        pin.busy = false;
+        if (e.code === 'PIN_WRONG' || e.code === 'PIN_LOCKED') {
+          pin.entry = '';
+          pin.error = e.message;
+          render();
+          return;
+        }
+        if (e.code === 'PIN_REQUIRED') {
+          pin = { step: 'new', entry: '', first: '', current: '', busy: false, error: null,
+            changing: false, thenPay: n };
+          render();
+          return;
+        }
+        pin.step = null;
+        state.shop.notice[n] = { ok: false, message: e.message };
+        go('order', n);
       });
   }
 
@@ -6322,6 +6369,787 @@
     return h;
   }
 
+  /* ══ THE EBUTECH SHOP ═══════════════════════════════════════════════════════
+   *
+   * EBUTECH's own products, the solar tank first (a portable 5-in-1 solar
+   * generator), screen for screen the app's (app/(client)/shop, orders,
+   * order/[number]):
+   *
+   *   #/shop               the catalogue
+   *   #/product/<slug>     one product
+   *   #/cart               the basket, priced by the server
+   *   #/checkout           deliver to, pay with, place the order
+   *   #/orders             every order
+   *   #/order/EBS-XXXXXX   one order (Paystack returns here, LINKS.accountOrder)
+   *
+   * THE PAGE NEVER PRICES ANYTHING. The basket in localStorage is ids and
+   * quantities (same key and shape as the app's src/shopCart.ts); every
+   * figure drawn on the basket and checkout is the server's quote.
+   * Contract: docs/BACKEND-REQUESTS.md NEW-37.
+   */
+  var SHOP = '/api/shop';
+  var CART_KEY = 'ebutech_shop_cart_v1';
+  var SHOP_MAX_LINE = 20;
+  var NG_STATES = [
+    'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno',
+    'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT - Abuja', 'Gombe',
+    'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos',
+    'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto',
+    'Taraba', 'Yobe', 'Zamfara',
+  ];
+  /* What an order's status means, in words. The app's ORDER_WORDS, word for word. */
+  var ORDER_WORDS = {
+    pending_payment: { tag: 'Payment due', head: 'Waiting for payment',
+      line: 'Pay to confirm the order. We hold the items for you until then.' },
+    paid: { tag: 'Paid', head: 'Paid', line: 'Thank you. We are getting it ready.' },
+    processing: { tag: 'Being packed', head: 'Being packed', line: 'Your order is being packed for delivery.' },
+    shipped: { tag: 'On its way', head: 'On its way', line: 'Your order has left us and is on its way to you.' },
+    delivered: { tag: 'Delivered', head: 'Delivered', line: 'Your order was delivered. Enjoy it.' },
+    cancelled: { tag: 'Cancelled', head: 'Cancelled', line: 'This order was cancelled.' },
+  };
+  var ORDER_STEPS = [
+    ['pending_payment', 'Order placed'], ['paid', 'Paid'], ['processing', 'Being packed'],
+    ['shipped', 'On its way'], ['delivered', 'Delivered'],
+  ];
+
+  state.shop = {
+    products: null, productsError: null, bySlug: {}, productError: {},
+    quote: null, quoteBusy: false, quoteError: null, quoteSeq: 0,
+    orders: null, ordersError: null, order: {}, orderError: {},
+    qty: {}, added: null, method: 'card', tried: false, placing: false, placeError: null,
+    picked: undefined, confirmCancel: null, cancelling: false, paying: null, notice: {},
+    /* Is the shop taking orders (models/ShopSettings). Unknown until the
+       first catalogue read, and treated as open until then so nothing
+       flickers closed on a shop that is open. */
+    open: true,
+  };
+
+  /* ── The basket, on this device ─────────────────────────────────────── */
+  function cartRead() {
+    try {
+      var v = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+      return Array.isArray(v) ? v.filter(function (l) {
+        return l && typeof l.productId === 'string' && Number(l.qty) > 0;
+      }) : [];
+    } catch (e) { return []; }
+  }
+  function cartWrite(lines) {
+    try { localStorage.setItem(CART_KEY, JSON.stringify(lines)); } catch (e) { /* private mode */ }
+    scheduleCartPush();
+  }
+
+  /* THE BASKET FOLLOWS THE ACCOUNT, exactly as in the app (src/shopCart.ts):
+     merged with the server's copy the first time the shop is opened (each
+     product once, at the larger quantity), then sent up a moment after every
+     change. Quietly: a failed sync leaves this browser's basket as it is. */
+  var cartSynced = false;
+  var cartPushT = null;
+  function scheduleCartPush() {
+    if (!cartSynced) return;
+    clearTimeout(cartPushT);
+    cartPushT = setTimeout(function () {
+      api('PUT', SHOP + '/cart', { items: cartBasket() }).catch(function () {});
+    }, 600);
+  }
+  function syncCart() {
+    if (cartSynced) return Promise.resolve();
+    return api('GET', SHOP + '/cart').then(function (d) {
+      var mine = cartRead();
+      ((d && d.data) || []).forEach(function (t) {
+        var m = mine.filter(function (l) { return l.productId === t.productId; })[0];
+        if (m) {
+          m.qty = Math.min(capOf(t), Math.max(m.qty, t.qty));
+          m.maxPerOrder = capOf(t);
+        } else {
+          mine.push({ productId: t.productId, slug: t.slug, name: t.name, image: t.image,
+            qty: t.qty, maxPerOrder: capOf(t) });
+        }
+      });
+      cartSynced = true;
+      cartWrite(mine);
+    }).catch(function () { /* the local basket stands */ });
+  }
+  function capOf(l) {
+    var m = Number(l && l.maxPerOrder);
+    return Math.min(SHOP_MAX_LINE, m > 0 ? m : SHOP_MAX_LINE);
+  }
+  function cartCount() { return cartRead().reduce(function (t, l) { return t + l.qty; }, 0); }
+  function cartQtyOf(id) {
+    var l = cartRead().filter(function (x) { return x.productId === id; })[0];
+    return l ? l.qty : 0;
+  }
+  function cartAdd(p, qty) {
+    var lines = cartRead();
+    var cap = capOf(p);
+    var at = -1;
+    lines.forEach(function (l, i) { if (l.productId === p.id) at = i; });
+    if (at >= 0) lines[at].qty = Math.min(cap, lines[at].qty + qty);
+    else {
+      lines.push({ productId: p.id, slug: p.slug, name: p.name,
+        image: (p.images && p.images[0] && (p.images[0].thumb || p.images[0].url)) || null,
+        qty: Math.min(cap, Math.max(1, qty)), maxPerOrder: cap });
+    }
+    cartWrite(lines);
+  }
+  function cartSet(id, n) {
+    n = Math.floor(n);
+    var lines = cartRead();
+    lines = n <= 0
+      ? lines.filter(function (l) { return l.productId !== id; })
+      : lines.map(function (l) { if (l.productId === id) l.qty = Math.min(capOf(l), n); return l; });
+    cartWrite(lines);
+  }
+  function cartBasket() {
+    return cartRead().map(function (l) { return { productId: l.productId, qty: l.qty }; });
+  }
+
+  /* ── Loads ──────────────────────────────────────────────────────────── */
+  function loadProducts() {
+    return api('GET', SHOP + '/products').then(function (d) {
+      state.shop.products = (d && d.data) || [];
+      state.shop.productsError = null;
+      state.shop.open = !(d && d.checkoutOpen === false);
+      state.shop.products.forEach(function (p) { state.shop.bySlug[p.slug] = p; });
+    }).catch(function (e) {
+      state.shop.productsError = e.message;
+      if (!state.shop.products) state.shop.products = null;
+    });
+  }
+  function loadProduct(slug) {
+    return api('GET', SHOP + '/products/' + encodeURIComponent(slug)).then(function (d) {
+      if (d && d.data) state.shop.bySlug[slug] = d.data;
+      if (d) state.shop.open = d.checkoutOpen !== false;
+      delete state.shop.productError[slug];
+    }).catch(function (e) { state.shop.productError[slug] = e.message; });
+  }
+  /* ONE QUOTE THAT COUNTS. Three fast taps on plus send three requests; only
+     the last answer is drawn, so a slow first reply never overwrites the total
+     for the quantity actually shown. */
+  function loadQuote() {
+    var basket = cartBasket();
+    if (!basket.length) { state.shop.quote = null; return Promise.resolve(); }
+    var mine = ++state.shop.quoteSeq;
+    state.shop.quoteBusy = true;
+    return api('POST', SHOP + '/quote', { items: basket }).then(function (d) {
+      if (mine !== state.shop.quoteSeq) return;
+      state.shop.quote = (d && d.data) || null;
+      state.shop.quoteError = null;
+      if (state.shop.quote) state.shop.open = state.shop.quote.checkoutOpen !== false;
+      /* The server caps what it cannot sell (only 2 left, 5 per order) and
+         says so; the basket follows it, so the row and the total agree. */
+      (state.shop.quote ? state.shop.quote.problems : []).forEach(function (pr) {
+        if (pr.productId && typeof pr.available === 'number' && pr.available > 0
+          && cartQtyOf(pr.productId) > pr.available) cartSet(pr.productId, pr.available);
+      });
+    }).catch(function (e) {
+      if (mine === state.shop.quoteSeq) state.shop.quoteError = e.message;
+    }).then(function () {
+      if (mine === state.shop.quoteSeq) state.shop.quoteBusy = false;
+    });
+  }
+  function loadOrders() {
+    return api('GET', SHOP + '/orders').then(function (d) {
+      state.shop.orders = (d && d.data) || [];
+      state.shop.ordersError = null;
+      state.shop.orders.forEach(function (o) { state.shop.order[o.number] = o; });
+    }).catch(function (e) { state.shop.ordersError = e.message; });
+  }
+  function loadOrder(n) {
+    return api('GET', SHOP + '/orders/' + encodeURIComponent(n)).then(function (d) {
+      if (d && d.data) state.shop.order[n] = d.data;
+      delete state.shop.orderError[n];
+    }).catch(function (e) { state.shop.orderError[n] = e.message; });
+  }
+
+  /* ── Pieces ─────────────────────────────────────────────────────────── */
+  /** A product photograph, with a quiet sun holding the space when there is
+      none yet (or it fails), so nothing changes height when it arrives. */
+  function shopImg(url, cls) {
+    return '<span class="sp-img ' + (cls || '') + '">' + icon('i-sun', 'sp-img-ph') +
+      (url ? '<img data-sp-img src="' + esc(url) + '" alt="" loading="lazy" />' : '') + '</span>';
+  }
+  function shopAvail(a) {
+    a = a || { state: 'in_stock' };
+    var k = a.state === 'out_of_stock' ? 'is-out' : a.state === 'low' ? 'is-low' : 'is-in';
+    var words = a.state === 'out_of_stock' ? 'Out of stock'
+      : a.state === 'low' ? 'Only ' + a.left + ' left' : 'In stock';
+    return '<span class="sp-avail ' + k + '"><span class="sp-avail-dot"></span>' + esc(words) + '</span>';
+  }
+  function shopStepper(id, value, max, compact) {
+    return '<span class="sp-step' + (compact ? ' is-compact' : '') + '" role="group" aria-label="Quantity">' +
+      '<button type="button" class="sp-step-b" data-sp-qty="' + esc(id) + '" data-d="-1" aria-label="One fewer"' +
+        (value <= 1 ? ' disabled' : '') + '>' + icon('i-minus') + '</button>' +
+      '<span class="sp-step-n">' + esc(value) + '</span>' +
+      '<button type="button" class="sp-step-b" data-sp-qty="' + esc(id) + '" data-d="1" aria-label="One more"' +
+        (value >= max ? ' disabled' : '') + '>' + icon('i-plus') + '</button>' +
+    '</span>';
+  }
+  function shopHead(title, fallback) {
+    var n = cartCount();
+    return '<div class="detail-head sp-head">' +
+      '<button class="icon-btn" data-back="' + esc(fallback || 'home') + '" aria-label="Back">' + icon('i-back') + '</button>' +
+      '<div class="h1">' + esc(title) + '</div>' +
+      '<button class="icon-btn sp-bag" data-go="cart" aria-label="' +
+        (n ? 'Basket, ' + n + ' item' + (n === 1 ? '' : 's') : 'Basket') + '">' + icon('i-bag') +
+        (n ? '<span class="sp-bag-n">' + (n > 9 ? '9+' : n) + '</span>' : '') + '</button>' +
+    '</div>';
+  }
+  function orderSummary(o) {
+    var f = o.items && o.items[0];
+    if (!f) return '';
+    var more = o.items.length - 1;
+    return f.name + (f.qty > 1 ? ' × ' + f.qty : '') + (more > 0 ? ' and ' + more + ' more' : '');
+  }
+  function clockOnly(iso) {
+    var d = asDate(iso);
+    return d ? d.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  }
+  function dayClock(iso) {
+    var d = asDate(iso);
+    return d ? d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) + ', ' + clockOnly(iso) : '';
+  }
+
+  /* ── #/shop ─────────────────────────────────────────────────────────── */
+  function viewShop() {
+    var s = state.shop;
+    var h = shopHead('Shop', 'home') +
+      '<div class="sp-mast">' +
+        '<div class="eyebrow is-accent">EBUTECH shop</div>' +
+        '<h1 class="sp-title">Made by EBUTECH</h1>' +
+        '<p class="sp-lede">Power and products we build ourselves, paid to EBUTECH and delivered to your door.</p>' +
+        (!s.open ? '<p class="sp-soon">Ordering opens soon. You can look around and fill your basket now.</p>' : '') +
+      '</div>';
+    if (!s.products && s.productsError) return h + errorBlock(s.productsError, 'data-sp-retry');
+    if (!s.products) {
+      return h + '<div class="sp-list"><div class="skeleton skeleton-card sp-skel"></div>' +
+        '<div class="skeleton skeleton-card sp-skel"></div></div>';
+    }
+    if (!s.products.length) {
+      return h + '<div class="empty"><div class="empty-title">Nothing on sale right now</div>' +
+        '<p class="empty-text">Our products appear here as soon as they go on sale.</p></div>';
+    }
+    h += '<div class="sp-list">' + s.products.map(function (p) {
+      return '<button class="sp-card" data-product="' + esc(p.slug) + '" aria-label="' +
+          esc(p.name + ', ' + naira(p.priceNaira)) + '">' +
+        shopImg(p.images && p.images[0] && p.images[0].url, 'sp-card-img') +
+        '<span class="sp-card-b">' +
+          '<span class="sp-card-n">' + esc(p.name) + '</span>' +
+          (p.tagline ? '<span class="sp-card-t">' + esc(p.tagline) + '</span>' : '') +
+          '<span class="sp-price-row">' +
+            '<span class="sp-price">' + esc(naira(p.priceNaira)) + '</span>' +
+            (p.compareAtNaira && p.compareAtNaira > p.priceNaira
+              ? '<span class="sp-was">' + esc(naira(p.compareAtNaira)) + '</span>' : '') +
+            '<span class="sp-grow"></span>' + shopAvail(p.availability) +
+          '</span>' +
+        '</span>' +
+      '</button>';
+    }).join('') + '</div>';
+    h += group('', [rowBtn('i-receipt', 'My orders', 'Payment, delivery and receipts', 'data-go="orders"')]);
+    return h;
+  }
+
+  /* ── #/product/<slug> ───────────────────────────────────────────────── */
+  function viewProduct() {
+    var s = state.shop;
+    var slug = state.param;
+    var p = s.bySlug[slug];
+    var h = shopHead('Shop', 'shop');
+    if (!p && s.productError[slug]) return h + errorBlock(s.productError[slug], 'data-sp-retry');
+    if (!p) return h + '<div class="skeleton skeleton-card sp-skel-hero"></div>';
+
+    var inBasket = cartQtyOf(p.id);
+    var cap = Math.max(1, Math.min(p.maxPerOrder || 5, SHOP_MAX_LINE));
+    var room = Math.max(0, cap - inBasket);
+    var soldOut = p.availability && p.availability.state === 'out_of_stock';
+    var low = p.availability && p.availability.state === 'low'
+      ? Math.max(0, (p.availability.left || 0) - inBasket) : null;
+    var maxNow = low === null ? room : Math.min(room, low);
+    var qty = Math.max(1, Math.min(s.qty[p.id] || 1, maxNow || 1));
+    s.qty[p.id] = qty;
+    var photos = (p.images && p.images.length) ? p.images : [{ url: '' }];
+
+    h += '<div class="sp-gallery" data-sp-gallery>' + photos.map(function (ph) {
+      return shopImg(ph.url, 'sp-gal-img');
+    }).join('') + '</div>';
+    if (photos.length > 1) {
+      h += '<div class="sp-dots">' + photos.map(function (_, i) {
+        return '<span class="sp-dot' + (i === 0 ? ' is-on' : '') + '"></span>';
+      }).join('') + '</div>';
+    }
+    h += '<div class="sp-body">' +
+      '<div class="eyebrow is-accent">EBUTECH</div>' +
+      '<h1 class="sp-name">' + esc(p.name) + '</h1>' +
+      (p.tagline ? '<p class="sp-tagline">' + esc(p.tagline) + '</p>' : '') +
+      '<div class="sp-price-row is-big">' +
+        '<span class="sp-price">' + esc(naira(p.priceNaira)) + '</span>' +
+        (p.compareAtNaira && p.compareAtNaira > p.priceNaira
+          ? '<span class="sp-was">' + esc(naira(p.compareAtNaira)) + '</span>' : '') +
+      '</div>' +
+      '<div class="sp-avail-row">' + shopAvail(p.availability) + '</div>' +
+      (!s.open ? '<p class="sp-soon">Ordering opens soon. Add it to your basket now and check out when it opens.</p>' : '') +
+      '<div class="sp-promises">' +
+        '<div class="sp-promise">' + icon('i-box') + '<div><div class="sp-promise-h">' +
+          esc(p.deliveryFeeNaira ? 'Delivery ' + naira(p.deliveryFeeNaira) : 'Free delivery') + '</div>' +
+          (p.deliveryNote ? '<div class="sp-promise-l">' + esc(p.deliveryNote) + '</div>' : '') + '</div></div>' +
+        (p.warranty ? '<div class="sp-promise">' + icon('i-shield') + '<div><div class="sp-promise-h">Warranty</div>' +
+          '<div class="sp-promise-l">' + esc(p.warranty) + '</div></div></div>' : '') +
+        '<div class="sp-promise">' + icon('i-lock') + '<div><div class="sp-promise-h">Paid to EBUTECH</div>' +
+          '<div class="sp-promise-l">By card, bank transfer or your EBUPAY balance.</div></div></div>' +
+      '</div>' +
+      (p.highlights && p.highlights.length ? '<div class="sp-sec"><div class="eyebrow">Highlights</div>' +
+        p.highlights.map(function (x) {
+          return '<div class="sp-hl">' + icon('i-check') + '<span>' + esc(x) + '</span></div>';
+        }).join('') + '</div>' : '') +
+      (p.description ? '<div class="sp-sec"><div class="eyebrow">About it</div>' +
+        '<p class="sp-desc">' + esc(p.description) + '</p></div>' : '') +
+      (p.specs && p.specs.length ? '<div class="sp-sec"><div class="eyebrow">Specifications</div>' +
+        '<div class="sp-specs">' + p.specs.map(function (x) {
+          return '<div class="sp-spec"><span class="sp-spec-l">' + esc(x.label) + '</span>' +
+            '<span class="sp-spec-v">' + esc(x.value) + '</span></div>';
+        }).join('') + '</div></div>' : '') +
+    '</div>';
+
+    var added = s.added === p.id;
+    h += '<div class="bk-bar sp-bar">' +
+      (inBasket ? '<button type="button" class="sp-inbasket" data-go="cart">' +
+        '<span>' + esc(inBasket + ' in your basket') + '</span><span class="sp-inbasket-l">View basket</span>' +
+        icon('i-arrow') + '</button>' : '') +
+      '<div class="sp-bar-row">' +
+        (!soldOut && maxNow > 0 ? shopStepper(p.id, qty, maxNow) : '') +
+        '<button class="btn sp-add' + (added ? ' is-done' : '') + '" data-sp-add="' + esc(p.slug) + '"' +
+          (soldOut || maxNow <= 0 ? ' disabled' : '') + '>' +
+          (added ? icon('i-check') + '<span>Added</span>'
+            : soldOut ? '<span>Out of stock</span>'
+            : maxNow <= 0 ? '<span>Most you can order</span>'
+            : icon('i-bag') + '<span>Add to basket</span>') +
+        '</button>' +
+      '</div>' +
+    '</div>';
+    return '<div class="bk">' + h + '</div>';
+  }
+
+  /* ── #/cart ─────────────────────────────────────────────────────────── */
+  function viewCart() {
+    var s = state.shop;
+    var lines = cartRead();
+    var h = subHead('Basket', null, 'shop');
+    if (!lines.length) {
+      return h + '<div class="empty"><div class="empty-title">Your basket is empty</div>' +
+        '<p class="empty-text">Products you add from the shop wait here until you check out.</p>' +
+        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="shop">Visit the shop</button></div>';
+    }
+    var q = s.quote;
+    var lineOf = function (l) { return q ? q.lines.filter(function (x) { return x.productId === l.productId; })[0] : null; };
+    var probOf = function (l) { return q ? q.problems.filter(function (x) { return x.productId === l.productId; })[0] : null; };
+
+    h += '<div class="sp-lines">' + lines.map(function (l) {
+      var ql = lineOf(l);
+      var pr = probOf(l);
+      var dead = pr && ['unavailable', 'unpriced', 'out_of_stock'].indexOf(pr.code) !== -1;
+      return '<div class="sp-line' + (dead ? ' is-dead' : '') + '">' +
+        '<button class="sp-line-img" data-product="' + esc(l.slug) + '" aria-label="Open ' + esc(l.name) + '">' +
+          shopImg((ql && ql.image) || l.image, 'sp-thumb') + '</button>' +
+        '<div class="sp-line-b">' +
+          '<div class="sp-line-n">' + esc(l.name) + '</div>' +
+          '<div class="sp-line-u">' + (ql ? esc(naira(ql.unitNaira) + ' each') : (s.quoteBusy ? 'Pricing' : '&nbsp;')) + '</div>' +
+          (pr ? '<div class="sp-problem">' + esc(pr.message) + '</div>' : '') +
+          '<div class="sp-line-f">' +
+            (!dead ? shopStepper(l.productId, l.qty, capOf(l), true) : '') +
+            '<span class="sp-grow"></span>' +
+            (ql && !dead ? '<span class="sp-line-t">' + esc(naira(ql.lineNaira)) + '</span>' : '') +
+            '<button class="icon-btn sp-bin" data-sp-remove="' + esc(l.productId) + '" aria-label="Remove ' + esc(l.name) + '">' +
+              icon('i-trash') + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+
+    if (q && q.lines.length) {
+      h += '<div class="price-block sp-sum"><div class="eyebrow" style="margin-bottom:6px">Summary</div>' +
+        moneyRow('Items', naira(q.subtotalNaira)) +
+        moneyRow('Delivery', q.deliveryNaira ? naira(q.deliveryNaira) : 'Free',
+          q.lines.length > 1 ? 'One delivery for the whole order' : null) +
+        moneyRow('Total', naira(q.totalNaira), null, true) +
+      '</div>';
+    }
+    if (s.quoteError) h += '<p class="sp-err">' + esc(s.quoteError) + '</p>';
+
+    var blocking = (q ? q.problems : []).filter(function (pr) {
+      return ['unavailable', 'unpriced', 'out_of_stock', 'empty', 'too_many_lines'].indexOf(pr.code) !== -1;
+    });
+    var closed = !s.open;
+    var can = q && q.lines.length && !blocking.length && !s.quoteBusy && !closed;
+    if (closed) {
+      h += '<p class="sp-soon sp-pad">EBUTECH is getting ready to take orders. Your basket is kept for you until then.</p>';
+    }
+    h += '<div class="bk-bar sp-bar"><button class="btn bk-pay" data-go="checkout"' + (can ? '' : ' disabled') + '>' +
+      '<span>' + esc(closed ? 'Ordering opens soon' : q ? 'Check out · ' + naira(q.totalNaira) : 'Check out') + '</span>' +
+      icon('i-lock') + '</button></div>';
+    return '<div class="bk">' + h + '</div>';
+  }
+
+  /* ── #/checkout ─────────────────────────────────────────────────────── */
+  function viewCheckout() {
+    var s = state.shop;
+    var c = state.client || {};
+    var h = subHead('Checkout', null, 'cart');
+    if (!cartRead().length) {
+      return h + '<div class="empty"><div class="empty-title">Your basket is empty</div>' +
+        '<p class="empty-text">Add something from the shop first.</p>' +
+        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="shop">Visit the shop</button></div>';
+    }
+    var saved = c.addresses || [];
+    var home = saved.filter(function (a) { return a.isDefault; })[0] || saved[0] || null;
+    if (s.picked === undefined) s.picked = home ? home.id : null;
+    var pickedAddr = saved.filter(function (a) { return a.id === s.picked; })[0] || null;
+    var q = s.quote;
+    var w = state.wallet;
+    var total = q ? q.totalNaira : 0;
+    var covers = !!w && Number(w.balance || 0) >= total && total > 0;
+
+    /* The fields keep their ids, so a background re-render puts back what was
+       typed (captureInputs). Their FIRST value is the account's and the
+       chosen saved address. */
+    var val = function (id, fallback) {
+      var el = document.getElementById(id);
+      return el ? el.value : (fallback || '');
+    };
+    var addrVal = pickedAddr ? pickedAddr.address : val('coAddr');
+    var stateVal = pickedAddr ? (pickedAddr.state || '') : val('coState');
+    var miss = s.tried ? shopMissing() : {};
+
+    h += '<div class="sp-co"><div class="eyebrow">Deliver to</div>';
+    if (saved.length) {
+      h += '<div class="sp-chips">' + saved.map(function (a) {
+        var on = s.picked === a.id;
+        return '<button type="button" class="sp-chip' + (on ? ' is-on' : '') + '" data-sp-pick="' + esc(a.id) + '">' +
+          icon('i-pin') + '<span>' + esc(a.label || 'Saved address') + '</span></button>';
+      }).join('') +
+        '<button type="button" class="sp-chip' + (s.picked === null ? ' is-on' : '') + '" data-sp-pick="">' +
+          icon('i-plus') + '<span>Somewhere else</span></button></div>';
+    }
+    h += shopField('Name', '<input class="field" id="coName" type="text" maxlength="120" autocomplete="name" ' +
+        'placeholder="Who receives it" value="' + esc(val('coName', c.fullName)) + '" />', miss.name) +
+      shopField('Phone', '<input class="field" id="coPhone" type="tel" maxlength="20" autocomplete="tel" ' +
+        'placeholder="0801 234 5678" value="' + esc(val('coPhone', c.phone)) + '" />', miss.phone,
+        'The rider calls this number on the way') +
+      shopField('Address', '<textarea class="field" id="coAddr" rows="3" maxlength="300" ' +
+        'placeholder="House number, street, area">' + esc(addrVal) + '</textarea>', miss.address) +
+      shopField('State', '<select class="field" id="coState"><option value="">Choose your state</option>' +
+        NG_STATES.map(function (x) {
+          return '<option value="' + esc(x) + '"' + (x === stateVal ? ' selected' : '') + '>' + esc(x) + '</option>';
+        }).join('') + '</select>', miss.state) +
+      shopField('Notes for the rider', '<input class="field" id="coNotes" type="text" maxlength="300" ' +
+        'placeholder="Optional" value="' + esc(val('coNotes')) + '" />', null,
+        'Optional: a landmark, a gate colour, a time to avoid') +
+    '</div>';
+
+    h += '<div class="sp-co"><div class="eyebrow">Pay with</div><div class="sp-opts">' +
+      shopOpt('card', 'i-card', 'Card, transfer or USSD', 'Secure checkout by Paystack', false) +
+      shopOpt('ebupay', 'i-wallet', 'EBUPAY balance',
+        !w ? 'Pay with your PIN'
+          : covers ? naira(w.balance) + ' available'
+          : naira(w.balance) + ' available, ' + naira(Math.max(0, total - Number(w.balance || 0))) + ' short',
+        !!w && !covers) +
+    '</div></div>';
+
+    if (q) {
+      h += '<div class="price-block sp-sum"><div class="eyebrow" style="margin-bottom:6px">Summary</div>' +
+        q.lines.map(function (l) {
+          return moneyRow(l.qty > 1 ? l.name + ' × ' + l.qty : l.name, naira(l.lineNaira));
+        }).join('') +
+        moneyRow('Delivery', q.deliveryNaira ? naira(q.deliveryNaira) : 'Free') +
+        moneyRow('Total', naira(q.totalNaira), null, true) +
+        (q.problems.length ? '<p class="sp-err">' + esc(q.problems[0].message) + '</p>' : '') +
+      '</div>';
+    }
+    if (s.placeError) h += '<p class="sp-err sp-pad">' + esc(s.placeError) + '</p>';
+    h += '<p class="sp-fine">Paid to EBUTECH, never to a person. Your order is held for you for two hours while you pay.</p>';
+
+    var blocked = !q || !q.ok || !s.open || (s.method === 'ebupay' && !!w && !covers);
+    h += '<div class="bk-bar sp-bar"><button class="btn bk-pay" data-sp-place' + (blocked || s.placing ? ' disabled' : '') + '>' +
+      (s.placing ? '<span>Placing your order</span><span class="status-spin"></span>'
+        : '<span>' + esc(!s.open ? 'Ordering opens soon' : q ? 'Place order · ' + naira(q.totalNaira) : 'Place order') + '</span>' + icon('i-lock')) +
+    '</button></div>';
+    return '<div class="bk">' + h + '</div>';
+  }
+  function shopField(label, input, error, hint) {
+    return '<label class="sp-field"><span class="field-label">' + esc(label) + '</span>' + input +
+      (error ? '<span class="sp-field-err">' + esc(error) + '</span>'
+        : hint ? '<span class="sp-field-hint">' + esc(hint) + '</span>' : '') + '</label>';
+  }
+  function shopOpt(key, ic, title, line, warn) {
+    var on = state.shop.method === key;
+    return '<button type="button" class="sp-opt' + (on ? ' is-on' : '') + '" data-sp-method="' + key + '" ' +
+        'role="radio" aria-checked="' + on + '">' +
+      '<span class="sp-opt-ic">' + icon(ic) + '</span>' +
+      '<span class="sp-opt-b"><span class="sp-opt-t">' + esc(title) + '</span>' +
+        '<span class="sp-opt-l' + (warn ? ' is-warn' : '') + '">' + esc(line) + '</span></span>' +
+      '<span class="sp-radio"></span>' +
+    '</button>';
+  }
+  function shopMissing() {
+    var v = function (id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+    return {
+      name: !v('coName') ? 'Who should we hand it to?' : null,
+      phone: v('coPhone').replace(/\D/g, '').length < 10 ? 'A phone number the rider can call' : null,
+      address: v('coAddr').length < 6 ? 'The full address, so the rider can find it' : null,
+      state: !v('coState') ? 'Choose a state' : null,
+    };
+  }
+  function placeOrder() {
+    var s = state.shop;
+    s.tried = true;
+    var miss = shopMissing();
+    if (miss.name || miss.phone || miss.address || miss.state) { render(); return; }
+    var v = function (id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+    var delivery = { name: v('coName'), phone: v('coPhone'), address: v('coAddr'), state: v('coState'), notes: v('coNotes') };
+    s.placing = true;
+    s.placeError = null;
+    render();
+    api('POST', SHOP + '/orders', { items: cartBasket(), delivery: delivery }).then(function (d) {
+      var o = d.data;
+      s.placing = false;
+      s.tried = false;
+      cartWrite([]);
+      s.quote = null;
+      s.orders = null;
+      s.order[o.number] = o;
+      if (s.method === 'ebupay') {
+        state.shop.notice[o.number] = null;
+        go('order', o.number);
+        startPayPin(o.number);
+        return;
+      }
+      /* SAME TAB. Paystack's callback is this order's page
+         (LINKS.accountOrder), so leaving in place brings them back to it. */
+      if (/^https:\/\//.test(String(o.payment && o.payment.checkoutUrl || '').trim())) {
+        location.assign(String(o.payment.checkoutUrl).trim());
+        return;
+      }
+      go('order', o.number);
+    }).catch(function (e) {
+      s.placing = false;
+      s.placeError = e.message;
+      if (e.code === 'BASKET_CHANGED') loadQuote().then(render);
+      render();
+    });
+  }
+
+  /* ── #/orders ───────────────────────────────────────────────────────── */
+  function viewOrders() {
+    var s = state.shop;
+    var h = subHead('My orders', null, 'account');
+    if (!s.orders && s.ordersError) return h + errorBlock(s.ordersError, 'data-sp-retry');
+    if (!s.orders) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+    if (!s.orders.length) {
+      return h + '<div class="empty"><div class="empty-title">No orders yet</div>' +
+        '<p class="empty-text">What you buy from the EBUTECH shop appears here, from payment to your door.</p>' +
+        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="shop">Visit the shop</button></div>';
+    }
+    return h + '<div class="sp-orders">' + s.orders.map(function (o) {
+      var owed = o.status === 'pending_payment';
+      var live = o.status === 'shipped';
+      return '<button class="sp-orow' + (owed ? ' is-owed' : '') + '" data-order="' + esc(o.number) + '" aria-label="' +
+          esc('Order ' + o.number + ', ' + ORDER_WORDS[o.status].tag + ', ' + naira(o.totalNaira)) + '">' +
+        shopImg(o.items[0] && o.items[0].image, 'sp-thumb is-sm') +
+        '<span class="sp-orow-b">' +
+          '<span class="sp-orow-top"><span class="sp-orow-n">' + esc(o.number) + '</span>' +
+            '<span class="sp-orow-d">' + esc(fmtShort(o.createdAt)) + '</span></span>' +
+          '<span class="sp-orow-w">' + esc(orderSummary(o)) + '</span>' +
+          '<span class="sp-orow-f"><span class="tag' + (owed || live ? ' is-accent' : '') + '">' +
+            (live ? '<span class="dot"></span>' : '') + esc(ORDER_WORDS[o.status].tag) + '</span>' +
+            '<span class="sp-orow-t' + (owed ? ' is-owed' : '') + '">' + esc(naira(o.totalNaira)) + '</span></span>' +
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
+    }).join('') + '</div>';
+  }
+  function fmtShort(iso) {
+    var d = asDate(iso);
+    return d ? d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) : '';
+  }
+
+  /* ── #/order/EBS-XXXXXX ─────────────────────────────────────────────── */
+  function viewOrder() {
+    var s = state.shop;
+    var n = state.param;
+    var o = s.order[n];
+    var h = subHead('Order', null, 'orders');
+    if (!o && s.orderError[n]) return h + errorBlock(s.orderError[n], 'data-sp-retry');
+    if (!o) return h + '<div class="skeleton skeleton-card"></div>';
+
+    var words = ORDER_WORDS[o.status] || ORDER_WORDS.pending_payment;
+    var owed = o.status === 'pending_payment';
+    var cancelled = o.status === 'cancelled';
+    var settled = o.status === 'delivered' || cancelled;
+    h += '<div class="sp-ohead">' +
+      '<div class="eyebrow' + (owed ? ' is-accent' : '') + '">' + esc(words.tag) + '</div>' +
+      '<h1 class="sp-title">' + esc(words.head) + '</h1>' +
+      '<p class="sp-lede">' + esc(words.line) + '</p>' +
+      '<button type="button" class="code-copy sp-code" data-copy="' + esc(o.number) + '" aria-label="Copy order number">' +
+        '<span>' + esc(o.number) + '</span>' + icon('i-copy') + '</button>' +
+    '</div>';
+
+    var note = s.notice[n];
+    if (note) {
+      h += '<div class="sp-notice ' + (note.ok ? 'is-ok' : 'is-bad') + '">' +
+        icon(note.ok ? 'i-tick' : 'i-flag') + '<span>' + esc(note.message) + '</span></div>';
+    }
+
+    if (owed) {
+      var confirm = s.confirmCancel === n;
+      h += '<div class="sp-owe">' +
+        '<div class="sp-owe-l">To pay</div>' +
+        '<div class="sp-owe-v">' + esc(naira(o.totalNaira)) + '</div>' +
+        (o.expiresAt ? '<div class="sp-owe-h">We hold your items until ' + esc(clockOnly(o.expiresAt)) + '.</div>' : '') +
+        '<button class="btn bk-pay" data-sp-paycard="' + esc(n) + '"' + (s.paying === n ? ' disabled' : '') + '>' +
+          (s.paying === n ? '<span>Opening the payment page</span><span class="status-spin"></span>'
+            : '<span>Pay ' + esc(naira(o.totalNaira)) + '</span>' + icon('i-card')) + '</button>' +
+        '<button class="btn btn-quiet" data-sp-paywallet="' + esc(n) + '">' + icon('i-wallet', 'inline-ic') + ' Pay from EBUPAY</button>' +
+        '<button type="button" class="bk-sub" data-sp-cancel="' + esc(n) + '"' + (s.cancelling ? ' disabled' : '') + '>' +
+          esc(confirm ? 'Tap again to cancel the order' : 'Cancel order') + '</button>' +
+      '</div>';
+    }
+
+    /* The journey, in the booking's ledger: each step with the time it
+       happened, from the order's own history. */
+    var at = function (st) {
+      var hs = (o.history || []).filter(function (x) { return x.status === st; });
+      return hs.length ? hs[hs.length - 1] : null;
+    };
+    var steps = ORDER_STEPS.map(function (x) {
+      var hh = at(x[0]);
+      return { label: x[1], time: hh ? dayClock(hh.at) : '',
+        note: x[0] === 'shipped' && o.trackingNote ? o.trackingNote : '' };
+    });
+    var idx = 0;
+    ORDER_STEPS.forEach(function (x, i) { if (x[0] === o.status) idx = i; });
+    if (cancelled) {
+      var reached = ORDER_STEPS.filter(function (x) { return at(x[0]); }).length;
+      var c = at('cancelled');
+      steps = steps.slice(0, Math.max(1, reached)).concat([{ label: 'Cancelled',
+        time: c ? dayClock(c.at) : '', note: c && c.note ? c.note : '' }]);
+      idx = steps.length - 1;
+    }
+    h += '<div class="sp-sec sp-pad"><div class="eyebrow">Progress</div><div class="tl" style="margin-top:12px">' +
+      steps.map(function (st, i) {
+        var done = i < idx, now = i === idx;
+        var end = now && settled;
+        return '<div class="tl-row' + (done || end ? ' is-done' : '') + (now && !settled ? ' is-now' : '') + '">' +
+          '<span class="tl-spine"><span class="tl-stem' + (i === 0 ? ' is-hidden' : '') + ((done || now) ? ' is-on' : '') + '"></span>' +
+            '<span class="tl-mark"></span>' +
+            '<span class="tl-stem' + (i === steps.length - 1 ? ' is-hidden' : '') + (done ? ' is-on' : '') + '"></span></span>' +
+          '<span class="tl-body"><span class="tl-labelrow"><span class="tl-label">' + esc(st.label) + '</span>' +
+            (now && o.status === 'shipped' ? '<span class="dot"></span>' : '') + '</span>' +
+            (st.note ? '<span class="tl-note">' + esc(st.note) + '</span>' : '') + '</span>' +
+          (st.time ? '<span class="tl-time">' + esc(st.time) + '</span>' : '') +
+        '</div>';
+      }).join('') + '</div></div>';
+
+    h += '<div class="sp-sec sp-pad"><div class="eyebrow">Items</div><div class="sp-items">' +
+      o.items.map(function (l) {
+        return '<div class="sp-item">' + shopImg(l.image, 'sp-thumb is-sm') +
+          '<div class="sp-item-b"><div class="sp-line-n">' + esc(l.name) + '</div>' +
+          '<div class="sp-line-u">' + esc(l.qty + ' × ' + naira(l.unitNaira)) + '</div></div>' +
+          '<div class="sp-line-t">' + esc(naira(l.lineNaira)) + '</div></div>';
+      }).join('') + '</div>' +
+      '<div style="margin-top:10px">' +
+        moneyRow('Items', naira(o.subtotalNaira)) +
+        moneyRow('Delivery', o.deliveryNaira ? naira(o.deliveryNaira) : 'Free') +
+        moneyRow(owed ? 'Total' : 'Total paid', naira(o.totalNaira), null, true) +
+      '</div>' +
+      (o.payment && o.payment.status === 'paid'
+        ? '<p class="sp-paidby">' + esc((o.payment.channel === 'ebupay' ? 'Paid from EBUPAY' : 'Paid through Paystack') +
+          (o.payment.paidAt ? ' on ' + dayClock(o.payment.paidAt) : '')) + '</p>' : '') +
+    '</div>';
+
+    var d = o.delivery || {};
+    h += '<div class="sp-sec sp-pad"><div class="eyebrow">Deliver to</div>' +
+      '<div class="sp-addr-n">' + esc(d.name) + '</div>' +
+      '<div class="sp-addr">' + esc(d.address + ', ' + d.state) + '</div>' +
+      '<div class="sp-addr">' + esc(d.phone) + '</div>' +
+      (d.notes ? '<div class="sp-addr-note">' + esc(d.notes) + '</div>' : '') +
+    '</div>';
+    h += group('Help', [rowBtn('i-help', 'Customer care', 'A question about this order', 'data-go="care"')]);
+    return h;
+  }
+
+  /* Pay an order by card: the checkout link it already has, or a fresh one. */
+  function payOrderByCard(n) {
+    var s = state.shop;
+    var o = s.order[n];
+    var url = o && o.payment && o.payment.checkoutUrl;
+    if (/^https:\/\//.test(String(url || '').trim())) { location.assign(String(url).trim()); return; }
+    s.paying = n;
+    render();
+    api('POST', SHOP + '/orders/' + encodeURIComponent(n) + '/checkout').then(function (d) {
+      var u = d && d.data && d.data.checkoutUrl;
+      if (d && d.data && d.data.alreadyPaid) { s.paying = null; loadOrder(n).then(render); return; }
+      if (!/^https:\/\//.test(String(u || '').trim())) throw new Error('The payment page could not be opened.');
+      location.assign(String(u).trim());
+    }).catch(function (e) {
+      s.paying = null;
+      s.notice[n] = { ok: false, message: e.message };
+      render();
+    });
+  }
+  function cancelOrder(n) {
+    var s = state.shop;
+    if (s.confirmCancel !== n) { s.confirmCancel = n; render(); return; }
+    s.cancelling = true;
+    render();
+    api('POST', SHOP + '/orders/' + encodeURIComponent(n) + '/cancel').then(function (d) {
+      s.order[n] = d.data;
+      s.orders = null;
+      s.products = null;
+    }).catch(function (e) {
+      s.notice[n] = { ok: false, message: e.message };
+    }).then(function () {
+      s.cancelling = false;
+      s.confirmCancel = null;
+      render();
+    });
+  }
+
+  /* ── Home: the EBUTECH shop, once something is on sale ─────────────── */
+  function homeShop() {
+    var list = state.shop.products || [];
+    var p = list[0];
+    if (!p) return '';
+    return '<div class="rule is-strong" style="margin-top:22px"></div>' +
+      '<div class="sec sp-home-sec"><span class="eyebrow">EBUTECH shop</span>' +
+        '<button class="sp-sec-link" data-go="shop">Shop</button></div>' +
+      '<button class="sp-feat" data-product="' + esc(p.slug) + '" aria-label="' + esc(p.name + ', ' + naira(p.priceNaira)) + '">' +
+        shopImg(p.images && p.images[0] && (p.images[0].thumb || p.images[0].url), 'sp-feat-img') +
+        '<span class="sp-feat-b">' +
+          '<span class="sp-card-n">' + esc(p.name) + '</span>' +
+          (p.tagline ? '<span class="sp-card-t">' + esc(p.tagline) + '</span>' : '') +
+          '<span class="sp-feat-f"><span class="sp-price">' + esc(naira(p.priceNaira)) + '</span>' + icon('i-arrow') + '</span>' +
+        '</span>' +
+      '</button>';
+  }
+
+  /** Photos that fail give way to the sun behind them; the gallery's dots
+      follow the scroll. Called after every render. */
+  function bindShop() {
+    viewEl.querySelectorAll('img[data-sp-img]').forEach(function (img) {
+      if (img.dataset.bound) return;
+      img.dataset.bound = '1';
+      img.addEventListener('error', function () { img.remove(); });
+      img.addEventListener('load', function () { img.classList.add('is-in'); });
+      if (img.complete && img.naturalWidth) img.classList.add('is-in');
+    });
+    var gal = viewEl.querySelector('[data-sp-gallery]');
+    if (gal && !gal.dataset.bound) {
+      gal.dataset.bound = '1';
+      gal.addEventListener('scroll', function () {
+        var i = Math.round(gal.scrollLeft / Math.max(1, gal.clientWidth));
+        viewEl.querySelectorAll('.sp-dot').forEach(function (d, k) { d.classList.toggle('is-on', k === i); });
+      }, { passive: true });
+    }
+  }
+
   // ── Render / routing ─────────────────────────────────────────────────────
   var VIEWS = {
     home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
@@ -6335,6 +7163,8 @@
     categories: viewCategories, category: viewCategory, search: viewSearch,
     pro: viewPro,
     chats: viewChats, chat: viewChat, alerts: viewAlerts,
+    shop: viewShop, product: viewProduct, cart: viewCart, checkout: viewCheckout,
+    orders: viewOrders, order: viewOrder,
   };
 
   /**
@@ -6382,6 +7212,11 @@
        and one way on — a lit tab under it invites a tap that abandons a
        half-entered secret. */
     notifications: 'account', security: 'account',
+    /* The shop is reached from Home's card, so it is inside Home's stack;
+       orders are reached from the account (My orders), so they are inside
+       that one. The same two homes the app gives them. */
+    shop: 'home', product: 'home', cart: 'home', checkout: 'home',
+    orders: 'account', order: 'account',
     // `alerts` is DELIBERATELY absent. The notification feed is reached from
     // the bell in the top bar, so it belongs to no tab and lights none.
   };
@@ -6550,6 +7385,7 @@
     P.chatMode(['chats', 'chat'].indexOf(state.view) !== -1,
               state.view === 'chat' && !!state.param);
     P.bindAvatars(viewEl);
+    bindShop();
     var form = document.getElementById('chatForm');
     if (form) P.composer(form, function () { sendChat(form); });
 
@@ -6645,6 +7481,33 @@
     if (view === 'pay') {
       Promise.all([loadWallet(), loadBookings()]).then(render);
     }
+    /* THE SHOP. The catalogue is re-read on arrival (a price or the last
+       unit can change while a tab sits open); the basket is re-QUOTED on
+       arrival, because the figures on it are the server's and only the
+       server's; orders are re-read because payment and delivery move on
+       other rails. Paystack returns to #/order/<number>, which is exactly
+       when a fresh read matters most. */
+    if (['shop', 'product', 'cart', 'checkout'].indexOf(view) !== -1 && !cartSynced) {
+      syncCart().then(function () {
+        if (view === 'cart' || view === 'checkout') return loadQuote();
+        return null;
+      }).then(render);
+    }
+    if (view === 'shop') loadProducts().then(render);
+    if (view === 'product' && param) loadProduct(param).then(render);
+    if (view === 'cart') loadQuote().then(render);
+    if (view === 'checkout') {
+      state.shop.picked = undefined;
+      state.shop.tried = false;
+      state.shop.placeError = null;
+      Promise.all([loadQuote(), loadWallet()]).then(render);
+    }
+    if (view === 'orders') loadOrders().then(render);
+    if (view === 'order' && param) {
+      state.shop.confirmCancel = null;
+      loadOrder(param).then(render);
+    }
+
     /* Browse, one category, and search all read the same tree. Without this
        they render their "Loading services…" gate and stay on it, because
        nothing else on those screens fetches. */
@@ -6667,6 +7530,8 @@
        client with a job in progress got a Home with no way to book anything
        at all. */
     if (view === 'home' && !state.catalogue) loadCatalogue().then(render);
+    /* The shop card. Quietly: a failure draws no card. */
+    if (view === 'home' && !state.shop.products) loadProducts().then(render);
     /* THE WALLET, so Home can decide whether to say anything about EBUPAY.
        Only when there is not already one in memory: the prompt is the least
        important thing on this screen and must not cost a request every time
@@ -6739,6 +7604,9 @@
     // A conversation is addressed by booking code too, so anything else is
     // dropped rather than passed into a request.
     if (v === 'chat' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
+    // The shop's two addressed screens: an order number, a product's slug.
+    if (v === 'order' && !/^EBS-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'orders'; p = null; }
+    if (v === 'product' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(p || ''))) { v = 'shop'; p = null; }
 
     /* UPPER-CASE THE BOOKING CODES, AND ONLY THOSE.
      *
@@ -6754,7 +7622,7 @@
      * navigation bug rather than a parsing one: go('category', id) sets the
      * param directly and renders fine, and it is only popstate — browse, open
      * a service, then press back — and a refresh that re-read the hash. */
-    var CODE_PARAM = { booking: 1, chat: 1 };
+    var CODE_PARAM = { booking: 1, chat: 1, order: 1 };
     return { view: v, param: p ? (CODE_PARAM[v] ? String(p).toUpperCase() : String(p)) : null };
   }
 
@@ -6842,6 +7710,16 @@
   // re-renders whenever the catalogue arrives or the service changes shape, and
   // reading values off the DOM at submit time would mean whatever a re-render
   // dropped is simply gone.
+  /* Typing an address of one's own is choosing "Somewhere else". */
+  viewEl.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'coAddr' && state.shop.picked) {
+      state.shop.picked = null;
+      viewEl.querySelectorAll('.sp-chip').forEach(function (c) {
+        c.classList.toggle('is-on', c.dataset.spPick === '');
+      });
+    }
+  });
+
   viewEl.addEventListener('input', function (e) {
     /* SEARCH REDRAWS THE RESULTS, NOT THE BOX. render() replaces #view
        wholesale, which would blow away the input and its caret on every
@@ -6920,6 +7798,81 @@
     var backEl = t.closest('[data-back]');
     if (backEl) { goBack(backEl.dataset.back); return; }
 
+    /* ── THE SHOP ─────────────────────────────────────────────────────── */
+    var spProduct = t.closest('[data-product]');
+    if (spProduct) { go('product', spProduct.dataset.product); return; }
+    var spOrder = t.closest('[data-order]');
+    if (spOrder) { go('order', spOrder.dataset.order); return; }
+    var spQty = t.closest('[data-sp-qty]');
+    if (spQty) {
+      var spId = spQty.dataset.spQty;
+      var spD = Number(spQty.dataset.d) || 0;
+      if (state.view === 'product') {
+        // On the product page the stepper is how many to ADD, not the basket.
+        state.shop.qty[spId] = Math.max(1, (state.shop.qty[spId] || 1) + spD);
+        render();
+      } else {
+        cartSet(spId, Math.max(1, cartQtyOf(spId) + spD));
+        render();
+        loadQuote().then(render);
+      }
+      return;
+    }
+    var spAdd = t.closest('[data-sp-add]');
+    if (spAdd) {
+      var prod = state.shop.bySlug[spAdd.dataset.spAdd];
+      if (!prod) return;
+      cartAdd(prod, state.shop.qty[prod.id] || 1);
+      state.shop.qty[prod.id] = 1;
+      state.shop.added = prod.id;
+      render();
+      // "Added" is a moment, not a resting state, exactly as the app's button.
+      setTimeout(function () {
+        if (state.shop.added === prod.id) { state.shop.added = null; if (state.view === 'product') render(); }
+      }, 1400);
+      return;
+    }
+    var spRm = t.closest('[data-sp-remove]');
+    if (spRm) { cartSet(spRm.dataset.spRemove, 0); render(); loadQuote().then(render); return; }
+    var spPick = t.closest('[data-sp-pick]');
+    if (spPick) {
+      state.shop.picked = spPick.dataset.spPick || null;
+      if (state.shop.picked === null) {
+        // "Somewhere else" starts the address afresh rather than editing the
+        // saved one in place.
+        ['coAddr', 'coState'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
+      }
+      render({ reset: ['coAddr', 'coState'] });
+      return;
+    }
+    var spMethod = t.closest('[data-sp-method]');
+    if (spMethod) { state.shop.method = spMethod.dataset.spMethod; render(); return; }
+    if (t.closest('[data-sp-place]')) {
+      // One order per press: the button is disabled while one is in flight,
+      // and this guard covers a second press that lands before it re-renders.
+      if (!state.shop.placing) placeOrder();
+      return;
+    }
+    var spCard = t.closest('[data-sp-paycard]');
+    if (spCard) { if (state.shop.paying !== spCard.dataset.spPaycard) payOrderByCard(spCard.dataset.spPaycard); return; }
+    var spWal = t.closest('[data-sp-paywallet]');
+    if (spWal) {
+      var spN = spWal.dataset.spPaywallet;
+      // Whether a PIN exists decides which keypad opens, so the wallet is read first.
+      loadWallet().then(function () { startPayPin(spN); });
+      return;
+    }
+    var spCancel = t.closest('[data-sp-cancel]');
+    if (spCancel) { if (!state.shop.cancelling) cancelOrder(spCancel.dataset.spCancel); return; }
+    if (t.closest('[data-sp-retry]')) {
+      if (state.view === 'shop') { state.shop.productsError = null; loadProducts().then(render); }
+      if (state.view === 'product') loadProduct(state.param).then(render);
+      if (state.view === 'orders') { state.shop.ordersError = null; loadOrders().then(render); }
+      if (state.view === 'order') loadOrder(state.param).then(render);
+      render();
+      return;
+    }
+
     if (t.closest('[data-action="at-here"]')) { toggleAtAddress(); return; }
 
     /* EBUPAY. Adding money is a sheet — one account number to copy is not
@@ -6990,7 +7943,10 @@
     if (t.closest('[data-pin-cancel]')) {
       /* BACK WHERE THEY CAME FROM. Abandoning a payment returns to the
          booking, not to the wallet — the booking is what they were doing. */
-      if (pin.step === 'pay' && pin.code) { go('booking', pin.code); return; }
+      if (pin.step === 'pay' && pin.code) {
+        go(/^EBS-/.test(String(pin.code)) ? 'order' : 'booking', pin.code);
+        return;
+      }
       /* Abandoning a reset drops the token with it, so the pad cannot be
          re-entered from a stale hash by the back button. */
       if (pin.resetToken) { pin.resetToken = null; go('payment-settings'); return; }

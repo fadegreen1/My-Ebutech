@@ -59,6 +59,12 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><circle cx="17.5" cy="14.5" r="1.5"/></svg>
         EBUPAY
       </button>
+      <!-- The EBUTECH shop: the solar tank and whatever EBUTECH makes next. -->
+      <button class="nav-item" data-tab="shop">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+        Shop
+        <span class="nav-badge" id="shopNavBadge" style="display:none;margin-left:auto;background:var(--gold);color:var(--dark);font-size:11px;font-weight:700;padding:2px 7px;border-radius:10px;"></span>
+      </button>
       <button class="nav-item" data-tab="reports">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         Monthly Reports
@@ -279,6 +285,51 @@
             <button class="btn-ghost" id="walletDetailClose" type="button">Close</button>
           </div>
           <div class="panel-card-body" id="walletDetailBody"></div>
+        </div>
+      </div>
+
+      <!-- ══ SHOP TAB ══ -->
+      <div class="tab-panel" id="tab-shop">
+        <!-- Taking orders: the one switch. Off until a real test payment works. -->
+        <div class="panel-card" id="shopSwitchCard">
+          <div class="panel-card-header">
+            <h2>Taking orders</h2>
+            <button class="btn btn-sm btn-primary" id="shopSwitchBtn" data-admin-only type="button">…</button>
+          </div>
+          <p id="shopSwitchText" style="font-size:13.5px;color:var(--gray);line-height:1.6;padding:0 22px 16px;">Loading…</p>
+        </div>
+
+        <div class="panel-card" style="margin-top:18px;">
+          <div class="panel-card-header">
+            <h2>Products</h2>
+            <button class="btn btn-primary btn-sm" id="addProductBtn" data-admin-only type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add product
+            </button>
+          </div>
+          <div class="panel-card-body" id="shopProductsWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading products…</span></div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-top:18px;">
+          <div class="panel-card-header">
+            <h2>Orders</h2>
+            <div class="toolbar">
+              <select id="shopOrderFilter" class="form-input">
+                <option value="">Every order</option>
+                <option value="paid">Paid, to pack</option>
+                <option value="processing">Being packed</option>
+                <option value="shipped">On its way</option>
+                <option value="delivered">Delivered</option>
+                <option value="pending_payment">Waiting for payment</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+          <div class="panel-card-body" id="shopOrdersWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading orders…</span></div>
+          </div>
         </div>
       </div>
 
@@ -821,6 +872,67 @@
 </div>
 
 <!-- ══ CONFIRM DELETE MODAL ══ -->
+<!-- ══ SHOP: one product ══ -->
+<div class="modal-overlay" id="productModal">
+  <div class="modal" style="max-width:720px">
+    <div class="modal-header">
+      <h3 id="productModalTitle">Product</h3>
+      <button class="modal-close" id="closeProductModal" type="button">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="inline-alert" id="productAlert"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Name *</label><input type="text" id="pName" maxlength="120" placeholder="EBUTECH Solar Tank" /></div>
+        <div class="form-group"><label>Web address *</label><input type="text" id="pSlug" maxlength="80" placeholder="ebutech-solar-tank" /></div>
+      </div>
+      <div class="form-group"><label>One line under the name</label><input type="text" id="pTagline" maxlength="160" placeholder="Portable 5-in-1 solar generator" /></div>
+      <div class="form-row">
+        <div class="form-group"><label>Price (₦, whole naira) *</label><input type="number" id="pPrice" min="0" step="1" inputmode="numeric" /></div>
+        <div class="form-group"><label>Previous price (₦, optional)</label><input type="number" id="pCompare" min="0" step="1" inputmode="numeric" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Delivery fee (₦, 0 is free)</label><input type="number" id="pDelivery" min="0" step="1" inputmode="numeric" /></div>
+        <div class="form-group"><label>Delivery promise</label><input type="text" id="pDeliveryNote" maxlength="160" placeholder="Delivered in 3 to 5 working days" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Warranty</label><input type="text" id="pWarranty" maxlength="120" placeholder="12 months" /></div>
+        <div class="form-group"><label>Units in stock (blank = made to order)</label><input type="number" id="pStock" min="0" step="1" inputmode="numeric" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Most per order</label><input type="number" id="pMax" min="1" max="20" step="1" value="5" /></div>
+        <div class="form-group"><label>Position in the shop (0 first)</label><input type="number" id="pSort" step="1" value="0" /></div>
+      </div>
+      <div class="form-group"><label>Description</label><textarea id="pDesc" rows="4" maxlength="4000"></textarea></div>
+      <div class="form-group"><label>Highlights (one per line, up to 8)</label><textarea id="pHighlights" rows="4" placeholder="Charges from solar panels or a wall socket"></textarea></div>
+      <div class="form-group"><label>Specifications (one per line, as Label: value)</label><textarea id="pSpecs" rows="5" placeholder="Battery: 1,000 Wh"></textarea></div>
+
+      <div class="form-group">
+        <label>Photographs (up to 8; the first is the cover)</label>
+        <div id="pPhotos" class="shop-photos"></div>
+        <input type="file" id="pPhotoInput" accept="image/jpeg,image/png,image/webp" multiple style="margin-top:10px;" />
+        <p id="pPhotoNote" style="font-size:12px;color:var(--gray-light);margin-top:6px;">Photos are resized in your browser before they upload, so a large phone picture goes up quickly.</p>
+      </div>
+
+      <label class="shop-onsale"><input type="checkbox" id="pActive" /> On sale (shown in the app and on the website)</label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" id="cancelProductBtn" type="button">Cancel</button>
+      <button class="btn btn-primary" id="saveProductBtn" type="button"><span>Save product</span><span class="spinner"></span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SHOP: one order ══ -->
+<div class="modal-overlay" id="shopOrderModal">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header">
+      <h3 id="shopOrderTitle">Order</h3>
+      <button class="modal-close" id="closeShopOrderModal" type="button">✕</button>
+    </div>
+    <div class="modal-body" id="shopOrderBody"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="confirmModal">
   <div class="modal" style="max-width:400px">
     <div class="modal-header">

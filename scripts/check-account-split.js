@@ -69,7 +69,9 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       'the first two groups are Me · App',
       `groups are "${groups.join(' · ')}", expected to start "Me · App"`);
 
-    for (const want of ['Personal details', 'Saved addresses', 'Booking history',
+    /* "My orders" where "Booking history" was, as in the app: that row only
+       opened the Bookings tab, which is in the bar on every screen. */
+    for (const want of ['Personal details', 'Saved addresses', 'My orders',
       'Notifications', 'Settings', 'Customer care', 'Invite a friend']) {
       check(rows.includes(want), `"${want}" is here`, `"${want}" is missing from the account`);
     }

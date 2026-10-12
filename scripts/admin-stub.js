@@ -140,6 +140,54 @@ app.get('/api/admin/contact', (q, r) => r.json(ok([
     isRemote: true, address: null, state: 'Imo', message: 'Five page site', createdAt: new Date().toISOString(),
     trackingCode: 'EBU-AAA111', stage: 'requested' },
 ], { total: 1, page: 1, pages: 1 })));
+/* ── THE SHOP ──────────────────────────────────────────────────────────────
+   The draft a fresh deploy seeds (switched off, no price), and one paid order
+   waiting to be packed, so the tab draws both of its states. */
+const SHOP_SETTINGS = { checkoutOpen: false, changedBy: null, changedAt: null };
+const SHOP_PRODUCTS = [{
+  id: 'p1', _id: 'p1', slug: 'ebutech-solar-tank', name: 'EBUTECH Solar Tank', tagline: 'Portable 5-in-1 solar generator',
+  description: '', highlights: [], specs: [], images: [], priceNaira: 0, compareAtNaira: null,
+  deliveryFeeNaira: 0, deliveryNote: '', warranty: '', maxPerOrder: 5, stock: null, active: false, sortOrder: 0,
+  availability: { state: 'in_stock' },
+}];
+const SHOP_ORDERS = [{
+  number: 'EBS-7QK2MD', status: 'paid', createdAt: '2026-10-12T09:02:00Z',
+  items: [{ productId: 'p1', name: 'EBUTECH Solar Tank', qty: 1, unitNaira: 450000, lineNaira: 450000 }],
+  subtotalNaira: 450000, deliveryNaira: 5000, totalNaira: 455000,
+  delivery: { name: 'Ada Okafor', phone: '08012345678', address: '23 Mbaise Road, New Owerri', state: 'Imo', notes: 'Blue gate' },
+  payment: { status: 'paid', channel: 'card', paidAt: '2026-10-12T09:14:00Z' },
+  client: { name: 'Ada Okafor', email: 'ada@example.com', phone: '08012345678' },
+  history: [
+    { status: 'pending_payment', at: '2026-10-12T09:02:00Z', note: 'Order placed', by: 'client' },
+    { status: 'paid', at: '2026-10-12T09:14:00Z', note: 'Paid', by: 'system' },
+  ],
+  needsAttention: null,
+}];
+app.get('/api/admin/shop/settings', (q, r) => r.json(ok(SHOP_SETTINGS)));
+app.patch('/api/admin/shop/settings', (q, r) => {
+  SHOP_SETTINGS.checkoutOpen = !!(q.body && q.body.checkoutOpen === true);
+  SHOP_SETTINGS.changedBy = 'a@b.c'; SHOP_SETTINGS.changedAt = new Date().toISOString();
+  r.json(ok(SHOP_SETTINGS));
+});
+app.get('/api/admin/shop/products', (q, r) => r.json(ok(SHOP_PRODUCTS)));
+app.patch('/api/admin/shop/products/:id', (q, r) => {
+  const p = SHOP_PRODUCTS.find((x) => x.id === q.params.id);
+  if (!p) return r.status(404).json({ status: 'fail', message: 'No such product.' });
+  if (q.body.active === true && !(Number(q.body.priceNaira || p.priceNaira) > 0)) {
+    return r.status(400).json({ status: 'fail', message: 'Set a price before putting this product on sale.' });
+  }
+  Object.assign(p, q.body);
+  r.json(ok(p));
+});
+app.get('/api/admin/shop/orders', (q, r) => r.json(ok(SHOP_ORDERS.filter((o) => !q.query.status || o.status === q.query.status))));
+app.patch('/api/admin/shop/orders/:number', (q, r) => {
+  const o = SHOP_ORDERS.find((x) => x.number === q.params.number);
+  if (!o) return r.status(404).json({ status: 'fail', message: 'No such order.' });
+  o.history.push({ status: q.body.status, at: new Date().toISOString(), note: q.body.note || '', by: 'a@b.c' });
+  o.status = q.body.status;
+  r.json(ok(o));
+});
+
 app.all(/^\/api\/.*/, (q, r) => r.json(ok([], { total: 0, page: 1, pages: 1 })));
 
 app.get('/admin/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-dashboard.html')));

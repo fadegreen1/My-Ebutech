@@ -85,6 +85,12 @@ const NAMES = {
     pro: 'pro/[code]',
     chat: 'chat/[code]',
     'wallet-receipt': 'wallet-receipt/[id]',
+    // The shop. The web's names are the screens' names; the app's are files.
+    shop: 'shop/index',
+    product: 'shop/[slug]',
+    cart: 'shop/basket',
+    checkout: 'shop/checkout',
+    order: 'order/[number]',
   },
   worker: {
     home: 'index',

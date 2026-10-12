@@ -281,6 +281,8 @@ router.get('/shop/products', protect, restrictTo('admin'), shopController.adminL
 router.post('/shop/products', protect, restrictTo('admin'), shopController.adminCreateProduct);
 router.patch('/shop/products/:id', protect, restrictTo('admin'), shopController.adminUpdateProduct);
 router.post('/shop/products/:id/photos', protect, restrictTo('admin'), uploadProductPhoto, shopController.adminAddPhoto);
+router.get('/shop/settings', protect, restrictTo('admin', 'subadmin'), shopController.adminGetSettings);
+router.patch('/shop/settings', protect, restrictTo('admin'), shopController.adminSetSettings);
 router.get('/shop/orders', protect, restrictTo('admin', 'subadmin'), shopController.adminListOrders);
 router.patch('/shop/orders/:number', protect, restrictTo('admin', 'subadmin'), shopController.adminUpdateOrder);
 

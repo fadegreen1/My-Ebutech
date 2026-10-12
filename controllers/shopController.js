@@ -30,6 +30,8 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const ShopOrder = require('../models/ShopOrder');
+const ShopSettings = require('../models/ShopSettings');
+const { productImageUrl } = require('../utils/cloudinary');
 const Wallet = require('../models/Wallet');
 const wallet = require('../utils/wallet');
 const paystack = require('../utils/paystack');
@@ -39,6 +41,28 @@ const { priceBasket, orderNumber, toKobo, canMove } = require('../utils/shopPric
 
 /** How long an unpaid order holds its units before giving them back. */
 const SHOP_HOLD_MIN = Number(process.env.SHOP_HOLD_MIN) || 120;
+
+/* ── Is the shop taking orders ────────────────────────────────────────────
+   models/ShopSettings: off until the main admin switches it on, which they
+   should do only after one real test-mode payment has gone end to end.
+   Read through a 30-second cache, because the catalogue and every quote ask,
+   and changed only through adminSetSettings, which refreshes the cache. */
+let settingsCache = null;
+let settingsAt = 0;
+async function shopSettings() {
+  if (settingsCache && Date.now() - settingsAt < 30000) return settingsCache;
+  try {
+    const doc = await ShopSettings.findById('shop').lean();
+    settingsCache = { checkoutOpen: !!(doc && doc.checkoutOpen),
+      changedBy: (doc && doc.changedBy) || null, changedAt: (doc && doc.changedAt) || null };
+  } catch (e) {
+    // Rule 6, but in the safe direction: if the switch cannot be read, the
+    // shop does not take orders.
+    settingsCache = settingsCache || { checkoutOpen: false };
+  }
+  settingsAt = Date.now();
+  return settingsCache;
+}
 
 /* ── What the outside world sees ─────────────────────────────────────────── */
 
@@ -57,7 +81,13 @@ function productView(p, req) {
     description: p.description || '',
     highlights: p.highlights || [],
     specs: (p.specs || []).map((s) => ({ label: s.label, value: s.value })),
-    images: (p.images || []).map((i) => ({ url: imageUrl(i.url, req) })),
+    /* Two sizes off one photograph: `url` for the gallery and the shop's
+       cards, `thumb` for a basket row or an order line. Cloudinary serves
+       both in the browser's best format; see productImageUrl. */
+    images: (p.images || []).map((i) => {
+      const abs = imageUrl(i.url, req);
+      return { url: productImageUrl(abs, 1200), thumb: productImageUrl(abs, 400) };
+    }),
     priceNaira: p.priceNaira,
     compareAtNaira: p.compareAtNaira || null,
     deliveryFeeNaira: p.deliveryFeeNaira || 0,
@@ -76,12 +106,21 @@ function productView(p, req) {
   };
 }
 
-function orderView(o) {
+/** A stored photo as a thumbnail anybody can open: absolute, sized, best format. */
+const thumbOf = (u, req) => (u ? productImageUrl(imageUrl(u, req), 400) : null);
+/** A quote with its line photos made openable (the pricing module is pure and
+    hands back the stored path). */
+function quoteView(q, req) {
+  return Object.assign({}, q, { lines: (q.lines || []).map((l) => Object.assign({}, l, { image: thumbOf(l.image, req) })) });
+}
+
+function orderView(o, req) {
+  const pay = o.payment || {};
   return {
     number: o.number,
     status: o.status,
     items: (o.items || []).map((l) => ({
-      productId: String(l.product), slug: l.slug, name: l.name, image: l.image,
+      productId: String(l.product), slug: l.slug, name: l.name, image: thumbOf(l.image, req),
       unitNaira: l.unitNaira, qty: l.qty, lineNaira: l.lineNaira,
     })),
     subtotalNaira: o.subtotalNaira,
@@ -89,10 +128,10 @@ function orderView(o) {
     totalNaira: o.totalNaira,
     delivery: o.delivery,
     payment: {
-      status: o.payment.status,
-      channel: o.payment.channel || null,
-      checkoutUrl: o.status === 'pending_payment' ? (o.payment.checkoutUrl || null) : null,
-      paidAt: o.payment.paidAt || null,
+      status: pay.status || 'unpaid',
+      channel: pay.channel || null,
+      checkoutUrl: o.status === 'pending_payment' ? (pay.checkoutUrl || null) : null,
+      paidAt: pay.paidAt || null,
     },
     trackingNote: o.trackingNote || '',
     history: (o.history || []).map((h) => ({ status: h.status, at: h.at, note: h.note || '' })),
@@ -147,7 +186,7 @@ async function sweepLapsed() {
     const claimed = await ShopOrder.findOneAndUpdate(
       { _id: o._id, status: 'pending_payment', stockHeld: true },
       { $set: { status: 'cancelled', stockHeld: false },
-        $push: { history: { status: 'cancelled', note: 'Not paid in time; the items went back on sale' } } },
+        $push: { history: { status: 'cancelled', note: 'Not paid in time; the items went back on sale', by: 'system' } } },
     );
     if (claimed) await releaseLines(o.items);
   }
@@ -165,7 +204,14 @@ async function markOrderPaid(order, { channel, gatewayReference, amountKobo }) {
   }
 
   const paidFrom = ['pending_payment', 'cancelled'];
-  const updated = await ShopOrder.findOneAndUpdate(
+  /* THE CLAIM. One conditional update: whichever of the webhook, the
+     verify-on-open and EBUPAY gets here first settles the order, and every
+     other caller matches nothing and does nothing. The document is read as
+     it was BEFORE the update (new: false), so whether the units were still
+     held is the truth at the instant of the claim, not a copy read earlier:
+     a sweep that released them a moment before cannot leave a paid order
+     with nothing reserved. */
+  const before = await ShopOrder.findOneAndUpdate(
     { _id: order._id, 'payment.status': 'unpaid', status: { $in: paidFrom } },
     {
       $set: {
@@ -176,24 +222,24 @@ async function markOrderPaid(order, { channel, gatewayReference, amountKobo }) {
         'payment.paidAt': new Date(),
         expiresAt: null,
       },
-      $push: { history: { status: 'paid', note: channel === 'ebupay' ? 'Paid from EBUPAY' : 'Paid' } },
+      $push: { history: { status: 'paid', note: channel === 'ebupay' ? 'Paid from EBUPAY' : 'Paid', by: 'system' } },
     },
-    { new: true },
+    { new: false },
   );
-  if (!updated) return { ok: true, already: true };
+  if (!before) return { ok: true, already: true };
 
-  /* PAID AFTER IT LAPSED. The money is real and it is EBUTECH's job to honour
-     it: hold the units again if they are there, and if they are not, say so
-     loudly on the order for a person to resolve. Never refuse money silently. */
-  if (!order.stockHeld) {
-    const failed = await holdStock(updated.items.map((l) => ({ productId: String(l.product), qty: l.qty })));
-    if (failed) {
-      await ShopOrder.updateOne({ _id: updated._id }, { $set: { needsAttention: 'Paid after the hold lapsed, and the stock has since been sold' } });
-    } else {
-      await ShopOrder.updateOne({ _id: updated._id }, { $set: { stockHeld: true } });
-    }
+  /* PAID AFTER IT LAPSED (or after the client cancelled). The money is real
+     and it is EBUTECH's job to honour it: hold the units again if they are
+     there, and if they are not, say so loudly on the order for a person to
+     resolve. Never refuse money silently. */
+  if (!before.stockHeld) {
+    const failed = await holdStock((before.items || []).map((l) => ({ productId: String(l.product), qty: l.qty })));
+    await ShopOrder.updateOne({ _id: before._id }, { $set: failed
+      ? { needsAttention: 'Paid after the hold lapsed, and the stock has since been sold' }
+      : { stockHeld: true } });
   }
 
+  const updated = await ShopOrder.findById(before._id).lean();
   notifyPaid(updated).catch(() => {});
   return { ok: true, order: updated };
 }
@@ -220,6 +266,17 @@ async function notifyPaid(order) {
       });
     }
   } catch (e) { logger.warn(`Shop paid email failed for ${order.number}: ${e.message}`); }
+  /* AND THE OFFICE. A paid order is a parcel somebody at EBUTECH has to pack,
+     so it is announced to the admin inbox as well as receipted to the buyer. */
+  try {
+    const email = require('../utils/email');
+    if (email.sendShopOrderAdminEmail) {
+      await email.sendShopOrderAdminEmail({
+        order: orderView(order),
+        adminUrl: url(LINKS.adminPortal),
+      });
+    }
+  } catch (e) { logger.warn(`Shop admin alert failed for ${order.number}: ${e.message}`); }
 }
 
 /* ── Paystack's hosted checkout for an order ─────────────────────────────
@@ -247,8 +304,12 @@ async function openCheckout(order, req) {
 exports.listProducts = async (req, res, next) => {
   try {
     sweepLapsed().catch(() => {});
-    const rows = await Product.find({ active: true }).sort({ sortOrder: 1, createdAt: -1 }).lean();
-    res.json({ status: 'success', results: rows.length, data: rows.map((p) => productView(p, req)) });
+    const [rows, settings] = await Promise.all([
+      Product.find({ active: true }).sort({ sortOrder: 1, createdAt: -1 }).lean(),
+      shopSettings(),
+    ]);
+    res.json({ status: 'success', results: rows.length, checkoutOpen: settings.checkoutOpen,
+      data: rows.map((p) => productView(p, req)) });
   } catch (e) { next(e); }
 };
 
@@ -256,7 +317,7 @@ exports.getProduct = async (req, res, next) => {
   try {
     const p = await Product.findOne({ slug: String(req.params.slug || '').toLowerCase(), active: true }).lean();
     if (!p) return res.status(404).json({ status: 'fail', message: 'We could not find that product.' });
-    res.json({ status: 'success', data: productView(p, req) });
+    res.json({ status: 'success', checkoutOpen: (await shopSettings()).checkoutOpen, data: productView(p, req) });
   } catch (e) { next(e); }
 };
 
@@ -268,7 +329,56 @@ exports.quote = async (req, res, next) => {
     const ids = basket.map((b) => String(b && b.productId)).filter((id) => mongoose.isValidObjectId(id));
     const products = ids.length ? await Product.find({ _id: { $in: ids } }).lean() : [];
     const q = priceBasket(basket.filter((b) => mongoose.isValidObjectId(String(b && b.productId))), products);
-    res.json({ status: 'success', data: q });
+    const settings = await shopSettings();
+    res.json({ status: 'success', data: Object.assign(quoteView(q, req), { checkoutOpen: settings.checkoutOpen }) });
+  } catch (e) { next(e); }
+};
+
+/* ══ CLIENT: the basket that follows them ══════════════════════════════════
+   Both clients keep a basket locally and, once signed in, send it here and
+   read it back, so a basket filled on a phone is there on the laptop. The
+   lines carry what a basket row needs to draw (name, photo, cap) from the
+   product row; never a price, which only the quote gives. */
+const cartLinesOf = (rows, products, req) => {
+  const byId = new Map(products.map((p) => [String(p._id), p]));
+  return rows.map((r) => {
+    const p = byId.get(String(r.product));
+    if (!p) return null;
+    return {
+      productId: String(p._id), slug: p.slug, name: p.name,
+      image: thumbOf(p.images && p.images[0] && p.images[0].url, req),
+      qty: r.qty, maxPerOrder: Math.min(20, p.maxPerOrder || 5),
+    };
+  }).filter(Boolean);
+};
+
+exports.getCart = async (req, res, next) => {
+  try {
+    const c = await require('../models/Client').findById(req.client._id).select('+shopCart').lean();
+    const rows = (c && c.shopCart) || [];
+    const products = rows.length ? await Product.find({ _id: { $in: rows.map((r) => r.product) } }).lean() : [];
+    res.json({ status: 'success', data: cartLinesOf(rows, products, req) });
+  } catch (e) { next(e); }
+};
+
+/** Replace the basket. Unknown products are dropped, a product appears once,
+    quantities are whole numbers from 1 to 20, and twenty lines at most. */
+exports.putCart = async (req, res, next) => {
+  try {
+    const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
+    const merged = new Map();
+    items.slice(0, 40).forEach((it) => {
+      const id = String((it && it.productId) || '');
+      const q = Math.floor(Number(it && it.qty));
+      if (!mongoose.isValidObjectId(id) || !(q >= 1)) return;
+      merged.set(id, Math.min(20, (merged.get(id) || 0) + q));
+    });
+    const ids = [...merged.keys()].slice(0, 20);
+    const products = ids.length ? await Product.find({ _id: { $in: ids } }).lean() : [];
+    const known = new Set(products.map((p) => String(p._id)));
+    const rows = ids.filter((id) => known.has(id)).map((id) => ({ product: id, qty: merged.get(id) }));
+    await require('../models/Client').updateOne({ _id: req.client._id }, { $set: { shopCart: rows } });
+    res.json({ status: 'success', data: cartLinesOf(rows, products, req) });
   } catch (e) { next(e); }
 };
 
@@ -278,6 +388,12 @@ const cleanText = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').tr
 
 exports.createOrder = async (req, res, next) => {
   try {
+    /* THE SWITCH. Orders already placed can still be paid; new ones wait
+       until the shop is open. */
+    if (!(await shopSettings()).checkoutOpen) {
+      return res.status(503).json({ status: 'fail', code: 'CHECKOUT_CLOSED',
+        message: 'Ordering opens soon. Your basket is kept for you until then.' });
+    }
     const basket = Array.isArray(req.body && req.body.items) ? req.body.items : [];
     const d = (req.body && req.body.delivery) || {};
     const delivery = {
@@ -298,7 +414,7 @@ exports.createOrder = async (req, res, next) => {
     if (!q.ok) {
       return res.status(409).json({ status: 'fail', code: 'BASKET_CHANGED',
         message: (q.problems[0] && q.problems[0].message) || 'Something in your basket has changed.',
-        data: q });
+        data: quoteView(q, req) });
     }
 
     const failed = await holdStock(q.lines);
@@ -306,7 +422,7 @@ exports.createOrder = async (req, res, next) => {
       const fresh = await Product.find({ _id: { $in: ids } }).lean();
       return res.status(409).json({ status: 'fail', code: 'BASKET_CHANGED',
         message: 'Somebody has just bought the last of something in your basket.',
-        data: priceBasket(basket, fresh) });
+        data: quoteView(priceBasket(basket, fresh), req) });
     }
 
     let order;
@@ -325,7 +441,7 @@ exports.createOrder = async (req, res, next) => {
           delivery,
           stockHeld: true,
           expiresAt: new Date(Date.now() + SHOP_HOLD_MIN * 60000),
-          history: [{ status: 'pending_payment', note: 'Order placed' }],
+          history: [{ status: 'pending_payment', note: 'Order placed', by: 'client' }],
         });
       } catch (e) {
         if (!(e && e.code === 11000)) { await releaseLines(q.lines); throw e; }
@@ -341,7 +457,7 @@ exports.createOrder = async (req, res, next) => {
       }
     }
 
-    res.status(201).json({ status: 'success', data: orderView(order) });
+    res.status(201).json({ status: 'success', data: orderView(order, req) });
   } catch (e) { next(e); }
 };
 
@@ -349,7 +465,7 @@ exports.myOrders = async (req, res, next) => {
   try {
     sweepLapsed().catch(() => {});
     const rows = await ShopOrder.find({ client: req.client._id }).sort({ createdAt: -1 }).limit(100).lean();
-    res.json({ status: 'success', results: rows.length, data: rows.map(orderView) });
+    res.json({ status: 'success', results: rows.length, data: rows.map((o) => orderView(o, req)) });
   } catch (e) { next(e); }
 };
 
@@ -361,7 +477,7 @@ exports.getOrder = async (req, res, next) => {
     let o = await ShopOrder.findOne({ number: String(req.params.number || '').toUpperCase(), client: req.client._id }).lean();
     if (!o) return res.status(404).json({ status: 'fail', message: 'We could not find that order.' });
     if (await confirmWithPaystack(o)) o = await ShopOrder.findById(o._id).lean();
-    res.json({ status: 'success', data: orderView(o) });
+    res.json({ status: 'success', data: orderView(o, req) });
   } catch (e) { next(e); }
 };
 
@@ -404,7 +520,7 @@ exports.cancelOrder = async (req, res, next) => {
       { number: String(req.params.number || '').toUpperCase(), client: req.client._id,
         status: 'pending_payment', 'payment.status': 'unpaid' },
       { $set: { status: 'cancelled', expiresAt: null, stockHeld: false },
-        $push: { history: { status: 'cancelled', note: 'Cancelled by you' } } },
+        $push: { history: { status: 'cancelled', note: 'Cancelled by you', by: 'client' } } },
       { new: false },
     );
     if (!before) {
@@ -412,7 +528,7 @@ exports.cancelOrder = async (req, res, next) => {
     }
     if (before.stockHeld) await releaseLines(before.items);
     const o = await ShopOrder.findById(before._id).lean();
-    res.json({ status: 'success', data: orderView(o) });
+    res.json({ status: 'success', data: orderView(o, req) });
   } catch (e) { next(e); }
 };
 
@@ -455,7 +571,7 @@ exports.payWithWallet = async (req, res, next) => {
     const o = await ShopOrder.findOne({ number, client: req.client._id });
     if (!o) return res.status(404).json({ status: 'fail', message: 'We could not find that order.' });
     if (o.payment.status === 'paid') {
-      return res.json({ status: 'success', data: { alreadyPaid: true, order: orderView(o) } });
+      return res.json({ status: 'success', data: { alreadyPaid: true, order: orderView(o, req) } });
     }
     if (o.status !== 'pending_payment') {
       return res.status(409).json({ status: 'fail', message: 'This order is no longer waiting for payment.' });
@@ -511,7 +627,7 @@ exports.payWithWallet = async (req, res, next) => {
       return res.status(500).json({ status: 'fail', message: 'We could not complete that payment. Your balance has not been charged.' });
     }
     const fresh = await ShopOrder.findById(o._id).lean();
-    res.json({ status: 'success', data: { paid: true, order: orderView(fresh) } });
+    res.json({ status: 'success', data: { paid: true, order: orderView(fresh, req) } });
   } catch (e) {
     logger.error(`Shop payWithWallet(${number}) failed: ${e.message}`);
     next(e);
@@ -571,12 +687,22 @@ exports.adminListProducts = async (req, res, next) => {
       active: p.active,
       stock: p.stock,
       sortOrder: p.sortOrder || 0,
-      images: (p.images || []).map((i) => ({ url: imageUrl(i.url, req), publicId: i.publicId || null })),
+      images: adminImages(p, req),
     })) });
   } catch (e) { next(e); }
 };
 
 const priced = (v) => Number.isInteger(Number(v)) && Number(v) > 0;
+
+/** The dashboard's view of the photographs: the ORIGINAL address (which is
+    what a reorder or a removal sends back, and what is matched), plus a small
+    thumbnail to draw. */
+function adminImages(p, req) {
+  return (p.images || []).map((i) => {
+    const abs = imageUrl(i.url, req);
+    return { url: abs, thumb: productImageUrl(abs, 200), publicId: i.publicId || null };
+  });
+}
 
 exports.adminCreateProduct = async (req, res, next) => {
   try {
@@ -612,7 +738,12 @@ exports.adminUpdateProduct = async (req, res, next) => {
          (imageUrl), so a disk photo is matched on its /uploads path. */
       const cur = await Product.findById(req.params.id).select('images').lean();
       if (!cur) return res.status(404).json({ status: 'fail', message: 'No such product.' });
-      const bare = (u) => String(u || '').replace(/^https?:\/\/[^/]+(?=\/uploads\/)/, '');
+      /* Matched on the stored address: a disk photo by its /uploads path, a
+         Cloudinary one with any delivery transformation taken off, so an
+         address that came back resized still finds its photograph. */
+      const bare = (u) => String(u || '')
+        .replace(/^https?:\/\/[^/]+(?=\/uploads\/)/, '')
+        .replace(/\/image\/upload\/(?:[a-z]{1,3}_[^/,]+(?:,[a-z]{1,3}_[^/,]+)*\/)/, '/image/upload/');
       const byUrl = new Map((cur.images || []).map((i) => [bare(i.url), i]));
       patch.images = patch.images.map((i) => byUrl.get(bare(i.url))).filter(Boolean);
       const kept = new Set(patch.images.map((i) => bare(i.url)));
@@ -622,6 +753,8 @@ exports.adminUpdateProduct = async (req, res, next) => {
     }
     const p = await Product.findByIdAndUpdate(req.params.id, patch, { new: true, runValidators: true });
     if (!p) return res.status(404).json({ status: 'fail', message: 'No such product.' });
+    // Who changed what on a product page, for the record: a price is money.
+    logger.info(`Shop: ${(req.admin && req.admin.email) || 'admin'} changed ${p.slug}: ${Object.keys(patch).join(', ')}`);
     res.json({ status: 'success', data: p });
   } catch (e) {
     if (e && e.code === 11000) return res.status(409).json({ status: 'fail', message: 'Another product already uses that address.' });
@@ -647,7 +780,29 @@ exports.adminAddPhoto = async (req, res, next) => {
       return res.status(exists ? 409 : 404).json({ status: 'fail',
         message: exists ? 'A product holds up to eight photographs. Remove one first.' : 'No such product.' });
     }
-    res.status(201).json({ status: 'success', data: productView(p, req) });
+    res.status(201).json({ status: 'success', data: Object.assign(productView(p, req), { images: adminImages(p, req) }) });
+  } catch (e) { next(e); }
+};
+
+/** The switch, for the dashboard. */
+exports.adminGetSettings = async (req, res, next) => {
+  try {
+    settingsAt = 0; // always the stored answer here, never the cache
+    res.json({ status: 'success', data: await shopSettings() });
+  } catch (e) { next(e); }
+};
+
+/** Open or close the shop for new orders. Main admin only (routes). */
+exports.adminSetSettings = async (req, res, next) => {
+  try {
+    const open = req.body && req.body.checkoutOpen === true;
+    const by = (req.admin && (req.admin.email || req.admin.name)) || 'admin';
+    await ShopSettings.findByIdAndUpdate('shop',
+      { $set: { checkoutOpen: open, changedBy: by, changedAt: new Date() } },
+      { upsert: true, new: true });
+    settingsAt = 0;
+    logger.info(`Shop: ${by} ${open ? 'OPENED' : 'closed'} checkout`);
+    res.json({ status: 'success', data: await shopSettings() });
   } catch (e) { next(e); }
 };
 
@@ -658,9 +813,11 @@ exports.adminListOrders = async (req, res, next) => {
     if (req.query.status) q.status = String(req.query.status);
     const rows = await ShopOrder.find(q).sort({ createdAt: -1 }).limit(200)
       .populate('client', 'fullName email phone').lean();
-    res.json({ status: 'success', results: rows.length, data: rows.map((o) => Object.assign(orderView(o), {
+    res.json({ status: 'success', results: rows.length, data: rows.map((o) => Object.assign(orderView(o, req), {
       client: o.client ? { name: o.client.fullName, email: o.client.email, phone: o.client.phone } : null,
       needsAttention: o.needsAttention || null,
+      // The staff view carries WHO made each move; the client's does not.
+      history: (o.history || []).map((h) => ({ status: h.status, at: h.at, note: h.note || '', by: h.by || null })),
     })) });
   } catch (e) { next(e); }
 };
@@ -691,7 +848,8 @@ exports.adminUpdateOrder = async (req, res, next) => {
       : note;
     const before = await ShopOrder.findOneAndUpdate(
       { _id: o._id, status: o.status },
-      { $set: set, $push: { history: { status: to, note: histNote } } },
+      { $set: set, $push: { history: { status: to, note: histNote,
+        by: (req.admin && (req.admin.email || req.admin.name)) || 'admin' } } },
       { new: false },
     );
     if (!before) return res.status(409).json({ status: 'fail', message: 'The order changed while you were looking. Reload it.' });
@@ -708,7 +866,7 @@ exports.adminUpdateOrder = async (req, res, next) => {
         });
       } catch (e) { logger.warn(`Shop push failed for ${moved.number}: ${e.message}`); }
     }
-    res.json({ status: 'success', data: orderView(moved) });
+    res.json({ status: 'success', data: orderView(moved, req) });
   } catch (e) { next(e); }
 };
 
@@ -718,3 +876,4 @@ exports.markOrderPaid = markOrderPaid;
 exports._productView = productView;
 exports._orderView = orderView;
 exports._holdStock = holdStock;
+exports._resetSettings = () => { settingsAt = 0; settingsCache = null; };

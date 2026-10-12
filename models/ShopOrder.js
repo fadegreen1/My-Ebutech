@@ -51,6 +51,9 @@ const shopOrderSchema = new mongoose.Schema(
       status: { type: String, enum: ORDER_STAGES },
       at: { type: Date, default: Date.now },
       note: { type: String, trim: true, maxlength: 300 },
+      /** WHO, for every move a person made: the admin's email, or 'client'
+          or 'system'. The history is the audit trail of an order. */
+      by: { type: String, trim: true, maxlength: 160 },
       _id: false,
     }],
 

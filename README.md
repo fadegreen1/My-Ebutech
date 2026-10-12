@@ -1893,9 +1893,18 @@ same, and is paid to EBUTECH like everything else. The contract is
 - **Two rails, one settlement**: Paystack's hosted checkout (`EBUS-…`) or
   EBUPAY with the PIN (`SHOP:<number>`). A wrong amount is refused and flagged;
   a late payment is honoured; opening an unpaid order asks Paystack directly.
-- **To put the solar tank on sale**: admin dashboard → Shop → open the draft,
-  set the price, add photographs, fill in the description, highlights and
-  specifications, set stock (blank = made to order), then switch it on.
+- **To put the solar tank on sale**: admin dashboard → Shop → Edit the draft,
+  set the price, add photographs (shrunk in the browser before upload), fill
+  in the description, highlights and specifications, set stock (blank = made
+  to order), tick On sale.
+- **To start taking orders**: set `PAYSTACK_SECRET_KEY` on Render, register
+  `https://www.ebutechglobal.com/api/payments/webhook` in the Paystack
+  dashboard, make one real test-mode payment end to end (one paid order, the
+  receipt and the office email arrive), then press **Start taking orders**.
+  Until then the shop shows "Ordering opens soon" and takes no orders
+  (`models/ShopSettings`, off by default).
+- Every order move is recorded with who made it; a paid order also emails
+  `ADMIN_EMAIL`.
 
 `node scripts/check-shop.js` runs the pricing, the lifecycle, the settlement
 and the rules with no database. The account stub serves the shop with two
@@ -2240,6 +2249,7 @@ mail hop cannot make the route look broken. Proven by
 | GET | `/api/shop/products` | public | switched-on products |
 | GET | `/api/shop/products/:slug` | public | one product |
 | POST | `/api/shop/quote` | public | price a basket `{ items: [{ productId, qty }] }` |
+| GET / PUT | `/api/shop/cart` | client | the basket, kept for the account so it follows them between app and website |
 | POST | `/api/shop/orders` | client | place an order (holds stock) |
 | GET | `/api/shop/orders` | client | my orders |
 | GET | `/api/shop/orders/:number` | client | one order, scoped to the account |
@@ -2249,6 +2259,7 @@ mail hop cannot make the route look broken. Proven by
 | GET/POST | `/api/admin/shop/products` | admin | list / create |
 | PATCH | `/api/admin/shop/products/:id` | admin | edit, reorder or remove photos, switch on |
 | POST | `/api/admin/shop/products/:id/photos` | admin | upload a photograph (`photo`) |
+| GET / PATCH | `/api/admin/shop/settings` | admin (read: sub-admin too) | the ordering switch `{ checkoutOpen }` |
 | GET | `/api/admin/shop/orders` | admin, sub-admin | orders, `?status=` |
 | PATCH | `/api/admin/shop/orders/:number` | admin, sub-admin | move it on; cancel is admin only |
 

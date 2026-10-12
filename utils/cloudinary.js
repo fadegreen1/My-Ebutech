@@ -274,6 +274,26 @@ function avatarUrl(url, size = 96) {
   return `${u.slice(0, at + marker.length)}${t}/${rest}`;
 }
 
+/**
+ * A product photograph at the width it is shown, in the best format the
+ * browser takes (f_auto: WebP or AVIF where supported), compressed by
+ * Cloudinary's own judgement (q_auto). A phone on a Nigerian network should
+ * never pull a 1600px original for a 112px card. Anything that is not a
+ * Cloudinary delivery URL (the disk fallback, a stub's drawing) is returned
+ * as it is.
+ */
+function productImageUrl(url, width = 1200) {
+  const u = String(url || '').trim();
+  const marker = '/image/upload/';
+  const at = u.indexOf(marker);
+  if (!u || at === -1) return u || null;
+  const rest = u.slice(at + marker.length);
+  if (/^(?:[a-z]{1,3}_[^/,]+)(?:,[a-z]{1,3}_[^/,]+)*\//.test(rest)) return u;
+  const px = Math.max(120, Math.min(2000, Math.round(Number(width) || 1200)));
+  return `${u.slice(0, at + marker.length)}w_${px},c_limit,f_auto,q_auto/${rest}`;
+}
+
 module.exports = {
+  productImageUrl,
   cloudinaryEnabled, uploadBuffer, attachUploads, signedUrl, destroy, avatarUrl,
 };
