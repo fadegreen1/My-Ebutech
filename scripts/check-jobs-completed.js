@@ -72,9 +72,16 @@ if (/jobsCompleted/.test(job)) {
 }
 
 /* THE INCREMENT MUST SIT AFTER THE REPLAY GUARD. Paystack retries webhooks;
-   the handler is idempotent because a job already `paid` returns early, and
-   the counter is only safe if it is downstream of that return. */
-const guard = pay.indexOf("job.payment.status === 'paid') return");
+   the handler is idempotent because a job already `paid` is not settled
+   again, and the counter is only safe if it is downstream of that guard.
+   The guard is now the ATOMIC CLAIM in settleJobAsPaid: one conditional
+   update that matches only while the job is not paid, so a replay, and two
+   rails settling at the same moment, both match nothing and stop before the
+   count. (It replaced a read, a check and a save, which two racing rails
+   could both pass.) */
+const claimAt = pay.indexOf("ContactInquiry.updateOne(\n    { _id: job._id, 'payment.status': { $ne: 'paid' } }");
+const settledAt = pay.indexOf('job.settledNow = true;');
+const guard = claimAt !== -1 && settledAt > claimAt ? settledAt : -1;
 const inc = pay.indexOf('$inc: { jobsCompleted');
 if (guard === -1) bad('paymentController lost its "already paid" early return — a retried webhook now double-counts');
 else if (inc === -1) bad('paymentController does not increment jobsCompleted');

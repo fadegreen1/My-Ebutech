@@ -14,6 +14,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
+const { requireEbupay } = require('../utils/ebupayAccess');
 
 const shop = require('../controllers/shopController');
 const { protectClient } = require('../middleware/clientAuth');
@@ -60,6 +61,7 @@ router.get('/orders', protectClient, shop.myOrders);
 router.get('/orders/:number', protectClient, shop.getOrder);
 router.post('/orders/:number/checkout', protectClient, orderLimiter, shop.startCheckout);
 router.post('/orders/:number/cancel', protectClient, shop.cancelOrder);
-router.post('/orders/:number/pay-wallet', protectClient, payLimiter, shop.payWithWallet);
+// EBUPAY is behind the pilot gate (utils/ebupayAccess.js); card is not.
+router.post('/orders/:number/pay-wallet', protectClient, requireEbupay, payLimiter, shop.payWithWallet);
 
 module.exports = router;

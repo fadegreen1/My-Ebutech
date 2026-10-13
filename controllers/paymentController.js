@@ -33,6 +33,8 @@ const { notifyClientEventInBackground } = require('../utils/clientNotify');
 const jobIssueController = require('./jobIssueController');
 const paymentRequestController = require('./paymentRequestController');
 const { countCompletedJob } = require('../utils/workerExperience');
+const webhooks = require('../utils/payments/webhooks');
+const { holdForReview } = require('../utils/payments/attempts');
 /* Required lazily INSIDE the webhook would be tidier for the cycle, but there
    is no cycle: jobIssueController requires clientNotify and paystack, neither
    of which requires this file. */
@@ -216,231 +218,291 @@ exports.getReceipt = async (req, res, next) => {
 
 /**
  * POST /api/payments/webhook  (public, signature-verified)
- * Paystack calls this on payment events. We confirm charge.success against our
- * stored reference and move the job to 'paid'.
+ *
+ * KEPT BEFORE IT IS ACKNOWLEDGED (utils/payments/webhooks.js). The signature
+ * is checked over the raw bytes first; then the event is written to the
+ * database, and only then does Paystack get its 200. If the write fails,
+ * Paystack gets a 500 and delivers it again. Processing runs from the stored
+ * row, now and on retry, so a restart between "200" and "done" (a Render
+ * redeploy, a free instance going to sleep) no longer loses a payment.
  */
 exports.handleWebhook = async (req, res) => {
-  try {
-    const raw = req.body; // Buffer (express.raw)
-    const signature = req.headers['x-paystack-signature'];
-    if (!paystack.verifySignature(raw, signature)) {
-      logger.warn('Paystack webhook: invalid signature');
-      return res.sendStatus(401);
+  const raw = req.body; // Buffer (express.raw)
+  const signature = req.headers['x-paystack-signature'];
+  if (!Buffer.isBuffer(raw) || !paystack.verifySignature(raw, signature)) {
+    logger.warn('Paystack webhook: invalid signature');
+    return res.sendStatus(401);
+  }
+
+  let event;
+  try { event = JSON.parse(raw.toString('utf8')); } catch (e) { return res.sendStatus(400); }
+  if (!webhooks.wellFormed(event)) {
+    /* Signed, so it is Paystack's, but not an event we can act on. Answering
+       an error would only have Paystack send it again for three days. */
+    logger.error('Paystack webhook: signed but malformed event; acknowledged and ignored');
+    return res.sendStatus(200);
+  }
+
+  if (webhooks.durable()) {
+    let stored;
+    try {
+      stored = await webhooks.ingest(event);
+    } catch (e) {
+      logger.error(`Paystack webhook: could not be stored (${e.message}); answering 500 so Paystack retries`);
+      return res.sendStatus(500);
     }
-
-    let event;
-    try { event = JSON.parse(raw.toString('utf8')); } catch (e) { return res.sendStatus(400); }
-
-    // Acknowledge fast; do the work after.
     res.sendStatus(200);
-
-    if (!event || event.event !== 'charge.success' || !event.data) return;
-    const reference = event.data.reference;
-
-    /* ── A SHOP ORDER, CHECKED FIRST ──────────────────────────────────────
-     * The shop's checkouts carry our own `EBUS-…` reference and the order id
-     * in their metadata, so they are recognised by that and nothing looser.
-     * They go before the wallet and the job matching below because the job
-     * fallback matches on customer code plus amount, which could otherwise
-     * claim a ₦X order payment for a ₦X bill. An EBUS- reference never falls
-     * through, even when no order matches: it is logged loudly instead
-     * (shopController.handleShopCharge), the way an orphan top-up is. */
-    /* ── AN IN-APP TRANSFER (EBUT-), checked first of all ─────────────────
-     * A one-off account Paystack issued for a top-up, an order or a booking
-     * (controllers/transferController.js). Our own reference names it
-     * exactly, and it never falls through: a transfer whose session cannot be
-     * found is logged loudly for a person, never guessed into a job. */
-    if (/^EBUT-/i.test(String(reference || ''))) {
-      await require('./transferController').handleCharge(event.data, req)
-        .catch((e) => logger.error(`Transfer webhook failed for ${reference}: ${e.message}`));
-      return;
+    const { doc } = stored;
+    if (doc && ['received', 'failed'].includes(doc.status)) {
+      webhooks.processOne(doc._id, { req })
+        .catch((e) => logger.error(`Paystack webhook: processing ${event.event} failed: ${e.message}`));
     }
+    return undefined;
+  }
 
-    if (/^EBUS-/i.test(String(reference || ''))) {
-      await require('./shopController').handleShopCharge(event.data)
-        .catch((e) => logger.error(`Shop webhook failed for ${reference}: ${e.message}`));
-      return;
-    }
-
-    /* ── EBUPAY TOP-UP, CHECKED BEFORE ANYTHING ELSE ──────────────────────
-     *
-     * Money can reach a wallet down two rails, and each is recognised by the
-     * most specific thing about it:
-     *
-     *   CARD / CHECKOUT — a transaction WE initialised, so it carries our own
-     *     `EBUW-…` reference and the wallet id in its metadata. No job
-     *     reference can ever look like that.
-     *   BANK TRANSFER — into the wallet's dedicated virtual account, which
-     *     carries Paystack's reference rather than ours, so the ACCOUNT NUMBER
-     *     it landed in is the only unambiguous thing about it.
-     *
-     * Both go before the job matching below, because the job fallback matches
-     * on customer code plus amount — loose enough to claim a top-up that
-     * happens to equal an outstanding bill. Specific matches first, always.
-     *
-     * A wallet's Paystack customer is deliberately a different customer from
-     * any job's (see walletController.createFundingAccount), so the two
-     * populations of account numbers cannot overlap. */
-    const isTopUpRef = /^EBUW-/i.test(String(reference || ''));
-
-    const receiver = (event.data.authorization
-        && event.data.authorization.receiver_bank_account_number)
-      || (event.data.metadata && event.data.metadata.receiver_account_number)
-      || null;
-
-    if (isTopUpRef || receiver) {
-      const w = isTopUpRef
-        ? await Wallet.findById(
-          (event.data.metadata && event.data.metadata.walletId) || null,
-        ).catch(() => null)
-        : await Wallet.findOne({ 'funding.accountNumber': String(receiver) });
-      if (w) {
-        await walletEngine.credit({
-          walletId: w._id,
-          clientId: w.client,
-          amountKobo: Number(event.data.amount) || 0,
-          // Paystack's reference is globally unique, so this is the
-          // idempotency key: three deliveries of one transfer credit once.
-          reference: `PSK:${event.data.reference || event.data.id}`,
-          kind: 'topup',
-          channel: event.data.channel || 'bank_transfer',
-          note: 'Money added to EBUPAY',
-          gatewayReference: String(event.data.reference || event.data.id || ''),
-        }).catch((e) => logger.error(`EBUPAY top-up credit failed: ${e.message}`));
-
-        /* TELL THEM. Rule 5: this renders on a locked screen in a bus, so no
-           amount, no name, no account number — just that something arrived.
-           The figure is on the wallet screen after they tap in.
-
-           `notifyClient` is new: every other client notification in this
-           product belongs to a booking, and a top-up belongs to none. */
-        notifyClient(w.client, {
-          title: 'EBUTECH',
-          body: 'Money has been added to your EBUPAY balance.',
-          data: { type: 'ebupay_topup' },
-        }).catch(() => {});
-        return;
-      }
-
-      /* AN `EBUW-` REFERENCE NEVER BECOMES A JOB PAYMENT, even when the wallet
-         cannot be found. Falling through from here reaches the job matching
-         below, and step 2 of that matches on CUSTOMER CODE PLUS AMOUNT — loose
-         enough for a ₦25,000 top-up to settle a ₦25,000 bill that the client
-         never asked it to. The money would be gone from the wallet's point of
-         view and the job would be paid with it.
-
-         So: stop, and shout. A top-up whose `metadata.walletId` did not
-         resolve is money that arrived and has not been credited, which is a
-         person-must-look situation rather than one to guess at. The reference
-         is in the log and the credit is replayable — `PSK:<ref>` is the
-         idempotency key, so applying it later cannot double-credit.
-
-         The `receiver` branch deliberately does NOT do this: a per-job virtual
-         account also has a receiver number, and falling through IS how a
-         direct transfer to a job gets matched. */
-      if (isTopUpRef) {
-        logger.error(
-          `EBUPAY: top-up ${reference} has no resolvable wallet `
-          + `(metadata.walletId=${(event.data.metadata && event.data.metadata.walletId) || 'absent'}). `
-          + 'NOT applied to any job. Credit it by hand — the reference is the idempotency key.',
-        );
-        return;
-      }
-    }
-
-    /* 0. AN ADDITIONAL CHARGE, which is NOT the job's own payment.
-          A worker who did work the booking never listed raises a request, an
-          admin approves it, and that approval mints its own reference —
-          `EBU-XXXXXX-X<base36>`. It has to be matched FIRST and settled
-          separately, because `settleJobAsPaid` would rewrite the job's stage
-          and re-issue its receipt number: the client would end up with a
-          receipt for the extra socket and none for the job they actually paid
-          for. See controllers/jobIssueController.js. */
-    if (reference) {
-      const extra = await jobIssueController.settleAdditionalCharge(reference, {
-        channel: event.data.channel,
-        gatewayReference: event.data.reference,
-      }).catch((e) => {
-        logger.error(`Additional-charge settle failed for ${reference}: ${e.message}`);
-        return null;
-      });
-      /* A bare `return`, NOT `res.sendStatus(200)`: this handler acknowledged
-         Paystack before any of this work started, so answering again throws
-         ERR_HTTP_HEADERS_SENT into the outer catch and logs a webhook failure
-         for a delivery that actually succeeded. Every other early exit below
-         returns bare for the same reason. */
-      if (extra) return;
-
-      /* 0b. A PAYMENT REQUEST RAISED WHILE THE JOB WAS UNDER WAY — materials,
-             workmanship, extra work agreed on site, or a balance the worker
-             did not collect. Its own `EBU-XXXXXX-P<base36>` reference, matched
-             here for exactly the same reason as 0: a materials payment is not
-             the job being paid for, and letting it reach settleJobAsPaid would
-             mark the whole booking paid and issue its receipt for the price of
-             a battery. See controllers/paymentRequestController.js. */
-      const workPayment = await paymentRequestController.settleRequest(reference, {
-        channel: event.data.channel,
-        gatewayReference: event.data.reference,
-      }).catch((e) => {
-        logger.error(`Work payment settle failed for ${reference}: ${e.message}`);
-        return null;
-      });
-      if (workPayment) return;
-    }
-
-    // 1. Match by our per-job reference (payments made via the checkout link).
-    let job = reference ? await ContactInquiry.findOne({ 'payment.reference': reference }) : null;
-
-    // 2. Fallback for a DIRECT bank transfer to the dedicated virtual account:
-    //    that payment carries Paystack's own reference (not ours), so match the
-    //    oldest pending job for this customer with the same amount.
-    if (!job && event.data.customer && event.data.customer.customer_code) {
-      const amountNaira = Math.round((event.data.amount || 0) / 100);
-      job = await ContactInquiry.findOne({
-        'payment.customerCode': event.data.customer.customer_code,
-        'payment.status': 'pending',
-        'payment.amount': amountNaira,
-      }).sort({ 'payment.requestedAt': 1 });
-    }
-
-    if (!job) {
-      // Path 2 matches on the exact amount, so a short transfer to a virtual
-      // account lands here rather than under-paying a job. Log what arrived so
-      // an admin can reconcile it instead of it vanishing into a warning.
-      logger.warn(
-        `Webhook: no matching job for reference ${reference}`
-        + ` (₦${Math.round((event.data.amount || 0) / 100)},`
-        + ` customer ${event.data.customer && event.data.customer.customer_code})`,
-      );
-      return;
-    }
-    if (job.payment && job.payment.status === 'paid') return; // idempotent
-
-    // Defence in depth on the amount. Paystack fixes the total on a checkout
-    // link, so path 1 should never see less than was invoiced — but "should
-    // never" is not a control, and this is the one place in the product where
-    // being wrong costs EBUTECH real money. An overpayment still settles the
-    // job; only a shortfall is refused.
-    const paidNaira = Math.round((event.data.amount || 0) / 100);
-    const expectedNaira = Math.round(Number(job.payment && job.payment.amount) || 0);
-    if (expectedNaira > 0 && paidNaira < expectedNaira) {
-      logger.error(
-        `Webhook: UNDERPAYMENT on ${job.trackingCode} — invoiced ₦${expectedNaira}, `
-        + `received ₦${paidNaira} (ref ${reference}). Left unpaid for an admin to resolve.`,
-      );
-      return;
-    }
-
-    await settleJobAsPaid(job, {
-      channel: event.data.channel,
-      gatewayReference: String(event.data.reference || event.data.id || ''),
-      req,
-    });
-  } catch (err) {
-    logger.error(`Webhook processing error: ${err.message}`);
-    // 200 was already sent; nothing else to do.
+  /* No database to keep it in (the stub-driven checks, or a lost
+     connection): do the work FIRST and only then say yes, so a failure is
+     a 500 and Paystack tries again. */
+  try {
+    await webhooks.dispatch(event.event, webhooks.sanitize(event.data), { req });
+    return res.sendStatus(200);
+  } catch (e) {
+    logger.error(`Webhook processing error: ${e.message}`);
+    return res.sendStatus(500);
   }
 };
+
+/**
+ * A signed, stored charge.success: which payment is this, and what does it
+ * pay? Specific matches first, always. THROWS on anything transient, so the
+ * stored event is retried; every branch is idempotent, so a retry is safe.
+ * Returns a short outcome for the event row.
+ *
+ * MONEY THAT CANNOT BE APPLIED IS RECORDED, NEVER DROPPED. A second payment
+ * for a booking already paid, a short payment, a payment in another
+ * currency, a payment nobody can match: each becomes a PaymentAttempt in
+ * `review_required` (utils/payments/attempts.recordForReview) and an alert,
+ * where it used to be a log line somebody had to happen to read.
+ */
+async function routeChargeSuccess(data, { req = null } = {}) {
+  const reference = String((data && data.reference) || '');
+  const currency = String((data && data.currency) || 'NGN').toUpperCase();
+  const amountKobo = Math.round(Number(data && data.amount) || 0);
+
+  /* ── AN IN-APP TRANSFER (EBUT-), first of all ─────────────────────────
+   * Our own reference names it exactly. It is verified with Paystack and
+   * applied by utils/payments/settle.js, never guessed into a job. */
+  if (/^EBUT-/i.test(reference)) {
+    return require('../utils/payments/transfers').onChargeSuccess(data, { req });
+  }
+
+  /* ── A SHOP ORDER ─────────────────────────────────────────────────────
+   * The shop's checkouts carry our own `EBUS-…` reference and the order id
+   * in their metadata. They go before the wallet and the job matching below
+   * because the job fallback matches on customer code plus amount, which
+   * could otherwise claim a ₦X order payment for a ₦X bill. */
+  if (/^EBUS-/i.test(reference)) {
+    return require('./shopController').handleShopCharge(data);
+  }
+
+  /* ── EBUPAY TOP-UP ────────────────────────────────────────────────────
+   *
+   * Money can reach a wallet down two rails, and each is recognised by the
+   * most specific thing about it:
+   *
+   *   CARD / CHECKOUT — a transaction WE initialised, so it carries our own
+   *     `EBUW-…` reference and the wallet id in its metadata. No job
+   *     reference can ever look like that.
+   *   BANK TRANSFER — into the wallet's dedicated virtual account, which
+   *     carries Paystack's reference rather than ours, so the ACCOUNT NUMBER
+   *     it landed in is the only unambiguous thing about it.
+   *
+   * Both go before the job matching below, because the job fallback matches
+   * on customer code plus amount — loose enough to claim a top-up that
+   * happens to equal an outstanding bill. Specific matches first, always.
+   *
+   * A wallet's Paystack customer is deliberately a different customer from
+   * any job's (see walletController.createFundingAccount), so the two
+   * populations of account numbers cannot overlap.
+   *
+   * NOT BEHIND THE PILOT GATE. utils/ebupayAccess decides who may START
+   * things; money that already arrived for a wallet is always credited. */
+  const isTopUpRef = /^EBUW-/i.test(reference);
+  const receiver = (data.authorization && data.authorization.receiver_bank_account_number)
+    || (data.metadata && data.metadata.receiver_account_number)
+    || null;
+
+  if (isTopUpRef || receiver) {
+    const w = isTopUpRef
+      ? await Wallet.findById((data.metadata && data.metadata.walletId) || null).catch(() => null)
+      : await Wallet.findOne({ 'funding.accountNumber': String(receiver) });
+    if (w) {
+      if (currency !== 'NGN') {
+        await holdForReview(data, { client: w.client, purpose: 'wallet', target: String(w._id), code: 'WRONG_CURRENCY',
+          reason: `EBUPAY top-up ${reference} arrived in ${currency}` });
+        return 'review:wrong_currency';
+      }
+      await walletEngine.credit({
+        walletId: w._id,
+        clientId: w.client,
+        amountKobo,
+        // Paystack's reference is globally unique, so this is the
+        // idempotency key: three deliveries of one transfer credit once.
+        reference: `PSK:${data.reference || data.id}`,
+        kind: 'topup',
+        channel: data.channel || 'bank_transfer',
+        source: isTopUpRef ? 'paystack_card' : 'paystack_dva',
+        note: 'Money added to EBUPAY',
+        gatewayReference: String(data.reference || data.id || ''),
+      });
+
+      /* TELL THEM. Rule 5: this renders on a locked screen in a bus, so no
+         amount, no name, no account number — just that something arrived.
+         The figure is on the wallet screen after they tap in. */
+      notifyClient(w.client, {
+        title: 'EBUTECH',
+        body: 'Money has been added to your EBUPAY balance.',
+        data: { type: 'ebupay_topup' },
+      }).catch(() => {});
+      return 'wallet:credited';
+    }
+
+    /* AN `EBUW-` REFERENCE NEVER BECOMES A JOB PAYMENT, even when the wallet
+       cannot be found. Falling through from here reaches the job matching
+       below, and step 2 of that matches on CUSTOMER CODE PLUS AMOUNT — loose
+       enough for a ₦25,000 top-up to settle a ₦25,000 bill that the client
+       never asked it to. So: stop, and record it for a person. `PSK:<ref>`
+       stays the idempotency key if it is credited by hand later.
+
+       The `receiver` branch deliberately does NOT do this: a per-job virtual
+       account also has a receiver number, and falling through IS how a
+       direct transfer to a job gets matched. */
+    if (isTopUpRef) {
+      logger.error(
+        `EBUPAY: top-up ${reference} has no resolvable wallet `
+        + `(metadata.walletId=${(data.metadata && data.metadata.walletId) || 'absent'}). `
+        + 'NOT applied to any job. Held for review.',
+      );
+      await holdForReview(data, { purpose: 'wallet', code: 'UNMATCHED', reason: `Top-up ${reference} has no resolvable wallet` });
+      return 'review:topup_unmatched';
+    }
+  }
+
+  /* 0. AN ADDITIONAL CHARGE, which is NOT the job's own payment.
+        A worker who did work the booking never listed raises a request, an
+        admin approves it, and that approval mints its own reference —
+        `EBU-XXXXXX-X<base36>`. It has to be matched FIRST and settled
+        separately, because `settleJobAsPaid` would rewrite the job's stage
+        and re-issue its receipt number. See controllers/jobIssueController.js.
+
+        AN ERROR HERE IS RETRIED, NOT FALLEN THROUGH. It used to be logged
+        and the event carried on to the job matching below, whose customer
+        code plus amount fallback could then settle the whole booking with
+        the price of the extra work. (The mid-job payment requests themselves
+        are unchanged: see docs/PAYMENTS-RUNBOOK.md.) */
+  if (reference) {
+    const extra = await jobIssueController.settleAdditionalCharge(reference, {
+      channel: data.channel,
+      gatewayReference: data.reference,
+    });
+    if (extra) return 'additional_charge:settled';
+
+    /* 0b. A PAYMENT REQUEST RAISED WHILE THE JOB WAS UNDER WAY — materials,
+           workmanship, extra work agreed on site, or a balance the worker
+           did not collect. Its own `EBU-XXXXXX-P<base36>` reference, matched
+           here for exactly the same reason as 0. See
+           controllers/paymentRequestController.js. */
+    const workPayment = await paymentRequestController.settleRequest(reference, {
+      channel: data.channel,
+      gatewayReference: data.reference,
+    });
+    if (workPayment) return 'payment_request:settled';
+  }
+
+  // 1. Match by our per-job reference (payments made via the checkout link).
+  let job = reference ? await ContactInquiry.findOne({ 'payment.reference': reference }) : null;
+
+  // 2. Fallback for a DIRECT bank transfer to the dedicated virtual account:
+  //    that payment carries Paystack's own reference (not ours), so match the
+  //    oldest pending job for this customer with the same amount.
+  if (!job && data.customer && data.customer.customer_code) {
+    const amountNaira = Math.round(amountKobo / 100);
+    job = await ContactInquiry.findOne({
+      'payment.customerCode': data.customer.customer_code,
+      'payment.status': 'pending',
+      'payment.amount': amountNaira,
+    }).sort({ 'payment.requestedAt': 1 });
+  }
+
+  if (!job) {
+    // Path 2 matches on the exact amount, so a short transfer to a virtual
+    // account lands here rather than under-paying a job. Recorded for a
+    // person, with what arrived.
+    logger.warn(
+      `Webhook: no matching job for reference ${reference}`
+      + ` (₦${Math.round(amountKobo / 100)},`
+      + ` customer ${data.customer && data.customer.customer_code})`,
+    );
+    await holdForReview(data, { code: 'UNMATCHED', reason: `No booking, order or wallet matches ${reference || 'this payment'}` });
+    return 'review:unmatched';
+  }
+
+  const due = walletEngine.nairaToKobo(Number(job.payment && job.payment.amount) || 0);
+  const gatewayReference = String(data.reference || data.id || '');
+  const forJob = { client: job.client || null, purpose: 'job', target: job.trackingCode, expectedKobo: due };
+
+  if (job.payment && job.payment.status === 'paid') {
+    // The same payment again (a replay): nothing to do.
+    if (String(job.payment.gatewayReference || '') === gatewayReference) return 'job:already_paid_by_this';
+    /* A SECOND PAYMENT for a booking already paid (by EBUPAY, a transfer, or
+       another card checkout). It used to be dropped here without a trace. */
+    logger.error(`Webhook: job ${job.trackingCode} is already paid; a second payment ${gatewayReference} arrived. Held for review.`);
+    await holdForReview(data, { ...forJob, code: 'PAID_ELSEWHERE', reason: `Booking ${job.trackingCode} was already paid` });
+    return 'review:paid_elsewhere';
+  }
+
+  if (currency !== 'NGN') {
+    await holdForReview(data, { ...forJob, code: 'WRONG_CURRENCY', reason: `Payment for ${job.trackingCode} arrived in ${currency}` });
+    return 'review:wrong_currency';
+  }
+
+  if (job.stage === 'cancelled' || job.status === 'cancelled') {
+    /* Paid after it was cancelled: nobody did the work, so the booking is not
+       marked paid and the money is held for a person. */
+    await holdForReview(data, { ...forJob, code: 'TARGET_NOT_PAYABLE', reason: `Booking ${job.trackingCode} was cancelled` });
+    return 'review:cancelled';
+  }
+
+  // Defence in depth on the amount. Paystack fixes the total on a checkout
+  // link, so path 1 should never see less than was invoiced — but "should
+  // never" is not a control, and this is the one place in the product where
+  // being wrong costs EBUTECH real money. Only a shortfall is refused.
+  if (due > 0 && amountKobo < due) {
+    logger.error(
+      `Webhook: UNDERPAYMENT on ${job.trackingCode} — invoiced ₦${due / 100}, `
+      + `received ₦${Math.round(amountKobo / 100)} (ref ${reference}). Left unpaid; held for review.`,
+    );
+    await holdForReview(data, { ...forJob, code: 'UNDERPAID', reason: `Short payment for ${job.trackingCode}` });
+    return 'review:underpaid';
+  }
+
+  const settled = await settleJobAsPaid(job, { channel: data.channel, gatewayReference, req });
+  if (settled && settled.settledNow === false
+    && String((settled.payment && settled.payment.gatewayReference) || '') !== gatewayReference) {
+    // Lost the race to another rail between the read and the claim.
+    await holdForReview(data, { ...forJob, code: 'PAID_ELSEWHERE', reason: `Booking ${job.trackingCode} was paid another way at the same moment` });
+    return 'review:paid_elsewhere_race';
+  }
+  /* An overpaid checkout still settles the booking (the client is not left
+     stuck), and the EXCESS is held for a person instead of vanishing. */
+  if (due > 0 && amountKobo > due) {
+    await holdForReview(data, { ...forJob, appliedKobo: due, code: 'OVERPAID', reason: `Paid ₦${amountKobo / 100} for a ₦${due / 100} booking` });
+    return 'job:settled_with_excess_held';
+  }
+  return 'job:settled';
+}
+
+exports.routeChargeSuccess = routeChargeSuccess;
 
 /**
  * SETTLE A JOB AS PAID — the single path, whatever rail the money came down.
@@ -462,26 +524,63 @@ exports.handleWebhook = async (req, res) => {
  * nobody left to tell.
  */
 async function settleJobAsPaid(job, { channel, gatewayReference, req } = {}) {
-  if (job.payment && job.payment.status === 'paid') return job; // idempotent
+  /* `settledNow` says whether THIS call settled the job. A caller that has
+     already taken money another way (EBUPAY, a transfer) needs to know that
+     the job was paid by somebody else in the meantime, so the second payment
+     is not silently absorbed (walletController.payJob gives it back;
+     utils/payments/settle.js holds it for review). */
+  if (job.payment && job.payment.status === 'paid') {
+    job.settledNow = false;
+    return job; // idempotent
+  }
 
-  job.payment = job.payment || {};
-  job.payment.status = 'paid';
-  job.payment.paidAt = new Date();
-  job.payment.channel = channel;
-  job.payment.gatewayReference = String(gatewayReference || '');
-  job.stage = 'paid';
-  job.stageTimes = job.stageTimes || {};
-  job.stageTimes.paidAt = job.payment.paidAt;
+  const paidAt = new Date();
+  const ym = String(paidAt.getFullYear()).slice(2) + String(paidAt.getMonth() + 1).padStart(2, '0');
+  const tail = String(job.trackingCode || '').replace(/^EBU-/, '') ||
+    String(job._id).slice(-6).toUpperCase();
   // Issue the receipt number once, at the moment payment is confirmed, so it
   // is stable for the client's records and any later dispute.
-  if (!job.payment.receiptNumber) {
-    const d = job.payment.paidAt;
-    const ym = String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0');
-    const tail = String(job.trackingCode || '').replace(/^EBU-/, '') ||
-      String(job._id).slice(-6).toUpperCase();
-    job.payment.receiptNumber = `EBR-${ym}-${tail}`;
+  const receiptNumber = (job.payment && job.payment.receiptNumber) || `EBR-${ym}-${tail}`;
+
+  /* THE CLAIM. One conditional update: whichever of the card webhook, EBUPAY
+     and a transfer gets here first settles the job, and every other caller
+     matches nothing. It replaced a read, a check and a save, which let two
+     rails settling at the same moment BOTH win: two receipts, the worker's
+     count moved twice, and the second payment absorbed without a trace. */
+  const claim = await ContactInquiry.updateOne(
+    { _id: job._id, 'payment.status': { $ne: 'paid' } },
+    {
+      $set: {
+        'payment.status': 'paid',
+        'payment.paidAt': paidAt,
+        'payment.channel': channel,
+        'payment.gatewayReference': String(gatewayReference || ''),
+        'payment.receiptNumber': receiptNumber,
+        stage: 'paid',
+        'stageTimes.paidAt': paidAt,
+      },
+    },
+  );
+  if (!claim || !(claim.modifiedCount || claim.nModified)) {
+    const now = await ContactInquiry.findById(job._id);
+    const settledBy = now && now.payment ? now.payment.gatewayReference : null;
+    logger.info(`Settle: job ${job.trackingCode} was already paid (by ${settledBy || 'unknown'}); not settling again`);
+    const out = now || job;
+    out.settledNow = false;
+    return out;
   }
-  await job.save();
+
+  // The same values on the document the caller holds.
+  job.payment = job.payment || {};
+  job.payment.status = 'paid';
+  job.payment.paidAt = paidAt;
+  job.payment.channel = channel;
+  job.payment.gatewayReference = String(gatewayReference || '');
+  job.payment.receiptNumber = receiptNumber;
+  job.stage = 'paid';
+  job.stageTimes = job.stageTimes || {};
+  job.stageTimes.paidAt = paidAt;
+  job.settledNow = true;
 
   /* THE WORKER'S JOB COUNT, HERE AND NOWHERE ELSE.
    *

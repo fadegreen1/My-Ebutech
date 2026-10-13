@@ -103,6 +103,12 @@ const startServer = async () => {
   const { sweepLapsed } = require('./controllers/shopController');
   setInterval(() => { sweepLapsed().catch(() => {}); }, 10 * 60 * 1000).unref();
 
+  // Payments reconciliation, every minute: stored webhook events that are
+  // due, transfers nobody is watching, late successes after expiry, refunds
+  // Paystack has not confirmed, balances against their ledgers. Bounded and
+  // idempotent (utils/payments/reconcile.js). Never fatal.
+  require('./utils/payments/reconcile').start();
+
   // Non-blocking email connectivity check — surfaces a clear log at boot so a
   // blocked SMTP port (connect ETIMEDOUT) or misconfig is obvious before a form
   // is submitted. Provider-aware: true for SMTP *or* Brevo.

@@ -33,15 +33,27 @@ async function api(path, { method = 'GET', body } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const res = await fetch(BASE + path, {
-      method,
-      headers: {
-        Authorization: `Bearer ${secret()}`,
-        'Content-Type': 'application/json',
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
+    let res;
+    try {
+      res = await fetch(BASE + path, {
+        method,
+        headers: {
+          Authorization: `Bearer ${secret()}`,
+          'Content-Type': 'application/json',
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+    } catch (netErr) {
+      /* NO ANSWER IS NOT A NO. A timeout or a dropped connection says nothing
+         about whether Paystack acted on the request, so the error is marked
+         `uncertain` and a caller that was creating something must check the
+         same reference before it ever asks again (utils/payments/transfers). */
+      const err = new Error(`Paystack ${path} did not answer (${netErr.name === 'AbortError' ? 'timeout' : netErr.message})`);
+      err.uncertain = true;
+      err.status = 0;
+      throw err;
+    }
     const json = await res.json().catch(() => ({}));
     if (!res.ok || json.status === false) {
       /* Carry the HTTP status and Paystack's own wording on the error.
@@ -55,6 +67,10 @@ async function api(path, { method = 'GET', body } = {}) {
       err.status = res.status;
       err.paystackMessage = json.message || null;
       err.paystackCode = json.code || null;
+      /* A 5xx may have been acted on before it failed: uncertain, like a
+         timeout. A 4xx is Paystack saying no, which is definite. */
+      err.uncertain = res.status >= 500;
+      err.rateLimited = res.status === 429;
       throw err;
     }
     return json.data;
@@ -101,6 +117,52 @@ function chargeBankTransfer({ email, amountKobo, reference, metadata, expiresAt 
       bank_transfer: expiresAt ? { account_expires_at: new Date(expiresAt).toISOString() } : {},
     },
   });
+}
+
+/**
+ * CHECK PENDING CHARGE (GET /charge/:reference). Paystack's documented way to
+ * find out what happened to a charge after a timeout or an exception on
+ * /charge: wait ten seconds or more, then ask by the same reference. Never
+ * create a second charge for the same payment without asking this first.
+ */
+function checkCharge(reference) {
+  return api(`/charge/${encodeURIComponent(reference)}`);
+}
+
+/**
+ * REFUND (POST /refund) a completed transaction, wholly or in part. Only ever
+ * called by an admin action (utils/payments/refunds.js); never automatic.
+ * Paystack answers with the refund's status and then sends refund.pending,
+ * refund.processing, refund.needs-attention, refund.failed or
+ * refund.processed. A bank-transfer payment can stall at needs-attention
+ * until the customer's bank details are supplied.
+ */
+function createRefund({ transaction, amountKobo, merchantNote, customerNote }) {
+  return api('/refund', {
+    method: 'POST',
+    body: {
+      transaction,
+      amount: amountKobo,
+      currency: 'NGN',
+      merchant_note: merchantNote,
+      customer_note: customerNote,
+    },
+  });
+}
+
+/** Fetch one refund by its Paystack id. */
+function fetchRefund(id) {
+  return api(`/refund/${encodeURIComponent(id)}`);
+}
+
+/**
+ * The refunds Paystack holds for one transaction (GET /refund?transaction=).
+ * How a refund request that timed out is found out about: a refund is never
+ * asked for twice without looking here first, because a second request for
+ * part of a payment would be a second refund.
+ */
+function listRefunds({ transaction }) {
+  return api(`/refund?transaction=${encodeURIComponent(transaction)}`);
 }
 
 /** Verify a transaction by reference → returns the transaction object. */
@@ -206,6 +268,10 @@ module.exports = {
   paystackEnabled,
   initializeTransaction,
   chargeBankTransfer,
+  checkCharge,
+  createRefund,
+  fetchRefund,
+  listRefunds,
   verifyTransaction,
   createCustomer,
   createDedicatedAccount,

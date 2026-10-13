@@ -647,6 +647,17 @@ exports.payWithWallet = async (req, res, next) => {
     }
 
     const settled = await markOrderPaid(o, { channel: 'ebupay', gatewayReference: reference });
+    /* PAID ANOTHER WAY IN THE MEANTIME (a card or a transfer won the claim):
+       the balance must not pay it twice, so the debit goes straight back. */
+    if (settled.ok && settled.already) {
+      const now = await ShopOrder.findById(o._id).lean();
+      if (!(now && now.payment && now.payment.gatewayReference === reference)) {
+        await wallet.reverse({ walletId: w._id, clientId: req.client._id, originalReference: reference,
+          note: 'This order was already paid. Returned to your balance' })
+          .catch((e) => logger.error(`Shop: REVERSAL FAILED for ${o.number}: ${e.message}`));
+        return res.json({ status: 'success', data: { alreadyPaid: true, order: orderView(now, req) } });
+      }
+    }
     if (!settled.ok) {
       // The money moved and the order did not: give it straight back.
       await wallet.reverse({ walletId: w._id, clientId: req.client._id, originalReference: reference,
@@ -673,16 +684,44 @@ exports.handleShopCharge = async (data) => {
   const o = (meta.orderId && mongoose.isValidObjectId(meta.orderId)
     ? await ShopOrder.findById(meta.orderId) : null)
     || await ShopOrder.findOne({ 'payment.reference': reference });
+  /* Money that cannot pay the order is held for a person
+     (utils/payments/attempts.holdForReview), never dropped. Errors throw, so
+     the stored webhook event is retried (utils/payments/webhooks.js). */
+  const { holdForReview } = require('../utils/payments/attempts');
   if (!o) {
-    logger.error(`Shop: a payment arrived for ${reference} and no order matches it`);
-    return true;
+    logger.error(`Shop: a payment arrived for ${reference} and no order matches it; held for review`);
+    await holdForReview(data, { code: 'UNMATCHED', reason: `No order matches ${reference}` });
+    return 'review:order_unmatched';
   }
-  await markOrderPaid(o, {
+  const forOrder = { client: o.client || null, purpose: 'order', target: o.number, expectedKobo: toKobo(o.totalNaira) };
+  if (String(data.currency || 'NGN').toUpperCase() !== 'NGN') {
+    await holdForReview(data, { ...forOrder, code: 'WRONG_CURRENCY', reason: `Order ${o.number} paid in ${data.currency}` });
+    return 'review:wrong_currency';
+  }
+  const out = await markOrderPaid(o, {
     channel: data.channel || 'card',
     gatewayReference: reference,
     amountKobo: Number(data.amount) || 0,
   });
-  return true;
+  if (!out.ok && out.reason === 'amount_mismatch') {
+    const received = Number(data.amount) || 0;
+    await holdForReview(data, { ...forOrder, code: received < forOrder.expectedKobo ? 'UNDERPAID' : 'OVERPAID',
+      reason: `Paid ${received / 100} naira for order ${o.number} totalling ${o.totalNaira}` });
+    return 'review:amount_mismatch';
+  }
+  if (out.ok && out.already) {
+    const now = await ShopOrder.findById(o._id).lean();
+    const by = now && now.payment ? String(now.payment.gatewayReference || '') : '';
+    if (by === reference) return 'order:already_paid_by_this';
+    if (!now || !now.payment || now.payment.status !== 'paid') {
+      await holdForReview(data, { ...forOrder, code: 'TARGET_NOT_PAYABLE', reason: `Order ${o.number} could not take a payment (${now ? now.status : 'gone'})` });
+      return 'review:not_payable';
+    }
+    logger.error(`Shop: order ${o.number} was already paid (${by || 'unknown'}); a second payment ${reference} arrived. Held for review.`);
+    await holdForReview(data, { ...forOrder, code: 'PAID_ELSEWHERE', reason: `Order ${o.number} was already paid` });
+    return 'review:paid_elsewhere';
+  }
+  return out.ok ? 'order:paid' : `order:not_paid:${out.reason}`;
 };
 
 /* ══ ADMIN ══════════════════════════════════════════════════════════════════ */

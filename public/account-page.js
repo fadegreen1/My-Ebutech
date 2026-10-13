@@ -430,6 +430,22 @@
     });
   }
 
+  /* ── WHO MAY USE EBUPAY AND PAY BY TRANSFER ────────────────────────────
+   * The server decides (utils/ebupayAccess.js) and says so on the client as
+   * `features`. During the pilot both are off for everybody but the
+   * addresses in EBUPAY_ALLOWED_EMAILS on Render. FAILS CLOSED: a missing
+   * flag reads as off. The same rule as the app's src/payAccess.ts. */
+  /** "By card, bank transfer or your EBUPAY balance." with only what this client has. */
+  function payWaysLine() {
+    var acc = payAccess();
+    var ways = ['By card'].concat(acc.payByTransfer ? ['bank transfer'] : [], acc.ebupay ? ['your EBUPAY balance'] : []);
+    return ways.join(', ').replace(/, ([^,]*)$/, ' or $1') + '.';
+  }
+  function payAccess() {
+    var f = state.client && state.client.features;
+    return { ebupay: !!(f && f.ebupay === true), payByTransfer: !!(f && f.payByTransfer === true) };
+  }
+
   function loadBookings() {
     return api('GET', CLIENT + '/bookings').then(function (d) {
       state.bookings = (d && d.data) || [];
@@ -607,12 +623,15 @@
    * load spends a client's data to render nothing.
    */
   function loadWallet() {
+    // Not open on this account: the server would refuse (403), so do not ask.
+    if (!payAccess().ebupay) { state.wallet = null; return Promise.resolve(); }
     return api('GET', CLIENT + '/wallet')
       .then(function (d) { state.wallet = (d && d.data) || null; })
       .catch(function () { state.wallet = null; });
   }
 
   function loadWalletEntries() {
+    if (!payAccess().ebupay) { state.walletEntries = []; return Promise.resolve(); }
     return api('GET', CLIENT + '/wallet/entries?limit=50')
       .then(function (d) { state.walletEntries = (d && d.data) || []; })
       .catch(function () { state.walletEntries = []; });
@@ -1078,6 +1097,7 @@
      of every visit would be closing it. Gold only on the one that names a
      bill, because the accent is for what is LIVE and what is OWED (rule 4). */
   function homePrompt(all, owed) {
+    if (!payAccess().ebupay) return '';
     var p = choosePrompt(state.wallet, all.length,
       owed.reduce(function (t, b) { return t + (Number(b.amount) || 0); }, 0));
     if (!p) return '';
@@ -2716,7 +2736,7 @@
        number for exactly this bill on its own page (#/transfer), never a
        link. The card page only when that rail is off. */
     var owes = !cancelled && p.status && p.status !== 'paid' && p.status !== 'none' && p.amount;
-    if (owes && state.client && !state.transferOff[code]) {
+    if (owes && state.client && payAccess().payByTransfer && !state.transferOff[code]) {
       out += '<button type="button" class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" ' +
           'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
         '<span>' + esc(state.transferStarting ? 'Getting your account number' : 'Pay ' + naira(p.amount) + ' by transfer') + '</span>' +
@@ -2762,7 +2782,7 @@
     /* THE IN-APP TRANSFER LEADS for a signed-in client (the bar). The
        booking's own account number is for a guest, or for when that rail is
        off, so one bill never shows two account numbers at once. */
-    var inApp = !!state.client && !state.transferOff[code];
+    var inApp = !!state.client && payAccess().payByTransfer && !state.transferOff[code];
     if (state.transferOff[code]) {
       out += '<p class="hint" style="margin-top:12px">' + esc(state.transferOff[code]) + '</p>';
     }
@@ -2840,6 +2860,7 @@
   }
 
   function ebupayRail(p, code) {
+    if (!payAccess().ebupay) return '';
     var w = state.wallet;
     var amount = Number(p && p.amount) || 0;
     if (!w || !amount || !code) return '';
@@ -5111,7 +5132,8 @@
       rowBtn('i-key', 'Sign-in and security', '', 'data-go="security"'),
       rowBtn('i-bell', 'Notification settings', '', 'data-go="notifications"'),
       rowBtn('i-home', 'Homepage settings', '', 'data-go="home-settings"'),
-      rowBtn('i-wallet', 'Payment settings', '', 'data-go="payment-settings"'),
+      // The payment PIN is EBUPAY's: the row only where EBUPAY is open.
+      (payAccess().ebupay ? rowBtn('i-wallet', 'Payment settings', '', 'data-go="payment-settings"') : ''),
       rowBtn('i-doc', 'Terms and legal notices', '', 'data-go="legal"'),
     ]);
   }
@@ -5159,6 +5181,11 @@
    * stands between somebody holding an unlocked phone and the money in it.
    */
   function viewPaymentSettings() {
+    if (!payAccess().ebupay) {
+      return subHead('Payment settings', '', 'settings') +
+        '<p class="hint" style="padding:0 var(--sp-wrap-x)">EBUPAY is not open on your account yet, so there is no payment PIN to set. ' +
+        'Card and bank transfer need no PIN.</p>';
+    }
     var w = state.wallet || {};
     var hasPin = !!w.hasPin;
     return subHead('Payment settings', '', 'settings') +
@@ -5393,6 +5420,17 @@
    * arithmetic'd is utils/wallet.js on the server.
    */
   function viewEbupay() {
+    /* EBUPAY IS A PILOT. Somebody it is not open to reaches this only by an
+       old link or notification: say what it is, and that the card works. */
+    if (!payAccess().ebupay) {
+      return '<div class="wal-head">' +
+        '<span class="eyebrow">EBUPAY</span>' +
+        '<div class="wal-amount">Not open yet</div>' +
+        '<p class="hint" style="margin-top:8px">EBUPAY is not open on your account yet. ' +
+          'You can pay for bookings and orders by card as usual.</p>' +
+      '</div>' +
+      '<div style="padding:0 var(--sp-wrap-x);margin-top:18px"><button type="button" class="btn" data-go="home">Back to Home</button></div>';
+    }
     var w = state.wallet;
     var entries = state.walletEntries || [];
 
@@ -5485,13 +5523,16 @@
     var w = state.wallet;
     var owed = all.filter(function (b) { return b.stage === 'awaiting_payment'; });
 
-    var h = subHead('Pay a job', 'Bookings waiting on payment', 'ebupay');
+    var h = subHead('Pay a job', 'Bookings waiting on payment', payAccess().ebupay ? 'ebupay' : 'home');
 
     // The balance, quietly, because it is the question every row raises.
-    h += '<div class="pay-bal">' +
-      '<span class="lbl">' + icon('i-wallet', 'inline-ic') + ' EBUPAY balance</span>' +
-      '<span class="val">' + (w ? esc(naira(w.balance)) : '<span class="dim">…</span>') + '</span>' +
-    '</div>';
+    // Only where EBUPAY is open (payAccess).
+    if (payAccess().ebupay) {
+      h += '<div class="pay-bal">' +
+        '<span class="lbl">' + icon('i-wallet', 'inline-ic') + ' EBUPAY balance</span>' +
+        '<span class="val">' + (w ? esc(naira(w.balance)) : '<span class="dim">…</span>') + '</span>' +
+      '</div>';
+    }
 
     if (!state.bookings) {
       return h + '<div class="skeleton skeleton-card"></div>';
@@ -5850,19 +5891,23 @@
     body += '<span class="lbl" style="display:block;margin-top:' + (f && f.accountNumber ? '18px' : '0') + '">' +
       esc(f && f.accountNumber ? 'Or add an amount now' : 'How much to add') + '</span>';
 
+    /* By transfer only once Paystack has switched the channel on and the
+       server says so (payAccess); until then the card is the way in. */
+    var byTransfer = payAccess().payByTransfer;
     return sheet({
       title: 'Add money to EBUPAY',
       html: body,
       input: true,
       inputMode: 'numeric',
       placeholder: 'Amount in ₦',
-      confirm: 'Add by bank transfer',
-      alt: 'Add by card',
+      confirm: byTransfer ? 'Add by bank transfer' : 'Add by card',
+      alt: byTransfer ? 'Add by card' : undefined,
       cancel: 'Close',
     }).then(function (v) {
       // Closed, or the X: nothing to do — they came for the account number.
       if (v === null) return null;
       if (v && typeof v === 'object') return startCardTopUp(v.alt);
+      if (!byTransfer) return startCardTopUp(v);
       var amount = Number(String(v || '').replace(/[^0-9.]/g, ''));
       if (!amount || amount <= 0) {
         toast('Enter an amount to add.', 'error');
@@ -6760,7 +6805,7 @@
         (p.warranty ? '<div class="sp-promise">' + icon('i-shield') + '<div><div class="sp-promise-h">Warranty</div>' +
           '<div class="sp-promise-l">' + esc(p.warranty) + '</div></div></div>' : '') +
         '<div class="sp-promise">' + icon('i-lock') + '<div><div class="sp-promise-h">Paid to EBUTECH</div>' +
-          '<div class="sp-promise-l">By card, bank transfer or your EBUPAY balance.</div></div></div>' +
+          '<div class="sp-promise-l">' + esc(payWaysLine()) + '</div></div></div>' +
       '</div>' +
       (p.highlights && p.highlights.length ? '<div class="sp-sec"><div class="eyebrow">Highlights</div>' +
         p.highlights.map(function (x) {
@@ -6910,13 +6955,18 @@
         'Optional: a landmark, a gate colour, a time to avoid') +
     '</div>';
 
+    /* Only the rails this client has (payAccess): the card for everybody,
+       transfer and EBUPAY for the pilot. A choice the server would refuse is
+       moved back to the card before it is drawn. */
+    var acc = payAccess();
+    if ((s.method === 'transfer' && !acc.payByTransfer) || (s.method === 'ebupay' && !acc.ebupay)) s.method = 'card';
     h += '<div class="sp-co"><div class="eyebrow">Pay with</div><div class="sp-opts">' +
-      shopOpt('transfer', 'i-building', 'Bank transfer', 'An account number right here in the app', false) +
-      shopOpt('ebupay', 'i-wallet', 'EBUPAY balance',
+      (acc.payByTransfer ? shopOpt('transfer', 'i-building', 'Bank transfer', 'An account number right here in the app', false) : '') +
+      (acc.ebupay ? shopOpt('ebupay', 'i-wallet', 'EBUPAY balance',
         !w ? 'Pay with your PIN'
           : covers ? naira(w.balance) + ' available'
           : naira(w.balance) + ' available, ' + naira(Math.max(0, total - Number(w.balance || 0))) + ' short',
-        !!w && !covers) +
+        !!w && !covers) : '') +
       shopOpt('card', 'i-card', 'Card', 'On Paystack\'s secure card page', false) +
     '</div></div>';
 
@@ -7050,6 +7100,7 @@
   /* ── #/order/EBS-XXXXXX ─────────────────────────────────────────────── */
   function viewOrder() {
     var s = state.shop;
+    var acc = payAccess();
     var n = state.param;
     var o = s.order[n];
     var h = subHead('Order', null, 'orders');
@@ -7081,14 +7132,21 @@
         '<div class="sp-owe-v">' + esc(naira(o.totalNaira)) + '</div>' +
         (o.expiresAt ? '<div class="sp-owe-h">We hold your items until ' + esc(clockOnly(o.expiresAt)) + '.</div>' : '') +
         /* By transfer first: an account number on a page of its own, never
-           a link (#/transfer). Then EBUPAY, then the card. */
-        '<button class="btn bk-pay" data-sp-paytransfer="' + esc(n) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
-          (state.transferStarting ? '<span>Getting your account number</span><span class="status-spin"></span>'
-            : '<span>Pay ' + esc(naira(o.totalNaira)) + ' by transfer</span>' + icon('i-building')) + '</button>' +
-        '<button class="btn btn-quiet" data-sp-paywallet="' + esc(n) + '">' + icon('i-wallet', 'inline-ic') + ' Pay from EBUPAY</button>' +
-        '<button class="btn btn-quiet" data-sp-paycard="' + esc(n) + '"' + (s.paying === n ? ' disabled' : '') + '>' +
+           a link (#/transfer). Then EBUPAY, then the card. Transfer and
+           EBUPAY only for a client the server lets in (payAccess); the
+           card for everybody, and it leads when it is the only way. */
+        (acc.payByTransfer
+          ? '<button class="btn bk-pay" data-sp-paytransfer="' + esc(n) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
+            (state.transferStarting ? '<span>Getting your account number</span><span class="status-spin"></span>'
+              : '<span>Pay ' + esc(naira(o.totalNaira)) + ' by transfer</span>' + icon('i-building')) + '</button>'
+          : '') +
+        (acc.ebupay
+          ? '<button class="btn btn-quiet" data-sp-paywallet="' + esc(n) + '">' + icon('i-wallet', 'inline-ic') + ' Pay from EBUPAY</button>'
+          : '') +
+        '<button class="btn' + (acc.payByTransfer || acc.ebupay ? ' btn-quiet' : ' bk-pay') + '" data-sp-paycard="' + esc(n) + '"' + (s.paying === n ? ' disabled' : '') + '>' +
           (s.paying === n ? '<span>Opening the card page</span><span class="status-spin"></span>'
-            : icon('i-card', 'inline-ic') + ' Pay by card') + '</button>' +
+            : acc.payByTransfer || acc.ebupay ? icon('i-card', 'inline-ic') + ' Pay by card'
+              : '<span>Pay ' + esc(naira(o.totalNaira)) + ' by card</span>' + icon('i-card')) + '</button>' +
         '<button type="button" class="bk-sub" data-sp-cancel="' + esc(n) + '"' + (s.cancelling ? ' disabled' : '') + '>' +
           esc(confirm ? 'Tap again to cancel the order' : 'Cancel order') + '</button>' +
       '</div>';
@@ -7384,57 +7442,88 @@
    * The owner's call: paying must not send anybody to a link, because a link
    * is what a scammer copies into an email. The server asks Paystack for a
    * one-off account number for exactly this payment
-   * (controllers/transferController.js) and #/transfer/<ref> draws it: the
+   * (utils/payments/transfers.js) and #/transfer/<ref> draws it: the
    * bank, the number to copy, the name, the amount and how long it lasts.
    * The client pays from their own bank and comes back. Every status and
    * sentence is the server's, so this page and the app's
    * app/(client)/transfer/[ref].tsx say the same thing.
    */
-  var TRANSFER_POLL_MS = 5000;
+  /* POLLING by the server's own flags: every four seconds while `live` (an
+     account is being made or can be paid into), every thirty while `watch`
+     (a late success or a refund can still arrive), never once neither. Paused
+     while the tab is hidden, and asked once on the way back. */
+  var TRANSFER_LIVE_MS = 4000;
+  var TRANSFER_WATCH_MS = 30000;
+  var TRANSFER_SENT_COOLDOWN_MS = 6000;
   var trPoll = null;
   var trTick = null;
+  var trSentAt = 0;
+  var trAskedAtZero = null;
   function stopTransferPoll() {
     if (trPoll) { clearTimeout(trPoll); trPoll = null; }
     if (trTick) { clearInterval(trTick); trTick = null; }
   }
-  function trLive(t) { return !!t && (t.status === 'awaiting' || t.status === 'confirming'); }
+  function trEvery(t) { return !t ? 0 : t.live ? TRANSFER_LIVE_MS : t.watch ? TRANSFER_WATCH_MS : 0; }
   function loadTransfer(ref, check) {
     return api('GET', CLIENT + '/transfers/' + encodeURIComponent(ref) + (check ? '?check=1' : ''))
       .then(function (d) {
         state.transfers[ref] = d.data;
         state.transferError = null;
-        // Money moved: what EBUPAY and the orders said a moment ago is stale.
-        if (d.data && d.data.final) { state.wallet = null; state.shop.orders = null; }
+        state.transferOffline = false;
+        // Money may have moved: what EBUPAY and the orders said is stale.
+        if (d.data && (d.data.final || d.data.status === 'processing')) { state.wallet = null; state.shop.orders = null; }
       })
-      .catch(function (e) { state.transferError = e.message; });
+      .catch(function (e) {
+        /* KEEP WHAT IS ON SCREEN. A dropped connection says nothing about
+           the payment, and blanking a valid account number mid-transfer is
+           the worst moment to do it. No status means no answer at all. */
+        if (!e || !e.status) state.transferOffline = true;
+        else state.transferError = e.message;
+      });
   }
-  /* Ask again every few seconds while the money can still arrive, and tick
-     the countdown in place once a second (no full redraw for a clock). */
   function startTransferPoll(ref) {
     stopTransferPoll();
     var step = function () {
       trPoll = null;
       if (state.view !== 'transfer' || state.param !== ref) return;
-      if (!trLive(state.transfers[ref])) return;
+      var every = trEvery(state.transfers[ref]);
+      if (!every) return;
+      // Hidden: stop; the visibility handler asks once and restarts it.
+      if (document.hidden) return;
       loadTransfer(ref).then(function () {
         if (state.view === 'transfer' && state.param === ref) render();
-      }).then(function () { trPoll = setTimeout(step, TRANSFER_POLL_MS); });
+      }).then(function () {
+        var next = trEvery(state.transfers[ref]);
+        if (next) trPoll = setTimeout(step, next);
+      });
     };
-    trPoll = setTimeout(step, TRANSFER_POLL_MS);
+    var first = trEvery(state.transfers[ref]);
+    if (first) trPoll = setTimeout(step, first);
     trTick = setInterval(function () {
       if (state.view !== 'transfer') { stopTransferPoll(); return; }
-      var el = document.querySelector('[data-tr-left]');
       var t = state.transfers[ref];
-      if (el && t) el.textContent = trLeft(t.expiresAt);
+      if (!t || !t.account || !t.expiresAt) return;
+      var el = document.querySelector('[data-tr-left]');
+      var lapsed = new Date(t.expiresAt).getTime() <= Date.now();
+      if (el) el.textContent = lapsed ? '0:00' : trLeft(t.expiresAt);
       var row = document.querySelector('.tr-timer');
-      if (row && t) row.classList.toggle('is-low', new Date(t.expiresAt).getTime() - Date.now() < 5 * 60000);
+      if (row) row.classList.toggle('is-low', new Date(t.expiresAt).getTime() - Date.now() < 5 * 60000);
+      /* ZERO IS A QUESTION, NOT AN ANSWER: ask the server once, which
+         decides whether the account expired. */
+      if (lapsed && trAskedAtZero !== t.reference) {
+        trAskedAtZero = t.reference;
+        loadTransfer(ref, true).then(function () {
+          if (state.view === 'transfer' && state.param === ref) { render(); startTransferPoll(ref); }
+        });
+      }
     }, 1000);
   }
   function trLeft(iso) {
     var ms = Math.max(0, new Date(iso).getTime() - Date.now());
-    var m = Math.floor(ms / 60000);
+    var hr = Math.floor(ms / 3600000);
+    var m = Math.floor((ms % 3600000) / 60000);
     var sec = Math.floor((ms % 60000) / 1000);
-    return m + ':' + (sec < 10 ? '0' : '') + sec;
+    return (hr > 0 ? hr + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
   }
   function trGrouped(n) {
     var d = String(n || '').replace(/\D/g, '');
@@ -7464,8 +7553,9 @@
     return ['ebupay', null];
   }
   var TR_ICON = {
-    awaiting: 'i-clock', confirming: 'i-clock', confirmed: 'i-tick', overpaid: 'i-tick',
-    underpaid: 'i-flag', failed: 'i-close', expired: 'i-clock', reversed: 'i-repeat',
+    initiating: 'i-clock', pending: 'i-clock', processing: 'i-clock', paid: 'i-tick',
+    review_required: 'i-flag', rejected: 'i-close', expired: 'i-clock',
+    refund_pending: 'i-repeat', refunded: 'i-repeat',
   };
   function viewTransfer() {
     var ref = state.param;
@@ -7475,16 +7565,26 @@
       '<div class="h1 detail-title">Pay by transfer</div>' +
     '</div>';
     if (!t) {
-      if (state.transferError) return h + errorBlock(state.transferError, 'data-tr-retry');
+      if (state.transferError || state.transferOffline) {
+        return h + errorBlock(state.transferOffline
+          ? 'You seem to be offline. Your payment is not affected; try again when you are connected.'
+          : state.transferError, 'data-tr-retry');
+      }
       return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
     }
-    var what = t.purpose === 'order' ? 'Order ' + t.target : t.purpose === 'job' ? 'Booking ' + t.target : 'Add money to EBUPAY';
-    var tone = (t.status === 'confirmed' || t.status === 'overpaid') ? ' is-good'
-      : (t.status === 'failed' || t.status === 'reversed') ? ' is-bad'
-        : (t.status === 'underpaid' || t.status === 'expired') ? ' is-warn' : '';
+    if (state.transferOffline) {
+      h += '<div class="tr-offline" role="status">' + icon('i-flag') +
+        '<span>You are offline. This page updates when you are back; your payment is not affected.</span></div>';
+    }
+    var what = t.purpose === 'order' ? 'Order ' + t.target : t.purpose === 'job' ? 'Booking ' + t.target
+      : t.purpose === 'wallet' ? 'Add money to EBUPAY' : 'A payment to EBUTECH';
+    var tone = t.status === 'paid' ? ' is-good'
+      : t.status === 'rejected' ? ' is-bad'
+        : (t.status === 'review_required' || t.status === 'refund_pending' || t.status === 'expired') ? ' is-warn' : '';
+    var spinning = t.status === 'processing' || t.status === 'initiating';
     h += '<div class="tr-head">' +
       '<span class="tr-badge' + tone + '">' +
-        (t.status === 'confirming' ? '<span class="status-spin"></span>' : icon(TR_ICON[t.status] || 'i-clock')) + '</span>' +
+        (spinning ? '<span class="status-spin"></span>' : icon(TR_ICON[t.status] || 'i-clock')) + '</span>' +
       '<div class="eyebrow is-sm" style="margin-top:16px">' + esc(what) + '</div>' +
       '<div class="tr-headline">' + esc(t.headline) + '</div>' +
       '<p class="tr-detail">' + esc(t.detail) + '</p>' +
@@ -7506,32 +7606,50 @@
           icon('i-copy') + ' Copy account number</button>' +
         '<div class="tr-lbl" style="margin-top:16px">Account name</div><div class="tr-name">' + esc(a.accountName) + '</div>' +
       '</div>' +
-      '<div class="tr-timer">' + icon('i-clock') + '<span>This account works for <span data-tr-left>' +
-        esc(trLeft(t.expiresAt)) + '</span></span></div>' +
-      '<div class="tr-block">' +
-        '<div class="eyebrow is-sm">How to pay</div>' +
-        ['Open your bank app, or dial your bank\'s USSD code.',
-          'Send exactly ' + naira(t.amountNaira) + ' to the account above, in one transfer.',
-          'Come back here. This page confirms it on its own.'].map(function (line, i) {
-          return '<div class="tr-step"><span class="tr-step-n">' + (i + 1) + '</span><span>' + esc(line) + '</span></div>';
-        }).join('') +
-        '<button type="button" class="btn btn-quiet" style="margin-top:18px" data-tr-sent' + (state.transferChecking ? ' disabled' : '') + '>' +
-          esc(state.transferChecking ? 'Checking with Paystack' : 'I have sent it') + '</button>' +
-        '<p class="tr-small">Paystack returns a wrong amount, a second transfer, or a late one to your bank. ' +
-          'EBUTECH will never send you a payment link.</p>' +
-      '</div>';
+      (t.expiresAt
+        ? '<div class="tr-timer">' + icon('i-clock') + '<span>This account works for <span data-tr-left>' +
+          esc(trLeft(t.expiresAt)) + '</span></span></div>'
+        : '');
+      if (t.status === 'pending') {
+        h += '<div class="tr-block">' +
+          '<div class="eyebrow is-sm">How to pay</div>' +
+          ['Open your bank app, or dial your bank\'s USSD code.',
+            'Send exactly ' + naira(t.amountNaira) + ' to the account above, in one transfer.',
+            'Come back here. This page confirms it on its own.'].map(function (line, i) {
+            return '<div class="tr-step"><span class="tr-step-n">' + (i + 1) + '</span><span>' + esc(line) + '</span></div>';
+          }).join('') +
+          '<button type="button" class="btn btn-quiet" style="margin-top:18px" data-tr-sent' + (state.transferChecking ? ' disabled' : '') + '>' +
+            esc(state.transferChecking ? 'Asking Paystack' : 'I have sent it') + '</button>' +
+          '<p class="tr-small">This only asks Paystack again. Your payment counts once Paystack confirms it. ' +
+            'A different amount, or a transfer after the time runs out, is not accepted: Paystack returns it to your bank. ' +
+            'EBUTECH will never send you a payment link.</p>' +
+        '</div>';
+      }
     }
 
-    if (t.final) {
+    if (t.receivedNaira > 0 && (t.final || t.status === 'refund_pending')) {
+      var row = function (label, value, cls) {
+        return '<div class="tr-row' + (cls || '') + '"><span>' + esc(label) + '</span><span class="val">' + esc(naira(value)) + '</span></div>';
+      };
       h += '<div class="tr-block">' +
-        '<div class="tr-row"><span>Asked for</span><span class="val">' + esc(naira(t.amountNaira)) + '</span></div>' +
-        '<div class="tr-row"><span>Received</span><span class="val">' + esc(naira(t.receivedNaira)) + '</span></div>' +
-        (t.walletNaira > 0 && t.purpose !== 'wallet'
-          ? '<div class="tr-row is-kept"><span>Kept for you in EBUPAY</span><span class="val">' + esc(naira(t.walletNaira)) + '</span></div>'
-          : '') +
+        row('Asked for', t.amountNaira) +
+        row('Received', t.receivedNaira) +
+        (t.appliedNaira > 0 && t.purpose !== 'wallet' ? row(t.purpose === 'order' ? 'Paid the order' : 'Paid the booking', t.appliedNaira) : '') +
+        (t.walletNaira > 0 ? row('Added to EBUPAY', t.walletNaira) : '') +
+        (t.heldNaira > 0 ? row('Being checked by EBUTECH', t.heldNaira, ' is-kept') : '') +
+        (t.refundedNaira > 0 ? row('Returned to your bank', t.refundedNaira, ' is-kept') : '') +
       '</div>';
     }
-    if (t.status === 'expired') {
+    if (t.status === 'review_required' || t.status === 'refund_pending' || t.status === 'rejected') {
+      h += '<div class="tr-block">' +
+        '<div class="tr-lbl">Your payment reference</div>' +
+        '<div class="tr-ref-row"><span class="tr-ref">' + esc(t.reference) + '</span>' +
+          '<button type="button" class="tr-copy-sm" data-copy="' + esc(t.reference) + '" aria-label="Copy the payment reference">' +
+            icon('i-copy') + 'Copy</button></div>' +
+        '<button type="button" class="btn btn-quiet" style="margin-top:14px" data-tr-care>Contact EBUTECH</button>' +
+      '</div>';
+    }
+    if (t.canRestart) {
       h += '<div class="tr-block">' +
         '<button type="button" class="btn" data-tr-again' + (state.transferStarting ? ' disabled' : '') + '>' +
           esc(state.transferStarting ? 'Getting a new account' : 'Get a new account') + '</button>' +
@@ -7734,6 +7852,8 @@
     var tab = TAB_FOR[state.view];
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(!!tab && t.dataset.view === tab));
+      // The EBUPAY tab only for a client EBUPAY is open to (payAccess).
+      if (t.dataset.view === 'ebupay') t.hidden = !payAccess().ebupay;
     });
 
     /* THE TOP BAR MARKS ITSELF TOO. The bell leads to one screen, and pressing
@@ -8036,7 +8156,7 @@
     var p = parts[1] ? decodeURIComponent(parts[1]) : null;
     if (v === 'booking' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }
     if (v === 'status' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }
-    if (v === 'transfer' && !/^EBUT-[A-Z0-9]{12}$/i.test(String(p || ''))) { v = 'ebupay'; p = null; }
+    if (v === 'transfer' && !/^EBU[TX]-[A-Z0-9]{12}$/i.test(String(p || ''))) { v = 'ebupay'; p = null; }
     // A conversation is addressed by booking code too, so anything else is
     // dropped rather than passed into a request.
     if (v === 'chat' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
@@ -8304,8 +8424,12 @@
       return;
     }
     if (t.closest('[data-tr-retry]')) { state.transferError = null; render(); loadTransfer(state.param).then(render); return; }
+    if (t.closest('[data-tr-care]')) { go('care'); return; }
     if (t.closest('[data-tr-sent]')) {
-      if (state.transferChecking) return;
+      /* "I HAVE SENT IT" ONLY ASKS AGAIN, and not more than every few
+         seconds. It is not a claim of payment. */
+      if (state.transferChecking || Date.now() - trSentAt < TRANSFER_SENT_COOLDOWN_MS) return;
+      trSentAt = Date.now();
       var trRef = state.param;
       state.transferChecking = true;
       render();
@@ -8317,7 +8441,9 @@
     }
     if (t.closest('[data-tr-again]')) {
       var trA = state.transfers[state.param];
-      if (!trA) return;
+      // Only when the server says this one can be replaced.
+      if (!trA || !trA.canRestart) return;
+      if (trA.purpose !== 'wallet' && !trA.target) return;
       startTransfer(trA.purpose === 'wallet' ? { purpose: 'wallet', amount: trA.amountNaira }
         : trA.purpose === 'order' ? { purpose: 'order', order: trA.target } : { purpose: 'job', code: trA.target });
       return;
@@ -9248,7 +9374,13 @@
          doorbell went, came back to the same stage they left. The one screen
          they were actually watching was the one that did not update. */
       if (state.view === 'booking' && state.param) jobs.push(loadDetail(state.param));
-      Promise.all(jobs).then(render).then(startLivePoll);
+      /* AND A PAYMENT BEING WATCHED. Its poll waits while the tab is hidden;
+         coming back asks once and starts it again (startTransferPoll). */
+      var trRef = state.view === 'transfer' && state.param && trEvery(state.transfers[state.param]) ? state.param : null;
+      if (trRef) jobs.push(loadTransfer(trRef));
+      Promise.all(jobs).then(render).then(startLivePoll).then(function () {
+        if (trRef && state.view === 'transfer' && state.param === trRef) startTransferPoll(trRef);
+      });
     }
   });
 })();

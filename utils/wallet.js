@@ -50,6 +50,7 @@ const bcrypt = require('bcryptjs');
 const Wallet = require('../models/Wallet');
 const WalletEntry = require('../models/WalletEntry');
 const logger = require('./logger');
+const { withTxn } = require('./payments/txn');
 
 /* ── Amounts ──────────────────────────────────────────────────────────────
  *
@@ -118,9 +119,9 @@ const isDuplicate = (e) => Boolean(e && (e.code === 11000 || e.code === 11001));
  *
  * @returns {{ entry, wallet, duplicate: boolean }}
  */
-async function credit({
+async function creditLegacy({
   walletId, clientId, amountKobo, reference, kind = 'topup',
-  jobCode, channel, note, gatewayReference,
+  jobCode, channel, note, gatewayReference, source, paymentAttempt, reversalOf,
 }) {
   assertAmount(amountKobo, 'credit');
   if (!reference) throw Object.assign(new Error('A credit needs a reference'), { code: 'NO_REFERENCE' });
@@ -132,13 +133,13 @@ async function credit({
       wallet: walletId, client: clientId, kind,
       amountKobo: Math.abs(amountKobo),
       reference, jobCode, channel, note, gatewayReference,
+      currency: 'NGN', source: source || null, paymentAttempt: paymentAttempt || null,
+      reversalOf: reversalOf || null,
       status: 'pending',
     });
   } catch (e) {
     if (isDuplicate(e)) {
-      const existing = await WalletEntry.findOne({ reference });
-      logger.info(`Wallet: credit ${reference} already applied — ignoring replay`);
-      return { entry: existing, wallet: await Wallet.findById(walletId), duplicate: true };
+      return duplicateCredit({ walletId, clientId, amountKobo, reference, kind });
     }
     throw e;
   }
@@ -193,9 +194,9 @@ async function credit({
  *   not an exception: a client trying to spend more than they have is a thing
  *   that happens, and the caller renders it. Exceptions are for bugs.
  */
-async function debit({
+async function debitLegacy({
   walletId, clientId, amountKobo, reference, kind = 'payment',
-  jobCode, channel = 'ebupay', note,
+  jobCode, channel = 'ebupay', note, source, paymentAttempt,
 }) {
   assertAmount(amountKobo, 'debit');
   if (!reference) throw Object.assign(new Error('A debit needs a reference'), { code: 'NO_REFERENCE' });
@@ -209,25 +210,12 @@ async function debit({
       wallet: walletId, client: clientId, kind,
       amountKobo: -Math.abs(amountKobo),
       reference, jobCode, channel, note,
+      currency: 'NGN', source: source || 'ebupay', paymentAttempt: paymentAttempt || null,
       status: 'pending',
     });
   } catch (e) {
     if (isDuplicate(e)) {
-      const existing = await WalletEntry.findOne({ reference });
-      logger.info(`Wallet: debit ${reference} already attempted — not repeating`);
-      return {
-        // A previous attempt that FAILED must not report success now. It is
-        // reported exactly as it went: no money moved then, none moves now.
-        ok: Boolean(existing && existing.status === 'posted'),
-        entry: existing,
-        wallet: await Wallet.findById(walletId),
-        duplicate: true,
-        /* A duplicate that is not posted is an attempt still IN FLIGHT — a
-           double-tapped Pay button, or two phones on one account. It cannot be
-           a failed one any more: those hand their reference back (see the
-           failure branch below), so a failed attempt never blocks a retry. */
-        reason: existing && existing.status !== 'posted' ? 'attempt_in_flight' : null,
-      };
+      return duplicateDebit({ walletId, clientId, amountKobo, reference, kind });
     }
     throw e;
   }
@@ -314,6 +302,202 @@ async function debit({
   return { ok: true, entry, wallet, duplicate: false, reason: null };
 }
 
+/* ══ THE TRANSACTIONAL PATH ═════════════════════════════════════════════════
+ *
+ * Where MongoDB transactions are available (Atlas, and the local check
+ * database, which is a one-node replica set), a movement is ONE transaction:
+ * the ledger row is written already posted, the balance moves in the same
+ * breath, and either both happen or neither does. There is no `pending` row to
+ * be stranded by a crash. The legacy functions above remain the path for a
+ * deployment without transactions (utils/payments/txn.js says which, loudly).
+ *
+ * A DUPLICATE IS CHECKED, NOT TRUSTED. A replayed reference returns the
+ * movement that already happened, but only if it is the SAME movement: same
+ * wallet, same client, same amount, same kind, same direction, NGN. Anything
+ * else is a bug or an attack wearing a used reference, and it throws
+ * LEDGER_CONFLICT rather than reporting success.
+ */
+
+const sameId = (a, b) => String(a && a._id ? a._id : a) === String(b && b._id ? b._id : b);
+
+function assertSameMovement(existing, { walletId, clientId, amountKobo, kind, sign, reference }) {
+  if (!existing) return;
+  const ok = sameId(existing.wallet, walletId)
+    && sameId(existing.client, clientId)
+    && Math.abs(Number(existing.amountKobo)) === Math.abs(Number(amountKobo))
+    && existing.kind === kind
+    && Math.sign(Number(existing.amountKobo)) === sign
+    && (existing.currency || 'NGN') === 'NGN';
+  if (!ok) {
+    logger.error(`EBUPAY: LEDGER CONFLICT on ${reference}: an existing entry carries this reference `
+      + 'with a different wallet, amount, kind or direction. Nothing moved.');
+    throw Object.assign(new Error('Ledger conflict on a reused reference'), { code: 'LEDGER_CONFLICT', reference });
+  }
+}
+
+/**
+ * A reference already used for a credit: return the movement that happened,
+ * after checking it is the same movement. One function for both paths, so the
+ * rule exists once.
+ */
+async function duplicateCredit({ walletId, clientId, amountKobo, reference, kind }) {
+  const existing = await WalletEntry.findOne({ reference });
+  assertSameMovement(existing, { walletId, clientId, amountKobo, kind, sign: 1, reference });
+  logger.info(`Wallet: credit ${reference} already applied — ignoring replay`);
+  return { entry: existing, wallet: await Wallet.findById(walletId), duplicate: true };
+}
+
+/**
+ * A reference already used for a debit. A previous attempt that FAILED must
+ * not report success now: it is reported exactly as it went.
+ */
+async function duplicateDebit({ walletId, clientId, amountKobo, reference, kind }) {
+  const existing = await WalletEntry.findOne({ reference });
+  assertSameMovement(existing, { walletId, clientId, amountKobo, kind, sign: -1, reference });
+  logger.info(`Wallet: debit ${reference} already attempted — not repeating`);
+  return {
+    ok: Boolean(existing && existing.status === 'posted'),
+    entry: existing,
+    wallet: await Wallet.findById(walletId),
+    duplicate: true,
+    /* A duplicate that is not posted is an attempt still IN FLIGHT — a
+       double-tapped Pay button, or two phones on one account. Failed
+       attempts hand their reference back, so they never block a retry. */
+    reason: existing && existing.status !== 'posted' ? 'attempt_in_flight' : null,
+  };
+}
+
+/** Inside a session: write the posted row and move the balance. */
+async function creditInSession(args, session) {
+  const {
+    walletId, clientId, amountKobo, reference, kind = 'topup',
+    jobCode, channel, note, gatewayReference, source, paymentAttempt, reversalOf,
+  } = args;
+  const now = new Date();
+  const [entry] = await WalletEntry.create([{
+    wallet: walletId, client: clientId, kind,
+    amountKobo: Math.abs(amountKobo),
+    reference, jobCode, channel, note, gatewayReference,
+    currency: 'NGN', source: source || null, paymentAttempt: paymentAttempt || null,
+    reversalOf: reversalOf || null,
+    status: 'posted', postedAt: now,
+  }], { session });
+  const wallet = await Wallet.findOneAndUpdate(
+    { _id: walletId },
+    {
+      $inc: {
+        balanceKobo: Math.abs(amountKobo),
+        ...(kind === 'topup' ? { lifetimeFundedKobo: Math.abs(amountKobo) } : {}),
+      },
+    },
+    { new: true, session },
+  );
+  if (!wallet) throw Object.assign(new Error('Wallet not found'), { code: 'NO_WALLET' });
+  await WalletEntry.updateOne({ _id: entry._id }, { $set: { balanceAfterKobo: wallet.balanceKobo } }, { session });
+  entry.balanceAfterKobo = wallet.balanceKobo;
+  return { entry, wallet, duplicate: false, viaTxn: true };
+}
+
+/**
+ * CREDIT — money into the wallet. Idempotent on `reference`.
+ *
+ * Pass `session` to make the credit part of a larger transaction (a payment
+ * attempt marked paid in the same breath). Then a duplicate reference ABORTS
+ * that transaction with the duplicate-key error, and the caller decides
+ * (utils/payments/settle.js treats a matching duplicate as already applied).
+ */
+async function credit(args) {
+  assertAmount(args.amountKobo, 'credit');
+  if (!args.reference) throw Object.assign(new Error('A credit needs a reference'), { code: 'NO_REFERENCE' });
+  if (args.session) return creditInSession(args, args.session);
+  try {
+    const out = await withTxn((session) => (session ? creditInSession(args, session) : creditLegacy(args)));
+    if (out && out.viaTxn) {
+      logger.info(`EBUPAY credit ₦${koboToNaira(args.amountKobo)} (${args.kind || 'topup'}) → wallet `
+        + `${args.walletId} [${args.reference}] balance ₦${koboToNaira(out.wallet.balanceKobo)}`);
+    }
+    return out;
+  } catch (e) {
+    if (!isDuplicate(e)) throw e;
+    return duplicateCredit({ ...args, kind: args.kind || 'topup' });
+  }
+}
+
+const REFUSED = 'DEBIT_REFUSED';
+
+/** Inside a session: write the posted row and take the money, or refuse. */
+async function debitInSession(args, session) {
+  const {
+    walletId, clientId, amountKobo, reference, kind = 'payment',
+    jobCode, channel = 'ebupay', note, source, paymentAttempt,
+  } = args;
+  const now = new Date();
+  const [entry] = await WalletEntry.create([{
+    wallet: walletId, client: clientId, kind,
+    amountKobo: -Math.abs(amountKobo),
+    reference, jobCode, channel, note,
+    currency: 'NGN', source: source || 'ebupay', paymentAttempt: paymentAttempt || null,
+    status: 'posted', postedAt: now,
+  }], { session });
+  /* THE CONDITION IS THE CHECK, inside the transaction: enough money and an
+     active wallet, or nothing matches and the whole transaction aborts. */
+  const wallet = await Wallet.findOneAndUpdate(
+    { _id: walletId, status: 'active', balanceKobo: { $gte: Math.abs(amountKobo) } },
+    {
+      $inc: {
+        balanceKobo: -Math.abs(amountKobo),
+        ...(kind === 'payment' ? { lifetimeSpentKobo: Math.abs(amountKobo) } : {}),
+      },
+    },
+    { new: true, session },
+  );
+  if (!wallet) throw Object.assign(new Error('Debit refused'), { code: REFUSED });
+  await WalletEntry.updateOne({ _id: entry._id }, { $set: { balanceAfterKobo: wallet.balanceKobo } }, { session });
+  entry.balanceAfterKobo = wallet.balanceKobo;
+  return { ok: true, entry, wallet, duplicate: false, reason: null, viaTxn: true };
+}
+
+/**
+ * DEBIT — money out of the wallet. Idempotent on `reference`, and the balance
+ * condition is evaluated inside the same atomic step that takes the money.
+ * A refusal is a NORMAL outcome (`ok: false`), recorded as a failed row with
+ * its own reference so the real reference stays free for a retry.
+ */
+async function debit(args) {
+  assertAmount(args.amountKobo, 'debit');
+  if (!args.reference) throw Object.assign(new Error('A debit needs a reference'), { code: 'NO_REFERENCE' });
+  try {
+    const out = await withTxn((session) => (session ? debitInSession(args, session) : debitLegacy(args)));
+    if (out && out.viaTxn) {
+      logger.info(`EBUPAY debit ₦${koboToNaira(args.amountKobo)} (${args.kind || 'payment'}) ← wallet `
+        + `${args.walletId} [${args.reference}] balance ₦${koboToNaira(out.wallet.balanceKobo)}`);
+    }
+    return out;
+  } catch (e) {
+    if (isDuplicate(e)) {
+      return duplicateDebit({ ...args, kind: args.kind || 'payment' });
+    }
+    if (e && e.code === REFUSED) {
+      const current = await Wallet.findById(args.walletId);
+      const reason = !current ? 'wallet_missing'
+        : current.status !== 'active' ? 'frozen' : 'insufficient_funds';
+      /* The refusal is kept in the ledger, under a reference of its own, so
+         support can see the attempt and the real reference stays free. */
+      const failed = await WalletEntry.create({
+        wallet: args.walletId, client: args.clientId, kind: args.kind || 'payment',
+        amountKobo: -Math.abs(args.amountKobo),
+        reference: `${args.reference}:F:${new mongoose.Types.ObjectId()}`,
+        jobCode: args.jobCode, channel: args.channel || 'ebupay', note: args.note,
+        currency: 'NGN', source: args.source || 'ebupay',
+        status: 'failed', failureReason: reason,
+      }).catch(() => null);
+      logger.info(`EBUPAY debit REFUSED (${reason}) ₦${koboToNaira(args.amountKobo)} wallet ${args.walletId} [${args.reference}]`);
+      return { ok: false, entry: failed, wallet: current, duplicate: false, reason };
+    }
+    throw e;
+  }
+}
+
 /**
  * REVERSE a posted debit — the compensating credit for failsafe 4.
  *
@@ -339,6 +523,8 @@ async function reverse({ walletId, clientId, originalReference, note }) {
     amountKobo: Math.abs(original.amountKobo),
     reference: `REV:${originalReference}`,
     kind: 'reversal',
+    reversalOf: originalReference,
+    source: 'reversal',
     jobCode: original.jobCode,
     channel: original.channel,
     note: note || 'Payment could not be completed — returned to your balance',
@@ -411,6 +597,8 @@ async function refund({
     amountKobo: give,
     reference: `RFD:${originalReference}`,
     kind: 'refund',
+    reversalOf: originalReference,
+    source: 'admin_refund',
     jobCode: original.jobCode,
     channel: original.channel,
     note: give === most

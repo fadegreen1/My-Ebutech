@@ -12,6 +12,9 @@ const jobMessages = require('../controllers/jobMessageController');
 const notifications = require('../controllers/notificationController');
 const wallet = require('../controllers/walletController');
 const transfers = require('../controllers/transferController');
+/* THE PILOT GATE: EBUPAY is open only to EBUPAY_ALLOWED_EMAILS (Render).
+   See utils/ebupayAccess.js. Card payments are not behind it. */
+const { requireEbupay } = require('../utils/ebupayAccess');
 const { protectClient } = require('../middleware/clientAuth');
 const { uploadClientAvatar } = require('../middleware/avatarUpload');
 
@@ -210,7 +213,7 @@ const walletTopUpLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-router.get('/wallet', protectClient, wallet.getWallet);
+router.get('/wallet', protectClient, requireEbupay, wallet.getWallet);
 /* THE HISTORY, AND ITS TWO COMPANIONS.
  *
  * `/entries` takes filters (period, from/to, kind, status, a prefix search on
@@ -224,15 +227,15 @@ router.get('/wallet', protectClient, wallet.getWallet);
  * `/entries/:id` is the receipt. DECLARED AFTER `/entries`, and it has to be:
  * Express matches in order and `/wallet/entries` would otherwise be read as an
  * id by the route above it if that one carried a parameter. */
-router.get('/wallet/entries', protectClient, wallet.getEntries);
-router.get('/wallet/summary', protectClient, wallet.getSummary);
-router.get('/wallet/entries/:id', protectClient, wallet.getEntry);
-router.post('/wallet/funding-account', protectClient, walletSetupLimiter, wallet.createFundingAccount);
+router.get('/wallet/entries', protectClient, requireEbupay, wallet.getEntries);
+router.get('/wallet/summary', protectClient, requireEbupay, wallet.getSummary);
+router.get('/wallet/entries/:id', protectClient, requireEbupay, wallet.getEntry);
+router.post('/wallet/funding-account', protectClient, requireEbupay, walletSetupLimiter, wallet.createFundingAccount);
 /* The card rail. It only ever hands back a checkout URL — nothing is credited
    until Paystack's signed webhook confirms the money actually arrived — so the
    limit here is about not hammering Paystack, not about correctness. */
-router.post('/wallet/topup', protectClient, walletTopUpLimiter, wallet.startTopUp);
-router.post('/wallet/pin', protectClient, walletPinLimiter, wallet.setPin);
+router.post('/wallet/topup', protectClient, requireEbupay, walletTopUpLimiter, wallet.startTopUp);
+router.post('/wallet/pin', protectClient, requireEbupay, walletPinLimiter, wallet.setPin);
 /* FORGOT THE PIN. Asking for the link sends an email, so it gets the tightest
    budget on the wallet: a handful an hour is every honest use of it, and more
    than that is either a loop in a client or somebody using our mail server to
@@ -247,9 +250,9 @@ const walletPinResetLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-router.post('/wallet/pin/forgot', protectClient, walletPinResetLimiter, wallet.forgotPin);
-router.post('/wallet/pin/reset', protectClient, walletPinLimiter, wallet.resetPin);
-router.post('/wallet/pay', protectClient, walletPinLimiter, wallet.payJob);
+router.post('/wallet/pin/forgot', protectClient, requireEbupay, walletPinResetLimiter, wallet.forgotPin);
+router.post('/wallet/pin/reset', protectClient, requireEbupay, walletPinLimiter, wallet.resetPin);
+router.post('/wallet/pay', protectClient, requireEbupay, walletPinLimiter, wallet.payJob);
 
 /* ── PAY BY TRANSFER, INSIDE THE APP ──────────────────────────────────────
  * A one-off account number from Paystack for a top-up, a shop order or a

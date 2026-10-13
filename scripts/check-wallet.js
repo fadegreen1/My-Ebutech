@@ -742,16 +742,21 @@ async function reconciles(walletId, label) {
      * So the rule is structural and cheap to check: between `await job.save()`
      * and the end of the function there are no awaits. */
     {
+      /* The job is recorded as paid by an atomic claim now (one conditional
+         update, so two rails cannot both settle it), and `job.settledNow =
+         true` is the line after the claim succeeded. The rule is unchanged:
+         nothing after that point may await. */
       const fn = (paySrc.match(/async function settleJobAsPaid[\s\S]*?\n\}\n/) || [''])[0];
-      const afterSave = fn.slice(fn.indexOf('await job.save()') + 1);
+      const MARK = 'job.settledNow = true;';
+      const afterSave = fn.slice(fn.indexOf(MARK) + 1);
       const strays = (afterSave.match(/\bawait\b/g) || []).length;
-      check(fn.includes('await job.save()') && strays === 0,
-        'settleJobAsPaid awaits nothing after the job is saved as paid',
-        `settleJobAsPaid has ${strays} await(s) after job.save() — a throw from one of them `
-        + 'reverses the client\'s money on a job that IS paid, and EBUTECH absorbs it');
+      check(fn.includes(MARK) && /ContactInquiry\.updateOne\(\s*\{ _id: job\._id, 'payment\.status': \{ \$ne: 'paid' \} \}/.test(fn) && strays === 0,
+        'settleJobAsPaid claims the job atomically and awaits nothing after it is recorded as paid',
+        `settleJobAsPaid has ${strays} await(s) after the job is recorded as paid (or no atomic claim) — a throw `
+        + 'from one of them reverses the client\'s money on a job that IS paid, and EBUTECH absorbs it');
     }
 
-    check(/if \(isTopUpRef\) \{[\s\S]{0,600}?return;/.test(paySrc),
+    check(/if \(isTopUpRef\) \{[\s\S]{0,800}?holdForReview[\s\S]{0,200}?return '/.test(paySrc),
       'an EBUW- top-up that cannot find its wallet stops, rather than falling through to a job',
       'the webhook falls through from an unresolved top-up into job matching — '
       + 'the amount fallback there could settle a job with somebody\'s top-up');

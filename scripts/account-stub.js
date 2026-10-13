@@ -101,8 +101,22 @@ app.get('/api/client/auth/me', (q, r) => r.json({
   status: 'success',
   // Spread, never mutate: CLIENT is shared with every other route and a
   // toggled flag left on it would hand the next check a client nobody chose.
-  data: { client: UNVERIFIED ? Object.assign({}, CLIENT, { emailVerified: false }) : CLIENT },
+  data: { client: Object.assign({}, CLIENT, UNVERIFIED ? { emailVerified: false } : {}, { features: Object.assign({}, FEATURES) }) },
 }));
+/* THE PILOT GATE (utils/ebupayAccess.js): which of EBUPAY and Pay with
+   Transfer this client is offered, exactly as the real /me sends it.
+     /__features/on       both (the owner during the pilot)
+     /__features/off      neither (everybody else during the pilot)
+     /__features/ebupay   EBUPAY, but Paystack has not switched transfers on */
+let FEATURES = { ebupay: true, payByTransfer: true };
+const { EBUPAY_OFF, TRANSFER_OFF } = require('../utils/ebupayAccess');
+app.all('/__features/:state', (q, r) => {
+  const st = q.params.state;
+  FEATURES = st === 'off' ? { ebupay: false, payByTransfer: false }
+    : st === 'ebupay' ? { ebupay: true, payByTransfer: false }
+      : { ebupay: true, payByTransfer: true };
+  r.json({ ok: true, features: FEATURES });
+});
 // The shape utils/travelEstimate.js emits: derived numbers and a ready-made
 // line, and NO coordinates in either direction. If a coordinate ever appears
 // here, scripts/check-eta.js is measuring the wrong thing.
@@ -405,6 +419,14 @@ const WALLET_ENTRIES_0 = [
     reference: 'RFD:JOB:EBU-BILL01', at: '2026-08-31T11:00:00.000Z' },
 ];
 let WALLET_ENTRIES = WALLET_ENTRIES_0.slice();
+/* The real routes put requireEbupay in front of every wallet route and of
+   paying an order from EBUPAY; so does this. */
+app.use((q, r, next) => {
+  if (!FEATURES.ebupay && (/^\/api\/client\/wallet/.test(q.path) || /\/pay-wallet$/.test(q.path))) {
+    return r.status(403).json(EBUPAY_OFF);
+  }
+  return next();
+});
 app.get('/api/client/wallet', (q, r) => r.json({ status: 'success', data: WALLET }));
 
 /* THE HISTORY, WITH ITS FILTERS — the same shape the real route answers.
@@ -914,29 +936,39 @@ app.all('/__shop/:state/:arg?', (q, r) => {
 });
 
 /* ── PAY BY TRANSFER, INSIDE THE APP ─────────────────────────────────────
-   The real controller's view and words (transferController._sessionView), so
-   the page both clients draw is the one the server will send. The money
-   rules are proven against the real controller in scripts/check-transfers.js;
-   this exists so the SCREENS can be driven through every outcome:
-     /__transfer/confirming   Paystack has it and is confirming
-     /__transfer/exact        the right amount arrived
-     /__transfer/over         ₦5,000 more than asked
-     /__transfer/under        ₦5,000 less than asked
-     /__transfer/failed       Paystack refused it and is returning it
+   The REAL view and words (utils/payments/attempts.viewFor) and the REAL
+   decision about where money goes (utils/payments/settle.decide), so the
+   page both clients draw is the one the server will send. The money rules
+   are proven against the real modules and a real database in
+   scripts/check-payments-core.js; this exists so the SCREENS can be driven
+   through every state:
+     /__transfer/starting     the next start answers 202 `initiating`
+     /__transfer/confirming   Paystack has it and is confirming (processing)
+     /__transfer/exact        the right amount arrived (paid)
+     /__transfer/over         ₦5,000 more than asked (held for review)
+     /__transfer/under        ₦5,000 less than asked (held for review)
+     /__transfer/refused      Paystack refused a wrong-amount transfer
+                              (bank.transfer.rejected: still pending)
+     /__transfer/failed       Paystack failed the charge (rejected)
      /__transfer/expired      the account lapsed with nothing received
+     /__transfer/refunding    staff asked Paystack to refund it
+     /__transfer/refunded     Paystack processed the refund
      /__transfer/off          Paystack's transfer rail unavailable (503)
      /__transfer/on | reset
    Each applies to the most recent transfer. */
-const transferViews = require('../controllers/transferController');
+const { viewFor: tView, newReference: tRef } = require('../utils/payments/attempts');
+const { decide: tDecide } = require('../utils/payments/settle');
 let TRANSFERS = [];
 let TRANSFER_RAIL = true;
-const tView = (t) => transferViews._sessionView(t);
+let NEXT_STARTING = false;
 const findTransfer = (ref) => TRANSFERS.filter((t) => t.reference === String(ref || '').toUpperCase())[0];
+const giveTransferAccount = (t) => {
+  t.status = 'pending';
+  t.account = { bank: 'Wema Bank', accountName: 'EBUTECH CHECKOUT', accountNumber: '9912345678' };
+  t.expiresAt = new Date(Date.now() + 30 * 60000);
+};
 app.post('/api/client/transfers', (q, r) => {
-  if (!TRANSFER_RAIL) {
-    return r.status(503).json({ status: 'fail', code: 'TRANSFER_UNAVAILABLE',
-      message: 'Paying by transfer is not available right now. You can pay by card instead.' });
-  }
+  if (!FEATURES.payByTransfer || !TRANSFER_RAIL) return r.status(503).json(TRANSFER_OFF);
   const b = q.body || {};
   let target; let kobo;
   if (b.purpose === 'wallet') {
@@ -955,67 +987,75 @@ app.post('/api/client/transfers', (q, r) => {
   } else {
     return r.status(400).json({ status: 'fail', message: 'Say what the transfer is for.' });
   }
+  // The same open account again, as the real server does (openKey).
   const live = TRANSFERS.filter((t) => t.purpose === b.purpose && t.target === target && t.expectedKobo === kobo
-    && t.status === 'awaiting' && t.expiresAt > Date.now() + 180000)[0];
-  if (live) return r.json({ status: 'success', data: tView(live) });
+    && (t.status === 'initiating' || (t.status === 'pending' && t.expiresAt > Date.now() + 180000)))[0];
+  if (live) return r.status(live.status === 'initiating' ? 202 : 200).json({ status: 'success', data: tView(live) });
   const t = {
-    _id: 't' + TRANSFERS.length, reference: transferViews._newReference(), client: 'c1',
-    purpose: b.purpose, target, expectedKobo: kobo, receivedKobo: 0, walletKobo: 0,
-    account: { bank: 'Wema Bank', accountName: 'EBUTECH CHECKOUT', accountNumber: '9912 345 678'.replace(/\s/g, '') },
-    expiresAt: new Date(Date.now() + 30 * 60000), status: 'awaiting', note: '', createdAt: new Date(), history: [],
+    _id: 't' + TRANSFERS.length, reference: tRef('EBUT'), client: 'c1', source: 'transfer',
+    purpose: b.purpose, target, expectedKobo: kobo, receivedKobo: 0,
+    settlement: { state: 'none', appliedKobo: 0, walletKobo: 0, heldKobo: 0, refundedKobo: 0 },
+    account: { bank: '', accountName: '', accountNumber: '' }, expiresAt: null,
+    status: 'initiating', note: '', createdAt: new Date(), history: [],
   };
+  if (NEXT_STARTING) { NEXT_STARTING = false; t.startedAt = Date.now(); } else giveTransferAccount(t);
   TRANSFERS.unshift(t);
-  r.status(201).json({ status: 'success', data: tView(t) });
+  r.status(t.status === 'initiating' ? 202 : 201).json({ status: 'success', data: tView(t) });
 });
 app.get('/api/client/transfers/:ref', (q, r) => {
   const t = findTransfer(q.params.ref);
   if (!t) return r.status(404).json({ status: 'fail', message: 'We could not find that payment.' });
-  if (t.status === 'awaiting' && new Date(t.expiresAt).getTime() < Date.now()) t.status = 'expired';
+  // An `initiating` account appears a few seconds later, as Paystack's does.
+  if (t.status === 'initiating' && t.startedAt && Date.now() - t.startedAt > 4000) giveTransferAccount(t);
+  if (t.status === 'pending' && t.expiresAt && new Date(t.expiresAt).getTime() < Date.now()) t.status = 'expired';
   r.json({ status: 'success', data: tView(t) });
 });
 app.all('/__transfer/:state', (q, r) => {
   const st = q.params.state;
-  if (st === 'reset') { TRANSFERS = []; TRANSFER_RAIL = true; return r.json({ ok: true }); }
+  if (st === 'reset') { TRANSFERS = []; TRANSFER_RAIL = true; NEXT_STARTING = false; return r.json({ ok: true }); }
   if (st === 'off') { TRANSFER_RAIL = false; return r.json({ ok: true }); }
   if (st === 'on') { TRANSFER_RAIL = true; return r.json({ ok: true }); }
+  if (st === 'starting') { NEXT_STARTING = true; return r.json({ ok: true }); }
   const t = TRANSFERS[0];
   if (!t) return r.status(404).json({ ok: false, why: 'no transfer yet' });
-  const nf = (k) => '₦' + Math.round(k / 100).toLocaleString('en-NG');
-  const what = t.purpose === 'order' ? 'order' : 'booking';
-  if (st === 'confirming') t.status = 'confirming';
-  if (st === 'failed') t.status = 'failed';
+  if (st === 'confirming') t.status = 'processing';
+  if (st === 'refused') { t.status = 'pending'; t.providerNotice = { code: 'TRANSFER_REJECTED', at: new Date(), count: 1 }; }
+  if (st === 'failed') t.status = 'rejected';
   if (st === 'expired') { t.status = 'expired'; t.expiresAt = new Date(Date.now() - 60000); }
+  if (st === 'refunding') {
+    t.status = 'refund_pending';
+    t.refund = { amountKobo: t.settlement.heldKobo || t.receivedKobo, status: 'pending' };
+  }
+  if (st === 'refunded') {
+    t.status = 'refunded';
+    const amt = (t.refund && t.refund.amountKobo) || t.settlement.heldKobo || t.receivedKobo;
+    t.refund = Object.assign({}, t.refund, { amountKobo: amt, status: 'processed' });
+    t.settlement.refundedKobo = amt; t.settlement.heldKobo = 0; t.settlement.state = 'refunded';
+  }
   if (st === 'exact' || st === 'over' || st === 'under') {
     // ₦5,000 either way, or a fifth of a small amount, so a short top-up is never zero.
     const delta = Math.min(500000, Math.round(t.expectedKobo / 500) * 100);
     const got = t.expectedKobo + (st === 'over' ? delta : st === 'under' ? -delta : 0);
+    const o = t.purpose === 'order' ? findOrder(t.target) : null;
+    const bill = t.purpose === 'wallet' ? null : {
+      exists: true, dueKobo: t.expectedKobo, paid: !!(o && o.payment.status === 'paid'), paidByThis: false, payable: true,
+    };
+    // The default policy (PAYMENT_SURPLUS_POLICY=review): unapplied money is held.
+    const plan = tDecide({ purpose: t.purpose, expectedKobo: t.expectedKobo, receivedKobo: got, currency: 'NGN', bill, mayCredit: false });
     t.receivedKobo = got;
-    t.status = st === 'exact' ? 'confirmed' : st === 'over' ? 'overpaid' : 'underpaid';
-    if (t.purpose === 'wallet') {
-      t.walletKobo = got;
-      t.note = st === 'exact' ? `${nf(got)} is in your EBUPAY.`
-        : `You sent ${nf(got)}, ${st === 'over' ? 'more' : 'less'} than the ${nf(t.expectedKobo)} you chose. `
-          + `${st === 'over' ? 'All' : 'The'} ${nf(got)} ${st === 'over' ? 'is' : 'you sent is'} in your EBUPAY.`;
-    } else if (st === 'under') {
-      t.walletKobo = got;
-      t.note = `You sent ${nf(got)}, ${nf(delta)} less than this ${what} costs (${nf(t.expectedKobo)}). `
-        + `The ${nf(got)} is in your EBUPAY: add the difference there and pay the ${what} from EBUPAY.`;
-    } else {
-      t.walletKobo = st === 'over' ? delta : 0;
-      t.note = st === 'over'
-        ? `You sent ${nf(got)}, ${nf(delta)} more than this ${what} cost. The ${what} is paid and the ${nf(delta)} is in your EBUPAY.`
-        : `Your transfer of ${nf(got)} is confirmed.`;
-      if (t.purpose === 'order') {
-        const o = findOrder(t.target);
-        if (o && o.status === 'pending_payment') {
-          o.status = 'paid';
-          o.payment = Object.assign({}, o.payment, { status: 'paid', channel: 'bank_transfer', paidAt: new Date().toISOString(), checkoutUrl: null });
-          o.expiresAt = null;
-          o.history.push({ status: 'paid', at: new Date().toISOString(), note: 'Paid' });
-        }
-      }
+    t.note = plan.note;
+    t.settlement = {
+      state: plan.heldKobo > 0 ? 'held' : (plan.walletKobo > 0 && !plan.applyKobo ? 'credited' : 'applied'),
+      appliedKobo: plan.applyKobo || 0, walletKobo: plan.walletKobo, heldKobo: plan.heldKobo, refundedKobo: 0,
+    };
+    t.status = plan.heldKobo > 0 ? 'review_required' : 'paid';
+    if (plan.walletKobo) { WALLET.balanceKobo += plan.walletKobo; WALLET.balance = Math.round(WALLET.balanceKobo / 100); }
+    if (o && plan.applyKobo > 0 && o.status === 'pending_payment') {
+      o.status = 'paid';
+      o.payment = Object.assign({}, o.payment, { status: 'paid', channel: 'bank_transfer', paidAt: new Date().toISOString(), checkoutUrl: null });
+      o.expiresAt = null;
+      o.history.push({ status: 'paid', at: new Date().toISOString(), note: 'Paid' });
     }
-    if (t.walletKobo) { WALLET.balanceKobo += t.walletKobo; WALLET.balance = Math.round(WALLET.balanceKobo / 100); }
   }
   r.json({ ok: true, transfer: tView(t) });
 });

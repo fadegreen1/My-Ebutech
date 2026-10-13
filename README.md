@@ -2054,6 +2054,12 @@ EMAIL_FROM=EBUTECH Global Hub <no-reply@ebutechhub.com>
 ADMIN_EMAIL=ebutechglobalhubinnovation@gmail.com
 
 ALLOWED_ORIGINS=http://localhost:5000,https://www.ebutechhub.com
+
+# Payments (docs/PAYMENTS-RUNBOOK.md). Test keys only, locally.
+PAYSTACK_SECRET_KEY=sk_test_...
+EBUPAY_ALLOWED_EMAILS=you@example.com   # unset = nobody, * = everyone
+PAYSTACK_TRANSFER_ENABLED=false         # true only after Paystack activates Pay with Transfer
+PAYMENT_SURPLUS_POLICY=review           # review (default) or wallet
 ```
 
 > **Gmail App Password**: Go to Google Account → Security → 2-Step Verification → App Passwords. Generate one for "Mail".
@@ -2264,17 +2270,39 @@ mail hop cannot make the route look broken. Proven by
 | GET | `/api/admin/shop/orders` | admin, sub-admin | orders, `?status=` |
 | PATCH | `/api/admin/shop/orders/:number` | admin, sub-admin | move it on; cancel is admin only |
 
-### In-app transfer (`/api/client/transfers`)
+### In-app transfer (`/api/client/transfers`) and the payments core
 
 | Method | Route | Who | What |
 |---|---|---|---|
-| POST | `/api/client/transfers` | client | a one-off Paystack account for `{ purpose: 'wallet', amount }`, `{ purpose: 'order', order }` or `{ purpose: 'job', code }`; 503 `TRANSFER_UNAVAILABLE` when the rail is off |
-| GET | `/api/client/transfers/:ref` | client | where it is (`?check=1` asks Paystack now); 404 if not yours |
+| POST | `/api/client/transfers` | client on the pilot | a one-off Paystack account for `{ purpose: 'wallet', amount }`, `{ purpose: 'order', order }` or `{ purpose: 'job', code }`; 201 live, 200 the same open account, 202 still being made; 503 `TRANSFER_UNAVAILABLE` when the rail is off or the client is not on the pilot |
+| GET | `/api/client/transfers/:ref` | client | where it is (`EBUT-` or `EBUX-`; `?check=1` asks Paystack now); 404 if not yours |
+| GET | `/api/admin/payments/health` | admin, sub-admin | transactions, channel, pilot size, held, refunds, webhook failures, last sweep |
+| GET | `/api/admin/payments/attempts` | admin, sub-admin | the review queue, `?status=attention` |
+| GET | `/api/admin/payments/attempts/:ref` | admin, sub-admin | one payment, with its history |
+| POST | `/api/admin/payments/attempts/:ref/credit-wallet` | admin | held money to the client's EBUPAY (`RVW:<ref>`, once) |
+| POST | `/api/admin/payments/attempts/:ref/refund` | admin | ask Paystack to refund held money |
+| POST | `/api/admin/payments/attempts/:ref/manual-refund` | admin | record a refund made outside Paystack |
+| POST | `/api/admin/payments/reconcile` | admin | run one reconciliation sweep now |
 
-Settled by the `charge.success` webhook (an `EBUT-` reference, matched first)
-or by the page's own check, once. See `docs/BACKEND-REQUESTS.md` NEW-38 and
-`scripts/check-transfers.js`. **Paystack support must switch on Pay with
-Transfer for the business**; until then both clients offer the card.
+**THE PILOT.** EBUPAY and Pay with Transfer are off for everybody but
+`EBUPAY_ALLOWED_EMAILS` (Render; unset is nobody, `*` is everyone), and
+transfers also need `PAYSTACK_TRANSFER_ENABLED=true` after Paystack activates
+the channel. Clients read it as `client.features`. Card payments are untouched.
+
+**ONLY VERIFIED MONEY MOVES, ONCE.** A transfer is verified with Paystack and
+applied by `utils/payments/settle.js` under a claim, so the webhook, the page
+and the minute sweep can never apply it twice. The webhook stores each event
+before answering 200 and retries it with backoff. Money that does not fit (a
+different amount, a bill paid another way, a cancelled booking, another
+currency, nothing to match, on card as well as transfer) is **held for a
+person** with an alert, never guessed and never refunded by code.
+
+Everything about running it, including the Render settings, the Paystack
+dashboard, how to decide a held payment and the test plans, is in
+**`docs/PAYMENTS-RUNBOOK.md`**. Contract: `docs/BACKEND-REQUESTS.md` NEW-41.
+Checks: `scripts/check-payments-core.js` (real replica set),
+`scripts/verify-payments-core.js` (ten planted money bugs),
+`scripts/check-transfers.js` (no database).
 
 ### Admin Endpoints (require JWT)
 

@@ -78,6 +78,17 @@ const entrySchema = new mongoose.Schema(
     failureReason: String,
 
     jobCode: { type: String, index: true },
+    /* NGN, stored on every row rather than assumed, so a duplicate can be
+       checked against what was asked (utils/wallet.js credit/debit). Rows
+       written before this field read as NGN, which is all EBUPAY has held. */
+    currency: { type: String, default: 'NGN', enum: ['NGN'] },
+    /* Where the money came from or went, for the audit: 'paystack_transfer',
+       'paystack_card', 'paystack_dva', 'ebupay', 'admin_review', … */
+    source: { type: String, default: null },
+    /* The payment attempt this movement settles, when there is one. */
+    paymentAttempt: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentAttempt', default: null },
+    /* For a reversal or a refund: the reference of the entry it compensates. */
+    reversalOf: { type: String, default: null },
     channel: String,          // 'bank_transfer', 'ebupay', …
     note: String,             // human-readable, shown to the client
     gatewayReference: String, // Paystack's own reference, for reconciliation

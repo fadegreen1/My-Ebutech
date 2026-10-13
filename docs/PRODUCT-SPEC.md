@@ -765,21 +765,35 @@ no arrival code, and an order's states mean nothing on a booking.
   (`GET /api/shop/promo`). The Shop itself has a row on Home above Browse,
   always drawn.
 
-## 9c. Paying by transfer inside the app (no payment links) — **BUILT**
+## 9c. Paying by transfer inside the app (no payment links) — **BUILT, in pilot**
 
 Nobody is sent to a payment link to pay EBUTECH, because a link is what a
 scammer copies into an email. For a top-up, a shop order or a booking's bill,
 the server asks Paystack for a **one-off account number for exactly that
 payment** and both clients draw it on a page of their own (app
 `transfer/[ref]`, web `#/transfer/<ref>`): bank, number to copy, name,
-amount, a countdown, and "I have sent it". The page reports what Paystack
-says, in words the server writes once: waiting, confirming, confirmed, more
-than asked (paid, the rest in EBUPAY), less than asked (nothing paid, all of
-it in EBUPAY), paid another way meanwhile (all of it in EBUPAY), refused
-(returned to the sender's bank by Paystack), expired (do not send to it).
-Settlement happens once, from the webhook or the page's own check, whichever
-is first. The card remains, last, on Paystack's card page. Contract:
-`docs/BACKEND-REQUESTS.md` NEW-38.
+amount, a countdown, and "I have sent it". The card remains on Paystack's
+card page, for everybody.
+
+**A pilot, switched in Render.** EBUPAY and Pay with Transfer are offered only
+to `EBUPAY_ALLOWED_EMAILS` (the owner first), and transfers also wait for
+Paystack to activate the channel (`PAYSTACK_TRANSFER_ENABLED`). Both clients
+read `client.features` and fail closed; the server refuses anyway.
+
+**Only Paystack's verified word moves money, once.** Each attempt is a
+`PaymentAttempt` with nine states (initiating, pending, processing, paid,
+review_required, rejected, expired, refund_pending, refunded), every move a
+conditional update. A countdown, a button or the page itself is never proof of
+payment. Paystack refuses and refunds a wrong amount (`bank.transfer.rejected`),
+the excess of a repeat transfer and a late transfer, so nobody is promised
+that such money becomes EBUPAY money; anything verified that does not fit the
+bill exactly, on card or transfer, is **held for EBUTECH staff**, who credit it
+to EBUPAY or refund it through Paystack. Nothing refunds on its own.
+
+**Kept before it is acknowledged.** Every signed Paystack event is stored, then
+answered 200, then processed with retries; a minute sweep catches what the
+webhook and the page missed. The operating manual is
+`docs/PAYMENTS-RUNBOOK.md`; the contract is `docs/BACKEND-REQUESTS.md` NEW-41.
 
 ## 10. Architecture — one backend, two clients
 

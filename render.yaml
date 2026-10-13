@@ -64,6 +64,20 @@ services:
         sync: false
       - key: PAYSTACK_PREFERRED_BANK
         value: wema-bank
+      # THE EBUPAY / PAY WITH TRANSFER PILOT (docs/PAYMENTS-RUNBOOK.md).
+      # Comma list of verified client emails allowed EBUPAY and transfers.
+      # Unset = nobody (fails closed); "*" = everyone. Set it in the
+      # dashboard (pilot: the owner's own address).
+      - key: EBUPAY_ALLOWED_EMAILS
+        sync: false
+      # "true" only after Paystack support confirms Pay with Transfer is
+      # active on the business. Until then clients are offered the card.
+      - key: PAYSTACK_TRANSFER_ENABLED
+        value: "false"
+      # review (default): money that does not fit the bill is held for staff.
+      # wallet: it goes to the payer's EBUPAY (pilot clients only).
+      - key: PAYMENT_SURPLUS_POLICY
+        value: review
       # Worker payout tuning (confidential formula weights are in code; these
       # two are safe knobs). Override in the dashboard if needed.
       - key: PAYOUT_BASE_SHARE

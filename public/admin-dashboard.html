@@ -59,6 +59,13 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20"/><circle cx="17.5" cy="14.5" r="1.5"/></svg>
         EBUPAY
       </button>
+      <!-- Money that could not be applied on its own: held, never guessed,
+           decided here (docs/PAYMENTS-RUNBOOK.md). Alert emails link to
+           #payments. -->
+      <button class="nav-item" data-tab="payments">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        Payments review
+      </button>
       <!-- The EBUTECH shop: the solar tank and whatever EBUTECH makes next. -->
       <button class="nav-item" data-tab="shop">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
@@ -285,6 +292,43 @@
             <button class="btn-ghost" id="walletDetailClose" type="button">Close</button>
           </div>
           <div class="panel-card-body" id="walletDetailBody"></div>
+        </div>
+      </div>
+
+      <!-- ══ PAYMENTS REVIEW TAB ═════════════════════════════════════════
+           What the machinery says about itself, then the payments a person
+           must decide. A decision is made from the payment's own page, with a
+           reason, once (controllers/adminPaymentsController.js).
+           ═══════════════════════════════════════════════════════════════ -->
+      <div class="tab-panel" id="tab-payments">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Payments review</h2>
+            <div class="toolbar">
+              <select id="paymentsFilter" onchange="loadPayments()">
+                <option value="attention">Needs a person</option>
+                <option value="review_required">Held for review</option>
+                <option value="refund_pending">Refund on its way</option>
+                <option value="pending">Waiting for a transfer</option>
+                <option value="paid">Paid</option>
+                <option value="refunded">Refunded</option>
+                <option value="rejected">Not completed</option>
+                <option value="expired">Expired</option>
+              </select>
+              <button class="btn btn-sm btn-secondary" type="button" onclick="loadPayments()">Refresh</button>
+            </div>
+          </div>
+          <div style="padding:0 22px 14px;" id="paymentsHealth"></div>
+          <div class="panel-card-body" id="paymentsTableWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading payments…</span></div>
+          </div>
+        </div>
+        <div class="panel-card" id="paymentDetailCard" style="display:none;margin-top:18px;">
+          <div class="panel-card-header">
+            <h2 id="paymentDetailName">Payment</h2>
+            <button class="btn-ghost" type="button" onclick="document.getElementById('paymentDetailCard').style.display='none'">Close</button>
+          </div>
+          <div class="panel-card-body" id="paymentDetailBody"></div>
         </div>
       </div>
 

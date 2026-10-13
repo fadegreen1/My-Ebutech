@@ -188,6 +188,43 @@ app.patch('/api/admin/shop/orders/:number', (q, r) => {
   r.json(ok(o));
 });
 
+/* ── PAYMENTS REVIEW (controllers/adminPaymentsController.js) ─────────────
+   The shapes adminView and health send, so the tab can be drawn. */
+const PAY_ROWS = [
+  { id: 'p1', reference: 'EBUT-K7M2QPA3XC9D', source: 'transfer', channel: 'bank_transfer', purpose: 'order', target: 'EBS-WAITPY',
+    client: 'c1', status: 'review_required', expectedNaira: 98000, receivedNaira: 103000, receivedCurrency: 'NGN',
+    appliedNaira: 98000, walletNaira: 0, heldNaira: 5000, refundedNaira: 0, providerTransactionId: '4412093', providerReference: null,
+    providerStatus: 'success', account: { bank: 'Wema Bank', accountNumber: '******5678' }, expiresAt: '2026-10-13T08:30:00Z',
+    review: { code: 'OVERPAID', reason: 'OVERPAID: asked ₦98,000, received ₦103,000, bill ₦98,000', openedAt: '2026-10-13T08:10:00Z' },
+    refund: null, notice: null, error: null, reconcile: { attempts: 2 },
+    history: [{ from: '', to: 'initiating', at: '2026-10-13T08:00:00Z', by: 'client', note: '' },
+      { from: 'initiating', to: 'pending', at: '2026-10-13T08:00:02Z', by: 'system', note: 'account issued' },
+      { from: 'pending', to: 'review_required', at: '2026-10-13T08:10:00Z', by: 'webhook', note: 'OVERPAID' }],
+    createdAt: '2026-10-13T08:00:00Z', updatedAt: '2026-10-13T08:10:00Z' },
+  { id: 'p2', reference: 'EBUX-B3T9WQ2HJK7N', source: 'card_webhook', channel: 'card', purpose: 'job', target: 'EBU-BILL01',
+    client: null, status: 'review_required', expectedNaira: 25000, receivedNaira: 25000, receivedCurrency: 'NGN',
+    appliedNaira: 0, walletNaira: 0, heldNaira: 25000, refundedNaira: 0, providerTransactionId: '4412110', providerReference: 'EBU-BILL01-LQ2',
+    providerStatus: 'success', account: null, expiresAt: null,
+    review: { code: 'PAID_ELSEWHERE', reason: 'Booking EBU-BILL01 was already paid', openedAt: '2026-10-13T09:00:00Z' },
+    refund: null, notice: null, error: null, reconcile: null,
+    history: [{ from: '', to: 'review_required', at: '2026-10-13T09:00:00Z', by: 'webhook', note: 'PAID_ELSEWHERE' }],
+    createdAt: '2026-10-13T09:00:00Z', updatedAt: '2026-10-13T09:00:00Z' },
+];
+app.get('/api/admin/payments/health', (q, r) => r.json(ok({
+  transactions: 'working', transferChannel: 'off', ebupayAccess: '1 address', surplusPolicy: 'review',
+  needsReview: PAY_ROWS.filter((x) => x.status === 'review_required').length, refundsPending: 0,
+  stuckStarting: 0, webhookEventsFailed: 0, webhookEventsDead: 0, lastSweep: { at: '2026-10-13T09:05:00Z' },
+})));
+app.get('/api/admin/payments/attempts', (q, r) => {
+  const st = String(q.query.status || 'attention');
+  const rows = PAY_ROWS.filter((x) => (st === 'attention' ? ['review_required', 'refund_pending'].includes(x.status) : x.status === st));
+  r.json(ok({ attempts: rows }));
+});
+app.get('/api/admin/payments/attempts/:ref', (q, r) => {
+  const a = PAY_ROWS.find((x) => x.reference === q.params.ref);
+  return a ? r.json(ok({ attempt: a })) : r.status(404).json({ status: 'fail', message: 'No payment with that reference.' });
+});
+
 app.all(/^\/api\/.*/, (q, r) => r.json(ok([], { total: 0, page: 1, pages: 1 })));
 
 app.get('/admin/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-dashboard.html')));

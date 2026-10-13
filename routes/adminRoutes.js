@@ -17,6 +17,7 @@ const workerPayoutAccount = require('../controllers/workerPayoutAccountControlle
 const workerRecord = require('../controllers/workerRecordController');
 const applicationController = require('../controllers/professionalApplicationController');
 const adminWalletController = require('../controllers/adminWalletController');
+const adminPayments = require('../controllers/adminPaymentsController');
 const paymentController = require('../controllers/paymentController');
 const jobIssueController = require('../controllers/jobIssueController');
 const paymentRequestController = require('../controllers/paymentRequestController');
@@ -270,6 +271,19 @@ router.delete('/services/:id', protect, restrictTo('admin'), serviceCatalogContr
 router.get('/wallets', protect, adminWalletController.search);
 router.get('/wallets/:clientId', protect, adminWalletController.detail);
 router.post('/wallets/:clientId/refund', protect, restrictTo('admin'), adminWalletController.refund);
+
+/* ── PAYMENTS REVIEW ─────────────────────────────────────────────────────────
+   Money that could not be applied automatically is held, never dropped, and
+   decided here (controllers/adminPaymentsController.js). Reading is support
+   work; deciding moves money, so it is the main admin's, like the refund
+   above. */
+router.get('/payments/health', protect, adminPayments.health);
+router.get('/payments/attempts', protect, adminPayments.list);
+router.get('/payments/attempts/:ref', protect, adminPayments.detail);
+router.post('/payments/attempts/:ref/credit-wallet', protect, restrictTo('admin'), adminPayments.creditWallet);
+router.post('/payments/attempts/:ref/refund', protect, restrictTo('admin'), adminPayments.refund);
+router.post('/payments/attempts/:ref/manual-refund', protect, restrictTo('admin'), adminPayments.manualRefund);
+router.post('/payments/reconcile', protect, restrictTo('admin'), adminPayments.reconcileNow);
 
 /* ── THE SHOP ────────────────────────────────────────────────────────────────
    EBUTECH's own products and the orders for them. The CATALOGUE is the main

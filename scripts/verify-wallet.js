@@ -77,27 +77,31 @@ const FAULTS = [
      so a retried webhook credits twice and a double tap charges twice. */
   ['a duplicate reference re-running the movement',
     'engine',
-    `      const existing = await WalletEntry.findOne({ reference });
-      logger.info(\`Wallet: credit \${reference} already applied — ignoring replay\`);
-      return { entry: existing, wallet: await Wallet.findById(walletId), duplicate: true };`,
-    `      entry = await WalletEntry.create({
-        wallet: walletId, client: clientId, kind,
-        amountKobo: Math.abs(amountKobo),
-        reference: reference + ':' + Date.now() + Math.random(),
-        jobCode, channel, note, gatewayReference, status: 'pending',
-      });`],
+    `    if (isDuplicate(e)) {
+      return duplicateCredit({ walletId, clientId, amountKobo, reference, kind });
+    }
+    throw e;`,
+    `    if (!isDuplicate(e)) throw e;
+    entry = await WalletEntry.create({
+      wallet: walletId, client: clientId, kind,
+      amountKobo: Math.abs(amountKobo),
+      reference: reference + ':' + Date.now() + Math.random(),
+      jobCode, channel, note, gatewayReference, status: 'pending',
+    });`],
 
   /* A previously FAILED attempt reported as success on retry — the job would
      settle without the money having moved. */
   ['a failed attempt reported as paid when retried',
     'engine',
-    `        ok: Boolean(existing && existing.status === 'posted'),`,
-    `        ok: true,`],
+    `    ok: Boolean(existing && existing.status === 'posted'),`,
+    `    ok: true,`],
 
   /* Reversing something that never posted, which mints money. */
   ['a never-posted debit allowed to be reversed',
     'engine',
-    `  if (original.status !== 'posted') {`, `  if (false) {`],
+    `  if (original.status !== 'posted') {
+    // Never moved, so there is nothing to give back.`, `  if (false) {
+    // Never moved, so there is nothing to give back.`],
 
   /* The amount guards removed, so kobo-for-naira mistakes and NaN sail past. */
   ['the amount guards removed',
@@ -122,7 +126,7 @@ const FAULTS = [
      stop being about one file. */
   ['an unresolved top-up falling through into job matching',
     'webhook',
-    `      if (isTopUpRef) {`, `      if (false) {`],
+    `    if (isTopUpRef) {`, `    if (false) {`],
 
   /* AN AWAIT AFTER THE JOB IS SAVED AS PAID, which inverts failsafe 4: a slow
      SMTP timeout on a job that really settled hands the client their money
@@ -133,13 +137,20 @@ const FAULTS = [
      land in settleJobAsPaid specifically. */
   ['something awaited after the job is settled',
     'webhook',
-    `  await job.save();
+    `  job.settledNow = true;
 
   /* THE WORKER'S JOB COUNT, HERE AND NOWHERE ELSE.`,
-    `  await job.save();
+    `  job.settledNow = true;
   await Promise.resolve();
 
   /* THE WORKER'S JOB COUNT, HERE AND NOWHERE ELSE.`],
+
+  /* THE CLAIM UNDONE: read, check, save again. Two rails settling one job at
+     the same moment both win, and the second payment is absorbed. */
+  ['the atomic job claim replaced by a plain update',
+    'webhook',
+    `    { _id: job._id, 'payment.status': { $ne: 'paid' } },`,
+    `    { _id: job._id },`],
 ];
 
 const original = {};

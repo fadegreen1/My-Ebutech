@@ -1525,6 +1525,29 @@ const sendShopOrderAdminEmail = async ({ order, adminUrl }) => {
   logger.info(`Shop admin alert sent for ${order.number}`);
 };
 
+/**
+ * PAYMENTS NEED A PERSON. Sent to ADMIN_EMAIL when money arrived that could
+ * not be applied automatically (a different amount, a bill already paid
+ * another way, a payment nobody can match), when a webhook keeps failing, or
+ * when a wallet's balance and its ledger disagree. Says what and where to
+ * look; never an account number, never a secret.
+ */
+const sendPaymentsAlertEmail = async ({ title, lines = [], adminUrl }) => {
+  if (!process.env.ADMIN_EMAIL) return;
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#b54708;text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Payments need attention</p>
+    <h1 style="margin:0 0 14px;font-size:21px;font-weight:700;color:${COLOR.text};font-family:${FONT_STACK};">${esc(title)}</h1>
+    <p style="margin:0 0 12px;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">${lines.map(esc).join('<br>')}</p>
+    ${adminUrl ? emailButton({ href: adminUrl, label: 'Open payments review' }) : ''}`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: process.env.ADMIN_EMAIL,
+    subject: `Payments: ${title}`,
+    html: emailShell({ preheader: title, bodyHtml }),
+    text: `${title}\n\n${lines.join('\n')}\n` + (adminUrl ? `\nReview: ${adminUrl}\n` : ''),
+  });
+};
+
 /* ══════════════════════════════════════════════════════════════════════
    WORKER — payout being processed / paid (amount shown in USD, like X)
    ══════════════════════════════════════════════════════════════════════ */
@@ -1807,6 +1830,7 @@ module.exports = {
   sendClientPaymentReceiptEmail,
   sendShopOrderPaidEmail,
   sendShopOrderAdminEmail,
+  sendPaymentsAlertEmail,
   sendWorkerPayoutEmail,
   sendPayoutAccountChangedEmail,
   sendClientAdditionalChargeEmail,

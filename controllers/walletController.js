@@ -851,8 +851,9 @@ exports.payJob = async (req, res, next) => {
           so the receipt number, the worker's job count, the emails and the
           push notifications are identical however the client paid. Two settle
           paths is two chances to forget one of them. */
+    let settled;
     try {
-      await settleJobAsPaid(job, {
+      settled = await settleJobAsPaid(job, {
         channel: 'ebupay',
         gatewayReference: reference,
         req,
@@ -872,6 +873,25 @@ exports.payJob = async (req, res, next) => {
       return res.status(500).json({
         status: 'fail',
         message: 'We could not complete that payment. Your balance has not been charged.',
+      });
+    }
+
+    /* PAID ANOTHER WAY IN THE MEANTIME. Between step 2 and the claim a card or
+       a transfer settled this job, so the balance must not pay it a second
+       time: the debit is given straight back under REV:<reference>. A retry
+       of THIS payment (same reference) is not that case, it is our own. */
+    if (settled && settled.settledNow === false
+        && !(settled.payment && settled.payment.gatewayReference === reference)) {
+      logger.warn(`EBUPAY: job ${code} was paid another way while the balance was being debited — reversing`);
+      await wallet.reverse({
+        walletId: w._id,
+        clientId: req.client._id,
+        originalReference: reference,
+        note: 'This booking was already paid. Returned to your balance',
+      }).catch((e2) => logger.error(`EBUPAY: REVERSAL FAILED for ${code}: ${e2.message}`));
+      return res.status(200).json({
+        status: 'success',
+        data: { alreadyPaid: true, wallet: walletView(await Wallet.findById(w._id)) },
       });
     }
 

@@ -31,29 +31,29 @@ const FAULTS = [
   /* The card rail back on the setup budget, so a client retrying a declining
      card loses the ability to add money at all for an hour. */
   ['the card rail sharing the setup budget again',
-    "router.post('/wallet/topup', protectClient, walletTopUpLimiter, wallet.startTopUp);",
-    "router.post('/wallet/topup', protectClient, walletSetupLimiter, wallet.startTopUp);"],
+    "router.post('/wallet/topup', protectClient, requireEbupay, walletTopUpLimiter, wallet.startTopUp);",
+    "router.post('/wallet/topup', protectClient, requireEbupay, walletSetupLimiter, wallet.startTopUp);"],
 
   /* Twenty guesses becomes forty by alternating endpoints. */
   ['a separate budget for each PIN endpoint',
-    "router.post('/wallet/pin', protectClient, walletPinLimiter, wallet.setPin);",
+    "router.post('/wallet/pin', protectClient, requireEbupay, walletPinLimiter, wallet.setPin);",
     `const walletPinLimiter2 = rateLimit({
   windowMs: 15 * 60 * 1000, max: 20, keyGenerator: byClient,
   standardHeaders: true, legacyHeaders: false,
 });
-router.post('/wallet/pin', protectClient, walletPinLimiter2, wallet.setPin);`],
+router.post('/wallet/pin', protectClient, requireEbupay, walletPinLimiter2, wallet.setPin);`],
 
   /* THE LIMITER BEFORE THE GUARD. `req.client` does not exist yet, so
      `byClient` returns 'anon' for everybody and every account on earth shares
      one bucket — the IP bug, wearing the fix's clothes. */
   ['the limiter running before protectClient',
-    "router.post('/wallet/pay', protectClient, walletPinLimiter, wallet.payJob);",
-    "router.post('/wallet/pay', walletPinLimiter, protectClient, wallet.payJob);"],
+    "router.post('/wallet/pay', protectClient, requireEbupay, walletPinLimiter, wallet.payJob);",
+    "router.post('/wallet/pay', walletPinLimiter, protectClient, requireEbupay, wallet.payJob);"],
 
   /* And the guard gone from a money route entirely. */
   ['a wallet route reachable with no session',
-    "router.post('/wallet/topup', protectClient, walletTopUpLimiter, wallet.startTopUp);",
-    "router.post('/wallet/topup', walletTopUpLimiter, wallet.startTopUp);"],
+    "router.post('/wallet/topup', protectClient, requireEbupay, walletTopUpLimiter, wallet.startTopUp);",
+    "router.post('/wallet/topup', requireEbupay, walletTopUpLimiter, wallet.startTopUp);"],
 ];
 
 const original = fs.readFileSync(TARGET, 'utf8');

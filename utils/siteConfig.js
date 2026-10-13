@@ -88,6 +88,9 @@ const LINKS = {
      it lives here. */
   accountShop: '/account#/shop',
   accountOrder: '/account#/order/',
+  /* The admin dashboard's payments review, where a payment that needs a
+     person is resolved. The payments alert email links here (Rule 1). */
+  adminPaymentsReview: '/admin/dashboard#payments',
   /* Sign-in and sign-up. These were referenced as bare strings in four files
      before the account page needed a server-side gate that redirects to one of
      them — and a redirect target is exactly the kind of destination rule 1

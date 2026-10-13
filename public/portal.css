@@ -7229,6 +7229,16 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .tr-row .val { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 [data-portal] .tr-row.is-kept { color: var(--text); font-weight: 800; padding-top: 14px; }
 [data-portal] .tr-row.is-kept .val { font-size: 22px; font-weight: 800; }
+/* Offline: what is on screen stays, and this says why it is not moving. */
+[data-portal] .tr-offline {
+  display: flex; align-items: center; gap: 8px; margin: 10px var(--sp-wrap-x) 0; padding: 10px 12px;
+  background: var(--s-sunken); border-radius: var(--radius-md);
+  font-size: 13px; line-height: 1.4; color: var(--n300);
+}
+[data-portal] .tr-offline svg { flex: 0 0 auto; width: 16px; height: 16px; }
+/* The reference somebody quotes to EBUTECH when a person has to look. */
+[data-portal] .tr-ref-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
+[data-portal] .tr-ref { font-size: 18px; font-weight: 800; letter-spacing: .03em; color: var(--text); font-variant-numeric: tabular-nums; user-select: all; }
 
 /* ── AN EBUTECH OFFER, now and then (account-page.js, showPromo) ────────────
    The app's PromoSheet: a sheet from the bottom on a phone, a card in the

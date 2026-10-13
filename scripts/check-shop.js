@@ -151,6 +151,14 @@ const ShopOrder = require('../models/ShopOrder');
    they neither wait on a connection nor send anything. */
 require('../utils/push').notifyClient = async () => ({ sent: 0 });
 require('../models/Client').findById = () => ({ select: () => ({ lean: async () => null }) });
+/* Money that cannot pay an order is HELD for a person as a PaymentAttempt
+   (utils/payments/attempts.holdForReview). No database here: stood in for,
+   and kept to assert on. */
+const PaymentAttempt = require('../models/PaymentAttempt');
+let HELD = [];
+PaymentAttempt.findOne = async () => null;
+PaymentAttempt.create = async (doc) => { HELD.push(doc); return Object.assign({ _id: 'held' + HELD.length }, doc); };
+PaymentAttempt.updateOne = async () => ({});
 const shop = require('../controllers/shopController');
 
 const ctl = read('controllers/shopController.js');
@@ -218,7 +226,12 @@ const admin = read('routes/adminRoutes.js');
 
   // A webhook delivered twice: the first settles, the second is a no-op.
   let claims = 0;
-  ShopOrder.findById = async () => ({ _id: 'o3', number: 'EBS-CCCCCC', totalNaira: 1000, stockHeld: true, items: [] });
+  /* After the first settlement the order reads as paid BY this payment, so
+     the second delivery is recognised as the same money, not a new one. */
+  ShopOrder.findById = async () => ({ _id: 'o3', number: 'EBS-CCCCCC', totalNaira: 1000, stockHeld: true, items: [],
+    status: claims ? 'paid' : 'pending_payment',
+    payment: claims ? { status: 'paid', gatewayReference: 'EBUS-CCCCCC-abc123' } : { status: 'unpaid' } });
+  HELD = [];
   ShopOrder.findOne = async () => null;
   ShopOrder.findOneAndUpdate = async () => { claims += 1; return claims === 1
     ? { _id: 'o3', number: 'EBS-CCCCCC', stockHeld: true, items: [] } : null; };
@@ -231,7 +244,15 @@ const admin = read('routes/adminRoutes.js');
   const second = await shop.handleShopCharge(evt);
   if (!first || !second) bad('an EBUS- webhook was not recognised as the shop\'s');
   else if (claims !== 2) bad(`replaying a webhook made ${claims} claims, expected exactly 2 attempts and 1 success`);
+  else if (HELD.length) bad(`a replay of the same payment was held for review as if it were new money (${HELD.map((h) => h.review.code)})`);
   else ok('a replayed webhook makes one settlement; the second delivery claims nothing');
+
+  /* A DIFFERENT payment for an order already paid is held for a person,
+     where it used to be absorbed without a trace. */
+  HELD = [];
+  const dup = await shop.handleShopCharge({ ...evt, reference: 'EBUS-CCCCCC-zzz999', id: 4242 });
+  if (!HELD.some((h) => h.review && h.review.code === 'PAID_ELSEWHERE')) bad(`a second, different payment for a paid order was not held (${dup})`);
+  else ok('a second, different payment for a paid order is held for review, not swallowed');
 
   // Overpayment is flagged exactly like underpayment: the amount must BE the total.
   let flagged = false;
@@ -357,11 +378,12 @@ const admin = read('routes/adminRoutes.js');
 
   const ebus = pay.indexOf('/^EBUS-/i.test(');
   const jobs = pay.indexOf('0. AN ADDITIONAL CHARGE');
-  const topup = pay.indexOf('EBUPAY TOP-UP, CHECKED BEFORE ANYTHING ELSE');
+  const topup = pay.indexOf('── EBUPAY TOP-UP');
   const branch = ebus > 0 ? pay.slice(ebus, ebus + 400) : '';
   if (ebus < 0) bad('the webhook has no EBUS- branch: a shop payment would fall into job matching');
+  else if (topup < 0) bad('the webhook\'s EBUPAY top-up branch heading moved; this check can no longer see the order');
   else if (!(ebus < topup && ebus < jobs)) bad('the EBUS- branch comes after the wallet or job matching, which match more loosely');
-  else if (!/return;/.test(branch)) bad('the EBUS- branch does not return: a shop payment could still fall through');
+  else if (!/return\s+require\('\.\/shopController'\)\.handleShopCharge\(/.test(branch)) bad('the EBUS- branch does not return: a shop payment could still fall through');
   else ok('an EBUS- payment is recognised first and never falls through to a job');
 
   if (!/findOne\(\{ number: [^}]*client: req\.client\._id/.test(ctl)) bad('getOrder is not scoped to the signed-in client');

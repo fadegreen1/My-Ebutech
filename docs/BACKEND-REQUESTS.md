@@ -37,6 +37,7 @@
 | **NEW-38** | **Pay by transfer inside the app: `/api/client/transfers` (no payment links)** | ✅ built | ✅ wired |
 | **NEW-39** | **Offers on Home: `GET /api/shop/promo` + `Product.promo`** | ✅ built | ✅ wired |
 | **NEW-40** | **Status on its own page, Shop above Browse, the EBUPAY prompt fix: no API change** | ✅ done | ✅ wired |
+| **NEW-41** | **The payments core: `client.features` pilot gate, nine transfer states, money held for review, durable webhook** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -4689,7 +4690,127 @@ signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
 
 
+## NEW-41 — The payments core: verified, once, and held for a person when it does not fit ✅ BUILT (backend + website + app)
+
+**Supersedes the money rules and the `TransferSession` shape in NEW-38.** The
+calls are the same; what they answer, and what happens to money that does not
+fit, changed. The full operating manual is `docs/PAYMENTS-RUNBOOK.md`.
+
+### 1. The pilot gate: `client.features`
+
+Every client view (`/me`, login, register, profile updates) now carries:
+
+```ts
+features: { ebupay: boolean, payByTransfer: boolean }
+```
+
+- `ebupay`: the client's verified email is on `EBUPAY_ALLOWED_EMAILS` (Render).
+  Unset means **nobody**; `*` means everyone.
+- `payByTransfer`: `ebupay` AND `PAYSTACK_TRANSFER_ENABLED=true` AND a Paystack key.
+- **Read a missing flag as OFF.** Hide the EBUPAY tab, its prompts, the
+  EBUPAY and transfer pay options and the payment-PIN settings when off. The
+  card is offered to everybody, exactly as before.
+- The server enforces it: every `/api/client/wallet*` route and
+  `POST /api/shop/orders/:number/pay-wallet` answer **403 `EBUPAY_UNAVAILABLE`**;
+  `POST /api/client/transfers` answers **503 `TRANSFER_UNAVAILABLE`**. Both
+  carry a sentence that ends in "pay by card".
+- Money already on its way is never refused: a top-up landing in a wallet's
+  account is credited whatever the list says today.
+
+### 2. A transfer, as the server sends it
+
+`GET /api/client/transfers/:ref` accepts `EBUT-` (a transfer) and `EBUX-` (a
+payment EBUTECH holds for review, with a refund on the way). 404 if not yours.
+
+```ts
+TransferSession = {
+  reference: 'EBUT-XXXXXXXXXXXX' | 'EBUX-XXXXXXXXXXXX',
+  purpose: 'wallet' | 'order' | 'job' | 'unknown',
+  target: string | null,
+  status: 'initiating' | 'pending' | 'processing' | 'paid' | 'review_required'
+        | 'rejected' | 'expired' | 'refund_pending' | 'refunded',
+  live: boolean,        // poll every ~4 s
+  watch: boolean,       // poll every ~30 s (a late success, a refund)
+  final: boolean,       // stop polling
+  canRestart: boolean,  // offer "Get a new account" (expired, rejected)
+  currency: 'NGN',
+  amountNaira, amountKobo,                     // what was asked (server-priced)
+  receivedNaira, appliedNaira, walletNaira,    // verified; paid the bill; went to EBUPAY
+  heldNaira, refundedNaira,                    // waiting on staff; returned to the bank
+  account: { bank, accountName, accountNumber } | null,  // ONLY while pending/processing
+  expiresAt: ISO | null,                       // Paystack's own expiry; null while initiating
+  headline: string, detail: string,            // RENDER VERBATIM
+  returnTo: { view: 'ebupay' | 'order' | 'booking', param: string | null },
+  createdAt: ISO,
+}
+```
+
+`POST /api/client/transfers` answers **201** with a live account, **200** with
+the same open account (asked again for the same bill, or a timed-out start
+that is now resolved), or **202** with `status: 'initiating'` and no account
+(Paystack did not answer in time; the server checks the same reference and the
+page polls). Never show money instructions until `account` is non-null.
+
+### 3. What happens to the money (the default policy)
+
+Paystack's own rules (verified, see the runbook): a transfer of the wrong
+amount is refused (`bank.transfer.rejected`) and refunded by Paystack; the
+excess of a second transfer is refunded; a transfer after expiry is refunded.
+**Never promise a client that such money goes to EBUPAY.**
+
+| Verified by Paystack | Status | What happens |
+|---|---|---|
+| exactly the bill | `paid` | the order or booking is paid, or the top-up credited |
+| more than the bill | `review_required` | the bill is paid; the excess is HELD for staff (`heldNaira`) |
+| less than the bill | `review_required` | nothing is paid; all of it is held |
+| the bill was paid another way | `review_required` | nothing is paid twice; all of it is held |
+| the booking was cancelled | `review_required` | not paid; held |
+| not naira | `review_required` | held |
+| Paystack refused a wrong amount | still `pending` | the headline says so; the same account still takes the right amount |
+| nothing before expiry | `expired` | "do not send money to it"; a late success still lands for a day |
+| Paystack failed it | `rejected` | nothing charged; restart offered |
+| staff refunded it | `refund_pending` then `refunded` | `refunded` only after Paystack confirms |
+
+With `PAYMENT_SURPLUS_POLICY=wallet`, money that would be held goes to the
+payer's EBUPAY instead, but only for a client on the pilot list.
+
+### 4. Push
+
+Unchanged type: `{ type: 'transfer', ref }`, fixed sentences, no figure. `ref`
+may now be `EBUX-` as well as `EBUT-` (a refund notice for a held payment).
+The app's `src/pushRoutes.ts` accepts both.
+
+### 5. Webhook (for anyone reading the backend)
+
+Signature over raw bytes, then the event is **stored** (`WebhookEvent`), then
+200; a store failure answers 500 so Paystack retries. Processing runs from the
+stored row with retries and backoff, and a minute sweep reconciles anything
+missed. Card payments are matched exactly as before; what used to be dropped
+(a second payment for a paid booking or order, a short payment, a payment
+nobody can match) is now held for review with an alert.
+
+### 6. Admin (website dashboard and API)
+
+`GET /api/admin/payments/health`, `GET /api/admin/payments/attempts?status=attention`,
+`GET /api/admin/payments/attempts/:ref`, and (main admin) `POST .../credit-wallet`,
+`POST .../refund`, `POST .../manual-refund`, `POST /api/admin/payments/reconcile`.
+See the runbook, section 6.
+
+### App work that consumed this
+
+`src/payAccess.ts` (the gate, fails closed), the EBUPAY tab hidden when off,
+Home's prompt, booking, order, checkout, product page, Pay a job and payment
+settings all read it, and `app/(client)/transfer/[ref].tsx` renders the nine
+states with live/watch polling, an offline notice, a countdown that asks the
+server at zero, a rate-limited "I have sent it", and a restart only when
+`canRestart`. Check: `node scripts/check-pay-access.js`.
+
 ## NEW-38 — Pay by transfer inside the app, never through a link ✅ BUILT (backend + website + app)
+
+> **Superseded in part by NEW-41 above**: the `TransferSession` shape, the
+> statuses and "every outcome has a home in EBUPAY" below are the old rules.
+> Money that does not fit is now held for staff by default, and
+> `models/TransferSession.js` is gone (`models/PaymentAttempt.js`).
 
 **Why.** Paying used to mean opening a Paystack checkout link. A link is the
 one thing a scammer can copy into an email, and somebody used to paying

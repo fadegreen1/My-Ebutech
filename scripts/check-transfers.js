@@ -1,230 +1,257 @@
-#!/usr/bin/env node
-/**
- * check-transfers.js — paying by transfer inside the app puts every naira
- * somewhere, once.
+/* scripts/check-transfers.js — Pay with Transfer: the rules, the words and
+ * the wiring, without a database.
  *
- * The in-app transfer (controllers/transferController.js) replaces sending
- * people to a Paystack link. What can go wrong with it is all about money that
- * arrives in a shape nobody planned for, so each shape is EXECUTED here
- * against the real controller with the database and Paystack replaced:
+ * The money itself (initiation, the webhook, settlement, races, refunds,
+ * reconciliation) is driven against a REAL MongoDB replica set by
+ * scripts/check-payments-core.js. This check is the fast half that needs
+ * nothing running: the pure decision about where money goes, what each state
+ * says to a client, how Paystack's answers are read, who is let in by the
+ * pilot gate, and the structural rules that keep it that way.
  *
- *   1. The right amount settles the order or booking and touches no wallet.
- *   2. More than asked settles it and puts exactly the difference in EBUPAY.
- *   3. Less than asked settles nothing and puts all of it in EBUPAY.
- *   4. Paid another way in the meantime: all of it in EBUPAY.
- *   5. A top-up credits what actually arrived, whatever was typed.
- *   6. Two deliveries of one payment (webhook and page check) settle once,
- *      and a retry after a crash cannot pay twice.
- *   7. The words: no account number once it cannot be paid, no em dash, and
- *      Paystack's refusals said as "returned to your bank".
- *   8. The rules, off the source: EBUT- is matched first in the webhook and
- *      never falls through, the routes need a client session, the amount for
- *      an order or a booking is read from it and never from the request, the
- *      push carries no amount, and with Paystack off the answer is a 503 the
- *      clients turn into "pay by card instead".
- *
- * Run: node scripts/check-transfers.js   (no database, no network)
+ * Provider facts it relies on (docs/PAYMENTS-RUNBOOK.md, "Provider facts"):
+ * Paystack refuses a transfer of the wrong amount (bank.transfer.rejected)
+ * and refunds it, refunds the excess of repeat transfers and refunds a
+ * transfer after expiry. So no client is ever PROMISED that such money becomes
+ * EBUPAY money.
  */
+
 'use strict';
 
+process.env.NODE_ENV = 'test';
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const problems = [];
-const bad = (m) => problems.push(m);
+const logger = require('../utils/logger');
+['info', 'warn', 'debug', 'error', 'http'].forEach((k) => { logger[k] = () => {}; });
+
+const issues = [];
+const bad = (m) => { issues.push(m); console.log(`  FAIL  ${m}`); };
 const ok = (m) => console.log(`  ok    ${m}`);
 
-/* ── The stand-ins ────────────────────────────────────────────────────── */
-const credits = [];
-const walletEngine = require('../utils/wallet');
-walletEngine.getOrCreateWallet = async () => ({ _id: 'w1', status: 'active' });
-walletEngine.credit = async (c) => { credits.push(c); return { duplicate: false }; };
-require('../utils/push').notifyClient = async () => ({ sent: 0 });
-
-let orderPaid = [];
-let jobPaid = [];
-const shop = require('../controllers/shopController');
-shop.markOrderPaid = async (o, opts) => { orderPaid.push([o.number, opts]); return { ok: true, order: o }; };
-const payments = require('../controllers/paymentController');
-payments.settleJobAsPaid = async (j, opts) => { jobPaid.push([j.trackingCode, opts]); return j; };
-
-const ShopOrder = require('../models/ShopOrder');
-const ContactInquiry = require('../models/ContactInquiry');
-const TransferSession = require('../models/TransferSession');
-let ORDER = null;
-let JOB = null;
-ShopOrder.findOne = () => ({ lean: async () => ORDER });
-ContactInquiry.findOne = async () => JOB;
-
-/* An in-memory TransferSession that honours the one condition that matters:
-   the status filter on the claim. */
-let ROW = null;
-const matches = (q) => {
-  if (!ROW) return false;
-  if (q._id && q._id !== ROW._id) return false;
-  if (q.status && q.status.$in && !q.status.$in.includes(ROW.status)) return false;
-  if (typeof q.status === 'string' && q.status !== ROW.status) return false;
-  return true;
-};
-TransferSession.findOneAndUpdate = async (q, u) => {
-  if (!matches(q)) return null;
-  Object.assign(ROW, (u && u.$set) || {});
-  if (u && u.$push && u.$push.history) ROW.history.push(u.$push.history);
-  return Object.assign({}, ROW);
-};
-TransferSession.updateOne = async (q, u) => { if (matches(q)) Object.assign(ROW, (u && u.$set) || {}); return {}; };
-TransferSession.findById = async () => Object.assign({}, ROW);
-
-const T = require('../controllers/transferController');
-
-const session = (over) => {
-  ROW = Object.assign({
-    _id: 's1', reference: 'EBUT-ABCDEFGHJKMN', client: 'c1', purpose: 'order', target: 'EBS-AAAAAA',
-    expectedKobo: 45500000, receivedKobo: 0, walletKobo: 0, status: 'awaiting', history: [],
-    account: { bank: 'Wema Bank', accountName: 'EBUTECH Checkout', accountNumber: '9900112233' },
-    expiresAt: new Date(Date.now() + 20 * 60000), createdAt: new Date(), updatedAt: new Date(),
-  }, over || {});
-  return Object.assign({}, ROW);
-};
-const reset = () => { credits.length = 0; orderPaid = []; jobPaid = []; };
+const S = require('../utils/payments/states');
+const { decide } = require('../utils/payments/settle');
+const { viewFor, wordsFor, newReference } = require('../utils/payments/attempts');
+const { accountFrom } = require('../utils/payments/transfers');
+const { maskAccount } = require('../utils/payments/alerts');
+const access = require('../utils/ebupayAccess');
 
 (async () => {
-  console.log('\n1-4. A shop order, in every shape the money can arrive');
-  {
-    ORDER = { number: 'EBS-AAAAAA', totalNaira: 455000, payment: { status: 'unpaid' }, status: 'pending_payment' };
+  console.log('\n1. Where the money goes (utils/payments/settle.decide)');
+  const bill = (over = {}) => ({ exists: true, dueKobo: 4550000, paid: false, paidByThis: false, payable: true, ...over });
+  const d = (purpose, receivedKobo, b, mayCredit = false, expectedKobo = 4550000, currency = 'NGN') => decide({ purpose, expectedKobo, receivedKobo, currency, bill: b, mayCredit });
 
-    reset();
-    let s = await T._settle(session(), { amount: 45500000, reference: 'EBUT-ABCDEFGHJKMN' });
-    if (s.status !== 'confirmed' || orderPaid.length !== 1 || credits.length) {
-      bad(`the exact amount gave ${s.status}, ${orderPaid.length} settlements, ${credits.length} wallet credits`);
-    } else if (orderPaid[0][1].amountKobo !== 45500000 || orderPaid[0][1].gatewayReference !== 'EBUT-ABCDEFGHJKMN') {
-      bad('the order was settled with the wrong amount or without this transfer\'s reference');
-    } else ok('the right amount pays the order, once, and touches no wallet');
+  let p = d('order', 4550000, bill());
+  if (p.applyKobo !== 4550000 || p.walletKobo || p.heldKobo) bad(`the exact amount gave ${JSON.stringify(p)}`);
+  else ok('the right amount pays the bill, and nothing else moves');
 
-    reset();
-    s = await T._settle(session(), { amount: 46000000, reference: 'EBUT-ABCDEFGHJKMN' });
-    const extra = credits[0];
-    if (s.status !== 'overpaid' || orderPaid.length !== 1) bad(`₦5,000 too much gave ${s.status} with ${orderPaid.length} settlements`);
-    else if (!extra || extra.amountKobo !== 500000 || !/:excess$/.test(extra.reference)) bad(`the excess went to EBUPAY as ${JSON.stringify(extra)}`);
-    else if (s.walletKobo !== 500000 || !/₦5,000/.test(s.note)) bad(`the client is told "${s.note}"`);
-    else ok('more than asked: the order is paid and exactly the ₦5,000 difference is in EBUPAY, and they are told');
+  p = d('order', 5050000, bill());
+  if (p.applyKobo !== 4550000 || p.heldKobo !== 500000 || p.walletKobo || p.code !== 'OVERPAID') bad(`₦5,000 over gave ${JSON.stringify(p)}`);
+  else if (/is in your EBUPAY/.test(p.note)) bad(`an overpayment PROMISES EBUPAY by default: "${p.note}"`);
+  else ok('more than asked: the bill is paid and only the excess is held for a person (default policy), with no EBUPAY promise');
 
-    reset();
-    s = await T._settle(session(), { amount: 40000000, reference: 'EBUT-ABCDEFGHJKMN' });
-    if (s.status !== 'underpaid' || orderPaid.length) bad(`₦55,000 short gave ${s.status} and settled ${orderPaid.length}`);
-    else if (!credits[0] || credits[0].amountKobo !== 40000000) bad('a short transfer did not put every naira that arrived in EBUPAY');
-    else if (!/₦55,000 less/.test(s.note)) bad(`the shortfall is explained as "${s.note}"`);
-    else ok('less than asked: nothing is settled with part of a bill; all ₦400,000 is in EBUPAY, and the gap is named');
+  p = d('order', 5050000, bill(), true);
+  if (p.applyKobo !== 4550000 || p.walletKobo !== 500000 || p.heldKobo) bad(`₦5,000 over under the wallet policy gave ${JSON.stringify(p)}`);
+  else ok('PAYMENT_SURPLUS_POLICY=wallet, for a client with EBUPAY: the excess goes to EBUPAY instead');
 
-    reset();
-    ORDER = Object.assign({}, ORDER, { payment: { status: 'paid', gatewayReference: 'EBUS-OTHER' } });
-    s = await T._settle(session(), { amount: 45500000, reference: 'EBUT-ABCDEFGHJKMN' });
-    if (orderPaid.length || !credits[0] || credits[0].amountKobo !== 45500000) bad('a transfer for an order already paid by card was not kept whole in EBUPAY');
-    else ok('paid another way in the meantime: the whole transfer is the client\'s, in EBUPAY');
+  p = d('order', 4000000, bill());
+  if (p.applyKobo || p.heldKobo !== 4000000 || p.code !== 'UNDERPAID') bad(`₦55,000 short gave ${JSON.stringify(p)}`);
+  else ok('less than asked: nothing is settled with part of a bill; all of it is held');
+
+  p = d('order', 4550000, bill({ paid: true }));
+  if (p.applyKobo || p.code !== 'PAID_ELSEWHERE' || p.heldKobo !== 4550000) bad(`a bill already paid gave ${JSON.stringify(p)}`);
+  else ok('paid another way in the meantime: the whole transfer is held, the bill is not paid twice');
+
+  p = d('order', 4550000, bill({ paid: true, paidByThis: true }));
+  if (p.applyKobo || p.appliedKobo !== 4550000 || p.heldKobo || p.walletKobo) bad(`a retry after our own settle gave ${JSON.stringify(p)}`);
+  else ok('a retry after a crash recognises its own payment and pays nothing twice');
+
+  p = d('job', 4550000, bill({ payable: false }));
+  if (p.applyKobo || p.code !== 'TARGET_NOT_PAYABLE') bad(`a cancelled booking gave ${JSON.stringify(p)}`);
+  else ok('a booking that can no longer be paid (cancelled) is not paid; the money is held');
+
+  p = d('order', 4550000, { exists: false });
+  if (p.applyKobo || p.code !== 'TARGET_GONE') bad(`a missing bill gave ${JSON.stringify(p)}`);
+  else ok('a bill that no longer exists: held, never guessed onto something else');
+
+  p = d('wallet', 500000, null, false, 500000);
+  if (p.walletKobo !== 500000 || p.heldKobo) bad(`an exact top-up gave ${JSON.stringify(p)}`);
+  else ok('an exact top-up is credited');
+  p = d('wallet', 400000, null, false, 500000);
+  if (p.walletKobo || p.heldKobo !== 400000 || p.code !== 'UNDERPAID') bad(`₦4,000 for a ₦5,000 top-up gave ${JSON.stringify(p)}`);
+  else ok('a top-up of a different amount is held for a person by default');
+
+  p = d('order', 4550000, bill(), true, 4550000, 'USD');
+  if (p.applyKobo || p.walletKobo || p.code !== 'WRONG_CURRENCY') bad(`a dollar payment gave ${JSON.stringify(p)}`);
+  else ok('any currency but naira is held, never converted or credited');
+
+  for (const got of [0, -100, 1.5, NaN]) {
+    const x = d('order', got, bill());
+    if (x.applyKobo || x.walletKobo) bad(`a received amount of ${got} moved money: ${JSON.stringify(x)}`);
   }
+  ok('a zero, negative, fractional or missing amount moves nothing');
 
-  console.log('\n5. A top-up credits what arrived');
-  {
-    reset();
-    let s = await T._settle(session({ purpose: 'wallet', target: 'w1', expectedKobo: 500000 }), { amount: 400000 });
-    if (!credits[0] || credits[0].amountKobo !== 400000 || s.status !== 'underpaid') bad(`₦4,000 sent for a ₦5,000 top-up gave ${s.status}, credit ${JSON.stringify(credits[0])}`);
-    else if (credits[0].reference !== 'PSK:EBUT-ABCDEFGHJKMN') bad('a top-up credit is not keyed on the transfer\'s reference');
-    else ok('₦4,000 sent for ₦5,000: ₦4,000 credited, keyed on the reference, and said plainly');
-    reset();
-    s = await T._settle(session({ purpose: 'wallet', target: 'w1', expectedKobo: 500000 }), { amount: 500000 });
-    if (s.status !== 'confirmed' || credits[0].amountKobo !== 500000) bad('an exact top-up did not credit exactly');
-    else ok('the exact top-up is credited and confirmed');
-  }
+  console.log('\n2. The state table');
+  if (S.TRANSITIONS.rejected.length || S.TRANSITIONS.refunded.length) bad('something can leave rejected or refunded');
+  else if (S.canTransition('paid', 'rejected') || S.canTransition('paid', 'expired')) bad('a late failure could undo a verified success');
+  else if (!S.canTransition('expired', 'paid')) bad('a late success after expiry could not be applied');
+  else ok('terminal states stay terminal; paid can only go to a refund; expired can still be paid');
+  if (S.stateForProviderStatus('ongoing') !== null || S.stateForProviderStatus('pending') !== null
+    || S.stateForProviderStatus('abandoned') !== null || S.stateForProviderStatus('success') !== null) {
+    bad('a Paystack word that is not a failure or a confirmation changes the state (success must be verified and applied, never copied)');
+  } else if (S.stateForProviderStatus('failed') !== 'rejected' || S.stateForProviderStatus('reversed') !== 'rejected'
+    || S.stateForProviderStatus('processing') !== 'processing') bad('Paystack\'s failure or processing words are mistranslated');
+  else ok('Paystack\'s words: waiting changes nothing, success is never copied, failure rejects');
+  const ref = newReference('EBUT');
+  if (!/^EBUT-[A-Z0-9]{12}$/.test(ref) || /[01IOL]/.test(ref.slice(5))) bad(`a reference is not EBUT- plus twelve unambiguous characters (${ref})`);
+  else ok('references are EBUT- and twelve characters a person cannot misread');
 
-  console.log('\n6. One payment settles once');
-  {
-    ORDER = { number: 'EBS-AAAAAA', totalNaira: 455000, payment: { status: 'unpaid' }, status: 'pending_payment' };
-    reset();
-    session();
-    const data = { amount: 45500000, reference: 'EBUT-ABCDEFGHJKMN' };
-    await T._settle(Object.assign({}, ROW), data);     // the webhook
-    await T._settle(Object.assign({}, ROW), data);     // the page's check, a moment later
-    if (orderPaid.length !== 1 || credits.length) bad(`two deliveries settled ${orderPaid.length} times and credited ${credits.length}`);
-    else ok('the webhook and the page learning of the same payment settle it once');
+  console.log('\n3. What the client is told');
+  const base = { reference: ref, purpose: 'order', target: 'EBS-AAAAAA', expectedKobo: 4550000, receivedKobo: 4550000,
+    settlement: { appliedKobo: 0, walletKobo: 0, heldKobo: 0 }, account: { bank: 'Test Bank', accountName: 'X', accountNumber: '0123456789' },
+    expiresAt: new Date(Date.now() + 600000) };
+  const v = (status, extra = {}) => viewFor({ ...base, status, ...extra });
+  if (!v('pending').account || !v('processing').account) bad('the account number is not shown while it can be paid');
+  else if (S.STATES.filter((st) => !S.PAYABLE.includes(st)).some((st) => v(st).account)) bad('an account number is still shown after it can no longer be paid');
+  else ok('the account number shows only while it can be paid (pending, processing)');
+  const all = S.STATES.map((st) => { const w = wordsFor({ ...base, status: st }); return `${w.headline} ${w.detail}`; }).join(' ');
+  if (/—/.test(all)) bad('a status sentence carries an em dash');
+  else ok('no em dash in any status sentence');
+  if (!/does not accept a different amount or a late transfer/.test(v('pending').detail)) bad('the waiting page does not say a wrong or late transfer is returned by Paystack');
+  else ok('the waiting page says: exactly this amount, before the time runs out, or Paystack returns it');
+  if (!/Do not send money to it/.test(v('expired').detail)) bad('an expired account does not warn against sending to it');
+  else ok('an expired account warns against sending to it');
+  if (/refund|returning it/i.test(v('rejected').detail.replace(/send us your bank receipt/, ''))) bad('a rejected payment promises a refund nobody has confirmed');
+  else ok('a rejected payment promises nothing it cannot keep');
+  if (!/did not accept/.test(v('pending', { providerNotice: { code: 'TRANSFER_REJECTED' } }).headline)) bad('a transfer Paystack refused (bank.transfer.rejected) is not explained');
+  else ok('a transfer Paystack refused is explained, and the same account stays payable');
+  if (!/on its way/.test(v('refund_pending').headline) || v('refunded').headline !== 'Refunded') bad('refund words are wrong');
+  else ok('"on its way" only after Paystack accepted a refund; "Refunded" only after it processed one');
+  const words = read('utils/payments/attempts.js') + read('utils/payments/settle.js');
+  if (/automatically refunded|we will refund|will be refunded/i.test(words)) bad('a client sentence promises an automatic refund');
+  else ok('no client sentence promises a refund nobody has decided');
 
-    /* A crash after the order was paid but before the session recorded it:
-       the retry finds the order paid BY THIS TRANSFER and must not treat it as
-       paid elsewhere (which would put the whole amount in EBUPAY as well). */
-    reset();
-    ORDER = Object.assign({}, ORDER, { payment: { status: 'paid', gatewayReference: 'EBUT-ABCDEFGHJKMN' } });
-    const s = await T._settle(session({ status: 'confirming' }), data);
-    if (credits.length || orderPaid.length || s.status !== 'confirmed') bad(`the retry after a crash gave ${s.status}, ${credits.length} credits, ${orderPaid.length} settlements`);
-    else ok('a retry after a crash recognises its own payment and pays nothing twice');
+  console.log('\n4. Reading Paystack\'s answer');
+  const good = { reference: ref, account_number: '0123456789', account_name: 'PAYSTACK', bank: { name: 'Test Bank', slug: 't' },
+    account_expires_at: new Date(Date.now() + 600000).toISOString() };
+  const a1 = accountFrom(good, ref);
+  if (!a1 || a1.bad || a1.accountNumber !== '0123456789') bad(`a good answer was refused: ${JSON.stringify(a1)}`);
+  else ok('a good answer gives a checked account');
+  const refusals = {
+    'nine digits': { ...good, account_number: '123456789' },
+    'no bank': { ...good, bank: {} },
+    'already expired': { ...good, account_expires_at: new Date(Date.now() - 1000).toISOString() },
+    'another reference': { ...good, reference: 'EBUT-OTHERREF2345' },
+    'garbage expiry': { ...good, account_expires_at: 'soon' },
+  };
+  const leaked = Object.entries(refusals).filter(([, x]) => { const r = accountFrom(x, ref); return !r || !r.bad; }).map(([k]) => k);
+  if (leaked.length) bad(`an answer we cannot trust would be shown: ${leaked.join(', ')}`);
+  else ok('an account with a bad number, no bank, a past expiry or another reference is never shown');
+  if (accountFrom({ status: 'pending', reference: ref }, ref) !== null) bad('an answer with no account yet is not "still being made"');
+  else ok('an answer with no account yet means "still being made", not a failure');
 
-    reset();
-    JOB = { trackingCode: 'EBU-BILL01', payment: { status: 'pending', amount: 25000 } };
-    const j = await T._settle(session({ purpose: 'job', target: 'EBU-BILL01', expectedKobo: 2500000 }), { amount: 2500000, reference: 'EBUT-ABCDEFGHJKMN' });
-    if (jobPaid.length !== 1 || j.status !== 'confirmed' || jobPaid[0][1].channel !== 'bank_transfer') bad(`a booking paid in full gave ${j.status}, ${jobPaid.length} settlements`);
-    else ok('a booking paid in full goes through the one settle path every rail uses');
-  }
+  console.log('\n5. Who is let in (EBUPAY_ALLOWED_EMAILS, PAYSTACK_TRANSFER_ENABLED)');
+  const owner = { email: 'owner@example.com', emailVerifiedAt: new Date() };
+  const stranger = { email: 'someone@example.com', emailVerifiedAt: new Date() };
+  const unverified = { email: 'owner@example.com', emailVerifiedAt: null };
+  const env = (list, transfer, key = 'sk_test_x') => {
+    if (list === undefined) delete process.env.EBUPAY_ALLOWED_EMAILS; else process.env.EBUPAY_ALLOWED_EMAILS = list;
+    process.env.PAYSTACK_TRANSFER_ENABLED = transfer;
+    if (key) process.env.PAYSTACK_SECRET_KEY = key; else delete process.env.PAYSTACK_SECRET_KEY;
+  };
+  env(undefined, 'true');
+  if (access.ebupayAllowedFor(owner) || access.transferAllowedFor(owner)) bad('with EBUPAY_ALLOWED_EMAILS unset, somebody got in (it must fail CLOSED)');
+  else ok('unset: nobody (fails closed)');
+  env('owner@example.com', 'true');
+  if (!access.ebupayAllowedFor(owner) || !access.transferAllowedFor(owner)) bad('the owner is not let in');
+  else if (access.ebupayAllowedFor(stranger) || access.transferAllowedFor(stranger)) bad('somebody not on the list got in');
+  else if (access.ebupayAllowedFor(unverified)) bad('an UNVERIFIED account using the owner\'s address got in');
+  else ok('the pilot: only the listed, verified address');
+  env(' OWNER@example.com , other@x.com ', 'true');
+  if (!access.ebupayAllowedFor(owner)) bad('the list is case- or space-sensitive');
+  else ok('the list ignores case and spaces');
+  env('owner@example.com', 'false');
+  if (access.transferAllowedFor(owner) || !access.ebupayAllowedFor(owner)) bad('PAYSTACK_TRANSFER_ENABLED does not switch transfers alone');
+  else ok('until Paystack activates the channel, transfers are off even for the owner; EBUPAY is not');
+  env('owner@example.com', 'true', null);
+  if (access.transferAllowedFor(owner)) bad('transfers are offered with no Paystack key');
+  else ok('no Paystack key: no transfers');
+  env('*', 'true');
+  if (!access.ebupayAllowedFor(stranger)) bad('"*" does not open EBUPAY to everyone');
+  else ok('"*" is go-live: everyone');
 
-  console.log('\n7. The words');
-  {
-    const v = (st) => T._sessionView(Object.assign({}, ROW, { status: st, note: 'x' }));
-    const live = v('awaiting');
-    if (!live.account || live.account.accountNumber !== '9900112233') bad('the account number is not shown while it can be paid');
-    else if (['expired', 'confirmed', 'underpaid', 'failed'].some((st) => v(st).account)) bad('an account number is still shown after it can no longer be paid');
-    else ok('the account number shows while it can be paid, and never after');
-    if (v('settling').status !== 'confirming') bad('the internal settling state leaks to the clients');
-    const all = ['awaiting', 'confirming', 'confirmed', 'overpaid', 'underpaid', 'failed', 'expired', 'reversed']
-      .map((st) => { const x = v(st); return x.headline + ' ' + x.detail; }).join(' ');
-    if (/—/.test(all)) bad('a status sentence carries an em dash');
-    else if (!/returning it to your bank/.test(v('failed').detail)) bad('a refused transfer does not say the money is going back');
-    else if (!/Do not send money to it/.test(v('expired').detail)) bad('an expired account does not warn against sending to it');
-    else ok('every state reads plainly: refused means returned, expired means do not send');
-    if (T._outcomeOf(100, 100) !== 'confirmed' || T._outcomeOf(100, 150) !== 'overpaid' || T._outcomeOf(100, 50) !== 'underpaid') bad('outcomeOf is wrong');
-    if (T._statusFromPaystack('failed') !== 'failed' || T._statusFromPaystack('reversed') !== 'reversed'
-      || T._statusFromPaystack('ongoing') !== null) bad('Paystack\'s words are mistranslated (an ongoing charge must not read as received)');
-    else ok('Paystack\'s words map to the page\'s, and "still waiting" is never read as "received"');
-    if (!/^EBUT-[A-Z0-9]{12}$/.test(T._newReference()) || /[01IOL]/.test(T._newReference().slice(5))) bad('a reference is not EBUT- plus twelve unambiguous characters');
-  }
+  // The controller refuses before anything else happens.
+  env('owner@example.com', 'true');
+  const ctl = require('../controllers/transferController');
+  let status = 0; let body = null;
+  const res = { status(c) { status = c; return this; }, json(b) { body = b; return this; } };
+  await ctl.startTransfer({ client: stranger, body: { purpose: 'wallet', amount: 5000 } }, res, (e) => { throw e; });
+  if (status !== 503 || !body || body.code !== 'TRANSFER_UNAVAILABLE') bad(`a client off the list answered ${status} ${JSON.stringify(body)}`);
+  else ok('off the list: 503 TRANSFER_UNAVAILABLE, which the clients turn into "pay by card instead"');
 
-  console.log('\n8. The rules, off the source');
-  {
-    const hook = read('controllers/paymentController.js');
-    const ebut = hook.indexOf("/^EBUT-/i.test(String(reference || ''))");
-    const ebus = hook.indexOf("/^EBUS-/i.test(String(reference || ''))");
-    if (ebut < 0 || ebut > ebus) bad('the webhook does not recognise an EBUT- transfer before anything else');
-    else if (!/handleCharge\(event\.data, req\)[\s\S]{0,200}return;/.test(hook.slice(ebut, ebus))) bad('an EBUT- payment can fall through to the job matching');
-    else ok('EBUT- is matched first in the webhook and never falls through to a job');
+  console.log('\n6. The wiring');
+  const routes = read('routes/clientRoutes.js');
+  const shopRoutes = read('routes/shopRoutes.js');
+  if (!/router\.post\('\/transfers', protectClient,/.test(routes) || !/router\.get\('\/transfers\/:ref', protectClient,/.test(routes)) bad('a transfer route is not behind protectClient');
+  else ok('both transfer routes need a client session');
+  const walletRoutes = routes.split('\n').filter((l) => /router\.\w+\('\/wallet/.test(l));
+  const ungated = walletRoutes.filter((l) => !/protectClient, requireEbupay/.test(l));
+  if (!walletRoutes.length || ungated.length) bad(`wallet routes without the pilot gate: ${ungated.join(' | ')}`);
+  else ok(`all ${walletRoutes.length} EBUPAY routes sit behind requireEbupay`);
+  if (!/pay-wallet', protectClient, requireEbupay/.test(shopRoutes)) bad('paying an order from EBUPAY is not behind the pilot gate');
+  else ok('paying an order from EBUPAY is behind the pilot gate');
+  const tsrc = read('utils/payments/transfers.js');
+  const resolve = tsrc.slice(tsrc.indexOf('async function resolvePurpose'), tsrc.indexOf('/* ══ Reading Paystack'));
+  if (/body\.amount/.test(resolve.slice(resolve.indexOf("if (purpose === 'order')")))) bad('an order or booking transfer reads its amount from the request');
+  else ok('an order or a booking is charged what it costs, never a figure from the request');
+  if (!/findOne\(\{ number, client: client\._id \}\)/.test(resolve) || !/\.\.\.bookingQuery\(client\)/.test(resolve)) bad('an order or booking is not scoped to the signed-in client');
+  else ok('an order or booking can only be paid by transfer from its own account');
+  const pay = read('controllers/paymentController.js');
+  const hook = pay.slice(pay.indexOf('exports.handleWebhook'), pay.indexOf('async function routeChargeSuccess'));
+  const verifyAt = hook.indexOf('verifySignature'); const parseAt = hook.indexOf('JSON.parse');
+  const storeAt = hook.indexOf('webhooks.ingest('); const ackAt = hook.indexOf('res.sendStatus(200);\n    const { doc }');
+  if (!(verifyAt > 0 && verifyAt < parseAt)) bad('the webhook reads the body before checking the signature');
+  else if (!(storeAt > 0 && ackAt > storeAt)) bad('the webhook acknowledges Paystack before the event is stored');
+  else if (!/sendStatus\(500\)/.test(hook.slice(storeAt, ackAt))) bad('an event that cannot be stored is not answered 500');
+  else ok('signature first, then stored, then acknowledged; a storage failure answers 500 so Paystack retries');
+  const route = pay.slice(pay.indexOf('async function routeChargeSuccess'));
+  const ebut = route.indexOf('/^EBUT-/i.test('); const ebus = route.indexOf('/^EBUS-/i.test(');
+  if (ebut < 0 || ebut > ebus) bad('an EBUT- transfer is not recognised before anything else');
+  else if (!/return require\('\.\.\/utils\/payments\/transfers'\)\.onChargeSuccess\(/.test(route.slice(ebut, ebus))) bad('an EBUT- payment can fall through to the job matching');
+  else ok('EBUT- is matched first and never falls through to a booking');
+  const onCharge = tsrc.slice(tsrc.indexOf('async function onChargeSuccess'));
+  if (!/verifyTransaction\(ref\)/.test(onCharge.slice(0, 600))) bad('a transfer webhook is applied without verifying with Paystack');
+  else ok('a transfer webhook is verified with Paystack, and verification (not the event body) is what is applied');
 
-    const routes = read('routes/clientRoutes.js');
-    if (!/router\.post\('\/transfers', protectClient,/.test(routes) || !/router\.get\('\/transfers\/:ref', protectClient,/.test(routes)) bad('a transfer route is not behind protectClient');
-    else ok('both transfer routes need a client session');
+  /* Refunds only by a person. */
+  const files = fs.readdirSync(path.join(ROOT, 'utils/payments')).map((f) => `utils/payments/${f}`)
+    .concat(['controllers/paymentController.js', 'controllers/shopController.js', 'controllers/transferController.js']);
+  const refunders = files.filter((f) => /createRefund\(/.test(read(f)) && f !== 'utils/payments/refunds.js');
+  const callers = fs.readdirSync(path.join(ROOT, 'controllers')).filter((f) => /refunds\.requestRefund\(/.test(read(`controllers/${f}`)));
+  if (refunders.length) bad(`Paystack refunds are requested outside utils/payments/refunds.js: ${refunders.join(', ')}`);
+  else if (callers.join() !== 'adminPaymentsController.js') bad(`a refund can be requested from somewhere other than the admin: ${callers.join(', ')}`);
+  else if (!/router\.post\('\/payments\/attempts\/:ref\/refund', protect, restrictTo\('admin'\)/.test(read('routes/adminRoutes.js'))) bad('the refund route is not the main admin\'s');
+  else ok('a refund is only ever requested by the main admin; nothing refunds on its own');
 
-    const ctl = read('controllers/transferController.js');
-    if (/req\.body\.amount/.test(ctl.slice(ctl.indexOf("if (purpose === 'order')")))) bad('an order or booking transfer reads its amount from the request');
-    else ok('the amount for an order or a booking is read from it, never from the request');
-    if (!/findOne\(\{ number, client: req\.client\._id \}\)/.test(ctl) || !/\.\.\.bookingQuery\(req\.client\)/.test(ctl)) bad('an order or booking is not scoped to the signed-in client');
-    else ok('an order or booking can only be paid by transfer from its own account');
-    const push = ctl.slice(ctl.indexOf('notifyClient(claimed.client'), ctl.indexOf('}).catch(() => {});', ctl.indexOf('notifyClient(claimed.client')));
-    if (/naira\(|\$\{/.test(push)) bad('the transfer push carries a figure or a name (rule 5)');
-    else ok('the push is a fixed sentence and a reference (rule 5)');
+  /* Rule 5: pushes carry no figure and no name. */
+  const pushy = ['utils/payments/settle.js', 'utils/payments/refunds.js', 'utils/payments/review.js'].map((f) => {
+    const src = read(f);
+    const i = src.indexOf('notifyClient(');
+    return i < 0 ? '' : src.slice(i, i + 400);
+  }).join('\n');
+  const bodies = pushy.match(/body:[^\n]*/g) || [];
+  if (!bodies.length || bodies.some((b) => /\$\{|naira\(/.test(b))) bad(`a payments push carries a figure or a name: ${bodies.join(' | ')}`);
+  else ok('payment pushes are fixed sentences and a reference (rule 5)');
+  if (maskAccount('0123456789') !== '******6789') bad('account numbers are not masked in alerts');
+  else ok('alerts mask account numbers to the last four digits');
 
-    const paystack = require('../utils/paystack');
-    const was = process.env.PAYSTACK_SECRET_KEY;
-    delete process.env.PAYSTACK_SECRET_KEY;
-    let status = 0; let body = null;
-    await T.startTransfer({ body: { purpose: 'wallet', amount: 5000 }, client: { _id: 'c1', email: 'a@b.co' } },
-      { status(c) { status = c; return this; }, json(b) { body = b; return this; } }, (e) => { throw e; });
-    if (was) process.env.PAYSTACK_SECRET_KEY = was;
-    if (status !== 503 || !body || body.code !== 'TRANSFER_UNAVAILABLE' || paystack.paystackEnabled() !== !!was) bad(`with Paystack off a transfer answered ${status} ${JSON.stringify(body)}`);
-    else ok('with Paystack off: 503 TRANSFER_UNAVAILABLE, which the clients turn into "pay by card instead"');
-  }
+  /* The transaction helper degrades to the reference-claim path with no connection. */
+  const { withTxn } = require('../utils/payments/txn');
+  const out = await withTxn(async (session) => (session === null ? 'no-session' : 'session'));
+  if (out !== 'no-session') bad('withTxn tried to open a transaction with no database connection');
+  else ok('with no database connection, money writes take their non-transactional path');
 
-  if (problems.length) {
-    console.log('\nISSUES:');
-    problems.forEach((p) => console.log(' - ' + p));
-    console.log('');
-    process.exit(1);
-  }
-  console.log('\nPASS: every naira of a transfer lands somewhere, once: the bill, the difference in EBUPAY,'
-    + '\nor all of it in EBUPAY, and nothing is ever paid twice.\n');
-})().catch((e) => { console.error(e); process.exit(1); });
+  console.log(issues.length ? `\nISSUES:\n${issues.map((i) => ` - ${i}`).join('\n')}` : '\nAll transfer checks passed.');
+  process.exit(issues.length ? 1 : 0);
+})().catch((e) => { console.log(`CRASHED: ${e.stack}`); process.exit(1); });

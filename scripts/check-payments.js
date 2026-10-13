@@ -35,7 +35,35 @@ const jobs = require(ROOT + 'controllers/workerJobController');
 let JOB = null;
 let FOUND_BY = null;
 ContactInquiry.findOne = async (q) => { FOUND_BY = q; return JOB; };
-ContactInquiry.findById = () => ({ select: async () => JOB });
+/* findById is awaited directly (settleJobAsPaid re-reading a job somebody
+   else settled) and with .select() (the worker controller). */
+ContactInquiry.findById = () => Object.assign(Promise.resolve(JOB), { select: async () => JOB });
+/* THE ATOMIC CLAIM settleJobAsPaid makes: a conditional update that matches
+   only while the job is not paid. Modelled faithfully, so a second settlement
+   of the same job matches nothing, exactly as MongoDB would answer. */
+const setPath = (doc, key, value) => {
+  const parts = key.split('.');
+  let o = doc;
+  for (let i = 0; i < parts.length - 1; i += 1) { o[parts[i]] = o[parts[i]] || {}; o = o[parts[i]]; }
+  o[parts[parts.length - 1]] = value;
+};
+ContactInquiry.updateOne = async (filter, update) => {
+  if (!JOB || String(filter._id) !== String(JOB._id)) return { modifiedCount: 0 };
+  const st = filter['payment.status'];
+  if (st && st.$ne && JOB.payment && JOB.payment.status === st.$ne) return { modifiedCount: 0 };
+  Object.entries((update && update.$set) || {}).forEach(([k, v]) => setPath(JOB, k, v));
+  return { modifiedCount: 1 };
+};
+
+/* MONEY THAT CANNOT BE APPLIED IS HELD (utils/payments/attempts.holdForReview):
+   a PaymentAttempt in review_required. No database here, so the model is
+   stood in for, and every held payment is kept to assert on. */
+const PaymentAttempt = require(ROOT + 'models/PaymentAttempt');
+let HELD = [];
+PaymentAttempt.findOne = async () => null;
+PaymentAttempt.create = async (doc) => { HELD.push(doc); return Object.assign({ _id: 'held' + HELD.length }, doc); };
+PaymentAttempt.updateOne = async () => ({});
+const heldCodes = () => HELD.map((h) => h.review && h.review.code);
 
 let INIT_CALLS = [];
 paystack.paystackEnabled = () => true;
@@ -75,7 +103,9 @@ async function webhook(bodyObj, signature) {
   let status = null;
   const res = { sendStatus: (c) => { status = c; }, status: () => res, json: () => res };
   await payments.handleWebhook(req, res);
-  // The handler acknowledges then continues asynchronously.
+  /* With no database to keep the event in, the handler does the work FIRST
+     and acknowledges after (utils/payments/webhooks.js); a short wait covers
+     the fire-and-forget notifications. */
   await new Promise((r) => setTimeout(r, 40));
   return status;
 }
@@ -144,6 +174,7 @@ async function ok(name, fn) {
       'a short payment settled a full invoice — this is direct revenue loss');
     assert.strictEqual(JOB.stage, 'in_progress');
     assert(logged.some((l) => /UNDERPAYMENT/.test(l)), 'the shortfall was not logged for an admin');
+    assert(heldCodes().includes('UNDERPAID'), 'the short payment was not held for review: ' + heldCodes());
   });
 
   await ok('an exact payment settles it', async () => {
@@ -152,10 +183,32 @@ async function ok(name, fn) {
     assert.strictEqual(JOB.payment.status, 'paid');
   });
 
-  await ok('an OVERPAYMENT still settles it (the client is not left stuck)', async () => {
-    JOB = makeJob();
+  await ok('an OVERPAYMENT still settles it (the client is not left stuck), and the excess is held', async () => {
+    JOB = makeJob(); HELD = [];
     await webhook(chargeSuccess(6000000, 'EBU-PAY001-ABC'));
     assert.strictEqual(JOB.payment.status, 'paid');
+    const h = HELD.find((x) => x.review && x.review.code === 'OVERPAID');
+    assert(h, 'the excess vanished: ' + heldCodes());
+    assert.strictEqual(h.settlement.appliedKobo, 5000000, 'applied');
+    assert.strictEqual(h.settlement.heldKobo, 1000000, 'held');
+  });
+
+  await ok('a SECOND, different payment for a booking already paid is held, not dropped', async () => {
+    JOB = makeJob(); HELD = [];
+    await webhook(chargeSuccess(5000000, 'EBU-PAY001-ABC'));
+    const receipt = JOB.payment.receiptNumber;
+    await webhook(chargeSuccess(5000000, 'EBU-PAY001-ABC-2'));
+    assert.strictEqual(JOB.payment.receiptNumber, receipt, 'the receipt was reissued');
+    assert(heldCodes().includes('PAID_ELSEWHERE'), 'the second payment was swallowed: ' + heldCodes());
+  });
+
+  await ok('a payment in another currency does not settle a naira bill', async () => {
+    JOB = makeJob(); HELD = [];
+    const ev = chargeSuccess(5000000, 'EBU-PAY001-ABC');
+    ev.data.currency = 'USD';
+    await webhook(ev);
+    assert.strictEqual(JOB.payment.status, 'pending', 'dollars settled a naira bill');
+    assert(heldCodes().includes('WRONG_CURRENCY'), 'not held: ' + heldCodes());
   });
 
   console.log('\n3. Replays and irrelevant events');
@@ -186,6 +239,7 @@ async function ok(name, fn) {
     await webhook(chargeSuccess(5000000, 'NOT-OURS-123'));
     assert(logged.some((l) => /no matching job/.test(l) && /5000/.test(l)),
       'an unreconcilable payment left no trace of what arrived: ' + logged.join(' | '));
+    assert(heldCodes().includes('UNMATCHED'), 'an unmatched payment was not held for review');
   });
 
   console.log('\n4. The amount is the worker-agreed figure, never client-supplied');

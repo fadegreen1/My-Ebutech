@@ -276,6 +276,7 @@ const TAB_TITLES = {
   reports:      'Monthly Reports',
   applications: 'Professional Applications',
   ebupay:       'EBUPAY Wallets',
+  payments:     'Payments review',
   shop:         'Shop',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
@@ -293,6 +294,7 @@ function switchTab(tab) {
   if (tab === 'workers')      loadWorkers();
   if (tab === 'applications') loadApplications();
   if (tab === 'ebupay')       loadWallets();
+  if (tab === 'payments')     loadPayments();
   if (tab === 'shop')         loadShop();
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     { loadCatalogue(); loadProfessions(); }
@@ -373,6 +375,8 @@ async function boot() {
     loadOverview();
     populateCategoryFilter();
     loadApplicationBadge();
+    // A payments alert email links to /admin/dashboard#payments.
+    if (location.hash === '#payments') switchTab('payments');
   } catch {
     window.location.href = '/admin';
   }
@@ -2833,6 +2837,167 @@ async function loadWallets() {
     wrap.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
   }
 }
+
+// ═══════════════════════════════════════════════════════════════
+// PAYMENTS REVIEW  (controllers/adminPaymentsController.js)
+// ═══════════════════════════════════════════════════════════════
+/* Money that could not be applied automatically is HELD, never guessed:
+   a different amount, a second payment for a paid bill, a cancelled booking,
+   another currency, nothing to match. This is where a person decides.
+   Reading is for every admin; deciding (credit EBUPAY, refund) is the main
+   admin's, and the server enforces it too. Every decision needs a reason,
+   is recorded with who made it, and can only be made once.
+   The full manual is docs/PAYMENTS-RUNBOOK.md, section 6. */
+const PAY_CODES = {
+  OVERPAID: 'Paid more than the bill',
+  UNDERPAID: 'Paid less than the bill (not applied)',
+  PAID_ELSEWHERE: 'The bill was already paid another way',
+  TARGET_NOT_PAYABLE: 'The booking or order could not take payment',
+  TARGET_GONE: 'The bill no longer exists',
+  UNMATCHED: 'Nothing to match it to',
+  WRONG_CURRENCY: 'Not in naira',
+  SUCCESS_AFTER_REJECTED: 'Success reported after a failure: check with Paystack first',
+};
+
+async function loadPayments() {
+  const health = document.getElementById('paymentsHealth');
+  const wrap = document.getElementById('paymentsTableWrap');
+  if (!wrap) return;
+  wrap.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading payments…</span></div>';
+  const which = (document.getElementById('paymentsFilter') || {}).value || 'attention';
+  try {
+    const [h, list] = await Promise.all([
+      api('GET', '/admin/payments/health'),
+      api('GET', '/admin/payments/attempts?status=' + encodeURIComponent(which)),
+    ]);
+    const d = h.data || {};
+    if (health) {
+      const bad = d.transactions === 'unavailable' || d.webhookEventsDead > 0;
+      health.innerHTML = `
+        <p style="font-size:13px;line-height:1.7;color:var(--gray);margin:0;">
+          Held for review: <strong>${esc(String(d.needsReview || 0))}</strong> ·
+          Refunds pending: <strong>${esc(String(d.refundsPending || 0))}</strong> ·
+          Pay with Transfer: <strong>${esc(d.transferChannel || 'off')}</strong> ·
+          EBUPAY open to: <strong>${esc(d.ebupayAccess || 'nobody')}</strong> ·
+          Surplus policy: <strong>${esc(d.surplusPolicy || 'review')}</strong>
+        </p>
+        <p style="font-size:12.5px;line-height:1.7;margin:4px 0 0;color:${bad ? '#EF4444' : 'var(--gray-light)'};">
+          Transactions: ${esc(d.transactions || 'unknown')} ·
+          Webhook events failing: ${esc(String(d.webhookEventsFailed || 0))} ·
+          given up: ${esc(String(d.webhookEventsDead || 0))} ·
+          Stuck starting: ${esc(String(d.stuckStarting || 0))}
+          ${d.lastSweep ? ' · Last check ' + esc(fmtTime(d.lastSweep.at)) : ''}
+        </p>`;
+    }
+    const rows = list.data && list.data.attempts ? list.data.attempts : [];
+    if (!rows.length) {
+      wrap.innerHTML = '<p class="empty-state">' + (which === 'attention'
+        ? 'Nothing is waiting on a person.' : 'No payments in this state.') + '</p>';
+      return;
+    }
+    wrap.innerHTML = `
+    <table class="data-table">
+      <thead><tr><th>Reference</th><th>For</th><th>State</th><th>Asked</th><th>Received</th><th>Held</th><th>Why</th><th></th></tr></thead>
+      <tbody>${rows.map((a) => `
+        <tr>
+          <td><strong>${esc(a.reference)}</strong><br><span style="font-size:11.5px;color:var(--gray-light);">${esc(fmtTime(a.createdAt))}</span></td>
+          <td>${esc(a.purpose === 'wallet' ? 'EBUPAY top-up' : a.purpose === 'order' ? 'Order ' + a.target : a.purpose === 'job' ? 'Booking ' + a.target : 'Unknown')}</td>
+          <td>${esc(a.status.replace(/_/g, ' '))}</td>
+          <td>${esc(naira0(a.expectedNaira))}</td>
+          <td>${esc(naira0(a.receivedNaira))}${a.receivedCurrency && a.receivedCurrency !== 'NGN' ? ' ' + esc(a.receivedCurrency) : ''}</td>
+          <td><strong>${esc(naira0(a.heldNaira))}</strong></td>
+          <td style="max-width:240px;">${esc((a.review && PAY_CODES[a.review.code]) || (a.review && a.review.code) || '')}</td>
+          <td><button class="btn-ghost" onclick="openPayment('${esc(a.reference)}')">Open</button></td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+    wrapTables();
+  } catch (err) {
+    wrap.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+  }
+}
+
+window.loadPayments = loadPayments;
+
+window.openPayment = async (ref) => {
+  const card = document.getElementById('paymentDetailCard');
+  const body = document.getElementById('paymentDetailBody');
+  const name = document.getElementById('paymentDetailName');
+  if (!card || !body) return;
+  card.style.display = '';
+  body.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading…</span></div>';
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
+    const res = await api('GET', '/admin/payments/attempts/' + encodeURIComponent(ref));
+    const a = res.data.attempt;
+    name.textContent = a.reference;
+    const row = (k, v) => `<tr><td style="color:var(--gray-light);width:180px;">${esc(k)}</td><td>${v}</td></tr>`;
+    const canDecide = a.status === 'review_required' && a.heldNaira > 0;
+    body.innerHTML = `
+      <p style="font-size:12.5px;color:var(--gray-light);margin:0;padding:14px 16px 12px;">
+        Check this payment in the Paystack dashboard by its Paystack reference before deciding.
+      </p>
+      <table class="data-table"><tbody>
+        ${row('State', esc(a.status.replace(/_/g, ' ')))}
+        ${row('For', esc(a.purpose === 'wallet' ? 'EBUPAY top-up' : (a.purpose + ' ' + (a.target || ''))))}
+        ${row('Why', esc((a.review && (PAY_CODES[a.review.code] || a.review.code)) || ''))}
+        ${row('Detail', esc((a.review && a.review.reason) || ''))}
+        ${row('Asked', esc(naira0(a.expectedNaira)))}
+        ${row('Received', esc(naira0(a.receivedNaira)) + (a.receivedCurrency ? ' ' + esc(a.receivedCurrency) : ''))}
+        ${row('Applied to the bill', esc(naira0(a.appliedNaira)))}
+        ${row('Put in EBUPAY', esc(naira0(a.walletNaira)))}
+        ${row('Held', '<strong>' + esc(naira0(a.heldNaira)) + '</strong>')}
+        ${row('Refunded', esc(naira0(a.refundedNaira)))}
+        ${row('Paystack reference', esc(a.providerReference || a.reference))}
+        ${row('Paystack transaction', esc(a.providerTransactionId || 'none'))}
+        ${a.refund && a.refund.status ? row('Refund', esc(a.refund.status + (a.refund.requestedBy ? ', asked by ' + a.refund.requestedBy : '') + (a.refund.externalReference ? ', ref ' + a.refund.externalReference : ''))) : ''}
+        ${a.review && a.review.resolvedBy ? row('Decided by', esc(a.review.resolvedBy + ' (' + (a.review.resolution || '') + ')')) : ''}
+      </tbody></table>
+      ${canDecide ? `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;padding:16px 16px 0;">
+        <button class="btn btn-sm btn-primary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','credit-wallet')">Credit to EBUPAY</button>
+        <button class="btn btn-sm btn-secondary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','refund')">Refund through Paystack</button>
+        <button class="btn btn-sm btn-secondary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','manual-refund')">Record a refund made elsewhere</button>
+      </div>` : ''}
+      <h3 style="font-size:13px;margin:0;padding:20px 16px 8px;">History</h3>
+      <table class="data-table"><tbody>
+        ${(a.history || []).slice().reverse().map((h) => `<tr><td style="width:160px;">${esc(fmtTime(h.at))}</td><td>${esc((h.from ? h.from + ' to ' : '') + (h.to || ''))}</td><td>${esc(h.by || '')}</td><td>${esc(h.note || '')}</td></tr>`).join('')}
+      </tbody></table>`;
+    wrapTables();
+  } catch (err) {
+    body.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+  }
+};
+
+window.payDecide = async (ref, action) => {
+  if (!requireAdmin()) return;
+  const what = action === 'credit-wallet' ? 'credit the held money to the client\'s EBUPAY'
+    : action === 'refund' ? 'ask Paystack to refund it' : 'record a refund you made outside Paystack';
+  const note = window.prompt(`Why? (kept with the decision, at least 4 characters)\n\nYou are about to ${what}.`);
+  if (note === null) return;
+  const body = { note: note.trim() };
+  if (action === 'refund') {
+    const amt = window.prompt('Amount to refund in naira. Leave empty for everything held.');
+    if (amt === null) return;
+    if (amt.trim()) body.amount = Number(amt.replace(/[^0-9.]/g, ''));
+  }
+  if (action === 'manual-refund') {
+    const ext = window.prompt('The reference of the refund you made (from your bank or Paystack).');
+    if (ext === null) return;
+    body.externalReference = ext.trim();
+    const amt = window.prompt('Amount refunded in naira. Leave empty for everything held.');
+    if (amt === null) return;
+    if (amt.trim()) body.amount = Number(amt.replace(/[^0-9.]/g, ''));
+  }
+  try {
+    const res = await api('POST', '/admin/payments/attempts/' + encodeURIComponent(ref) + '/' + action, body);
+    toast(res.data && res.data.warning ? res.data.warning : 'Recorded.', res.data && res.data.warning ? 'error' : 'success', 6000);
+    await loadPayments();
+    await window.openPayment(ref);
+  } catch (err) {
+    toast(err.message, 'error', 6000);
+  }
+};
 
 window.openWallet = async (clientId) => {
   const card = document.getElementById('walletDetailCard');

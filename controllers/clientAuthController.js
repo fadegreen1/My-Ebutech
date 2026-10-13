@@ -227,6 +227,11 @@ function clientView(c) {
       state: a.state, propertyType: a.propertyType, isDefault: !!a.isDefault,
     })),
     createdAt: c.createdAt,
+    /* WHAT THIS ACCOUNT MAY USE, decided on the server (utils/ebupayAccess.js,
+       EBUPAY_ALLOWED_EMAILS and PAYSTACK_TRANSFER_ENABLED on Render). The app
+       and the website hide EBUPAY and Pay with Transfer unless these say
+       true; the server refuses them either way. */
+    features: require('../utils/ebupayAccess').featuresFor(c),
   };
 }
 

@@ -27,6 +27,11 @@
 
 'use strict';
 
+/* THE PILOT GATE (utils/ebupayAccess.js) sits in front of every wallet route,
+   and a client off the list is refused before any throttle is consulted.
+   This check measures the throttles, so its client is on the list. */
+process.env.EBUPAY_ALLOWED_EMAILS = '*';
+
 const path = require('path');
 const Module = require('module');
 const express = require('express');
