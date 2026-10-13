@@ -182,7 +182,18 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
     const open = await pg.evaluate(() => ({
       switches: document.querySelectorAll('#view input[type="checkbox"]').length,
       links: document.querySelectorAll('#view a.row').length,
-      words: (document.querySelector('#view').innerText.match(/\S+/g) || []).length,
+      /* The Appearance control (Phone · Light · Dark, and one line on what
+         the choice does) is a control, the app's own Settings has it, and it
+         is not counted: what this guards is rows turning into paragraphs. */
+      words: (() => {
+        const v = document.querySelector('#view').cloneNode(true);
+        v.querySelectorAll('.theme-pick').forEach((e) => e.remove());
+        document.body.appendChild(v);
+        v.style.position = 'absolute'; v.style.left = '-9999px';
+        const n = (v.innerText.match(/\S+/g) || []).length;
+        v.remove();
+        return n;
+      })(),
     }));
     check(open.switches === 0, 'no switch is exposed on Settings',
       `${open.switches} switches are open on Settings — they belong behind Homepage settings`);
@@ -544,10 +555,22 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
       'an empty amount reopens the sheet rather than dumping you on the wallet',
       'tapping Add by card with nothing typed closed the sheet and left it closed');
 
-    // And it genuinely starts a checkout: type an amount, tap, and the browser
-    // must actually leave for the gateway.
+    /* THE MAIN BUTTON IS THE IN-APP TRANSFER: an amount, then an account
+       number on a page of its own, never a link. */
     await pg.fill('.sheet input[data-in]', '5000');
     await pg.click('.sheet [data-ok]');
+    await pg.waitForTimeout(1200);
+    const trHash = await pg.evaluate(() => location.hash);
+    check(/^#\/transfer\/EBUT-[A-Z0-9]{12}$/.test(trHash) && Boolean(await pg.$('.tr-number')),
+      'Add by bank transfer opens the transfer page with an account number to copy',
+      `Add by bank transfer went to ${trHash} with no account number on it`);
+
+    // And the card is still there, as the alternative: it leaves for the gateway.
+    await go('#/ebupay');
+    await pg.click('[data-fund]');
+    await pg.waitForTimeout(700);
+    await pg.fill('.sheet input[data-in]', '5000');
+    await pg.click('.sheet [data-alt]');
     await pg.waitForTimeout(900);
     check(/__checkout/.test(pg.url()), `Add by card leaves for the gateway (${pg.url().split('/').pop()})`,
       `Add by card went nowhere — still on ${pg.url()}`);
@@ -601,14 +624,26 @@ const labels = (pg) => pg.$$eval('.row-label', (els) =>
     await pg.goto('http://localhost:4601/__wallet/rich');
     await pg.goto('http://localhost:4601/__wallet/pin');
     await go('#/booking/EBU-BILL01');
-    const order = await pg.evaluate(() => {
-      const rail = document.querySelector('[data-pay-wallet]');
-      const acct = document.querySelector('.pay-acct');
-      if (!rail || !acct) return null;
-      return (rail.compareDocumentPosition(acct) & Node.DOCUMENT_POSITION_FOLLOWING) ? 'first' : 'after';
+    /* AND THE TRANSFER IS THE IN-APP ONE, in the bar: an account number for
+       exactly this bill on its own page (#/transfer), never a link. Quiet
+       there while EBUPAY covers the bill (one gold button), and the booking's
+       own account number is not drawn beside it, so one bill never shows two
+       numbers to send money to. */
+    const pay = await pg.evaluate(() => {
+      const bar = document.querySelector('.bk-bar [data-pay-transfer]');
+      return {
+        rail: !!document.querySelector('[data-pay-wallet]'),
+        acct: !!document.querySelector('.pay-acct'),
+        bar: !!bar,
+        quiet: bar ? bar.classList.contains('btn-quiet') : null,
+      };
     });
-    check(order === 'first', 'a funded wallet leads the payment block',
-      order === null ? 'the EBUPAY rail or the transfer block is missing' : 'EBUPAY is below the account number');
+    check(pay.rail && pay.bar && pay.quiet && !pay.acct,
+      'a funded wallet leads; the in-app transfer waits, quiet, in the bar; one account number at most',
+      !pay.rail ? 'the EBUPAY rail is missing'
+        : !pay.bar ? 'no "Pay by transfer" in the bar for a signed-in client'
+          : !pay.quiet ? 'the transfer is gold while EBUPAY covers the bill: two gold buttons'
+            : 'the booking\'s own account number is drawn beside the in-app transfer');
 
     /* ONE GOLD BUTTON ON A SCREEN. Both rails were full-width gold, eight
        inches apart — two equally loud answers to "how do I pay", and gold in

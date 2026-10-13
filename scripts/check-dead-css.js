@@ -213,7 +213,11 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .chat-row:hover', 'hover state'],
   ['[data-portal] .lrow:hover', 'hover state'],
   ['[data-portal] .sp-card:hover', 'hover state'],
-  ['[data-portal] .sp-feat:hover', 'hover state'],
+  ['[data-portal] .sp-entry:hover', 'hover state'],
+  /* The offer sheet LEAVING: a class it carries for 200ms after an answer. */
+  ['[data-portal] .of-wrap.is-out', 'the offer sheet on its way out, for a moment'],
+  /* The transfer page's countdown under five minutes: a real clock state. */
+  ['[data-portal] .tr-timer.is-low', 'an account with under five minutes left'],
   ['[data-portal] .sp-orow:hover', 'hover state'],
   ['[data-portal] .sp-gallery::-webkit-scrollbar', 'pseudo-element'],
   ['[data-portal] .sp-opt.is-on .sp-radio::after', 'pseudo-element'],
@@ -494,9 +498,52 @@ function scopedSelectors(cssText) {
   });
   await stub('closed');
   await visit('#/shop');
+  // Nothing on sale: Home's Shop row draws a bag instead of a photograph.
+  await stub('empty');
+  await visit('#/home');
+  await stub('reset');
+  await stub('closed');
   await stub('open');
   await stub('soldout');
   await visit('#/shop');
+  await stub('reset');
+
+  /* ── PAY BY TRANSFER, in every state the page has ───────────────────────
+     A transfer is created through the stub's own API (as the account would),
+     then walked through Paystack's outcomes with /__transfer/<state>. */
+  const knob = (path) => page.goto(BASE.replace(/\/account$/, '') + path, { waitUntil: 'domcontentloaded' });
+  await knob('/__transfer/reset');
+  await stub('pending');
+  const tref = await page.evaluate(async (origin) => {
+    const r = await fetch(origin + '/api/client/transfers', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ purpose: 'order', order: 'EBS-WAITPY' }) });
+    const d = await r.json();
+    return d && d.data && d.data.reference;
+  }, BASE.replace(/\/account$/, ''));
+  if (tref) {
+    await visit('#/transfer/' + tref);                                    // waiting, account on screen
+    for (const st of ['confirming', 'over', 'failed', 'expired']) {
+      await knob('/__transfer/' + st);
+      await visit('#/transfer/' + tref);
+    }
+  }
+  await knob('/__transfer/reset');
+  await stub('reset');
+
+  /* ── AN OFFER ON HOME, drawn over it a beat after it settles ───────────
+     Needs a quiet Home (no job moving, a wallet with nothing to ask) and a
+     product on offer. Every knob is put back. */
+  await knob('/__live/0');
+  await knob('/__wallet/pin');
+  await knob('/__wallet/rich');
+  await stub('promo');
+  await visit('#/home', async () => {
+    await page.evaluate(() => { try { localStorage.removeItem('ebutech_promo_v1'); } catch (e) {} });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(3400);
+  });
+  await knob('/__live/all');
+  await knob('/__wallet/reset');
   await stub('reset');
 
   /* ── States behind a TAP, not behind a fixture ──────────────────────────
@@ -504,22 +551,11 @@ function scopedSelectors(cssText) {
      of stub state will produce it. `visit` takes an `extra` callback for
      exactly this — press the thing, then measure. */
 
-  /* THE STATUS LOADER. Opening Status refetches the booking behind a spinner
-     for 1.5s, so `.status-wait` and `.status-spin` exist only inside that
-     window. Sampled at 400ms: long enough for the render, comfortably inside
-     the settle. A fixture cannot produce this — it is a state behind a tap and
-     a clock, which is exactly what `extra` is for. */
-  await visit('#/booking/EBU-BILL01', async () => {
-    const head = await page.$('[data-status]');
-    if (head) { await head.click(); await page.waitForTimeout(400); }
-  });
-  // And again, past the settle, so the ledger's own rules are sampled too.
-  await visit('#/booking/EBU-BILL01', async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1300);
-    const head = await page.$('[data-status]');
-    if (head) { await head.click(); await page.waitForTimeout(2000); }
-  });
+  /* THE STATUS PAGE. A booking's whole journey is a page of its own now
+     (#/status/<code>); sampled on a moving job, where the lit row pulses,
+     and on a finished one. */
+  await visit('#/status/EBU-ROAD01');
+  await visit('#/status/EBU-BILL01');
 
   // The chat header's "who is this" panel: the professional's rating and how
   // many jobs they have finished. Closed until the header is tapped.

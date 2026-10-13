@@ -82,28 +82,13 @@
         </div>
       </div>
       <%#
-        WHERE THIS GOES DEPENDS ON WHERE YOU ALREADY ARE.
-
-        There are three places a client can book: this guest form, the web app
-        at /account, and the mobile app. The guest form is the easiest to start
-        — no account — and the worst to come back to: nothing is saved, there is
-        no booking history and no EBUPAY.
-
-        So on every other page the banner offers the guest form, which is the
-        shortest path to a booking. ON THE GUEST FORM ITSELF it offers the web
-        app instead, because a visitor already looking at the form does not need
-        a link to it; what they can usefully be given is the better version.
-
-        Signed out, `accountBook` is gated and redirects to sign-in and back —
-        which is the intended journey rather than a dead end.
+        THE WEB APP, FROM EVERY PAGE. The owner's call: the pill that slides in
+        once the hero is gone takes people to their account (/account), where a
+        booking is saved, tracked and paid with EBUPAY, rather than to the guest
+        form, which saves nothing. Signed out, /account is gated and sends them
+        to sign in and straight back, which is the intended journey.
       %>
-      <% var onBookingPage = (typeof currentPath !== 'undefined' && currentPath === LINKS.book); %>
-      <a href="<%= onBookingPage ? LINKS.accountBook : LINKS.book %>" class="scroll-banner-cta">
-        <%= onBookingPage
-              ? (typeof isClientAuthed !== 'undefined' && isClientAuthed
-                  ? 'Book in your account'
-                  : 'Book with an account')
-              : 'Book a Service' %>
+      <a href="<%= LINKS.account %>" class="scroll-banner-cta">Book a Service
       </a>
     </div>
   </div>

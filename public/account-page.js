@@ -137,17 +137,13 @@
     // The poll that keeps an open, MOVING booking honest — see startDetailPoll.
     detailTimer: null,
     liveTimer: null,
-    /* Whether the Status ledger is open, PER BOOKING. Absent means "whatever
-       the stage says" — open while somebody is working, folded away after. A
-       client who opens it on a finished job keeps it open on that job only,
-       which is the useful memory; nothing leaks to the next booking. */
-    statusOpen: {},
     /* Which of the booking's three tabs is open, per booking, once somebody
        has picked one. Unset means the booking decides. */
     bookingTab: {},
-    /* Whether the Status ledger is currently loading, per booking. Opening it
-       refreshes the booking behind a loader — see the handler. */
-    statusBusy: {},
+    /* In-app transfers, by reference (#/transfer/<ref>), and where a refusal
+       of the transfer rail sends a booking: its own account and the card. */
+    transfers: {}, transferError: null, transferStarting: false, transferChecking: false,
+    transferOff: {},
     chatDraft: '',
   };
 
@@ -267,12 +263,6 @@
    * and a Try again button rather than an infinite spinner.
    */
   var REQUEST_TIMEOUT_MS = 20000;
-
-  /* How long the Status ledger shows its loader for. It is a floor, not a
-     delay: the booking is refetched underneath it and the wait is whichever of
-     the two takes longer. Below about a second a loader flashes, which reads
-     as a glitch rather than as work. */
-  var STATUS_SETTLE_MS = 1500;
 
   // Failures that are ABOUT A PIN, not about the session — see the 401 guard.
   var PIN_CODES = ['PIN_WRONG', 'PIN_LOCKED', 'PIN_REQUIRED'];
@@ -402,6 +392,10 @@
           '<div class="sheet-actions">' +
             '<button class="btn' + (opts.danger ? ' btn-ghost' : '') + '" data-ok>' +
               esc(opts.confirm || 'Confirm') + '</button>' +
+            /* A SECOND WAY TO THE SAME ANSWER, quieter: resolves { alt } with
+               whatever was typed. Optional, so every existing caller is
+               unchanged. */
+            (opts.alt ? '<button class="btn btn-quiet" data-alt>' + esc(opts.alt) + '</button>' : '') +
             '<button class="btn btn-quiet" data-x>' + esc(opts.cancel || 'Cancel') + '</button>' +
           '</div>' +
         '</div>';
@@ -418,6 +412,12 @@
       back.querySelector('[data-ok]').addEventListener('click', function () {
         done(input ? String(input.value || '').trim() : '');
       });
+      var altBtn = back.querySelector('[data-alt]');
+      if (altBtn) {
+        altBtn.addEventListener('click', function () {
+          done({ alt: input ? String(input.value || '').trim() : '' });
+        });
+      }
       back.addEventListener('click', function (e) { if (e.target === back) done(null); });
     });
   }
@@ -426,6 +426,7 @@
   function loadClient() {
     return api('GET', AUTH + '/me').then(function (d) {
       state.client = (d && d.data && d.data.client) || null;
+      if (state.client) claimPrompts(state.client.id || state.client.email || state.client.phone);
     });
   }
 
@@ -570,7 +571,7 @@
     };
     var tick = function () {
       state.detailTimer = null;
-      if (state.view !== 'booking' || state.param !== code) return;
+      if ((state.view !== 'booking' && state.view !== 'status') || state.param !== code) return;
       var d = state.detail[code];
       /* WORKING_STAGES, not UNDERWAY: `assigned → en_route` is the transition a
          client is most often sitting there waiting for, and UNDERWAY starts one
@@ -752,7 +753,7 @@
     requested: 'We are matching you with the right professional.',
     assigned: 'Your professional will set off shortly.',
     en_route: '',                     // the live travel line goes here instead
-    arrived: 'Give the code above to your professional to start the work.',
+    arrived: 'Give your arrival code to your professional to start the work.',
     in_progress: '',
     completed: 'The work is done. Pay to close this booking.',
     awaiting_payment: 'The work is done. Pay to close this booking.',
@@ -928,8 +929,8 @@
       (hp.owed ? homeOwed(owed) : '') +
       homeBook() +
       (hp.again ? homeAgain(all) : '') +
-      homeBrowse() +
       homeShop() +
+      homeBrowse() +
       homePlace(c);
   }
 
@@ -990,18 +991,24 @@
       cta: 'Add money', view: 'ebupay' },
   };
 
-  /** Which state this wallet is in, or null when there is nothing to say. */
-  function walletState(w, owedTotal) {
+  /** Which state this wallet is in, or null when there is nothing to say.
+      SET UP IS NOT FUNDED (the app's src/ebupayPrompt.ts, rule for rule): a
+      wallet with a PIN, an account number, or one somebody has opened is
+      never asked to be set up again. That was the bug: "I have opened my
+      EBUPAY wallet but it keeps telling me to." */
+  function walletState(w, owedTotal, seenWallet) {
     if (!w) return null;
     // A wallet under review is not a wallet to advertise.
     if (w.status && w.status !== 'active') return null;
     var balance = Number(w.balance) || 0;
+    var funded = (Number(w.lifetimeFunded) || 0) > 0;
+    var opened = !!w.hasPin || !!w.funding || !!seenWallet;
     // Money in, and no way to spend it. Nothing else here is as urgent.
     if (balance > 0 && !w.hasPin) return 'stranded';
     if (owedTotal > 0 && balance < owedTotal) {
-      return (Number(w.lifetimeFunded) || 0) > 0 ? 'short' : 'never-funded';
+      return funded || opened ? 'short' : 'never-funded';
     }
-    if ((Number(w.lifetimeFunded) || 0) === 0) return 'never-funded';
+    if (!funded) return opened ? null : 'never-funded';
     if (balance === 0) return 'empty';
     return null;
   }
@@ -1021,11 +1028,22 @@
     } catch (e) { /* a prompt that cannot remember is a nuisance, not a bug */ }
   }
 
-  /** Forget every close. Called when the session ends, so one person's "stop
-      asking me" does not silence the wallet for the next person on this
-      browser. */
-  function clearPrompts() {
-    try { window.localStorage.removeItem(PROMPT_KEY); } catch (e) { /* fine */ }
+  /** KEPT PER ACCOUNT. The closes used to be wiped when the session ended, so
+      a card somebody closed came straight back after they signed in again.
+      Now the store remembers whose it is: the same account keeps its closes,
+      a different one on this browser starts clean. */
+  function claimPrompts(owner) {
+    var who = String(owner || '');
+    var store = promptStore();
+    if (store.owner === who) return;
+    try { window.localStorage.setItem(PROMPT_KEY, JSON.stringify({ owner: who })); } catch (e) { /* fine */ }
+  }
+  /** Opening EBUPAY is what "Set up EBUPAY" was asking for. */
+  function markWalletSeen() {
+    var store = promptStore();
+    if (store.seenWallet) return;
+    store.seenWallet = true;
+    try { window.localStorage.setItem(PROMPT_KEY, JSON.stringify(store)); } catch (e) { /* fine */ }
   }
 
   /**
@@ -1036,7 +1054,7 @@
    *                  advert rather than a help.
    */
   function choosePrompt(w, bookings, owedTotal) {
-    var id = walletState(w, owedTotal);
+    var id = walletState(w, owedTotal, !!promptStore().seenWallet);
     if (!id) return null;
     if (!bookings) return null;
 
@@ -2263,6 +2281,157 @@
     }
   }
 
+  /**
+   * The whole journey of one booking, as the ledger the Status page draws.
+   *
+   * A NUMBERED LIST IS NOT PROGRESS, so the column is a spine: a rail with a
+   * mark per step, filled behind where the job has got to and hollow in front
+   * of it. One lit row, gold only while something is live (rule 4), and the
+   * one line of what happens next on that row and nowhere else.
+   */
+  function journeyLedger(d) {
+    var remote = !!d.isRemote;
+    var journey = journeyFor(remote);
+    var idx = journeyIndex(d.stage, remote);
+  var h = '<div class="tl">' + journey.map(function (step, i) {
+      var done = i < idx, now = i === idx;
+      var settled = now && (d.stage === 'paid' || d.stage === 'closed');
+
+      /* The line that earns this redesign. "Work complete" tells somebody
+         where the job got to; it does not tell them what is now THEIRS to
+         do, and that gap is where a booking sits untouched for three days.
+         Only ever on the current row — every row carrying advice is a wall
+         of text. */
+      var note = '';
+      if (now) {
+        if (step.key === 'en_route' && d.travel && d.travel.line) {
+          /* How far off they are, hung on the step it describes rather than
+             floated somewhere else on the screen. Only while it is the
+             CURRENT step: once they have arrived, "about 6 km away" is a
+             fossil. It goes UNDER the label, not in the time column — "about
+             18 min away · set off 09:12" in a right-aligned column of short
+             timestamps wraps to three lines and breaks the ledger. */
+          note = d.travel.line
+            + (d.travel.startedAt ? ' · set off ' + P.clockOf(d.travel.startedAt) : '');
+        } else {
+          note = NEXT_NOTE[d.stage] || '';
+        }
+      }
+
+      /* A TIME ONLY WHERE A REAL ONE EXISTS — which is the booking's own
+         createdAt and nothing else. Every other step would need a stageTimes
+         payload the tracker does not send, and inventing "Today, 09:40" for
+         an assignment nobody recorded is the kind of detail that reads as
+         precision and is a guess. */
+      var when = i === 0 ? fmtWhen(d.createdAt) : '';
+
+      /* ── The spine ────────────────────────────────────────────────────
+         A NUMBER IS NOT PROGRESS. This column read "01 02 03 04", which tells
+         somebody the position of a step in a list they are not counting, and
+         a client opening Status wants one thing: how far along is my job. So
+         the numbers are gone and the column draws the answer instead — a rail
+         with a mark per step, filled behind where the job has got to and
+         hollow in front of it. The eye reads the whole shape before it reads
+         a word. Square marks and a 2px rail, the same vocabulary as the rest
+         of this design; gold on the current mark only, and only while
+         something is actually live (rule 4). */
+      var spine = '<span class="tl-spine">' +
+          '<span class="tl-stem' + (i === 0 ? ' is-hidden' : '')
+            + ((done || now) ? ' is-on' : '') + '"></span>' +
+          '<span class="tl-mark"></span>' +
+          '<span class="tl-stem' + (i === journey.length - 1 ? ' is-hidden' : '')
+            + (done ? ' is-on' : '') + '"></span>' +
+        '</span>';
+
+      return '<div class="tl-row' + (done ? ' is-done' : '') +
+          (now && !settled ? ' is-now' : '') + (settled ? ' is-done' : '') + '">' +
+        spine +
+        '<span class="tl-body">' +
+          '<span class="tl-labelrow">' +
+            '<span class="tl-label">' + esc(step.label) + '</span>' +
+            /* UNDERWAY, not merely active. The pulse marks ONE thing —
+               this job is moving right now — and used anywhere else it
+               becomes decoration and stops meaning anything. A booking in
+               `awaiting_payment` is active, but nothing is happening on it:
+               the work is finished and the ball is in the client's court,
+               which is what the note below already says. */
+            (now && !settled && UNDERWAY.indexOf(d.stage) !== -1
+              ? '<span class="dot"></span>' : '') +
+          '</span>' +
+          (note ? '<span class="tl-note">' + esc(note) + '</span>' : '') +
+        '</span>' +
+        (when ? '<span class="tl-time">' + esc(when) + '</span>' : '') +
+      '</div>';
+    }).join('') + '</div>';
+    if (remote) {
+      h += '<p class="hint" style="margin-top:10px">This job is delivered online, ' +
+        'so there are no travel steps. Work starts when you give your professional ' +
+        'your start code.</p>';
+    }
+    if (remote) {
+      h += '<p class="hint" style="margin-top:10px">This job is delivered online, ' +
+        'so there are no travel steps. Work starts when you give your professional ' +
+        'your start code.</p>';
+    }
+    return h;
+  }
+
+  /**
+   * #/status/<code>: where one booking has got to, and nothing else.
+   *
+   * It reads the same cached detail the booking does (state.detail) and the
+   * same detail poll keeps it current while the job can move, so the row on
+   * the booking and this page can never disagree. Mirrors the app's
+   * app/(client)/status/[code].tsx.
+   */
+  function viewStatus() {
+    var code = state.param;
+    var d = state.detail[code];
+    var h = '<div class="detail-head is-nav">' +
+      '<button class="icon-btn" data-back-status="' + esc(code || '') + '" aria-label="Back to the booking">' +
+        icon('i-back') + '</button>' +
+      '<div class="h1 detail-title">Status</div>' +
+    '</div>';
+    if (state.detailError && !d) return h + errorBlock(state.detailError, 'data-retry-detail');
+    if (!d) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+
+    var cancelled = d.stage === 'cancelled';
+    var finished = d.stage === 'paid' || d.stage === 'closed';
+    var moving = UNDERWAY.indexOf(d.stage) !== -1;
+    var journey = journeyFor(!!d.isRemote);
+    var idx = journeyIndex(d.stage, !!d.isRemote);
+    /* A service arrives as a name or as { name }, depending on the server. */
+    var what = (d.services || [])
+      .map(function (x) { return typeof x === 'string' ? x : (x && x.name); })
+      .filter(Boolean).join(', ') || d.service || d.serviceCategory || 'Your booking';
+
+    h += '<div class="js-head">' +
+      '<div class="eyebrow is-sm">' + esc(code) + '</div>' +
+      '<div class="js-what">' + esc(what) + '</div>' +
+      '<div class="js-now">' + esc(cancelled ? 'Cancelled' : journey[idx].label) + '</div>' +
+      (cancelled ? '' :
+        '<div class="js-count">' + (moving ? '<span class="dot"></span>' : '') +
+          '<span>' + (finished ? 'All steps complete' : 'Step ' + (idx + 1) + ' of ' + journey.length) +
+          (moving ? ' · updating live' : '') + '</span></div>') +
+    '</div>';
+
+    if (cancelled) {
+      h += '<div class="js-body"><p class="hint">Nothing further will happen on this booking. ' +
+        'Contact EBUTECH if that is unexpected.</p></div>';
+    } else {
+      h += '<div class="js-body">' + journeyLedger(d) + '</div>';
+    }
+    h += '<div class="js-body">' +
+      '<button type="button" class="btn btn-quiet" data-back-status="' + esc(code) + '">' +
+        icon('i-back') + ' Back to the booking</button>' +
+      /* Only where the detail poll actually runs (see startDetailPoll): a
+         sentence promising updates on a job waiting for payment is untrue. */
+      (d.stage === 'requested' || WORKING_STAGES.indexOf(d.stage) !== -1
+        ? '<p class="js-foot">Updates on its own while the job is moving.</p>' : '') +
+    '</div>';
+    return h;
+  }
+
   function viewBooking() {
     var code = state.param;
     var d = state.detail[code];
@@ -2349,153 +2518,26 @@
         '<p class="hint" style="margin-top:4px">Nothing further will happen on it. ' +
         'You can book again whenever you are ready.</p></div>';
     } else {
-      /* THE STATUS RECORD — a numbered, ruled ledger, not a rail of dots
-         joined by a line.
-
-         The dot rail is the single most generic component in mobile design:
-         the same one ships in every delivery, courier and ride app on the
-         phone, and on a screen whose whole job is to make EBUTECH look like a
-         company you would trust with your house, "looks like everything else"
-         is the failure.
-
-         This reads as a record instead: an index column in tabular figures, a
-         hairline between entries, timestamps right-aligned — closer to a bill
-         of lading than to a progress bar, which is honest, because a booking
-         IS a record of what was agreed and what has happened since. Same
-         component as the app's, in the same order, with the same widths. */
-      /* STATUS, AND IT FOLDS AWAY ONCE THE JOB STOPS MOVING.
-       *
-       * Ten ruled entries is the right amount of room while a professional is
-       * on their way — it is the screen, and watching it is the point. It is
-       * the wrong amount of room the moment the work is finished, because what
-       * a client wants then is directly underneath it: what they are being
-       * charged, and the button that pays it. They had to scroll past the
-       * whole record to reach the one thing they came back for.
-       *
-       * So it collapses on its own when nobody is working on the job any more
-       * (`working()` — the same line that decides whether the professional's
-       * card is still relevant), and opens on a tap. The header carries the
-       * current stage either way, so collapsing hides the history and never
-       * the answer: "Status · Work complete" is the whole question most people
-       * are asking.
-       *
-       * "Status", not "Progress". A progress bar is a thing that fills up; a
-       * status is a thing you check. This is the second. */
-      /* OPEN UNTIL THE WORK IS FINISHED — not `working()`.
-         `working()` starts at `assigned`, which would fold the ledger on a
-         booking that has only just been placed. There is no bill on that
-         screen competing for the space, so folding buys nothing and hides the
-         only thing on it: a client who has just booked and wants to know what
-         happens next. The rule is the one that was asked for — it folds when
-         the job is done and the money comes into view. */
-      /* OPEN AT EVERY STAGE NOW. It folded once the work was done because the
-         bill sat directly under it; the bill has its own tab now (see the
-         tabs below), so folding bought nothing and left a finished job's Job
-         tab nearly empty. It still folds on a tap. Same rule as the app. */
-      var openDefault = true;
-      var open = state.statusOpen[code] === undefined ? openDefault : state.statusOpen[code];
-
-      h += '<div class="card card-status' + (open ? ' is-open' : '') + '">' +
-        '<button class="status-head" data-status="' + esc(code) + '" ' +
-            'aria-expanded="' + (open ? 'true' : 'false') + '">' +
-          /* THE STAGE IS NOT REPEATED HERE. It is already the pill in the job
-             header at the top of this screen, and the two sat a few hundred
-             pixels apart saying the same words — "Payment due" twice on one
-             screen reads as two different facts until you work out that it is
-             one. Folding the ledger is still safe for the same reason: the
-             answer is on the screen, in the place that owns it. */
+      /* STATUS IS A PAGE, NOT A DRAWER. The record used to unfold here: seven
+         rows that took more than half the screen, open by default and still
+         open when somebody left and came back, so the professional, the code
+         at the door and the help rows sat a long scroll under a history they
+         had already read. Now it is one row saying where the job is, and a
+         way into the whole journey on a page of its own (#/status/<code>),
+         as in the app. */
+      h += '<button type="button" class="card bk-journey" data-status-page="' + esc(code) + '" ' +
+          'aria-label="Status: ' + esc(journey[idx].label) + ', step ' + (idx + 1) + ' of ' + journey.length + '. Open the full status.">' +
+        '<span class="bk-journey-body">' +
           '<span class="group-title" style="margin:0">Status</span>' +
-          '<span class="status-spacer"></span>' +
-          '<span class="status-chev' + (open ? ' is-open' : '') + '">' + icon('i-chev') + '</span>' +
-        '</button>';
-      if (!open) h += '</div>';
-      /* A DELIBERATE PAUSE, and worth being honest about: everything the ledger
-         draws is already in memory, so it could paint instantly. It does not,
-         because it FETCHES while it waits — tapping Status is the moment
-         somebody most wants the truth, and the truth is on the server. The
-         floor stops the loader flashing on a fast connection, which is worse
-         than no loader at all; the fetch stops the wait being theatre. */
-      if (open && state.statusBusy[code]) {
-        h += '<div class="status-wait"><span class="status-spin"></span></div></div>';
-      }
-      if (open && !state.statusBusy[code]) {
-      h += '<div class="tl" style="margin-top:12px">' + journey.map(function (step, i) {
-        var done = i < idx, now = i === idx;
-        var settled = now && (d.stage === 'paid' || d.stage === 'closed');
-
-        /* The line that earns this redesign. "Work complete" tells somebody
-           where the job got to; it does not tell them what is now THEIRS to
-           do, and that gap is where a booking sits untouched for three days.
-           Only ever on the current row — every row carrying advice is a wall
-           of text. */
-        var note = '';
-        if (now) {
-          if (step.key === 'en_route' && d.travel && d.travel.line) {
-            /* How far off they are, hung on the step it describes rather than
-               floated somewhere else on the screen. Only while it is the
-               CURRENT step: once they have arrived, "about 6 km away" is a
-               fossil. It goes UNDER the label, not in the time column — "about
-               18 min away · set off 09:12" in a right-aligned column of short
-               timestamps wraps to three lines and breaks the ledger. */
-            note = d.travel.line
-              + (d.travel.startedAt ? ' · set off ' + P.clockOf(d.travel.startedAt) : '');
-          } else {
-            note = NEXT_NOTE[d.stage] || '';
-          }
-        }
-
-        /* A TIME ONLY WHERE A REAL ONE EXISTS — which is the booking's own
-           createdAt and nothing else. Every other step would need a stageTimes
-           payload the tracker does not send, and inventing "Today, 09:40" for
-           an assignment nobody recorded is the kind of detail that reads as
-           precision and is a guess. */
-        var when = i === 0 ? fmtWhen(d.createdAt) : '';
-
-        /* ── The spine ────────────────────────────────────────────────────
-           A NUMBER IS NOT PROGRESS. This column read "01 02 03 04", which tells
-           somebody the position of a step in a list they are not counting, and
-           a client opening Status wants one thing: how far along is my job. So
-           the numbers are gone and the column draws the answer instead — a rail
-           with a mark per step, filled behind where the job has got to and
-           hollow in front of it. The eye reads the whole shape before it reads
-           a word. Square marks and a 2px rail, the same vocabulary as the rest
-           of this design; gold on the current mark only, and only while
-           something is actually live (rule 4). */
-        var spine = '<span class="tl-spine">' +
-            '<span class="tl-stem' + (i === 0 ? ' is-hidden' : '')
-              + ((done || now) ? ' is-on' : '') + '"></span>' +
-            '<span class="tl-mark"></span>' +
-            '<span class="tl-stem' + (i === journey.length - 1 ? ' is-hidden' : '')
-              + (done ? ' is-on' : '') + '"></span>' +
-          '</span>';
-
-        return '<div class="tl-row' + (done ? ' is-done' : '') +
-            (now && !settled ? ' is-now' : '') + (settled ? ' is-done' : '') + '">' +
-          spine +
-          '<span class="tl-body">' +
-            '<span class="tl-labelrow">' +
-              '<span class="tl-label">' + esc(step.label) + '</span>' +
-              /* UNDERWAY, not merely active. The pulse marks ONE thing —
-                 this job is moving right now — and used anywhere else it
-                 becomes decoration and stops meaning anything. A booking in
-                 `awaiting_payment` is active, but nothing is happening on it:
-                 the work is finished and the ball is in the client's court,
-                 which is what the note below already says. */
-              (now && !settled && UNDERWAY.indexOf(d.stage) !== -1
-                ? '<span class="dot"></span>' : '') +
-            '</span>' +
-            (note ? '<span class="tl-note">' + esc(note) + '</span>' : '') +
+          '<span class="bk-journey-now">' + esc(journey[idx].label) + '</span>' +
+          '<span class="bk-journey-step">' +
+            ((d.stage === 'paid' || d.stage === 'closed')
+              ? 'All steps complete'
+              : 'Step ' + (idx + 1) + ' of ' + journey.length) +
           '</span>' +
-          (when ? '<span class="tl-time">' + esc(when) + '</span>' : '') +
-        '</div>';
-      }).join('') + '</div>';
-      if (remote) {
-        h += '<p class="hint" style="margin-top:10px">This job is delivered online, ' +
-          'so there are no travel steps. Work starts when you give your professional ' +
-          'your start code.</p>';
-      }
-      h += '</div>';
-      }  // end: the ledger only renders while Status is open
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>';
     }
 
       if (d.assignedWorker && d.assignedWorker.name && working({ stage: d.stage })) {
@@ -2670,7 +2712,16 @@
     var cancellable = ['requested', 'assigned', 'en_route', 'arrived'].indexOf(d.stage) !== -1;
     var w = d.assignedWorker;
     var out = '';
-    if (payNow) {
+    /* BY TRANSFER, INSIDE THE ACCOUNT, for a signed-in client: an account
+       number for exactly this bill on its own page (#/transfer), never a
+       link. The card page only when that rail is off. */
+    var owes = !cancelled && p.status && p.status !== 'paid' && p.status !== 'none' && p.amount;
+    if (owes && state.client && !state.transferOff[code]) {
+      out += '<button type="button" class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" ' +
+          'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
+        '<span>' + esc(state.transferStarting ? 'Getting your account number' : 'Pay ' + naira(p.amount) + ' by transfer') + '</span>' +
+        icon('i-arrow') + '</button>';
+    } else if (payNow) {
       /* Paystack's own hosted page: card, transfer, USSD or bank, so the
          button names none of them. */
       out += '<a class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" target="_blank" ' +
@@ -2708,7 +2759,22 @@
     /* ONE GOLD BUTTON ON A SCREEN: when the balance covers the bill it is the
        EBUPAY one, and the gateway in the bar steps down to quiet (see
        bookingBar, which asks ebupayCovers the same question). */
-    if (p.virtualAccount && p.virtualAccount.accountNumber) {
+    /* THE IN-APP TRANSFER LEADS for a signed-in client (the bar). The
+       booking's own account number is for a guest, or for when that rail is
+       off, so one bill never shows two account numbers at once. */
+    var inApp = !!state.client && !state.transferOff[code];
+    if (state.transferOff[code]) {
+      out += '<p class="hint" style="margin-top:12px">' + esc(state.transferOff[code]) + '</p>';
+    }
+    if (inApp) {
+      out += '<p class="hint" style="margin-top:12px">Pay by transfer below: you get an account number ' +
+        'for exactly this bill, right here.</p>';
+      if (/^https:\/\//.test(String(p.checkoutUrl || '').trim())) {
+        out += '<a class="btn btn-quiet" style="margin-top:12px" target="_blank" rel="noopener noreferrer" href="' +
+          esc(String(p.checkoutUrl).trim()) + '">' + icon('i-card', 'inline-ic') + ' Pay by card instead</a>';
+      }
+    }
+    if (!inApp && p.virtualAccount && p.virtualAccount.accountNumber) {
       var v = p.virtualAccount;
       out += '<div class="pay-acct">' +
         '<div class="group-title" style="margin:0 0 8px 0">Bank transfer to</div>' +
@@ -2729,7 +2795,7 @@
        leads to is said here, beside the other ways to pay. "Pay by card" was
        wrong about it: Paystack's page offers card, transfer, USSD and a bank
        debit, and in Nigeria the card is the least of those. */
-    if (p.checkoutUrl) {
+    if (!inApp && p.checkoutUrl) {
       out += '<p class="hint" style="margin-top:12px">Or pay below: ' +
         'card, transfer, USSD or bank, chosen on the next screen.</p>';
     }
@@ -5763,11 +5829,6 @@
       .catch(function (e) { toast(e.message, 'error'); });
   }
 
-  var TRANSFER_UNAVAILABLE = {
-    not_configured: 'Bank transfer is not switched on yet. You can still add money by card below.',
-    not_enabled: 'A transfer account is not available on this account yet. Adding money by card works now.',
-  };
-
   function showFundingAccount(f, transfer) {
     var body = '';
     if (f && f.accountNumber) {
@@ -5780,18 +5841,14 @@
       '</div>' +
       '<p class="hint" style="margin-top:10px">Transfer any amount to this account. ' +
         'It is yours alone, and your balance updates as soon as the money lands.</p>';
-    } else {
-      /* NO ACCOUNT NUMBER IS NOT AN ERROR HERE. Saying so plainly, with the
-         rail that does work directly underneath, is the difference between a
-         feature somebody can use and a screen they bounce off. */
-      body += '<p class="hint">' +
-        esc(TRANSFER_UNAVAILABLE[(transfer && transfer.reason)]
-          || 'Bank transfer is not available right now. Adding money by card works.') +
-      '</p>';
     }
 
-    body += '<div class="rule" style="margin:18px 0 4px"></div>' +
-      '<span class="lbl">Or add it now</span>';
+    /* AN AMOUNT, THEN HOW. Transfer gives an account number for exactly that
+       amount on a page of its own (#/transfer), never a link; the card opens
+       Paystack's card page. A wallet with its own account number above can
+       of course still be paid into directly. */
+    body += '<span class="lbl" style="display:block;margin-top:' + (f && f.accountNumber ? '18px' : '0') + '">' +
+      esc(f && f.accountNumber ? 'Or add an amount now' : 'How much to add') + '</span>';
 
     return sheet({
       title: 'Add money to EBUPAY',
@@ -5799,12 +5856,21 @@
       input: true,
       inputMode: 'numeric',
       placeholder: 'Amount in ₦',
-      confirm: 'Add by card',
+      confirm: 'Add by bank transfer',
+      alt: 'Add by card',
       cancel: 'Close',
     }).then(function (v) {
       // Closed, or the X: nothing to do — they came for the account number.
       if (v === null) return null;
-      return startCardTopUp(v);
+      if (v && typeof v === 'object') return startCardTopUp(v.alt);
+      var amount = Number(String(v || '').replace(/[^0-9.]/g, ''));
+      if (!amount || amount <= 0) {
+        toast('Enter an amount to add.', 'error');
+        return fundSheet();
+      }
+      return startTransfer({ purpose: 'wallet', amount: amount }, function (e) {
+        toast(e.message, 'error');
+      });
     });
   }
 
@@ -6416,7 +6482,7 @@
     products: null, productsError: null, bySlug: {}, productError: {},
     quote: null, quoteBusy: false, quoteError: null, quoteSeq: 0,
     orders: null, ordersError: null, order: {}, orderError: {},
-    qty: {}, added: null, method: 'card', tried: false, placing: false, placeError: null,
+    qty: {}, added: null, method: 'transfer', tried: false, placing: false, placeError: null,
     picked: undefined, confirmCancel: null, cancelling: false, paying: null, notice: {},
     /* Is the shop taking orders (models/ShopSettings). Unknown until the
        first catalogue read, and treated as open until then so nothing
@@ -6845,12 +6911,13 @@
     '</div>';
 
     h += '<div class="sp-co"><div class="eyebrow">Pay with</div><div class="sp-opts">' +
-      shopOpt('card', 'i-card', 'Card, transfer or USSD', 'Secure checkout by Paystack', false) +
+      shopOpt('transfer', 'i-building', 'Bank transfer', 'An account number right here in the app', false) +
       shopOpt('ebupay', 'i-wallet', 'EBUPAY balance',
         !w ? 'Pay with your PIN'
           : covers ? naira(w.balance) + ' available'
           : naira(w.balance) + ' available, ' + naira(Math.max(0, total - Number(w.balance || 0))) + ' short',
         !!w && !covers) +
+      shopOpt('card', 'i-card', 'Card', 'On Paystack\'s secure card page', false) +
     '</div></div>';
 
     if (q) {
@@ -6915,6 +6982,16 @@
       s.quote = null;
       s.orders = null;
       s.order[o.number] = o;
+      if (s.method === 'transfer') {
+        /* The order exists and is held either way: a refused transfer
+           rail lands on the order, which says why and offers the rest. */
+        state.shop.notice[o.number] = null;
+        startTransfer({ purpose: 'order', order: o.number }, function (e) {
+          state.shop.notice[o.number] = { ok: false, message: e.message };
+          go('order', o.number);
+        });
+        return;
+      }
       if (s.method === 'ebupay') {
         state.shop.notice[o.number] = null;
         go('order', o.number);
@@ -7003,10 +7080,15 @@
         '<div class="sp-owe-l">To pay</div>' +
         '<div class="sp-owe-v">' + esc(naira(o.totalNaira)) + '</div>' +
         (o.expiresAt ? '<div class="sp-owe-h">We hold your items until ' + esc(clockOnly(o.expiresAt)) + '.</div>' : '') +
-        '<button class="btn bk-pay" data-sp-paycard="' + esc(n) + '"' + (s.paying === n ? ' disabled' : '') + '>' +
-          (s.paying === n ? '<span>Opening the payment page</span><span class="status-spin"></span>'
-            : '<span>Pay ' + esc(naira(o.totalNaira)) + '</span>' + icon('i-card')) + '</button>' +
+        /* By transfer first: an account number on a page of its own, never
+           a link (#/transfer). Then EBUPAY, then the card. */
+        '<button class="btn bk-pay" data-sp-paytransfer="' + esc(n) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
+          (state.transferStarting ? '<span>Getting your account number</span><span class="status-spin"></span>'
+            : '<span>Pay ' + esc(naira(o.totalNaira)) + ' by transfer</span>' + icon('i-building')) + '</button>' +
         '<button class="btn btn-quiet" data-sp-paywallet="' + esc(n) + '">' + icon('i-wallet', 'inline-ic') + ' Pay from EBUPAY</button>' +
+        '<button class="btn btn-quiet" data-sp-paycard="' + esc(n) + '"' + (s.paying === n ? ' disabled' : '') + '>' +
+          (s.paying === n ? '<span>Opening the card page</span><span class="status-spin"></span>'
+            : icon('i-card', 'inline-ic') + ' Pay by card') + '</button>' +
         '<button type="button" class="bk-sub" data-sp-cancel="' + esc(n) + '"' + (s.cancelling ? ' disabled' : '') + '>' +
           esc(confirm ? 'Tap again to cancel the order' : 'Cancel order') + '</button>' +
       '</div>';
@@ -7112,22 +7194,355 @@
     });
   }
 
-  /* ── Home: the EBUTECH shop, once something is on sale ─────────────── */
+  /* ── Home: the way into the EBUTECH shop ───────────────────────────────
+     ABOVE BROWSE, AND ALWAYS HERE. EBUTECH makes things as well as sending
+     people, and the way to them was a card at the foot of Home that only
+     appeared once something was on sale, so nobody found it. One row in
+     plain words that opens the shop on a page of its own: services are
+     booked below it, products are bought in there. What is on sale only
+     changes the picture and the line. The app's Home, the same row. */
   function homeShop() {
     var list = state.shop.products || [];
     var p = list[0];
-    if (!p) return '';
+    var img = p && p.images && p.images[0] && (p.images[0].thumb || p.images[0].url);
+    var from = list.length ? Math.min.apply(null, list.map(function (x) { return x.priceNaira; })) : 0;
+    var line = p
+      ? p.name + (list.length > 1 ? ' and more' : '') + ', from ' + naira(from)
+      : 'Solar tanks and more, made by EBUTECH.';
     return '<div class="rule is-strong" style="margin-top:22px"></div>' +
-      '<div class="sec sp-home-sec"><span class="eyebrow">EBUTECH shop</span>' +
-        '<button class="sp-sec-link" data-go="shop">Shop</button></div>' +
-      '<button class="sp-feat" data-product="' + esc(p.slug) + '" aria-label="' + esc(p.name + ', ' + naira(p.priceNaira)) + '">' +
-        shopImg(p.images && p.images[0] && (p.images[0].thumb || p.images[0].url), 'sp-feat-img') +
-        '<span class="sp-feat-b">' +
-          '<span class="sp-card-n">' + esc(p.name) + '</span>' +
-          (p.tagline ? '<span class="sp-card-t">' + esc(p.tagline) + '</span>' : '') +
-          '<span class="sp-feat-f"><span class="sp-price">' + esc(naira(p.priceNaira)) + '</span>' + icon('i-arrow') + '</span>' +
+      '<div class="sec"><span class="eyebrow">Shop</span></div>' +
+      '<button class="sp-entry" data-go="shop" ' +
+          'aria-label="Open the EBUTECH shop. Solar tanks and other EBUTECH products.">' +
+        (img ? shopImg(img, 'sp-entry-art') : '<span class="sp-entry-art is-icon">' + icon('i-bag') + '</span>') +
+        '<span class="sp-entry-b">' +
+          '<span class="sp-entry-t">EBUTECH products</span>' +
+          '<span class="sp-entry-l">' + esc(line) + '</span>' +
         '</span>' +
+        '<span class="sp-entry-go">Shop' + icon('i-arrow') + '</span>' +
       '</button>';
+  }
+
+  /* ── AN EBUTECH OFFER, NOW AND THEN ─────────────────────────────────────
+   *
+   * The admin says WHAT is on offer (a product switched on as Hot, Trending or
+   * New; GET /api/shop/promo). This browser says WHEN, by the app's rules
+   * (src/promo.ts), number for number:
+   *
+   *   once a session and at most once a day; never while a job is moving, a
+   *   bill is waiting or the EBUPAY card is asking something; close or Not now
+   *   puts that product away for three days, the third close for a month;
+   *   opening it counts as seen for a week; "Hide offers for a week" hides
+   *   them all for seven days.
+   *
+   * Kept in localStorage: which ads somebody closed is not worth a round trip.
+   * Drawn OUTSIDE the view, on the body, so a re-render underneath (the live
+   * poll redraws Home) can never wipe it out from under a finger. */
+  var PROMO_KEY = 'ebutech_promo_v1';
+  var PROMO_DAY = 24 * 60 * 60 * 1000;
+  var PROMO = {
+    delayMs: 1800, gapMs: 20 * 60 * 60 * 1000, laterMs: 3 * PROMO_DAY,
+    retireAfter: 3, retireMs: 30 * PROMO_DAY, openedMs: 7 * PROMO_DAY, hideAllMs: 7 * PROMO_DAY,
+  };
+  var PROMO_TAG = {
+    hot: ['Hot right now', 'i-flame'], trending: ['Trending', 'i-trend'], new: ['New from EBUTECH', 'i-spark'],
+  };
+  var promoSession = false;
+  var promoTimer = null;
+
+  function promoStore() {
+    try { var v = JSON.parse(window.localStorage.getItem(PROMO_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; }
+    catch (e) { return {}; }
+  }
+  function promoSave(v) {
+    try { window.localStorage.setItem(PROMO_KEY, JSON.stringify(v)); } catch (e) { /* best effort */ }
+  }
+  function promoMayShow(now) {
+    if (promoSession) return false;
+    var s = promoStore();
+    if ((s.hideAllUntil || 0) > now) return false;
+    return !(s.lastShownAt && now - s.lastShownAt < PROMO.gapMs);
+  }
+  function pickPromo(list, now) {
+    var mem = promoStore().products || {};
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p || !p.promo) continue;
+      if (p.availability && p.availability.state === 'out_of_stock') continue;
+      if (((mem[p.id] || {}).until || 0) > now) continue;
+      return p;
+    }
+    return null;
+  }
+  function answerPromo(id, how) {
+    promoSession = true;
+    var now = Date.now();
+    var s = promoStore();
+    s.products = s.products || {};
+    var m = s.products[id] || {};
+    if (how === 'week') {
+      s.hideAllUntil = now + PROMO.hideAllMs;
+      m.until = Math.max(m.until || 0, now + PROMO.hideAllMs);
+    } else if (how === 'opened') {
+      m.until = now + PROMO.openedMs;
+    } else {
+      m.closes = (m.closes || 0) + 1;
+      m.until = now + (m.closes >= PROMO.retireAfter ? PROMO.retireMs : PROMO.laterMs);
+    }
+    s.products[id] = m;
+    promoSave(s);
+  }
+
+  /** Home asks, a beat after it settles. Bookings not in yet: ask again once
+      they are, rather than deciding against an empty list. */
+  function maybeOffer(tries) {
+    if (promoTimer) clearTimeout(promoTimer);
+    promoTimer = setTimeout(function () {
+      promoTimer = null;
+      if (state.view !== 'home' || document.querySelector('[data-promo-root]')) return;
+      var all = state.bookings;
+      if (!all) { if ((tries || 0) < 3) maybeOffer((tries || 0) + 1); return; }
+      var busy = all.some(function (b) {
+        return UNDERWAY.indexOf(b.stage) !== -1 || b.stage === 'awaiting_payment';
+      });
+      if (busy) return;
+      if (choosePrompt(state.wallet, all.length, 0)) return;   // one ask at a time
+      if (!promoMayShow(Date.now())) return;
+      api('GET', '/api/shop/promo').then(function (r) {
+        var p = pickPromo((r && r.data) || [], Date.now());
+        if (!p || state.view !== 'home') return;
+        promoSession = true;
+        var s = promoStore(); s.lastShownAt = Date.now(); promoSave(s);
+        showPromo(p);
+      }).catch(function () { /* an offer that could not be fetched is no offer */ });
+    }, PROMO.delayMs);
+  }
+
+  function showPromo(p) {
+    var tag = PROMO_TAG[(p.promo && p.promo.label) || 'hot'] || PROMO_TAG.hot;
+    var line = ((p.promo && p.promo.headline) || '').trim() || p.tagline || '';
+    var img = p.images && p.images[0] && (p.images[0].url || p.images[0].thumb);
+    var low = p.availability && p.availability.state === 'low' ? 'Only ' + p.availability.left + ' left' : '';
+    var root = document.createElement('div');
+    root.className = 'of-wrap';
+    root.setAttribute('data-promo-root', '');
+    root.innerHTML =
+      '<div class="of-shade" data-promo="later"></div>' +
+      '<div class="of-sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="An offer from the EBUTECH shop">' +
+        '<div class="of-hero">' +
+          shopImg(img, 'of-img') +
+          '<span class="of-tag">' + icon(tag[1]) + esc(tag[0]) + '</span>' +
+          '<button type="button" class="of-close" data-promo="later" aria-label="Close">' + icon('i-close') + '</button>' +
+        '</div>' +
+        '<div class="of-body">' +
+          '<div class="eyebrow is-sm">EBUTECH shop</div>' +
+          '<div class="of-name">' + esc(p.name) + '</div>' +
+          (line ? '<p class="of-line">' + esc(line) + '</p>' : '') +
+          '<div class="of-price"><span class="of-now">' + esc(naira(p.priceNaira)) + '</span>' +
+            (p.compareAtNaira && p.compareAtNaira > p.priceNaira ? '<s class="of-was">' + esc(naira(p.compareAtNaira)) + '</s>' : '') +
+            (low ? '<span class="of-low">' + esc(low) + '</span>' : '') +
+          '</div>' +
+          '<button type="button" class="btn of-go" data-promo="open">' + icon('i-arrow') + ' See it</button>' +
+          '<div class="of-outs">' +
+            '<button type="button" class="of-out" data-promo="later">Not now</button>' +
+            '<button type="button" class="of-out is-quiet" data-promo="week">Hide offers for a week</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    var done = false;
+    var close = function (how) {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey);
+      answerPromo(p.id, how);
+      root.classList.add('is-out');
+      setTimeout(function () { if (root.parentNode) root.parentNode.removeChild(root); }, 220);
+      if (how === 'opened') go('product', p.slug);
+    };
+    var onKey = function (e) { if (e.key === 'Escape') close('later'); };
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-promo]');
+      if (!b) return;
+      var how = b.getAttribute('data-promo');
+      close(how === 'open' ? 'opened' : how);
+    });
+    document.addEventListener('keydown', onKey);
+    root.querySelectorAll('img[data-sp-img]').forEach(function (im) {
+      im.addEventListener('error', function () { im.remove(); });
+      im.addEventListener('load', function () { im.classList.add('is-in'); });
+      if (im.complete && im.naturalWidth) im.classList.add('is-in');
+    });
+    document.body.appendChild(root);
+    /* Focus into the dialog itself, so a keyboard user is inside it and Tab
+       reaches "See it" first, without a focus ring painted on a button
+       nobody has touched yet. */
+    var sheet = root.querySelector('.of-sheet');
+    if (sheet) setTimeout(function () { sheet.focus({ preventScroll: true }); }, 60);
+  }
+
+  /* ══ PAY BY TRANSFER, INSIDE THE ACCOUNT ═══════════════════════════════════
+   *
+   * The owner's call: paying must not send anybody to a link, because a link
+   * is what a scammer copies into an email. The server asks Paystack for a
+   * one-off account number for exactly this payment
+   * (controllers/transferController.js) and #/transfer/<ref> draws it: the
+   * bank, the number to copy, the name, the amount and how long it lasts.
+   * The client pays from their own bank and comes back. Every status and
+   * sentence is the server's, so this page and the app's
+   * app/(client)/transfer/[ref].tsx say the same thing.
+   */
+  var TRANSFER_POLL_MS = 5000;
+  var trPoll = null;
+  var trTick = null;
+  function stopTransferPoll() {
+    if (trPoll) { clearTimeout(trPoll); trPoll = null; }
+    if (trTick) { clearInterval(trTick); trTick = null; }
+  }
+  function trLive(t) { return !!t && (t.status === 'awaiting' || t.status === 'confirming'); }
+  function loadTransfer(ref, check) {
+    return api('GET', CLIENT + '/transfers/' + encodeURIComponent(ref) + (check ? '?check=1' : ''))
+      .then(function (d) {
+        state.transfers[ref] = d.data;
+        state.transferError = null;
+        // Money moved: what EBUPAY and the orders said a moment ago is stale.
+        if (d.data && d.data.final) { state.wallet = null; state.shop.orders = null; }
+      })
+      .catch(function (e) { state.transferError = e.message; });
+  }
+  /* Ask again every few seconds while the money can still arrive, and tick
+     the countdown in place once a second (no full redraw for a clock). */
+  function startTransferPoll(ref) {
+    stopTransferPoll();
+    var step = function () {
+      trPoll = null;
+      if (state.view !== 'transfer' || state.param !== ref) return;
+      if (!trLive(state.transfers[ref])) return;
+      loadTransfer(ref).then(function () {
+        if (state.view === 'transfer' && state.param === ref) render();
+      }).then(function () { trPoll = setTimeout(step, TRANSFER_POLL_MS); });
+    };
+    trPoll = setTimeout(step, TRANSFER_POLL_MS);
+    trTick = setInterval(function () {
+      if (state.view !== 'transfer') { stopTransferPoll(); return; }
+      var el = document.querySelector('[data-tr-left]');
+      var t = state.transfers[ref];
+      if (el && t) el.textContent = trLeft(t.expiresAt);
+      var row = document.querySelector('.tr-timer');
+      if (row && t) row.classList.toggle('is-low', new Date(t.expiresAt).getTime() - Date.now() < 5 * 60000);
+    }, 1000);
+  }
+  function trLeft(iso) {
+    var ms = Math.max(0, new Date(iso).getTime() - Date.now());
+    var m = Math.floor(ms / 60000);
+    var sec = Math.floor((ms % 60000) / 1000);
+    return m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+  function trGrouped(n) {
+    var d = String(n || '').replace(/\D/g, '');
+    return d.length === 10 ? d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6) : d;
+  }
+  /**
+   * Ask for an account and open its page. `onFail` decides what a refusal
+   * does where it was asked (the card instead, said on that screen).
+   */
+  function startTransfer(body, onFail) {
+    if (state.transferStarting) return Promise.resolve();
+    state.transferStarting = true;
+    render();
+    return api('POST', CLIENT + '/transfers', body).then(function (d) {
+      state.transferStarting = false;
+      state.transfers[d.data.reference] = d.data;
+      go('transfer', d.data.reference);
+    }).catch(function (e) {
+      state.transferStarting = false;
+      if (onFail) onFail(e); else toast(e.message, 'error');
+      render();
+    });
+  }
+  function trHome(t) {
+    if (t.returnTo && t.returnTo.view === 'order' && t.returnTo.param) return ['order', t.returnTo.param];
+    if (t.returnTo && t.returnTo.view === 'booking' && t.returnTo.param) return ['booking', t.returnTo.param];
+    return ['ebupay', null];
+  }
+  var TR_ICON = {
+    awaiting: 'i-clock', confirming: 'i-clock', confirmed: 'i-tick', overpaid: 'i-tick',
+    underpaid: 'i-flag', failed: 'i-close', expired: 'i-clock', reversed: 'i-repeat',
+  };
+  function viewTransfer() {
+    var ref = state.param;
+    var t = state.transfers[ref];
+    var h = '<div class="detail-head is-nav">' +
+      '<button class="icon-btn" data-tr-back aria-label="Back">' + icon('i-back') + '</button>' +
+      '<div class="h1 detail-title">Pay by transfer</div>' +
+    '</div>';
+    if (!t) {
+      if (state.transferError) return h + errorBlock(state.transferError, 'data-tr-retry');
+      return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
+    }
+    var what = t.purpose === 'order' ? 'Order ' + t.target : t.purpose === 'job' ? 'Booking ' + t.target : 'Add money to EBUPAY';
+    var tone = (t.status === 'confirmed' || t.status === 'overpaid') ? ' is-good'
+      : (t.status === 'failed' || t.status === 'reversed') ? ' is-bad'
+        : (t.status === 'underpaid' || t.status === 'expired') ? ' is-warn' : '';
+    h += '<div class="tr-head">' +
+      '<span class="tr-badge' + tone + '">' +
+        (t.status === 'confirming' ? '<span class="status-spin"></span>' : icon(TR_ICON[t.status] || 'i-clock')) + '</span>' +
+      '<div class="eyebrow is-sm" style="margin-top:16px">' + esc(what) + '</div>' +
+      '<div class="tr-headline">' + esc(t.headline) + '</div>' +
+      '<p class="tr-detail">' + esc(t.detail) + '</p>' +
+    '</div>';
+
+    if (t.account) {
+      var a = t.account;
+      h += '<div class="tr-block">' +
+        '<div class="tr-lbl">Send exactly</div>' +
+        '<div class="tr-amount-row"><span class="tr-amount">' + esc(naira(t.amountNaira)) + '</span>' +
+          '<button type="button" class="tr-copy-sm" data-copy="' + esc(String(t.amountNaira)) + '" aria-label="Copy the amount">' +
+            icon('i-copy') + 'Copy</button></div>' +
+      '</div>' +
+      '<div class="tr-card">' +
+        '<div class="tr-lbl">Bank</div><div class="tr-bank">' + esc(a.bank) + '</div>' +
+        '<div class="tr-lbl" style="margin-top:16px">Account number</div>' +
+        '<div class="tr-number">' + esc(trGrouped(a.accountNumber)) + '</div>' +
+        '<button type="button" class="btn tr-copy" data-copy="' + esc(a.accountNumber) + '">' +
+          icon('i-copy') + ' Copy account number</button>' +
+        '<div class="tr-lbl" style="margin-top:16px">Account name</div><div class="tr-name">' + esc(a.accountName) + '</div>' +
+      '</div>' +
+      '<div class="tr-timer">' + icon('i-clock') + '<span>This account works for <span data-tr-left>' +
+        esc(trLeft(t.expiresAt)) + '</span></span></div>' +
+      '<div class="tr-block">' +
+        '<div class="eyebrow is-sm">How to pay</div>' +
+        ['Open your bank app, or dial your bank\'s USSD code.',
+          'Send exactly ' + naira(t.amountNaira) + ' to the account above, in one transfer.',
+          'Come back here. This page confirms it on its own.'].map(function (line, i) {
+          return '<div class="tr-step"><span class="tr-step-n">' + (i + 1) + '</span><span>' + esc(line) + '</span></div>';
+        }).join('') +
+        '<button type="button" class="btn btn-quiet" style="margin-top:18px" data-tr-sent' + (state.transferChecking ? ' disabled' : '') + '>' +
+          esc(state.transferChecking ? 'Checking with Paystack' : 'I have sent it') + '</button>' +
+        '<p class="tr-small">Paystack returns a wrong amount, a second transfer, or a late one to your bank. ' +
+          'EBUTECH will never send you a payment link.</p>' +
+      '</div>';
+    }
+
+    if (t.final) {
+      h += '<div class="tr-block">' +
+        '<div class="tr-row"><span>Asked for</span><span class="val">' + esc(naira(t.amountNaira)) + '</span></div>' +
+        '<div class="tr-row"><span>Received</span><span class="val">' + esc(naira(t.receivedNaira)) + '</span></div>' +
+        (t.walletNaira > 0 && t.purpose !== 'wallet'
+          ? '<div class="tr-row is-kept"><span>Kept for you in EBUPAY</span><span class="val">' + esc(naira(t.walletNaira)) + '</span></div>'
+          : '') +
+      '</div>';
+    }
+    if (t.status === 'expired') {
+      h += '<div class="tr-block">' +
+        '<button type="button" class="btn" data-tr-again' + (state.transferStarting ? ' disabled' : '') + '>' +
+          esc(state.transferStarting ? 'Getting a new account' : 'Get a new account') + '</button>' +
+        '<button type="button" class="bk-sub" data-tr-back>Pay another way</button>' +
+      '</div>';
+    } else if (t.final) {
+      h += '<div class="tr-block"><button type="button" class="btn" data-tr-done>' +
+        esc(t.purpose === 'wallet' ? 'Back to EBUPAY' : t.purpose === 'order' ? 'See the order' : 'See the booking') +
+      '</button></div>';
+    }
+    return h;
   }
 
   /** Photos that fail give way to the sun behind them; the gallery's dots
@@ -7152,7 +7567,8 @@
 
   // ── Render / routing ─────────────────────────────────────────────────────
   var VIEWS = {
-    home: viewHome, bookings: viewBookings, booking: viewBooking, account: viewAccount,
+    home: viewHome, bookings: viewBookings, booking: viewBooking, status: viewStatus, account: viewAccount,
+    transfer: viewTransfer,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
     settings: viewSettings, care: viewCare, ebupay: viewEbupay, pay: viewPay,
@@ -7183,6 +7599,8 @@
    */
   var TAB_FOR = {
     home: 'home', bookings: 'bookings', booking: 'bookings',
+    // A booking's Status page is inside the booking, so Bookings stays lit.
+    status: 'bookings',
     // Booking is started from Home, so Home stays lit while you fill it in.
     book: 'home',
     // Browse, one category and search are all reached from Home's grid and
@@ -7412,6 +7830,13 @@
   function enterView(view, param) {
     stopThreadPoll();
     stopDetailPoll();
+    stopTransferPoll();
+    /* An in-app transfer: read it (asking Paystack if it is due), then keep
+       asking while the money can still arrive. */
+    if (view === 'transfer' && param) {
+      state.transferChecking = false;
+      loadTransfer(param).then(function () { render(); startTransferPoll(param); });
+    }
     if (view === 'booking' && param) {
       /* ALWAYS re-fetch, not only when the cache is empty.
          `if (!state.detail[param])` meant a booking opened a second time was
@@ -7455,6 +7880,7 @@
        anything. A stale balance is the one thing a wallet must not show.
        Payment settings needs the wallet too, for whether a PIN exists. */
     if (view === 'ebupay') {
+      markWalletSeen();
       Promise.all([loadWallet(), loadWalletEntries()]).then(render);
     }
     /* THE HISTORY. Re-fetched on every arrival for the same reason the wallet
@@ -7492,6 +7918,12 @@
         if (view === 'cart' || view === 'checkout') return loadQuote();
         return null;
       }).then(render);
+    }
+    /* A booking's Status page: the same detail and the same poll as the
+       booking, so the page keeps itself current while the job can move. */
+    if (view === 'status' && param) {
+      loadDetail(param).then(render);
+      startDetailPoll(param);
     }
     if (view === 'shop') loadProducts().then(render);
     if (view === 'product' && param) loadProduct(param).then(render);
@@ -7532,6 +7964,8 @@
     if (view === 'home' && !state.catalogue) loadCatalogue().then(render);
     /* The shop card. Quietly: a failure draws no card. */
     if (view === 'home' && !state.shop.products) loadProducts().then(render);
+    // An EBUTECH offer, now and then: maybeOffer decides whether, and when.
+    if (view === 'home') maybeOffer(0);
     /* THE WALLET, so Home can decide whether to say anything about EBUPAY.
        Only when there is not already one in memory: the prompt is the least
        important thing on this screen and must not cost a request every time
@@ -7601,6 +8035,8 @@
     if (!VIEWS[v]) v = 'home';
     var p = parts[1] ? decodeURIComponent(parts[1]) : null;
     if (v === 'booking' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }
+    if (v === 'status' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }
+    if (v === 'transfer' && !/^EBUT-[A-Z0-9]{12}$/i.test(String(p || ''))) { v = 'ebupay'; p = null; }
     // A conversation is addressed by booking code too, so anything else is
     // dropped rather than passed into a request.
     if (v === 'chat' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
@@ -7622,7 +8058,7 @@
      * navigation bug rather than a parsing one: go('category', id) sets the
      * param directly and renders fine, and it is only popstate — browse, open
      * a service, then press back — and a refresh that re-read the hash. */
-    var CODE_PARAM = { booking: 1, chat: 1, order: 1 };
+    var CODE_PARAM = { booking: 1, status: 1, chat: 1, order: 1, transfer: 1 };
     return { view: v, param: p ? (CODE_PARAM[v] ? String(p).toUpperCase() : String(p)) : null };
   }
 
@@ -7853,6 +8289,60 @@
       if (!state.shop.placing) placeOrder();
       return;
     }
+    /* ── PAY BY TRANSFER ─────────────────────────────────────────────── */
+    if (t.closest('[data-tr-back]')) {
+      var trB = state.transfers[state.param];
+      if (state.depth > 0) { history.back(); return; }
+      var homeB = trB ? trHome(trB) : ['ebupay', null];
+      go(homeB[0], homeB[1]);
+      return;
+    }
+    if (t.closest('[data-tr-done]')) {
+      var trD = state.transfers[state.param];
+      var homeD = trD ? trHome(trD) : ['ebupay', null];
+      go(homeD[0], homeD[1]);
+      return;
+    }
+    if (t.closest('[data-tr-retry]')) { state.transferError = null; render(); loadTransfer(state.param).then(render); return; }
+    if (t.closest('[data-tr-sent]')) {
+      if (state.transferChecking) return;
+      var trRef = state.param;
+      state.transferChecking = true;
+      render();
+      loadTransfer(trRef, true).then(function () {
+        state.transferChecking = false;
+        if (state.view === 'transfer') render();
+      });
+      return;
+    }
+    if (t.closest('[data-tr-again]')) {
+      var trA = state.transfers[state.param];
+      if (!trA) return;
+      startTransfer(trA.purpose === 'wallet' ? { purpose: 'wallet', amount: trA.amountNaira }
+        : trA.purpose === 'order' ? { purpose: 'order', order: trA.target } : { purpose: 'job', code: trA.target });
+      return;
+    }
+    var spTr = t.closest('[data-sp-paytransfer]');
+    if (spTr) {
+      var spTrN = spTr.dataset.spPaytransfer;
+      startTransfer({ purpose: 'order', order: spTrN }, function (e) {
+        state.shop.notice[spTrN] = { ok: false, message: e.message };
+      });
+      return;
+    }
+    var bkTr = t.closest('[data-pay-transfer]');
+    if (bkTr) {
+      var bkTrC = bkTr.dataset.payTransfer;
+      startTransfer({ purpose: 'job', code: bkTrC }, function (e) {
+        if (e.code === 'ALREADY_PAID') { loadDetail(bkTrC).then(render); return; }
+        /* The rail is off: the booking's own account and the card take
+           over, and the Payment tab says why. */
+        state.transferOff[bkTrC] = e.message;
+        state.bookingTab[bkTrC] = 'pay';
+      });
+      return;
+    }
+
     var spCard = t.closest('[data-sp-paycard]');
     if (spCard) { if (state.shop.paying !== spCard.dataset.spPaycard) payOrderByCard(spCard.dataset.spPaycard); return; }
     var spWal = t.closest('[data-sp-paywallet]');
@@ -8147,31 +8637,14 @@
       return;
     }
 
-    var st = t.closest('[data-status]');
-    if (st) {
-      var sc = st.dataset.status;
-      var dd = state.detail[sc];
-      /* Open by default at every stage now; see viewBooking. */
-      var wasOpen = state.statusOpen[sc] === undefined ? !!dd : state.statusOpen[sc];
-      state.statusOpen[sc] = !wasOpen;
-      if (wasOpen) {
-        // Folding: nothing to load, and a spinner left behind would be waiting
-        // for a screen nobody is looking at.
-        state.statusBusy[sc] = false;
-        render();
-        return;
-      }
-      /* OPENING. The floor and the fetch run TOGETHER, so the wait is however
-         long the slower of the two is rather than the sum of them. */
-      state.statusBusy[sc] = true;
-      render();
-      Promise.all([
-        loadDetail(sc).catch(function () {}),
-        new Promise(function (r) { setTimeout(r, STATUS_SETTLE_MS); }),
-      ]).then(function () {
-        state.statusBusy[sc] = false;
-        render();
-      });
+    /* A booking's Status, on its own page. Back returns to the booking:
+       through history when there is some, straight to it from a cold link. */
+    var stPage = t.closest('[data-status-page]');
+    if (stPage) { go('status', stPage.dataset.statusPage); return; }
+    var stBack = t.closest('[data-back-status]');
+    if (stBack) {
+      if (state.depth > 0) history.back();
+      else go('booking', stBack.dataset.backStatus);
       return;
     }
 
@@ -8630,10 +9103,8 @@
       confirm: 'Sign out', danger: true,
     }).then(function (okd) {
       if (okd === null) return;
-      /* One person's "stop asking me" must not silence the wallet for the next
-         person on this browser, so the prompt's dismissals go with the
-         session — the same rule the app follows on sign-in and sign-out. */
-      clearPrompts();
+      /* The prompt's closes stay: they are kept per account (claimPrompts),
+         so this person keeps theirs and the next person starts clean. */
       api('POST', AUTH + '/logout').catch(function () {}).then(function () {
         location.href = '/home';
       }, function () { location.href = '/home'; });

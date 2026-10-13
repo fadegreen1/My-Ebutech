@@ -91,6 +91,9 @@ const NAMES = {
     cart: 'shop/basket',
     checkout: 'shop/checkout',
     order: 'order/[number]',
+    // A booking's journey on its own page, and paying by transfer in the app.
+    status: 'status/[code]',
+    transfer: 'transfer/[ref]',
   },
   worker: {
     home: 'index',

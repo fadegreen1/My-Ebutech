@@ -2248,6 +2248,7 @@ mail hop cannot make the route look broken. Proven by
 |---|---|---|---|
 | GET | `/api/shop/products` | public | switched-on products |
 | GET | `/api/shop/products/:slug` | public | one product |
+| GET | `/api/shop/promo` | public | up to three products on offer for Home's card; empty while ordering is off |
 | POST | `/api/shop/quote` | public | price a basket `{ items: [{ productId, qty }] }` |
 | GET / PUT | `/api/shop/cart` | client | the basket, kept for the account so it follows them between app and website |
 | POST | `/api/shop/orders` | client | place an order (holds stock) |
@@ -2262,6 +2263,18 @@ mail hop cannot make the route look broken. Proven by
 | GET / PATCH | `/api/admin/shop/settings` | admin (read: sub-admin too) | the ordering switch `{ checkoutOpen }` |
 | GET | `/api/admin/shop/orders` | admin, sub-admin | orders, `?status=` |
 | PATCH | `/api/admin/shop/orders/:number` | admin, sub-admin | move it on; cancel is admin only |
+
+### In-app transfer (`/api/client/transfers`)
+
+| Method | Route | Who | What |
+|---|---|---|---|
+| POST | `/api/client/transfers` | client | a one-off Paystack account for `{ purpose: 'wallet', amount }`, `{ purpose: 'order', order }` or `{ purpose: 'job', code }`; 503 `TRANSFER_UNAVAILABLE` when the rail is off |
+| GET | `/api/client/transfers/:ref` | client | where it is (`?check=1` asks Paystack now); 404 if not yours |
+
+Settled by the `charge.success` webhook (an `EBUT-` reference, matched first)
+or by the page's own check, once. See `docs/BACKEND-REQUESTS.md` NEW-38 and
+`scripts/check-transfers.js`. **Paystack support must switch on Pay with
+Transfer for the business**; until then both clients offer the card.
 
 ### Admin Endpoints (require JWT)
 

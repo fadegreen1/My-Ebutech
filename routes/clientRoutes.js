@@ -11,6 +11,7 @@ const client = require('../controllers/clientController');
 const jobMessages = require('../controllers/jobMessageController');
 const notifications = require('../controllers/notificationController');
 const wallet = require('../controllers/walletController');
+const transfers = require('../controllers/transferController');
 const { protectClient } = require('../middleware/clientAuth');
 const { uploadClientAvatar } = require('../middleware/avatarUpload');
 
@@ -249,6 +250,15 @@ const walletPinResetLimiter = rateLimit({
 router.post('/wallet/pin/forgot', protectClient, walletPinResetLimiter, wallet.forgotPin);
 router.post('/wallet/pin/reset', protectClient, walletPinLimiter, wallet.resetPin);
 router.post('/wallet/pay', protectClient, walletPinLimiter, wallet.payJob);
+
+/* ── PAY BY TRANSFER, INSIDE THE APP ──────────────────────────────────────
+ * A one-off account number from Paystack for a top-up, a shop order or a
+ * booking, drawn on its own page in the app and on the website, so nobody is
+ * sent to a payment link (controllers/transferController.js). Starting one
+ * spends the card rail's budget: it costs a Paystack call and credits nothing
+ * until the signed webhook, or the page's own check, says money arrived. */
+router.post('/transfers', protectClient, walletTopUpLimiter, transfers.startTransfer);
+router.get('/transfers/:ref', protectClient, transfers.getTransfer);
 
 // ── Push devices ────────────────────────────────────────────────────────────
 router.post('/devices', protectClient, client.registerDevice);

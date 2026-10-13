@@ -88,24 +88,22 @@ const BLOCKS = [
     why: 'it is the code for the person standing at the door, in the minute they are there',
   },
   {
-    /* The header is on every booking that has a journey at all. Folding the
-       ledger must never take this with it: it carries the current stage, which
-       is the question most people open the screen to ask. */
-    name: 'the Status header',
-    sel: '.status-head',
+    /* STATUS IS A PAGE OF ITS OWN NOW (#/status/<code>). The booking carries
+       one row saying where the job is and which step of how many, on every
+       booking that has a journey at all, and it opens the whole ledger. */
+    name: 'the Status row',
+    sel: '.bk-journey',
     when: STAGES.filter((s) => s !== 'cancelled'),
-    why: 'a cancelled booking gets a plain statement instead — walking somebody '
+    why: 'a cancelled booking gets a plain statement instead: walking somebody '
        + 'through steps that will never happen is worse than saying so',
   },
   {
-    /* OPEN AT EVERY STAGE NOW. It folded once the work was done so the bill
-       was not ten entries down the page; the bill has its own tab since the
-       booking split into Job, Payment and Help, so the record stays open. */
-    name: 'the Status ledger',
-    sel: '.tl',
-    when: STAGES.filter((s) => s !== 'cancelled'),
-    why: 'a cancelled booking gets a plain statement instead of a record of '
-       + 'steps that will never happen',
+    /* And the ledger itself is never on the booking: open there, it took more
+       than half the screen and stayed open after a refresh. */
+    name: 'the Status ledger on the booking',
+    sel: '.bk-body .tl',
+    when: [],
+    why: 'the whole journey lives on the Status page, opened from the row',
   },
   {
     name: 'the cancelled notice',
@@ -339,7 +337,11 @@ async function blocksOn(pg) {
     const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
     // Only in rendered copy — the word is fine in a comment about Paystack.
     const copy = s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    if (/Pay by card/i.test(copy)) {
+    /* "Pay by card" IS RIGHT WHERE THE TRANSFER IS OFFERED FIRST, in the
+       account itself (#/transfer): there the hosted page is the card route.
+       Without that, Paystack's page is the only way to pay and naming one
+       method on it undersells the transfer, USSD and bank it also takes. */
+    if (/Pay by card/i.test(copy) && !/data-(sp-)?pay-?transfer/.test(copy)) {
       bad(`${f} still says "Pay by card" — Paystack takes transfer, USSD and bank too, `
         + 'and in Nigeria the card is the least of them');
     }

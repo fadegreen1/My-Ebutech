@@ -183,14 +183,13 @@ const SIZES = [
   }
   const read = () => pg3.evaluate(() => {
     const on = document.querySelector('.stab.is-on');
-    const head = document.querySelector('.status-head');
+    const row = document.querySelector('.bk-journey');
     const money = document.querySelector('.price-block') || document.querySelector('.pay-amount');
     return {
       tab: on ? on.getAttribute('data-btab') : null,
       dot: !!document.querySelector('.stab[data-btab="pay"] .stab-dot'),
-      head: !!head,
-      label: head ? (head.textContent || '').replace(/\s+/g, ' ').trim() : '',
-      open: head ? head.getAttribute('aria-expanded') === 'true' : null,
+      row: !!row,
+      label: row ? (row.innerText || '').replace(/\s+/g, ' ').trim() : '',
       ledger: !!document.querySelector('.tl'),
       pill: ((document.querySelector('.pill-stage') || {}).textContent || '').trim(),
       moneyTop: money ? Math.round(money.getBoundingClientRect().top + window.scrollY) : null,
@@ -202,9 +201,12 @@ const SIZES = [
   const live = await read();
   if (live.tab !== 'job') bad(`nothing is owed on the way, yet the booking opened on "${live.tab}" — the job is the screen then`);
   if (live.dot) bad('the Payment tab carries the gold dot while nothing is owed');
-  if (!live.head) bad('the Job tab has no Status header');
-  if (!/^Status$/.test(live.label)) bad(`the header reads "${live.label}": it says Status and nothing else, the stage is the pill`);
-  if (!live.open || !live.ledger) bad('the Status record is folded on the Job tab while somebody is on the way');
+  /* STATUS IS A PAGE, NOT A DRAWER. The booking carries one row (where the
+     job is, which step of how many) and never the ledger: open by default it
+     took over half the screen, and it stayed open after a refresh. */
+  if (!live.row) bad('the Job tab has no Status row');
+  if (!/^Status On the way to you Step 3 of 7$/i.test(live.label)) bad(`the Status row reads "${live.label}": it should say where the job is and which step of how many`);
+  if (live.ledger) bad('the whole Status ledger is drawn on the booking: it belongs on its own page');
 
   await open('awaiting_payment', 'EBU-BILL01');
   const owed = await read();
@@ -216,32 +218,43 @@ const SIZES = [
     bad(`the bill is ${owed.moneyTop}px down a ${owed.viewport}px screen — a client still scrolls to find what they owe`);
   }
 
-  /* The record on the Job tab: open, folds, and opens again with the tap
-     acknowledged at once (the loader) and the ledger after the settle. */
+  /* The row opens the Status page; the page has the ledger and the step
+     count; back returns to the booking; a refresh of the booking draws the
+     row again, never the ledger. */
   await pg3.click('[data-btab="job"]');
   await pg3.waitForTimeout(400);
   const jobTab = await read();
-  if (!jobTab.open || !jobTab.ledger) bad('the Status record is folded on the Job tab of a finished job: the bill is on its own tab now, nothing needs the room');
-  await pg3.click('.status-head');
-  await pg3.waitForTimeout(400);
-  const folded = await read();
-  if (folded.open || folded.ledger) bad('tapping Status did not fold it');
-  await pg3.click('.status-head');
-  await pg3.waitForTimeout(300);
-  const acked = await pg3.evaluate(() => ({
-    open: document.querySelector('.status-head').getAttribute('aria-expanded') === 'true',
-    waiting: !!document.querySelector('.status-wait'),
+  if (!jobTab.row) bad('the Job tab of a finished job has no Status row');
+  if (jobTab.ledger) bad('the Status ledger is drawn on the booking of a finished job');
+  await pg3.click('.bk-journey');
+  await pg3.waitForTimeout(700);
+  const page = await pg3.evaluate(() => ({
+    hash: location.hash,
     ledger: !!document.querySelector('.tl'),
+    now: ((document.querySelector('.js-now') || {}).textContent || '').trim(),
+    tabs: !!document.querySelector('.stabs'),
   }));
-  if (!acked.open) bad('tapping Status did not mark the header expanded');
-  if (!acked.waiting && !acked.ledger) bad('tapping Status showed neither a loader nor the ledger: the tap looks ignored');
-  await pg3.waitForTimeout(1800);
-  const reopened = await pg3.evaluate(() => ({
-    ledger: !!document.querySelector('.tl'),
-    waiting: !!document.querySelector('.status-wait'),
-  }));
-  if (!reopened.ledger) bad('tapping Status did not reopen the ledger');
-  if (reopened.waiting) bad('the Status loader is still up after the settle: it never resolves');
+  if (page.hash !== '#/status/EBU-BILL01') bad(`tapping the Status row went to "${page.hash}", not #/status/EBU-BILL01`);
+  if (!page.ledger) bad('the Status page has no ledger');
+  if (!page.now) bad('the Status page does not say where the job is in large type');
+  if (page.tabs) bad('the Status page carries the booking\'s tabs: it is one job, the status');
+  await pg3.click('[data-back-status]');
+  await pg3.waitForTimeout(700);
+  const backAgain = await pg3.evaluate(() => location.hash);
+  if (backAgain !== '#/booking/EBU-BILL01') bad(`back from Status went to "${backAgain}", not the booking`);
+  await pg3.reload({ waitUntil: 'domcontentloaded' });
+  await pg3.waitForTimeout(1100);
+  const refreshed = await read();
+  if (refreshed.ledger) bad('after a refresh the booking draws the Status ledger again: it must stay on its own page');
+  /* And a cold link straight to the page (a refresh on it, a shared URL):
+     the ledger draws and back lands on the booking, not on Home. */
+  await pg3.goto(`${ORIGIN}/account#/status/EBU-BILL01`, { waitUntil: 'domcontentloaded' });
+  await pg3.waitForTimeout(1100);
+  if (!(await pg3.$('.tl'))) bad('a cold link to #/status/<code> draws no ledger');
+  await pg3.click('.detail-head [data-back-status]');
+  await pg3.waitForTimeout(700);
+  const coldBack = await pg3.evaluate(() => location.hash);
+  if (!/^#\/booking\/EBU-BILL01$/.test(coldBack) && coldBack !== '') bad(`back from a cold Status link went to "${coldBack}"`);
 
   await pg3.goto(`${ORIGIN}/__stage/reset`, { waitUntil: 'domcontentloaded' });
   if (errs.length) bad(`page errors — ${errs.slice(0, 3).join(' | ')}`);

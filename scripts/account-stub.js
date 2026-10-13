@@ -758,6 +758,14 @@ const findOrder = (n) => ORDERS.filter((o) => o.number === String(n || '').toUpp
 let SHOP_OPEN = true;
 app.get('/api/shop/products', (q, r) => r.json({ status: 'success', checkoutOpen: SHOP_OPEN,
   data: PRODUCTS.filter((p) => p.active).map((p) => pv(p, q)) }));
+/* The offer card's feed, as shopController.promo: on offer, on sale, not sold
+   out, and nothing at all while the shop is closed. OFF in the stub until
+   /__shop/promo, so every other check renders Home without a card over it. */
+app.get('/api/shop/promo', (q, r) => {
+  const data = SHOP_OPEN ? PRODUCTS.filter((p) => p.active && p.promo && p.promo.on)
+    .map((p) => pv(p, q)).filter((v) => v.availability.state !== 'out_of_stock').slice(0, 3) : [];
+  r.json({ status: 'success', results: data.length, data });
+});
 app.get('/api/shop/products/:slug', (q, r) => {
   const p = PRODUCTS.filter((x) => x.slug === q.params.slug && x.active)[0];
   if (!p) return r.status(404).json({ status: 'fail', message: 'We could not find that product.' });
@@ -888,6 +896,11 @@ app.all('/__shop/:state/:arg?', (q, r) => {
   if (s === 'open') SHOP_OPEN = true;
   if (s === 'empty') PRODUCTS.forEach((p) => { p.active = false; });
   if (s === 'soldout') PRODUCTS[0].stock = 0;
+  // The solar tank as the offer on Home ("Hot"), the panel as a second one.
+  if (s === 'promo') {
+    PRODUCTS[0].promo = { on: true, label: 'hot', headline: 'Power through every outage, all day and all night' };
+    PRODUCTS[1].promo = { on: true, label: 'new', headline: '' };
+  }
   if (s === 'paid') {
     const o = findOrder(q.params.arg);
     if (o && o.status === 'pending_payment') {
@@ -898,6 +911,113 @@ app.all('/__shop/:state/:arg?', (q, r) => {
     }
   }
   r.json({ ok: true, products: PRODUCTS.length, orders: ORDERS.map((o) => [o.number, o.status]) });
+});
+
+/* ── PAY BY TRANSFER, INSIDE THE APP ─────────────────────────────────────
+   The real controller's view and words (transferController._sessionView), so
+   the page both clients draw is the one the server will send. The money
+   rules are proven against the real controller in scripts/check-transfers.js;
+   this exists so the SCREENS can be driven through every outcome:
+     /__transfer/confirming   Paystack has it and is confirming
+     /__transfer/exact        the right amount arrived
+     /__transfer/over         ₦5,000 more than asked
+     /__transfer/under        ₦5,000 less than asked
+     /__transfer/failed       Paystack refused it and is returning it
+     /__transfer/expired      the account lapsed with nothing received
+     /__transfer/off          Paystack's transfer rail unavailable (503)
+     /__transfer/on | reset
+   Each applies to the most recent transfer. */
+const transferViews = require('../controllers/transferController');
+let TRANSFERS = [];
+let TRANSFER_RAIL = true;
+const tView = (t) => transferViews._sessionView(t);
+const findTransfer = (ref) => TRANSFERS.filter((t) => t.reference === String(ref || '').toUpperCase())[0];
+app.post('/api/client/transfers', (q, r) => {
+  if (!TRANSFER_RAIL) {
+    return r.status(503).json({ status: 'fail', code: 'TRANSFER_UNAVAILABLE',
+      message: 'Paying by transfer is not available right now. You can pay by card instead.' });
+  }
+  const b = q.body || {};
+  let target; let kobo;
+  if (b.purpose === 'wallet') {
+    kobo = Math.round(Number(b.amount) * 100);
+    if (!(kobo >= 10000)) return r.status(400).json({ status: 'fail', message: 'The smallest top-up is ₦100.' });
+    target = 'w1';
+  } else if (b.purpose === 'order') {
+    const o = findOrder(b.order);
+    if (!o) return r.status(404).json({ status: 'fail', message: 'We could not find that order.' });
+    if (o.payment.status === 'paid') return r.status(409).json({ status: 'fail', code: 'ALREADY_PAID', message: 'This order is already paid.' });
+    target = o.number; kobo = o.totalNaira * 100;
+  } else if (b.purpose === 'job') {
+    const listed = BOOKINGS.filter((x) => x.code === String(b.code || '').toUpperCase())[0];
+    if (!listed) return r.status(404).json({ status: 'fail', message: 'We could not find that booking.' });
+    target = listed.code; kobo = (Number(listed.amount) || 25000) * 100;
+  } else {
+    return r.status(400).json({ status: 'fail', message: 'Say what the transfer is for.' });
+  }
+  const live = TRANSFERS.filter((t) => t.purpose === b.purpose && t.target === target && t.expectedKobo === kobo
+    && t.status === 'awaiting' && t.expiresAt > Date.now() + 180000)[0];
+  if (live) return r.json({ status: 'success', data: tView(live) });
+  const t = {
+    _id: 't' + TRANSFERS.length, reference: transferViews._newReference(), client: 'c1',
+    purpose: b.purpose, target, expectedKobo: kobo, receivedKobo: 0, walletKobo: 0,
+    account: { bank: 'Wema Bank', accountName: 'EBUTECH CHECKOUT', accountNumber: '9912 345 678'.replace(/\s/g, '') },
+    expiresAt: new Date(Date.now() + 30 * 60000), status: 'awaiting', note: '', createdAt: new Date(), history: [],
+  };
+  TRANSFERS.unshift(t);
+  r.status(201).json({ status: 'success', data: tView(t) });
+});
+app.get('/api/client/transfers/:ref', (q, r) => {
+  const t = findTransfer(q.params.ref);
+  if (!t) return r.status(404).json({ status: 'fail', message: 'We could not find that payment.' });
+  if (t.status === 'awaiting' && new Date(t.expiresAt).getTime() < Date.now()) t.status = 'expired';
+  r.json({ status: 'success', data: tView(t) });
+});
+app.all('/__transfer/:state', (q, r) => {
+  const st = q.params.state;
+  if (st === 'reset') { TRANSFERS = []; TRANSFER_RAIL = true; return r.json({ ok: true }); }
+  if (st === 'off') { TRANSFER_RAIL = false; return r.json({ ok: true }); }
+  if (st === 'on') { TRANSFER_RAIL = true; return r.json({ ok: true }); }
+  const t = TRANSFERS[0];
+  if (!t) return r.status(404).json({ ok: false, why: 'no transfer yet' });
+  const nf = (k) => '₦' + Math.round(k / 100).toLocaleString('en-NG');
+  const what = t.purpose === 'order' ? 'order' : 'booking';
+  if (st === 'confirming') t.status = 'confirming';
+  if (st === 'failed') t.status = 'failed';
+  if (st === 'expired') { t.status = 'expired'; t.expiresAt = new Date(Date.now() - 60000); }
+  if (st === 'exact' || st === 'over' || st === 'under') {
+    // ₦5,000 either way, or a fifth of a small amount, so a short top-up is never zero.
+    const delta = Math.min(500000, Math.round(t.expectedKobo / 500) * 100);
+    const got = t.expectedKobo + (st === 'over' ? delta : st === 'under' ? -delta : 0);
+    t.receivedKobo = got;
+    t.status = st === 'exact' ? 'confirmed' : st === 'over' ? 'overpaid' : 'underpaid';
+    if (t.purpose === 'wallet') {
+      t.walletKobo = got;
+      t.note = st === 'exact' ? `${nf(got)} is in your EBUPAY.`
+        : `You sent ${nf(got)}, ${st === 'over' ? 'more' : 'less'} than the ${nf(t.expectedKobo)} you chose. `
+          + `${st === 'over' ? 'All' : 'The'} ${nf(got)} ${st === 'over' ? 'is' : 'you sent is'} in your EBUPAY.`;
+    } else if (st === 'under') {
+      t.walletKobo = got;
+      t.note = `You sent ${nf(got)}, ${nf(delta)} less than this ${what} costs (${nf(t.expectedKobo)}). `
+        + `The ${nf(got)} is in your EBUPAY: add the difference there and pay the ${what} from EBUPAY.`;
+    } else {
+      t.walletKobo = st === 'over' ? delta : 0;
+      t.note = st === 'over'
+        ? `You sent ${nf(got)}, ${nf(delta)} more than this ${what} cost. The ${what} is paid and the ${nf(delta)} is in your EBUPAY.`
+        : `Your transfer of ${nf(got)} is confirmed.`;
+      if (t.purpose === 'order') {
+        const o = findOrder(t.target);
+        if (o && o.status === 'pending_payment') {
+          o.status = 'paid';
+          o.payment = Object.assign({}, o.payment, { status: 'paid', channel: 'bank_transfer', paidAt: new Date().toISOString(), checkoutUrl: null });
+          o.expiresAt = null;
+          o.history.push({ status: 'paid', at: new Date().toISOString(), note: 'Paid' });
+        }
+      }
+    }
+    if (t.walletKobo) { WALLET.balanceKobo += t.walletKobo; WALLET.balance = Math.round(WALLET.balanceKobo / 100); }
+  }
+  r.json({ ok: true, transfer: tView(t) });
 });
 
 let LAST_BOOKING = null;

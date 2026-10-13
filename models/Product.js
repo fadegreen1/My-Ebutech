@@ -76,6 +76,20 @@ const productSchema = new mongoose.Schema(
         will not switch on a product with no price (shopController). */
     active: { type: Boolean, default: false, index: true },
     sortOrder: { type: Number, default: 0 },
+
+    /* AN OFFER ON HOME. Switched on by the admin for a product worth putting
+       in front of people ("Hot", "Trending", "New"), with one line of their
+       own words. The app and the website show it now and then as a card the
+       client can close, put off, or hide for a week; how often is decided on
+       the device (src/promo.ts, account-page.js), never pushed. Only an
+       active product, while the shop is taking orders and it is not sold
+       out, is ever offered: an ad for something nobody can buy is a dead
+       end (GET /api/shop/promo). */
+    promo: {
+      on: { type: Boolean, default: false },
+      label: { type: String, enum: ['hot', 'trending', 'new'], default: 'hot' },
+      headline: { type: String, trim: true, maxlength: 90, default: '' },
+    },
   },
   { timestamps: true },
 );

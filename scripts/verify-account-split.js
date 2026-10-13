@@ -233,7 +233,7 @@ const FAULTS = [
   /* No prompt at all: a client holding money they cannot spend, and nothing on
      the screen that owns their attention saying so. */
   ['Home saying nothing about a balance nobody can spend',
-    'js', "    var id = walletState(w, owedTotal);\n    if (!id) return null;",
+    'js', "    var id = walletState(w, owedTotal, !!promptStore().seenWallet);\n    if (!id) return null;",
     '    var id = null;\n    if (!id) return null;'],
 
   /* THE NAG. Closing it does nothing, so it is back on the next visit — which

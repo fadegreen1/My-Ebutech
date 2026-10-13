@@ -98,6 +98,11 @@ function productView(p, req) {
        stock" is what a buyer needs; the exact number of units EBUTECH holds
        is not theirs to read off an API. Under five is said as a number,
        because "only 2 left" is honest urgency and "only 214 left" is not. */
+    /* The offer, when the admin has switched one on. The label is a word the
+       clients translate into their own tag; the headline is the admin's. */
+    promo: p.promo && p.promo.on
+      ? { label: p.promo.label || 'hot', headline: p.promo.headline || '' }
+      : null,
     availability: p.stock === null || p.stock === undefined
       ? { state: 'in_stock' }
       : p.stock <= 0
@@ -318,6 +323,29 @@ exports.getProduct = async (req, res, next) => {
     const p = await Product.findOne({ slug: String(req.params.slug || '').toLowerCase(), active: true }).lean();
     if (!p) return res.status(404).json({ status: 'fail', message: 'We could not find that product.' });
     res.json({ status: 'success', checkoutOpen: (await shopSettings()).checkoutOpen, data: productView(p, req) });
+  } catch (e) { next(e); }
+};
+
+/**
+ * GET /api/shop/promo: the products on offer right now, for the card Home
+ * shows now and then.
+ *
+ * AT MOST THREE, in the shop's own order. ONLY WHAT CAN BE BOUGHT: active,
+ * switched on as an offer by the admin, not sold out, and only while the shop
+ * is taking orders. An ad that opens a product nobody can buy teaches people
+ * to close ads. Empty is an ordinary answer, and the clients draw nothing.
+ * How often a client sees one is decided on the device, not here.
+ */
+exports.promo = async (req, res, next) => {
+  try {
+    const settings = await shopSettings();
+    if (!settings.checkoutOpen) return res.json({ status: 'success', results: 0, data: [] });
+    const rows = await Product.find({ active: true, 'promo.on': true })
+      .sort({ sortOrder: 1, createdAt: -1 }).limit(6).lean();
+    const data = rows.map((p) => productView(p, req))
+      .filter((v) => v.availability.state !== 'out_of_stock')
+      .slice(0, 3);
+    res.json({ status: 'success', results: data.length, data });
   } catch (e) { next(e); }
 };
 
@@ -661,7 +689,9 @@ exports.handleShopCharge = async (data) => {
 
 const PRODUCT_FIELDS = ['slug', 'name', 'tagline', 'description', 'highlights', 'specs', 'images',
   'priceNaira', 'compareAtNaira', 'deliveryFeeNaira', 'deliveryNote', 'warranty', 'stock',
-  'maxPerOrder', 'active', 'sortOrder'];
+  'maxPerOrder', 'active', 'sortOrder', 'promo'];
+
+const PROMO_LABELS = ['hot', 'trending', 'new'];
 
 function pickProduct(body) {
   const out = {};
@@ -669,6 +699,15 @@ function pickProduct(body) {
   // An empty stock box means "not counted", which is null, not zero.
   if (out.stock === '') out.stock = null;
   if (out.compareAtNaira === '' || out.compareAtNaira === 0) out.compareAtNaira = null;
+  /* The offer, rebuilt from its three fields: nothing else rides in on it. */
+  if (out.promo !== undefined) {
+    const pr = out.promo && typeof out.promo === 'object' ? out.promo : {};
+    out.promo = {
+      on: pr.on === true,
+      label: PROMO_LABELS.includes(pr.label) ? pr.label : 'hot',
+      headline: typeof pr.headline === 'string' ? pr.headline.trim().slice(0, 90) : '',
+    };
+  }
   /* PHOTOGRAPHS ARE REORDERED OR REMOVED HERE, NEVER ADDED: a new one comes
      through the upload route, so a URL typed into a request cannot become a
      product photo. Only entries already on the product survive. */
@@ -688,6 +727,12 @@ exports.adminListProducts = async (req, res, next) => {
       stock: p.stock,
       sortOrder: p.sortOrder || 0,
       images: adminImages(p, req),
+      // The editor needs the switch as stored, not only the public view.
+      promoSettings: {
+        on: !!(p.promo && p.promo.on),
+        label: (p.promo && p.promo.label) || 'hot',
+        headline: (p.promo && p.promo.headline) || '',
+      },
     })) });
   } catch (e) { next(e); }
 };

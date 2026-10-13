@@ -3050,7 +3050,7 @@ async function loadShopProducts() {
           <td><strong>${esc(p.name)}</strong><div style="font-size:12px;color:var(--gray-light)">${esc(p.tagline || p.slug)}</div></td>
           <td>${p.priceNaira ? esc(naira0(p.priceNaira)) : '<span style="color:#b45309">No price yet</span>'}</td>
           <td>${p.stock === null || p.stock === undefined ? 'Made to order' : esc(String(p.stock))}</td>
-          <td><span class="badge ${p.active ? 'badge-published' : 'badge-draft'}">${p.active ? 'On sale' : 'Off'}</span></td>
+          <td><span class="badge ${p.active ? 'badge-published' : 'badge-draft'}">${p.active ? 'On sale' : 'Off'}</span>${p.promoSettings && p.promoSettings.on ? ' <span class="badge badge-published">Offer</span>' : ''}</td>
           <td><button class="btn-ghost${offClass()}" ${offAttr()} onclick="openProduct('${esc(p.id)}')">Edit</button></td>
         </tr>`).join('')}
       </tbody>
@@ -3090,6 +3090,10 @@ window.openProduct = (id) => {
   PF('pHighlights').value = p ? (p.highlights || []).join('\n') : '';
   PF('pSpecs').value = p ? (p.specs || []).map((x) => `${x.label}: ${x.value}`).join('\n') : '';
   PF('pActive').checked = !!(p && p.active);
+  const pr = (p && p.promoSettings) || { on: false, label: 'hot', headline: '' };
+  PF('pPromoOn').checked = !!pr.on;
+  PF('pPromoLabel').value = pr.label || 'hot';
+  PF('pPromoHeadline').value = pr.headline || '';
   productAlert('');
   renderProductPhotos();
   PF('productModal').classList.add('open');
@@ -3215,6 +3219,11 @@ function readProductForm() {
     highlights: PF('pHighlights').value.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 8),
     specs: specs.slice(0, 24),
     active: PF('pActive').checked,
+    promo: {
+      on: PF('pPromoOn').checked,
+      label: PF('pPromoLabel').value,
+      headline: PF('pPromoHeadline').value.trim(),
+    },
   };
 }
 

@@ -292,6 +292,48 @@ const admin = read('routes/adminRoutes.js');
   if (paidView.payment.checkoutUrl || paidView.expiresAt) bad('a paid order still hands out its checkout link or its hold time');
   else ok('a checkout link and a hold time only exist while there is something to pay');
 
+  /* ── 4b. The offer on Home ─────────────────────────────────────────── */
+  console.log('\n4b. An offer is only ever for something that can be bought');
+  {
+    const chain = (rows) => ({ sort: () => ({ limit: () => ({ lean: async () => rows }) }) });
+    const onOffer = (p, over = {}) => Object.assign({}, p, { active: true,
+      promo: { on: true, label: 'hot', headline: 'Power through every outage' } }, over);
+    let asked = null;
+    Product.find = (q) => { asked = q; return chain([
+      onOffer(TANK, { stock: 0 }),                       // sold out: never offered
+      onOffer(PANEL),
+    ]); };
+    const run = async () => {
+      let out = null;
+      await shop.promo({}, { status() { return this; }, json(b) { out = b; return this; } }, (e) => { throw e; });
+      return out;
+    };
+    ShopSettings.findById = () => ({ lean: async () => ({ checkoutOpen: false }) });
+    shop._resetSettings();
+    const closed = await run();
+    if (!closed || closed.data.length !== 0) bad(`with the shop closed the offer feed answered ${JSON.stringify(closed && closed.data)}`);
+    else ok('while the shop is not taking orders, nothing is offered');
+
+    ShopSettings.findById = () => ({ lean: async () => ({ checkoutOpen: true }) });
+    shop._resetSettings();
+    const open = await run();
+    const ids = (open && open.data || []).map((v) => v.slug);
+    if (!asked || asked.active !== true || asked['promo.on'] !== true) bad(`the offer feed asks for ${JSON.stringify(asked)}, not active products on offer`);
+    else if (ids.includes(TANK.slug)) bad('a sold-out product was offered on Home');
+    else if (!ids.includes(PANEL.slug)) bad('a product on offer and in stock was not offered');
+    else if (!open.data[0].promo || open.data[0].promo.label !== 'hot') bad('the offer arrives without its tag');
+    else ok('only active products the admin switched on, never one that is sold out, with the admin\'s tag');
+
+    const plain = shop._productView(Object.assign({}, PANEL, { promo: { on: false, label: 'hot', headline: 'x' } }), null);
+    if (plain.promo !== null) bad('a product with its offer switched off still carries one');
+    else ok('an offer switched off is not on the product at all');
+
+    if (!/router\.get\('\/promo', shop\.promo\)/.test(routes)) bad('GET /api/shop/promo is not routed');
+    const pick = /if \(out\.promo !== undefined\) \{[\s\S]*?PROMO_LABELS\.includes\(pr\.label\)[\s\S]*?slice\(0, 90\)/.test(ctl);
+    if (!pick) bad('the admin\'s offer is not rebuilt field by field (label from the list, headline capped)');
+    else ok('the admin\'s offer is rebuilt from its three fields, nothing else rides in on it');
+  }
+
   /* ── 5. The standing rules, off the source ─────────────────────────── */
   console.log('\n5. The rules in CLAUDE.md');
 

@@ -758,6 +758,28 @@ no arrival code, and an order's states mean nothing on a booking.
   way / has been delivered", data `{ type: 'shop_order', number }`, landing on
   the order. A receipt email goes out when an order is paid, and the office
   is emailed a parcel to pack. Every order move records who made it.
+- **Offers on Home.** The admin can put a product on offer (Hot, Trending or
+  New, plus one line). Home shows it now and then as a card the client can
+  close, put off, or hide for a week; how often is decided on the device, and
+  only something on sale, in stock, while ordering is open is ever offered
+  (`GET /api/shop/promo`). The Shop itself has a row on Home above Browse,
+  always drawn.
+
+## 9c. Paying by transfer inside the app (no payment links) — **BUILT**
+
+Nobody is sent to a payment link to pay EBUTECH, because a link is what a
+scammer copies into an email. For a top-up, a shop order or a booking's bill,
+the server asks Paystack for a **one-off account number for exactly that
+payment** and both clients draw it on a page of their own (app
+`transfer/[ref]`, web `#/transfer/<ref>`): bank, number to copy, name,
+amount, a countdown, and "I have sent it". The page reports what Paystack
+says, in words the server writes once: waiting, confirming, confirmed, more
+than asked (paid, the rest in EBUPAY), less than asked (nothing paid, all of
+it in EBUPAY), paid another way meanwhile (all of it in EBUPAY), refused
+(returned to the sender's bank by Paystack), expired (do not send to it).
+Settlement happens once, from the webhook or the page's own check, whichever
+is first. The card remains, last, on Paystack's card page. Contract:
+`docs/BACKEND-REQUESTS.md` NEW-38.
 
 ## 10. Architecture — one backend, two clients
 

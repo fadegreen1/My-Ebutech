@@ -142,15 +142,15 @@ const clientToken = (over = {}) => jwt.sign(
       `${LINKS.book} answered ${guest.status} while signed out. Guest booking with no account is `
       + "EBUTECH's easiest path to a first booking.");
 
-    /* ── …and on that page the banner offers the web app instead. ───────── */
-    ok(guest.body.includes(LINKS.accountBook),
-      `the guest booking page's scroll banner does not link to the web app (${LINKS.accountBook}). `
-      + 'A visitor already looking at the guest form does not need a link to it; what they can '
-      + 'usefully be given is the better version.');
-    const bannerElsewhere = await get(base, '/home');
-    ok(bannerElsewhere.body.includes(`href="${LINKS.book}" class="scroll-banner-cta"`),
-      'the banner no longer offers the guest form on other pages, which is the shortest path to '
-      + 'a booking and should stay the default everywhere except the form itself');
+    /* ── The banner that slides in after the hero goes to the WEB APP, on
+          every page, the guest form included (the owner asked for it: a
+          booking made in the account is saved, tracked and paid there). ── */
+    for (const pg of ['/home', LINKS.book]) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await get(base, pg);
+      ok(r.body.includes(`href="${LINKS.account}" class="scroll-banner-cta"`),
+        `the scroll banner on ${pg} does not link to the web app (${LINKS.account})`);
+    }
   } finally {
     server.close();
   }

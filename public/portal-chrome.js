@@ -77,6 +77,9 @@
       search: 'off',
       pro: 'off',
       booking: 'off',
+      status: 'off',
+      /* Paying by transfer: a task with one way on, like the PIN keypad. */
+      transfer: 'off',
       alerts: 'off',
       notifications: 'off',
       pay: 'off',

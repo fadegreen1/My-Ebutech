@@ -914,6 +914,17 @@
       </div>
 
       <label class="shop-onsale"><input type="checkbox" id="pActive" /> On sale (shown in the app and on the website)</label>
+
+      <div class="form-group" style="margin-top:16px;">
+        <label class="shop-onsale"><input type="checkbox" id="pPromoOn" /> Offer it on Home (a card clients see now and then, and can close or hide)</label>
+        <p style="font-size:12px;color:var(--gray-light);margin-top:6px;">Shown only while the product is on sale, not sold out, and the shop is taking orders.</p>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Offer tag</label>
+          <select id="pPromoLabel"><option value="hot">Hot</option><option value="trending">Trending</option><option value="new">New</option></select>
+        </div>
+        <div class="form-group"><label>Offer line (up to 90 characters)</label><input type="text" id="pPromoHeadline" maxlength="90" placeholder="Power through NEPA cuts, all day" /></div>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-outline" id="cancelProductBtn" type="button">Cancel</button>

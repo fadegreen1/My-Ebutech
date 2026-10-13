@@ -34,6 +34,9 @@
 | **NEW-20** | **Avatars are delivered at the size they are painted (photos were slow)** | ✅ built | ℹ️ automatic |
 | **NEW-21** | **`worker` on a chat thread now carries `rating` + `jobsCompleted`** | ✅ built | ⚠️ read this |
 | **NEW-37** | **The EBUTECH shop: `/api/shop` products, quote, orders, Paystack + EBUPAY** | ✅ built | ✅ wired |
+| **NEW-38** | **Pay by transfer inside the app: `/api/client/transfers` (no payment links)** | ✅ built | ✅ wired |
+| **NEW-39** | **Offers on Home: `GET /api/shop/promo` + `Product.promo`** | ✅ built | ✅ wired |
+| **NEW-40** | **Status on its own page, Shop above Browse, the EBUPAY prompt fix: no API change** | ✅ done | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -4685,6 +4688,127 @@ races the lapse sweep re-holds its units; a webhook replay, a forged
 signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
 
+
+## NEW-38 — Pay by transfer inside the app, never through a link ✅ BUILT (backend + website + app)
+
+**Why.** Paying used to mean opening a Paystack checkout link. A link is the
+one thing a scammer can copy into an email, and somebody used to paying
+through links will pay through theirs. Now the server asks Paystack for a
+**one-off account number for exactly this payment** (Charge API, Pay with
+Transfer) and the app and the website draw it on a page of their own. The
+client copies the number into their bank app and sends the money. Nothing is
+ever a link. The card stays available, last, on Paystack's own card page.
+
+Code: `controllers/transferController.js`, `models/TransferSession.js`,
+`utils/paystack.js` (`chargeBankTransfer`). Check: `node scripts/check-transfers.js`.
+
+### Calls (client session, `protectClient`)
+
+| Call | Answer |
+|---|---|
+| `POST /api/client/transfers` `{ purpose: 'wallet', amount }` | 201 `{ data: TransferSession }` (a top-up of `amount` naira) |
+| `POST /api/client/transfers` `{ purpose: 'order', order: 'EBS-XXXXXX' }` | 201, priced from the order |
+| `POST /api/client/transfers` `{ purpose: 'job', code: 'EBU-XXXXXX' }` | 201, priced from the booking's bill |
+| `GET /api/client/transfers/:ref` (`?check=1` asks Paystack now) | `{ data: TransferSession }`, 404 if not yours |
+
+Asking again for the same thing while an account is still live (3+ minutes
+left) returns **the same account** (200), never a second number for one bill.
+
+Refusals: **503 `TRANSFER_UNAVAILABLE`** when Paystack is not configured or
+will not issue an account (Pay with Transfer must be switched on by Paystack
+support): both clients say "pay by card instead" and offer the card (on a
+booking, also its own virtual account). **400 `EMAIL_REQUIRED`**, **409
+`ALREADY_PAID`**, 404 for an order or booking that is not this account's.
+The amount for an order or a booking is **always read from it**, never from
+the request.
+
+```ts
+TransferSession = {
+  reference: 'EBUT-XXXXXXXXXXXX',          // ours; also the Paystack reference
+  purpose: 'wallet' | 'order' | 'job',
+  target: string | null,                   // EBS-… or EBU-…; null for a top-up
+  status: 'awaiting' | 'confirming' | 'confirmed' | 'overpaid' | 'underpaid'
+        | 'failed' | 'expired' | 'reversed',
+  final: boolean,
+  amountNaira, receivedNaira, walletNaira, // walletNaira: what went to EBUPAY
+  account: { bank, accountName, accountNumber } | null,  // null once it cannot be paid into
+  expiresAt: ISO,                          // 30 minutes (TRANSFER_TTL_MIN)
+  headline: string, detail: string,        // RENDER VERBATIM: the server writes the words once
+  returnTo: { view: 'ebupay' | 'order' | 'booking', param: string | null },
+  createdAt: ISO,
+}
+```
+
+### Every outcome has a home for the money
+
+| What arrived | Status | What happens |
+|---|---|---|
+| the exact amount | `confirmed` | the order or booking is paid, or the top-up credited |
+| more | `overpaid` | it is paid; the difference goes to EBUPAY (`walletNaira`) |
+| less | `underpaid` | nothing is paid; **all of it** goes to EBUPAY |
+| paid another way meanwhile | `overpaid` | the whole transfer goes to EBUPAY |
+| Paystack refused it | `failed` | Paystack returns it to the sender's bank (its rule for wrong amounts, repeat transfers, late transfers) |
+| nothing before expiry | `expired` | "do not send money to it"; a late success is still found for 24 hours |
+| refunded | `reversed` | said plainly |
+
+Settling is **once**: the webhook (`charge.success`, recognised by `EBUT-`
+first, before any other reference, and never falling through to job
+matching) and the page's own check can both learn of a payment; a
+conditional claim lets exactly one act. Wallet credits are keyed
+`PSK:<ref>` / `PSK:<ref>:excess`, and the order and booking settle paths are
+idempotent, so a retry after a crash cannot pay twice.
+
+### Push
+
+`{ type: 'transfer', ref }` with a fixed sentence and no figure (rule 5), sent
+for a top-up and for every outcome that needs explaining. A booking or an
+order that settled sends its own notice as before. The app routes `transfer`
+to `/(client)/transfer/<ref>` (src/pushRoutes.ts).
+
+### Where it is offered
+
+The EBUPAY **Add money** (transfer first, card second), the shop **checkout**
+(Bank transfer is the default option, then EBUPAY, then Card), an unpaid
+**order** (Pay by transfer, Pay from EBUPAY, Pay by card), and a booking's
+**bill** (the bar's "Pay ₦X by transfer" for a signed-in client; "Pay by card
+instead" beside it). Web page: `#/transfer/<ref>`. App screen:
+`app/(client)/transfer/[ref].tsx`.
+
+### ⚠ For the owner
+
+Ask Paystack support to switch on **Pay with Transfer** for the business.
+Until they do, every transfer answers 503 and both clients fall back to the
+card, so nothing breaks.
+
+## NEW-39 — Offers on Home ✅ BUILT (backend + website + app)
+
+A product can be put **on offer** in the dashboard (Shop → a product → "Offer
+it on Home", a tag: Hot, Trending or New, and an optional line of up to 90
+characters). `Product.promo = { label: 'hot' | 'trending' | 'new', headline }`
+or `null` on every product view.
+
+`GET /api/shop/promo` (public) answers `{ data: Product[] }`: up to three,
+**only** active products on offer, **never** one that is sold out, and
+**nothing at all while the shop is not taking orders**. Empty is ordinary.
+
+How often is decided on the device, the same rules on both clients
+(`src/promo.ts`, `account-page.js` PROMO_*; checks `check-promo.js` in the
+app, `scripts/check-promo-web.js` here): once a session, at most once a day,
+never while a job is moving, a bill is waiting or the EBUPAY card is asking;
+close or Not now puts that product away for three days and the third close
+for a month; opening it counts as seen for a week; "Hide offers for a week"
+hides all of them for seven days.
+
+## NEW-40 — No API change: Status on its own page, Shop above Browse, the EBUPAY prompt
+
+- **Booking status** is a page of its own: app `/(client)/status/[code]`, web
+  `#/status/<code>`. The booking shows one row ("On the way to you · Step 3 of
+  7") that opens it. It reads the same tracker; nothing new on the server.
+- **Shop** has a row on Home **above Browse**, always drawn, even before
+  anything is on sale ("EBUTECH products").
+- **"Set up EBUPAY" no longer comes back** once a wallet is opened (a PIN, a
+  funding account, or the wallet screen visited), and closing a prompt
+  survives signing out and in on the same account.
 
 ## Context-aware UI — one rule, two surfaces, no API change
 

@@ -78,6 +78,31 @@ function initializeTransaction({ email, amountKobo, reference, metadata, callbac
   });
 }
 
+/**
+ * PAY WITH TRANSFER, through the Charge API: a one-off account number for one
+ * payment, which EBUTECH draws inside its own app instead of sending anybody
+ * to a checkout link. Paystack answers `status: 'pending_bank_transfer'` with
+ * `account_name`, `account_number`, `bank { name, slug }`,
+ * `account_expires_at` and our `reference`; the money arriving is a signed
+ * `charge.success` like any other. Paystack itself returns a transfer of the
+ * wrong amount, a second transfer into the same account, and one made after
+ * the account expired. Needs Pay with Transfer switched on for the business
+ * (Paystack support enables it); without it this throws, and the clients
+ * offer the card instead.
+ */
+function chargeBankTransfer({ email, amountKobo, reference, metadata, expiresAt }) {
+  return api('/charge', {
+    method: 'POST',
+    body: {
+      email,
+      amount: amountKobo,
+      reference,
+      metadata,
+      bank_transfer: expiresAt ? { account_expires_at: new Date(expiresAt).toISOString() } : {},
+    },
+  });
+}
+
 /** Verify a transaction by reference → returns the transaction object. */
 function verifyTransaction(reference) {
   return api(`/transaction/verify/${encodeURIComponent(reference)}`);
@@ -180,6 +205,7 @@ function verifySignature(rawBody, signature) {
 module.exports = {
   paystackEnabled,
   initializeTransaction,
+  chargeBankTransfer,
   verifyTransaction,
   createCustomer,
   createDedicatedAccount,

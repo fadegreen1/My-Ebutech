@@ -894,6 +894,9 @@ exports.payJob = async (req, res, next) => {
 /* Exported for the webhook, which credits a wallet when a transfer lands in
    its dedicated virtual account. */
 exports.walletView = walletView;
+/* The one rule for "which bookings are yours", shared with the in-app transfer
+   (transferController) so there is never a second, looser copy of it. */
+exports.bookingQuery = bookingQuery;
 
 /* Exported for scripts/check-wallet-desk.js. These decide which rows a client
    sees and in what order, and getting either wrong is a transaction that

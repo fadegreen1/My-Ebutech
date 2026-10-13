@@ -245,6 +245,17 @@ exports.handleWebhook = async (req, res) => {
      * claim a ₦X order payment for a ₦X bill. An EBUS- reference never falls
      * through, even when no order matches: it is logged loudly instead
      * (shopController.handleShopCharge), the way an orphan top-up is. */
+    /* ── AN IN-APP TRANSFER (EBUT-), checked first of all ─────────────────
+     * A one-off account Paystack issued for a top-up, an order or a booking
+     * (controllers/transferController.js). Our own reference names it
+     * exactly, and it never falls through: a transfer whose session cannot be
+     * found is logged loudly for a person, never guessed into a job. */
+    if (/^EBUT-/i.test(String(reference || ''))) {
+      await require('./transferController').handleCharge(event.data, req)
+        .catch((e) => logger.error(`Transfer webhook failed for ${reference}: ${e.message}`));
+      return;
+    }
+
     if (/^EBUS-/i.test(String(reference || ''))) {
       await require('./shopController').handleShopCharge(event.data)
         .catch((e) => logger.error(`Shop webhook failed for ${reference}: ${e.message}`));

@@ -46,6 +46,7 @@ const payLimiter = rateLimit({
 
 // ── The catalogue (public) ──────────────────────────────────────────────────
 router.get('/products', shop.listProducts);
+router.get('/promo', shop.promo);
 router.get('/products/:slug', shop.getProduct);
 router.post('/quote', shop.quote);
 
