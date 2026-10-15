@@ -175,6 +175,9 @@ const PORTAL_PAGES = {
   '/admin': 'admin-login.html',
   '/admin/dashboard': 'admin-dashboard.html',
   '/admin/reset-password': 'admin-reset-password.html',
+  // The company bank account's confirmation page, linked from the email sent
+  // to ADMIN_EMAIL (siteConfig.LINKS.adminVerifyPaymentAccount).
+  '/admin/payment-account/verify': 'admin-verify-account.html',
   '/worker': 'worker-login.html',
   '/worker/dashboard': 'worker-dashboard.html',
 };

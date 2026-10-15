@@ -984,20 +984,23 @@ const sendClientRatingRequest = async ({ name, email, workerName, rateUrl }) => 
  * That gives customers one simple, checkable rule, stated in the email itself:
  * EBUTECH never emails a payment link; pay in the app or at our own address.
  */
-const sendClientPaymentRequestEmail = async ({ name, email, amount, account, code, trackUrl }) => {
+const sendClientPaymentRequestEmail = async ({ name, email, amount, account, narration, payerName, code, trackUrl }) => {
   const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
   const acctBlock = account && account.accountNumber ? `
     <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 16px;">
       <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay by bank transfer to</p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:${FONT_STACK};">
-        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Bank</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${account.bank || '—'}</td></tr>
-        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Number</td><td style="padding:3px 0;font-size:16px;font-weight:800;letter-spacing:1px;color:${COLOR.text};text-align:right;">${account.accountNumber}</td></tr>
-        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Name</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${account.accountName || 'EBUTECH'}</td></tr>
+        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Bank</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${esc(account.bank || '—')}</td></tr>
+        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Number</td><td style="padding:3px 0;font-size:16px;font-weight:800;letter-spacing:1px;color:${COLOR.text};text-align:right;">${esc(account.accountNumber)}</td></tr>
+        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Name</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${esc(account.accountName || 'EBUTECH')}</td></tr>
+        ${narration ? `<tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Write this as the description</td><td style="padding:3px 0;font-size:16px;font-weight:800;letter-spacing:1px;color:${COLOR.text};text-align:right;">${esc(narration)}</td></tr>` : ''}
+        ${payerName ? `<tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Send it from an account named</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${esc(payerName)}</td></tr>` : ''}
       </table>
+      ${payerName ? `<p style="margin:10px 0 0;font-size:12.5px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">Send exactly ${naira}, in one transfer, from a bank account in your own name (${esc(payerName)}). EBUTECH confirms bank transfers by hand and only when the amount and the name match: anything else is returned to you, not applied.</p>` : ''}
     </div>` : '';
   const bodyHtml = `
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Payment for your job</p>
-    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Your job is complete, ${name}</h1>
+    <h1 style="margin:0 0 14px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Your job is complete, ${esc(name)}</h1>
     <div style="text-align:center;margin:0 0 18px;">
       <p style="margin:0 0 2px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Amount to pay</p>
       <p style="margin:0;font-size:32px;font-weight:800;color:${COLOR.text};font-family:${FONT_STACK};">${naira}</p>
@@ -1016,7 +1019,7 @@ const sendClientPaymentRequestEmail = async ({ name, email, amount, account, cod
     to: email,
     subject: `Payment for your EBUTECH job — ${naira}`,
     html: emailShell({ preheader: `Amount to pay: ${naira}`, bodyHtml, footerNote: 'Pay only via the official EBUTECH account or link. Never pay a worker directly.' }),
-    text: `Your job is complete, ${name}.\n\nAmount to pay: ${naira}\n${account && account.accountNumber ? `\nPay by transfer to:\nBank: ${account.bank || '—'}\nAccount Number: ${account.accountNumber}\nAccount Name: ${account.accountName || 'EBUTECH'}\n` : ''}\nOr pay in the EBUTECH app${code ? ` — booking ${code}` : ''}.\n\nIMPORTANT: Pay only this amount, only to the EBUTECH account above or in the app. EBUTECH will NEVER email or text you a payment link — if you receive one, it is not from us. Never pay a worker or a personal account directly.\n${trackUrl ? `\nYour booking: ${trackUrl}` : ''}`,
+    text: `Your job is complete, ${name}.\n\nAmount to pay: ${naira}\n${account && account.accountNumber ? `\nPay by transfer to:\nBank: ${account.bank || '—'}\nAccount Number: ${account.accountNumber}\nAccount Name: ${account.accountName || 'EBUTECH'}\n${narration ? `Write ${narration} as the transfer description.\n` : ''}${payerName ? `Send exactly ${naira}, in one transfer, from a bank account in your own name (${payerName}). Staff confirm it only when the amount and the name match.\n` : ''}` : ''}\nOr pay in the EBUTECH app${code ? ` — booking ${code}` : ''}.\n\nIMPORTANT: Pay only this amount, only to the EBUTECH account above or in the app. EBUTECH will NEVER email or text you a payment link — if you receive one, it is not from us. Never pay a worker or a personal account directly.\n${trackUrl ? `\nYour booking: ${trackUrl}` : ''}`,
   });
   logger.info(`Payment request email sent to ${email}`);
 };
@@ -1058,6 +1061,30 @@ const esc = (v) => String(v == null ? '' : v)
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
+/* PAY EBUTECH BY BANK TRANSFER, while the main admin has Paystack switched
+   off (utils/paymentMode.js): the company account, and the reference the
+   client must write as the transfer description so staff can match it. */
+function manualPayBlock(manual) {
+  if (!manual || !manual.accountNumber) return '';
+  const row = (k, v, big) => `<tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">${k}</td><td style="padding:3px 0;font-size:${big ? 16 : 14}px;font-weight:${big ? 800 : 600};${big ? 'letter-spacing:1px;' : ''}color:${COLOR.text};text-align:right;">${esc(v)}</td></tr>`;
+  return `
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 16px;">
+      <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay EBUTECH by bank transfer</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:${FONT_STACK};">
+        ${row('Bank', manual.bankName)}${row('Account Number', manual.accountNumber, true)}${row('Account Name', manual.accountName)}
+        ${manual.narration ? row('Write this as the description', manual.narration, true) : ''}
+        ${manual.payerName ? row('Send it from an account named', manual.payerName) : ''}
+      </table>
+      <p style="margin:10px 0 0;font-size:12.5px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">Send exactly the amount due, in one transfer, from a bank account in your own name${manual.payerName ? ` (${esc(manual.payerName)})` : ''}. EBUTECH confirms bank transfers by hand, usually within a working day, and only when the amount and the name match: anything else is returned to you, not applied.</p>
+    </div>`;
+}
+function manualPayText(manual) {
+  if (!manual || !manual.accountNumber) return '';
+  return `\nPay EBUTECH by bank transfer:\nBank: ${manual.bankName}\nAccount Number: ${manual.accountNumber}\nAccount Name: ${manual.accountName}\n`
+    + (manual.narration ? `Write ${manual.narration} as the transfer description.\n` : '')
+    + `Send exactly the amount due, in one transfer, from a bank account in your own name${manual.payerName ? ` (${manual.payerName})` : ''}. Staff confirm it only when the amount and the name match; anything else is returned to you.\n`;
+}
+
 /**
  * "A worker is asking you for money, mid-job, and here is exactly why."
  *
@@ -1073,7 +1100,7 @@ const esc = (v) => String(v == null ? '' : v)
  */
 const sendClientWorkPaymentRequestEmail = async ({
   name, email, code, purpose, purposeLabel, purposeHint, amount, reason, items,
-  workerName, blocksWork, checkoutUrl, trackUrl,
+  workerName, blocksWork, checkoutUrl, manual, trackUrl,
 }) => {
   const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
   const first = workerName ? String(workerName).split(' ')[0] : 'Your professional';
@@ -1126,6 +1153,7 @@ const sendClientWorkPaymentRequestEmail = async ({
     <div style="text-align:center;margin:0 0 22px;">
       <a href="${esc(checkoutUrl)}" style="display:inline-block;background:${COLOR.gold};color:#1a1a1a;font-weight:700;font-size:15px;text-decoration:none;padding:13px 28px;border-radius:9px;font-family:${FONT_STACK};">Pay ${naira}</a>
     </div>` : ''}
+    ${manualPayBlock(manual)}
 
     <!-- Non-negotiable, on every one of these. A request for money arriving
          mid-job is exactly the shape of the scam clients are warned about, and
@@ -1163,7 +1191,7 @@ const sendClientWorkPaymentRequestEmail = async ({
         : '')
       + `${reason ? `\nWhy: ${reason}\n` : ''}`
       + `${blocksWork ? '\nWork can start as soon as this is paid.\n' : ''}`
-      + `${checkoutUrl ? `\nPay here: ${checkoutUrl}\n` : ''}`
+      + `${checkoutUrl ? `\nPay here: ${checkoutUrl}\n` : ''}${manualPayText(manual)}`
       + `\nPAY EBUTECH, NEVER A WORKER. If anyone asks you to transfer money to them directly, or to hand over cash, that is not us.\n`
       + `\nNot what you agreed? Do not pay it. Reply to this email or call ${SUPPORT_PHONE}.`,
   });
@@ -1344,7 +1372,7 @@ const sendClientRefundDecisionEmail = async ({
 };
 
 const sendClientAdditionalChargeEmail = async ({
-  name, email, amount, serviceName, workerName, code, note, checkoutUrl, trackUrl,
+  name, email, amount, serviceName, workerName, code, note, checkoutUrl, manual, trackUrl,
 }) => {
   const naira = '₦' + Number(amount || 0).toLocaleString('en-NG');
 
@@ -1381,8 +1409,9 @@ const sendClientAdditionalChargeEmail = async ({
 
     ${checkoutUrl ? `
     <div style="text-align:center;margin:0 0 22px;">
-      <a href="${checkoutUrl}" style="display:inline-block;background:${COLOR.gold};color:#1a1a1a;font-weight:700;font-size:15px;text-decoration:none;padding:13px 28px;border-radius:9px;font-family:${FONT_STACK};">Pay ${naira}</a>
+      <a href="${esc(checkoutUrl)}" style="display:inline-block;background:${COLOR.gold};color:#1a1a1a;font-weight:700;font-size:15px;text-decoration:none;padding:13px 28px;border-radius:9px;font-family:${FONT_STACK};">Pay ${naira}</a>
     </div>` : ''}
+    ${manualPayBlock(manual)}
 
     <!-- The one sentence that keeps this distinguishable from the fraud every
          client is warned about. -->
@@ -1416,7 +1445,7 @@ const sendClientAdditionalChargeEmail = async ({
       + `Extra work: ${serviceName || 'Additional work'}\nAmount: ${naira}\n`
       + `${note ? `Note: ${note}\n` : ''}`
       + `\nYour original payment and receipt are unchanged — this is a separate amount for the extra work only.\n`
-      + `${checkoutUrl ? `\nPay here: ${checkoutUrl}\n` : ''}`
+      + `${checkoutUrl ? `\nPay here: ${checkoutUrl}\n` : ''}${manualPayText(manual)}`
       + `\nPAY EBUTECH, NEVER A WORKER. If anyone asks you to transfer money to them directly, that is not us.\n`
       + `\nDoes this not look right? Reply to this email or call ${SUPPORT_PHONE}.`,
   });
@@ -1545,6 +1574,58 @@ const sendPaymentsAlertEmail = async ({ title, lines = [], adminUrl }) => {
     subject: `Payments: ${title}`,
     html: emailShell({ preheader: title, bodyHtml }),
     text: `${title}\n\n${lines.join('\n')}\n` + (adminUrl ? `\nReview: ${adminUrl}\n` : ''),
+  });
+};
+
+/* ══════════════════════════════════════════════════════════════════════
+   THE COMPANY ACCOUNT (models/PaymentSettings.js), to ADMIN_EMAIL only
+   ══════════════════════════════════════════════════════════════════════ */
+const maskNumber = (n) => {
+  const d = String(n || '').replace(/\D/g, '');
+  return d.length > 4 ? `${'*'.repeat(d.length - 4)}${d.slice(-4)}` : d;
+};
+
+/** The one-time code that makes a new company account real. */
+const sendPaymentAccountVerifyEmail = async ({ code, link, bankName, accountNumber, accountName, bankVerified, requestedBy, minutes }) => {
+  if (!process.env.ADMIN_EMAIL) throw new Error('ADMIN_EMAIL is not set');
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#b54708;text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Confirm the company account</p>
+    <h1 style="margin:0 0 14px;font-size:21px;font-weight:700;color:${COLOR.text};font-family:${FONT_STACK};">Is this EBUTECH's account?</h1>
+    <p style="margin:0 0 12px;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">
+      ${esc(requestedBy || 'An admin')} asked to make this the account clients pay into while Paystack is off:<br>
+      <strong>${esc(bankName)}</strong>, account ending <strong>${esc(maskNumber(accountNumber))}</strong>, <strong>${esc(accountName)}</strong>
+      ${bankVerified ? '<br>The bank confirmed the account name.' : '<br>The bank could not be asked to confirm the name, so check it yourself.'}
+    </p>
+    <p style="margin:0 0 6px;font-size:13px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Your code</p>
+    <p style="margin:0 0 18px;font-size:30px;font-weight:800;letter-spacing:6px;color:${COLOR.text};font-family:${FONT_STACK};">${esc(code)}</p>
+    ${emailButton({ href: link, label: 'Review and confirm' })}
+    <p style="margin:16px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">
+      It works for ${esc(String(minutes))} minutes, only for a signed-in main admin. If you did not ask for this, do nothing: the account is not changed, and someone may have your admin password.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: process.env.ADMIN_EMAIL,
+    subject: 'Confirm the EBUTECH company account',
+    html: emailShell({ preheader: `Your code is ${code}`, bodyHtml }),
+    text: `Confirm the EBUTECH company account\n\n${requestedBy || 'An admin'} asked to make ${bankName}, account ending ${maskNumber(accountNumber)}, ${accountName} the account clients pay into while Paystack is off.\n\nYour code: ${code}\nReview and confirm: ${link}\n\nIt works for ${minutes} minutes, only for a signed-in main admin. If you did not ask for this, do nothing.\n`,
+  });
+};
+
+/** Something about how EBUTECH takes money changed. Always sent. */
+const sendPaymentSettingsNoticeEmail = async ({ title, lines = [], adminUrl }) => {
+  if (!process.env.ADMIN_EMAIL) return;
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#b54708;text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Payment settings changed</p>
+    <h1 style="margin:0 0 14px;font-size:21px;font-weight:700;color:${COLOR.text};font-family:${FONT_STACK};">${esc(title)}</h1>
+    <p style="margin:0 0 12px;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">${lines.map(esc).join('<br>')}</p>
+    ${adminUrl ? emailButton({ href: adminUrl, label: 'Open payment settings' }) : ''}
+    <p style="margin:16px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">If this was not you, sign in and change it back, then change the admin passwords.</p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: process.env.ADMIN_EMAIL,
+    subject: `Payments: ${title}`,
+    html: emailShell({ preheader: title, bodyHtml }),
+    text: `${title}\n\n${lines.join('\n')}\n${adminUrl ? `\n${adminUrl}\n` : ''}\nIf this was not you, sign in and change it back, then change the admin passwords.\n`,
   });
 };
 
@@ -1831,6 +1912,8 @@ module.exports = {
   sendShopOrderPaidEmail,
   sendShopOrderAdminEmail,
   sendPaymentsAlertEmail,
+  sendPaymentAccountVerifyEmail,
+  sendPaymentSettingsNoticeEmail,
   sendWorkerPayoutEmail,
   sendPayoutAccountChangedEmail,
   sendClientAdditionalChargeEmail,

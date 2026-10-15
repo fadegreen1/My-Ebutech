@@ -30,6 +30,7 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const ShopOrder = require('../models/ShopOrder');
+const PaymentAttempt = require('../models/PaymentAttempt');
 const ShopSettings = require('../models/ShopSettings');
 const { productImageUrl } = require('../utils/cloudinary');
 const Wallet = require('../models/Wallet');
@@ -38,9 +39,13 @@ const paystack = require('../utils/paystack');
 const logger = require('../utils/logger');
 const { url, LINKS } = require('../utils/siteConfig');
 const { priceBasket, orderNumber, toKobo, canMove } = require('../utils/shopPricing');
+const { paymentMode, cachedMode, manualView, PAYSTACK_OFF } = require('../utils/paymentMode');
 
 /** How long an unpaid order holds its units before giving them back. */
 const SHOP_HOLD_MIN = Number(process.env.SHOP_HOLD_MIN) || 120;
+/** And while Paystack is off and orders are paid by bank transfer, which a
+    person confirms: two days. */
+const SHOP_MANUAL_HOLD_MIN = Number(process.env.SHOP_MANUAL_HOLD_MIN) || 48 * 60;
 
 /* ── Is the shop taking orders ────────────────────────────────────────────
    models/ShopSettings: off until the main admin switches it on, which they
@@ -121,6 +126,11 @@ function quoteView(q, req) {
 
 function orderView(o, req) {
   const pay = o.payment || {};
+  /* With Paystack switched off (utils/paymentMode.js), an unpaid order is
+     paid by bank transfer to EBUTECH's company account, quoting the order
+     number; a checkout opened before it went off is not shown. */
+  const pm = cachedMode();
+  const waiting = o.status === 'pending_payment' && pay.status !== 'paid';
   return {
     number: o.number,
     status: o.status,
@@ -135,7 +145,9 @@ function orderView(o, req) {
     payment: {
       status: pay.status || 'unpaid',
       channel: pay.channel || null,
-      checkoutUrl: o.status === 'pending_payment' ? (pay.checkoutUrl || null) : null,
+      checkoutUrl: o.status === 'pending_payment' && pm.mode === 'paystack' ? (pay.checkoutUrl || null) : null,
+      method: pm.mode,
+      manual: waiting && pm.mode === 'manual' ? manualView(pm.account, o.number) : null,
       paidAt: pay.paidAt || null,
     },
     trackingNote: o.trackingNote || '',
@@ -187,6 +199,14 @@ async function sweepLapsed() {
   const lapsed = await ShopOrder.find({ status: 'pending_payment', stockHeld: true, expiresAt: { $lte: now } })
     .limit(50).lean();
   for (const o of lapsed) {
+    /* A CLIENT WHO SAYS THEY SENT A BANK TRANSFER for it (Paystack off,
+       utils/payments/manual.js) keeps the units while staff look for the
+       money: a day more each time, until it is confirmed or found missing. */
+    if (await require('../utils/payments/manual').orderAwaitingCheck(o.number).catch(() => false)) {
+      await ShopOrder.updateOne({ _id: o._id, status: 'pending_payment' },
+        { $set: { expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) } }).catch(() => {});
+      continue;
+    }
     // Claim it first, so two sweeps never both return the same units.
     const claimed = await ShopOrder.findOneAndUpdate(
       { _id: o._id, status: 'pending_payment', stockHeld: true },
@@ -422,6 +442,8 @@ exports.createOrder = async (req, res, next) => {
       return res.status(503).json({ status: 'fail', code: 'CHECKOUT_CLOSED',
         message: 'Ordering opens soon. Your basket is kept for you until then.' });
     }
+    const placeMode = (await paymentMode()).mode;
+    const manualHold = placeMode === 'manual';
     const basket = Array.isArray(req.body && req.body.items) ? req.body.items : [];
     const d = (req.body && req.body.delivery) || {};
     const delivery = {
@@ -468,7 +490,9 @@ exports.createOrder = async (req, res, next) => {
           totalNaira: q.totalNaira,
           delivery,
           stockHeld: true,
-          expiresAt: new Date(Date.now() + SHOP_HOLD_MIN * 60000),
+          /* A bank transfer to the company account is confirmed by a person,
+             so with Paystack off the units are held for longer. */
+          expiresAt: new Date(Date.now() + (manualHold ? SHOP_MANUAL_HOLD_MIN : SHOP_HOLD_MIN) * 60000),
           history: [{ status: 'pending_payment', note: 'Order placed', by: 'client' }],
         });
       } catch (e) {
@@ -477,9 +501,11 @@ exports.createOrder = async (req, res, next) => {
     }
     if (!order) { await releaseLines(q.lines); throw new Error('Could not allocate an order number'); }
 
-    /* THE CHECKOUT, when Paystack is configured. Its absence is a degraded
-       mode, not an error: the order exists and EBUPAY can still pay it. */
-    if (paystack.paystackEnabled() && req.client.email) {
+    /* THE CHECKOUT, when Paystack is how EBUTECH collects right now. Its
+       absence is a degraded mode, not an error: the order exists, EBUPAY can
+       still pay it, and with Paystack switched off the order carries the
+       company account to pay into (orderView). */
+    if (placeMode === 'paystack' && req.client.email) {
       try { await openCheckout(order, req); } catch (e) {
         logger.warn(`Shop: Paystack checkout for ${order.number} failed: ${e.message}`);
       }
@@ -505,7 +531,15 @@ exports.getOrder = async (req, res, next) => {
     let o = await ShopOrder.findOne({ number: String(req.params.number || '').toUpperCase(), client: req.client._id }).lean();
     if (!o) return res.status(404).json({ status: 'fail', message: 'We could not find that order.' });
     if (await confirmWithPaystack(o)) o = await ShopOrder.findById(o._id).lean();
-    res.json({ status: 'success', data: orderView(o, req) });
+    const view = orderView(o, req);
+    /* The latest bank transfer to the company account for it (Paystack off,
+       utils/payments/manual.js), so the order can say Pending, Processing or
+       Paid and open the payment page. */
+    const m = await PaymentAttempt.findOne({
+      source: 'manual', purpose: 'order', target: o.number, client: req.client._id, status: { $ne: 'rejected' },
+    }).sort({ createdAt: -1 }).select('reference status manual.sentAt').lean().catch(() => null);
+    view.payment.manualPayment = m ? { reference: m.reference, status: m.status, sentAt: (m.manual && m.manual.sentAt) || null } : null;
+    res.json({ status: 'success', data: view });
   } catch (e) { next(e); }
 };
 
@@ -573,6 +607,7 @@ exports.startCheckout = async (req, res, next) => {
     if (o.status !== 'pending_payment') {
       return res.status(409).json({ status: 'fail', message: 'This order is no longer waiting for payment.' });
     }
+    if ((await paymentMode()).mode === 'manual') return res.status(409).json(PAYSTACK_OFF);
     if (!paystack.paystackEnabled()) {
       return res.status(503).json({ status: 'fail', code: 'CARD_UNAVAILABLE',
         message: 'Card and transfer payments are not available right now. You can pay from your EBUPAY balance.' });

@@ -277,6 +277,8 @@ const TAB_TITLES = {
   applications: 'Professional Applications',
   ebupay:       'EBUPAY Wallets',
   payments:     'Payments review',
+  'payment-settings': 'Payment settings',
+  'manual-payments':  'Bank transfers',
   shop:         'Shop',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
@@ -295,6 +297,8 @@ function switchTab(tab) {
   if (tab === 'applications') loadApplications();
   if (tab === 'ebupay')       loadWallets();
   if (tab === 'payments')     loadPayments();
+  if (tab === 'payment-settings') loadPaymentSettings();
+  if (tab === 'manual-payments')  loadManualPayments();
   if (tab === 'shop')         loadShop();
   if (tab === 'testimonials') loadTestimonials();
   if (tab === 'services')     { loadCatalogue(); loadProfessions(); }
@@ -375,8 +379,13 @@ async function boot() {
     loadOverview();
     populateCategoryFilter();
     loadApplicationBadge();
-    // A payments alert email links to /admin/dashboard#payments.
+    loadManualBadge();
+    // A payments alert email links to /admin/dashboard#payments; the payment
+    // settings notices to #payment-settings; "a client says they sent a bank
+    // transfer" to #manual-payments (utils/siteConfig.js LINKS).
     if (location.hash === '#payments') switchTab('payments');
+    if (location.hash === '#payment-settings') switchTab('payment-settings');
+    if (location.hash === '#manual-payments') switchTab('manual-payments');
   } catch {
     window.location.href = '/admin';
   }
@@ -2857,6 +2866,9 @@ const PAY_CODES = {
   UNMATCHED: 'Nothing to match it to',
   WRONG_CURRENCY: 'Not in naira',
   SUCCESS_AFTER_REJECTED: 'Success reported after a failure: check with Paystack first',
+  NAME_MISMATCH: 'Bank transfer from a different name than the payer',
+  AMOUNT_MISMATCH: 'Bank transfer of a different amount than the bill',
+  OTHER: 'Bank transfer held by staff',
 };
 
 async function loadPayments() {
@@ -2901,7 +2913,8 @@ async function loadPayments() {
       <tbody>${rows.map((a) => `
         <tr>
           <td><strong>${esc(a.reference)}</strong><br><span style="font-size:11.5px;color:var(--gray-light);">${esc(fmtTime(a.createdAt))}</span></td>
-          <td>${esc(a.purpose === 'wallet' ? 'EBUPAY top-up' : a.purpose === 'order' ? 'Order ' + a.target : a.purpose === 'job' ? 'Booking ' + a.target : 'Unknown')}</td>
+          <td>${esc(a.purpose === 'wallet' ? 'EBUPAY top-up' : a.purpose === 'order' ? 'Order ' + a.target : a.purpose === 'job' ? 'Booking ' + a.target
+    : a.purpose === 'request' ? 'Payment request ' + a.target : a.purpose === 'charge' ? 'Extra charge ' + a.target : 'Unknown')}${a.source === 'manual' ? ' (bank transfer)' : ''}</td>
           <td>${esc(a.status.replace(/_/g, ' '))}</td>
           <td>${esc(naira0(a.expectedNaira))}</td>
           <td>${esc(naira0(a.receivedNaira))}${a.receivedCurrency && a.receivedCurrency !== 'NGN' ? ' ' + esc(a.receivedCurrency) : ''}</td>
@@ -2933,9 +2946,11 @@ window.openPayment = async (ref) => {
     name.textContent = a.reference;
     const row = (k, v) => `<tr><td style="color:var(--gray-light);width:180px;">${esc(k)}</td><td>${v}</td></tr>`;
     const canDecide = a.status === 'review_required' && a.heldNaira > 0;
+    const m = a.manual;
     body.innerHTML = `
       <p style="font-size:12.5px;color:var(--gray-light);margin:0;padding:14px 16px 12px;">
-        Check this payment in the Paystack dashboard by its Paystack reference before deciding.
+        ${m ? 'A bank transfer straight to the company account. Find it on the bank statement by its bank reference before deciding; it is returned from the bank, not through Paystack.'
+    : 'Check this payment in the Paystack dashboard by its Paystack reference before deciding.'}
       </p>
       <table class="data-table"><tbody>
         ${row('State', esc(a.status.replace(/_/g, ' ')))}
@@ -2948,16 +2963,22 @@ window.openPayment = async (ref) => {
         ${row('Put in EBUPAY', esc(naira0(a.walletNaira)))}
         ${row('Held', '<strong>' + esc(naira0(a.heldNaira)) + '</strong>')}
         ${row('Refunded', esc(naira0(a.refundedNaira)))}
+        ${m ? `
+        ${row('Had to come from', esc(m.payerName || 'no name on record'))}
+        ${row('Came from', esc(m.senderName || ''))}
+        ${row('Bank reference', esc(m.bankReference || ''))}
+        ${row('Description', esc(m.narration || ''))}
+        ${row('Recorded by', esc((m.confirmedBy || '') + (m.confirmedAt ? ', ' + fmtTime(m.confirmedAt) : '')))}` : `
         ${row('Paystack reference', esc(a.providerReference || a.reference))}
-        ${row('Paystack transaction', esc(a.providerTransactionId || 'none'))}
+        ${row('Paystack transaction', esc(a.providerTransactionId || 'none'))}`}
         ${a.refund && a.refund.status ? row('Refund', esc(a.refund.status + (a.refund.requestedBy ? ', asked by ' + a.refund.requestedBy : '') + (a.refund.externalReference ? ', ref ' + a.refund.externalReference : ''))) : ''}
         ${a.review && a.review.resolvedBy ? row('Decided by', esc(a.review.resolvedBy + ' (' + (a.review.resolution || '') + ')')) : ''}
       </tbody></table>
       ${canDecide ? `
       <div style="display:flex;flex-wrap:wrap;gap:8px;padding:16px 16px 0;">
         <button class="btn btn-sm btn-primary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','credit-wallet')">Credit to EBUPAY</button>
-        <button class="btn btn-sm btn-secondary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','refund')">Refund through Paystack</button>
-        <button class="btn btn-sm btn-secondary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','manual-refund')">Record a refund made elsewhere</button>
+        ${m ? '' : `<button class="btn btn-sm btn-secondary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','refund')">Refund through Paystack</button>`}
+        <button class="btn btn-sm btn-secondary${offClass()}"${offAttr()} onclick="payDecide('${esc(a.reference)}','manual-refund')">${m ? 'Record the refund from the bank' : 'Record a refund made elsewhere'}</button>
       </div>` : ''}
       <h3 style="font-size:13px;margin:0;padding:20px 16px 8px;">History</h3>
       <table class="data-table"><tbody>
@@ -2998,6 +3019,461 @@ window.payDecide = async (ref, action) => {
     toast(err.message, 'error', 6000);
   }
 };
+
+// ═══════════════════════════════════════════════════════════════
+// PAYMENT SETTINGS  (controllers/adminPaymentSettingsController.js)
+// ═══════════════════════════════════════════════════════════════
+/* The main admin's switch for Paystack, and the company bank account clients
+   pay while it is off. A new account is entered here and confirmed on its own
+   page (/admin/payment-account/verify) with the code emailed to the company
+   mailbox: nothing is saved before that. */
+const PSET_ACTIONS = {
+  paystack_on: 'Paystack switched on',
+  paystack_off: 'Paystack switched off',
+  account_requested: 'Company account entered, waiting for the emailed code',
+  account_confirmed: 'Company account confirmed and saved',
+  account_cancelled: 'Company account change cancelled',
+};
+let psetState = null;
+let psetBanks = null;
+
+const groupedNumber = (n) => {
+  const d = String(n || '').replace(/\D/g, '');
+  return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : d;
+};
+
+async function loadPaymentSettings() {
+  const text = document.getElementById('paystackText');
+  if (!text) return;
+  try {
+    const res = await api('GET', '/admin/payment-settings');
+    psetState = res.data || {};
+    renderPaymentSettings();
+  } catch (err) {
+    text.textContent = err.message;
+  }
+}
+window.loadPaymentSettings = loadPaymentSettings;
+
+function renderPaymentSettings() {
+  const s = psetState || {};
+  const on = !!s.paystackOn;
+  const badge = document.getElementById('paystackBadge');
+  badge.textContent = on ? 'On' : 'Off';
+  badge.className = 'badge ' + (on ? 'badge-success' : 'badge-pending');
+
+  const keys = { live: 'live keys', test: 'TEST keys', none: 'no keys', set: 'keys of an unknown kind' }[s.paystackKeys] || 'no keys';
+  const acct = s.account;
+  document.getElementById('paystackText').textContent = on
+    ? (s.mode === 'paystack'
+      ? 'Clients pay through Paystack: card, transfer and EBUPAY top-ups, confirmed automatically.'
+      : 'Paystack is on, but the server has no Paystack keys, so no payment is collected online.')
+    : 'Paystack is off. Clients pay by bank transfer to the company account below, and you confirm each transfer by hand in Bank transfers.';
+  let sub = `The server has ${keys}.`;
+  if (s.switchedAt) sub += ` Last switched ${on ? 'on' : 'off'} by ${s.switchedBy || 'an admin'}, ${fmtTime(s.switchedAt)}.`;
+  document.getElementById('paystackKeys').textContent = sub;
+  const card = document.getElementById('paystackKeys').parentElement;
+  card.querySelectorAll('.pset-warn').forEach((el) => el.remove());
+  if (on && s.paystackKeys === 'test') {
+    const w = document.createElement('p');
+    w.className = 'pset-warn';
+    w.textContent = acct
+      ? 'These are TEST keys: real clients cannot pay with them. Until the live keys are in Render, switch Paystack off so clients pay the company account instead.'
+      : 'These are TEST keys: real clients cannot pay with them. Add and confirm the company account below, then switch Paystack off until the live keys are in Render.';
+    card.insertBefore(w, document.getElementById('paystackBtn'));
+  }
+  if (!on && !acct) {
+    const w = document.createElement('p');
+    w.className = 'pset-warn';
+    w.textContent = 'There is no company account, so clients have nowhere to pay. Add and confirm one below.';
+    card.insertBefore(w, document.getElementById('paystackBtn'));
+  }
+  const btn = document.getElementById('paystackBtn');
+  btn.textContent = on ? 'Switch Paystack off' : 'Switch Paystack on';
+  btn.className = 'btn ' + (on ? 'btn-outline' : 'btn-primary') + offClass();
+  if (!isMainAdmin()) btn.setAttribute('disabled', ''); else btn.removeAttribute('disabled');
+
+  const body = document.getElementById('companyAccountBody');
+  const dl = (rows) => `<dl class="pset-account">${rows.map(([k, v, cls]) => `<div><dt>${esc(k)}</dt><dd${cls ? ` class="${cls}"` : ''}>${esc(v)}</dd></div>`).join('')}</dl>`;
+  let html = '';
+  if (acct) {
+    html += dl([
+      ['Bank', acct.bankName],
+      ['Account number', groupedNumber(acct.accountNumber), 'num'],
+      ['Account name', acct.accountName],
+      ['Checked with the bank', acct.bankVerified ? `Yes (${acct.resolvedName || acct.accountName})` : 'No, Paystack could not ask'],
+      ['Confirmed', `${fmtTime(acct.verifiedAt)} by ${acct.verifiedBy || 'an admin'}`],
+    ]);
+    html += `<p class="pset-sub" style="margin-top:12px;">${on
+      ? 'Clients do not see this account while Paystack is on.'
+      : 'Clients see this account now, with the exact amount, the code to write as the description, and the rule that the transfer must come from an account in their own name.'}</p>`;
+  } else {
+    html += '<p class="pset-lead">No company account yet. Add EBUTECH\'s account so Paystack can be switched off while it is being verified.</p>';
+  }
+  if (s.pending) {
+    const p = s.pending;
+    html += `<div class="pset-pending">
+      <p><strong>Waiting for the emailed code:</strong> ${esc(p.bankName)}, account ending ${esc(String(p.accountNumber).slice(-4))}, ${esc(p.accountName)}. Entered by ${esc(p.requestedBy || 'an admin')}. Expires ${esc(fmtTime(p.expiresAt))}.</p>
+      <div class="acts">
+        <a class="btn btn-sm btn-primary${offClass()}" href="/admin/payment-account/verify">Enter the code</a>
+        <button class="btn btn-sm btn-outline${offClass()}"${offAttr()} type="button" onclick="cancelCompanyAccount()">Cancel the change</button>
+      </div>
+    </div>`;
+  }
+  if (!s.emailReady) {
+    html += '<p class="pset-warn">Email is not set up on the server (EMAIL settings and ADMIN_EMAIL), so a company account cannot be confirmed yet.</p>';
+  }
+  body.innerHTML = html;
+  const addBtn = document.getElementById('companyAccountBtn');
+  addBtn.textContent = acct ? 'Change the account' : 'Add the account';
+
+  const hist = s.history || [];
+  document.getElementById('paymentSettingsHistory').innerHTML = hist.length ? `
+    <table class="data-table"><tbody>${hist.map((h) => `
+      <tr><td style="width:170px;">${esc(fmtTime(h.at))}</td><td>${esc(PSET_ACTIONS[h.action] || h.action)}</td><td>${esc(h.detail || '')}</td><td>${esc(h.by || '')}</td></tr>`).join('')}
+    </tbody></table>` : '<p class="empty-state">Nothing has been changed yet.</p>';
+  wrapTables();
+}
+
+document.getElementById('paystackBtn')?.addEventListener('click', async () => {
+  if (!requireAdmin() || !psetState) return;
+  const on = !psetState.paystackOn;
+  const acct = psetState.account;
+  const sure = on
+    ? window.confirm(`Switch Paystack ON?\n\nClients will pay through Paystack again (the server has ${psetState.paystackKeys === 'live' ? 'live' : psetState.paystackKeys === 'test' ? 'TEST' : 'no'} keys). The company account stops being shown. Transfers clients already sent to it still appear in Bank transfers for you to confirm.`)
+    : window.confirm(`Switch Paystack OFF?\n\nClients will pay by bank transfer to ${acct ? `${acct.bankName}, ${acct.accountNumber}, ${acct.accountName}` : 'the company account'}, and you confirm each transfer by hand. Card payments, Pay with Transfer and EBUPAY top-ups pause.`);
+  if (!sure) return;
+  try {
+    const res = await api('PATCH', '/admin/payment-settings/paystack', { on });
+    psetState = res.data;
+    renderPaymentSettings();
+    toast(on ? 'Paystack is on.' : 'Paystack is off. Clients now pay the company account.', 'success', 6000);
+  } catch (err) {
+    toast(err.message, 'error', 7000);
+  }
+});
+
+window.cancelCompanyAccount = async () => {
+  if (!requireAdmin()) return;
+  if (!window.confirm('Cancel the account change waiting for its code? The current account stays as it is.')) return;
+  try {
+    const res = await api('DELETE', '/admin/payment-settings/account/pending');
+    psetState = res.data;
+    renderPaymentSettings();
+  } catch (err) { toast(err.message, 'error'); }
+};
+
+function fillBankSelect(filter) {
+  const sel = document.getElementById('caBank');
+  const keep = sel.value;
+  const f = String(filter || '').trim().toLowerCase();
+  const list = (psetBanks || []).filter((b) => !f || b.name.toLowerCase().includes(f));
+  sel.innerHTML = `<option value="">${list.length ? 'Choose the bank' : 'No bank matches'}</option>`
+    + list.map((b) => `<option value="${esc(b.code)}">${esc(b.name)}</option>`).join('');
+  if (keep && list.some((b) => b.code === keep)) sel.value = keep;
+  else if (list.length === 1) sel.value = list[0].code;
+}
+
+const looksEbutech = (n) => /(^|\s)EBUTECH(\s|$)/.test(String(n || '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ')) || /^EBUTECH/.test(String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+
+document.getElementById('companyAccountBtn')?.addEventListener('click', async () => {
+  if (!requireAdmin()) return;
+  const alertEl = document.getElementById('companyAccountAlert');
+  alertEl.className = 'inline-alert'; alertEl.textContent = '';
+  ['caBankFilter', 'caNumber', 'caName'].forEach((id) => { document.getElementById(id).value = ''; });
+  document.getElementById('companyAccountModal').classList.add('open');
+  if (!psetBanks) {
+    try {
+      const res = await api('GET', '/admin/payment-settings/banks');
+      psetBanks = (res.data && res.data.banks) || [];
+      document.getElementById('caBankSource').textContent = res.data && res.data.source === 'paystack'
+        ? 'The list comes from Paystack.' : 'Paystack is not reachable, so this is EBUTECH\'s own list of the main banks.';
+    } catch (err) {
+      psetBanks = [];
+      alertEl.className = 'inline-alert show error'; alertEl.textContent = err.message;
+    }
+  }
+  fillBankSelect('');
+});
+document.getElementById('caBankFilter')?.addEventListener('input', (e) => fillBankSelect(e.target.value));
+document.getElementById('caNumber')?.addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10); });
+document.getElementById('caName')?.addEventListener('input', (e) => {
+  const hint = document.getElementById('caNameHint');
+  const v = e.target.value.trim();
+  hint.style.color = v && !looksEbutech(v) ? 'var(--error)' : '';
+  hint.textContent = v && !looksEbutech(v)
+    ? 'This does not look like EBUTECH\'s account. It will be refused.'
+    : 'Must be EBUTECH\'s. A personal or other business account is refused.';
+});
+document.querySelectorAll('[data-close="companyAccountModal"]').forEach((b) =>
+  b.addEventListener('click', () => closeModal('companyAccountModal')));
+
+document.getElementById('caSubmit')?.addEventListener('click', async () => {
+  if (!requireAdmin()) return;
+  const btn = document.getElementById('caSubmit');
+  const alertEl = document.getElementById('companyAccountAlert');
+  const body = {
+    bankCode: document.getElementById('caBank').value,
+    accountNumber: document.getElementById('caNumber').value.replace(/\D/g, ''),
+    accountName: document.getElementById('caName').value.trim(),
+  };
+  const fail = (m) => { alertEl.className = 'inline-alert show error'; alertEl.textContent = m; };
+  if (!body.bankCode) return fail('Choose the bank.');
+  if (body.accountNumber.length !== 10) return fail('Enter the 10-digit account number.');
+  if (!looksEbutech(body.accountName)) return fail('The account name must be EBUTECH\'s.');
+  btn.disabled = true; btn.classList.add('loading');
+  try {
+    await api('POST', '/admin/payment-settings/account', body);
+    /* Nothing is saved yet: the code from the company email is entered on
+       its own page. */
+    window.location.href = '/admin/payment-account/verify';
+  } catch (err) {
+    fail(err.message);
+    btn.disabled = false; btn.classList.remove('loading');
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════
+// BANK TRANSFERS  (utils/payments/manual.js)
+// ═══════════════════════════════════════════════════════════════
+/* While Paystack is off, clients pay the company account. A transfer is
+   CONFIRMED only when the exact amount is in the account from the client's
+   own name, under a bank reference never used before; the server refuses
+   anything else. What does not match is HELD (recorded, paying nothing) and
+   returned from the bank. The checks drawn in the form below mirror the
+   server's, so the admin sees a mismatch before pressing anything; the
+   server still decides. */
+const MANUAL_KIND = { booking: 'Booking', order: 'Order', request: 'Payment request', charge: 'Extra charge' };
+const MANUAL_STATE = {
+  pending: 'Started, not sent', processing: 'Client says sent', expired: 'Not found yet',
+  paid: 'Paid', review_required: 'Held for review', refund_pending: 'Refund on its way', refunded: 'Returned',
+};
+let manualCurrent = null;
+let manualRows = { sent: [], waiting: [] };
+window.openManualAt = (list, i) => {
+  const m = (manualRows[list] || [])[Number(i)];
+  if (m) window.openManual(m);
+};
+
+function nameWordsOf(n) {
+  return String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toUpperCase()
+    .replace(/[^A-Z ]+/g, ' ').split(/\s+/).filter(Boolean);
+}
+/* The same rule as utils/payments/manual.nameCheck: at least two of the
+   payer's words (all, if fewer), one in full, an initial standing for one. */
+function nameMatches(expected, sender) {
+  const want = [...new Set(nameWordsOf(expected).filter((w) => w.length >= 2))];
+  const words = nameWordsOf(sender);
+  if (!want.length || !words.length) return false;
+  const full = new Set(words.filter((w) => w.length >= 2));
+  const pool = words.filter((w) => w.length === 1);
+  const hits = want.filter((w) => full.has(w));
+  let initials = 0;
+  want.filter((w) => !full.has(w)).forEach((w) => {
+    const i = pool.indexOf(w[0]);
+    if (i !== -1) { pool.splice(i, 1); initials += 1; }
+  });
+  return hits.length >= 1 && hits.length + initials >= Math.min(2, want.length);
+}
+
+async function loadManualPayments() {
+  const wrap = document.getElementById('manualSentWrap');
+  if (!wrap) return;
+  try {
+    const res = await api('GET', '/admin/payments/manual');
+    const d = res.data || {};
+    manualSetBadge((d.sent || []).length);
+    const summary = document.getElementById('manualSummary');
+    summary.innerHTML = d.mode === 'manual' && d.account
+      ? `<p class="pset-sub" style="margin:0;">Clients are paying <strong>${esc(d.account.bankName)}, ${esc(groupedNumber(d.account.accountNumber))}, ${esc(d.account.accountName)}</strong>. Confirm a transfer only when the exact amount is in that account from the name shown.</p>`
+      : `<p class="pset-sub" style="margin:0;">Paystack is ${d.mode === 'paystack' ? 'on' : 'not collecting'}, so clients are not being sent to the company account. Transfers already sent to it still show here.</p>`;
+
+    const sent = d.sent || [];
+    /* Rows are opened by their place in these lists, never by values written
+       into an onclick: a client's name is theirs to type, and markup built
+       from it is how a page gets scripted. */
+    manualRows = {
+      sent: sent.map((a) => ({ reference: a.reference, kind: a.kind, target: a.target, amount: a.expectedNaira, payerName: a.payerName,
+        narration: a.narration, sentAt: a.sentAt, status: a.status, sentTo: a.sentTo })),
+      waiting: (d.waiting || []).map((w) => ({ reference: w.started ? w.started.reference : null, kind: w.kind, target: w.target,
+        amount: w.amount, payerName: w.payerName, narration: w.target, status: w.started ? w.started.status : null })),
+    };
+    wrap.innerHTML = sent.length ? `
+      <table class="data-table">
+        <thead><tr><th>For</th><th>Exact amount</th><th>Must come from</th><th>Description</th><th>Said sent</th><th></th></tr></thead>
+        <tbody>${sent.map((a, i) => `
+          <tr>
+            <td><strong>${esc(MANUAL_KIND[a.kind] || a.kind)} ${esc(a.target)}</strong><br><span style="font-size:11.5px;color:var(--gray-light);">${esc(a.reference)}</span></td>
+            <td><strong>${esc(naira0(a.expectedNaira))}</strong></td>
+            <td>${esc(a.payerName || 'No name on record')}</td>
+            <td>${esc(a.narration || a.target)}</td>
+            <td>${esc(fmtTime(a.sentAt))}</td>
+            <td><button class="btn btn-sm btn-primary${offClass()}"${offAttr()} type="button" onclick="openManualAt('sent', ${i})">Check</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>` : '<p class="empty-state">No client is waiting on a confirmation.</p>';
+
+    const waiting = d.waiting || [];
+    document.getElementById('manualWaitingWrap').innerHTML = waiting.length ? `
+      <table class="data-table">
+        <thead><tr><th>For</th><th>Amount</th><th>Must come from</th><th>Since</th><th>Client</th><th></th></tr></thead>
+        <tbody>${waiting.map((w, i) => `
+          <tr>
+            <td><strong>${esc(MANUAL_KIND[w.kind] || w.kind)} ${esc(w.target)}</strong>${w.booking && w.booking !== w.target ? `<br><span style="font-size:11.5px;color:var(--gray-light);">Booking ${esc(w.booking)}</span>` : ''}</td>
+            <td>${esc(naira0(w.amount))}</td>
+            <td>${esc(w.payerName || 'No name on record')}</td>
+            <td>${esc(fmtTime(w.since))}</td>
+            <td>${esc(w.started ? (MANUAL_STATE[w.started.status] || w.started.status) : 'Not started')}</td>
+            <td><button class="btn btn-sm btn-outline${offClass()}"${offAttr()} type="button" onclick="openManualAt('waiting', ${i})">Record a transfer</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>` : '<p class="empty-state">Nothing is waiting for payment.</p>';
+
+    const held = d.held || [];
+    document.getElementById('manualHeldWrap').innerHTML = held.length ? `
+      <table class="data-table">
+        <thead><tr><th>For</th><th>Arrived</th><th>From</th><th>Why</th><th></th></tr></thead>
+        <tbody>${held.map((a) => `
+          <tr>
+            <td><strong>${esc(MANUAL_KIND[a.kind] || a.kind)} ${esc(a.target)}</strong><br><span style="font-size:11.5px;color:var(--gray-light);">${esc(a.reference)}</span></td>
+            <td><strong>${esc(naira0(a.receivedNaira))}</strong> of ${esc(naira0(a.expectedNaira))}</td>
+            <td>${esc(a.senderName || '')}<br><span style="font-size:11.5px;color:var(--gray-light);">expected ${esc(a.payerName || 'no name')}</span></td>
+            <td style="max-width:260px;">${esc((a.review && (PAY_CODES[a.review.code] || a.review.code)) || '')}</td>
+            <td><button class="btn btn-sm btn-outline" type="button" onclick="switchTab('payments');openPayment('${esc(a.reference)}')">Open in Payments review</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>` : '<p class="empty-state">Nothing is held.</p>';
+
+    const recent = d.recent || [];
+    document.getElementById('manualRecentWrap').innerHTML = recent.length ? `
+      <table class="data-table">
+        <thead><tr><th>For</th><th>Amount</th><th>From</th><th>Bank reference</th><th>Confirmed</th></tr></thead>
+        <tbody>${recent.map((a) => `
+          <tr>
+            <td><strong>${esc(MANUAL_KIND[a.kind] || a.kind)} ${esc(a.target)}</strong><br><span style="font-size:11.5px;color:var(--gray-light);">${esc(MANUAL_STATE[a.status] || a.status)}</span></td>
+            <td>${esc(naira0(a.receivedNaira))}</td>
+            <td>${esc(a.senderName || '')}</td>
+            <td>${esc(a.bankReference || '')}</td>
+            <td>${esc(fmtTime(a.confirmedAt))}<br><span style="font-size:11.5px;color:var(--gray-light);">${esc(a.confirmedBy || '')}</span></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>` : '<p class="empty-state">Nothing confirmed yet.</p>';
+    wrapTables();
+  } catch (err) {
+    wrap.innerHTML = `<p class="empty-state">${esc(err.message)}</p>`;
+  }
+}
+window.loadManualPayments = loadManualPayments;
+
+function manualSetBadge(n) {
+  const b = document.getElementById('manualNavBadge');
+  if (!b) return;
+  b.textContent = String(n);
+  b.style.display = n > 0 ? '' : 'none';
+}
+
+async function loadManualBadge() {
+  try {
+    const res = await api('GET', '/admin/payments/manual');
+    manualSetBadge(((res.data && res.data.sent) || []).length);
+  } catch { /* the badge is a convenience */ }
+}
+
+function manualChecks() {
+  const m = manualCurrent;
+  if (!m) return { amountOk: false, nameOk: false };
+  const raw = document.getElementById('mpAmount').value.replace(/[^0-9.]/g, '');
+  const kobo = Math.round(Number(raw) * 100);
+  const due = Math.round(Number(m.amount) * 100);
+  const sender = document.getElementById('mpSender').value.trim();
+  const amountOk = raw !== '' && kobo === due;
+  const nameOk = sender !== '' && nameMatches(m.payerName, sender);
+  const a = document.getElementById('mpAmountCheck');
+  a.className = 'mp-check' + (raw === '' ? '' : amountOk ? ' ok' : ' no');
+  a.textContent = raw === '' ? '' : amountOk ? 'Exactly the amount due' : `Not ${naira0(m.amount)}: hold it, do not confirm`;
+  const n = document.getElementById('mpSender');
+  const c = document.getElementById('mpSenderCheck');
+  c.className = 'mp-check' + (sender === '' ? '' : nameOk ? ' ok' : ' no');
+  c.textContent = sender === '' ? '' : nameOk ? `Matches ${m.payerName}` : `Not ${m.payerName || 'the payer'}: hold it, do not confirm`;
+  n.setAttribute('aria-invalid', sender !== '' && !nameOk ? 'true' : 'false');
+  document.getElementById('mpConfirm').disabled = !(amountOk && nameOk && document.getElementById('mpRef').value.trim().length >= 4);
+  return { amountOk, nameOk };
+}
+
+window.openManual = (m) => {
+  if (!requireAdmin()) return;
+  manualCurrent = m;
+  const alertEl = document.getElementById('manualAlert');
+  alertEl.className = 'inline-alert'; alertEl.textContent = '';
+  ['mpAmount', 'mpSender', 'mpRef', 'mpNote'].forEach((id) => { document.getElementById(id).value = ''; });
+  document.getElementById('manualModalTitle').textContent = m.status === 'processing' ? 'Check a transfer the client sent' : 'Record a bank transfer';
+  document.getElementById('manualDue').innerHTML = `
+    <div><div class="k">For</div><div class="v">${esc(MANUAL_KIND[m.kind] || m.kind)} ${esc(m.target)}</div></div>
+    <div><div class="k">Exact amount</div><div class="v big">${esc(naira0(m.amount))}</div></div>
+    <div class="full"><div class="k">Must come from an account named</div><div class="v">${esc(m.payerName || 'No name on record')}</div></div>
+    <div><div class="k">Description</div><div class="v">${esc(m.narration || m.target)}</div></div>
+    <div><div class="k">Client said sent</div><div class="v">${esc(m.sentAt ? fmtTime(m.sentAt) : 'Not yet')}</div></div>
+    ${m.sentTo ? `<div class="full"><div class="k">They were shown</div><div class="v">${esc(m.sentTo.bank)}, ${esc(groupedNumber(m.sentTo.accountNumber))}</div></div>` : ''}`;
+  document.getElementById('manualHow').textContent = `Open the company bank account and find a transfer of exactly ${naira0(m.amount)} from ${m.payerName || 'the payer'}. Type what the statement shows. Confirm only if both match; if the money is there but anything differs, hold it for review so it is returned, never applied.`;
+  document.getElementById('mpNotReceived').style.display = m.status === 'processing' ? '' : 'none';
+  manualChecks();
+  document.getElementById('manualModal').classList.add('open');
+  setTimeout(() => document.getElementById('mpAmount').focus(), 50);
+};
+
+['mpAmount', 'mpSender', 'mpRef'].forEach((id) => document.getElementById(id)?.addEventListener('input', manualChecks));
+document.querySelectorAll('[data-close="manualModal"]').forEach((b) =>
+  b.addEventListener('click', () => closeModal('manualModal')));
+
+async function manualAct(action) {
+  if (!requireAdmin() || !manualCurrent) return;
+  const m = manualCurrent;
+  const alertEl = document.getElementById('manualAlert');
+  const fail = (msg) => { alertEl.className = 'inline-alert show error'; alertEl.textContent = msg; };
+  const body = {
+    amount: document.getElementById('mpAmount').value.replace(/[^0-9.]/g, ''),
+    senderName: document.getElementById('mpSender').value.trim(),
+    bankReference: document.getElementById('mpRef').value.trim(),
+    note: document.getElementById('mpNote').value.trim(),
+  };
+  if (m.reference) body.reference = m.reference; else { body.kind = m.kind; body.target = m.target; }
+  let path;
+  if (action === 'confirm') {
+    const c = manualChecks();
+    if (!c.amountOk || !c.nameOk) return fail('The amount and the sender\'s name must both match before a transfer is confirmed. Hold it instead.');
+    if (!window.confirm(`Confirm ${naira0(m.amount)} from ${body.senderName} for ${MANUAL_KIND[m.kind] || m.kind} ${m.target}?\n\nThis marks it paid. Only do this if the money is in the company account now.`)) return;
+    path = '/admin/payments/manual/confirm';
+  } else if (action === 'hold') {
+    if (!body.amount || !body.senderName || body.bankReference.length < 4) return fail('Enter what arrived, the sender\'s name and the bank reference, so the money can be traced and returned.');
+    if (body.note.length < 4) return fail('Add a note: what did not match.');
+    if (!window.confirm('Hold this transfer for review? It is recorded as received and pays nothing. Return it from the bank, then record the refund in Payments review.')) return;
+    path = '/admin/payments/manual/hold';
+  } else {
+    if (!m.reference) return;
+    if (!window.confirm('Mark as not received? The client is told EBUTECH has not found it yet and can say they sent it again. Nothing is closed.')) return;
+    path = '/admin/payments/manual/' + encodeURIComponent(m.reference) + '/not-received';
+  }
+  const btn = document.getElementById(action === 'confirm' ? 'mpConfirm' : action === 'hold' ? 'mpHold' : 'mpNotReceived');
+  btn.disabled = true; btn.classList.add('loading');
+  try {
+    const res = await api('POST', path, action === 'not-received' ? { note: body.note } : body);
+    const p = res.data && res.data.payment;
+    closeModal('manualModal');
+    toast(action === 'confirm'
+      ? (p && p.status === 'paid' ? `Confirmed. ${MANUAL_KIND[m.kind] || ''} ${m.target} is paid.` : 'It was already paid another way: the transfer is held for review.')
+      : action === 'hold' ? 'Held for review. Return it from the bank, then record the refund.' : 'Marked not received.',
+    action === 'confirm' && !(p && p.status === 'paid') ? 'error' : 'success', 7000);
+    await loadManualPayments();
+  } catch (err) {
+    fail(err.message);
+  } finally {
+    btn.classList.remove('loading');
+    if (action !== 'confirm') btn.disabled = false; else manualChecks();
+  }
+}
+document.getElementById('mpConfirm')?.addEventListener('click', () => manualAct('confirm'));
+document.getElementById('mpHold')?.addEventListener('click', () => manualAct('hold'));
+document.getElementById('mpNotReceived')?.addEventListener('click', () => manualAct('not-received'));
 
 window.openWallet = async (clientId) => {
   const card = document.getElementById('walletDetailCard');

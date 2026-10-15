@@ -7441,3 +7441,38 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   font-variant-numeric: tabular-nums;
 }
 [data-portal] .bk-stars { font-size: 22px; letter-spacing: .12em; color: var(--gold); }
+
+/* ── BANK TRANSFER TO EBUTECH, while Paystack is off (account-page.js,
+   manualPayBlock, viewPayments) ────────────────────────────────────────────
+   The app's ManualPay and Payments. Grouped on grounds and space, never ruled
+   lines; gold only for what is owed and what is live. */
+[data-portal] .mp-block { margin-top: 18px; }
+[data-portal] .mp-block .eyebrow { margin-bottom: 8px; }
+[data-portal] .mp-state { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; color: var(--text); }
+[data-portal] .mp-state svg { width: 17px; height: 17px; color: var(--gold); }
+[data-portal] .mp-block .hint { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--n300); }
+[data-portal] .hint.is-bad { color: var(--danger); }
+/* The account to pay into, for somebody signed out or a mid-job request: a
+   sunken ground holding the rows, so nothing needs a line around it. */
+[data-portal] .pay-acct {
+  margin-top: 12px; padding: 10px 14px;
+  background: var(--s-sunken); border-radius: var(--radius-lg);
+}
+[data-portal] .tr-tl { margin-top: 2px; }
+[data-portal] .pay-list { padding: 8px 12px 0; display: flex; flex-direction: column; gap: 6px; }
+[data-portal] .pay-row {
+  display: flex; align-items: center; gap: 13px; width: 100%; text-align: left;
+  padding: 14px 12px; border: 0; border-radius: var(--radius-lg);
+  background: transparent; cursor: pointer; font-family: inherit; color: var(--text);
+}
+[data-portal] .pay-row.is-owed { background: var(--gold-wash); }
+[data-portal] .pay-row-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+[data-portal] .pay-row-top { display: flex; align-items: baseline; gap: 10px; }
+[data-portal] .pay-row-what { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-portal] .pay-row-amt { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+[data-portal] .pay-row.is-owed .pay-row-amt { color: var(--gold); }
+[data-portal] .pay-row-how { margin-top: 3px; font-size: 12.5px; color: var(--n300); }
+[data-portal] .pay-row-foot { display: flex; align-items: center; gap: 12px; margin-top: 9px; }
+[data-portal] .pay-ticks { display: flex; gap: 4px; flex: 1; max-width: 120px; }
+[data-portal] .pay-tick { flex: 1; height: 3px; background: var(--s-sunken); }
+[data-portal] .pay-tick.is-on { background: var(--gold); }

@@ -406,6 +406,8 @@
             ? '<a class="btn btn-primary pay-btn" href="' + esc(r.checkoutUrl) + '">Pay ' +
               naira(r.amount) + '</a>'
             : '') +
+          // Paystack off: this request's own reference, to EBUTECH's account.
+          (r.status === 'awaiting_payment' && r.manual ? manualAcct(r.manual, r.amount) : '') +
         '</div>';
       }).join('') +
       /* Once per panel rather than once per request: the warning has to be
@@ -609,6 +611,21 @@
              '</div></div>';
     }
     if (p.status !== 'pending') return '';
+    /* PAYSTACK SWITCHED OFF (utils/paymentMode.js): EBUTECH's own account,
+       the booking code to write as the description, and the name the transfer
+       must come from. Staff confirm it by hand (utils/payments/manual.js). */
+    if (p.method === 'manual' || p.manual) {
+      var mp = p.manualPayment;
+      var said = mp && mp.status === 'processing'
+        ? '<p class="pay-note"><strong>EBUTECH is checking your transfer.</strong> This page shows the payment as received once staff confirm it.</p>'
+        : mp && mp.status === 'review_required'
+          ? '<p class="pay-note"><strong>Your transfer is being checked.</strong> It did not match the bill or the name, and EBUTECH will contact you. Nothing is lost.</p>'
+          : '';
+      return '<div class="track-card track-pay">' + availableAmount(p) + said +
+        (p.manual ? manualAcct(p.manual, p.amount) : '') +
+        '<p class="pay-warn">Pay only this amount, only to the EBUTECH account above. Never pay a worker or a personal account directly.</p>' +
+      '</div>';
+    }
     var acct = '';
     if (p.virtualAccount && p.virtualAccount.accountNumber) {
       var v = p.virtualAccount;
@@ -631,6 +648,21 @@ availableAmount(p) +
         '<p class="pay-note">Card, transfer, USSD or bank — choose on the next screen.</p>' : '') +
       '<p class="pay-warn">Pay only this amount, only to the EBUTECH account or secure link above. Never pay a worker or a personal account directly.</p>' +
     '</div>';
+  }
+
+  /** EBUTECH's company account and the two rules, while Paystack is off. */
+  function manualAcct(m, amount) {
+    if (!m || !m.accountNumber) return '';
+    return '<div class="pay-acct">' +
+        '<div class="pay-acct-label">Bank transfer to EBUTECH</div>' +
+        '<div class="pay-acct-row"><span>Bank</span><strong>' + esc(m.bankName) + '</strong></div>' +
+        '<div class="pay-acct-row"><span>Account number</span><strong class="pay-acct-num">' + esc(m.accountNumber) + '</strong></div>' +
+        '<div class="pay-acct-row"><span>Account name</span><strong>' + esc(m.accountName) + '</strong></div>' +
+        '<div class="pay-acct-row"><span>Write as the description</span><strong class="pay-acct-num">' + esc(m.narration) + '</strong></div>' +
+        (m.payerName ? '<div class="pay-acct-row"><span>Send it from an account named</span><strong>' + esc(m.payerName) + '</strong></div>' : '') +
+      '</div>' +
+      '<p class="pay-note">Send exactly ' + naira(amount) + ' in one transfer, from a bank account in your own name. ' +
+        'EBUTECH staff confirm it by hand, and only when the amount and the name match: anything else is returned to you.</p>';
   }
 
   function availableAmount(p) {

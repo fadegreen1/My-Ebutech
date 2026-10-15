@@ -38,6 +38,7 @@
 | **NEW-39** | **Offers on Home: `GET /api/shop/promo` + `Product.promo`** | ✅ built | ✅ wired |
 | **NEW-40** | **Status on its own page, Shop above Browse, the EBUPAY prompt fix: no API change** | ✅ done | ✅ wired |
 | **NEW-41** | **The payments core: `client.features` pilot gate, nine transfer states, money held for review, durable webhook** | ✅ built | ✅ wired |
+| **NEW-42** | **Paystack off/on, the verified company account, bank transfers confirmed by hand: `features.payments`, `payment.manual`, `POST /transfers/:ref/sent`, `GET /transfers`, `timeline`** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -4688,6 +4689,111 @@ The settling claim reads the order as it was AT the claim, so a payment that
 races the lapse sweep re-holds its units; a webhook replay, a forged
 signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
+
+
+## NEW-42 — Paystack off/on, the company account, and bank transfers confirmed by hand ✅ BUILT (backend + website + app)
+
+**Why.** Paystack is not verified yet (test keys only), so the main admin can
+switch Paystack OFF. While it is off, every bill (bookings, shop orders,
+mid-job payment requests, extra charges) is paid by bank transfer to
+EBUTECH's own verified company account, and staff confirm each transfer by
+hand. Switching it back ON returns everything to Paystack. The rules live in
+`utils/paymentMode.js` (the mode) and `utils/payments/manual.js` (the
+transfers); the operating manual is `docs/PAYMENTS-RUNBOOK.md` §10.
+
+### 1. The mode: `client.features.payments` and `payment.method`
+
+- `client.features` gains **`payments: 'paystack' | 'manual' | 'none'`** and
+  **`ebupayTopUp: boolean`** (adding money to EBUPAY goes through Paystack, so
+  it is `false` in manual mode; spending a balance still works).
+- Every bill view says how it is paid NOW: the tracker's `payment.method`,
+  `GET /api/payments/:code/status` → `payment.method`, an order's
+  `payment.method`. In manual mode `checkoutUrl` and `virtualAccount` are
+  `null`, and `payment.manual` is set:
+  `{ bankName, accountNumber, accountName, narration, payerName }`.
+  `narration` is what the client writes as the transfer description (the
+  booking code, the order number, or a request's/charge's own reference).
+  `payerName` is the name the transfer must come from.
+- The tracker's `payment.manualPayment` and a single order's
+  `payment.manualPayment` are `{ reference, status, sentAt } | null`: the
+  latest bank transfer to EBUTECH for that bill, **whatever the mode now**
+  (so a transfer the client said they sent stays in view after Paystack comes
+  back on). `paymentRequests[].manual` is the same as `payment.manual`, per
+  awaiting request.
+- `GET /api/client/wallet` gains `topUpOpen: boolean`; `funding` is hidden
+  while it is `false`.
+
+### 2. Paying: the same transfer routes, a new `method`
+
+`POST /api/client/transfers { purpose: 'job' | 'order', ... }` **in manual
+mode** starts a manual payment (reference `EBUM-` + 12) for every signed-in
+client, not only the pilot list. `purpose: 'wallet'` answers 409
+`PAYSTACK_OFF`. A profile without a usable full name (two words) answers 409
+**`NAME_REQUIRED`**: send the client to their profile. The profile name is
+**snapshotted** when the payment starts; editing the profile later changes
+nothing. Asking again returns the same payment (one per bill).
+
+`TransferSession` gains:
+
+| field | meaning |
+|---|---|
+| `method` | `'transfer'` (Paystack, as before), `'manual'`, or `'card'` (a card payment held for review) |
+| `manual` | `{ payerName, narration, sentAt, canMarkSent }` on a manual payment, else `null` |
+| `timeline` | `[{ step: 'pending' \| 'processing' \| 'paid', label, at, state: 'done' \| 'current' \| 'todo' \| 'attention' \| 'ended' }]` on EVERY payment. The last step's `label` says what it became when it was not simply paid ("Being checked", "Refunded"). Draw it; do not compute it. |
+| `purpose` | may also be `'request'` or `'charge'` (staff-recorded transfers for mid-job requests and extra charges); `returnTo` is then the booking |
+| `updatedAt` | added |
+
+On a manual payment `account` is EBUTECH's company account **only while the
+client is meant to send money** (mode manual, status `pending` or
+`expired`), never after "I have sent it", and `expiresAt` is `null` (no
+countdown). `live` is always `false`; `watch` is true while staff may still
+act (poll slowly). `canRestart` is `false`.
+
+New routes:
+
+- **`POST /api/client/transfers/:ref/sent`** — "I have sent it". Pending (or
+  not-received-yet) → **processing**, staff are emailed, an order's hold is
+  extended. Proves nothing. Idempotent. Works in any mode.
+- **`GET /api/client/transfers?before=<ISO>`** — the client's payment history,
+  newest first, 30 a page: `{ payments: TransferSession[] (account: null), next }`.
+
+What the states mean on a manual payment: `pending` started, nothing sent ·
+`processing` the client said they sent it · `paid` staff confirmed it ·
+`review_required` money arrived but the name, the amount or the bill did not
+match: held, never applied, returned from the bank · `expired` **"not
+received yet"** (staff did not find it; the client can say "I have sent it"
+again, and a slow transfer can still be confirmed) · `rejected` nothing to pay
+any more (`error.code` `BILL_PAID` or `BILL_GONE`) · `refunded` returned from
+the bank. The words are the server's (`headline`, `detail`).
+
+### 3. Admin (website only)
+
+- `GET /api/admin/payment-settings` (any admin) · `GET .../banks`,
+  `GET .../pending` (main admin) · `POST .../account { bankCode, accountNumber,
+  accountName }` → 202, emails ADMIN_EMAIL a 6-digit code and a link to
+  `/admin/payment-account/verify` · `POST .../account/confirm { code } | { token }` ·
+  `DELETE .../account/pending` · `PATCH .../paystack { on }`. Writes are main
+  admin only and rate limited. The name must be EBUTECH's, typed and as the
+  bank resolves it.
+- `GET /api/admin/payments/manual` (any admin) · `POST .../manual/confirm`,
+  `POST .../manual/hold` (`{ reference } | { kind, target }` plus `{ amount,
+  senderName, bankReference, note }`) · `POST .../manual/:ref/not-received`
+  (main admin). Confirm requires the EXACT amount, a sender name that matches
+  the payer, and a bank reference never used before.
+
+### 4. Push
+
+No new push type. Manual payments reuse `{ type: 'transfer', ref }` with
+generic bodies (no amount, no name).
+
+### 5. What the app did
+
+`src/payAccess.ts` (`manual`, `topUp`), `src/components/ManualPay.tsx` (the
+booking's Payment tab and the order), `app/(client)/transfer/[ref].tsx` (the
+manual page: account, exact amount, description, the name rule, "I have sent
+it", the timeline), `app/(client)/payments.tsx` (history, from the account),
+checkout's "Bank transfer to EBUTECH", EBUPAY's top-up paused. The website
+mirrors all of it (`#/transfer/<ref>`, `#/payments`).
 
 
 ## NEW-41 — The payments core: verified, once, and held for a person when it does not fit ✅ BUILT (backend + website + app)

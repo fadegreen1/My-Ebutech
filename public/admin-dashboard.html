@@ -66,6 +66,20 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
         Payments review
       </button>
+      <!-- How clients pay EBUTECH: the Paystack switch, and the company bank
+           account clients pay while it is off. The emailed confirmation of a
+           new account opens its own page (/admin/payment-account/verify). -->
+      <button class="nav-item" data-tab="payment-settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/></svg>
+        Payment settings
+      </button>
+      <!-- Bank transfers to the company account while Paystack is off,
+           confirmed by hand: exact amount, from the client's own name. -->
+      <button class="nav-item" data-tab="manual-payments">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>
+        Bank transfers
+        <span class="nav-badge" id="manualNavBadge" style="display:none;margin-left:auto;background:var(--gold);color:var(--dark);font-size:11px;font-weight:700;padding:2px 7px;border-radius:10px;"></span>
+      </button>
       <!-- The EBUTECH shop: the solar tank and whatever EBUTECH makes next. -->
       <button class="nav-item" data-tab="shop">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
@@ -329,6 +343,77 @@
             <button class="btn-ghost" type="button" onclick="document.getElementById('paymentDetailCard').style.display='none'">Close</button>
           </div>
           <div class="panel-card-body" id="paymentDetailBody"></div>
+        </div>
+      </div>
+
+      <!-- ══ PAYMENT SETTINGS TAB ═════════════════════════════════════════
+           The main admin's switch for Paystack, and EBUTECH's company bank
+           account (controllers/adminPaymentSettingsController.js). With
+           Paystack off, clients pay that account by bank transfer and staff
+           confirm each one in Bank transfers. Reading is for every admin;
+           changing anything is the main admin's, and a new account also
+           needs the code emailed to the company mailbox.
+           ═══════════════════════════════════════════════════════════════ -->
+      <div class="tab-panel" id="tab-payment-settings">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Paystack payments</h2>
+            <span class="badge" id="paystackBadge">…</span>
+          </div>
+          <div class="pset-pad">
+            <p class="pset-lead" id="paystackText">Loading…</p>
+            <p class="pset-sub" id="paystackKeys"></p>
+            <button class="btn btn-primary" id="paystackBtn" type="button" data-admin-only style="margin-top:14px;">…</button>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-top:18px;">
+          <div class="panel-card-header">
+            <h2>Company bank account</h2>
+            <button class="btn btn-sm btn-primary" id="companyAccountBtn" type="button" data-admin-only>Add the account</button>
+          </div>
+          <div class="pset-pad" id="companyAccountBody">Loading…</div>
+        </div>
+
+        <div class="panel-card" style="margin-top:18px;">
+          <div class="panel-card-header"><h2>What changed, and who changed it</h2></div>
+          <div class="panel-card-body" id="paymentSettingsHistory"></div>
+        </div>
+      </div>
+
+      <!-- ══ BANK TRANSFERS TAB ════════════════════════════════════════════
+           Transfers to the company account while Paystack is off
+           (utils/payments/manual.js). A transfer is confirmed only when the
+           EXACT amount is in the account FROM THE CLIENT'S OWN NAME, under a
+           bank reference never used before. Anything else is held for
+           review and returned, never applied.
+           ═══════════════════════════════════════════════════════════════ -->
+      <div class="tab-panel" id="tab-manual-payments">
+        <div class="panel-card">
+          <div class="panel-card-header">
+            <h2>Clients say they sent it</h2>
+            <div class="toolbar">
+              <button class="btn btn-sm btn-outline" type="button" onclick="loadManualPayments()">Refresh</button>
+            </div>
+          </div>
+          <div class="pset-pad" id="manualSummary"></div>
+          <div class="panel-card-body" id="manualSentWrap">
+            <div class="loading-overlay"><div class="big-spinner"></div><span>Loading…</span></div>
+          </div>
+        </div>
+        <div class="panel-card" style="margin-top:18px;">
+          <div class="panel-card-header"><h2>Waiting for payment</h2></div>
+          <p class="pset-intro">Bills nobody has said they paid yet. When a transfer for one is in the bank, record it from here.</p>
+          <div class="panel-card-body" id="manualWaitingWrap"></div>
+        </div>
+        <div class="panel-card" style="margin-top:18px;">
+          <div class="panel-card-header"><h2>Held for review</h2></div>
+          <p class="pset-intro">Money that arrived but did not match (the name, the amount, or a bill already paid). Return it from the bank, then record the refund in Payments review.</p>
+          <div class="panel-card-body" id="manualHeldWrap"></div>
+        </div>
+        <div class="panel-card" style="margin-top:18px;">
+          <div class="panel-card-header"><h2>Recently confirmed</h2></div>
+          <div class="panel-card-body" id="manualRecentWrap"></div>
         </div>
       </div>
 
@@ -630,6 +715,81 @@
     </div><!-- /content-body -->
   </main>
 </div><!-- /admin-wrap -->
+
+<!-- The company bank account: entered here, confirmed on its own page. -->
+<div class="modal-overlay" id="companyAccountModal">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <h3>Company bank account</h3>
+      <button class="modal-close" type="button" data-close="companyAccountModal">✕</button>
+    </div>
+    <div class="modal-body pay-form">
+      <div class="inline-alert" id="companyAccountAlert"></div>
+      <p class="pset-sub" style="margin:0 0 16px;">
+        The account clients pay while Paystack is off. It must be EBUTECH's: the name is checked, and with Paystack keys on the server the bank is asked for it too. Nothing is saved until the code sent to the company email is entered on the next page.
+      </p>
+      <div class="form-group">
+        <label for="caBankFilter">Bank</label>
+        <input type="text" id="caBankFilter" placeholder="Type to find the bank" autocomplete="off" />
+        <select id="caBank"><option value="">Choose the bank</option></select>
+        <small class="form-hint" id="caBankSource"></small>
+      </div>
+      <div class="form-group">
+        <label for="caNumber">Account number</label>
+        <input type="text" id="caNumber" inputmode="numeric" maxlength="10" placeholder="10 digits" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label for="caName">Account name</label>
+        <input type="text" id="caName" placeholder="Exactly as the bank shows it" autocomplete="off" />
+        <small class="form-hint" id="caNameHint">Must be EBUTECH's. A personal or other business account is refused.</small>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" type="button" data-close="companyAccountModal">Cancel</button>
+      <button class="btn btn-primary" type="button" id="caSubmit"><span>Check it and email the code</span><span class="spinner"></span></button>
+    </div>
+  </div>
+</div>
+
+<!-- One bank transfer: confirm it, hold it, or say it is not there. -->
+<div class="modal-overlay" id="manualModal">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <h3 id="manualModalTitle">Confirm a bank transfer</h3>
+      <button class="modal-close" type="button" data-close="manualModal">✕</button>
+    </div>
+    <div class="modal-body pay-form">
+      <div class="inline-alert" id="manualAlert"></div>
+      <div class="mp-due" id="manualDue"></div>
+      <p class="pset-sub" style="margin:14px 0 16px;" id="manualHow"></p>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="mpAmount">Amount that arrived (₦)</label>
+          <input type="text" id="mpAmount" inputmode="decimal" placeholder="From the bank statement" autocomplete="off" />
+          <small class="mp-check" id="mpAmountCheck"></small>
+        </div>
+        <div class="form-group">
+          <label for="mpRef">Bank reference</label>
+          <input type="text" id="mpRef" placeholder="From the statement or alert" autocomplete="off" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="mpSender">Sender's name on the statement</label>
+        <input type="text" id="mpSender" placeholder="Exactly as the bank shows it" autocomplete="off" />
+        <small class="mp-check" id="mpSenderCheck"></small>
+      </div>
+      <div class="form-group">
+        <label for="mpNote">Note</label>
+        <input type="text" id="mpNote" placeholder="Needed to hold it: what did not match" autocomplete="off" />
+      </div>
+    </div>
+    <div class="modal-footer mp-actions">
+      <button class="btn btn-outline" type="button" id="mpNotReceived">Not received yet</button>
+      <button class="btn btn-outline" type="button" id="mpHold">Hold for review</button>
+      <button class="btn btn-primary" type="button" id="mpConfirm"><span>Confirm payment</span><span class="spinner"></span></button>
+    </div>
+  </div>
+</div>
 
 <!-- Loading screen -->
 <div id="loadingScreen" style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--gray-bg);">

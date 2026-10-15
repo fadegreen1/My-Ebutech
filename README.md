@@ -2304,6 +2304,29 @@ Checks: `scripts/check-payments-core.js` (real replica set),
 `scripts/verify-payments-core.js` (ten planted money bugs),
 `scripts/check-transfers.js` (no database).
 
+### Paystack off: bank transfers to EBUTECH, confirmed by hand
+
+While Paystack is unverified the main admin can switch it OFF (Admin, Payment
+settings). Every bill is then paid by bank transfer to EBUTECH's verified
+company account, from an account in the client's own name, and staff confirm
+each transfer. Mode: `utils/paymentMode.js`; transfers: `utils/payments/manual.js`.
+
+| Method | Route | Who | What |
+|---|---|---|---|
+| POST | `/api/client/transfers` | client | in manual mode, starts an `EBUM-` payment for `{ purpose: 'job' \| 'order' }` (409 `NAME_REQUIRED` without a full profile name, 409 `PAYSTACK_OFF` for a top-up) |
+| POST | `/api/client/transfers/:ref/sent` | client | "I have sent it": Pending to Processing, staff emailed |
+| GET | `/api/client/transfers?before=` | client | the payment history, each with Pending, Processing, Paid |
+| GET | `/api/admin/payment-settings` | admin, sub-admin | the switch, key kind, the company account, history |
+| POST | `/api/admin/payment-settings/account` | admin | check an account (must be EBUTECH's) and email a code to `ADMIN_EMAIL` |
+| POST | `/api/admin/payment-settings/account/confirm` | admin | `{ code }` or `{ token }`: saves it (page: `/admin/payment-account/verify`) |
+| PATCH | `/api/admin/payment-settings/paystack` | admin | `{ on }` |
+| GET | `/api/admin/payments/manual` | admin, sub-admin | sent, waiting, held, confirmed |
+| POST | `/api/admin/payments/manual/confirm` · `/hold` | admin | exact amount, payer's name, a bank reference never used before; otherwise hold |
+| POST | `/api/admin/payments/manual/:ref/not-received` | admin | not in the bank yet; nothing closes |
+
+Manual: `docs/PAYMENTS-RUNBOOK.md` section 10. Contract: NEW-42. Check:
+`scripts/check-manual-payments.js` (real replica set, 45 checks).
+
 ### Admin Endpoints (require JWT)
 
 All admin routes need the header: `Authorization: Bearer <token>`

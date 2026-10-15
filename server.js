@@ -109,6 +109,11 @@ const startServer = async () => {
   // idempotent (utils/payments/reconcile.js). Never fatal.
   require('./utils/payments/reconcile').start();
 
+  // How clients pay (the main admin's Paystack switch, utils/paymentMode.js),
+  // read once now: the views that cannot wait for it (a client's `features`,
+  // an order) would otherwise answer with the default until the first read.
+  require('./utils/paymentMode').loadSettings({ fresh: true }).catch(() => {});
+
   // Non-blocking email connectivity check — surfaces a clear log at boot so a
   // blocked SMTP port (connect ETIMEDOUT) or misconfig is obvious before a form
   // is submitted. Provider-aware: true for SMTP *or* Brevo.

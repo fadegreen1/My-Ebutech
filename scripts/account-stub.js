@@ -8,6 +8,19 @@ const app = express();
 app.use(express.json());
 app.set('view engine', 'ejs');
 app.set('views', path.join(ROOT, 'views'));
+/* The locals app.js gives EVERY rendered page (its res.locals middleware).
+   Without LINKS the shared header and footer threw, and /track rendered a
+   500 here while working in production. */
+app.use((q, r, n) => {
+  const site = require('../utils/siteConfig');
+  r.locals.currentPath = q.path;
+  r.locals.socialProfiles = site.SOCIAL_PROFILES;
+  r.locals.LINKS = site.LINKS;
+  r.locals.heroVer = r.locals.heroVer || '';
+  r.locals.isClientAuthed = false;
+  r.locals.clientName = '';
+  n();
+});
 app.use(express.static(path.join(ROOT, 'public')));
 
 // A stand-in portrait. Not a flat block: the live card puts this on a dark
@@ -115,7 +128,23 @@ app.all('/__features/:state', (q, r) => {
   FEATURES = st === 'off' ? { ebupay: false, payByTransfer: false }
     : st === 'ebupay' ? { ebupay: true, payByTransfer: false }
       : { ebupay: true, payByTransfer: true };
+  if (PAY_MODE === 'manual') Object.assign(FEATURES, { payByTransfer: false, ebupayTopUp: false, payments: 'manual' });
   r.json({ ok: true, features: FEATURES });
+});
+/* THE MAIN ADMIN'S PAYSTACK SWITCH (utils/paymentMode.js):
+     /__payments/manual    Paystack off: bills are paid by bank transfer to the
+                           company account below, confirmed by staff
+     /__payments/paystack  as before (the default)
+   With `manual`, the booking, the order, checkout, EBUPAY and the transfer
+   routes all answer the way the real server does in that mode. */
+let PAY_MODE = 'paystack';
+const COMPANY = { bankName: 'Moniepoint MFB', accountNumber: '5012345678', accountName: 'EBUTECH GLOBAL HUB LTD' };
+const payNow = () => ({ mode: PAY_MODE, account: PAY_MODE === 'manual' ? COMPANY : null });
+app.all('/__payments/:mode', (q, r) => {
+  PAY_MODE = q.params.mode === 'manual' ? 'manual' : 'paystack';
+  if (PAY_MODE === 'manual') Object.assign(FEATURES, { payByTransfer: false, ebupayTopUp: false, payments: 'manual' });
+  else { delete FEATURES.ebupayTopUp; delete FEATURES.payments; FEATURES.payByTransfer = true; }
+  r.json({ ok: true, mode: PAY_MODE, features: FEATURES });
 });
 // The shape utils/travelEstimate.js emits: derived numbers and a ready-made
 // line, and NO coordinates in either direction. If a coordinate ever appears
@@ -427,7 +456,9 @@ app.use((q, r, next) => {
   }
   return next();
 });
-app.get('/api/client/wallet', (q, r) => r.json({ status: 'success', data: WALLET }));
+app.get('/api/client/wallet', (q, r) => r.json({ status: 'success',
+  // Adding money goes through Paystack: paused while it is switched off.
+  data: Object.assign({}, WALLET, { topUpOpen: PAY_MODE !== 'manual' }, PAY_MODE === 'manual' ? { funding: null } : {}) }));
 
 /* THE HISTORY, WITH ITS FILTERS — the same shape the real route answers.
    Filtering is modelled rather than ignored: a stub that returns everything
@@ -772,7 +803,20 @@ let PRODUCTS = PRODUCTS_0.map((p) => Object.assign({}, p));
 let ORDERS = [ORDER_0()];
 let SHOP_SEQ = 0;
 const pv = (p, q) => shopViews._productView(p, q);
-const ov = (o) => shopViews._orderView(o);
+const ov = (o) => {
+  const v = shopViews._orderView(o);
+  /* The real orderView reads the mode from its cache, which has no database
+     here: say what the real one says in each mode. */
+  if (PAY_MODE === 'manual') {
+    const waiting = o.status === 'pending_payment' && v.payment.status !== 'paid';
+    v.payment.method = 'manual';
+    v.payment.checkoutUrl = null;
+    v.payment.manual = waiting ? { ...COMPANY, narration: o.number, payerName: null } : null;
+  }
+  const m = TRANSFERS.filter((t) => t.source === 'manual' && t.purpose === 'order' && t.target === o.number && t.status !== 'rejected')[0];
+  v.payment.manualPayment = m ? { reference: m.reference, status: m.status, sentAt: (m.manual && m.manual.sentAt) || null } : null;
+  return v;
+};
 const findOrder = (n) => ORDERS.filter((o) => o.number === String(n || '').toUpperCase())[0];
 
 /* OPEN in the stub, so the screens can be driven end to end; /__shop/closed
@@ -967,7 +1011,93 @@ const giveTransferAccount = (t) => {
   t.account = { bank: 'Wema Bank', accountName: 'EBUTECH CHECKOUT', accountNumber: '9912345678' };
   t.expiresAt = new Date(Date.now() + 30 * 60000);
 };
+/* A MANUAL PAYMENT (Paystack off): a bank transfer to the company account,
+   from the client's own name, confirmed by staff. The real words and steps
+   (attempts.viewFor). Staff's side is driven with
+     /__manual/confirm   staff confirmed it (paid)
+     /__manual/hold      the name did not match (held for review)
+     /__manual/missing   staff did not find it (not received yet)
+   each on the most recent manual payment. */
+const startManual = (b, r) => {
+  let target; let kobo;
+  if (b.purpose === 'order') {
+    const o = findOrder(b.order);
+    if (!o) return r.status(404).json({ status: 'fail', message: 'We could not find that order.' });
+    if (o.payment.status === 'paid') return r.status(409).json({ status: 'fail', code: 'ALREADY_PAID', message: 'This order is already paid.' });
+    target = o.number; kobo = o.totalNaira * 100;
+  } else if (b.purpose === 'job') {
+    const listed = BOOKINGS.filter((x) => x.code === String(b.code || '').toUpperCase())[0];
+    if (!listed) return r.status(404).json({ status: 'fail', message: 'We could not find that booking.' });
+    target = listed.code; kobo = (Number(listed.amount) || 25000) * 100;
+  } else {
+    return r.status(409).json({ status: 'fail', code: 'PAYSTACK_OFF', message: 'Adding money to EBUPAY is paused for now. You can still pay bookings and orders by bank transfer to EBUTECH.' });
+  }
+  if (!/\S+\s+\S+/.test(String(CLIENT.fullName || '').trim())) {
+    return r.status(409).json({ status: 'fail', code: 'NAME_REQUIRED', message: 'Add your full name to your profile first, exactly as your bank shows it (for example, Okafor Chief). Your transfer must come from a bank account in that name.' });
+  }
+  const open = TRANSFERS.filter((t) => t.source === 'manual' && t.purpose === b.purpose && t.target === target
+    && ['pending', 'processing', 'expired'].indexOf(t.status) !== -1)[0];
+  if (open) return r.status(200).json({ status: 'success', data: tView(open, { pay: payNow() }) });
+  const now = new Date();
+  const t = {
+    _id: 't' + TRANSFERS.length, reference: tRef('EBUM'), client: 'c1', source: 'manual',
+    purpose: b.purpose, target, expectedKobo: kobo, receivedKobo: 0,
+    settlement: { state: 'none', appliedKobo: 0, walletKobo: 0, heldKobo: 0, refundedKobo: 0 },
+    account: { bank: '', accountName: '', accountNumber: '' }, expiresAt: null,
+    manual: { payerName: CLIENT.fullName, narration: target },
+    status: 'pending', note: '', createdAt: now, history: [{ from: '', to: 'pending', at: now, by: 'client' }],
+  };
+  TRANSFERS.unshift(t);
+  return r.status(201).json({ status: 'success', data: tView(t, { pay: payNow() }) });
+};
+app.post('/api/client/transfers/:ref/sent', (q, r) => {
+  const t = findTransfer(q.params.ref);
+  if (!t || t.source !== 'manual') return r.status(404).json({ status: 'fail', message: 'We could not find that payment.' });
+  if (['pending', 'expired'].indexOf(t.status) !== -1) {
+    const at = new Date();
+    t.history.push({ from: t.status, to: 'processing', at, by: 'client' });
+    t.status = 'processing';
+    t.manual.sentAt = at;
+  }
+  r.json({ status: 'success', data: tView(t, { pay: payNow() }) });
+});
+app.get('/api/client/transfers', (q, r) => r.json({ status: 'success', data: {
+  payments: TRANSFERS.map((t) => Object.assign(tView(t, { pay: payNow() }), { account: null })), next: null,
+} }));
+app.all('/__manual/:state', (q, r) => {
+  const t = TRANSFERS.filter((x) => x.source === 'manual')[0];
+  if (!t) return r.status(404).json({ ok: false, why: 'no manual payment yet' });
+  const at = new Date();
+  if (q.params.state === 'confirm') {
+    if (t.status !== 'processing') { t.history.push({ from: t.status, to: 'processing', at, by: 'staff' }); t.manual.sentAt = t.manual.sentAt || at; }
+    t.history.push({ from: 'processing', to: 'paid', at, by: 'staff' });
+    t.status = 'paid'; t.receivedKobo = t.expectedKobo; t.note = `Your transfer of ₦${(t.expectedKobo / 100).toLocaleString('en-NG')} is confirmed.`;
+    t.settlement = { state: 'applied', appliedKobo: t.expectedKobo, walletKobo: 0, heldKobo: 0, refundedKobo: 0 };
+    const o = t.purpose === 'order' ? findOrder(t.target) : null;
+    if (o && o.status === 'pending_payment') {
+      o.status = 'paid';
+      o.payment = Object.assign({}, o.payment, { status: 'paid', channel: 'bank_transfer_manual', paidAt: at.toISOString(), checkoutUrl: null });
+      o.expiresAt = null;
+      o.history.push({ status: 'paid', at: at.toISOString(), note: 'Paid' });
+    }
+    if (t.purpose === 'job' && PAID_CODES.indexOf(t.target) === -1) PAID_CODES.push(t.target);
+  }
+  if (q.params.state === 'hold') {
+    t.history.push({ from: t.status, to: 'review_required', at, by: 'staff' });
+    t.status = 'review_required'; t.receivedKobo = t.expectedKobo;
+    t.review = { code: 'NAME_MISMATCH', openedAt: at };
+    t.note = `We received a transfer for this, but not from a bank account in your name (${t.manual.payerName}), so we could not accept it as your payment. EBUTECH staff will contact you within one working day to return it. Nothing is lost.`;
+    t.settlement = { state: 'held', appliedKobo: 0, walletKobo: 0, heldKobo: t.expectedKobo, refundedKobo: 0 };
+  }
+  if (q.params.state === 'missing') {
+    t.history.push({ from: t.status, to: 'expired', at, by: 'staff' });
+    t.status = 'expired';
+  }
+  r.json({ ok: true, transfer: tView(t, { pay: payNow() }) });
+});
+
 app.post('/api/client/transfers', (q, r) => {
+  if (PAY_MODE === 'manual') return startManual(q.body || {}, r);
   if (!FEATURES.payByTransfer || !TRANSFER_RAIL) return r.status(503).json(TRANSFER_OFF);
   const b = q.body || {};
   let target; let kobo;
@@ -1007,12 +1137,12 @@ app.get('/api/client/transfers/:ref', (q, r) => {
   if (!t) return r.status(404).json({ status: 'fail', message: 'We could not find that payment.' });
   // An `initiating` account appears a few seconds later, as Paystack's does.
   if (t.status === 'initiating' && t.startedAt && Date.now() - t.startedAt > 4000) giveTransferAccount(t);
-  if (t.status === 'pending' && t.expiresAt && new Date(t.expiresAt).getTime() < Date.now()) t.status = 'expired';
-  r.json({ status: 'success', data: tView(t) });
+  if (t.source !== 'manual' && t.status === 'pending' && t.expiresAt && new Date(t.expiresAt).getTime() < Date.now()) t.status = 'expired';
+  r.json({ status: 'success', data: tView(t, { pay: payNow() }) });
 });
 app.all('/__transfer/:state', (q, r) => {
   const st = q.params.state;
-  if (st === 'reset') { TRANSFERS = []; TRANSFER_RAIL = true; NEXT_STARTING = false; return r.json({ ok: true }); }
+  if (st === 'reset') { TRANSFERS = []; TRANSFER_RAIL = true; NEXT_STARTING = false; PAID_CODES.length = 0; return r.json({ ok: true }); }
   if (st === 'off') { TRANSFER_RAIL = false; return r.json({ ok: true }); }
   if (st === 'on') { TRANSFER_RAIL = true; return r.json({ ok: true }); }
   if (st === 'starting') { NEXT_STARTING = true; return r.json({ ok: true }); }
@@ -1135,6 +1265,10 @@ assertCodes(Object.keys(STAGES), 'the STAGES map');
     process.exit(1);
   }
 }
+const manualOf = (purpose, target) => {
+  const m = TRANSFERS.filter((t) => t.source === 'manual' && t.purpose === purpose && t.target === target && t.status !== 'rejected')[0];
+  return m ? { reference: m.reference, status: m.status, sentAt: (m.manual && m.manual.sentAt) || null } : null;
+};
 app.get('/api/contact/track/:code', (q, r) => {
   const c = q.params.code;
   // ?stage=&remote= lets a check drive EVERY lifecycle stage through the detail
@@ -1246,10 +1380,15 @@ app.get('/api/contact/track/:code', (q, r) => {
        notice the screen it landed on still asks for the money. */
     payment: c === 'EBU-BILL01'
       ? (PAID_CODES.indexOf(c) !== -1
-        ? { status: 'paid', amount: 25000 }
-        : { status: 'pending', amount: 25000,
-            virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
-            checkoutUrl: 'https://checkout.paystack.com/stub' })
+        ? { status: 'paid', amount: 25000, method: PAY_MODE, manualPayment: manualOf('job', c) }
+        : PAY_MODE === 'manual'
+          /* Paystack off: no checkout and no Paystack account, the company
+             account and the name rule instead (contactController.trackView). */
+          ? { status: 'pending', amount: 25000, method: 'manual', checkoutUrl: null, virtualAccount: null,
+              manual: { ...COMPANY, narration: c, payerName: CLIENT.fullName || 'Ada Okafor' }, manualPayment: manualOf('job', c) }
+          : { status: 'pending', amount: 25000, method: 'paystack',
+              virtualAccount: { bank: 'Wema Bank', accountNumber: '7712345678', accountName: 'EBUTECH / Ada Okafor' },
+              checkoutUrl: 'https://checkout.paystack.com/stub', manual: null, manualPayment: manualOf('job', c) })
       : ((c === 'EBU-RATE01' || c === 'EBU-PAST01') ? { status: 'paid', amount: 25000 } : null),
     /* RATEABLE FOLLOWS THE STAGE, the way the real API does: a job can be
        rated once the work is finished and has not been rated yet.

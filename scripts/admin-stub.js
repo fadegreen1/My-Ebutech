@@ -225,7 +225,148 @@ app.get('/api/admin/payments/attempts/:ref', (q, r) => {
   return a ? r.json(ok({ attempt: a })) : r.status(404).json({ status: 'fail', message: 'No payment with that reference.' });
 });
 
+/* ── PAYMENT SETTINGS AND BANK TRANSFERS ──────────────────────────────────
+ * The Paystack switch, the company account and its emailed confirmation, and
+ * the manual-transfer queue. Held in memory so a switch, a confirmation or a
+ * decision made on screen is really there on the next read. `?stub=` knobs:
+ *   /__pset?keys=test|live|none&on=1|0&account=1|0&pending=1|0
+ * The confirmation code in the stub is always 123456; the link token is 64
+ * hex characters of 'a'. */
+const STUB_ACCOUNT = { bankName: 'Moniepoint MFB', bankCode: '50515', accountNumber: '5012345678', accountName: 'EBUTECH GLOBAL HUB LTD',
+  resolvedName: 'EBUTECH GLOBAL HUB LTD', bankVerified: true, verifiedAt: '2026-10-14T10:00:00Z', verifiedBy: 'owner@ebutech.example' };
+const PSET = {
+  paystackOn: true, keys: 'test', switchedAt: null, switchedBy: null,
+  account: null,
+  pending: null,
+  history: [],
+};
+const psetView = () => ({
+  paystackOn: PSET.paystackOn,
+  mode: PSET.paystackOn ? (PSET.keys === 'none' ? 'none' : 'paystack') : (PSET.account ? 'manual' : 'none'),
+  paystackKeys: PSET.keys, switchedAt: PSET.switchedAt, switchedBy: PSET.switchedBy,
+  account: PSET.account,
+  pending: PSET.pending ? { ...PSET.pending, accountNumber: '******' + PSET.pending.accountNumber.slice(-4) } : null,
+  canSwitchOff: !!PSET.account, emailReady: true,
+  history: PSET.history.slice().reverse(),
+});
+const psetLog = (action, detail) => PSET.history.push({ at: new Date().toISOString(), by: 'a@b.c', action, detail });
+app.get('/__pset', (q, r) => {
+  if (q.query.keys) PSET.keys = q.query.keys;
+  if (q.query.account !== undefined) PSET.account = q.query.account === '1' ? { ...STUB_ACCOUNT } : null;
+  if (q.query.on !== undefined) PSET.paystackOn = q.query.on === '1';
+  if (q.query.pending !== undefined) {
+    PSET.pending = q.query.pending === '1' ? { bankName: 'Moniepoint MFB', accountNumber: '5012345678', accountName: 'EBUTECH GLOBAL HUB LTD',
+      resolvedName: 'EBUTECH GLOBAL HUB LTD', bankVerified: q.query.verified !== '0', requestedBy: 'a@b.c', requestedAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 29 * 60000).toISOString(), triesLeft: 5 } : null;
+  }
+  if (q.query.history === '1' && !PSET.history.length) {
+    psetLog('account_requested', 'Moniepoint MFB ******5678 EBUTECH GLOBAL HUB LTD');
+    psetLog('account_confirmed', 'Moniepoint MFB ******5678 EBUTECH GLOBAL HUB LTD');
+    psetLog('paystack_off', 'keys: test');
+  }
+  r.json(ok(psetView()));
+});
+app.get('/api/admin/payment-settings', (q, r) => r.json(ok(psetView())));
+app.get('/api/admin/payment-settings/banks', (q, r) => r.json(ok({ source: 'fallback', banks: [
+  { name: 'Access Bank', code: '044' }, { name: 'First Bank of Nigeria', code: '011' }, { name: 'Guaranty Trust Bank', code: '058' },
+  { name: 'Moniepoint MFB', code: '50515' }, { name: 'Opay', code: '999992' }, { name: 'United Bank For Africa', code: '033' },
+  { name: 'Zenith Bank', code: '057' },
+] })));
+app.post('/api/admin/payment-settings/account', (q, r) => {
+  const b = q.body || {};
+  if (!/EBUTECH/i.test(String(b.accountName || ''))) return r.status(422).json({ status: 'fail', message: 'The account name must be EBUTECH\'s. A personal or other business account cannot be used.' });
+  PSET.pending = { bankName: b.bankCode === '50515' ? 'Moniepoint MFB' : 'Zenith Bank', accountNumber: String(b.accountNumber), accountName: b.accountName,
+    resolvedName: String(b.accountName).toUpperCase(), bankVerified: true, requestedBy: 'a@b.c', requestedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 30 * 60000).toISOString(), triesLeft: 5 };
+  psetLog('account_requested', `${PSET.pending.bankName} ******${PSET.pending.accountNumber.slice(-4)} ${b.accountName}`);
+  r.status(202).json(ok({ settings: psetView(), verifyPath: '/admin/payment-account/verify' }));
+});
+app.get('/api/admin/payment-settings/pending', (q, r) => r.json(ok({
+  pending: PSET.pending, expired: false,
+  current: PSET.account ? { bankName: PSET.account.bankName, accountNumber: '******' + PSET.account.accountNumber.slice(-4), accountName: PSET.account.accountName } : null,
+})));
+app.post('/api/admin/payment-settings/account/confirm', (q, r) => {
+  const b = q.body || {};
+  if (!PSET.pending) return r.status(404).json({ status: 'fail', message: 'There is no account change waiting to be confirmed.' });
+  if (!(b.code === '123456' || b.token === 'a'.repeat(64))) {
+    PSET.pending.triesLeft -= 1;
+    return r.status(422).json({ status: 'fail', message: `That code is not right. ${PSET.pending.triesLeft} tries left.` });
+  }
+  PSET.account = { bankName: PSET.pending.bankName, bankCode: '50515', accountNumber: PSET.pending.accountNumber, accountName: PSET.pending.accountName,
+    resolvedName: PSET.pending.resolvedName, bankVerified: PSET.pending.bankVerified, verifiedAt: new Date().toISOString(), verifiedBy: 'a@b.c' };
+  psetLog('account_confirmed', `${PSET.account.bankName} ******${PSET.account.accountNumber.slice(-4)} ${PSET.account.accountName}`);
+  PSET.pending = null;
+  r.json(ok(psetView()));
+});
+app.delete('/api/admin/payment-settings/account/pending', (q, r) => { PSET.pending = null; psetLog('account_cancelled', ''); r.json(ok(psetView())); });
+app.patch('/api/admin/payment-settings/paystack', (q, r) => {
+  const on = !!(q.body && q.body.on);
+  if (!on && !PSET.account) return r.status(409).json({ status: 'fail', message: 'Add and confirm the company account first, so clients have somewhere to pay while Paystack is off.' });
+  PSET.paystackOn = on; PSET.switchedAt = new Date().toISOString(); PSET.switchedBy = 'a@b.c';
+  psetLog(on ? 'paystack_on' : 'paystack_off', `keys: ${PSET.keys}`);
+  r.json(ok(psetView()));
+});
+
+const MANUAL = {
+  sent: [
+    { reference: 'EBUM-K7M2QPX4R9TB', purpose: 'job', kind: 'booking', target: 'EBU-7KQ2MD', booking: 'EBU-7KQ2MD', status: 'processing',
+      expectedNaira: 45000, receivedNaira: 0, heldNaira: 0, payerName: 'Okafor Chief', narration: 'EBU-7KQ2MD',
+      sentAt: '2026-10-15T08:12:00Z', sentTo: { bank: 'Moniepoint MFB', accountName: 'EBUTECH GLOBAL HUB LTD', accountNumber: '5012345678' },
+      history: [], createdAt: '2026-10-15T08:01:00Z' },
+    { reference: 'EBUM-Q3WN8HD2LCVA', purpose: 'order', kind: 'order', target: 'EBS-K7M2QP', booking: null, status: 'processing',
+      expectedNaira: 285000, receivedNaira: 0, heldNaira: 0, payerName: 'Ngozi Adaeze Eze', narration: 'EBS-K7M2QP',
+      sentAt: '2026-10-15T09:40:00Z', sentTo: { bank: 'Moniepoint MFB', accountName: 'EBUTECH GLOBAL HUB LTD', accountNumber: '5012345678' },
+      history: [], createdAt: '2026-10-15T09:30:00Z' },
+  ],
+  waiting: [
+    { kind: 'booking', target: 'EBU-3PXV9A', booking: 'EBU-3PXV9A', amount: 18500, payerName: 'Tunde Bakare', since: '2026-10-14T16:00:00Z', started: null },
+    { kind: 'request', target: 'EBU-7KQ2MD-PLQ3K9Z', booking: 'EBU-7KQ2MD', purpose: 'materials', amount: 62000, payerName: 'Okafor Chief', since: '2026-10-15T07:00:00Z',
+      started: null },
+  ],
+  held: [
+    { reference: 'EBUM-HN4D2XQ8PLRT', purpose: 'job', kind: 'booking', target: 'EBU-9DXR2C', booking: 'EBU-9DXR2C', status: 'review_required',
+      expectedNaira: 30000, receivedNaira: 30000, heldNaira: 30000, payerName: 'Amaka Obi', senderName: 'CHUKWU EMEKA', bankReference: '000013251015093012',
+      review: { code: 'NAME_MISMATCH', reason: 'NAME_MISMATCH: sent from "CHUKWU EMEKA", expected Amaka Obi' }, history: [], createdAt: '2026-10-14T11:00:00Z' },
+  ],
+  recent: [
+    { reference: 'EBUM-ZT6Y3MNB8QWE', purpose: 'job', kind: 'booking', target: 'EBU-2HMK4P', status: 'paid', expectedNaira: 25000, receivedNaira: 25000,
+      payerName: 'Bola Ade', senderName: 'ADE BOLA OLUWASEUN', bankReference: '000013251014181455', confirmedBy: 'a@b.c', confirmedAt: '2026-10-14T18:20:00Z' },
+  ],
+};
+app.get('/api/admin/payments/manual', (q, r) => r.json(ok({
+  mode: psetView().mode, account: PSET.account ? { bankName: PSET.account.bankName, accountNumber: PSET.account.accountNumber, accountName: PSET.account.accountName } : null,
+  sent: MANUAL.sent, waiting: MANUAL.waiting, held: MANUAL.held, recent: MANUAL.recent,
+})));
+app.post('/api/admin/payments/manual/confirm', (q, r) => {
+  const b = q.body || {};
+  const a = MANUAL.sent.find((x) => x.reference === b.reference);
+  if (!a) return r.status(404).json({ status: 'fail', message: 'No manual payment with that reference.' });
+  if (Math.round(Number(b.amount) * 100) !== a.expectedNaira * 100) return r.status(422).json({ status: 'fail', message: `The booking is ₦${a.expectedNaira.toLocaleString('en-NG')}. Only the exact amount is confirmed. Hold it for review.` });
+  MANUAL.sent = MANUAL.sent.filter((x) => x !== a);
+  const done = { ...a, status: 'paid', receivedNaira: a.expectedNaira, senderName: b.senderName, bankReference: b.bankReference, confirmedBy: 'a@b.c', confirmedAt: new Date().toISOString() };
+  MANUAL.recent.unshift(done);
+  r.json(ok({ payment: done, outcome: 'paid' }));
+});
+app.post('/api/admin/payments/manual/hold', (q, r) => {
+  const b = q.body || {};
+  const a = MANUAL.sent.find((x) => x.reference === b.reference);
+  if (!a) return r.status(404).json({ status: 'fail', message: 'No manual payment with that reference.' });
+  MANUAL.sent = MANUAL.sent.filter((x) => x !== a);
+  const held = { ...a, status: 'review_required', receivedNaira: Number(b.amount), heldNaira: Number(b.amount), senderName: b.senderName, bankReference: b.bankReference,
+    review: { code: 'NAME_MISMATCH', reason: b.note } };
+  MANUAL.held.unshift(held);
+  r.json(ok({ payment: held }));
+});
+app.post('/api/admin/payments/manual/:ref/not-received', (q, r) => {
+  const a = MANUAL.sent.find((x) => x.reference === q.params.ref);
+  if (!a) return r.status(404).json({ status: 'fail', message: 'No manual payment with that reference.' });
+  MANUAL.sent = MANUAL.sent.filter((x) => x !== a);
+  r.json(ok({ payment: { ...a, status: 'expired' } }));
+});
+
 app.all(/^\/api\/.*/, (q, r) => r.json(ok([], { total: 0, page: 1, pages: 1 })));
 
 app.get('/admin/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-dashboard.html')));
+app.get('/admin/payment-account/verify', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-verify-account.html')));
+app.get('/admin', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-login.html')));
 app.listen(4603, () => console.log('admin stub on 4603'));

@@ -1,0 +1,61 @@
+/* admin-verify-account.css — the company account confirmation page.
+ * Built on admin-login.css: its variables carry both themes, so nothing here
+ * names a colour of its own except through them. */
+
+.va-loading { display: flex; justify-content: center; padding: 28px 0 8px; }
+.va-spinner {
+  width: 26px; height: 26px;
+  border: 3px solid var(--card-border);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: va-spin 0.8s linear infinite;
+}
+@keyframes va-spin { to { transform: rotate(360deg); } }
+
+/* The account, grouped on a sunken ground rather than ruled into rows. */
+.va-account {
+  background: var(--input-bg);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.va-row { display: flex; flex-direction: column; gap: 3px; }
+.va-row dt {
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.6px;
+  text-transform: uppercase; color: var(--text-mut);
+}
+.va-row dd { font-size: 16px; font-weight: 700; color: var(--text); margin: 0; word-break: break-word; }
+.va-number { font-size: 24px !important; letter-spacing: 1.5px; font-variant-numeric: tabular-nums; }
+
+.va-check {
+  font-size: 13.5px; line-height: 1.55; font-weight: 600;
+  padding: 10px 12px; border-radius: var(--radius);
+  margin-bottom: 10px;
+}
+.va-check.ok { background: var(--success-bg); color: var(--success); }
+.va-check.warn { background: var(--badge-bg); color: var(--badge-text); }
+
+.va-meta { font-size: 13.5px; line-height: 1.6; color: var(--text-soft); margin-bottom: 18px; }
+
+/* Six digits, read at a glance. 16px+ so iOS does not zoom on focus. */
+.form-group input.va-code {
+  font-size: 22px;
+  letter-spacing: 6px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.va-done {
+  width: 52px; height: 52px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--success-bg); color: var(--success);
+  margin-bottom: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .va-spinner { animation-duration: 2s; }
+}
+.form-group input.va-code::placeholder { letter-spacing: 0; font-size: 16px; font-weight: 500; }

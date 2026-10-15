@@ -16,7 +16,10 @@
 //   5. settles that stopped half-way (money verified, lock lapsed)
 //   6. refund requests Paystack never confirmed (looked up, never resent)
 //   7. held payments nobody has been told about
-//   8. every six hours: EBUPAY balances against their ledgers
+//   8. manual payments (Paystack switched off) with nothing left to pay:
+//      closed, so a client's history does not say "pending" for ever. Never
+//      one the client said they sent: staff decide those.
+//   9. every six hours: EBUPAY balances against their ledgers
 //
 // Render's free plan sleeps after fifteen minutes without traffic, and a
 // sleeping instance runs no timers. A Paystack delivery wakes it, and its
@@ -33,6 +36,7 @@ const webhooks = require('./webhooks');
 const transfers = require('./transfers');
 const refunds = require('./refunds');
 const { alert, attemptLines } = require('./alerts');
+const manual = require('./manual');
 
 const BATCH = 20;
 const LIVE_EVERY_MS = 2 * 60 * 1000;
@@ -62,23 +66,27 @@ async function sweep() {
   if (running) return { skipped: true };
   if (mongoose.connection.readyState !== 1) return { skipped: true, reason: 'no database' };
   running = true;
-  const out = { webhooks: 0, initiating: 0, live: 0, expired: 0, stranded: 0, refunds: 0, alerts: 0, drift: 0 };
+  const out = { webhooks: 0, initiating: 0, live: 0, expired: 0, stranded: 0, refunds: 0, alerts: 0, manual: 0, drift: 0 };
   const now = new Date();
   try {
     out.webhooks = await webhooks.processDue({ limit: BATCH });
 
+    /* Only Paystack transfers are asked about: a card record held for review
+       and a manual bank transfer confirmed by staff have nothing to check. */
     const initiating = await PaymentAttempt.find({
-      status: 'initiating', 'reconcile.nextCheckAt': { $lte: now },
+      source: 'transfer', status: 'initiating', 'reconcile.nextCheckAt': { $lte: now },
     }).limit(BATCH);
     for (const a of initiating) { await transfers.refresh(a, { by: 'reconcile' }).catch(() => {}); out.initiating += 1; }
 
     const live = await PaymentAttempt.find({
+      source: 'transfer',
       status: { $in: ['pending', 'processing'] },
       $or: [{ 'reconcile.nextCheckAt': null }, { 'reconcile.nextCheckAt': { $lte: now } }],
     }).limit(BATCH);
     for (const a of live) { await revisit(a, LIVE_EVERY_MS); out.live += 1; }
 
     const expired = await PaymentAttempt.find({
+      source: 'transfer',
       status: 'expired',
       expiresAt: { $gt: new Date(now.getTime() - transfers.LATE_WINDOW_MS) },
       $or: [{ 'reconcile.nextCheckAt': null }, { 'reconcile.nextCheckAt': { $lte: now } }],
@@ -86,6 +94,7 @@ async function sweep() {
     for (const a of expired) { await revisit(a, EXPIRED_EVERY_MS); out.expired += 1; }
 
     const stranded = await PaymentAttempt.find({
+      source: 'transfer',
       status: { $in: ['initiating', 'pending', 'processing', 'expired'] },
       receivedKobo: { $gt: 0 },
       lockUntil: { $lt: now },
@@ -108,6 +117,8 @@ async function sweep() {
       await PaymentAttempt.updateOne({ _id: a._id }, { $set: { 'review.alertedAt': new Date() } }).catch(() => {});
       out.alerts += 1;
     }
+
+    out.manual = await manual.sweep({ limit: BATCH });
 
     if (Date.now() - lastDriftAt > DRIFT_EVERY_MS) {
       lastDriftAt = Date.now();

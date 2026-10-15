@@ -46,6 +46,30 @@ function stub(rel, exports) {
 function purge(rel) {
   try { delete require.cache[require.resolve(path.join(ROOT, rel))]; } catch (_) { /* not loaded */ }
 }
+/* THE CONDITIONAL CLAIM, modelled faithfully on the in-memory job: the
+   update settleRequest and settleAdditionalCharge make
+   (`{ <list>: { $elemMatch: { 'charge.reference', status: { $ne: 'paid' } } } }`
+   with positional `$set`s) changes the matching item and reports one
+   modification, or matches nothing when it is already paid. A fake that
+   always said "modified" would hide a double payment. */
+function claimOn(job) {
+  return async (filter, update) => {
+    const list = ['paymentRequests', 'issues'].find((k) => filter && filter[k] && filter[k].$elemMatch);
+    if (!list) return { matchedCount: 0, modifiedCount: 0 };
+    const em = filter[list].$elemMatch;
+    const item = (job[list] || []).find((x) => x.charge && x.charge.reference === em['charge.reference']
+      && (!em.status || !em.status.$ne || x.status !== em.status.$ne));
+    if (!item) return { matchedCount: 0, modifiedCount: 0 };
+    Object.entries((update && update.$set) || {}).forEach(([k, v]) => {
+      const p = k.replace(`${list}.$.`, '').split('.');
+      let o = item;
+      p.slice(0, -1).forEach((seg) => { o[seg] = o[seg] || {}; o = o[seg]; });
+      o[p[p.length - 1]] = v;
+    });
+    return { matchedCount: 1, modifiedCount: 1 };
+  };
+}
+
 const query = (v) => {
   const c = { select: () => c, lean: () => c, sort: () => c, then: (r) => r(v), catch: () => c };
   return c;
@@ -94,6 +118,7 @@ function world({ job, paystackOn = true } = {}) {
   stub('models/ContactInquiry', {
     findById: () => query(job),
     findOne: () => query(job),
+    updateOne: claimOn(job),
   });
   stub('models/Service', {
     findById: (id) => query(

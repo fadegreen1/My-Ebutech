@@ -49,6 +49,7 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const paystack = require('../utils/paystack');
+const { paymentMode, manualView } = require('../utils/paymentMode');
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
 const { notifyWorker } = require('../utils/push');
 const { MAX_NAIRA } = require('../utils/platformFee');
@@ -390,7 +391,11 @@ exports.decideIssue = async (req, res, next) => {
     const reference = `${job.trackingCode}-X${Date.now().toString(36)}`.toUpperCase();
     issue.charge = { reference, requestedAt: new Date() };
 
-    if (paystack.paystackEnabled()) {
+    /* With Paystack switched off (utils/paymentMode.js) there is no checkout:
+       the client pays the company account quoting this reference, and staff
+       confirm it (POST /api/admin/payments/manual/confirm). */
+    const pm = await paymentMode();
+    if (pm.mode === 'paystack') {
       try {
         const init = await paystack.initializeTransaction({
           email: job.email,
@@ -435,6 +440,9 @@ exports.decideIssue = async (req, res, next) => {
         code: job.trackingCode,
         note: issue.decided.note || null,
         checkoutUrl: issue.charge.checkoutUrl || null,
+        manual: pm.mode === 'manual'
+          ? manualView(pm.account, reference, await require('../utils/payments/manual').payerNameFor({ job }))
+          : null,
         trackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
       },
       push: {
@@ -469,13 +477,33 @@ async function settleAdditionalCharge(reference, { channel, gatewayReference } =
   if (!job) return null;
   const issue = (job.issues || []).find((i) => i.charge && i.charge.reference === reference);
   if (!issue) return null;
-  if (issue.status === 'paid') return job;   // already settled
+  if (issue.status === 'paid') { job.settledNow = false; return job; }   // already settled
 
+  /* THE CLAIM, in one conditional update (see settleRequest): two rails
+     paying the same charge cannot both win, and `settledNow` says who did. */
+  const paidAt = new Date();
+  const claim = await ContactInquiry.updateOne(
+    { _id: job._id, issues: { $elemMatch: { 'charge.reference': reference, status: { $ne: 'paid' } } } },
+    {
+      $set: {
+        'issues.$.status': 'paid',
+        'issues.$.charge.paidAt': paidAt,
+        'issues.$.charge.channel': channel,
+        'issues.$.charge.gatewayReference': String(gatewayReference || ''),
+      },
+    },
+  );
+  if (!claim || !(claim.modifiedCount || claim.nModified)) {
+    const now = await ContactInquiry.findById(job._id);
+    const out = now || job;
+    out.settledNow = false;
+    return out;
+  }
   issue.status = 'paid';
-  issue.charge.paidAt = new Date();
+  issue.charge.paidAt = paidAt;
   issue.charge.channel = channel;
   issue.charge.gatewayReference = String(gatewayReference || '');
-  await job.save();
+  job.settledNow = true;
 
   logger.info(
     `Job ${job.trackingCode}: additional charge ${reference} PAID (₦${issue.amount}, ${channel})`,

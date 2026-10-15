@@ -62,6 +62,7 @@ const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const paystack = require('../utils/paystack');
+const { paymentMode, manualView } = require('../utils/paymentMode');
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
 const { notifyWorker } = require('../utils/push');
 const { MAX_NAIRA } = require('../utils/platformFee');
@@ -472,7 +473,9 @@ exports.raiseRequest = async (req, res, next) => {
 async function attachCharge(job, request, req) {
   const reference = `${job.trackingCode}-P${Date.now().toString(36)}`.toUpperCase();
   request.charge = { reference, requestedAt: new Date() };
-  if (!paystack.paystackEnabled()) return;
+  /* No checkout while Paystack is switched off (utils/paymentMode.js): the
+     client pays the company account quoting this reference. */
+  if ((await paymentMode()).mode !== 'paystack') return;
   try {
     const init = await paystack.initializeTransaction({
       email: job.email,
@@ -501,6 +504,7 @@ async function attachCharge(job, request, req) {
  */
 async function tellTheClient(job, request, req) {
   const spec = PURPOSES[request.purpose] || {};
+  const pm = await paymentMode();
   notifyClientEventInBackground('work_payment_request', {
     booking: job,
     mail: {
@@ -515,7 +519,11 @@ async function tellTheClient(job, request, req) {
       items: (request.items || []).map((i) => ({ name: i.name, qty: i.qty, amount: i.amount })),
       workerName: job.assignedWorker && job.assignedWorker.name,
       blocksWork: !!request.blocksWork,
-      checkoutUrl: (request.charge && request.charge.checkoutUrl) || null,
+      checkoutUrl: pm.mode === 'paystack' ? ((request.charge && request.charge.checkoutUrl) || null) : null,
+      manual: pm.mode === 'manual'
+        ? manualView(pm.account, (request.charge && request.charge.reference) || job.trackingCode,
+          await require('../utils/payments/manual').payerNameFor({ job }))
+        : null,
       trackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
     },
     push: {
@@ -674,13 +682,35 @@ async function settleRequest(reference, { channel, gatewayReference } = {}) {
   const request = (job.paymentRequests || [])
     .find((r) => r.charge && r.charge.reference === reference);
   if (!request) return null;
-  if (request.status === 'paid') return job;   // already settled
+  if (request.status === 'paid') { job.settledNow = false; return job; }   // already settled
 
+  /* THE CLAIM, in one conditional update, like settleJobAsPaid: a Paystack
+     webhook and a bank transfer confirmed by staff landing on the same request
+     cannot both pay it. `settledNow` tells the caller which one did, so the
+     loser's money is held rather than absorbed (utils/payments/manual.js). */
+  const paidAt = new Date();
+  const claim = await ContactInquiry.updateOne(
+    { _id: job._id, paymentRequests: { $elemMatch: { 'charge.reference': reference, status: { $ne: 'paid' } } } },
+    {
+      $set: {
+        'paymentRequests.$.status': 'paid',
+        'paymentRequests.$.charge.paidAt': paidAt,
+        'paymentRequests.$.charge.channel': channel,
+        'paymentRequests.$.charge.gatewayReference': String(gatewayReference || ''),
+      },
+    },
+  );
+  if (!claim || !(claim.modifiedCount || claim.nModified)) {
+    const now = await ContactInquiry.findById(job._id);
+    const out = now || job;
+    out.settledNow = false;
+    return out;
+  }
   request.status = 'paid';
-  request.charge.paidAt = new Date();
+  request.charge.paidAt = paidAt;
   request.charge.channel = channel;
   request.charge.gatewayReference = String(gatewayReference || '');
-  await job.save();
+  job.settledNow = true;
 
   logger.info(
     `Job ${job.trackingCode}: ${request.purpose} payment ${reference} PAID `

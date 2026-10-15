@@ -15,6 +15,10 @@ The short version:
   fit exactly (wrong amount, a bill already paid, a cancelled booking, another
   currency, nothing to match) is **held for a person**, never guessed, never
   silently kept, and never refunded by code.
+- **Paystack can be switched OFF** by the main admin (Payment settings) while
+  it is unverified. Clients then pay EBUTECH's own verified company account
+  by bank transfer, from an account in their own name, and staff confirm each
+  transfer by hand (section 10).
 
 ---
 
@@ -108,7 +112,8 @@ late transfer becomes EBUPAY money.
 | `PAYSTACK_TRANSFER_ENABLED` | `false` until Paystack confirms activation, then `true` | Pay with Transfer is offered only when this is `true` and `PAYSTACK_SECRET_KEY` is set. |
 | `PAYMENT_SURPLUS_POLICY` | `review` | `review`: money that does not fit is held for staff. `wallet`: it goes to the payer's EBUPAY, but only for a client on the pilot list. |
 | `TRANSFER_TTL_MIN` | `30` (optional) | How long we ask an account to live, 15 to 60. The clients show only the expiry Paystack answers with. |
-| `ADMIN_EMAIL` | already set | Where payment alerts are emailed. |
+| `ADMIN_EMAIL` | already set | Where payment alerts are emailed, AND where the code that confirms a new company bank account goes (section 10). Without it (and EMAIL settings) no company account can be saved. |
+| `SHOP_MANUAL_HOLD_MIN` | `2880` (optional) | With Paystack off, how long an unpaid shop order keeps its items (default two days). A client who says they sent the transfer keeps them until staff decide. |
 | `APP_BASE_URL` | already set | Alert emails link to `/admin/dashboard#payments` on it. |
 | `MONGO_URI` | already set | Must be a replica set for transactions (Atlas always is). |
 
@@ -226,6 +231,8 @@ docker exec ebt-mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_
 node scripts/check-payments-core.js     # 52 checks against a real replica set, Paystack faked
 node scripts/verify-payments-core.js    # plants 10 money bugs; the check must catch each
 node scripts/check-transfers.js         # rules, words and wiring, no database
+node scripts/check-manual-payments.js   # 45 checks: the Paystack switch, the company account,
+                                        # bank transfers confirmed by hand (section 10)
 ```
 
 `check-payments-core.js` uses its own database and drops it; it never calls
@@ -291,6 +298,14 @@ stored event fails and is processed again) instead of being logged and falling
 through to the booking matching, whose customer-code-plus-amount fallback
 could otherwise have settled the whole booking with the price of the extra.
 
+Two later changes touch them, without migrating them. `settleRequest` and
+`settleAdditionalCharge` now pay with one conditional update (they used to
+read, change and save, which let two payments landing together both "pay"
+one request) and say `settledNow`. And while Paystack is switched off
+(section 10), a bank transfer staff confirm for one is RECORDED as a
+PaymentAttempt with purpose `request` or `charge`, so its bank reference is
+unique like every other; their Paystack path is unchanged.
+
 What migrating them would take, as a separate task:
 
 1. Purpose `request` and `charge` on PaymentAttempt, the target being the
@@ -304,3 +319,81 @@ What migrating them would take, as a separate task:
    as bookings now are.
 5. Tests in `check-payments-core.js` for each, and the worker app's request
    status reading the new states.
+
+
+## 10. Paystack switched off: bank transfers confirmed by hand
+
+**What it is.** While Paystack is unverified (test keys only), the main admin
+can switch Paystack OFF in **Admin, Payment settings**. Every bill (bookings,
+shop orders, mid-job payment requests, extra charges) is then paid by bank
+transfer to **EBUTECH's own company account**, and a person confirms each
+transfer. Card, Pay with Transfer and EBUPAY top-ups pause; EBUPAY balances
+can still be spent. Switching Paystack back ON returns everything to Paystack
+and gives unpaid bookings a card checkout again (except those whose client
+already said they sent a transfer: staff decide those first).
+
+Code: `utils/paymentMode.js` (the mode, cached 15 s), `utils/payments/manual.js`
+(the transfers), `controllers/adminPaymentSettingsController.js` (admin),
+`models/PaymentSettings.js` (the switch, the account, its history).
+Check: `node scripts/check-manual-payments.js`.
+
+### Setting the company account
+
+1. Payment settings, **Add the account**: choose the bank, enter the 10-digit
+   number and the account name exactly as the bank shows it. It must be
+   EBUTECH's: a name without EBUTECH is refused, and when Paystack keys are on
+   the server the bank is asked for the real name too (a mismatch is refused).
+2. A 6-digit code and a link are emailed to `ADMIN_EMAIL`. Nothing is saved
+   yet. Open the link (or the **Enter the code** button), which goes to its own
+   page, `/admin/payment-account/verify`. You must be signed in as the main
+   admin. Check the account and confirm.
+3. The code lasts 30 minutes and allows 5 tries. The company mailbox is told
+   of every change.
+
+Only then can Paystack be switched off.
+
+### What clients are told
+
+The company account, **the exact amount**, **what to write as the
+description** (the booking code, the order number, or the request's own
+reference) and **the name the transfer must come from**: the name on their
+EBUTECH profile (for a guest booking, the name on the booking). Example: a
+profile named "Okafor Chief" must send from an account named Okafor Chief.
+Each payment shows **Pending, Processing, Paid**. Tapping **I have sent it**
+moves it to Processing and emails the company; it proves nothing.
+
+### Confirming a transfer (Admin, Bank transfers)
+
+For each row under **Clients say they sent it**, open the company bank
+account and find the transfer. Then, in the row's **Check**:
+
+| What the statement shows | Do this | What happens |
+|---|---|---|
+| The exact amount, from the payer's name | **Confirm payment** with the amount, the sender's name as the statement shows it and the bank's reference | The bill is paid (receipt, worker counts, the shop order moves). Paid. |
+| A different amount | **Hold for review** with a note | Recorded, nothing paid. Return it from the bank, then record the refund in Payments review. The client is told to send the exact amount. |
+| Another person's name | **Hold for review** with a note | Same. The client is told it was not from their name. |
+| Nothing yet | **Not received yet** | The client is told; they can say they sent it again. Nothing closes: a slow transfer can still be confirmed later. |
+
+The server enforces the first row: a confirmation is refused unless the
+amount is exact, the sender's name matches (at least two of the payer's
+names, one in full, an initial may stand for the other), and the bank
+reference has never been used before. **One bank reference can confirm one
+payment, ever.** Transfers nobody pressed "I have sent it" for (guests, mid-job
+requests) are under **Waiting for payment**: **Record a transfer** does the same.
+
+### Money that arrived but does not match
+
+It is **held** (Payments review, "Bank transfer from a different name" or
+"of a different amount", or "already paid another way"). It is never sent to
+Paystack to refund: return it from the company bank, then **Record the refund
+from the bank** with the bank's reference. For a client on EBUPAY, crediting
+EBUPAY is also available.
+
+### Guarantees (each is a check in `check-manual-payments.js`)
+
+- A company account is saved only with the emailed code, only if it is
+  EBUTECH's; two confirmations at once apply once.
+- A bill is paid once, even when a card payment and a confirmed transfer land
+  together; the loser is held, never absorbed.
+- No log line carries the company account number or a payer's name; no push
+  carries an amount or a name.

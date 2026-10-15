@@ -37,7 +37,6 @@ const baseUrl = require('../utils/baseUrl');
    is told goes through the one policy table, which decides email, push, both
    or neither, reads their preferences, and holds the per-booking ceiling. */
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
-const { paystackEnabled } = require('../utils/paystack');
 const { initiatePaymentForJob } = require('./paymentController');
 const { sendSms } = require('../utils/sms');
 const { notifyBooking } = require('../utils/push');
@@ -749,7 +748,10 @@ exports.complete = async (req, res, next) => {
         : `amount ₦${total} (no breakdown — older client)`));
 
     let message = 'Job marked complete.';
-    if (paystackEnabled()) {
+    /* Paystack, or with it switched off, EBUTECH's company account
+       (utils/paymentMode.js). Only with neither does a job stop at
+       "completed" with no payment step. */
+    if ((await require('../utils/paymentMode').paymentMode()).mode !== 'none') {
       // Create the payment request to the EBUTECH account; this moves the job to
       // 'awaiting_payment' and emails the client the amount + account/link. The
       // rating request fires after payment is confirmed (webhook).

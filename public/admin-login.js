@@ -52,6 +52,18 @@
 
   const hideAlert = (el) => { el.classList.remove('show'); el.textContent = ''; };
 
+  /* WHERE TO GO AFTER SIGNING IN. A page that needed a session first (the
+     company account's confirmation link, emailed to the company mailbox)
+     sends the admin here with ?next=. Only a path under /admin/ on THIS site
+     is honoured, so the parameter can never send anybody elsewhere. */
+  const nextPath = (() => {
+    try {
+      const n = new URLSearchParams(window.location.search).get('next') || '';
+      return /^\/admin\/[A-Za-z0-9/_-]*(\?[A-Za-z0-9=&_%-]*)?$/.test(n) ? n : null;
+    } catch { return null; }
+  })();
+  const afterLogin = () => nextPath || '/admin/dashboard';
+
   const setLoading = (btn, loading) => {
     btn.disabled = loading;
     btn.classList.toggle('loading', loading);
@@ -109,7 +121,7 @@
       }
 
       if (data.token) sessionStorage.setItem('ebutech_admin_token', data.token);
-      window.location.href = '/admin/dashboard';
+      window.location.href = afterLogin();
     } catch {
       showAlert(loginAlert, 'Could not reach the server. Please check your connection.');
       setLoading(loginBtn, false);
@@ -163,7 +175,7 @@
   (async () => {
     try {
       const res = await fetch('/api/admin/auth/me', { method: 'GET', credentials: 'include' });
-      if (res.ok) window.location.href = '/admin/dashboard';
+      if (res.ok) window.location.href = afterLogin();
     } catch { /* show login form normally */ }
   })();
 

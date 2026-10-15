@@ -91,6 +91,12 @@ const LINKS = {
   /* The admin dashboard's payments review, where a payment that needs a
      person is resolved. The payments alert email links here (Rule 1). */
   adminPaymentsReview: '/admin/dashboard#payments',
+  /* Paystack on/off and the company account clients pay while it is off
+     (models/PaymentSettings.js), and the separate page where a new company
+     account is confirmed from the emailed code or link. */
+  adminPaymentSettings: '/admin/dashboard#payment-settings',
+  adminManualPayments: '/admin/dashboard#manual-payments',
+  adminVerifyPaymentAccount: '/admin/payment-account/verify',
   /* Sign-in and sign-up. These were referenced as bare strings in four files
      before the account page needed a server-side gate that redirects to one of
      them — and a redirect target is exactly the kind of destination rule 1

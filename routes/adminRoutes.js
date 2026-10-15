@@ -18,6 +18,7 @@ const workerRecord = require('../controllers/workerRecordController');
 const applicationController = require('../controllers/professionalApplicationController');
 const adminWalletController = require('../controllers/adminWalletController');
 const adminPayments = require('../controllers/adminPaymentsController');
+const paymentSettings = require('../controllers/adminPaymentSettingsController');
 const paymentController = require('../controllers/paymentController');
 const jobIssueController = require('../controllers/jobIssueController');
 const paymentRequestController = require('../controllers/paymentRequestController');
@@ -284,6 +285,44 @@ router.post('/payments/attempts/:ref/credit-wallet', protect, restrictTo('admin'
 router.post('/payments/attempts/:ref/refund', protect, restrictTo('admin'), adminPayments.refund);
 router.post('/payments/attempts/:ref/manual-refund', protect, restrictTo('admin'), adminPayments.manualRefund);
 router.post('/payments/reconcile', protect, restrictTo('admin'), adminPayments.reconcileNow);
+
+/* ── PAYMENT SETTINGS: THE PAYSTACK SWITCH AND THE COMPANY ACCOUNT ───────────
+   (controllers/adminPaymentSettingsController.js). Reading is every admin's:
+   support has to be able to say where to pay. CHANGING ANY OF IT moves where
+   EBUTECH's money goes, so it is the main admin's alone, and a new company
+   account also needs the code emailed to ADMIN_EMAIL. The code is six digits,
+   so asking for and trying codes is limited hard, on top of the five tries
+   each code allows. */
+const paymentSettingsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: { status: 'fail', message: 'Too many attempts. Please wait 15 minutes and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.get('/payment-settings', protect, paymentSettings.get);
+router.get('/payment-settings/banks', protect, restrictTo('admin'), paymentSettings.banks);
+router.get('/payment-settings/pending', protect, restrictTo('admin'), paymentSettings.pending);
+router.post('/payment-settings/account', protect, restrictTo('admin'), paymentSettingsLimiter, paymentSettings.requestAccountChange);
+router.post('/payment-settings/account/confirm', protect, restrictTo('admin'), paymentSettingsLimiter, paymentSettings.confirmAccountChange);
+router.delete('/payment-settings/account/pending', protect, restrictTo('admin'), paymentSettings.cancelAccountChange);
+router.patch('/payment-settings/paystack', protect, restrictTo('admin'), paymentSettingsLimiter, paymentSettings.setPaystack);
+
+/* ── BANK TRANSFERS TO THE COMPANY ACCOUNT, CONFIRMED BY HAND ────────────────
+   While Paystack is off (utils/payments/manual.js). The queue is support work;
+   confirming, holding and marking not received decide where money goes, so
+   they are the main admin's. */
+const manualPaymentsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: { status: 'fail', message: 'Too many requests. Please wait a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.get('/payments/manual', protect, paymentSettings.manualQueue);
+router.post('/payments/manual/confirm', protect, restrictTo('admin'), manualPaymentsLimiter, paymentSettings.confirmManual);
+router.post('/payments/manual/hold', protect, restrictTo('admin'), manualPaymentsLimiter, paymentSettings.holdManual);
+router.post('/payments/manual/:ref/not-received', protect, restrictTo('admin'), manualPaymentsLimiter, paymentSettings.notReceived);
 
 /* ── THE SHOP ────────────────────────────────────────────────────────────────
    EBUTECH's own products and the orders for them. The CATALOGUE is the main

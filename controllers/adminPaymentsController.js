@@ -22,7 +22,7 @@ const { txnStatus } = require('../utils/payments/txn');
 const { allowList, transferChannelOn } = require('../utils/ebupayAccess');
 const { surplusPolicy } = require('../utils/payments/policy');
 
-const REF = /^EBU[TX]-[A-Z0-9]{12}$/;
+const REF = /^EBU[TXM]-[A-Z0-9]{12}$/;
 
 async function load(req) {
   const ref = String(req.params.ref || '').trim().toUpperCase();

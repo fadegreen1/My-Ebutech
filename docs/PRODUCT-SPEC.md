@@ -795,6 +795,35 @@ answered 200, then processed with retries; a minute sweep catches what the
 webhook and the page missed. The operating manual is
 `docs/PAYMENTS-RUNBOOK.md`; the contract is `docs/BACKEND-REQUESTS.md` NEW-41.
 
+## 9d. Paystack switched off: bank transfers confirmed by hand — **BUILT**
+
+Until Paystack is verified (test keys only), the main admin can switch
+Paystack OFF. Every bill (a booking, a shop order, a mid-job payment request,
+an extra charge) is then paid by **bank transfer to EBUTECH's own company
+account**, and EBUTECH staff confirm each transfer by hand. Switching it back
+ON returns everything to Paystack. Webhooks for money already on its way are
+still processed either way.
+
+**The company account** is entered in Admin, Payment settings (bank chosen
+from a list, the 10-digit number, the name). It must be EBUTECH's: the typed
+name, and the bank's own record of it when Paystack can ask, must say EBUTECH.
+It is saved only after the main admin enters the code emailed to the company
+mailbox, on its own page (`/admin/payment-account/verify`). It is shown to
+clients only while Paystack is off.
+
+**What clients are asked**: the exact amount, in one transfer, writing the
+booking code (or order number, or the request's reference) as the
+description, **from a bank account in their own name** (the name on their
+EBUTECH profile, fixed when the payment starts; for a guest, the booking's
+name). "I have sent it" tells staff to look. Each payment shows **Pending,
+Processing, Paid**, and the account has a Payments history.
+
+**What staff check**: the exact amount, from that name, under a bank
+reference never used before. The server refuses anything else: money that
+arrived but does not match is held for review, never applied, and returned
+from the bank. A bill is paid once whoever else is paying it. Card, Pay with
+Transfer and EBUPAY top-ups pause; an EBUPAY balance can still be spent.
+
 ## 10. Architecture — one backend, two clients
 
 **Key principle: build the business logic ONCE, in the backend API, and let both

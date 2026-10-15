@@ -10,6 +10,9 @@ const { avatarUrl } = require('../utils/cloudinary');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
 const { emailEnabled } = require('../utils/email');
+const { paymentMode, manualView } = require('../utils/paymentMode');
+const manualPayments = require('../utils/payments/manual');
+const PaymentAttempt = require('../models/PaymentAttempt');
 const {
   // The admin notification and the WORKER's assignment email are not client
   // email and are sent directly. Everything a CLIENT is told goes through
@@ -459,6 +462,17 @@ async function trackView(inquiry) {
        it always did the moment somebody is on the job — which is most of a
        booking's life and all of its polling. */
     const { searching, candidates } = await findCandidates(inquiry);
+    /* HOW THIS CLIENT PAYS RIGHT NOW (utils/paymentMode.js): Paystack, or,
+       while the main admin has it switched off, EBUTECH's company account. */
+    const pay = await paymentMode();
+    /* With Paystack off: the name a transfer for this booking must come from
+       (utils/payments/manual.js), and the payment the client started from
+       their account, if any, so the booking can say Pending, Processing or
+       Paid. Its reference only opens for the client who owns it. */
+    const manualPayer = pay.mode === 'manual' ? await manualPayments.payerNameFor({ job: inquiry }) : null;
+    const manualAttempt = await PaymentAttempt.findOne({
+      source: 'manual', purpose: 'job', target: inquiry.trackingCode, status: { $ne: 'rejected' },
+    }).sort({ createdAt: -1 }).select('reference status manual.sentAt createdAt').lean().catch(() => null);
 
     let worker = null;
     if (inquiry.assignedWorker && inquiry.assignedWorker.id) {
@@ -597,7 +611,15 @@ async function trackView(inquiry) {
        */
       paymentRequests: (inquiry.paymentRequests || [])
         .filter((r) => r.status !== 'cancelled')
-        .map((r) => paymentRequestView(r, { forClient: true })),
+        .map((r) => {
+          const v = paymentRequestView(r, { forClient: true });
+          /* With Paystack off a request is paid to the company account,
+             quoting its own reference; its old checkout is not shown. */
+          if (pay.mode !== 'paystack') v.checkoutUrl = null;
+          v.manual = pay.mode === 'manual' && r.status === 'awaiting_payment'
+            ? manualView(pay.account, (r.charge && r.charge.reference) || inquiry.trackingCode, manualPayer) : null;
+          return v;
+        }),
 
       /* Why nothing is happening on site, said once, in one place, so the
          worker's screen and the client's cannot disagree about it. */
@@ -622,8 +644,19 @@ async function trackView(inquiry) {
       payment: inquiry.payment && inquiry.payment.status && inquiry.payment.status !== 'none' ? {
         status: inquiry.payment.status,
         amount: inquiry.payment.amount,
-        checkoutUrl: inquiry.payment.checkoutUrl || null,
-        virtualAccount: inquiry.payment.virtualAccount || null,
+        /* 'paystack' | 'manual' | 'none'. With Paystack off, the checkout and
+           the booking's Paystack account made earlier are not shown: the
+           company account and the booking code to quote are. */
+        method: pay.mode,
+        checkoutUrl: pay.mode === 'paystack' ? (inquiry.payment.checkoutUrl || null) : null,
+        virtualAccount: pay.mode === 'paystack' ? (inquiry.payment.virtualAccount || null) : null,
+        manual: pay.mode === 'manual' && inquiry.payment.status !== 'paid'
+          ? manualView(pay.account, inquiry.trackingCode, manualPayer) : null,
+        /* { reference, status, sentAt } of the latest bank transfer to the
+           company account for this booking, whatever the mode now. */
+        manualPayment: manualAttempt
+          ? { reference: manualAttempt.reference, status: manualAttempt.status, sentAt: (manualAttempt.manual && manualAttempt.manual.sentAt) || null }
+          : null,
       } : null,
       // Rating: whether this job can be / has been rated (client-facing form).
       // Only offer the rating once the job is paid (or closed), so the pay

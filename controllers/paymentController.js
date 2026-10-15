@@ -35,40 +35,35 @@ const paymentRequestController = require('./paymentRequestController');
 const { countCompletedJob } = require('../utils/workerExperience');
 const webhooks = require('../utils/payments/webhooks');
 const { holdForReview } = require('../utils/payments/attempts');
+const { paymentMode, manualView } = require('../utils/paymentMode');
+const manualPayments = require('../utils/payments/manual');
 /* Required lazily INSIDE the webhook would be tidier for the cycle, but there
    is no cycle: jobIssueController requires clientNotify and paystack, neither
    of which requires this file. */
 
 /**
- * Create a payment request for a completed job. Used by the worker "Job done"
- * action and the admin "request payment" button. Returns the job's payment info.
- * Safe no-op-ish when Paystack isn't configured (caller decides the fallback).
+ * The Paystack half of a job's payment: a checkout under a fresh reference,
+ * and (best effort) a dedicated account. Writes them onto `job.payment` and
+ * saves. Sends NOTHING to anybody: used on its own when the main admin turns
+ * Paystack back on and a bill raised while it was off needs a checkout.
  */
-async function initiatePaymentForJob(job, req) {
-  if (!paystack.paystackEnabled()) return null;
-  if (!job.quotedAmount || job.quotedAmount <= 0) {
-    throw new AppError('This job has no agreed amount to charge.', 400);
-  }
-
+async function createJobCheckout(job, req) {
   const reference = `${job.trackingCode}-${Date.now().toString(36)}`.toUpperCase();
-  const amountKobo = Math.round(job.quotedAmount * 100);
-  const callbackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
-
+  const amount = (job.payment && job.payment.amount) || job.quotedAmount;
   const init = await paystack.initializeTransaction({
     email: job.email,
-    amountKobo,
+    amountKobo: Math.round(Number(amount) * 100),
     reference,
     metadata: { jobId: String(job._id), trackingCode: job.trackingCode },
-    callbackUrl,
+    callbackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
   });
-
   const payment = {
     status: 'pending',
-    amount: job.quotedAmount,
+    amount,
     provider: 'paystack',
     reference,
     checkoutUrl: init && init.authorization_url,
-    requestedAt: new Date(),
+    requestedAt: (job.payment && job.payment.requestedAt) || new Date(),
   };
 
   // Best-effort: provision a dedicated virtual account so the client can also
@@ -98,8 +93,53 @@ async function initiatePaymentForJob(job, req) {
   }
 
   job.payment = payment;
+  await job.save();
+  return payment;
+}
+
+/**
+ * Create a payment request for a completed job. Used by the worker "Job done"
+ * action and the admin "request payment" button. Returns the job's payment
+ * info, or null when there is no way to collect at all.
+ *
+ * TWO WAYS, decided by the main admin's switch (utils/paymentMode.js):
+ *   paystack  a checkout and a dedicated account, as before
+ *   manual    Paystack is off: the client pays EBUTECH's verified company
+ *             account by bank transfer, quoting the booking code, and staff
+ *             confirm it (POST /api/admin/payments/manual/confirm)
+ */
+async function initiatePaymentForJob(job, req) {
+  const { mode, account } = await paymentMode();
+  if (mode === 'none') return null;
+  if (!job.quotedAmount || job.quotedAmount <= 0) {
+    throw new AppError('This job has no agreed amount to charge.', 400);
+  }
+  const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
+
+  let payment;
+  if (mode === 'paystack') {
+    payment = await createJobCheckout(job, req);
+  } else {
+    payment = {
+      status: 'pending',
+      amount: job.quotedAmount,
+      provider: 'manual',
+      requestedAt: new Date(),
+    };
+    job.payment = payment;
+  }
   job.stage = 'awaiting_payment';
   await job.save();
+
+  /* THE ACCOUNT THE CLIENT IS TOLD: the booking's own Paystack account, or,
+     with Paystack off, EBUTECH's company account and the booking code to
+     quote so staff can match the money. */
+  const shown = mode === 'manual'
+    ? { bank: account.bankName, accountNumber: account.accountNumber, accountName: account.accountName }
+    : payment.virtualAccount;
+  /* And, with Paystack off, the name the transfer must come from: staff
+     confirm it only from that name (utils/payments/manual.js). */
+  const payerName = mode === 'manual' ? await manualPayments.payerNameFor({ job }) : null;
 
   if (emailEnabled()) {
     // No checkoutUrl here on purpose: the email links to our own tracker, never
@@ -108,16 +148,19 @@ async function initiatePaymentForJob(job, req) {
       name: job.name,
       email: job.email,
       amount: job.quotedAmount,
-      account: payment.virtualAccount,
+      account: shown,
+      narration: mode === 'manual' ? job.trackingCode : null,
+      payerName,
       code: job.trackingCode,
-      trackUrl: callbackUrl,
+      trackUrl,
     } });
   }
 
   // SMS the client the account number + amount (per spec). Fire-and-forget.
   const nairaTxt = '₦' + Number(job.quotedAmount).toLocaleString('en-NG');
-  const smsBody = payment.virtualAccount && payment.virtualAccount.accountNumber
-    ? `EBUTECH: Pay ${nairaTxt} for your completed job to ${payment.virtualAccount.bank || ''} ${payment.virtualAccount.accountNumber} (${payment.virtualAccount.accountName || 'EBUTECH'}). Pay ONLY to this account. Never pay a worker directly.`
+  const smsBody = shown && shown.accountNumber
+    ? `EBUTECH: Pay ${nairaTxt} for your completed job to ${shown.bank || ''} ${shown.accountNumber} (${shown.accountName || 'EBUTECH'})`
+      + `${mode === 'manual' ? `. Write ${job.trackingCode} as the transfer description and send it from an account in your own name` : ''}. Pay ONLY to this account. Never pay a worker directly.`
     // Same rule as the email: never text a payment link. SMS is the easiest
     // channel to spoof, and a link in a text is the classic smishing hook — so
     // point at the app and the booking reference instead.
@@ -131,13 +174,15 @@ async function initiatePaymentForJob(job, req) {
     data: { type: 'payment_requested', code: job.trackingCode },
   }).catch(() => {});
 
-  logger.info(`Payment requested for job ${job.trackingCode}: ₦${job.quotedAmount} (ref ${reference})`);
+  logger.info(`Payment requested for job ${job.trackingCode}: ₦${job.quotedAmount} (${mode}${payment.reference ? `, ref ${payment.reference}` : ''})`);
   return job.payment;
 }
 
 /**
  * GET /api/payments/:code/status  (public)
- * Payment info for the client's tracker pay screen.
+ * Payment info for the client's tracker pay screen. With Paystack off, the
+ * Paystack details (made before it went off) are not shown: the company
+ * account and the booking code to quote are.
  */
 exports.getPaymentStatus = async (req, res, next) => {
   try {
@@ -148,6 +193,8 @@ exports.getPaymentStatus = async (req, res, next) => {
     if (!job) return next(new AppError('No booking found with that code.', 404));
 
     const p = job.payment || {};
+    const { mode, account } = await paymentMode();
+    const owes = !!p.status && p.status !== 'paid' && p.status !== 'none';
     res.status(200).json({
       status: 'success',
       data: {
@@ -155,8 +202,10 @@ exports.getPaymentStatus = async (req, res, next) => {
         payment: {
           status: p.status || 'none',
           amount: p.amount || job.quotedAmount || null,
-          checkoutUrl: p.checkoutUrl || null,
-          virtualAccount: p.virtualAccount || null,
+          method: mode,
+          checkoutUrl: mode === 'paystack' ? (p.checkoutUrl || null) : null,
+          virtualAccount: mode === 'paystack' ? (p.virtualAccount || null) : null,
+          manual: owes && mode === 'manual' ? manualView(account, job.trackingCode, await manualPayments.payerNameFor({ job })) : null,
         },
       },
     });
@@ -664,8 +713,8 @@ async function settleJobAsPaid(job, { channel, gatewayReference, req } = {}) {
  */
 exports.requestPayment = async (req, res, next) => {
   try {
-    if (!paystack.paystackEnabled()) {
-      return next(new AppError('Paystack is not configured on the server.', 400));
+    if ((await paymentMode()).mode === 'none') {
+      return next(new AppError('There is no way to take payment yet: set the Paystack keys, or switch Paystack off and add the company account.', 400));
     }
     const job = await ContactInquiry.findById(req.params.id);
     if (!job) return next(new AppError('Service request not found.', 404));
@@ -680,6 +729,7 @@ exports.requestPayment = async (req, res, next) => {
 };
 
 exports.initiatePaymentForJob = initiatePaymentForJob;
+exports.createJobCheckout = createJobCheckout;
 /* The ONE way a job becomes paid, whichever rail the money came down. EBUPAY
    calls it after debiting a balance; the webhook calls it after Paystack
    confirms a card or a transfer. Anything else that ever settles a job must

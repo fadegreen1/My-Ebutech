@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confirm the company account – EBUTECH</title>
+  <link rel="icon" type="image/png" href="/images/logo55.png" />
+  <link rel="apple-touch-icon" href="/images/logo55.png" />
+  <meta name="robots" content="noindex, nofollow" />
+  <!-- The link that opens this page carries a one-time token. It must never
+       leave this site in a Referer header (helmet sends no-referrer too). -->
+  <meta name="referrer" content="no-referrer" />
+  <!-- The admin login's look and both of its themes, then this page's own few rules. -->
+  <link rel="stylesheet" href="/admin-login.css" />
+  <link rel="stylesheet" href="/admin-verify-account.css" />
+</head>
+<body>
+  <!--
+    CONFIRMING A NEW COMPANY BANK ACCOUNT, on its own page.
+
+    The account clients pay while Paystack is switched off is where EBUTECH's
+    money goes, so saving one takes two things: a main admin's session, and the
+    code (or the link) emailed to the company mailbox (ADMIN_EMAIL). An admin
+    password on its own is not enough to redirect money. Nothing is saved until
+    this page confirms it (controllers/adminPaymentSettingsController.js).
+  -->
+  <div class="login-page">
+    <div class="login-bg"></div>
+
+    <div class="login-container">
+      <div class="login-right">
+        <div class="login-card" id="card">
+
+          <div class="login-title-row">
+            <h1 class="login-title" id="title">Confirm the company account</h1>
+            <span class="login-badge">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              SECURE
+            </span>
+          </div>
+          <p class="login-subtitle" id="subtitle">Checking what is waiting to be confirmed.</p>
+
+          <div class="login-alert" id="alert" role="alert"></div>
+
+          <!-- Loading -->
+          <div id="stateLoading" class="va-loading" aria-live="polite">
+            <span class="va-spinner" aria-hidden="true"></span>
+          </div>
+
+          <!-- The account waiting to be confirmed -->
+          <div id="stateConfirm" class="hidden">
+            <dl class="va-account">
+              <div class="va-row"><dt>Bank</dt><dd id="vBank"></dd></div>
+              <div class="va-row"><dt>Account number</dt><dd id="vNumber" class="va-number"></dd></div>
+              <div class="va-row"><dt>Account name</dt><dd id="vName"></dd></div>
+            </dl>
+            <p class="va-check" id="vBankCheck"></p>
+            <p class="va-meta" id="vMeta"></p>
+
+            <!-- With the link from the email, one tap. Without it, the code. -->
+            <form id="codeForm" class="login-form" novalidate>
+              <div class="form-group" id="codeGroup">
+                <label for="code">Code from the email</label>
+                <div class="input-wrap">
+                  <span class="field-icon">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 6 10-6"/></svg>
+                  </span>
+                  <input type="text" id="code" name="code" inputmode="numeric" pattern="[0-9]*"
+                    autocomplete="one-time-code" maxlength="6" placeholder="6 digits" class="va-code" />
+                </div>
+              </div>
+              <button type="submit" class="btn-login" id="confirmBtn">
+                <span class="btn-text" id="confirmText">Confirm and save</span>
+                <span class="btn-spinner" aria-hidden="true"></span>
+              </button>
+            </form>
+            <button type="button" class="forgot-link" id="cancelBtn">This is not right. Cancel the change</button>
+          </div>
+
+          <!-- Saved -->
+          <div id="stateDone" class="hidden">
+            <div class="va-done" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+            <dl class="va-account" id="doneAccount"></dl>
+            <p class="va-meta" id="doneText"></p>
+          </div>
+
+          <!-- Nothing to confirm, or not allowed -->
+          <div id="stateEmpty" class="hidden">
+            <p class="va-meta" id="emptyText"></p>
+          </div>
+
+          <a href="/admin/dashboard#payment-settings" class="back-link" id="backLink">Back to Payment settings</a>
+        </div>
+      </div>
+    </div>
+
+    <p class="login-footnote">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      Changes to where EBUTECH is paid are logged and emailed to the company.
+    </p>
+  </div>
+
+  <script src="/admin-verify-account.js"></script>
+</body>
+</html>

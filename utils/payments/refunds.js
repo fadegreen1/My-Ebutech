@@ -48,6 +48,12 @@ async function requestRefund(attempt, { amountKobo, admin, note }) {
   const amount = amountKobo == null || amountKobo === '' ? held : Math.round(Number(amountKobo));
   if (!Number.isSafeInteger(amount) || amount <= 0) return { ok: false, error: 'Enter an amount to refund.' };
   if (amount > held) return { ok: false, error: `At most ${naira(held)} is held on this payment.` };
+  /* A BANK TRANSFER TO THE COMPANY ACCOUNT never passed through Paystack:
+     there is nothing there to refund, and asking would name a transaction
+     that is not this money. It is returned from the bank and recorded. */
+  if (attempt.source === 'manual') {
+    return { ok: false, error: 'This money came straight to the company bank account, not through Paystack. Return it from the bank, then record the refund with the bank\'s reference.' };
+  }
   const transaction = attempt.providerTransactionId || attempt.providerReference || attempt.reference;
   if (!transaction) return { ok: false, error: 'This payment has no Paystack transaction to refund.' };
   if (!paystack.paystackEnabled()) return { ok: false, error: 'Paystack is not configured here.' };

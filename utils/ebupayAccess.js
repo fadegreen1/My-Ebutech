@@ -47,10 +47,13 @@ function ebupayAllowedFor(client) {
   return !!email && verified && list.includes(email);
 }
 
-/** Has Paystack switched the transfer channel on for this business? */
+/** Has Paystack switched the transfer channel on for this business, and is
+    Paystack how EBUTECH collects right now (the main admin's switch,
+    utils/paymentMode.js)? */
 function transferChannelOn() {
   return Boolean(process.env.PAYSTACK_SECRET_KEY)
-    && String(process.env.PAYSTACK_TRANSFER_ENABLED || '').toLowerCase() === 'true';
+    && String(process.env.PAYSTACK_TRANSFER_ENABLED || '').toLowerCase() === 'true'
+    && require('./paymentMode').cachedMode().mode === 'paystack';
 }
 
 /** May this client be offered Pay with Transfer? */
@@ -60,9 +63,16 @@ function transferAllowedFor(client) {
 
 /** What the clients are told, on every client view. */
 function featuresFor(client) {
+  const mode = require('./paymentMode').cachedMode().mode;
   return {
     ebupay: ebupayAllowedFor(client),
     payByTransfer: transferAllowedFor(client),
+    /* Adding money to EBUPAY goes through Paystack; paused while the main
+       admin has Paystack switched off. Spending a balance is not. */
+    ebupayTopUp: ebupayAllowedFor(client) && mode === 'paystack',
+    /* How bills are paid right now: 'paystack', 'manual' (bank transfer to
+       EBUTECH's company account) or 'none'. */
+    payments: mode,
   };
 }
 

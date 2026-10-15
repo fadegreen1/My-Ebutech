@@ -78,6 +78,11 @@ services:
       # wallet: it goes to the payer's EBUPAY (pilot clients only).
       - key: PAYMENT_SURPLUS_POLICY
         value: review
+      # With Paystack switched off in Admin, Payment settings (bank transfers
+      # confirmed by hand), how long an unpaid shop order keeps its items, in
+      # minutes. Default two days (docs/PAYMENTS-RUNBOOK.md section 10).
+      - key: SHOP_MANUAL_HOLD_MIN
+        value: "2880"
       # Worker payout tuning (confidential formula weights are in code; these
       # two are safe knobs). Override in the dashboard if needed.
       - key: PAYOUT_BASE_SHARE

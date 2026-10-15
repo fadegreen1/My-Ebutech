@@ -72,7 +72,59 @@ async function moveFromCurrent(id, to, opts = {}) {
    the same payment. Never a promise that has not been kept: a refund is
    "on its way" only after Paystack accepted it, and "refunded" only after
    Paystack said it was processed. */
-function wordsFor(a) {
+/* A manual payment (a bank transfer to EBUTECH's company account, checked by
+   staff: utils/payments/manual.js) says different things at every step: there
+   is no Paystack, no countdown, and a person, not a webhook, confirms it.
+   `mode` is how clients pay right now (utils/paymentMode.js): with Paystack
+   back on, nobody is told to send money to the company account. */
+const WHAT_FOR = { job: 'booking', order: 'order', request: 'payment request', charge: 'extra charge' };
+
+function manualWordsFor(a, mode) {
+  const e = naira(a.expectedKobo);
+  const r = naira(a.receivedKobo);
+  const m = a.manual || {};
+  const payer = m.payerName || 'you';
+  const what = WHAT_FOR[a.purpose] || 'bill';
+  const done = { order: 'Your order is paid', job: 'Your booking is paid' }[a.purpose] || 'Payment confirmed';
+  const manualOn = mode === 'manual';
+  switch (a.status) {
+    case 'pending':
+      return manualOn
+        ? { headline: `Send ${e} to EBUTECH`,
+          detail: `Send exactly ${e} in one transfer to the account below, from a bank account in your own name, ${payer}. Write ${m.narration || a.target} as the description. Then tap I have sent it. EBUTECH staff confirm it by hand.` }
+        : { headline: 'Pay online instead',
+          detail: 'Online payment is back on, so do not send money to the EBUTECH bank account for this. Go back and pay online. If you already sent it, tap I have sent it so staff can find it.' };
+    case 'processing':
+      return { headline: 'Checking your transfer',
+        detail: `You told us you sent ${e}. EBUTECH staff are checking the company account for a transfer of exactly ${e} from ${payer}, and will confirm it, usually within a few working hours. This page changes when they do. Do not send it again.` };
+    case 'paid':
+      return { headline: done, detail: a.note || `Your transfer of ${r} is confirmed.` };
+    case 'review_required':
+      return { headline: 'We are checking this payment',
+        detail: a.note || `We received ${r}. EBUTECH staff are checking it and will contact you within one working day. Nothing is lost.` };
+    case 'refund_pending':
+      return { headline: 'Your refund is on its way',
+        detail: `EBUTECH is returning ${naira((a.refund && a.refund.amountKobo) || a.receivedKobo)} to your bank.` };
+    case 'refunded':
+      return { headline: 'Refunded',
+        detail: `${naira((a.refund && a.refund.amountKobo) || ((a.settlement || {}).refundedKobo) || a.receivedKobo)} has been returned to your bank.` };
+    case 'expired':
+      return manualOn
+        ? { headline: 'We have not received it yet',
+          detail: `EBUTECH has not found a transfer of ${e} from ${payer} in its account yet. If you have sent it, tap I have sent it and staff will look again. If you have not, send it now to the account below.` }
+        : { headline: 'We have not received it yet',
+          detail: `EBUTECH has not found a transfer of ${e} from ${payer} yet. If you sent it, tap I have sent it and staff will look again. If you have not, do not send it: online payment is back on, so pay from your ${what}.` };
+    case 'rejected':
+    default:
+      if (a.error && a.error.code === 'BILL_PAID') {
+        return { headline: 'Already paid', detail: `This ${what} was paid another way, so there is nothing to send here.` };
+      }
+      return { headline: 'Nothing to pay', detail: `This ${what} can no longer be paid, so there is nothing to send here. If you sent money for it, contact EBUTECH with your bank receipt.` };
+  }
+}
+
+function wordsFor(a, { mode } = {}) {
+  if (a.source === 'manual') return manualWordsFor(a, mode);
   const e = naira(a.expectedKobo);
   const r = naira(a.receivedKobo);
   const st = a.settlement || {};
@@ -118,25 +170,103 @@ function wordsFor(a) {
   }
 }
 
-const RETURN_TO = { wallet: 'ebupay', order: 'order', job: 'booking' };
+const RETURN_TO = { wallet: 'ebupay', order: 'order', job: 'booking', request: 'booking', charge: 'booking' };
 
-/** The client's view of an attempt. Only what the payer needs. */
-function viewFor(a) {
-  const payable = S.PAYABLE.includes(a.status);
-  const w = wordsFor(a);
+/** The booking a request's or a charge's reference belongs to (EBU-XXXXXX-P...). */
+const bookingOf = (ref) => String(ref || '').split('-').slice(0, 2).join('-');
+
+/**
+ * Pending, Processing, Paid: the three steps every payment shows, with when
+ * each happened (from the attempt's own history) and what became of the last
+ * one when it was not simply "paid".
+ *   state: 'done' | 'current' | 'todo' | 'attention' | 'ended'
+ */
+function timelineFor(a) {
+  const when = (to) => {
+    const h = (a.history || []).find((x) => x.to === to);
+    return h ? h.at : null;
+  };
+  const start = { step: 'pending', label: 'Pending', at: a.createdAt || when(a.status === 'initiating' ? 'initiating' : 'pending') };
+  const mid = { step: 'processing', label: 'Processing', at: (a.manual && a.manual.sentAt) || when('processing') };
+  const end = { step: 'paid', label: 'Paid', at: when('paid') };
+  const S3 = (x, y, z) => [{ ...start, state: x }, { ...mid, state: y }, { ...end, state: z }];
+  switch (a.status) {
+    case 'initiating':
+    case 'pending': return S3('current', 'todo', 'todo');
+    case 'processing': return S3('done', 'current', 'todo');
+    case 'paid': return S3('done', 'done', 'done');
+    case 'review_required': {
+      const t = S3('done', 'done', 'attention');
+      t[2] = { ...t[2], label: 'Being checked', at: (a.review && a.review.openedAt) || when('review_required') };
+      return t;
+    }
+    case 'refund_pending': {
+      const t = S3('done', 'done', 'attention');
+      t[2] = { ...t[2], label: 'Refund on its way', at: (a.refund && a.refund.requestedAt) || when('refund_pending') };
+      return t;
+    }
+    case 'refunded': {
+      const t = S3('done', 'done', 'ended');
+      t[2] = { ...t[2], label: 'Refunded', at: (a.refund && a.refund.processedAt) || when('refunded') };
+      return t;
+    }
+    case 'expired': {
+      const t = S3('current', 'todo', 'todo');
+      t[0] = { ...t[0], label: a.source === 'manual' ? 'Not received yet' : 'Expired' };
+      return t;
+    }
+    case 'rejected':
+    default: {
+      const t = S3('done', 'ended', 'todo');
+      t[1] = { ...t[1], label: a.source === 'manual' && a.error && a.error.code === 'BILL_PAID' ? 'Paid another way' : 'Not completed', at: when('rejected') };
+      return t;
+    }
+  }
+}
+
+/**
+ * The client's view of an attempt. Only what the payer needs. `pay` is how
+ * clients pay right now ({ mode, account } from utils/paymentMode.js); it
+ * decides whether a manual payment shows EBUTECH's company account. Without
+ * it, the last known answer is used.
+ */
+function viewFor(a, { pay } = {}) {
+  const manual = a.source === 'manual';
+  const now = manual ? (pay || require('../paymentMode').cachedMode()) : null;
+  /* A MANUAL PAYMENT SHOWS THE COMPANY ACCOUNT only while clients are meant
+     to pay into it (Paystack off, an account verified), and only while there
+     is something to send: never once the client said they sent it, and never
+     a copy kept on the attempt (the company account can change). */
+  const manualAccount = manual && now && now.mode === 'manual' && now.account
+    && ['pending', 'expired'].includes(a.status) ? now.account : null;
+  const payable = manual ? !!manualAccount : S.PAYABLE.includes(a.status);
+  const w = wordsFor(a, { mode: now ? now.mode : null });
   const st = a.settlement || {};
+  const account = manual
+    ? (manualAccount ? { bank: manualAccount.bankName, accountName: manualAccount.accountName, accountNumber: manualAccount.accountNumber } : null)
+    : (payable && a.account && a.account.accountNumber ? {
+      bank: a.account.bank, accountName: a.account.accountName, accountNumber: a.account.accountNumber,
+    } : null);
+  const billOf = a.purpose === 'request' || a.purpose === 'charge' ? bookingOf(a.target) : a.target;
   return {
     reference: a.reference,
+    /* 'transfer' (a Paystack account for this one payment), 'manual' (the
+       company account, confirmed by staff) or 'card' (a card payment held
+       for review). */
+    method: manual ? 'manual' : (a.source === 'transfer' ? 'transfer' : 'card'),
     purpose: a.purpose,
     target: a.purpose === 'wallet' || a.purpose === 'unknown' ? null : a.target,
     status: a.status,
     /* live: an account is being set up or can be paid into; poll quickly.
        watch: nothing to pay, but it can still change on its own (a late
-       success after expiry, a refund being processed); poll slowly. */
-    live: S.OPEN.includes(a.status),
-    watch: a.status === 'expired' || a.status === 'refund_pending',
+       success after expiry, a refund being processed, staff confirming a
+       manual transfer); poll slowly. */
+    live: manual ? false : S.OPEN.includes(a.status),
+    watch: manual
+      ? ['pending', 'processing', 'expired', 'refund_pending'].includes(a.status)
+      : a.status === 'expired' || a.status === 'refund_pending',
     final: ['paid', 'review_required', 'rejected', 'refunded'].includes(a.status),
-    canRestart: a.status === 'expired' || a.status === 'rejected',
+    canRestart: manual ? false : (a.status === 'expired' || a.status === 'rejected'),
     currency: 'NGN',
     amountNaira: Math.round(a.expectedKobo / 100),
     amountKobo: a.expectedKobo,
@@ -147,14 +277,25 @@ function viewFor(a) {
     refundedNaira: Math.round((st.refundedKobo || 0) / 100),
     /* THE ACCOUNT ONLY WHILE IT CAN BE PAID. An expired or settled account
        number left on screen is one somebody sends money to next week. */
-    account: payable && a.account && a.account.accountNumber ? {
-      bank: a.account.bank, accountName: a.account.accountName, accountNumber: a.account.accountNumber,
-    } : null,
-    expiresAt: a.expiresAt,
+    account,
+    expiresAt: manual ? null : a.expiresAt,
     headline: w.headline,
     detail: w.detail,
-    returnTo: { view: RETURN_TO[a.purpose] || 'ebupay', param: a.purpose === 'order' || a.purpose === 'job' ? a.target : null },
+    /* What a manual payment is checked against: the name the transfer must
+       come from, and the description to write on it. */
+    manual: manual ? {
+      payerName: (a.manual && a.manual.payerName) || '',
+      narration: (a.manual && a.manual.narration) || a.target,
+      sentAt: (a.manual && a.manual.sentAt) || null,
+      canMarkSent: ['pending', 'expired'].includes(a.status),
+    } : null,
+    timeline: timelineFor(a),
+    returnTo: {
+      view: RETURN_TO[a.purpose] || 'ebupay',
+      param: ['order', 'job', 'request', 'charge'].includes(a.purpose) ? billOf : null,
+    },
     createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
   };
 }
 
@@ -233,5 +374,5 @@ async function holdForReview(data, {
 }
 
 module.exports = {
-  newReference, move, moveFromCurrent, wordsFor, viewFor, recordForReview, holdForReview, naira,
+  newReference, move, moveFromCurrent, wordsFor, viewFor, timelineFor, recordForReview, holdForReview, naira,
 };

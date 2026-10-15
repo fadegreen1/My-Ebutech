@@ -261,7 +261,11 @@ router.post('/wallet/pay', protectClient, requireEbupay, walletPinLimiter, walle
  * spends the card rail's budget: it costs a Paystack call and credits nothing
  * until the signed webhook, or the page's own check, says money arrived. */
 router.post('/transfers', protectClient, walletTopUpLimiter, transfers.startTransfer);
+router.get('/transfers', protectClient, transfers.listTransfers);
 router.get('/transfers/:ref', protectClient, transfers.getTransfer);
+/* "I have sent it" on a manual payment emails staff, so it is limited like
+   starting one. */
+router.post('/transfers/:ref/sent', protectClient, walletTopUpLimiter, transfers.markSent);
 
 // ── Push devices ────────────────────────────────────────────────────────────
 router.post('/devices', protectClient, client.registerDevice);

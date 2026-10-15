@@ -59,6 +59,17 @@ function adminView(a) {
       providerRefundId: a.refund.providerRefundId || null,
     } : null,
     notice: a.providerNotice && a.providerNotice.code ? { code: a.providerNotice.code, at: a.providerNotice.at, count: a.providerNotice.count } : null,
+    /* A bank transfer to the company account (utils/payments/manual.js):
+       who it had to come from, who it came from, and the bank's reference. */
+    manual: a.source === 'manual' && a.manual ? {
+      payerName: a.manual.payerName || '',
+      narration: a.manual.narration || '',
+      sentAt: a.manual.sentAt || null,
+      senderName: a.manual.senderName || null,
+      bankReference: a.manual.bankReference || null,
+      confirmedBy: a.manual.confirmedBy || null,
+      confirmedAt: a.manual.confirmedAt || null,
+    } : null,
     error: a.error && a.error.code ? a.error : null,
     reconcile: a.reconcile ? { attempts: a.reconcile.attempts, lastCheckedAt: a.reconcile.lastCheckedAt, lastError: a.reconcile.lastError } : null,
     history: (a.history || []).slice(-30),

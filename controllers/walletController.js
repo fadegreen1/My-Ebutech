@@ -26,6 +26,7 @@ const ContactInquiry = require('../models/ContactInquiry');
 const Wallet = require('../models/Wallet');
 const WalletEntry = require('../models/WalletEntry');
 const wallet = require('../utils/wallet');
+const { paymentMode, cachedMode } = require('../utils/paymentMode');
 const paystack = require('../utils/paystack');
 const logger = require('../utils/logger');
 const AppError = require('../utils/AppError');
@@ -56,6 +57,10 @@ function bookingQuery(client) {
 
 /** What the client is allowed to see about their own wallet. */
 function walletView(w) {
+  /* Adding money goes through Paystack. While the main admin has it
+     switched off (utils/paymentMode.js) the wallet's own account is not
+     shown and `topUpOpen` is false; the balance still pays for things. */
+  const topUpOpen = cachedMode().mode === 'paystack';
   return {
     balance: wallet.koboToNaira(w.balanceKobo || 0),
     balanceKobo: w.balanceKobo || 0,
@@ -66,7 +71,7 @@ function walletView(w) {
     lifetimeSpent: wallet.koboToNaira(w.lifetimeSpentKobo || 0),
     // Present only once a funding account exists; the client creates it by
     // tapping Fund, which is the moment we have a reason to ask Paystack.
-    funding: w.funding && w.funding.accountNumber
+    funding: topUpOpen && w.funding && w.funding.accountNumber
       ? {
         accountNumber: w.funding.accountNumber,
         bankName: w.funding.bankName,
@@ -74,6 +79,7 @@ function walletView(w) {
       }
       : null,
     minimumTopUp: wallet.koboToNaira(wallet.MIN_TOPUP_KOBO),
+    topUpOpen,
   };
 }
 
@@ -441,6 +447,16 @@ exports.getSummary = async (req, res, next) => {
 exports.createFundingAccount = async (req, res, next) => {
   try {
     const w = await wallet.getOrCreateWallet(req.client._id);
+    /* PAYSTACK SWITCHED OFF by the main admin (utils/paymentMode.js): the
+       wallet's own account is Paystack's, so it is not handed out. The
+       balance itself still pays for bookings and orders. */
+    if ((await paymentMode()).mode === 'manual') {
+      return res.status(200).json({
+        status: 'success',
+        data: walletView(w),
+        transfer: { available: false, reason: 'paused' },
+      });
+    }
     if (w.funding && w.funding.accountNumber) {
       return res.status(200).json({ status: 'success', data: walletView(w) });
     }
@@ -562,6 +578,10 @@ exports.createFundingAccount = async (req, res, next) => {
 exports.startTopUp = async (req, res, next) => {
   try {
     const w = await wallet.getOrCreateWallet(req.client._id);
+    if ((await paymentMode()).mode === 'manual') {
+      return res.status(503).json({ status: 'fail', code: 'PAYSTACK_OFF',
+        message: 'Adding money to EBUPAY is paused for now. Your balance can still pay for bookings and orders.' });
+    }
 
     if (!paystack.paystackEnabled()) {
       return res.status(503).json({

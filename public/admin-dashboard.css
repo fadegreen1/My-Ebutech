@@ -1781,3 +1781,53 @@ body.role-subadmin .subadmin-note {
 .shop-photo-acts { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
 .shop-photo-cover { font-size: 12px; font-weight: 700; color: var(--gold-dark, #b8860f); padding: 6px 0; }
 .shop-onsale { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* ═══ PAYMENT SETTINGS AND BANK TRANSFERS ═══════════════════════════════════
+   The Paystack switch, EBUTECH's company account, and the bank transfers to
+   it that staff confirm by hand. Grouped with space and tinted grounds, not
+   ruled lines. Every input here is 16px: iOS zooms on focus below that. */
+.pset-pad { padding: 4px 22px 20px; }
+.pset-lead { font-size: 14.5px; line-height: 1.65; color: var(--dark); max-width: 78ch; }
+.pset-sub { font-size: 13px; line-height: 1.65; color: var(--gray-light); max-width: 78ch; margin-top: 6px; }
+.pset-intro { font-size: 13px; line-height: 1.6; color: var(--gray-light); padding: 0 22px 12px; margin: 0; max-width: 90ch; }
+.pset-warn { background: var(--gold-bg); color: #8a5a00; border-radius: var(--radius); padding: 10px 14px; font-size: 13px; line-height: 1.6; margin-top: 12px; max-width: 78ch; }
+.pset-account {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px;
+  background: var(--gray-bg); border-radius: var(--radius-lg); padding: 16px 18px; max-width: 760px;
+}
+.pset-account dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--gray-light); }
+.pset-account dd { margin: 3px 0 0; font-size: 15px; font-weight: 700; color: var(--dark); word-break: break-word; }
+.pset-account dd.num { font-size: 20px; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.pset-pending { background: var(--gold-bg); border-radius: var(--radius-lg); padding: 14px 18px; margin-top: 14px; max-width: 760px; }
+.pset-pending p { font-size: 13.5px; line-height: 1.6; color: #6b4a00; }
+.pset-pending .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pay-form .form-group input, .pay-form .form-group select { font-size: 16px; }
+.pay-form #caBank { margin-top: 8px; }
+.mp-due { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; background: var(--gray-bg); border-radius: var(--radius-lg); padding: 14px 16px; }
+.mp-due .k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--gray-light); }
+.mp-due .v { font-size: 15px; font-weight: 700; color: var(--dark); margin-top: 2px; word-break: break-word; }
+.mp-due .v.big { font-size: 22px; font-variant-numeric: tabular-nums; }
+.mp-due .full { grid-column: 1 / -1; }
+.mp-check { display: block; min-height: 18px; margin-top: 4px; font-size: 12.5px; font-weight: 600; }
+.mp-check.ok { color: var(--success); }
+.mp-check.no { color: var(--error); }
+.mp-actions { flex-wrap: wrap; }
+.mp-actions #mpNotReceived { margin-right: auto; }
+.mp-step { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--gray-light); }
+.mp-step b { color: var(--dark); }
+@media (max-width: 560px) { .mp-due { grid-template-columns: 1fr; } }
+@media (prefers-color-scheme: dark) {
+  .pset-lead, .pset-account dd, .mp-due .v, .mp-step b { color: var(--pd-text); }
+  .pset-warn, .pset-pending { background: rgba(245,166,35,0.12); color: #ffd27a; }
+  .pset-pending p { color: #ffd27a; }
+}
+/* "Nothing here" inside a card. It had no rule at all, so Payments review,
+   EBUPAY and these tabs printed it flush against the card's edge. */
+.empty-state { padding: 18px 22px 22px; font-size: 13.5px; line-height: 1.6; color: var(--gray-light); }
+/* Two fields side by side: neither may push past the dialog (an input's
+   intrinsic width does without min-width:0), and the second is not nudged
+   down by the "+ .form-group" spacing meant for stacked fields. */
+.pay-form .form-row .form-group { min-width: 0; }
+.pay-form .form-row .form-group + .form-group { margin-top: 0; }
+.pay-form .form-group input { width: 100%; min-width: 0; }
+@media (max-width: 560px) { .pay-form .form-row { flex-direction: column; gap: 0; } }
