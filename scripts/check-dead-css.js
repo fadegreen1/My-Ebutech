@@ -530,6 +530,35 @@ function scopedSelectors(cssText) {
   await knob('/__transfer/reset');
   await stub('reset');
 
+  /* ── PAYSTACK SWITCHED OFF: bank transfers to EBUTECH, by hand ──────────
+     The booking's Payment tab before and after a payment is started, the
+     payment page through Pending, Processing and Paid, and the payment
+     history. Every knob is put back. */
+  const paymentTab = async () => { await page.click('text=Payment').catch(() => {}); await page.waitForTimeout(400); };
+  await knob('/__payments/manual');
+  await visit('#/booking/EBU-BILL01', paymentTab);                         // "Pay by bank transfer"
+  const mref = await page.evaluate(async (origin) => {
+    const r = await fetch(origin + '/api/client/transfers', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ purpose: 'job', code: 'EBU-BILL01' }) });
+    const d = await r.json();
+    return d && d.data && d.data.reference;
+  }, BASE.replace(/\/account$/, ''));
+  if (mref) {
+    await visit('#/transfer/' + mref);                                     // Pending: account, description, name
+    await page.evaluate(async ([origin, ref]) => {
+      await fetch(origin + '/api/client/transfers/' + ref + '/sent', { method: 'POST', credentials: 'same-origin' });
+    }, [BASE.replace(/\/account$/, ''), mref]);
+    await visit('#/transfer/' + mref);                                     // Processing
+    await visit('#/booking/EBU-BILL01', paymentTab);                       // "Processing" on the booking
+    await visit('#/payments');                                             // the history
+    await knob('/__manual/missing');
+    await visit('#/booking/EBU-BILL01', paymentTab);                       // "Not received yet"
+    await knob('/__manual/confirm');
+    await visit('#/transfer/' + mref);                                     // Paid
+  }
+  await knob('/__payments/paystack');
+  await knob('/__transfer/reset');
+
   /* ── AN OFFER ON HOME, drawn over it a beat after it settles ───────────
      Needs a quiet Home (no job moving, a wallet with nothing to ask) and a
      product on offer. Every knob is put back. */
