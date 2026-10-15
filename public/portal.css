@@ -7475,4 +7475,4 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .pay-row-foot { display: flex; align-items: center; gap: 12px; margin-top: 9px; }
 [data-portal] .pay-ticks { display: flex; gap: 4px; flex: 1; max-width: 120px; }
 [data-portal] .pay-tick { flex: 1; height: 3px; background: var(--s-sunken); }
-[data-portal] .pay-tick.is-on { background: var(--gold); }
+[data-portal] .pay-tick.is-on { background: var(--gold-fill); }
