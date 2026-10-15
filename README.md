@@ -2311,6 +2311,14 @@ settings). Every bill is then paid by bank transfer to EBUTECH's verified
 company account, from an account in the client's own name, and staff confirm
 each transfer. Mode: `utils/paymentMode.js`; transfers: `utils/payments/manual.js`.
 
+The client side is a short flow, on the web account and in the app alike: the
+bill shows one button; a missing profile name is one question on its own page
+(`/account#/pay-name/<booking code or order number>`); the payment page
+(`/account#/transfer/<ref>`) is "Send ₦X", one card with the account and the
+description, and "I've sent it", then Pending, Processing, Paid and Done. The
+server's words are kept short on purpose (`manualWordsFor`), and
+`scripts/check-manual-payments.js` holds them to it.
+
 | Method | Route | Who | What |
 |---|---|---|---|
 | POST | `/api/client/transfers` | client | in manual mode, starts an `EBUM-` payment for `{ purpose: 'job' \| 'order' }` (409 `NAME_REQUIRED` without a full profile name, 409 `PAYSTACK_OFF` for a top-up) |

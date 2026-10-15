@@ -317,7 +317,8 @@ const attempt = (ref) => PaymentAttempt.findOne({ reference: ref }).lean();
     eq(v.manual.narration, J1, 'description');
     yes(v.manual.canMarkSent, 'can say sent');
     eq(v.timeline.map((x) => `${x.label}:${x.state}`).join(' '), 'Pending:current Processing:todo Paid:todo', 'timeline');
-    yes(/Okafor Chief/.test(v.detail) && new RegExp(J1).test(v.detail), 'the words name both rules');
+    yes(/Okafor Chief/.test(v.detail), 'the words name whose account it must come from');
+    yes(v.detail.split(/\s+/).length <= 12 && v.headline.split(/\s+/).length <= 4, `short words: "${v.headline}" "${v.detail}"`);
     yes(!/—/.test(v.headline + v.detail), 'no em dash on screen');
   });
   await check('asking again gives the same payment, not a second', async () => {
@@ -485,7 +486,7 @@ const attempt = (ref) => PaymentAttempt.findOne({ reference: ref }).lean();
     let v = (await call(transferCtl.getTransfer, { client: ada, params: { ref } })).body.data;
     eq(v.status, 'expired', 'not received yet');
     yes(v.manual.canMarkSent && v.account, 'can be sent, and the account is shown again');
-    eq(v.headline, 'We have not received it yet', 'words');
+    eq(v.headline, 'Not received yet', 'words');
     await sent(ada, ref);
     const c = await confirmBy({ reference: ref, amount: '12000', senderName: 'OKAFOR CHIEF', bankReference: 'FT-LATE-0001' });
     eq(c.code, 200, c.error && c.error.message);

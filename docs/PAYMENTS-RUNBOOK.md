@@ -359,8 +359,10 @@ description** (the booking code, the order number, or the request's own
 reference) and **the name the transfer must come from**: the name on their
 EBUTECH profile (for a guest booking, the name on the booking). Example: a
 profile named "Okafor Chief" must send from an account named Okafor Chief.
-Each payment shows **Pending, Processing, Paid**. Tapping **I have sent it**
-moves it to Processing and emails the company; it proves nothing.
+Each payment shows **Pending, Processing, Paid**. Tapping **I've sent it**
+moves it to Processing and emails the company; it proves nothing. A client
+whose profile has no full name is asked for the name on their bank account
+first, on its own page, before the account is shown.
 
 ### Confirming a transfer (Admin, Bank transfers)
 

@@ -815,8 +815,15 @@ clients only while Paystack is off.
 booking code (or order number, or the request's reference) as the
 description, **from a bank account in their own name** (the name on their
 EBUTECH profile, fixed when the payment starts; for a guest, the booking's
-name). "I have sent it" tells staff to look. Each payment shows **Pending,
+name). "I've sent it" tells staff to look. Each payment shows **Pending,
 Processing, Paid**, and the account has a Payments history.
+
+**It is a flow, in few words** (the owner asked for this more than once): the
+bill shows one button; a missing profile name is one question on its own page;
+the payment page is "Send ₦X", one line naming the account it must come from,
+one card with the account and the description, and "I've sent it"; after that
+the same page shows where it is (Pending, Processing, Paid) and Done. No
+paragraphs, no how-to lists, no small print.
 
 **What staff check**: the exact amount, from that name, under a bank
 reference never used before. The server refuses anything else: money that

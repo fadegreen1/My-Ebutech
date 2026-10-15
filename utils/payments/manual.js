@@ -258,7 +258,7 @@ async function start(client, body = {}, { by = 'client' } = {}) {
   /* THE NAME THE MONEY MUST COME FROM, fixed now. */
   const payerName = String(client.fullName || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   if (!usableName(payerName)) {
-    return err(409, 'NAME_REQUIRED', 'Add your full name to your profile first, exactly as your bank shows it (for example, Okafor Chief). Your transfer must come from a bank account in that name.');
+    return err(409, 'NAME_REQUIRED', 'Add the name on your bank account first.');
   }
 
   const mine = { source: 'manual', purpose: p.purpose, target: p.target };
@@ -561,7 +561,7 @@ async function confirm(a, input, { by = 'admin', req = null } = {}) {
           'review.code': 'PAID_ELSEWHERE',
           'review.reason': `${bill.label} was paid another way a moment before this ${naira(amountKobo)} bank transfer was confirmed`,
           'review.openedAt': new Date(), 'review.alertedAt': new Date(),
-          note: `This ${WHAT[a.purpose] || 'bill'} was paid another way, so your transfer of ${naira(amountKobo)} paid nothing. EBUTECH staff will contact you within one working day to return it. Nothing is lost.`,
+          note: `This was already paid, so we'll return your ${naira(amountKobo)} within one working day.`,
           lockUntil: null, lockToken: null,
         },
         by, note: 'PAID_ELSEWHERE', extra: { lockToken: token },
@@ -571,7 +571,7 @@ async function confirm(a, input, { by = 'admin', req = null } = {}) {
       done = await move(cur._id, 'processing', 'paid', {
         set: {
           'settlement.state': 'applied', 'settlement.appliedKobo': amountKobo, 'settlement.appliedAt': new Date(),
-          note: `Your transfer of ${naira(amountKobo)} is confirmed.`,
+          note: `${naira(amountKobo)} received.`,
           lockUntil: null, lockToken: null,
         },
         by, note: input.note ? `confirmed: ${input.note}`.slice(0, 300) : 'confirmed by staff', extra: { lockToken: token },
@@ -603,19 +603,19 @@ async function hold(a, input, { by = 'admin' } = {}) {
   const payer = payerOf(a);
   let code = 'OTHER';
   let reason = note;
-  let clientNote = 'We received a transfer for this that we could not accept automatically. EBUTECH staff will contact you within one working day. Nothing is lost.';
+  let clientNote = 'We\'ll contact you within one working day. Nothing is lost.';
   if (!bill.exists || (bill.paid && !bill.paidByThis) || !bill.payable) {
     code = 'PAID_ELSEWHERE';
     reason = `${bill.exists ? bill.label : a.target} could not take this payment (${bill.exists ? (bill.paid ? 'already paid' : 'not payable') : 'gone'})`;
-    clientNote = `Nothing was owed on this any more, so your transfer of ${naira(amountKobo)} paid nothing. EBUTECH staff will contact you within one working day to return it. Nothing is lost.`;
+    clientNote = `This was already paid, so we'll return your ${naira(amountKobo)} within one working day.`;
   } else if (amountKobo !== bill.dueKobo) {
     code = 'AMOUNT_MISMATCH';
     reason = `${naira(amountKobo)} arrived; the ${bill.label} is ${naira(bill.dueKobo)}`;
-    clientNote = `We received ${naira(amountKobo)}, but this costs ${naira(bill.dueKobo)}, so it is not paid yet. EBUTECH staff will contact you within one working day to return it so you can send the exact amount. Nothing is lost.`;
+    clientNote = `We got ${naira(amountKobo)}, not ${naira(bill.dueKobo)}. We'll return it so you can send the exact amount.`;
   } else if (!nameCheck(payer, senderName).ok) {
     code = 'NAME_MISMATCH';
     reason = `sent from "${senderName}", expected ${payer || '(no name on record)'}`;
-    clientNote = `We received a transfer for this, but not from a bank account in your name (${payer}), so we could not accept it as your payment. EBUTECH staff will contact you within one working day to return it. Nothing is lost.`;
+    clientNote = `It didn't come from an account in your name (${payer}). We'll return it within one working day.`;
   }
 
   const c = await claim(a, { amountKobo, senderName, bankReference, by });
@@ -650,7 +650,7 @@ async function notReceived(a, { note = '', by = 'admin' } = {}) {
   if (!a || a.source !== 'manual') return err(404, 'NOT_FOUND', 'No manual payment with that reference.');
   if (a.status !== 'processing') return err(409, 'NOT_SENT', 'Only a payment the client said they sent can be marked not received.');
   const done = await move(a._id, 'processing', 'expired', {
-    set: { note: 'EBUTECH has not found this transfer in its account yet.' },
+    set: { note: 'Not in our account yet.' },
     by, note: `not received${note ? `: ${note}` : ''}`.slice(0, 300),
     extra: { receivedKobo: { $in: [0, null] }, $or: [{ lockUntil: null }, { lockUntil: { $lt: new Date() } }] },
   });

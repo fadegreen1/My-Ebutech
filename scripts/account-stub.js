@@ -1033,7 +1033,7 @@ const startManual = (b, r) => {
     return r.status(409).json({ status: 'fail', code: 'PAYSTACK_OFF', message: 'Adding money to EBUPAY is paused for now. You can still pay bookings and orders by bank transfer to EBUTECH.' });
   }
   if (!/\S+\s+\S+/.test(String(CLIENT.fullName || '').trim())) {
-    return r.status(409).json({ status: 'fail', code: 'NAME_REQUIRED', message: 'Add your full name to your profile first, exactly as your bank shows it (for example, Okafor Chief). Your transfer must come from a bank account in that name.' });
+    return r.status(409).json({ status: 'fail', code: 'NAME_REQUIRED', message: 'Add the name on your bank account first.' });
   }
   const open = TRANSFERS.filter((t) => t.source === 'manual' && t.purpose === b.purpose && t.target === target
     && ['pending', 'processing', 'expired'].indexOf(t.status) !== -1)[0];
@@ -1071,7 +1071,7 @@ app.all('/__manual/:state', (q, r) => {
   if (q.params.state === 'confirm') {
     if (t.status !== 'processing') { t.history.push({ from: t.status, to: 'processing', at, by: 'staff' }); t.manual.sentAt = t.manual.sentAt || at; }
     t.history.push({ from: 'processing', to: 'paid', at, by: 'staff' });
-    t.status = 'paid'; t.receivedKobo = t.expectedKobo; t.note = `Your transfer of ₦${(t.expectedKobo / 100).toLocaleString('en-NG')} is confirmed.`;
+    t.status = 'paid'; t.receivedKobo = t.expectedKobo; t.note = `₦${(t.expectedKobo / 100).toLocaleString('en-NG')} received.`;
     t.settlement = { state: 'applied', appliedKobo: t.expectedKobo, walletKobo: 0, heldKobo: 0, refundedKobo: 0 };
     const o = t.purpose === 'order' ? findOrder(t.target) : null;
     if (o && o.status === 'pending_payment') {
@@ -1086,7 +1086,7 @@ app.all('/__manual/:state', (q, r) => {
     t.history.push({ from: t.status, to: 'review_required', at, by: 'staff' });
     t.status = 'review_required'; t.receivedKobo = t.expectedKobo;
     t.review = { code: 'NAME_MISMATCH', openedAt: at };
-    t.note = `We received a transfer for this, but not from a bank account in your name (${t.manual.payerName}), so we could not accept it as your payment. EBUTECH staff will contact you within one working day to return it. Nothing is lost.`;
+    t.note = `It didn't come from an account in your name (${t.manual.payerName}). We'll return it within one working day.`;
     t.settlement = { state: 'held', appliedKobo: 0, walletKobo: 0, heldKobo: t.expectedKobo, refundedKobo: 0 };
   }
   if (q.params.state === 'missing') {

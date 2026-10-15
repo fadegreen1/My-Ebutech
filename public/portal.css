@@ -7239,6 +7239,20 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 /* The reference somebody quotes to EBUTECH when a person has to look. */
 [data-portal] .tr-ref-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
 [data-portal] .tr-ref { font-size: 18px; font-weight: 800; letter-spacing: .03em; color: var(--text); font-variant-numeric: tabular-nums; user-select: all; }
+/* A bank transfer to EBUTECH, step 1: label over value, a copy pill beside
+   the two things a client types into their bank app. Space, no rules. */
+[data-portal] .tr-kv + .tr-kv { margin-top: 18px; }
+[data-portal] .tr-k { font-size: 12.5px; font-weight: 700; color: var(--n300); }
+[data-portal] .tr-v { margin-top: 4px; font-size: 17px; font-weight: 800; color: var(--text); overflow-wrap: anywhere; }
+[data-portal] .tr-v.is-big { margin-top: 0; font-size: 22px; letter-spacing: .03em; font-variant-numeric: tabular-nums; user-select: all; }
+[data-portal] .tr-kv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+[data-portal] .tr-kv-row .tr-copy-sm { flex: 0 0 auto; }
+/* Step 2, when a person has to look: the reference, quietly. */
+[data-portal] .tr-refq {
+  display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px;
+  font-size: 12.5px; font-weight: 700; color: var(--n300);
+}
+[data-portal] .tr-ref-q { font-size: 13px; color: var(--n300); font-variant-numeric: tabular-nums; user-select: all; }
 
 /* ── AN EBUTECH OFFER, now and then (account-page.js, showPromo) ────────────
    The app's PromoSheet: a sheet from the bottom on a phone, a card in the
@@ -7446,11 +7460,9 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    manualPayBlock, viewPayments) ────────────────────────────────────────────
    The app's ManualPay and Payments. Grouped on grounds and space, never ruled
    lines; gold only for what is owed and what is live. */
-[data-portal] .mp-block { margin-top: 18px; }
-[data-portal] .mp-block .eyebrow { margin-bottom: 8px; }
+[data-portal] .mp-block { margin-top: 16px; }
 [data-portal] .mp-state { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; color: var(--text); }
 [data-portal] .mp-state svg { width: 17px; height: 17px; color: var(--gold); }
-[data-portal] .mp-block .hint { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--n300); }
 [data-portal] .hint.is-bad { color: var(--danger); }
 /* The account to pay into, for somebody signed out or a mid-job request: a
    sunken ground holding the rows, so nothing needs a line around it. */

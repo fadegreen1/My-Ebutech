@@ -553,9 +553,17 @@ function scopedSelectors(cssText) {
     await visit('#/payments');                                             // the history
     await knob('/__manual/missing');
     await visit('#/booking/EBU-BILL01', paymentTab);                       // "Not received yet"
+    await knob('/__manual/hold');
+    await visit('#/transfer/' + mref);                                     // Held: Contact, the reference
     await knob('/__manual/confirm');
     await visit('#/transfer/' + mref);                                     // Paid
   }
+  /* The name step (#/pay-name), refusing one word: its error line. */
+  await visit('#/pay-name/EBU-BILL01', async () => {
+    await page.fill('#pnName', 'Ada').catch(() => {});
+    await page.click('#payNameForm button[type="submit"]').catch(() => {});
+    await page.waitForTimeout(300);
+  });
   await knob('/__payments/paystack');
   await knob('/__transfer/reset');
 

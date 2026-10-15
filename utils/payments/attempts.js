@@ -77,49 +77,39 @@ async function moveFromCurrent(id, to, opts = {}) {
    is no Paystack, no countdown, and a person, not a webhook, confirms it.
    `mode` is how clients pay right now (utils/paymentMode.js): with Paystack
    back on, nobody is told to send money to the company account. */
-const WHAT_FOR = { job: 'booking', order: 'order', request: 'payment request', charge: 'extra charge' };
-
 function manualWordsFor(a, mode) {
+  /* SHORT. The page around these words carries the account, the amount and
+     the description, so the words only say what to do now. */
   const e = naira(a.expectedKobo);
   const r = naira(a.receivedKobo);
   const m = a.manual || {};
   const payer = m.payerName || 'you';
-  const what = WHAT_FOR[a.purpose] || 'bill';
   const done = { order: 'Your order is paid', job: 'Your booking is paid' }[a.purpose] || 'Payment confirmed';
   const manualOn = mode === 'manual';
   switch (a.status) {
     case 'pending':
       return manualOn
-        ? { headline: `Send ${e} to EBUTECH`,
-          detail: `Send exactly ${e} in one transfer to the account below, from a bank account in your own name, ${payer}. Write ${m.narration || a.target} as the description. Then tap I have sent it. EBUTECH staff confirm it by hand.` }
-        : { headline: 'Pay online instead',
-          detail: 'Online payment is back on, so do not send money to the EBUTECH bank account for this. Go back and pay online. If you already sent it, tap I have sent it so staff can find it.' };
+        ? { headline: `Send ${e}`, detail: `From your own bank account, in the name ${payer}.` }
+        : { headline: 'Pay online instead', detail: 'Online payment is back. Already sent it? Tap I\'ve sent it.' };
     case 'processing':
-      return { headline: 'Checking your transfer',
-        detail: `You told us you sent ${e}. EBUTECH staff are checking the company account for a transfer of exactly ${e} from ${payer}, and will confirm it, usually within a few working hours. This page changes when they do. Do not send it again.` };
+      return { headline: 'Checking your payment', detail: 'We\'ll confirm it within a few hours.' };
     case 'paid':
-      return { headline: done, detail: a.note || `Your transfer of ${r} is confirmed.` };
+      return { headline: done, detail: a.note || `${r} received.` };
     case 'review_required':
-      return { headline: 'We are checking this payment',
-        detail: a.note || `We received ${r}. EBUTECH staff are checking it and will contact you within one working day. Nothing is lost.` };
+      return { headline: 'We\'re checking this payment', detail: a.note || 'We\'ll contact you within one working day. Nothing is lost.' };
     case 'refund_pending':
-      return { headline: 'Your refund is on its way',
-        detail: `EBUTECH is returning ${naira((a.refund && a.refund.amountKobo) || a.receivedKobo)} to your bank.` };
+      return { headline: 'Refund on its way', detail: `${naira((a.refund && a.refund.amountKobo) || a.receivedKobo)} is being returned to your bank.` };
     case 'refunded':
       return { headline: 'Refunded',
-        detail: `${naira((a.refund && a.refund.amountKobo) || ((a.settlement || {}).refundedKobo) || a.receivedKobo)} has been returned to your bank.` };
+        detail: `${naira((a.refund && a.refund.amountKobo) || ((a.settlement || {}).refundedKobo) || a.receivedKobo)} returned to your bank.` };
     case 'expired':
       return manualOn
-        ? { headline: 'We have not received it yet',
-          detail: `EBUTECH has not found a transfer of ${e} from ${payer} in its account yet. If you have sent it, tap I have sent it and staff will look again. If you have not, send it now to the account below.` }
-        : { headline: 'We have not received it yet',
-          detail: `EBUTECH has not found a transfer of ${e} from ${payer} yet. If you sent it, tap I have sent it and staff will look again. If you have not, do not send it: online payment is back on, so pay from your ${what}.` };
+        ? { headline: 'Not received yet', detail: `Check it came from ${payer}, then tap I've sent it again.` }
+        : { headline: 'Not received yet', detail: 'Sent it? Tap I\'ve sent it again.' };
     case 'rejected':
     default:
-      if (a.error && a.error.code === 'BILL_PAID') {
-        return { headline: 'Already paid', detail: `This ${what} was paid another way, so there is nothing to send here.` };
-      }
-      return { headline: 'Nothing to pay', detail: `This ${what} can no longer be paid, so there is nothing to send here. If you sent money for it, contact EBUTECH with your bank receipt.` };
+      if (a.error && a.error.code === 'BILL_PAID') return { headline: 'Already paid', detail: 'Nothing to send.' };
+      return { headline: 'Nothing to pay', detail: 'Nothing to send.' };
   }
 }
 

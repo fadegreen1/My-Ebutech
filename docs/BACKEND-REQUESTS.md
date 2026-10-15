@@ -4729,7 +4729,10 @@ transfers); the operating manual is `docs/PAYMENTS-RUNBOOK.md` §10.
 mode** starts a manual payment (reference `EBUM-` + 12) for every signed-in
 client, not only the pilot list. `purpose: 'wallet'` answers 409
 `PAYSTACK_OFF`. A profile without a usable full name (two words) answers 409
-**`NAME_REQUIRED`**: send the client to their profile. The profile name is
+**`NAME_REQUIRED`**: send the client to the name step, one field on its own
+page (app `app/(client)/pay-name`, website `#/pay-name/<booking code or order
+number>`), which saves `fullName` with `PATCH /api/client/me` and starts the
+payment again. The profile name is
 **snapshotted** when the payment starts; editing the profile later changes
 nothing. Asking again returns the same payment (one per bill).
 
@@ -4794,6 +4797,31 @@ manual page: account, exact amount, description, the name rule, "I have sent
 it", the timeline), `app/(client)/payments.tsx` (history, from the account),
 checkout's "Bank transfer to EBUTECH", EBUPAY's top-up paused. The website
 mirrors all of it (`#/transfer/<ref>`, `#/payments`).
+
+### 6. Short words, and a flow (the owner's feedback)
+
+The first version put everything on one page: a paragraph about online
+payment being paused, the account, a how-to list, two blocks of small print.
+The owner found it confusing and asked, more than once, for fewer words and a
+flow. So, on both clients:
+
+1. **The booking or the order** shows one button, `Pay ₦X by bank transfer`
+   (on a booking the sticky bar carries it). Once started, one or two words
+   (`Checking your payment`) and `See payment`. No paragraph.
+2. **The name step**, only on `NAME_REQUIRED` (above).
+3. **Send it**: the server's `headline` (`Send ₦X`) and `detail` (one line:
+   from your own bank account, in the name X), one card (bank, account
+   number, account name, description; the number and the description copy),
+   and `I've sent it`. No timeline, no how-to list, no small print.
+4. **Where it is**: the `headline`, one line, the timeline, `Done`, and
+   `Contact EBUTECH` while staff are checking or holding it.
+
+**The server's words are short on purpose** (`utils/payments/attempts.js`
+`manualWordsFor`, and the notes in `utils/payments/manual.js`): a headline of
+four words at most and a detail of twelve, checked by
+`scripts/check-manual-payments.js`. Keep them that way; the clients draw them
+as they are and add nothing around them. Nothing in the contract changed:
+same fields, same routes, same states.
 
 
 ## NEW-41 — The payments core: verified, once, and held for a person when it does not fit ✅ BUILT (backend + website + app)
