@@ -7238,9 +7238,9 @@
     var cancelled = o.status === 'cancelled';
     var settled = o.status === 'delivered' || cancelled;
     h += '<div class="sp-ohead">' +
+      /* One row, as the app: where the order is, and its number. The big
+         title only repeated the word ("Cancelled", "Cancelled"). */
       '<div class="eyebrow' + (owed ? ' is-accent' : '') + '">' + esc(words.tag) + '</div>' +
-      '<h1 class="sp-title">' + esc(words.head) + '</h1>' +
-      '<p class="sp-lede">' + esc(words.line) + '</p>' +
       '<button type="button" class="code-copy sp-code" data-copy="' + esc(o.number) + '" aria-label="Copy order number">' +
         '<span>' + esc(o.number) + '</span>' + icon('i-copy') + '</button>' +
     '</div>';

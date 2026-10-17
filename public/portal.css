@@ -6915,7 +6915,13 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 
 [data-portal] .sp-mast,
-[data-portal] .sp-ohead { padding: 14px var(--sp-wrap-x) 22px; }
+[data-portal] .sp-ohead {
+  /* One row now (the status and the number), so it sits as close under the
+     header as the app's does, not with the old title's air around it. */
+  padding: 0 var(--sp-wrap-x) 4px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+[data-portal] .sp-ohead .eyebrow { margin: 0; }
 [data-portal] .sp-title {
   margin: 8px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; color: var(--text);
 }
@@ -7110,7 +7116,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .sp-orow-t.is-owed { color: var(--gold); }
 
 /* ── One order ──────────────────────────────────────────────────────────── */
-[data-portal] .sp-code { margin-top: 12px; }
+[data-portal] .sp-code { margin-top: 0; }
 [data-portal] .sp-notice {
   display: flex; align-items: flex-start; gap: 10px;
   margin: 0 var(--sp-wrap-x) 4px; padding: 14px; border-radius: var(--radius-md);
