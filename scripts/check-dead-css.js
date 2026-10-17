@@ -235,6 +235,15 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .sp-line.is-dead', 'a basket line for a product taken off sale'],
   ['[data-portal] .sp-problem', 'a basket line the server refuses'],
   ['[data-portal] .sp-err', 'a quote or an order the server refuses'],
+  /* An order's journey: the sweep's orders are shipped and unpaid, so the
+     delivered and cancelled cards, and a step opened by a tap, are states it
+     does not reach. The app repo's check-order-journey.js executes the
+     website's orderJourney for both. */
+  ['[data-portal] .oj-hero.is-good .oj-hero-mark', 'a delivered order (stub /__shop/delivered)'],
+  ['[data-portal] .oj-hero.is-ended .oj-hero-mark', 'a cancelled order'],
+  ['[data-portal] .oj-row.is-open .oj-chev', 'after a tap on a step'],
+  ['[data-portal] .oj-spine::before', 'pseudo-element'],
+  ['[data-portal] .oj-row.is-last .oj-spine::before', 'pseudo-element'],
   ['[data-portal] .prompt:hover', 'hover state'],
   ['[data-portal] .chat-input:focus', 'focus state'],
   ['[data-portal] .tab:hover', 'hover state'],

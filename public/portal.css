@@ -6942,6 +6942,66 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .sp-img img.is-in { opacity: 1; }
 [data-portal] .sp-thumb { width: 72px; height: 72px; flex: 0 0 auto; border-radius: var(--radius-md); }
+/* ── AN ORDER: what was bought, on top, each a card into its product ───────
+   (account-page.js viewOrder, the app's order screen). */
+[data-portal] .sp-ocards { padding: 18px var(--sp-wrap-x) 0; display: flex; flex-direction: column; gap: 10px; }
+[data-portal] .sp-ocard {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px; text-align: left;
+  background: var(--s-raised); border: 1px solid var(--e-line); border-radius: var(--radius-lg);
+  box-shadow: var(--lift-raised); font-family: inherit; color: var(--text); cursor: pointer;
+}
+[data-portal] .sp-ocard > svg { width: 18px; height: 18px; color: var(--n200); flex: 0 0 auto; }
+[data-portal] .sp-ocard-img { width: 64px; height: 64px; }
+[data-portal] .sp-ocard-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+[data-portal] .sp-ocard-n { font-size: 15.5px; font-weight: 800; }
+[data-portal] .sp-ocard-p { margin-top: 3px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-portal] .sp-ocard-q { margin-top: 2px; font-size: 13px; color: var(--n300); font-variant-numeric: tabular-nums; }
+
+/* ── AN ORDER'S JOURNEY (the app's OrderJourney) ─────────────────────────
+   The step it is at as a card (gold while moving, green once delivered,
+   quiet once cancelled); the steps behind it with a check in a green ring,
+   joined by a short vertical stem (it joins marks, it divides nothing). A
+   tap opens a step's words. Space between rows, never a rule. */
+[data-portal] .oj { margin-top: 14px; }
+[data-portal] .oj-hero {
+  display: flex; align-items: flex-start; gap: 14px; padding: 16px;
+  background: var(--s-raised); border: 1px solid var(--e-line); border-radius: var(--radius-lg);
+}
+[data-portal] .oj-hero.is-live { background: var(--gold-wash); }
+[data-portal] .oj-hero-mark {
+  width: 48px; height: 48px; flex: 0 0 auto; border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gold-fill); color: var(--on-gold);
+}
+[data-portal] .oj-hero.is-good .oj-hero-mark { background: var(--success); color: var(--bg); }
+[data-portal] .oj-hero.is-ended .oj-hero-mark { background: var(--n200); color: var(--bg); }
+[data-portal] .oj-hero-mark svg { width: 22px; height: 22px; }
+[data-portal] .oj-body { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+[data-portal] .oj-hero-t { font-size: 18px; font-weight: 800; color: var(--text); }
+[data-portal] .oj-time { margin-top: 3px; font-size: 13px; color: var(--n300); font-variant-numeric: tabular-nums; }
+[data-portal] .oj-line { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--n400); }
+[data-portal] .oj-row {
+  display: flex; align-items: stretch; gap: 14px; width: 100%; padding: 0 0 0 6px;
+  background: none; border: 0; font-family: inherit; color: var(--text); cursor: pointer;
+}
+[data-portal] .oj-spine { position: relative; width: 36px; flex: 0 0 auto; display: flex; justify-content: center; }
+[data-portal] .oj-spine::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
+  background: var(--success-bg);
+}
+[data-portal] .oj-row.is-last .oj-spine::before { bottom: auto; height: 38px; }
+[data-portal] .oj-mark {
+  position: relative; margin-top: 20px; width: 36px; height: 36px; border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--success); background: var(--success-bg); color: var(--success);
+}
+[data-portal] .oj-mark svg { width: 16px; height: 16px; }
+[data-portal] .oj-row .oj-body { padding: 22px 0 6px; }
+[data-portal] .oj-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+[data-portal] .oj-title { font-size: 15.5px; font-weight: 700; }
+[data-portal] .oj-chev { width: 17px; height: 17px; color: var(--n200); transform: rotate(90deg); transition: transform var(--motion-control) ease; }
+[data-portal] .oj-row.is-open .oj-chev { transform: rotate(-90deg); }
+
 [data-portal] .sp-thumb.is-sm { width: 56px; height: 56px; }
 
 /* ── The catalogue ──────────────────────────────────────────────────────── */
@@ -7134,10 +7194,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .sp-owe-l { font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--gold); }
 [data-portal] .sp-owe-v { margin-top: -4px; font-size: 34px; font-weight: 800; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 [data-portal] .sp-owe-h { margin-top: -6px; margin-bottom: 6px; font-size: 13.5px; color: var(--n300); }
-[data-portal] .sp-items { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
-[data-portal] .sp-item { display: flex; align-items: center; gap: 12px; }
-[data-portal] .sp-item-b { flex: 1 1 auto; min-width: 0; }
-[data-portal] .sp-paidby { margin: 10px 0 0; font-size: 13px; color: var(--n300); }
 [data-portal] .sp-addr-n { margin-top: 10px; font-size: 15.5px; font-weight: 800; }
 [data-portal] .sp-addr { margin-top: 2px; font-size: 14px; line-height: 1.5; color: var(--n400); }
 [data-portal] .sp-addr-note { margin-top: 6px; font-size: 13.5px; font-style: italic; color: var(--n300); }

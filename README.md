@@ -1913,6 +1913,14 @@ another, once per visit. `scripts/check-shop-public.js` proves the guest flow.
 - Every order move is recorded with who made it; a paid order also emails
   `ADMIN_EMAIL`.
 
+**An order's page** (`viewOrder` in `public/account-page.js`) opens with the
+products, each a link to the product, then **Progress**: the step the order is
+at as a card, every step behind it newest first with a check, a tap for its
+words. `orderJourney` builds it from the order as the API already returns it
+(no API change), word for word the app's `src/orderJourney.ts`; the app repo's
+`scripts/check-order-journey.js` executes both and requires them equal. The
+account stub's `/__shop/delivered` moves the sample order to delivered.
+
 `node scripts/check-shop.js` runs the pricing, the lifecycle, the settlement
 and the rules with no database. The account stub serves the shop with two
 development sample products (placeholders, not real figures).

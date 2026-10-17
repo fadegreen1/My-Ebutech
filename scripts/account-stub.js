@@ -958,6 +958,14 @@ app.all('/__shop/:state/:arg?', (q, r) => {
       history: [{ status: 'pending_payment', at: new Date().toISOString(), note: 'Order placed' }] });
     ORDERS.unshift(o);
   }
+  // The seeded order delivered, for the journey's finished state.
+  if (s === 'delivered') {
+    const o = findOrder('EBS-7QK2MD');
+    if (o && o.status !== 'delivered') {
+      o.status = 'delivered';
+      o.history.push({ status: 'delivered', at: '2026-10-06T13:20:00.000Z', note: '' });
+    }
+  }
   if (s === 'closed') SHOP_OPEN = false;
   if (s === 'open') SHOP_OPEN = true;
   if (s === 'empty') PRODUCTS.forEach((p) => { p.active = false; });

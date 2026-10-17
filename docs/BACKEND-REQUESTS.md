@@ -4754,6 +4754,14 @@ name field. **`POST /api/client/auth/register` is unchanged and stays lenient**
   `express`, `body-parser`, `qs`, `morgan`, `nodemailer` 9.1.1).
   **Still open: `nodemailer` 10** (an advisory up to 10.0.8) needs Node 20+;
   confirm Render's Node version before raising it.
+- **An order's Progress (no API change).** The order page, app and website,
+  opens with the products (each a tap to the product), then the step the
+  order is at as a card, then every step behind it newest first with a check
+  and a tap for its words. Both build it from fields the order already
+  carries: `status`, `history`, `trackingNote`, `delivery`, `payment.channel`.
+  Staff notes on `history` entries now reach the client (the system's own
+  "Order placed" / "Paid" notes are hidden), so write them for the client.
+  The app's `scripts/check-order-journey.js` executes both builders.
 
 ## NEW-42 — Paystack off/on, the company account, and bank transfers confirmed by hand ✅ BUILT (backend + website + app)
 

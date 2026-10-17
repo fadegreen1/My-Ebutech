@@ -6605,10 +6605,60 @@
     delivered: { tag: 'Delivered', head: 'Delivered', line: 'Your order was delivered. Enjoy it.' },
     cancelled: { tag: 'Cancelled', head: 'Cancelled', line: 'This order was cancelled.' },
   };
-  var ORDER_STEPS = [
-    ['pending_payment', 'Order placed'], ['paid', 'Paid'], ['processing', 'Being packed'],
-    ['shipped', 'On its way'], ['delivered', 'Delivered'],
-  ];
+  /* ── AN ORDER'S JOURNEY, word for word the app's src/orderJourney.ts ────
+     Only the steps that happened, newest first; the first is the card on
+     top. scripts/check-order-journey.js (app repo) holds the words equal. */
+  var OJ_STEPS = [['pending_payment', 'Order placed'], ['paid', 'Payment received'],
+    ['processing', 'Being packed'], ['shipped', 'On its way'], ['delivered', 'Delivered']];
+  var OJ_ICON = { pending_payment: 'i-receipt', paid: 'i-card', processing: 'i-box', shipped: 'i-truck',
+    delivered: 'i-tick', cancelled: 'i-close' };
+  var OJ_SYSTEM_NOTES = /^(order placed|paid|paid from ebupay)$/i;
+  var OJ_STAFF_SUFFIX = /(^|\.\s*)Paid order: refund by hand\.?$/i;
+  function ojPaidBy(c) {
+    return c === 'ebupay' ? 'From EBUPAY.' : c === 'bank_transfer_manual' ? 'By bank transfer to EBUTECH.'
+      : (c === 'bank_transfer' || c === 'bank') ? 'By bank transfer.' : c === 'ussd' ? 'By USSD.'
+        : c === 'card' ? 'By card.' : 'Through Paystack.';
+  }
+  function ojWhen(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' +
+      d.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  function orderJourney(o) {
+    var hist = o.history || [];
+    var last = function (k) { for (var i = hist.length - 1; i >= 0; i -= 1) if (hist[i].status === k) return hist[i]; return null; };
+    var staff = function (k) { var x = last(k); var t = String((x && x.note) || '').trim(); return t && !OJ_SYSTEM_NOTES.test(t) ? t : ''; };
+    var count = (o.items || []).reduce(function (t, l) { return t + (Number(l.qty) || 0); }, 0);
+    var linesFor = function (k) {
+      if (k === 'pending_payment') return [count + ' item' + (count === 1 ? '' : 's') + ', ' + naira(o.totalNaira) + '.'];
+      if (k === 'paid') return [naira(o.totalNaira) + ' received.', ojPaidBy(o.payment && o.payment.channel)];
+      if (k === 'processing') return [staff('processing') || 'We\'re packing it.'];
+      if (k === 'shipped') return [String(o.trackingNote || '').trim() || staff('shipped') || 'On its way to you.'];
+      if (k === 'delivered') {
+        var dl = o.delivery || {};
+        var where = [dl.address, dl.state].filter(Boolean).join(', ');
+        return [where ? 'To ' + where + '.' : 'Delivered.'].concat(staff('delivered') ? [staff('delivered')] : []);
+      }
+      if (k === 'cancelled') { var c = last('cancelled'); return [String((c && c.note) || '').replace(OJ_STAFF_SUFFIX, '$1').trim() || 'This order was cancelled.']; }
+      return [];
+    };
+    var atOf = function (k) { var x = last(k); return (x && x.at) || (k === 'pending_payment' ? o.createdAt || null : null); };
+    var reached;
+    if (o.status === 'cancelled') {
+      reached = OJ_STEPS.filter(function (x) { return x[0] === 'pending_payment' || last(x[0]); }).map(function (x) { return x[0]; });
+      reached.push('cancelled');
+    } else {
+      var idx = 0;
+      OJ_STEPS.forEach(function (x, i) { if (x[0] === o.status) idx = i; });
+      reached = OJ_STEPS.slice(0, idx + 1).map(function (x) { return x[0]; });
+    }
+    var titleOf = function (k) { if (k === 'cancelled') return 'Cancelled'; return OJ_STEPS.filter(function (x) { return x[0] === k; })[0][1]; };
+    var entries = reached.map(function (k) { return { key: k, title: titleOf(k), at: atOf(k), tone: 'done', lines: linesFor(k) }; }).reverse();
+    var hero = Object.assign({}, entries[0]);
+    hero.tone = o.status === 'delivered' ? 'good' : o.status === 'cancelled' ? 'ended' : 'live';
+    return { hero: hero, rest: entries.slice(1) };
+  }
 
   state.shop = {
     products: null, productsError: null, bySlug: {}, productError: {},
@@ -7235,8 +7285,6 @@
 
     var words = ORDER_WORDS[o.status] || ORDER_WORDS.pending_payment;
     var owed = o.status === 'pending_payment';
-    var cancelled = o.status === 'cancelled';
-    var settled = o.status === 'delivered' || cancelled;
     h += '<div class="sp-ohead">' +
       /* One row, as the app: where the order is, and its number. The big
          title only repeated the word ("Cancelled", "Cancelled"). */
@@ -7250,6 +7298,17 @@
       h += '<div class="sp-notice ' + (note.ok ? 'is-ok' : 'is-bad') + '">' +
         icon(note.ok ? 'i-tick' : 'i-flag') + '<span>' + esc(note.message) + '</span></div>';
     }
+
+    /* What was bought, on top: each one a card that opens its product. */
+    h += '<div class="sp-ocards">' + o.items.map(function (l) {
+      return '<button type="button" class="sp-ocard" data-product="' + esc(l.slug) + '" aria-label="' +
+          esc(l.name + ', ' + naira(l.unitNaira) + ', quantity ' + l.qty + '. Open the product') + '">' +
+        shopImg(l.image, 'sp-thumb sp-ocard-img') +
+        '<span class="sp-ocard-b"><span class="sp-ocard-n">' + esc(l.name) + '</span>' +
+          '<span class="sp-ocard-p">' + esc(naira(l.unitNaira)) + '</span>' +
+          '<span class="sp-ocard-q">' + esc('Qty: ' + l.qty) + '</span></span>' +
+        icon('i-chev') + '</button>';
+    }).join('') + '</div>';
 
     var oManual = !!(o.payment && o.payment.method === 'manual');
     var oLive = !!(o.payment && manualLive(o.payment.manualPayment));
@@ -7288,57 +7347,36 @@
       '</div>';
     }
 
-    /* The journey, in the booking's ledger: each step with the time it
-       happened, from the order's own history. */
-    var at = function (st) {
-      var hs = (o.history || []).filter(function (x) { return x.status === st; });
-      return hs.length ? hs[hs.length - 1] : null;
-    };
-    var steps = ORDER_STEPS.map(function (x) {
-      var hh = at(x[0]);
-      return { label: x[1], time: hh ? dayClock(hh.at) : '',
-        note: x[0] === 'shipped' && o.trackingNote ? o.trackingNote : '' };
-    });
-    var idx = 0;
-    ORDER_STEPS.forEach(function (x, i) { if (x[0] === o.status) idx = i; });
-    if (cancelled) {
-      var reached = ORDER_STEPS.filter(function (x) { return at(x[0]); }).length;
-      var c = at('cancelled');
-      steps = steps.slice(0, Math.max(1, reached)).concat([{ label: 'Cancelled',
-        time: c ? dayClock(c.at) : '', note: c && c.note ? c.note : '' }]);
-      idx = steps.length - 1;
-    }
-    h += '<div class="sp-sec sp-pad"><div class="eyebrow">Progress</div><div class="tl" style="margin-top:12px">' +
-      steps.map(function (st, i) {
-        var done = i < idx, now = i === idx;
-        var end = now && settled;
-        return '<div class="tl-row' + (done || end ? ' is-done' : '') + (now && !settled ? ' is-now' : '') + '">' +
-          '<span class="tl-spine"><span class="tl-stem' + (i === 0 ? ' is-hidden' : '') + ((done || now) ? ' is-on' : '') + '"></span>' +
-            '<span class="tl-mark"></span>' +
-            '<span class="tl-stem' + (i === steps.length - 1 ? ' is-hidden' : '') + (done ? ' is-on' : '') + '"></span></span>' +
-          '<span class="tl-body"><span class="tl-labelrow"><span class="tl-label">' + esc(st.label) + '</span>' +
-            (now && o.status === 'shipped' ? '<span class="dot"></span>' : '') + '</span>' +
-            (st.note ? '<span class="tl-note">' + esc(st.note) + '</span>' : '') + '</span>' +
-          (st.time ? '<span class="tl-time">' + esc(st.time) + '</span>' : '') +
-        '</div>';
+    /* THE JOURNEY (the app's OrderJourney, the same entries as
+       src/orderJourney.ts): the step it is at as a card, every step behind
+       it newest first with a check, a tap for its details. */
+    var jr = orderJourney(o);
+    var heroTone = jr.hero.tone;
+    h += '<div class="sp-sec sp-pad"><div class="eyebrow">Progress</div><div class="oj">' +
+      '<div class="oj-hero is-' + heroTone + '">' +
+        '<span class="oj-hero-mark">' + icon(OJ_ICON[jr.hero.key] || 'i-clock') + '</span>' +
+        '<span class="oj-body"><span class="oj-hero-t">' + esc(jr.hero.title) + '</span>' +
+          (jr.hero.at ? '<span class="oj-time">' + esc(ojWhen(jr.hero.at)) + '</span>' : '') +
+          jr.hero.lines.map(function (l) { return '<span class="oj-line">' + esc(l) + '</span>'; }).join('') +
+        '</span></div>' +
+      jr.rest.map(function (e, i) {
+        var open = s.ojOpen === n + ':' + e.key;
+        return '<button type="button" class="oj-row' + (open ? ' is-open' : '') + (i === jr.rest.length - 1 ? ' is-last' : '') + '"' +
+            ' data-oj="' + esc(e.key) + '" aria-expanded="' + open + '">' +
+          '<span class="oj-spine"><span class="oj-mark">' + icon('i-tick') + '</span></span>' +
+          '<span class="oj-body"><span class="oj-title-row"><span class="oj-title">' + esc(e.title) + '</span>' +
+            icon('i-chev', 'oj-chev') + '</span>' +
+            (e.at ? '<span class="oj-time">' + esc(ojWhen(e.at)) + '</span>' : '') +
+            (open ? e.lines.map(function (l) { return '<span class="oj-line">' + esc(l) + '</span>'; }).join('') : '') +
+          '</span></button>';
       }).join('') + '</div></div>';
 
-    h += '<div class="sp-sec sp-pad"><div class="eyebrow">Items</div><div class="sp-items">' +
-      o.items.map(function (l) {
-        return '<div class="sp-item">' + shopImg(l.image, 'sp-thumb is-sm') +
-          '<div class="sp-item-b"><div class="sp-line-n">' + esc(l.name) + '</div>' +
-          '<div class="sp-line-u">' + esc(l.qty + ' × ' + naira(l.unitNaira)) + '</div></div>' +
-          '<div class="sp-line-t">' + esc(naira(l.lineNaira)) + '</div></div>';
-      }).join('') + '</div>' +
-      '<div style="margin-top:10px">' +
+    h += '<div class="sp-sec sp-pad"><div class="eyebrow">Summary</div>' +
+      '<div style="margin-top:6px">' +
         moneyRow('Items', naira(o.subtotalNaira)) +
         moneyRow('Delivery', o.deliveryNaira ? naira(o.deliveryNaira) : 'Free') +
         moneyRow(owed ? 'Total' : 'Total paid', naira(o.totalNaira), null, true) +
-      '</div>' +
-      (o.payment && o.payment.status === 'paid'
-        ? '<p class="sp-paidby">' + esc((o.payment.channel === 'ebupay' ? 'Paid from EBUPAY' : 'Paid through Paystack') +
-          (o.payment.paidAt ? ' on ' + dayClock(o.payment.paidAt) : '')) + '</p>' : '') +
-    '</div>';
+      '</div></div>';
 
     var d = o.delivery || {};
     h += '<div class="sp-sec sp-pad"><div class="eyebrow">Deliver to</div>' +
@@ -8783,6 +8821,13 @@
     if (backEl) { goBack(backEl.dataset.back); return; }
 
     /* ── THE SHOP ─────────────────────────────────────────────────────── */
+    var ojRow = t.closest('[data-oj]');
+    if (ojRow) {
+      var ojKey = state.param + ':' + ojRow.dataset.oj;
+      state.shop.ojOpen = state.shop.ojOpen === ojKey ? null : ojKey;
+      render();
+      return;
+    }
     var spProduct = t.closest('[data-product]');
     if (spProduct) { go('product', spProduct.dataset.product); return; }
     var spOrder = t.closest('[data-order]');
