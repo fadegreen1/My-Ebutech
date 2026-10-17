@@ -4754,6 +4754,12 @@ name field. **`POST /api/client/auth/register` is unchanged and stays lenient**
   `express`, `body-parser`, `qs`, `morgan`, `nodemailer` 9.1.1).
   **Still open: `nodemailer` 10** (an advisory up to 10.0.8) needs Node 20+;
   confirm Render's Node version before raising it.
+- **Narrow screens (no API change).** Under 360px (an iPhone on Display Zoom,
+  or Safari's page zoom turned up) the web account stacks what sits beside a
+  label under it: the live rows' status, the EBUPAY prompt's action, the
+  guest shop's top bar and the basket bar stay on one line. The Services grid
+  no longer runs 2px off a 320px screen. The app does the same, and also caps
+  the phone's text size (its `src/text.tsx`).
 - **An order's Progress (no API change).** The order page, app and website,
   opens with the products (each a tap to the product), then the step the
   order is at as a card, then every step behind it newest first with a check

@@ -3971,8 +3971,11 @@ button.pill:hover { border-color: var(--gold-line); }
 /* TILES, NOT A RULED GRID, the way the app's Browse draws them: each
    category its own rounded object in the gutter, with air between. The grid
    of hairlines it replaces was four long lines on a phone. */
+/* minmax(0, 1fr): a plain 1fr will not go below its longest word, so on a
+   320px screen (an iPhone on Display Zoom) "Electrical" pushed the grid 2px
+   past the edge and the page scrolled sideways. */
 [data-portal] .cats {
-  display: grid; grid-template-columns: repeat(2, 1fr);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px; padding: 0 var(--sp-wrap-x); background: none;
   border: 0;
 }
@@ -3981,7 +3984,7 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 14px;
   background: var(--s-raised); text-align: left;
   border: 1px solid var(--e-line); border-radius: var(--radius-lg);
-  font-family: inherit; color: var(--text); cursor: pointer; min-height: 62px;
+  font-family: inherit; color: var(--text); cursor: pointer; min-height: 62px; min-width: 0;
 }
 [data-portal] .cat:hover { background: var(--fill-1); }
 [data-portal] .cat-ic {
@@ -3990,7 +3993,7 @@ button.pill:hover { border-color: var(--gold-line); }
   background: var(--fill-2); color: var(--n500); border-radius: var(--radius-sm);
 }
 [data-portal] .cat-ic svg { width: 18px; height: 18px; }
-[data-portal] .cat-t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; min-width: 0; }
+[data-portal] .cat-t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: break-word; }
 
 /* The search box that opens Book a service.
  *
@@ -4838,7 +4841,7 @@ button.pill:hover { border-color: var(--gold-line); }
      Order matters and they are all the same specificity: put the left rule
      back on every odd tile (the two-column rule above took it off) before
      taking it off the first of each three. */
-  [data-portal] .cats { grid-template-columns: repeat(3, 1fr); }
+  [data-portal] .cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   [data-portal] .cat:nth-child(-n+3) { border-top: 0; }
   [data-portal] .cat:nth-child(2n+1) { border-left: 1px solid var(--hair); }
   [data-portal] .cat:nth-child(3n+1) { border-left: 0; }
@@ -7561,3 +7564,26 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .pay-ticks { display: flex; gap: 4px; flex: 1; max-width: 120px; }
 [data-portal] .pay-tick { flex: 1; height: 3px; background: var(--s-sunken); }
 [data-portal] .pay-tick.is-on { background: var(--gold-fill); }
+
+/* ── NARROW SCREENS: under 360px ─────────────────────────────────────────
+   An iPhone on Display Zoom (Larger Text), or Safari's page zoom turned up,
+   gives the page about 320px. The app does the same thing at the same width
+   (src/text.tsx, useNarrow): what sits BESIDE a label goes UNDER it, so the
+   label keeps its words instead of "Fan r…". */
+@media (max-width: 359px) {
+  [data-portal] .lrow { flex-wrap: wrap; row-gap: 8px; }
+  [data-portal] .lrow .row-body { flex: 1 1 calc(100% - 56px); }
+  [data-portal] .lrow-n { white-space: normal; }
+  [data-portal] .lrow .tag { margin-left: 56px; }
+
+  [data-portal] .hp-main { flex-wrap: wrap; row-gap: 6px; }
+  [data-portal] .hp-body { flex: 1 1 calc(100% - 49px); }
+  [data-portal] .hp-title { white-space: normal; }
+  [data-portal] .hp-cta { margin-left: 49px; }
+
+  [data-portal] .topbar-link { padding: 0 6px; white-space: nowrap; }
+  [data-portal] .topbar-join { padding: 8px 12px; white-space: nowrap; }
+
+  [data-portal] .sp-step-b { width: 40px; }
+  [data-portal] .sp-add { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+}
