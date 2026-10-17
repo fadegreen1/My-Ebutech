@@ -822,7 +822,7 @@ const findOrder = (n) => ORDERS.filter((o) => o.number === String(n || '').toUpp
 /* OPEN in the stub, so the screens can be driven end to end; /__shop/closed
    shows what a client sees before the admin has switched ordering on. */
 let SHOP_OPEN = true;
-app.get('/api/shop/products', (q, r) => r.json({ status: 'success', checkoutOpen: SHOP_OPEN,
+app.get('/api/shop/products', (q, r) => r.json({ status: 'success', checkoutOpen: SHOP_OPEN, payments: PAY_MODE,
   data: PRODUCTS.filter((p) => p.active).map((p) => pv(p, q)) }));
 /* The offer card's feed, as shopController.promo: on offer, on sale, not sold
    out, and nothing at all while the shop is closed. OFF in the stub until
@@ -835,7 +835,7 @@ app.get('/api/shop/promo', (q, r) => {
 app.get('/api/shop/products/:slug', (q, r) => {
   const p = PRODUCTS.filter((x) => x.slug === q.params.slug && x.active)[0];
   if (!p) return r.status(404).json({ status: 'fail', message: 'We could not find that product.' });
-  r.json({ status: 'success', checkoutOpen: SHOP_OPEN, data: pv(p, q) });
+  r.json({ status: 'success', checkoutOpen: SHOP_OPEN, payments: PAY_MODE, data: pv(p, q) });
 });
 app.post('/api/shop/quote', (q, r) => r.json({ status: 'success',
   data: Object.assign(shopPricing.priceBasket((q.body && q.body.items) || [], PRODUCTS), { checkoutOpen: SHOP_OPEN }) }));
@@ -1639,6 +1639,12 @@ app.all('/__reset', (q, r) => {
 
 app.get('/account', (q, r) => r.render('pages/account', {
   title: 'Your account', desc: '', active: 'account',
+}));
+/* The public shop, as app.js's route: a GUEST unless ?signedin=1 (the stub
+   has no session to read, so the query stands in for the cjwt cookie). */
+app.get(require('../utils/siteConfig').LINKS.shop, (q, r) => r.render('pages/account', {
+  title: 'Shop | EBUTECH', desc: '', active: 'shop', mode: 'personal',
+  noindex: q.query.signedin === '1', guest: q.query.signedin !== '1',
 }));
 // The public tracker. Locals mirror app.js's /track route — a stub that renders
 // with different locals is measuring a page that does not exist in production.

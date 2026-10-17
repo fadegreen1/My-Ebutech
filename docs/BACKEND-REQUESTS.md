@@ -39,6 +39,7 @@
 | **NEW-40** | **Status on its own page, Shop above Browse, the EBUPAY prompt fix: no API change** | ✅ done | ✅ wired |
 | **NEW-41** | **The payments core: `client.features` pilot gate, nine transfer states, money held for review, durable webhook** | ✅ built | ✅ wired |
 | **NEW-42** | **Paystack off/on, the verified company account, bank transfers confirmed by hand: `features.payments`, `payment.manual`, `POST /transfers/:ref/sent`, `GET /transfers`, `timeline`** | ✅ built | ✅ wired |
+| **NEW-43** | **The public shop (`/shop`, `links.shop`), `payments` on the public catalogue, the main site's shop card, real names at sign-up** | ✅ built | ✅ wired |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -4690,6 +4691,69 @@ races the lapse sweep re-holds its units; a webhook replay, a forged
 signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
 
+
+## NEW-43 — The shop is open to guests, a shop card on the main site, real names at sign-up ✅ BUILT (backend + website + app)
+
+The owner asked for four things: the shop visible without signing in (signing
+in only to buy), Shop in the main site's menu, a popup on the main site
+showing the products one after another, and sign-up urging the real name.
+
+### 1. The public shop: `/shop` (`siteConfig.LINKS.shop`, `links.shop`)
+
+- **`GET /shop`** renders the web account's shell in **guest mode** for
+  somebody not signed in: the shop, a product and the basket, with Sign in
+  and Create account where the tabs and the bell would be. No tabs, no bell
+  and nothing else of the account is SENT. A signed-in client who lands there
+  is moved to `/account#/shop` (same `#/product/<slug>`) by the page.
+- `/account` stays gated (`requireClientPage`). The server cannot see
+  `#/shop`, so a guest who opens `/account#/shop` reaches the sign-in page
+  with the hash still on the address, and the sign-in page forwards them to
+  `/shop#/shop`. Any other account screen (`#/order/EBS-…`) is now carried
+  through sign-in instead of being lost.
+- A guest calls only public endpoints (the catalogue and the quote); the
+  basket stays in the browser and joins the account's basket after signing
+  in. "Sign in to check out" returns them to `/account#/checkout`.
+- `scripts/check-shop-public.js` proves all of it in a browser.
+
+### 2. `payments` on the public catalogue
+
+`GET /api/shop/products` and `GET /api/shop/products/:slug` now include
+**`payments: 'paystack' | 'manual' | 'none'`** beside `checkoutOpen`: how
+orders are paid right now (utils/paymentMode.js). The guest shop has no
+`client.features` to read it from and must not promise a card while Paystack
+is off. Never the account itself. The app may read it; nothing requires it.
+
+### 3. The shop card on the main site (`public/shop-popup.js`)
+
+Products one after another in random order (photo, name, price, "See specs"
+into `/shop#/product/<slug>`), from the public catalogue. Only buyable
+products, only while `checkoutOpen`. Once per visit, quiet for a day after it
+is closed or used, never on a form or a legal page (an allow-list in
+`views/partials/footer.ejs`), and on a phone only after the visitor scrolls
+past the hero. Shop is also on the main site's bar and menu (`LINKS.shop`).
+
+### 4. Real names at sign-up
+
+The app's sign-up and the website's create-account now ask for the full name
+(two names), captioned "Use your real name, as your bank shows it." (a bank
+transfer to EBUTECH is matched to it). The same caption is on the profile's
+name field. **`POST /api/client/auth/register` is unchanged and stays lenient**
+(`fullName` optional) so older app builds keep working; the forms ask.
+
+### 5. Smaller things the app can see
+
+- **Place order leaves the shop in one move** (app `src/leaveFlow.ts`, web
+  `history.replaceState`): no more "Your basket is empty" flash before the
+  payment page, and Back from the payment is the order.
+- **Paystack back on**: a booking billed while it was off gets a Paystack
+  checkout even if it predates a now-required field (the checkout save
+  validates only the payment). Proved in `check-manual-payments.js`.
+- **Security**: the website's sign-in page refused `//host` but not `/\host`
+  (an open redirect: browsers read it as another site); fixed. Production
+  dependencies patched within their ranges (`proxy-addr`, `compression`,
+  `express`, `body-parser`, `qs`, `morgan`, `nodemailer` 9.1.1).
+  **Still open: `nodemailer` 10** (an advisory up to 10.0.8) needs Node 20+;
+  confirm Render's Node version before raising it.
 
 ## NEW-42 — Paystack off/on, the company account, and bank transfers confirmed by hand ✅ BUILT (backend + website + app)
 

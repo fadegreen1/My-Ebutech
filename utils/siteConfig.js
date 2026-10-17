@@ -88,6 +88,11 @@ const LINKS = {
      it lives here. */
   accountShop: '/account#/shop',
   accountOrder: '/account#/order/',
+  /* THE PUBLIC SHOP: the same web app shop, open to somebody who has not
+     signed in (browse, a product, the basket). Placing an order asks them to
+     sign in or create an account first. The main site's menu links here, and
+     a guest who opens accountShop is forwarded here from the sign-in page. */
+  shop: '/shop',
   /* The admin dashboard's payments review, where a payment that needs a
      person is resolved. The payments alert email links here (Rule 1). */
   adminPaymentsReview: '/admin/dashboard#payments',

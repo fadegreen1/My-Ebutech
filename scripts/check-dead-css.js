@@ -558,6 +558,9 @@ function scopedSelectors(cssText) {
     await knob('/__manual/confirm');
     await visit('#/transfer/' + mref);                                     // Paid
   }
+  /* The public shop for a guest (/shop, app.js): its top bar's Sign in and
+     Create account. */
+  await visit('/shop');
   /* The name step (#/pay-name), refusing one word: its error line. */
   await visit('#/pay-name/EBU-BILL01', async () => {
     await page.fill('#pnName', 'Ada').catch(() => {});

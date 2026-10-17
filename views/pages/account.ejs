@@ -105,7 +105,14 @@
   </defs>
 </svg>
 
-<div class="app">
+<%# GUEST MODE (/shop for somebody not signed in, app.js): the shop and
+    nothing else of the account. No tabs and no bell are SENT, not just
+    hidden; the links the page needs come from siteConfig.LINKS (rule 1). %>
+<% var guest = typeof locals.guest !== 'undefined' && locals.guest === true; %>
+<div class="app<%= guest ? ' is-guest' : '' %>"<% if (guest) { %> data-guest="1"<% } %>
+  data-link-login="<%= LINKS.login %>" data-link-create="<%= LINKS.createAccount %>"
+  data-link-account="<%= LINKS.account %>" data-link-shop="<%= LINKS.shop %>" data-link-home="<%= LINKS.home %>">
+  <% if (!guest) { %>
   <nav class="tabs" role="tablist" aria-label="Account sections">
     <button class="rail-toggle" id="railBtn" type="button" aria-label="Collapse the menu" aria-expanded="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-panel" /></svg>
@@ -144,6 +151,7 @@
       <span>Account</span>
     </button>
   </nav>
+  <% } %>
 
   <div class="shell">
     <header class="topbar">
@@ -163,10 +171,16 @@
 
             The bell stays because it is the only way to reach notifications;
             nothing else on any screen offers them. %>
+        <% if (guest) { %>
+        <%# The hrefs carry the page the guest is on, set by account-page.js. %>
+        <a class="topbar-link" id="guestSignIn" href="<%= LINKS.login %>">Sign in</a>
+        <a class="btn btn-auto topbar-join" id="guestJoin" href="<%= LINKS.createAccount %>">Create account</a>
+        <% } else { %>
         <button class="icon-btn bell" id="bellBtn" type="button" aria-label="Notifications">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bell" /></svg>
           <span class="bell-badge" id="bellBadge" hidden></span>
         </button>
+        <% } %>
         <%# The theme button is gone: the customer account is one designed dark
             surface now (see the account gloss layer in portal.css), so there is
             nothing for it to switch to. A control that does nothing is worse

@@ -4603,3 +4603,82 @@ body.account-app [hidden],
   .track-adj-acts .btn { flex: 1 1 100%; }
   .track-est-amt { font-size: 20px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   THE EBUTECH SHOP CARD (public/shop-popup.js)
+   Products one after another at the bottom of the main site: a photo on a
+   dark ground (the product shots are drawn for one), the name, the price,
+   and "See specs" into the public shop. A card, not a wall: bottom right on
+   a laptop, the width of the phone less its gutters on a phone.
+   ═══════════════════════════════════════════════════════════════════ */
+.shop-pop {
+  position: fixed; z-index: 1090; /* under the scroll banner (1100) */
+  right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+  width: min(340px, calc(100vw - 32px));
+  background: var(--white); color: var(--dark);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  transform: translateY(calc(100% + 32px)); opacity: 0;
+  transition: transform .5s cubic-bezier(0.16, 1, 0.3, 1), opacity .3s ease;
+}
+.shop-pop.is-up { transform: none; opacity: 1; }
+.shop-pop-x {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  width: 32px; height: 32px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(17, 17, 17, 0.55); color: var(--white);
+}
+.shop-pop-x:hover { background: rgba(17, 17, 17, 0.75); }
+.shop-pop-media { background: var(--dark); aspect-ratio: 16 / 10; overflow: hidden; }
+.shop-pop-img { width: 100%; height: 100%; object-fit: cover; }
+.shop-pop-body { padding: 14px 16px 16px; }
+.shop-pop-eyebrow {
+  font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; color: var(--gold-dark);
+}
+.shop-pop-name { margin-top: 4px; font-size: 17px; font-weight: 800; line-height: 1.25; color: var(--dark); }
+.shop-pop-price { margin-top: 4px; display: flex; align-items: baseline; gap: 8px; }
+.shop-pop-now { font-size: 18px; font-weight: 800; color: var(--dark); font-variant-numeric: tabular-nums; }
+.shop-pop-was { font-size: 13px; color: var(--gray-light); font-variant-numeric: tabular-nums; }
+.shop-pop-was:empty { display: none; }
+.shop-pop-foot { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shop-pop-go {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px;
+  border-radius: 999px; background: var(--gold); color: var(--black); font-weight: 700; font-size: 14.5px;
+}
+.shop-pop-go:hover { background: var(--gold-light); }
+.shop-pop-dots { display: flex; gap: 2px; }
+/* The dot is 8px; the button around it is the 28px tap target. */
+.shop-pop-dot {
+  width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+}
+.shop-pop-dot::before {
+  content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--border);
+  transition: background-color .2s ease, width .2s ease;
+}
+.shop-pop-dot.is-on::before { background: var(--gold); width: 18px; }
+/* Each product fades in. */
+.shop-pop.is-in .shop-pop-media, .shop-pop.is-in .shop-pop-name, .shop-pop.is-in .shop-pop-price {
+  animation: shopPopIn .4s ease both;
+}
+@keyframes shopPopIn { from { opacity: 0; } to { opacity: 1; } }
+/* A PHONE GETS THE COMPACT CARD: the photo square on the left, the words
+   beside it, so the ad takes a strip of the screen and not half of it. */
+@media (max-width: 640px) {
+  .shop-pop {
+    left: 12px; right: 12px; width: auto;
+    display: grid; grid-template-columns: 108px 1fr; align-items: stretch;
+  }
+  .shop-pop-media { aspect-ratio: auto; height: 100%; min-height: 128px; }
+  .shop-pop-body { padding: 12px 44px 12px 14px; min-width: 0; }
+  .shop-pop-name { font-size: 15.5px; }
+  .shop-pop-now { font-size: 16px; }
+  .shop-pop-foot { margin-top: 8px; }
+  .shop-pop-go { min-height: 40px; padding: 0 16px; font-size: 14px; }
+  .shop-pop-x { top: 8px; right: 8px; background: var(--gray-bg); color: var(--dark); }
+  .shop-pop-x:hover { background: var(--border); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-pop, .shop-pop-dot::before { transition: none; }
+  .shop-pop.is-in .shop-pop-media, .shop-pop.is-in .shop-pop-name, .shop-pop.is-in .shop-pop-price { animation: none; }
+}

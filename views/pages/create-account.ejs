@@ -3,7 +3,7 @@
   <!-- ==================== CREATE ACCOUNT ==================== -->
   <section class="auth-section">
     <div class="auth-wrap">
-      <div class="auth-card" id="createCard">
+      <div class="auth-card" id="createCard" data-link-account="<%= LINKS.account %>" data-link-shop="<%= LINKS.shop %>">
         <div class="auth-head">
           <span class="auth-eyebrow">Get started</span>
           <h1 class="auth-title">Create your account</h1>
@@ -13,10 +13,15 @@
         <p class="auth-alert" id="authAlert" role="alert" hidden></p>
 
         <form class="auth-form" id="createForm" novalidate>
+          <%# YOUR REAL NAME. A bank transfer to EBUTECH is matched to the name
+              on the account (utils/payments/manual.js), and a professional
+              arriving at the door asks for it, so it is asked for here,
+              plainly, in four words of caption. %>
           <label class="auth-field">
-            <span class="auth-label">Full name <span class="auth-optional">(optional)</span></span>
-            <input type="text" id="createName" class="auth-input" autocomplete="name"
-                   placeholder="e.g. Ada Obi" maxlength="120" />
+            <span class="auth-label">Full name</span>
+            <input type="text" id="createName" class="auth-input" autocomplete="name" autocapitalize="words"
+                   placeholder="e.g. Okafor Chief" maxlength="120" required />
+            <span class="auth-hint">Use your real name, as your bank shows it.</span>
           </label>
 
           <label class="auth-field">

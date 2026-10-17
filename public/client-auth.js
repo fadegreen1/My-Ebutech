@@ -16,11 +16,42 @@
   // ── tiny helpers ──────────────────────────────────────────────────────────
   function qs(id) { return document.getElementById(id); }
 
-  // Only ever redirect to a path on our own origin. A leading single slash
-  // (not "//host", not "scheme:") can't be turned into an off-site redirect.
+  // Only ever redirect to a path on our own origin. One leading slash, and
+  // NOT followed by another slash or a BACKSLASH: browsers read "/\evil.com"
+  // as "//evil.com", another site, so "/(?!\/)" alone was an open redirect.
+  // No whitespace or control characters either (they disguise the target).
+  function isSamePath(p) {
+    return typeof p === 'string' && /^\/(?![\/\\])/.test(p) && !/[\s\x00-\x1f\x7f]/.test(p);
+  }
+
+  /* The account's own address and the public shop's, from the page
+     (siteConfig.LINKS via data-link-*), so nothing here is hardcoded. */
+  var card = document.querySelector('[data-link-account]');
+  var ACCOUNT = (card && card.getAttribute('data-link-account')) || '/account';
+  var SHOP = (card && card.getAttribute('data-link-shop')) || '/shop';
+  /* A screen inside the account, as the account's router writes it:
+     "#/order/EBS-K7M2QP". Nothing else is carried. */
+  var ACCOUNT_HASH = /^#\/[a-z-]+(?:\/[A-Za-z0-9-]+)?$/;
+
+  /* A GUEST WHO OPENED THE SHOP INSIDE THE ACCOUNT. /account is gated on the
+     server, which cannot see "#/shop" (the browser never sends it), so the
+     gate sends them here with the hash still on the address. The shop is
+     open to them at /shop: forward them there, at the same screen. */
+  (function shopIsOpen() {
+    if (!qs('loginForm')) return;
+    var p = new URLSearchParams(location.search).get('next');
+    if (p && p !== ACCOUNT) return;
+    if (/^#\/(?:shop|cart|product\/[a-z0-9-]+)$/.test(location.hash)) location.replace(SHOP + location.hash);
+  })();
+
   function safeNext(fallback) {
     var p = new URLSearchParams(location.search).get('next');
-    return (p && /^\/(?!\/)/.test(p)) ? p : (fallback || '/account');
+    if (!isSamePath(p)) return fallback || ACCOUNT;
+    /* An emailed or bookmarked account link ("/account#/order/EBS-…") reaches
+       here as next=/account with the screen on OUR hash. Carry it through, so
+       signing in lands on the screen that was asked for. */
+    if (p === ACCOUNT && ACCOUNT_HASH.test(location.hash)) p += location.hash;
+    return p;
   }
 
   function post(path, body) {
@@ -89,22 +120,24 @@
   var googleBtn = qs('googleBtn');
   if (googleBtn) {
     googleBtn.addEventListener('click', function () {
-      location.href = API + '/google/start?redirect=' + encodeURIComponent(safeNext('/account'));
+      location.href = API + '/google/start?redirect=' + encodeURIComponent(safeNext(ACCOUNT));
     });
   }
 
   // Carry the intended destination through the sign-in ↔ create-account ↔ forgot
   // links, so "sign in to continue to X" survives a detour.
   (function threadNext() {
-    var next = new URLSearchParams(location.search).get('next');
-    if (!next || !/^\/(?!\/)/.test(next)) return;
+    var next = safeNext('');
+    if (!next) return;
+    var later = qs('verifyLater');
+    if (later) later.href = next;
     ['toCreate', 'toLogin', 'forgotLink'].forEach(function (id) {
       var a = qs(id);
       if (a) a.href += (a.href.indexOf('?') === -1 ? '?' : '&') + 'next=' + encodeURIComponent(next);
     });
   })();
 
-  function goNext(fallback) { location.href = safeNext(fallback || '/account'); }
+  function goNext(fallback) { location.href = safeNext(fallback || ACCOUNT); }
 
   // ── LOGIN ───────────────────────────────────────────────────────────────
   var loginForm = qs('loginForm');
@@ -126,7 +159,7 @@
       post('/login', { email: email, password: password })
         .then(function (res) {
           if (!res.ok) { showAlert(friendlyError(res, 'Email or password is incorrect.')); busy(btn, false); return; }
-          goNext('/account');
+          goNext(ACCOUNT);
         })
         .catch(function () { showAlert(friendlyError({ status: 0 })); busy(btn, false); });
     });
@@ -138,20 +171,27 @@
     createForm.addEventListener('submit', function (e) {
       e.preventDefault();
       clearAlert();
-      var name = qs('createName').value.trim();
+      var name = qs('createName').value.trim().replace(/\s+/g, ' ');
       var email = qs('createEmail').value.trim().toLowerCase();
       var password = qs('createPassword').value;
+      /* Two names at least, the rule a bank transfer is checked against. The
+         server stays lenient (an older app sends none); the form asks. */
+      if (name.split(' ').filter(function (w) { return w.length > 1; }).length < 2) {
+        return showAlert('Enter your first and last name.');
+      }
       if (!emailValid(email)) return showAlert('Enter a valid email address.');
       if (password.length < 8) return showAlert('Your password must be at least 8 characters.');
 
       var btn = qs('createSubmit');
       busy(btn, true, 'Creating account…');
-      post('/register', { email: email, password: password, fullName: name || undefined })
+      post('/register', { email: email, password: password, fullName: name })
         .then(function (res) {
           if (!res.ok) { showAlert(friendlyError(res, 'Could not create your account.')); busy(btn, false); return; }
           // Signed in immediately but unverified — send them to confirm their
-          // email, exactly like the app does on sign-up.
-          location.href = '/verify-email';
+          // email, exactly like the app does on sign-up. Where they were going
+          // (a basket's checkout) goes with them.
+          var nx = safeNext('');
+          location.href = '/verify-email' + (nx ? '?next=' + encodeURIComponent(nx) : '');
         })
         .catch(function () { showAlert(friendlyError({ status: 0 })); busy(btn, false); });
     });
@@ -218,7 +258,7 @@
       post('/reset-password', { email: email, code: code, password: password })
         .then(function (res) {
           if (!res.ok) { showAlert(friendlyError(res, 'That code did not work.')); busy(btn, false); return; }
-          goNext('/account');
+          goNext(ACCOUNT);
         })
         .catch(function () { showAlert(friendlyError({ status: 0 })); busy(btn, false); });
     });
@@ -251,7 +291,7 @@
         if (body === null) return;        // already redirecting
         clearTimeout(timer);
         var c = (body && body.data && body.data.client) || body.data || {};
-        if (c.emailVerified) { location.replace('/account'); return; }
+        if (c.emailVerified) { location.replace(safeNext(ACCOUNT)); return; }
         reveal(c.email);
       })
       .catch(function () { clearTimeout(timer); reveal(); });
@@ -266,7 +306,7 @@
       post('/verify-email/confirm', { code: code })
         .then(function (res) {
           if (!res.ok) { showAlert(friendlyError(res, 'That code did not work.')); busy(btn, false); return; }
-          location.href = '/account';
+          location.href = safeNext(ACCOUNT);
         })
         .catch(function () { showAlert(friendlyError({ status: 0 })); busy(btn, false); });
     });

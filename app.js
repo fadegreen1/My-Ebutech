@@ -530,6 +530,29 @@ app.get('/verify-email', clientPage(
 app.get('/account', requireClientPage, clientPage(
   'pages/account', 'My account | EBUTECH', 'Your EBUTECH account, bookings and saved addresses.', 'account'));
 
+/* THE PUBLIC SHOP. The same shell and the same account-page.js, drawn in
+   GUEST mode for somebody who is not signed in: the shop, a product and the
+   basket, with Sign in and Create account where the tabs and the bell would
+   be, and nothing else of the account (no tabs, no bookings, no EBUPAY). The
+   catalogue and the quote are already public API; the basket lives in the
+   browser. Placing an order sends them to sign in and back to the basket.
+
+   This does NOT reopen what the gate on /account closed: that gate exists so
+   a stranger never sees account furniture, and the guest shell draws none.
+   A signed-in client who lands here is moved to the account's own shop by
+   the page itself, because only the browser knows the #/product they asked
+   for. */
+const { hasClientSession } = require('./middleware/clientAuth');
+app.get(siteConfig.LINKS.shop, (req, res) => {
+  const guest = !hasClientSession(req);
+  res.render('pages/account', {
+    title: 'Shop | EBUTECH',
+    desc: 'EBUTECH products, made by EBUTECH and delivered to your door.',
+    active: 'shop', mode: 'personal', noindex: !guest, guest,
+    googleEnabled: require('./controllers/clientAuthController').googleOAuthEnabled(),
+  });
+});
+
 // Friendly entry point for the worker portal (the static login page).
 // (/worker and /worker/dashboard are served by the portal routes above.)
 

@@ -5,7 +5,7 @@
        -> off to /login; already verified -> straight to /account. -->
   <section class="auth-section">
     <div class="auth-wrap">
-      <div class="auth-card" id="verifyCard" hidden>
+      <div class="auth-card" id="verifyCard" data-link-account="<%= LINKS.account %>" data-link-shop="<%= LINKS.shop %>" hidden>
         <div class="auth-head">
           <span class="auth-eyebrow">One last step</span>
           <h1 class="auth-title">Verify your email</h1>
@@ -29,7 +29,7 @@
         </form>
 
         <p class="auth-switch">
-          <a href="/account" id="verifyLater">I&rsquo;ll do this later</a>
+          <a href="<%= LINKS.account %>" id="verifyLater">I&rsquo;ll do this later</a>
         </p>
       </div>
 

@@ -95,6 +95,14 @@
   <!-- ══ END SCROLL BANNER ══ -->
 
   <script src="/script.js"></script>
+  <%# THE EBUTECH SHOP CARD (public/shop-popup.js): products one after another,
+      on the pages people browse and never over a form or a legal page. The
+      shop's address is siteConfig's (rule 1). %>
+  <% var _shopCardOn = ['home', 'about', 'services', 'residential', 'commercial', 'institutions', 'our-professionals', 'industries']
+       .indexOf(typeof active !== 'undefined' ? active : '') !== -1; %>
+  <% if (_shopCardOn) { %>
+  <script src="/shop-popup.js" data-shop="<%= LINKS.shop %>" defer></script>
+  <% } %>
 
   <!-- PWA: register the service worker (installable + offline shell) -->
   <script>

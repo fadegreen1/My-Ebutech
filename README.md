@@ -1875,6 +1875,13 @@ from the app and from the web account (`/account#/shop`), screen for screen the
 same, and is paid to EBUTECH like everything else. The contract is
 `docs/BACKEND-REQUESTS.md` NEW-37; the blueprint is `docs/PRODUCT-SPEC.md` §9b.
 
+**The shop is open to guests at `/shop`** (`LINKS.shop`, NEW-43): the same page
+in guest mode (shop, product, basket; no tabs, no bell), signing in only to
+check out. `/account` stays gated; a guest who opens `/account#/shop` is
+forwarded to `/shop` by the sign-in page. The main site carries Shop on its bar
+and a **shop card** (`public/shop-popup.js`) that shows the products one after
+another, once per visit. `scripts/check-shop-public.js` proves the guest flow.
+
 | piece | file |
 |---|---|
 | the one place a basket becomes a price (pure) | `utils/shopPricing.js` |

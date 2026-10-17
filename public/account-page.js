@@ -35,6 +35,32 @@
 
   var viewEl = document.getElementById('view');
   var toastHost = document.getElementById('toastHost');
+
+  /* ── GUEST MODE: the public shop (/shop, app.js) ─────────────────────────
+     The same page for somebody not signed in, limited to the shop, a product
+     and the basket. The server sends no tabs and no bell; this keeps the
+     router inside those three views and calls only public endpoints (the
+     catalogue and the quote). Anything else, checkout first among them,
+     asks them to sign in and comes back. The links are the server's
+     (data-link-* on .app, from siteConfig.LINKS): rule 1. */
+  var appEl = document.querySelector('.app');
+  var GUEST = !!(appEl && appEl.getAttribute('data-guest') === '1');
+  var GUEST_VIEWS = { shop: 1, product: 1, cart: 1 };
+  function pageLink(k, fallback) {
+    var v = appEl && appEl.getAttribute('data-link-' + k);
+    return v && v.charAt(0) === '/' ? v : fallback;
+  }
+  var LINK = {
+    login: pageLink('login', '/login'), create: pageLink('create', '/create-account'),
+    account: pageLink('account', '/account'), shop: pageLink('shop', '/shop'), home: pageLink('home', '/'),
+  };
+  /** The account address of a view: where a guest returns after signing in. */
+  function accountHref(view, param) {
+    return LINK.account + '#/' + view + (param ? '/' + encodeURIComponent(param) : '');
+  }
+  function signInTo(view, param) {
+    location.href = LINK.login + '?next=' + encodeURIComponent(accountHref(view || 'shop', param));
+  }
   var photoInput = document.getElementById('photoInput');
 
   var state = {
@@ -345,7 +371,7 @@
   }
 
   function toLogin() {
-    location.href = '/login?next=' + encodeURIComponent('/account');
+    location.href = LINK.login + '?next=' + encodeURIComponent(LINK.account);
   }
 
   // ── Theme ────────────────────────────────────────────────────────────────
@@ -459,7 +485,7 @@
          are paid by bank transfer to EBUTECH's company account, confirmed by
          staff, and there is no card. A bill's own payment.method says the
          same for that bill and is the fresher of the two. */
-      manual: !!(f && f.payments === 'manual'),
+      manual: !!(f && f.payments === 'manual') || (!state.client && state.shop && state.shop.payMode === 'manual'),
       // Adding money to EBUPAY goes through Paystack. An older server sends no flag.
       topUp: ebupay && (!f || f.ebupayTopUp === undefined ? true : f.ebupayTopUp === true),
     };
@@ -5039,7 +5065,8 @@
       '<form class="card" id="profileForm">' +
         '<label class="field-label" for="pName">Full name</label>' +
         '<input class="field" id="pName" maxlength="120" autocomplete="name" ' +
-          'value="' + esc(c.fullName || '') + '" placeholder="Add your name" />' +
+          'value="' + esc(c.fullName || '') + '" placeholder="Add your name" aria-describedby="pNameHint" />' +
+        '<p class="hint" id="pNameHint" style="margin-top:6px">Use your real name, as your bank shows it.</p>' +
         '<label class="field-label" for="pPhone" style="margin-top:14px">Phone number</label>' +
         '<input class="field" id="pPhone" maxlength="20" inputmode="tel" autocomplete="tel" ' +
           'value="' + esc(c.phone || '') + '" placeholder="080..." />' +
@@ -6680,6 +6707,7 @@
       state.shop.products = (d && d.data) || [];
       state.shop.productsError = null;
       state.shop.open = !(d && d.checkoutOpen === false);
+      if (d && d.payments) state.shop.payMode = d.payments;
       state.shop.products.forEach(function (p) { state.shop.bySlug[p.slug] = p; });
     }).catch(function (e) {
       state.shop.productsError = e.message;
@@ -6690,6 +6718,7 @@
     return api('GET', SHOP + '/products/' + encodeURIComponent(slug)).then(function (d) {
       if (d && d.data) state.shop.bySlug[slug] = d.data;
       if (d) state.shop.open = d.checkoutOpen !== false;
+      if (d && d.payments) state.shop.payMode = d.payments;
       delete state.shop.productError[slug];
     }).catch(function (e) { state.shop.productError[slug] = e.message; });
   }
@@ -6757,8 +6786,11 @@
   }
   function shopHead(title, fallback) {
     var n = cartCount();
-    return '<div class="detail-head sp-head">' +
-      '<button class="icon-btn" data-back="' + esc(fallback || 'home') + '" aria-label="Back">' + icon('i-back') + '</button>' +
+    /* A guest's way out of the shop is the main site, not the account. */
+    var back = GUEST && (fallback || 'home') === 'home'
+      ? '<a class="icon-btn" href="' + esc(LINK.home) + '" aria-label="EBUTECH home">' + icon('i-back') + '</a>'
+      : '<button class="icon-btn" data-back="' + esc(fallback || 'home') + '" aria-label="Back">' + icon('i-back') + '</button>';
+    return '<div class="detail-head sp-head">' + back +
       '<div class="h1">' + esc(title) + '</div>' +
       '<button class="icon-btn sp-bag" data-go="cart" aria-label="' +
         (n ? 'Basket, ' + n + ' item' + (n === 1 ? '' : 's') : 'Basket') + '">' + icon('i-bag') +
@@ -6823,7 +6855,7 @@
         '</span>' +
       '</button>';
     }).join('') + '</div>';
-    h += group('', [rowBtn('i-receipt', 'My orders', 'Payment, delivery and receipts', 'data-go="orders"')]);
+    if (!GUEST) h += group('', [rowBtn('i-receipt', 'My orders', 'Payment, delivery and receipts', 'data-go="orders"')]);
     return h;
   }
 
@@ -6961,6 +6993,17 @@
     if (closed) {
       h += '<p class="sp-soon sp-pad">EBUTECH is getting ready to take orders. Your basket is kept for you until then.</p>';
     }
+    if (GUEST) {
+      /* SIGN IN TO BUY. The basket stays in this browser and joins the
+         account's after signing in; the next screen is the checkout. */
+      var nextQ = '?next=' + encodeURIComponent(accountHref('checkout'));
+      h += '<div class="bk-bar sp-bar">' +
+        (can ? '<a class="btn bk-pay" href="' + esc(LINK.login + nextQ) + '"><span>Sign in to check out</span>' + icon('i-lock') + '</a>'
+          : '<button class="btn bk-pay" disabled><span>' + esc(closed ? 'Ordering opens soon' : 'Check out') + '</span>' + icon('i-lock') + '</button>') +
+        (can ? '<a class="bk-sub" href="' + esc(LINK.create + nextQ) + '">New here? Create an account</a>' : '') +
+      '</div>';
+      return '<div class="bk">' + h + '</div>';
+    }
     h += '<div class="bk-bar sp-bar"><button class="btn bk-pay" data-go="checkout"' + (can ? '' : ' disabled') + '>' +
       '<span>' + esc(closed ? 'Ordering opens soon' : q ? 'Check out · ' + naira(q.totalNaira) : 'Check out') + '</span>' +
       icon('i-lock') + '</button></div>';
@@ -6972,6 +7015,7 @@
     var s = state.shop;
     var c = state.client || {};
     var h = subHead('Checkout', null, 'cart');
+    if (!cartRead().length && s.leaving) return h + '<div class="skeleton skeleton-card"></div>';
     if (!cartRead().length) {
       return h + '<div class="empty"><div class="empty-title">Your basket is empty</div>' +
         '<p class="empty-text">Add something from the shop first.</p>' +
@@ -7101,6 +7145,9 @@
     render();
     api('POST', SHOP + '/orders', { items: cartBasket(), delivery: delivery }).then(function (d) {
       var o = d.data;
+      /* THE ORDER EXISTS. The checkout is on its way out and must not draw
+         "Your basket is empty" while the payment opens (viewCheckout). */
+      s.leaving = o.number;
       s.placing = false;
       s.tried = false;
       cartWrite([]);
@@ -7109,7 +7156,10 @@
       s.order[o.number] = o;
       if (s.method === 'transfer' || s.method === 'manual') {
         /* The order exists and is held either way: a refused transfer
-           rail lands on the order, which says why and offers the rest. */
+           rail lands on the order, which says why and offers the rest.
+           This history entry becomes the order first, so Back from the
+           payment lands on the order, not on an emptied checkout. */
+        history.replaceState(null, '', '#/order/' + encodeURIComponent(o.number));
         state.shop.notice[o.number] = null;
         startTransfer({ purpose: 'order', order: o.number }, function (e) {
           if (e.code === 'NAME_REQUIRED') { go('pay-name', o.number); return; }
@@ -7120,7 +7170,7 @@
       }
       if (s.method === 'ebupay') {
         state.shop.notice[o.number] = null;
-        go('order', o.number);
+        go('order', o.number, { replace: true });
         startPayPin(o.number);
         return;
       }
@@ -7130,7 +7180,7 @@
         location.assign(String(o.payment.checkoutUrl).trim());
         return;
       }
-      go('order', o.number);
+      go('order', o.number, { replace: true });
     }).catch(function (e) {
       s.placing = false;
       s.placeError = e.message;
@@ -8199,7 +8249,9 @@
        and a `classList.toggle('bare')` in the worker, which is how a
        conversation, a settings screen and a PIN keypad ended up with three
        different answers to the same question. */
-    P.chrome('account', state.view);
+    /* A guest keeps the top bar on every shop screen: it is where Sign in
+       and Create account are, and there are no tabs under it to compete. */
+    P.chrome('account', GUEST ? 'guest' : state.view);
 
     // undefined is a real answer here: the screen belongs to no tab, so
     // nothing is selected. See TAB_FOR.
@@ -8224,6 +8276,13 @@
     if (bell) {
       if (state.view === 'alerts') bell.setAttribute('aria-current', 'page');
       else bell.removeAttribute('aria-current');
+    }
+    if (GUEST) {
+      var backTo = '?next=' + encodeURIComponent(accountHref(state.view, state.param));
+      var gIn = document.getElementById('guestSignIn');
+      var gJoin = document.getElementById('guestJoin');
+      if (gIn) gIn.href = LINK.login + backTo;
+      if (gJoin) gJoin.href = LINK.create + backTo;
     }
 
     /* A badge should mean "something needs you", and now that EBUCHAT has its
@@ -8284,9 +8343,12 @@
   }
 
   function go(view, param, opts) {
+    /* A guest who reaches for anything outside the shop (checkout, orders,
+       the account) is asked to sign in, and comes back to it. */
+    if (GUEST && !GUEST_VIEWS[view]) { signInTo(view, param); return; }
     state.view = view;
     state.param = param || null;
-    if (!(opts && opts.fromHash)) writeHash();
+    if (!(opts && opts.fromHash)) writeHash(!!(opts && opts.replace));
     render();
     window.scrollTo(0, 0);
     enterView(view, param);
@@ -8390,7 +8452,7 @@
        server's; orders are re-read because payment and delivery move on
        other rails. Paystack returns to #/order/<number>, which is exactly
        when a fresh read matters most. */
-    if (['shop', 'product', 'cart', 'checkout'].indexOf(view) !== -1 && !cartSynced) {
+    if (!GUEST && ['shop', 'product', 'cart', 'checkout'].indexOf(view) !== -1 && !cartSynced) {
       syncCart().then(function () {
         if (view === 'cart' || view === 'checkout') return loadQuote();
         return null;
@@ -8406,6 +8468,7 @@
     if (view === 'product' && param) loadProduct(param).then(render);
     if (view === 'cart') loadQuote().then(render);
     if (view === 'checkout') {
+      state.shop.leaving = null;
       state.shop.picked = undefined;
       state.shop.tried = false;
       state.shop.placeError = null;
@@ -8499,12 +8562,14 @@
     go(fallback || 'account');
   }
 
-  function writeHash() {
+  /* `replace` swaps the current history entry instead of adding one: a
+     finished flow (a placed order) must not be what Back returns to. */
+  function writeHash(replace) {
     var h = '#/' + state.view + (state.param ? '/' + encodeURIComponent(state.param) : '');
-    if (location.hash !== h) {
-      history.pushState(null, '', h);
-      state.depth += 1;
-    }
+    if (location.hash === h) return;
+    if (replace) { history.replaceState(null, '', h); return; }
+    history.pushState(null, '', h);
+    state.depth += 1;
   }
 
   function readHash() {
@@ -8523,6 +8588,8 @@
     // The shop's two addressed screens: an order number, a product's slug.
     if (v === 'order' && !/^EBS-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'orders'; p = null; }
     if (v === 'product' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(p || ''))) { v = 'shop'; p = null; }
+    // A guest sees the shop and nothing else of the account.
+    if (GUEST && !GUEST_VIEWS[v]) { v = 'shop'; p = null; }
 
     /* UPPER-CASE THE BOOKING CODES, AND ONLY THOSE.
      *
@@ -9701,7 +9768,24 @@
   // The EBUCHAT splitter: delegated, so it survives every re-render.
   P.initChatGrip();
 
+  /* A SIGNED-IN CLIENT ON THE PUBLIC SHOP belongs in the account's own
+     shop, at whatever #/product they opened. Only the browser has the hash,
+     so the move happens here rather than as a server redirect. */
+  if (!GUEST && location.pathname === LINK.shop) {
+    location.replace(LINK.account + (/^#\/[\w-]+/.test(location.hash) ? location.hash : '#/shop'));
+    return;
+  }
   var start = readHash();
+  /* A guest: the shop, from public endpoints only. No account, no bookings,
+     no conversations, no poll. */
+  if (GUEST) {
+    state.view = start.view;
+    state.param = start.param;
+    render();
+    enterView(start.view, start.param);
+    loadConfig().then(render).catch(function () {});
+    return;
+  }
   loadClient()
     .then(function () {
       state.view = start.view;

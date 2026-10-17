@@ -93,7 +93,11 @@ async function createJobCheckout(job, req) {
   }
 
   job.payment = payment;
-  await job.save();
+  /* ONLY THE PAYMENT IS VALIDATED. A booking made before a field became
+     required (an address, a property type) would otherwise fail the whole
+     save, and the Paystack-back-on backfill would skip it silently, leaving
+     its client with no way to pay. The payment itself is still checked. */
+  await job.save({ validateModifiedOnly: true });
   return payment;
 }
 

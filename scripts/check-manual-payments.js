@@ -619,6 +619,37 @@ const attempt = (ref) => PaymentAttempt.findOne({ reference: ref }).lean();
     eq(view.body.data.payment.manual, null, 'the booking does not show it either');
     await call(settingsCtl.setPaystack, { admin: ADMIN, body: { on: false } });
   });
+  await check('Paystack back on: an unpaid booking gets a Paystack checkout, unless its transfer was sent', async () => {
+    /* Fake Paystack's checkout for this one check: the real call would
+       leave the machine. The dedicated account is best effort and left to
+       fail, as it may in production. */
+    const made = [];
+    paystack.initializeTransaction = async ({ reference }) => { made.push(reference); return { authorization_url: `https://checkout.paystack.com/${reference}` }; };
+    paystack.createCustomer = async () => { throw new Error('dedicated accounts are not part of this check'); };
+    const unpaid = await mkJob(ada, 5000);
+    const sentJob = await mkJob(ada, 6000);
+    const s2 = await startFor(ada, { purpose: 'job', code: sentJob });
+    eq((await sent(ada, s2.body.data.reference)).code, 200, 'the client said they sent one');
+    eq((await call(settingsCtl.setPaystack, { admin: ADMIN, body: { on: true } })).code, 200, 'switched on');
+    /* The backfill runs after the switch answers: wait for it. */
+    let j = null;
+    for (let i = 0; i < 40; i += 1) {
+      j = await job(unpaid);
+      if (j.payment && j.payment.checkoutUrl) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    eq(j.payment.provider, 'paystack', 'the unpaid booking moved to Paystack');
+    yes(/^https:\/\/checkout\.paystack\.com\//.test(j.payment.checkoutUrl || ''), 'with a Paystack checkout');
+    const view = (await call(paymentCtl.getPaymentStatus, { params: { code: unpaid } })).body.data.payment;
+    eq(view.method, 'paystack', 'the client is told to pay through Paystack');
+    yes(/^https:\/\/checkout\.paystack\.com\//.test(view.checkoutUrl || ''), 'and handed that checkout');
+    eq(view.manual, null, 'and not the company account');
+    const sj = await job(sentJob);
+    eq(sj.payment.provider, 'manual', 'the booking whose transfer was sent is left for staff');
+    yes(!sj.payment.checkoutUrl, 'with no checkout, so nobody pays twice');
+    yes(!made.some((r) => r.startsWith(sentJob)), 'Paystack was never asked for it');
+    await call(settingsCtl.setPaystack, { admin: ADMIN, body: { on: false } });
+  });
   await check('no log line carries the company account number or a payer\'s name', async () => {
     const bad = LOG.find((l) => /5012345678/.test(l) || /Okafor Chief|OKAFOR CHIEF/.test(l) || /Tunde Bakare/.test(l));
     yes(!bad, `leaked in: ${bad}`);

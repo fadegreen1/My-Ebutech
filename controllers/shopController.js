@@ -333,8 +333,11 @@ exports.listProducts = async (req, res, next) => {
       Product.find({ active: true }).sort({ sortOrder: 1, createdAt: -1 }).lean(),
       shopSettings(),
     ]);
+    /* `payments` is how orders are paid right now ('paystack' | 'manual' |
+       'none'), so the shop can say "by card" or "by bank transfer" to a guest
+       who has no account features to read it from. Never the account. */
     res.json({ status: 'success', results: rows.length, checkoutOpen: settings.checkoutOpen,
-      data: rows.map((p) => productView(p, req)) });
+      payments: cachedMode().mode, data: rows.map((p) => productView(p, req)) });
   } catch (e) { next(e); }
 };
 
@@ -342,7 +345,8 @@ exports.getProduct = async (req, res, next) => {
   try {
     const p = await Product.findOne({ slug: String(req.params.slug || '').toLowerCase(), active: true }).lean();
     if (!p) return res.status(404).json({ status: 'fail', message: 'We could not find that product.' });
-    res.json({ status: 'success', checkoutOpen: (await shopSettings()).checkoutOpen, data: productView(p, req) });
+    res.json({ status: 'success', checkoutOpen: (await shopSettings()).checkoutOpen,
+      payments: cachedMode().mode, data: productView(p, req) });
   } catch (e) { next(e); }
 };
 

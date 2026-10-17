@@ -112,6 +112,11 @@
     reaches every device of the matching account, not just the booking's).
     `DELETE /api/client/me` is required by Apple; it soft-deletes so retained
     job/payment records aren't orphaned.
+    (Identity has since moved to email + password or Google, NEW-11.) **Sign-up
+    asks for the real name** (two names, "Use your real name, as your bank
+    shows it."), on the app and the website, because a bank transfer to
+    EBUTECH is matched to the name on the account (NEW-42, NEW-43). The
+    register endpoint stays lenient so older app builds still work.
   - **Receipts** — `GET /api/payments/:code/receipt` plus a printable
     `/receipt?code=…` page. `receiptNumber` is issued once at confirmation.
 - ✅ **Phase 6d — One source of truth for every URL.** `utils/siteConfig.js` now
@@ -764,6 +769,14 @@ no arrival code, and an order's states mean nothing on a booking.
   only something on sale, in stock, while ordering is open is ever offered
   (`GET /api/shop/promo`). The Shop itself has a row on Home above Browse,
   always drawn.
+
+
+**Open to everyone, buying needs an account** (NEW-43). Anybody can browse the
+shop at `/shop` without signing in: every product, its specs, a basket kept in
+the browser. Checking out asks them to sign in or create an account and brings
+them back to the checkout with the basket intact. The main website has Shop in
+its menu and a small shop card that shows the products one after another in a
+random order (name, price, See specs), once per visit and never over a form.
 
 ## 9c. Paying by transfer inside the app (no payment links) — **BUILT, in pilot**
 

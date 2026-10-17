@@ -7456,6 +7456,17 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .bk-stars { font-size: 22px; letter-spacing: .12em; color: var(--gold); }
 
+/* ── THE PUBLIC SHOP: a guest's top bar (views/pages/account.ejs, guest) ────
+   Where the bell would be: a quiet "Sign in" and the gold "Create account",
+   the one thing a guest can do that the shop cannot. Pill, not a card. */
+[data-portal] .topbar-link {
+  display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 10px;
+  font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--text); text-decoration: none;
+}
+[data-portal] .topbar-join {
+  min-height: 40px; padding: 8px 16px; border-radius: var(--radius-pill); font-size: var(--fs-label);
+}
+
 /* ── BANK TRANSFER TO EBUTECH, while Paystack is off (account-page.js,
    manualPayBlock, viewPayments) ────────────────────────────────────────────
    The app's ManualPay and Payments. Grouped on grounds and space, never ruled

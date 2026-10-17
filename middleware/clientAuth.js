@@ -103,18 +103,27 @@ exports.attachClient = async (req, res, next) => {
  * `next` carries them back after signing in, so a tapped link or a bookmark
  * does not dump them on the account root having lost where they were going.
  */
-exports.requireClientPage = (req, res, next) => {
+function hasClientSession(req) {
   const token = readToken(req);
-  if (token) {
-    try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      if (decoded && decoded.kind === 'client') return next();
-    } catch (err) {
-      /* Expired or tampered with. Same answer as no token at all — telling
-         somebody WHICH it was is free information about whether an account
-         exists (rule 7). */
-    }
+  if (!token) return false;
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    return !!(decoded && decoded.kind === 'client');
+  } catch (err) {
+    /* Expired or tampered with. Same answer as no token at all — telling
+       somebody WHICH it was is free information about whether an account
+       exists (rule 7). */
+    return false;
   }
+}
+
+exports.requireClientPage = (req, res, next) => {
+  if (hasClientSession(req)) return next();
   const wanted = req.originalUrl && req.originalUrl !== '/' ? req.originalUrl : LINKS.account;
   return res.redirect(302, `${LINKS.login}?next=${encodeURIComponent(wanted)}`);
 };
+
+/* A signed token, checked the same way as the gate above and with the same
+   limits (no database): the public shop page (/shop) asks it only to decide
+   whether to draw the guest shell. Nothing private is served on its answer. */
+exports.hasClientSession = hasClientSession;
