@@ -235,7 +235,7 @@ app.get('/__payout/:state', (q, r) => {
 });
 app.get('/api/worker/earnings', (q, r) => r.json({ status: 'success', data: { totalUsd: 0, paidJobs: 0, payouts: [] } }));
 app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: {
-  support: {}, links: {}, features: {},
+  support: {}, links: {}, features: { support: true },
   /* The platform-fee bands, same shape and same values as app.js serves. The
      price form's live total is dead without them, so a fixture missing them
      would have every check measuring an empty breakdown. */

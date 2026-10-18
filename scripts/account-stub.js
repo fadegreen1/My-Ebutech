@@ -410,7 +410,8 @@ app.get('/api/app-config', (q, r) => r.json({
       { key: 'terms', title: 'Terms of service', url: 'http://localhost:4601/terms' },
       { key: 'privacy', title: 'Privacy policy', url: 'http://localhost:4601/privacy' },
     ],
-    features: {},
+    // EBUTECH Support is on, as on a server without SUPPORT_CHAT=off (app.js).
+    features: { support: true },
   },
 }));
 
