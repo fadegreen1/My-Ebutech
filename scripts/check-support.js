@@ -279,7 +279,7 @@ async function until(fn, ms = 4000) {
     const agentAt = after.findIndex((m) => m.from === 'agent');
     yes(!after.slice(agentAt + 1).some((m) => m.from === 'ai'), 'an assistant answer was posted after the person');
     eq((await SupportConversation.findById(id).lean()).handler, 'agent', 'handler');
-    yes(PUSHES.some((p) => p.data && p.data.type === 'support_message' && p.to === String(W._id)), 'worker not notified');
+    yes(PUSHES.some((p) => p.data && p.data.type === 'support_message' && p.data.audience === 'worker' && p.to === String(W._id)), 'worker not notified');
     yes(!PUSHES.some((p) => /Tola|Payout/.test(`${p.title} ${p.body}`)), 'push carries detail on a lock screen');
   });
 

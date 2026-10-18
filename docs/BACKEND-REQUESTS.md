@@ -4746,7 +4746,7 @@ a person, before any engine is asked. Optional env: `SUPPORT_CLAUDE_MODEL`
 (default `llama-3.3-70b-versatile`), `SUPPORT_AI_DAILY_CAP` (500),
 `SUPPORT_AI_MAX_TURNS` (8), `SUPPORT_EMAIL` (team alerts; else `ADMIN_EMAIL`).
 
-**Push**: `{ type: 'support_message', conversationId }`, title "EBUTECH
+**Push**: `{ type: 'support_message', conversationId, audience: 'client'|'worker' }`, title "EBUTECH
 Support", body "You have a new reply." Sent when a TEAM MEMBER replies (not
 for assistant answers). Add it to `src/pushRoutes.ts`.
 

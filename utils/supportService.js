@@ -91,12 +91,14 @@ const SYSTEM = { type: 'system', id: null, name: ASSISTANT_NAME };
 /** Rule 5: a generic line on a lock screen; detail behind the sign-in. */
 function notifyCustomer(conversation) {
   const push = require('./push');
+  const c = conversation.customer || {};
+  // `audience`: the app keeps a client's and a worker's support screens in
+  // two sections, and the conversation id alone cannot say which to open.
   const message = {
     title: 'EBUTECH Support',
     body: 'You have a new reply.',
-    data: { type: 'support_message', conversationId: String(conversation._id) },
+    data: { type: 'support_message', conversationId: String(conversation._id), audience: c.kind === 'worker' ? 'worker' : 'client' },
   };
-  const c = conversation.customer || {};
   const p = c.kind === 'worker' ? push.notifyWorker(c.worker, message) : push.notifyClient(c.client, message);
   return Promise.resolve(p).catch(() => {});
 }
