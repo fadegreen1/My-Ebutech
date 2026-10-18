@@ -12,6 +12,8 @@ const jobMessages = require('../controllers/jobMessageController');
 const notifications = require('../controllers/notificationController');
 const wallet = require('../controllers/walletController');
 const transfers = require('../controllers/transferController');
+const support = require('../controllers/supportController');
+const { supportWrite } = require('../utils/supportLimits');
 /* THE PILOT GATE: EBUPAY is open only to EBUPAY_ALLOWED_EMAILS (Render).
    See utils/ebupayAccess.js. Card payments are not behind it. */
 const { requireEbupay } = require('../utils/ebupayAccess');
@@ -271,5 +273,17 @@ router.post('/transfers/:ref/sent', protectClient, walletTopUpLimiter, transfers
 router.post('/devices', protectClient, client.registerDevice);
 router.delete('/devices/:token', protectClient, client.unregisterDevice);
 router.delete('/devices', protectClient, client.unregisterDevice);
+
+/* ── EBUTECH Support (controllers/supportController.js) ────────────────────
+   The client's own conversations with the team and the assistant. Anything
+   that is not theirs answers 404. */
+router.get('/support/conversations', protectClient, support.list);
+router.post('/support/conversations', protectClient, ...supportWrite, support.create);
+router.get('/support/conversations/:id/messages', protectClient, support.messages);
+router.post('/support/conversations/:id/messages', protectClient, ...supportWrite, support.send);
+router.post('/support/conversations/:id/read', protectClient, support.read);
+router.post('/support/conversations/:id/human', protectClient, support.human);
+router.post('/support/conversations/:id/resolve', protectClient, support.resolve);
+router.post('/support/conversations/:id/rate', protectClient, support.rate);
 
 module.exports = router;

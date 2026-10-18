@@ -1925,6 +1925,27 @@ account stub's `/__shop/delivered` moves the sample order to delivered.
 and the rules with no database. The account stub serves the shop with two
 development sample products (placeholders, not real figures).
 
+## EBUTECH Support
+
+One support system for clients and workers, on the app, the web account and
+the main site: a searchable Help Center, EBUTECH Assistant answering first,
+and a chat with the team behind it. Design: `docs/SUPPORT-PLAN.md`; API:
+`docs/BACKEND-REQUESTS.md` NEW-44.
+
+| What | Where |
+|---|---|
+| models | `SupportConversation`, `SupportMessage`, `SupportNote` (team only, own collection), `SupportAudit` (append-only), `SupportArticle` |
+| customer routes | `controllers/supportController.js` (`/api/client/support`, `/api/worker/me/support`, public `/api/support`) |
+| the inbox | `controllers/adminSupportController.js`, the admin dashboard's Support tab |
+| the assistant | `utils/supportAssistant.js` (FAQ built in; Groq or Claude when a key is set) |
+| the rules | `utils/supportKnowledge.js` (search, what must go to a person, hours), `utils/supportRedact.js` (card numbers, PINs) |
+| starter answers | `utils/supportArticlesSeed.js`, inserted once by `utils/ensureSupport.js` |
+
+Money is never touched: support reads bookings, orders and payments to
+answer, and writes nothing to them. The `support` admin role reaches the
+Support inbox and nothing else. Conversations are kept 24 months.
+`node scripts/check-support.js` (with `MONGO_TEST_URI`) proves it.
+
 ## Keeping the docs true
 
 These three files ARE the memory of this project — sessions start cold and read

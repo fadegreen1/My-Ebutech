@@ -15,6 +15,7 @@ const professionController = require('../controllers/professionController');
 const workerController = require('../controllers/workerController');
 const workerPayoutAccount = require('../controllers/workerPayoutAccountController');
 const workerRecord = require('../controllers/workerRecordController');
+const adminSupport = require('../controllers/adminSupportController');
 const applicationController = require('../controllers/professionalApplicationController');
 const adminWalletController = require('../controllers/adminWalletController');
 const adminPayments = require('../controllers/adminPaymentsController');
@@ -338,5 +339,28 @@ router.get('/shop/settings', protect, restrictTo('admin', 'subadmin'), shopContr
 router.patch('/shop/settings', protect, restrictTo('admin'), shopController.adminSetSettings);
 router.get('/shop/orders', protect, restrictTo('admin', 'subadmin'), shopController.adminListOrders);
 router.patch('/shop/orders/:number', protect, restrictTo('admin', 'subadmin'), shopController.adminUpdateOrder);
+
+/* ── EBUTECH Support inbox (controllers/adminSupportController.js) ─────────
+   The whole team, including 'support' accounts (which middleware/auth.js
+   confines to these routes). Editing help articles and managing support
+   accounts is the main admin's. Nothing here moves money. */
+const team = restrictTo('admin', 'subadmin', 'support');
+router.get('/support/stats', protect, team, adminSupport.stats);
+router.get('/support/agents', protect, team, adminSupport.agents);
+router.get('/support/conversations', protect, team, adminSupport.list);
+router.get('/support/conversations/:id', protect, team, adminSupport.get);
+router.post('/support/conversations/:id/messages', protect, team, adminSupport.reply);
+router.post('/support/conversations/:id/notes', protect, team, adminSupport.note);
+router.post('/support/conversations/:id/assign', protect, team, adminSupport.assign);
+router.post('/support/conversations/:id/takeover', protect, team, adminSupport.takeover);
+router.post('/support/conversations/:id/hand-to-ai', protect, team, adminSupport.handToAi);
+router.patch('/support/conversations/:id', protect, team, adminSupport.update);
+router.get('/support/articles', protect, team, adminSupport.listArticles);
+router.post('/support/articles', protect, restrictTo('admin'), adminSupport.createArticle);
+router.patch('/support/articles/:id', protect, restrictTo('admin'), adminSupport.updateArticle);
+router.delete('/support/articles/:id', protect, restrictTo('admin'), adminSupport.deleteArticle);
+router.get('/support/team', protect, restrictTo('admin'), adminSupport.listTeam);
+router.post('/support/team', protect, restrictTo('admin'), adminSupport.createTeamMember);
+router.patch('/support/team/:id', protect, restrictTo('admin'), adminSupport.updateTeamMember);
 
 module.exports = router;

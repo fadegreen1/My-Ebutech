@@ -65,6 +65,18 @@ exports.protect = async (req, res, next) => {
 
     req.admin = currentAdmin;
     req.sessionId = sid;
+
+    /* THE SUPPORT ROLE SEES SUPPORT AND NOTHING ELSE, enforced here rather
+       than route by route. Dozens of admin routes are `protect` alone (open
+       to any signed-in admin), so a new role given to a support hire would
+       otherwise inherit all of them. A support account reaches its inbox and
+       its own sign-in routes; every other admin route answers 403. */
+    if (currentAdmin.role === 'support') {
+      const path = `${req.baseUrl || ''}${req.path || ''}`;
+      if (!/^\/api\/admin\/(support(\/|$)|auth\/(me|logout|change-password)$)/.test(path)) {
+        return next(new AppError('Your account can only use EBUTECH Support.', 403));
+      }
+    }
     next();
   } catch (err) {
     logger.error(`Auth middleware error: ${err.message}`);

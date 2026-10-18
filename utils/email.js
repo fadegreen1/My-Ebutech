@@ -1524,6 +1524,46 @@ const sendShopOrderPaidEmail = async ({ name, email, order, orderUrl }) => {
 };
 
 /* ══════════════════════════════════════════════════════════════════════
+   SUPPORT: a conversation needs a person
+   ══════════════════════════════════════════════════════════════════════
+   Sent when EBUTECH Support hands a conversation to the team (a money,
+   refund, safety or fraud message, a question the assistant could not
+   answer, or the customer asking for a person). To SUPPORT_EMAIL, else
+   ADMIN_EMAIL; skipped quietly when neither is set.
+
+   NO CUSTOMER DETAILS AND NO MESSAGE TEXT: an inbox is read on phones in
+   public and forwarded. Why, how urgent, and the link to the inbox, where
+   the conversation is behind the team's sign-in. */
+const SUPPORT_REASON_WORDS = {
+  safety: 'Safety', fraud: 'Possible fraud', refund: 'Refund request', payment_problem: 'Payment problem',
+  complaint: 'Complaint', account_access: 'Account access', asked_for_person: 'Asked for a person',
+  no_answer: 'The assistant had no answer', long_conversation: 'Long conversation', needs_check: 'Needs a check',
+  other: 'Needs a person',
+};
+const sendSupportAlertEmail = async ({ reason, priority, kind, adminUrl }) => {
+  const to = process.env.SUPPORT_EMAIL || process.env.ADMIN_EMAIL;
+  if (!to) return;
+  const what = SUPPORT_REASON_WORDS[reason] || SUPPORT_REASON_WORDS.other;
+  const urgent = priority === 'urgent';
+  const who = kind === 'worker' ? 'A professional' : 'A client';
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${urgent ? '#b42318' : '#b54708'};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">${urgent ? 'Urgent: ' : ''}EBUTECH Support</p>
+    <h1 style="margin:0 0 14px;font-size:21px;font-weight:700;color:${COLOR.text};font-family:${FONT_STACK};">${esc(who)} needs a person: ${esc(what)}</h1>
+    <p style="margin:0 0 12px;font-size:15px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">Reply from the Support inbox. The conversation and its history are there.</p>
+    ${adminUrl ? emailButton({ href: adminUrl, label: 'Open the Support inbox' }) : ''}`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to,
+    subject: `${urgent ? 'URGENT ' : ''}Support: ${what}`,
+    html: emailShell({ preheader: `${who} needs a person`, bodyHtml }),
+    text: `${who} needs a person: ${what}.
+
+Reply from the Support inbox${adminUrl ? `: ${adminUrl}` : '.'}
+`,
+  });
+};
+
+/* ══════════════════════════════════════════════════════════════════════
    SHOP: a new paid order, for the office
    ══════════════════════════════════════════════════════════════════════
    The buyer has their receipt (above); this is the other half: somebody at
@@ -1911,6 +1951,7 @@ module.exports = {
   sendClientPaymentReceiptEmail,
   sendShopOrderPaidEmail,
   sendShopOrderAdminEmail,
+  sendSupportAlertEmail,
   sendPaymentsAlertEmail,
   sendPaymentAccountVerifyEmail,
   sendPaymentSettingsNoticeEmail,

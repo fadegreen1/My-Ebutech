@@ -102,6 +102,12 @@ const LINKS = {
   adminPaymentSettings: '/admin/dashboard#payment-settings',
   adminManualPayments: '/admin/dashboard#manual-payments',
   adminVerifyPaymentAccount: '/admin/payment-account/verify',
+  /* EBUTECH Support (docs/SUPPORT-PLAN.md). `support` is the public Help
+     Center on the main site; the account and the app open their own chat.
+     `adminSupport` is the team's inbox, which the support alert email opens. */
+  support: '/support',
+  accountSupport: '/account#/support',
+  adminSupport: '/admin/dashboard#support',
   /* Sign-in and sign-up. These were referenced as bare strings in four files
      before the account page needed a server-side gate that redirects to one of
      them — and a redirect target is exactly the kind of destination rule 1

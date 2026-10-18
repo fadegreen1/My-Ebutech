@@ -31,6 +31,7 @@ const workerRoutes = require('./routes/workerRoutes');
 const clientRoutes = require('./routes/clientRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const shopRoutes = require('./routes/shopRoutes');
+const supportRoutes = require('./routes/supportRoutes');
 
 const app = express();
 
@@ -697,6 +698,9 @@ app.get('/api/app-config', (req, res) => {
         // "Continue with Google" button — until then it stays hidden, so nobody
         // taps a button that would dead-end on an unconfigured /start.
         googleSignIn: require('./controllers/clientAuthController').googleOAuthEnabled(),
+        // EBUTECH Support: the in-app Help Center and chat (docs/SUPPORT-PLAN.md).
+        // Off here means the apps fall back to WhatsApp and email.
+        support: String(process.env.SUPPORT_CHAT || '').toLowerCase() !== 'off',
         liveTracking: false, // Phase 7, not built yet
       },
 
@@ -821,6 +825,7 @@ app.use('/api/payments', paymentRoutes); // Paystack: webhook + client pay statu
    catalogue and the quote are public; orders are behind the client session.
    The admin half is under /api/admin/shop. See controllers/shopController. */
 app.use('/api/shop', shopRoutes);
+app.use('/api/support', supportRoutes); // EBUTECH Support: public Help Center articles + hours
 
 // ── Keep-alive ping ───────────────────────────────────────────────────────────
 // Ultra-light endpoint for uptime pingers (UptimeRobot/cron-job.org) to keep the

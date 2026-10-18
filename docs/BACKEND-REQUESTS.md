@@ -40,6 +40,7 @@
 | **NEW-41** | **The payments core: `client.features` pilot gate, nine transfer states, money held for review, durable webhook** | ✅ built | ✅ wired |
 | **NEW-42** | **Paystack off/on, the verified company account, bank transfers confirmed by hand: `features.payments`, `payment.manual`, `POST /transfers/:ref/sent`, `GET /transfers`, `timeline`** | ✅ built | ✅ wired |
 | **NEW-43** | **The public shop (`/shop`, `links.shop`), `payments` on the public catalogue, the main site's shop card, real names at sign-up** | ✅ built | ✅ wired |
+| **NEW-44** | **EBUTECH Support: `/api/support` (articles, hours), `/api/client/support/*` and `/api/worker/me/support/*` conversations, `features.support`, push type `support_message`** | ✅ built | 🔨 wiring |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
 Nothing is blocking.
@@ -4691,6 +4692,76 @@ races the lapse sweep re-holds its units; a webhook replay, a forged
 signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
 
+
+## NEW-44 — EBUTECH Support: Help Center, assistant, chat with the team ✅ BUILT (backend)
+
+The full design is `docs/SUPPORT-PLAN.md`. What the app needs:
+
+**Public (no sign-in)**
+- `GET /api/support/meta` → `{ open, line, window, days, assistant: 'faq'|'ai' }`.
+  `line` is the sentence to show under "Chat with EBUTECH" ("We usually reply
+  within an hour." / "We're away now. We reply from 8am Monday."). Hours are
+  `SUPPORT_HOURS` (default `08:00-20:00`) and `SUPPORT_DAYS` (default `1-6`,
+  Monday to Saturday), Lagos time.
+- `GET /api/support/articles?audience=client|worker|public` →
+  `[{ slug, category, question, answer, keywords }]`. Categories:
+  `orders, payments, bookings, account, safety` (clients) and
+  `jobs, earnings, account, safety` (workers). Edited by the main admin in the
+  dashboard; the app searches them on the phone (same scoring as
+  `utils/supportKnowledge.searchArticles`).
+
+**Conversations** (client: `/api/client/support`, Bearer; worker:
+`/api/worker/me/support`, worker Bearer; identical shapes)
+- `GET  /conversations` → `{ conversations: [Conv], unread }`
+- `POST /conversations` `{ body, topic?, context?: { kind: 'booking'|'order', ref }, clientMsgId? }`
+  → 201 `{ conversation: Conv, message: Msg }`. An open conversation about the
+  same booking/order (or about nothing) is REUSED. A context that is not the
+  customer's is silently dropped (same answer either way).
+- `GET  /conversations/:id/messages?after=<ISO>` → `{ conversation, messages: [Msg] }`
+  (oldest first). Poll this: 4 s while open, 12 s idle (the EBUCHAT pattern).
+- `POST /conversations/:id/messages` `{ body, clientMsgId? }` → 201. `clientMsgId`
+  (6 to 64 chars `[A-Za-z0-9_-]`) makes a retry idempotent.
+- `POST /conversations/:id/read`, `/human` (Talk to a person), `/resolve`,
+  `/rate` `{ stars: 1..5 }` (resolved only).
+- Not yours → **404**. Limits per account: 12 messages a minute, 200 a day (429).
+
+`Conv = { id, topic, context: {kind, ref}|null, status: 'open'|'resolved',
+with: 'assistant'|'waiting'|'team', agentName, typing, lastMessageAt,
+lastPreview, lastFrom, unread, rating, createdAt }`. Show "EBUTECH Assistant
+is typing" while `typing` is true.
+
+`Msg = { id, from: 'customer'|'ai'|'agent'|'system', name, body, redacted,
+articles: [{ slug, question, answer }], actions: [String], createdAt }`.
+`articles` render as answer cards under the bubble; each `action` is a chip
+that sends its own text as a message ("That helped", "Talk to a person").
+`redacted: true` means a card number or PIN was removed: tell the sender
+"For your safety we removed a card number or PIN."
+
+**The assistant** answers first. With no AI key it is the built-in FAQ
+assistant (free); `GROQ_API_KEY` switches on Groq, `ANTHROPIC_API_KEY` Claude
+(preferred when both are set); `SUPPORT_AI=off` forces the FAQ assistant.
+Money, refunds, fraud, safety, complaints and "talk to a person" ALWAYS go to
+a person, before any engine is asked. Optional env: `SUPPORT_CLAUDE_MODEL`
+(default `claude-opus-5-5`), `SUPPORT_GROQ_MODEL`
+(default `llama-3.3-70b-versatile`), `SUPPORT_AI_DAILY_CAP` (500),
+`SUPPORT_AI_MAX_TURNS` (8), `SUPPORT_EMAIL` (team alerts; else `ADMIN_EMAIL`).
+
+**Push**: `{ type: 'support_message', conversationId }`, title "EBUTECH
+Support", body "You have a new reply." Sent when a TEAM MEMBER replies (not
+for assistant answers). Add it to `src/pushRoutes.ts`.
+
+**`features.support`** in `/api/app-config` (false when `SUPPORT_CHAT=off`):
+show the in-app chat when true, otherwise WhatsApp and email as before.
+`links.support` (main-site Help Center) and `links.accountSupport` are new.
+
+**Admin** (`/api/admin/support/*`, roles `admin`, `subadmin`, new `support`):
+the inbox, notes, assignment, takeover, articles, support accounts. A
+`support` account is refused every other admin route (middleware/auth.js).
+Payment references are masked except for the main admin.
+
+Proved by `scripts/check-support.js` (21 checks against MongoDB, including
+ownership, the takeover race, notes never reaching a customer, redaction,
+role masking, the support-role gate and the AI engines against fakes).
 
 ## NEW-43 — The shop is open to guests, a shop card on the main site, real names at sign-up ✅ BUILT (backend + website + app)
 

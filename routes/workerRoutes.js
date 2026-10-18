@@ -17,6 +17,8 @@ const notifications = require('../controllers/notificationController');
 const deviceController = require('../controllers/deviceController');
 const { uploadWorkerAvatar } = require('../middleware/avatarUpload');
 const { protectWorker } = require('../middleware/workerAuth');
+const support = require('../controllers/supportController');
+const { supportWrite } = require('../utils/supportLimits');
 
 /* ── Brute-force protection, split three ways and keyed by WORKER ──────────
  *
@@ -245,5 +247,17 @@ router.post('/payout', protectWorker, payoutSetupLimiter, payoutAccount.setPayou
 router.post('/devices', protectWorker, deviceController.registerWorkerDevice);
 router.delete('/devices/:token', protectWorker, deviceController.unregisterWorkerDevice);
 router.delete('/devices', protectWorker, deviceController.unregisterWorkerDevice);
+
+/* ── EBUTECH Support, for professionals (controllers/supportController.js) ──
+   The same handlers as the client's; the session decides whose
+   conversations these are. */
+router.get('/me/support/conversations', protectWorker, support.list);
+router.post('/me/support/conversations', protectWorker, ...supportWrite, support.create);
+router.get('/me/support/conversations/:id/messages', protectWorker, support.messages);
+router.post('/me/support/conversations/:id/messages', protectWorker, ...supportWrite, support.send);
+router.post('/me/support/conversations/:id/read', protectWorker, support.read);
+router.post('/me/support/conversations/:id/human', protectWorker, support.human);
+router.post('/me/support/conversations/:id/resolve', protectWorker, support.resolve);
+router.post('/me/support/conversations/:id/rate', protectWorker, support.rate);
 
 module.exports = router;

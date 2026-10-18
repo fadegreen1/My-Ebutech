@@ -97,6 +97,12 @@ const startServer = async () => {
   const ensureShopSeed = require('./utils/ensureShopSeed');
   await ensureShopSeed();
 
+  // EBUTECH Support: indexes, the starter help articles (insert-if-missing),
+  // and the daily sweep behind the 24-month retention. Never fatal.
+  const ensureSupport = require('./utils/ensureSupport');
+  await ensureSupport();
+  setInterval(() => { ensureSupport.sweepOrphans().catch(() => {}); }, 24 * 60 * 60 * 1000).unref();
+
   // Unpaid shop orders give their units back when their hold lapses. The
   // busy read paths sweep too; this timer covers a quiet night. Unref'd so it
   // never keeps a shutting-down process alive.

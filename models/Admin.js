@@ -32,9 +32,12 @@ const adminSchema = new mongoose.Schema(
     //                 (assign/add workers, update statuses) but cannot delete
     //                 anything, edit the Website Editor / Service Catalogue, or
     //                 send test emails. Up to 3 sub-admin accounts are intended.
+    //  - 'support'  → support staff: the Support inbox only (middleware/auth.js
+    //                 refuses every other admin route). Payment references are
+    //                 masked for them, as for sub-admins.
     role: {
       type: String,
-      enum: ['admin', 'subadmin'],
+      enum: ['admin', 'subadmin', 'support'],
       default: 'subadmin',
     },
     isActive: {

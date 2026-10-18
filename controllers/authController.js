@@ -12,7 +12,7 @@ const { clientIp, describeDevice, geolocateIp } = require('../utils/requestConte
 
 // Concurrent-device caps per role. Main admin = single device (any new sign-in
 // signs the previous one out); a sub-admin may be signed in on up to 3 devices.
-const DEVICE_CAP = { admin: 1, subadmin: 3 };
+const DEVICE_CAP = { admin: 1, subadmin: 3, support: 3 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

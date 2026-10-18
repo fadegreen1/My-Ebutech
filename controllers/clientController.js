@@ -58,6 +58,10 @@ function bookingQuery(client) {
  * The account's booking history. Returns the same safe fields the public
  * tracker does — no admin notes, no arrival code.
  */
+/* Shared with utils/supportContext.js, so EBUTECH Support sees exactly the
+   bookings the client's own history shows. One rule, not a copy. */
+exports.bookingQuery = bookingQuery;
+
 exports.myBookings = async (req, res, next) => {
   try {
     const bookings = await ContactInquiry.find(bookingQuery(req.client))
