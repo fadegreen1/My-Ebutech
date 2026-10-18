@@ -13,7 +13,11 @@ const CAT_ELEC = '507f1f77bcf86cd799439012';
 
 const ok = (data, extra) => Object.assign({ status: 'success', data }, extra || {});
 
-app.get('/api/admin/auth/me', (q, r) => r.json(ok({ admin: { name: 'Ada', email: 'a@b.c', role: 'admin' } })));
+/* `/__role/support` (or subadmin, admin) signs the stub in as that role, so
+   the Support tab can be looked at as a support account sees it. */
+let ROLE = 'admin';
+app.post('/__role/:role', (q, r) => { ROLE = ['admin', 'subadmin', 'support'].includes(q.params.role) ? q.params.role : 'admin'; r.json({ ok: true, role: ROLE }); });
+app.get('/api/admin/auth/me', (q, r) => r.json(ok({ admin: { name: ROLE === 'support' ? 'Tola Bakare' : 'Ada', email: 'a@b.c', role: ROLE } })));
 // Held in memory so a profession added through the admin screen is really
 // there on the next read — the whole point of the chain being checked.
 let PROFESSIONS = [
@@ -124,6 +128,11 @@ app.get('/api/admin/wallets/:clientId', (q, r) => {
     },
   }));
 });
+// EBUTECH Support: the inbox API, in memory (scripts/support-stub.js).
+const supportStub = require('./support-stub');
+supportStub.mountPublic(app);
+supportStub.mountAdmin(app, () => ({ role: ROLE }));
+
 app.all('/__wallet/drift', (q, r) => { DRIFT = 500; r.json({ ok: true }); });
 app.post('/api/admin/wallets/:clientId/refund', (q, r) => {
   const ref = String((q.body && q.body.reference) || '');
@@ -369,4 +378,5 @@ app.all(/^\/api\/.*/, (q, r) => r.json(ok([], { total: 0, page: 1, pages: 1 })))
 app.get('/admin/dashboard', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-dashboard.html')));
 app.get('/admin/payment-account/verify', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-verify-account.html')));
 app.get('/admin', (q, r) => r.sendFile(path.join(ROOT, 'public', 'admin-login.html')));
+
 app.listen(4603, () => console.log('admin stub on 4603'));

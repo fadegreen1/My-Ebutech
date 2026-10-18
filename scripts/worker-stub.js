@@ -359,6 +359,12 @@ app.post('/api/worker/jobs/:id/messages', (q, r) => {
 /* GET as well as POST. The node-side checks POST it; a check driving a real
    browser navigates to it, and a 404 there resets nothing while looking like
    it worked. */
+// EBUTECH Support: the worker's conversations and the Help Center, in memory
+// (scripts/support-stub.js). The answers are the real search and rules.
+const supportStub = require('./support-stub');
+supportStub.mountPublic(app);
+supportStub.mountCustomer(app, '/api/worker/me/support', 'worker');
+
 app.all('/__reset', (q, r) => {
   AVAILABLE = true; AVAIL_AT = null;
   SENT_POSITION = false;
@@ -496,4 +502,5 @@ app.post('/api/worker/jobs/:id/adjustment', (q, r) => {
 });
 
 const PORT = Number(process.env.PORT) || 4602;   // PORT lets a second copy run beside the first
+
 app.listen(PORT, () => console.log('worker stub on ' + PORT));

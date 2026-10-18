@@ -36,7 +36,7 @@ async function api(method, path, body) {
 // ═══════════════════════════════════════════════════════════════
 // ROLE HELPERS  (two-tier access: 'admin' = full, 'subadmin' = restricted)
 // ═══════════════════════════════════════════════════════════════
-const ROLE_LABEL = { admin: 'Admin', subadmin: 'Sub-Admin' };
+const ROLE_LABEL = { admin: 'Admin', subadmin: 'Sub-Admin', support: 'Support' };
 function isMainAdmin() { return !!(state.admin && state.admin.role === 'admin'); }
 window.isMainAdmin = isMainAdmin;
 
@@ -271,6 +271,7 @@ function togglePasswordField(btn, input) {
 // ═══════════════════════════════════════════════════════════════
 const TAB_TITLES = {
   overview:     'Overview',
+  support:      'EBUTECH Support',
   requests:     'Service Requests',
   workers:      'Worker Management',
   reports:      'Monthly Reports',
@@ -292,6 +293,7 @@ function switchTab(tab) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
   document.getElementById('pageTitle').textContent = TAB_TITLES[tab] || tab;
   // Lazy load
+  if (tab === 'support')      loadSupport(); else if (state.sup) supStopPolling();
   if (tab === 'requests')     loadRequests();
   if (tab === 'workers')      loadWorkers();
   if (tab === 'applications') loadApplications();
@@ -376,6 +378,18 @@ async function boot() {
     applyRoleRestrictions();
     document.getElementById('loadingScreen').style.display = 'none';
     document.getElementById('adminWrap').style.display = 'flex';
+    /* A SUPPORT ACCOUNT sees Support and its own Settings, nothing else; the
+       server refuses every other admin route for it (middleware/auth.js). */
+    if (state.admin.role === 'support') {
+      document.querySelectorAll('.nav-item').forEach((b) => { b.hidden = !['support', 'settings'].includes(b.dataset.tab); });
+      document.querySelectorAll('.nav-divider').forEach((d) => { d.hidden = true; });
+      switchTab('support');
+      setInterval(loadSupportBadge, 60000);
+      return;
+    }
+    loadSupportBadge();
+    setInterval(loadSupportBadge, 60000);
+    if (location.hash === '#support') switchTab('support');
     loadOverview();
     populateCategoryFilter();
     loadApplicationBadge();
@@ -4008,6 +4022,425 @@ document.getElementById('shopOrderBody')?.addEventListener('click', (e) => {
     return;
   }
   run();
+});
+
+// ═══════════════════════════════════════════════════════════════
+// EBUTECH SUPPORT: the inbox, help articles and support accounts
+// ═══════════════════════════════════════════════════════════════
+//
+// Three panes on a desktop (the queue, the conversation, what we know about
+// the customer), one at a time on a phone. Polled, like EBUCHAT: the queue
+// every 15 seconds and the open conversation every 5, only while this tab is
+// showing and the page is visible.
+//
+// What a role may do is decided by the server (controllers/
+// adminSupportController.js); the interface only hides what would be refused.
+
+const SUP_VIEWS = [
+  ['needs', 'Needs a person'], ['mine', 'Mine'], ['unassigned', 'Unassigned'],
+  ['ai', 'Assistant'], ['resolved', 'Resolved'],
+];
+const SUP_REASON = {
+  safety: 'Safety', fraud: 'Possible fraud', refund: 'Refund', payment_problem: 'Payment problem',
+  complaint: 'Complaint', account_access: 'Account access', asked_for_person: 'Asked for a person',
+  no_answer: 'No answer found', long_conversation: 'Long conversation', needs_check: 'Needs a check', other: 'Needs a person',
+};
+const SUP_TOPIC = { booking: 'Booking', payment: 'Payment', shop: 'Shop order', account: 'Account', safety: 'Safety', jobs: 'Jobs', earnings: 'Earnings', other: 'General' };
+const SUP_HANDLER = { ai: 'Assistant answering', queue: 'Waiting for a person', agent: 'With the team' };
+const SUP_CATS = { orders: 'Orders and delivery', payments: 'Payments and EBUPAY', bookings: 'Bookings and services', account: 'Account and security', safety: 'Safety', jobs: 'Jobs (professionals)', earnings: 'Earnings (professionals)' };
+const SUP_ENGINE = { faq: 'Built-in assistant (free)', groq: 'AI assistant: Groq', claude: 'AI assistant: Claude' };
+
+state.sup = { section: 'inbox', view: 'needs', q: '', list: [], openId: null, open: null, stats: null, agents: [], articles: null, team: null, timers: [] };
+
+function supAgo(iso) {
+  if (!iso) return '';
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
+}
+function supClock(iso) {
+  return iso ? new Date(iso).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+}
+function supBadge(n) {
+  const b = document.getElementById('supportNavBadge');
+  if (!b) return;
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.style.display = n > 0 ? '' : 'none';
+}
+async function loadSupportBadge() {
+  try {
+    const r = await api('GET', '/admin/support/stats');
+    state.sup.stats = r.data;
+    supBadge(r.data.needs || 0);
+  } catch { /* the badge is a convenience */ }
+}
+
+function supStopPolling() { state.sup.timers.forEach(clearInterval); state.sup.timers = []; }
+function supLive() { return state.activeTab === 'support' && !document.hidden; }
+
+async function loadSupport() {
+  supStopPolling();
+  document.querySelectorAll('[data-sup-admin-only]').forEach((el) => { el.hidden = !isMainAdmin(); });
+  supShowSection(state.sup.section);
+  try {
+    if (!state.sup.agents.length) {
+      const a = await api('GET', '/admin/support/agents');
+      state.sup.agents = a.data.agents;
+    }
+  } catch { /* assignment just shows fewer names */ }
+  await Promise.all([supLoadStats(), supLoadList()]);
+  if (state.sup.openId) supOpen(state.sup.openId, { quiet: true });
+  state.sup.timers.push(setInterval(() => { if (supLive() && state.sup.section === 'inbox') { supLoadStats(); supLoadList(true); } }, 15000));
+  state.sup.timers.push(setInterval(() => { if (supLive() && state.sup.openId) supOpen(state.sup.openId, { quiet: true }); }, 5000));
+}
+window.loadSupport = loadSupport;
+
+function supShowSection(name) {
+  state.sup.section = name;
+  document.querySelectorAll('[data-sup-section]').forEach((b) => b.classList.toggle('is-on', b.dataset.supSection === name));
+  document.getElementById('supInbox').hidden = name !== 'inbox';
+  document.getElementById('supArticles').hidden = name !== 'articles';
+  document.getElementById('supTeam').hidden = name !== 'team';
+  if (name === 'articles') supLoadArticles();
+  if (name === 'team') supLoadTeam();
+}
+
+async function supLoadStats() {
+  try {
+    const r = await api('GET', '/admin/support/stats');
+    state.sup.stats = r.data;
+    supBadge(r.data.needs || 0);
+    const st = r.data;
+    document.getElementById('supStatus').innerHTML =
+      `<span class="sup-pill${st.assistant === 'faq' ? '' : ' is-ai'}">${esc(SUP_ENGINE[st.assistant] || st.assistant)}</span>`
+      + `<span class="sup-pill ${st.hours && st.hours.open ? 'is-in' : ''}">${st.hours && st.hours.open ? 'Team hours now' : 'Out of hours'} · ${esc((st.hours && st.hours.window) || '')}</span>`;
+    const counts = { needs: st.needs, mine: st.mine, unassigned: st.unassigned, ai: st.ai };
+    document.getElementById('supViews').innerHTML = SUP_VIEWS.map(([k, label]) =>
+      `<button type="button" class="sup-view${state.sup.view === k ? ' is-on' : ''}" data-sup-view="${k}">${esc(label)}${counts[k] ? ` <b>${counts[k]}</b>` : ''}${k === 'needs' && st.urgent ? ' <i class="sup-urgent-dot" title="Urgent"></i>' : ''}</button>`).join('');
+  } catch (e) { /* the list still loads */ }
+}
+
+async function supLoadList(quiet) {
+  const box = document.getElementById('supList');
+  try {
+    const qs = `view=${encodeURIComponent(state.sup.view)}${state.sup.q ? `&q=${encodeURIComponent(state.sup.q)}` : ''}`;
+    const r = await api('GET', `/admin/support/conversations?${qs}`);
+    state.sup.list = r.data.conversations;
+    supRenderList();
+  } catch (e) {
+    if (!quiet) box.innerHTML = `<div class="empty-state">Could not load conversations. ${esc(e.message)}</div>`;
+  }
+}
+
+function supRenderList() {
+  const box = document.getElementById('supList');
+  const rows = state.sup.list;
+  if (!rows.length) {
+    const words = { needs: 'Nobody is waiting for a person.', mine: 'Nothing assigned to you.', unassigned: 'Every open conversation has an owner.', ai: 'The assistant is not answering anyone right now.', resolved: 'Nothing resolved yet.' };
+    box.innerHTML = `<div class="sup-list-empty">${esc(state.sup.q ? 'No conversation matches that search.' : words[state.sup.view] || 'Nothing here.')}</div>`;
+    return;
+  }
+  box.innerHTML = rows.map((c) => {
+    const reason = c.escalation && c.escalation.reason ? SUP_REASON[c.escalation.reason] || c.escalation.reason : null;
+    const who = c.customer.kind === 'worker' ? 'Professional' : 'Client';
+    return `<button type="button" class="sup-row${String(c.id) === String(state.sup.openId) ? ' is-open' : ''}${c.unread ? ' is-unread' : ''}" data-sup-open="${esc(c.id)}">
+      <span class="sup-row-top"><span class="sup-prio is-${esc(c.priority)}" aria-label="${esc(c.priority)} priority"></span><span class="sup-row-name">${esc(c.customer.name || who)}</span><span class="sup-row-time">${esc(supAgo(c.lastMessageAt))}</span></span>
+      <span class="sup-row-prev">${c.lastFrom === 'agent' ? 'You: ' : c.lastFrom === 'ai' ? 'Assistant: ' : ''}${esc(c.lastPreview || '')}</span>
+      <span class="sup-row-tags"><span class="sup-tag">${esc(who)}</span>${c.context ? `<span class="sup-tag">${esc(c.context.ref)}</span>` : `<span class="sup-tag">${esc(SUP_TOPIC[c.topic] || c.topic)}</span>`}${reason && c.handler !== 'ai' ? `<span class="sup-tag is-reason">${esc(reason)}</span>` : ''}${c.assignedName && c.handler === 'agent' ? `<span class="sup-tag">${esc(c.assignedName.split(' ')[0])}</span>` : ''}${c.unread ? `<span class="sup-unread">${c.unread}</span>` : ''}</span>
+    </button>`;
+  }).join('');
+}
+
+async function supOpen(id, { quiet } = {}) {
+  const grid = document.getElementById('supGrid');
+  const firstOpen = String(state.sup.openId) !== String(id);
+  state.sup.openId = id;
+  grid.classList.add('is-open');
+  if (firstOpen && !quiet) document.getElementById('supThread').innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading…</span></div>';
+  try {
+    const r = await api('GET', `/admin/support/conversations/${encodeURIComponent(id)}`);
+    const sig = JSON.stringify([r.data.messages.length, r.data.notes.length, r.data.conversation.handler, r.data.conversation.status, r.data.conversation.priority, r.data.conversation.assignedTo]);
+    if (quiet && !firstOpen && sig === state.sup.lastSig) return;
+    state.sup.lastSig = sig;
+    state.sup.open = r.data;
+    supRenderThread(firstOpen);
+    supRenderSide();
+    const row = state.sup.list.find((c) => String(c.id) === String(id));
+    if (row) { row.unread = 0; supRenderList(); }
+  } catch (e) {
+    if (!quiet) document.getElementById('supThread').innerHTML = `<div class="sup-empty"><strong>Could not open it</strong><span>${esc(e.message)}</span></div>`;
+  }
+}
+
+function supMessageHtml(m) {
+  const mine = m.from === 'agent';
+  const label = m.from === 'customer' ? '' : m.from === 'ai' ? `EBUTECH Assistant${m.via && m.via !== 'faq' && m.via !== 'rules' ? ` (${esc(m.via)})` : ''}` : esc(m.name || 'Team');
+  const arts = (m.articles || []).map((a) => `<div class="sup-art"><b>${esc(a.question)}</b><span>${esc(a.answer)}</span></div>`).join('');
+  const chips = (m.actions || []).length ? `<div class="sup-chips">${m.actions.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : '';
+  return `<div class="sup-msg is-${esc(m.from)}${mine ? ' is-mine' : ''}">
+    ${label ? `<span class="sup-msg-who">${label}</span>` : ''}
+    <div class="sup-bubble">${esc(m.body || '').replace(/\n/g, '<br>')}${arts}${chips}</div>
+    <span class="sup-msg-time">${esc(supClock(m.createdAt))}${m.redacted ? ' · a card number or PIN was removed' : ''}</span>
+  </div>`;
+}
+
+function supRenderThread(scrollToEnd) {
+  const d = state.sup.open;
+  const c = d.conversation;
+  const who = c.customer.kind === 'worker' ? 'Professional' : 'Client';
+  const reason = c.escalation && c.escalation.reason ? SUP_REASON[c.escalation.reason] || c.escalation.reason : null;
+  const agents = state.sup.agents.map((a) => `<option value="${esc(a.id)}"${String(a.id) === String(c.assignedTo) ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
+  const open = c.status === 'open';
+  const box = document.getElementById('supThread');
+  const draft = (document.getElementById('supReply') || {}).value || '';
+  box.innerHTML = `
+    <header class="sup-thread-head">
+      <button type="button" class="sup-back" data-sup-back aria-label="Back to the list">‹</button>
+      <div class="sup-thread-title">
+        <strong>${esc(c.customer.name || who)}</strong>
+        <span>${esc(who)} · ${esc(SUP_TOPIC[c.topic] || c.topic)}${c.context ? ` · ${esc(c.context.ref)}` : ''}</span>
+      </div>
+      <span class="sup-state is-${esc(c.handler)}">${esc(open ? SUP_HANDLER[c.handler] : 'Resolved')}</span>
+    </header>
+    ${reason && c.handler !== 'ai' ? `<div class="sup-reason is-${esc(c.priority)}">${esc(reason)}${c.priority !== 'normal' ? ` · ${esc(c.priority)}` : ''}</div>` : ''}
+    <div class="sup-tools">
+      ${open && c.handler !== 'agent' ? '<button type="button" class="btn btn-sm btn-primary" data-sup-act="takeover">Take over</button>' : ''}
+      ${open && c.handler !== 'ai' ? '<button type="button" class="btn btn-sm btn-outline" data-sup-act="hand-to-ai">Hand back to the assistant</button>' : ''}
+      ${open ? '<button type="button" class="btn btn-sm btn-outline" data-sup-act="resolve">Resolve</button>' : '<button type="button" class="btn btn-sm btn-outline" data-sup-act="reopen">Reopen</button>'}
+      <label class="sup-select">Priority <select data-sup-priority>${['normal', 'high', 'urgent'].map((p) => `<option value="${p}"${c.priority === p ? ' selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></label>
+      <label class="sup-select">Owner <select data-sup-assign><option value="">Nobody</option>${agents}</select></label>
+    </div>
+    <div class="sup-msgs" id="supMsgs">${d.messages.map(supMessageHtml).join('')}</div>
+    <form class="sup-compose" id="supCompose">
+      <textarea id="supReply" rows="2" maxlength="4000" placeholder="${c.handler === 'ai' ? 'Reply to take over from the assistant' : 'Write a reply'}">${esc(draft)}</textarea>
+      <button type="submit" class="btn btn-primary" id="supSend">Send</button>
+    </form>`;
+  const msgs = document.getElementById('supMsgs');
+  if (msgs && scrollToEnd !== false) msgs.scrollTop = msgs.scrollHeight;
+}
+
+function supRenderSide() {
+  const d = state.sup.open;
+  const box = document.getElementById('supSide');
+  const ctx = d.context || {};
+  const cu = ctx.customer;
+  const row = (k, v) => (v ? `<div class="sup-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
+  const sum = (s) => `<div class="sup-item"><b>${esc(s.ref)}</b><span>${esc(s.title)}</span><span class="sup-item-st">${esc(s.status)}${s.payment ? ` · ${esc(s.payment)}` : ''}</span></div>`;
+  const recent = ctx.recent ? [...(ctx.recent.orders || []), ...(ctx.recent.bookings || [])].slice(0, 6) : [];
+  box.innerHTML = `
+    <div class="sup-card">
+      <h3>${cu && cu.kind === 'worker' ? 'Professional' : 'Client'}</h3>
+      ${cu ? row('Name', cu.name) + row('Email', cu.email) + row('Phone', cu.phone) + row('Worker number', cu.workerNumber)
+        + row('Member since', cu.memberSince ? fmtDate(cu.memberSince) : '') + row('EBUPAY balance', cu.ebupay) : '<p class="sup-muted">This account no longer exists.</p>'}
+    </div>
+    ${ctx.linked ? `<div class="sup-card"><h3>About</h3>${sum(ctx.linked)}${ctx.payments ? `<div class="sup-pay">${row('Payment', ctx.payments.status)}${row('Amount', ctx.payments.amount)}${row('Channel', ctx.payments.channel)}${row('Paid', ctx.payments.paidAt ? supClock(ctx.payments.paidAt) : '')}${row('Receipt', ctx.payments.receipt)}${row('Reference', ctx.payments.reference)}</div>` : ''}</div>` : ''}
+    ${recent.length ? `<div class="sup-card"><h3>Recent</h3>${recent.map(sum).join('')}</div>` : ''}
+    <div class="sup-card">
+      <h3>Team notes <small>Only the team sees these</small></h3>
+      ${d.notes.map((n) => `<div class="sup-note"><span>${esc(n.body)}</span><small>${esc(n.name || '')} · ${esc(supClock(n.createdAt))}</small></div>`).join('') || '<p class="sup-muted">No notes yet.</p>'}
+      <form class="sup-note-form" id="supNoteForm"><textarea id="supNoteText" rows="2" maxlength="2000" placeholder="Add a note for the team"></textarea><button type="submit" class="btn btn-sm btn-outline">Add note</button></form>
+    </div>
+    <details class="sup-card sup-audit"><summary>History</summary>
+      ${d.audit.map((a) => `<div class="sup-audit-row"><span>${esc(a.action.replace(/_/g, ' '))}${a.detail ? `: ${esc(a.detail)}` : ''}</span><small>${esc(a.actor || 'System')} · ${esc(supClock(a.at))}</small></div>`).join('') || '<p class="sup-muted">Nothing yet.</p>'}
+    </details>`;
+}
+
+async function supAct(path, body, method = 'POST') {
+  const id = state.sup.openId;
+  if (!id) return;
+  try {
+    await api(method, `/admin/support/conversations/${encodeURIComponent(id)}${path}`, body);
+    state.sup.lastSig = '';
+    await Promise.all([supOpen(id, { quiet: true }), supLoadList(true), supLoadStats()]);
+  } catch (e) { toast(e.message || 'That did not work', 'error'); }
+}
+
+/* ── Help articles ───────────────────────────────────────────── */
+async function supLoadArticles() {
+  const box = document.getElementById('supArticles');
+  box.innerHTML = '<div class="loading-overlay"><div class="big-spinner"></div><span>Loading…</span></div>';
+  try {
+    const r = await api('GET', '/admin/support/articles');
+    state.sup.articles = r.data.articles;
+    supRenderArticles();
+  } catch (e) { box.innerHTML = `<div class="empty-state">Could not load the articles. ${esc(e.message)}</div>`; }
+}
+
+function supRenderArticles(editing) {
+  const box = document.getElementById('supArticles');
+  const can = isMainAdmin();
+  const by = {};
+  state.sup.articles.forEach((a) => { (by[a.category] = by[a.category] || []).push(a); });
+  box.innerHTML = `
+    <div class="panel-card">
+      <div class="panel-card-header"><h2>Help articles</h2><div class="toolbar">${can ? '<button type="button" class="btn btn-sm btn-primary" data-sup-art-new>New article</button>' : ''}</div></div>
+      <p class="pset-intro">What the Help Center shows on the app, the web account and the main site, and the only knowledge the assistant answers from. Keep each answer to two or three short sentences.${can ? '' : ' Only the main admin can edit them.'}</p>
+      ${editing === 'new' ? supArticleForm(null) : ''}
+      ${Object.keys(SUP_CATS).filter((k) => by[k]).map((k) => `
+        <div class="sup-art-group"><h3>${esc(SUP_CATS[k])}</h3>
+          ${by[k].map((a) => (String(editing) === String(a.id) ? supArticleForm(a) : `
+            <button type="button" class="sup-art-row${a.published ? '' : ' is-off'}" ${can ? `data-sup-art-edit="${esc(a.id)}"` : 'disabled'}>
+              <b>${esc(a.question)}</b><span>${esc(a.answer)}</span>
+              <small>${esc((a.audience || []).map((x) => ({ client: 'Clients', worker: 'Professionals', public: 'Main site' }[x])).join(', '))}${a.published ? '' : ' · Hidden'}</small>
+            </button>`)).join('')}
+        </div>`).join('')}
+    </div>`;
+}
+
+function supArticleForm(a) {
+  const aud = (a && a.audience) || ['client', 'public'];
+  return `<form class="sup-art-form" data-sup-art-form="${a ? esc(a.id) : 'new'}">
+    <div class="form-group"><label>Question</label><input name="question" maxlength="160" value="${esc(a ? a.question : '')}" required /></div>
+    <div class="form-group"><label>Answer</label><textarea name="answer" rows="3" maxlength="1200" required>${esc(a ? a.answer : '')}</textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>Category</label><select name="category">${Object.keys(SUP_CATS).map((k) => `<option value="${k}"${a && a.category === k ? ' selected' : ''}>${esc(SUP_CATS[k])}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Also matches these words</label><input name="keywords" value="${esc(a ? (a.keywords || []).join(', ') : '')}" placeholder="refund, money back" /></div>
+    </div>
+    <div class="sup-checks">
+      ${[['client', 'Clients'], ['worker', 'Professionals'], ['public', 'Main site']].map(([k, l]) => `<label><input type="checkbox" name="aud" value="${k}"${aud.includes(k) ? ' checked' : ''}> ${l}</label>`).join('')}
+      <label><input type="checkbox" name="published"${!a || a.published ? ' checked' : ''}> Published</label>
+    </div>
+    <div class="sup-form-acts">
+      <button type="submit" class="btn btn-sm btn-primary">Save</button>
+      <button type="button" class="btn btn-sm btn-outline" data-sup-art-cancel>Cancel</button>
+      ${a ? `<button type="button" class="btn btn-sm btn-outline sup-danger" data-sup-art-delete="${esc(a.id)}">Delete</button>` : ''}
+    </div>
+  </form>`;
+}
+
+/* ── Support accounts (main admin) ───────────────────────────── */
+async function supLoadTeam() {
+  const box = document.getElementById('supTeam');
+  if (!isMainAdmin()) { box.innerHTML = '<div class="empty-state">Only the main admin manages support accounts.</div>'; return; }
+  try {
+    const r = await api('GET', '/admin/support/team');
+    state.sup.team = r.data.team;
+  } catch (e) { box.innerHTML = `<div class="empty-state">Could not load the team. ${esc(e.message)}</div>`; return; }
+  box.innerHTML = `
+    <div class="panel-card">
+      <div class="panel-card-header"><h2>Support accounts</h2></div>
+      <p class="pset-intro">A support account signs in at the admin page and sees the Support tab only: no workers, payments, catalogue or settings for the business. Give them a temporary password; they change it in Settings.</p>
+      <div class="sup-team">${state.sup.team.length ? state.sup.team.map((m) => `
+        <div class="sup-team-row"><div><b>${esc(m.name)}</b><span>${esc(m.email)}${m.lastLogin ? ` · last in ${esc(fmtDate(m.lastLogin))}` : ' · not signed in yet'}</span></div>
+          <button type="button" class="btn btn-sm btn-outline" data-sup-team-toggle="${esc(m.id)}" data-active="${m.active ? '1' : '0'}">${m.active ? 'Switch off' : 'Switch on'}</button></div>`).join('') : '<p class="sup-muted">No support accounts yet.</p>'}</div>
+      <form class="sup-team-form" id="supTeamForm">
+        <div class="form-row">
+          <div class="form-group"><label>Name</label><input name="name" maxlength="80" required /></div>
+          <div class="form-group"><label>Email</label><input name="email" type="email" required /></div>
+        </div>
+        <div class="form-group"><label>Temporary password</label><input name="password" type="text" minlength="12" placeholder="At least 12 characters, letters and numbers" required autocomplete="off" /></div>
+        <button type="submit" class="btn btn-primary">Create support account</button>
+      </form>
+    </div>`;
+}
+
+/* ── Events ──────────────────────────────────────────────────── */
+document.getElementById('tab-support').addEventListener('click', async (e) => {
+  const t = e.target.closest('button, [data-sup-open]');
+  if (!t) return;
+  if (t.dataset.supSection) return supShowSection(t.dataset.supSection);
+  if (t.dataset.supView) {
+    state.sup.view = t.dataset.supView;
+    supLoadStats();
+    return supLoadList();
+  }
+  if (t.dataset.supOpen) return supOpen(t.dataset.supOpen);
+  if (t.hasAttribute('data-sup-back')) {
+    document.getElementById('supGrid').classList.remove('is-open');
+    state.sup.openId = null;
+    return supRenderList();
+  }
+  if (t.dataset.supAct) {
+    const a = t.dataset.supAct;
+    if (a === 'resolve') return supAct('', { status: 'resolved' }, 'PATCH');
+    if (a === 'reopen') return supAct('', { status: 'open' }, 'PATCH');
+    return supAct(`/${a}`, {});
+  }
+  if (t.hasAttribute('data-sup-art-new')) return supRenderArticles('new');
+  if (t.dataset.supArtEdit) return supRenderArticles(t.dataset.supArtEdit);
+  if (t.hasAttribute('data-sup-art-cancel')) return supRenderArticles();
+  if (t.dataset.supArtDelete) {
+    return openConfirm('Delete this article?', 'It disappears from the Help Center and the assistant stops using it. Unpublishing keeps it for later.', async () => {
+      try { await api('DELETE', `/admin/support/articles/${encodeURIComponent(t.dataset.supArtDelete)}`); toast('Article deleted'); supLoadArticles(); } catch (err) { toast(err.message, 'error'); }
+    }, { confirmText: 'Delete' });
+  }
+  if (t.dataset.supTeamToggle) {
+    try {
+      await api('PATCH', `/admin/support/team/${encodeURIComponent(t.dataset.supTeamToggle)}`, { active: t.dataset.active !== '1' });
+      supLoadTeam();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+});
+
+document.getElementById('tab-support').addEventListener('change', (e) => {
+  if (e.target.matches('[data-sup-priority]')) supAct('', { priority: e.target.value }, 'PATCH');
+  if (e.target.matches('[data-sup-assign]')) supAct('/assign', { admin: e.target.value || null });
+});
+
+document.getElementById('tab-support').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.id === 'supCompose') {
+    const ta = document.getElementById('supReply');
+    const body = ta.value.trim();
+    if (!body) return;
+    const btn = document.getElementById('supSend');
+    btn.disabled = true;
+    try {
+      await api('POST', `/admin/support/conversations/${encodeURIComponent(state.sup.openId)}/messages`, { body });
+      ta.value = '';
+      state.sup.lastSig = '';
+      await Promise.all([supOpen(state.sup.openId, { quiet: true }), supLoadList(true), supLoadStats()]);
+    } catch (err) { toast(err.message || 'Could not send', 'error'); } finally { btn.disabled = false; }
+    return;
+  }
+  if (f.id === 'supNoteForm') {
+    const ta = document.getElementById('supNoteText');
+    const body = ta.value.trim();
+    if (!body) return;
+    try {
+      await api('POST', `/admin/support/conversations/${encodeURIComponent(state.sup.openId)}/notes`, { body });
+      state.sup.lastSig = '';
+      supOpen(state.sup.openId, { quiet: true });
+    } catch (err) { toast(err.message, 'error'); }
+    return;
+  }
+  if (f.dataset.supArtForm) {
+    const fd = new FormData(f);
+    const payload = {
+      question: fd.get('question'), answer: fd.get('answer'), category: fd.get('category'),
+      keywords: String(fd.get('keywords') || ''), audience: fd.getAll('aud'), published: fd.get('published') === 'on',
+    };
+    try {
+      if (f.dataset.supArtForm === 'new') await api('POST', '/admin/support/articles', payload);
+      else await api('PATCH', `/admin/support/articles/${encodeURIComponent(f.dataset.supArtForm)}`, payload);
+      toast('Saved');
+      supLoadArticles();
+    } catch (err) { toast(err.message, 'error'); }
+    return;
+  }
+  if (f.id === 'supTeamForm') {
+    const fd = new FormData(f);
+    try {
+      await api('POST', '/admin/support/team', { name: fd.get('name'), email: fd.get('email'), password: fd.get('password') });
+      toast('Support account created');
+      state.sup.agents = [];
+      supLoadTeam();
+    } catch (err) { toast(err.message, 'error'); }
+  }
+});
+
+let supSearchTimer = null;
+document.getElementById('supSearch').addEventListener('input', (e) => {
+  clearTimeout(supSearchTimer);
+  supSearchTimer = setTimeout(() => { state.sup.q = e.target.value.trim(); supLoadList(); }, 300);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target && e.target.id === 'supReply') {
+    document.getElementById('supCompose').requestSubmit();
+  }
 });
 
 // ═══════════════════════════════════════════════════════════════

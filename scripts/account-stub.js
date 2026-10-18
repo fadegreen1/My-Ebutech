@@ -123,6 +123,12 @@ app.get('/api/client/auth/me', (q, r) => r.json({
      /__features/ebupay   EBUPAY, but Paystack has not switched transfers on */
 let FEATURES = { ebupay: true, payByTransfer: true };
 const { EBUPAY_OFF, TRANSFER_OFF } = require('../utils/ebupayAccess');
+// EBUTECH Support: the client's conversations and the Help Center, in memory
+// (scripts/support-stub.js). The answers are the real search and rules.
+const supportStub = require('./support-stub');
+supportStub.mountPublic(app);
+supportStub.mountCustomer(app, '/api/client/support', 'client');
+
 app.all('/__features/:state', (q, r) => {
   const st = q.params.state;
   FEATURES = st === 'off' ? { ebupay: false, payByTransfer: false }
@@ -1677,4 +1683,5 @@ app.get('/verify-email', authPage('pages/verify-email', 'Verify your email | EBU
   'Confirm your EBUTECH email address.', 'login'));
 
 const PORT = Number(process.env.PORT) || 4601;   // PORT lets a second copy run beside the first
+
 app.listen(PORT, () => console.log('stub on ' + PORT));
