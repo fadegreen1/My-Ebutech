@@ -1,0 +1,68 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+<%#
+  EBUTECH Support, the main site's Help Center (/support, LINKS.support).
+  The same answers as the app, the web account and the assistant
+  (SupportArticle, audience "public"), rendered on the server so search
+  engines and people without JavaScript get every answer. support-page.js
+  adds the live search. The chat itself is in the account: "Chat with
+  EBUTECH" opens it (signing in first if needed); WhatsApp is there for
+  anyone who would rather not sign in.
+%>
+
+  <section class="page-hero sup-hero">
+    <div class="container">
+      <span class="eyebrow">EBUTECH SUPPORT</span>
+      <h1>How can we help?</h1>
+      <label class="sup-search">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input id="supQ" type="search" placeholder="Search for help" autocomplete="off" aria-label="Search for help" />
+      </label>
+    </div>
+  </section>
+
+  <section class="sup-page">
+    <div class="container sup-container">
+
+      <div class="sup-chat">
+        <span class="sup-chat-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+        </span>
+        <div class="sup-chat-b">
+          <h2>Chat with EBUTECH</h2>
+          <p>Our assistant answers first, and a person from our team is a tap away. <%= hoursLine %></p>
+        </div>
+        <div class="sup-chat-acts">
+          <a class="btn btn-primary" href="<%= chatUrl %>">Start a chat</a>
+          <a class="sup-wa" href="<%= whatsapp %>" target="_blank" rel="noopener noreferrer">WhatsApp us</a>
+        </div>
+      </div>
+
+      <div class="sup-tiles" id="supTiles">
+        <% topics.forEach(function (t) { %>
+          <a class="sup-tile" href="#<%= t.key %>"><span class="sup-tile-t"><%= t.title %></span><span class="sup-tile-n"><%= t.items.length %> answers</span></a>
+        <% }) %>
+      </div>
+
+      <div id="supNoResult" class="sup-none" hidden>
+        <p>No answer matches that yet.</p>
+        <a class="btn btn-primary" href="<%= chatUrl %>">Ask EBUTECH</a>
+      </div>
+
+      <% topics.forEach(function (t) { %>
+        <div class="sup-group" id="<%= t.key %>" data-sup-group>
+          <h2><%= t.title %></h2>
+          <% t.items.forEach(function (a) { %>
+            <details class="sup-faq" data-sup-q="<%= (a.question + ' ' + (a.keywords || []).join(' ') + ' ' + a.answer).toLowerCase() %>">
+              <summary><%= a.question %></summary>
+              <p><%= a.answer %></p>
+            </details>
+          <% }) %>
+        </div>
+      <% }) %>
+
+      <p class="sup-note">EBUTECH never asks for your card details, PIN or password, and never asks you to pay a professional directly. See <a href="<%= LINKS.paymentSafety %>">Payment Safety</a>.</p>
+    </div>
+  </section>
+
+  <script src="/support-page.js" defer></script>
+<%- include('../partials/footer') %>

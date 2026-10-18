@@ -128,6 +128,7 @@ const { EBUPAY_OFF, TRANSFER_OFF } = require('../utils/ebupayAccess');
 const supportStub = require('./support-stub');
 supportStub.mountPublic(app);
 supportStub.mountCustomer(app, '/api/client/support', 'client');
+supportStub.mountHelpCenter(app);
 
 app.all('/__features/:state', (q, r) => {
   const st = q.params.state;

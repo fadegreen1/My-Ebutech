@@ -276,6 +276,11 @@ const EXPECTED_UNMATCHED = new Map([
   // disclosure triangle, and querySelector cannot return a pseudo-element.
   ['[data-portal] .faq-q::-webkit-details-marker', 'pseudo-element'],
   ['[data-portal] .faq-q::marker', 'pseudo-element'],
+  // EBUTECH Support: its search box's placeholder, the answer card's own
+  // disclosure triangle, and a chip's pointer state.
+  ['[data-portal] .spt-search input::placeholder', 'pseudo-element'],
+  ['[data-portal] .spt-card summary::-webkit-details-marker', 'pseudo-element'],
+  ['[data-portal] .spt-chip:hover', 'hover state'],
   // The gold mark inside each category tile in the Browse preview. The tile
   // itself IS swept on #/home-settings; querySelector cannot return the ::after
   // that draws the mark in it.
@@ -642,6 +647,64 @@ function scopedSelectors(cssText) {
     const box = await page.$('#chatQ');
     if (box) { await box.type('chidi'); await page.waitForTimeout(400); }
   });
+
+  /* ── EBUTECH SUPPORT ────────────────────────────────────────────────────
+     Home is swept as a route; everything else is behind a tap or a message.
+     A topic with one answer opened; Home with a search typed (the "Ask
+     EBUTECH" row exists only then); each demo conversation with its first
+     answer card opened; and a message held in flight so the "Sending…" bubble
+     and the assistant's typing dots are on screen together. A card number in
+     that message brings the redaction line back with the answer. */
+  await page.evaluate((o) => fetch(o + '/__support/reset', { method: 'POST' }), BASE.replace(/\/account$/, ''));
+  await visit('#/support-topic/orders', async () => {
+    const q = await page.$('.faq-q');
+    if (q) { await q.click(); await page.waitForTimeout(300); }
+  });
+  await visit('#/support', async () => {
+    const box = await page.$('#supQ');
+    if (box) { await box.type('when will my order arrive'); await page.waitForTimeout(400); }
+  });
+  const supIds = await page.evaluate(async (o) => {
+    const r = await fetch(o + '/api/client/support/conversations', { credentials: 'same-origin' });
+    const d = await r.json();
+    return ((d && d.data && d.data.conversations) || []).map((c) => c.id);
+  }, BASE.replace(/\/account$/, ''));
+  for (const sid of supIds) {
+    await visit('#/support-chat/' + sid, async () => {
+      const card = await page.$('.spt-card summary');
+      if (card) { await card.click(); await page.waitForTimeout(300); }
+    });
+  }
+  await page.route('**/api/client/support/conversations**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await new Promise((res) => setTimeout(res, 1500));
+    return route.continue();
+  });
+  await visit('#/support-chat/new', async () => {
+    await page.fill('#supBox', 'My card is 4111 1111 1111 1111, how do I add money to EBUPAY?');
+    await page.click('.spt-send').catch(() => {});
+    await page.waitForTimeout(500);
+  });
+  await page.unroute('**/api/client/support/conversations**');
+  // Back on the new thread once the reply lands: the redaction line. Then a
+  // second question, measured while the assistant is still typing, and a
+  // "Thanks", whose answer offers no chip, so the "Talk to a person" button
+  // under the thread is back.
+  await page.waitForTimeout(2600);
+  const supNew = await page.evaluate(() => location.hash);
+  await visit(supNew);
+  await visit(supNew, async () => {
+    await page.fill('#supBox', 'How long does delivery take?');
+    await page.click('.spt-send').catch(() => {});
+    await page.waitForTimeout(250);
+  });
+  await page.waitForTimeout(2000);
+  await visit(supNew, async () => {
+    await page.fill('#supBox', 'Thanks');
+    await page.click('.spt-send').catch(() => {});
+    await page.waitForTimeout(3000);
+  });
+  await page.evaluate((o) => fetch(o + '/__support/reset', { method: 'POST' }), BASE.replace(/\/account$/, ''));
 
   /* ── THE BUTTON SEQUENCE, BOTH ENDINGS ────────────────────────────────
    *

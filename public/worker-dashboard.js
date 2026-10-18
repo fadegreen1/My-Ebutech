@@ -42,6 +42,8 @@
 
   // ── State ────────────────────────────────────────────────────────────────
   var state = {
+    // EBUTECH Support: Help Center articles, conversations, the open chat.
+    support: { meta: null, articles: null, convs: null, unread: 0, chat: null, q: '', timer: null },
     /* WHAT THE WORKER HAS TYPED INTO A PRICE FORM, keyed by job id. In state
        rather than read off the DOM at submit time, because #view is replaced
        wholesale on every render — including the background refresh that fires
@@ -2094,11 +2096,17 @@
     }
     h += group('Security', security);
 
+    /* EBUTECH Support in the portal, with WhatsApp kept beside it for
+       anything urgent (and for when the chat is switched off). */
     var help = [];
+    var feats = (state.config && state.config.features) || {};
+    if (feats.support !== false) {
+      help.push(rowBtn('i-chat', 'EBUTECH Support', 'Answers, and a chat with our team', 'data-go="support"'));
+    }
     if (support.whatsapp) {
       help.push('<a class="row" href="' + esc(support.whatsapp) + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="row-icon">' + icon('i-chat') + '</span>' +
-        '<span class="row-body"><span class="row-label">Chat with EBUTECH</span>' +
+        '<span class="row-icon">' + icon('i-phone') + '</span>' +
+        '<span class="row-body"><span class="row-label">WhatsApp EBUTECH</span>' +
         '<span class="row-hint">' + esc(support.phone || '') + '</span></span>' +
         '<span class="row-chev">' + icon('i-chev') + '</span></a>');
     }
@@ -2956,6 +2964,383 @@
     });
   }
 
+  /* ── EBUTECH Support ───────────────────────────────────────────────────────
+   *
+   * The professional's EBUTECH Support: the client account's screens
+   * (account-page.js, "EBUTECH Support") with the worker's API, topics and
+   * quick replies. It replaces the WhatsApp row that used to be the only way
+   * to reach the team (docs/SUPPORT-PLAN.md).
+   *
+   *   #/support            the Help Center: what you are asking about, the
+   *                        chat, and the help topics as tiles (search on top)
+   *   #/support-topic/<c>  one topic's questions, each a tap to open
+   *   #/support-chat/<id>  a conversation; `new` starts one
+   *
+   * THE ANSWERS COME FROM THE SERVER (GET /api/support/articles), the same
+   * ones the app and the assistant use, so a fact is edited in one place.
+   * The search is the server's own scoring (utils/supportKnowledge), copied
+   * below so it runs as you type without a request per key.
+   *
+   * THE CHAT IS POLLED, like EBUCHAT: every 2 seconds while the assistant is
+   * typing, every 6 while the screen is open, never while you are typing.
+   */
+  var SUPPORT = '/api/worker/me/support';
+  /* The account page's api(method, url, body), on this portal's api(url, method, body). */
+  function sapi(method, url, body) { return api(url, method, body); }
+  /* The support chat scrolls the PAGE (its composer is sticky), not a pane
+     like EBUCHAT's, so it has its own way to the newest message. */
+  function supScrollEnd() {
+    requestAnimationFrame(function () { window.scrollTo(0, document.documentElement.scrollHeight); });
+  }
+  var SUP_TOPICS = [
+    { key: 'jobs', title: 'Jobs and arrival', icon: 'i-jobs' },
+    { key: 'earnings', title: 'Earnings and payouts', icon: 'i-wallet' },
+    { key: 'account', title: 'Your account', icon: 'i-person' },
+    { key: 'safety', title: 'Safety', icon: 'i-shield' },
+  ];
+  var SUP_WELCOME_CHIPS = ['When do I get paid?', 'How do I get jobs?', 'How do I change my payout account?', 'Talk to a person'];
+
+  /* utils/supportKnowledge.searchArticles, word for word in ES5. */
+  function subHead(title, sub, back) {
+    return '<div class="detail-head">' +
+      '<button class="icon-btn" data-go="' + esc(back || 'settings') + '" aria-label="Back">' + icon('i-back') + '</button>' +
+      '<div style="flex:1;min-width:0"><h1 class="h1">' + esc(title) + '</h1>' +
+      (sub ? '<div class="small faint">' + esc(sub) + '</div>' : '') + '</div></div>';
+  }
+  function errorBlock(msg, attrs) {
+    return '<div class="empty"><div class="empty-title">Could not load this</div><p class="empty-text">' + esc(msg) + '</p>' +
+      '<button class="btn btn-quiet btn-sm" style="margin-top:16px" ' + attrs + '>Try again</button></div>';
+  }
+
+  var SUP_STOP = ('a|an|and|are|as|at|be|but|by|can|could|did|do|does|for|from|get|got|has|have|how|i|if|in|is|it|its|me|my|no|not|of|on|or|our|so|than|that|the|their|them|then|there|they|this|to|up|us|was|we|what|when|where|which|who|why|will|with|would|you|your|im|ive|dont|cant|please|hi|hello|hey|thanks|thank|pls|abeg|sir|ma').split('|');
+  function supTokens(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9₦\s]/g, ' ').split(/\s+/)
+      .filter(function (w) { return w && w.length > 1 && SUP_STOP.indexOf(w) === -1; })
+      .map(function (w) { return w.replace(/(ing|ed|es|s)$/, function (s) { return w.length - s.length >= 3 ? '' : s; }); });
+  }
+  function supSearch(articles, query) {
+    var q = supTokens(query);
+    if (!q.length) return [];
+    var phrase = String(query || '').toLowerCase().trim();
+    var out = [];
+    (articles || []).forEach(function (a) {
+      var qs = supTokens(a.question), ks = supTokens((a.keywords || []).join(' ')), as = supTokens(a.answer);
+      var score = 0, covered = 0;
+      q.forEach(function (w) {
+        if (qs.indexOf(w) !== -1) score += 3;
+        else if (ks.indexOf(w) !== -1) score += 2;
+        else if (as.indexOf(w) !== -1) score += 1;
+        if (qs.indexOf(w) !== -1 || ks.indexOf(w) !== -1 || as.indexOf(w) !== -1) covered += 1;
+      });
+      if (phrase.length > 6 && String(a.question || '').toLowerCase().indexOf(phrase) !== -1) score += 6;
+      score *= 0.5 + (covered / q.length) / 2;
+      if (score >= 2) out.push({ a: a, score: score });
+    });
+    return out.sort(function (x, y) { return y.score - x.score; }).slice(0, 6).map(function (r) { return r.a; });
+  }
+
+  function loadSupportMeta() {
+    return sapi('GET', '/api/support/meta').then(function (d) { state.support.meta = (d && d.data) || null; }).catch(function () {});
+  }
+  function loadSupportArticles() {
+    if (state.support.articles) return Promise.resolve();
+    return sapi('GET', '/api/support/articles?audience=worker')
+      .then(function (d) { state.support.articles = (d && d.data) || []; state.support.articlesError = null; })
+      .catch(function (err) { state.support.articlesError = err.message; });
+  }
+  function loadSupportConvs() {
+    return sapi('GET', SUPPORT + '/conversations')
+      .then(function (d) {
+        state.support.convs = (d && d.data && d.data.conversations) || [];
+        state.support.unread = (d && d.data && d.data.unread) || 0;
+        state.support.convsError = null;
+      })
+      .catch(function (err) { state.support.convsError = err.message; });
+  }
+  function loadSupportChat(id) {
+    if (!id || id === 'new') return Promise.resolve();
+    var cur = state.support.chat && state.support.chat.id === id ? state.support.chat : null;
+    var last = cur && cur.messages.length ? cur.messages[cur.messages.length - 1].createdAt : null;
+    return sapi('GET', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/messages' + (last ? '?after=' + encodeURIComponent(last) : ''))
+      .then(function (d) {
+        var data = (d && d.data) || {};
+        var msgs = cur ? cur.messages.concat(data.messages || []) : (data.messages || []);
+        state.support.chat = { id: id, conversation: data.conversation, messages: msgs };
+        state.support.chatError = null;
+        if (data.conversation && data.conversation.unread) {
+          sapi('POST', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/read').catch(function () {});
+        }
+      })
+      .catch(function (err) { state.support.chatError = err.message; });
+  }
+  function stopSupportPoll() { if (state.support.timer) { clearTimeout(state.support.timer); state.support.timer = null; } }
+  function startSupportPoll(id) {
+    stopSupportPoll();
+    var c = state.support.chat;
+    var typing = c && c.conversation && c.conversation.typing;
+    state.support.timer = setTimeout(function () {
+      if (state.view !== 'support-chat' || state.param !== id) return;
+      var box = document.getElementById('supBox');
+      if (box && box.value.trim()) { startSupportPoll(id); return; }
+      var before = c ? c.messages.length : 0;
+      loadSupportChat(id).then(function () {
+        var now = state.support.chat;
+        if (!now || now.messages.length !== before || (now.conversation && now.conversation.typing) !== typing) { render(); supScrollEnd(); }
+        startSupportPoll(id);
+      });
+    }, typing ? 2000 : 6000);
+  }
+
+  /** What the person most likely needs help with: their newest order or booking. */
+  /** Workers start from the topics; there is no order or booking card. */
+  function supContextCandidate() { return null; }
+
+  function viewSupport() {
+    var s = state.support;
+    var c = state.worker || {};
+    var first = String(c.fullName || '').trim().split(/\s+/)[0];
+    var meta = s.meta || {};
+    var open = (s.convs || []).filter(function (x) { return x.status === 'open'; });
+    var latest = (s.convs || [])[0] || null;
+    var ctx = supContextCandidate();
+    var h = subHead('EBUTECH Support', '', 'settings');
+
+    h += '<div class="spt-hero">' +
+      '<h2 class="spt-hi">' + esc(first ? 'Hi ' + first + ', how can we help?' : 'How can we help?') + '</h2>' +
+      '<label class="spt-search">' + icon('i-search') +
+        '<input id="supQ" type="search" autocomplete="off" placeholder="Search for help" value="' + esc(s.q || '') + '" aria-label="Search for help" />' +
+      '</label>' +
+    '</div>';
+
+    h += '<div id="supResults">' + supResultsHtml() + '</div>';
+
+    h += '<div id="supHome"' + (s.q && s.q.trim() ? ' hidden' : '') + '>';
+    if (ctx) {
+      h += '<div class="spt-sec"><div class="eyebrow">Get help with</div>' +
+        '<button class="spt-ctx" data-sup-ctx="' + esc(ctx.kind + ':' + ctx.ref) + '">' +
+          '<span class="spt-ctx-ic">' + icon(ctx.kind === 'order' ? 'i-box' : 'i-calendar') + '</span>' +
+          '<span class="spt-ctx-b"><span class="spt-ctx-t">' + esc(ctx.title) + '</span>' +
+          '<span class="spt-ctx-s">' + esc(ctx.ref + (ctx.status ? ' · ' + ctx.status : '')) + '</span></span>' +
+          icon('i-chev', 'spt-chev') +
+        '</button></div>';
+    }
+
+    var unread = latest && latest.unread ? latest.unread : 0;
+    h += '<div class="spt-sec">' +
+      '<button class="spt-chat" data-sup-chat="' + esc(latest && latest.status === 'open' ? latest.id : 'new') + '">' +
+        '<span class="spt-mark">' + icon('i-chat') + '</span>' +
+        '<span class="spt-chat-b"><span class="spt-chat-t">Chat with EBUTECH</span>' +
+        '<span class="spt-chat-s">' + esc(latest && latest.status === 'open' && latest.lastPreview
+          ? latest.lastPreview : (meta.line || 'Our assistant answers first, and a person is a tap away.')) + '</span></span>' +
+        (unread ? '<span class="spt-badge">' + unread + '</span>' : icon('i-chev', 'spt-chev')) +
+      '</button>' +
+      // The hours line goes under the card once the card shows the last message instead.
+      (latest && latest.status === 'open' && latest.lastPreview && meta.line ? '<p class="spt-line">' + esc(meta.line) + '</p>' : '') +
+    '</div>';
+
+    h += '<div class="spt-sec"><div class="eyebrow">Browse help topics</div><div class="spt-tiles">' +
+      SUP_TOPICS.map(function (t) {
+        return '<button class="spt-tile' + '' + '" data-sup-open-topic="' + esc(t.key) + '">' +
+          '<span class="spt-tile-ic">' + icon(t.icon) + '</span><span class="spt-tile-t">' + esc(t.title) + '</span></button>';
+      }).join('') + '</div></div>';
+
+    if ((s.convs || []).length > 1 || (latest && latest.status !== 'open')) {
+      h += '<div class="spt-sec"><div class="eyebrow">Your conversations</div><div class="spt-convs">' +
+        s.convs.slice(0, 6).map(function (x) {
+          return '<button class="spt-conv" data-sup-chat="' + esc(x.id) + '">' +
+            '<span class="spt-conv-b"><span class="spt-conv-t">' + esc(x.context ? x.context.ref : supTopicWord(x.topic)) + '</span>' +
+            '<span class="spt-conv-s">' + esc(x.lastPreview || '') + '</span></span>' +
+            '<span class="spt-conv-r"><span class="spt-conv-time">' + esc(P.shortWhen(x.lastMessageAt)) + '</span>' +
+            (x.unread ? '<span class="spt-badge">' + x.unread + '</span>' : (x.status === 'resolved' ? '<span class="spt-done">Resolved</span>' : '')) +
+            '</span></button>';
+        }).join('') + '</div></div>';
+    }
+    h += '<p class="spt-safe">EBUTECH never asks for your card details, PIN or password.</p>';
+    h += '</div>';
+    return h;
+  }
+
+  function supTopicWord(t) {
+    return { booking: 'A booking', payment: 'Payments', shop: 'An order', account: 'Account', safety: 'Safety', other: 'Chat with EBUTECH' }[t] || 'Chat with EBUTECH';
+  }
+
+  function supAnswerHtml(a, i) {
+    return '<details class="faq spt-faq" id="supA-' + esc(a.slug || i) + '">' +
+      '<summary class="faq-q">' + esc(a.question) + '<span class="faq-chev">' + icon('i-chev') + '</span></summary>' +
+      '<div class="faq-a">' + esc(a.answer) + '</div></details>';
+  }
+
+  function supResultsHtml() {
+    var s = state.support;
+    var q = String(s.q || '').trim();
+    if (!q) return '';
+    var hits = supSearch(s.articles, q);
+    return '<div class="spt-sec"><div class="eyebrow">' + (hits.length ? 'Answers' : 'No answer found') + '</div>' +
+      (hits.length ? '<div class="spt-faqs">' + hits.map(supAnswerHtml).join('') + '</div>' : '') +
+      '<button class="spt-ask" data-sup-ask="1">' + icon('i-chat') + '<span>Ask EBUTECH: ' + esc(q.length > 40 ? q.slice(0, 40) + '…' : q) + '</span></button></div>';
+  }
+  function paintSupportResults() {
+    var box = document.getElementById('supResults');
+    var home = document.getElementById('supHome');
+    if (box) box.innerHTML = supResultsHtml();
+    if (home) home.hidden = !!String(state.support.q || '').trim();
+  }
+
+  function viewSupportTopic() {
+    var t = SUP_TOPICS.filter(function (x) { return x.key === state.param; })[0] || SUP_TOPICS[0];
+    var s = state.support;
+    var h = subHead(t.title, '', 'support');
+    if (!s.articles && !s.articlesError) return h + '<div class="skeleton skeleton-card" style="margin:16px var(--sp-wrap-x)"></div><div class="skeleton skeleton-card" style="margin:0 var(--sp-wrap-x)"></div>';
+    if (s.articlesError && !s.articles) return h + errorBlock(s.articlesError, 'data-sup-open-topic="' + esc(t.key) + '"');
+    var rows = s.articles.filter(function (a) { return a.category === t.key; });
+    h += '<div class="spt-faqs spt-pad">' + (rows.map(supAnswerHtml).join('') || '<p class="hint">Nothing here yet.</p>') + '</div>';
+    h += '<div class="spt-pad"><button class="spt-ask" data-sup-chat="new" data-sup-topic="' + esc(t.key) + '">' + icon('i-chat') + '<span>Still need help? Chat with EBUTECH</span></button></div>';
+    return h;
+  }
+
+  function supBubble(m) {
+    var who = m.from === 'agent' ? (m.name ? m.name + ' · EBUTECH' : 'EBUTECH') : m.from === 'ai' ? 'EBUTECH Assistant' : '';
+    var arts = (m.articles || []).map(function (a) {
+      return '<details class="spt-card"><summary>' + esc(a.question) + icon('i-chev', 'spt-chev') + '</summary><p>' + esc(a.answer) + '</p></details>';
+    }).join('');
+    var last = state.support.chat && state.support.chat.messages[state.support.chat.messages.length - 1];
+    var chips = m === last && (m.actions || []).length
+      ? '<div class="spt-chips">' + m.actions.map(function (x) { return '<button class="spt-chip" data-sup-chip="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '';
+    return '<div class="spt-msg is-' + esc(m.from) + '">' +
+      (who ? '<span class="spt-who">' + (m.from === 'ai' ? icon('i-spark') : '') + esc(who) + '</span>' : '') +
+      '<div class="spt-bubble">' + esc(m.body || '').replace(/\n/g, '<br>') + arts + '</div>' +
+      (m.redacted ? '<span class="spt-red">For your safety we removed a card number or PIN.</span>' : '') +
+      chips + '</div>';
+  }
+
+  function viewSupportChat() {
+    var s = state.support;
+    var id = state.param;
+    var c = id !== 'new' && s.chat && s.chat.id === id ? s.chat : null;
+    var conv = c && c.conversation;
+    var first = String((state.worker || {}).fullName || '').trim().split(/\s+/)[0];
+    var meta = s.meta || {};
+    var status = !conv ? (meta.line || 'Our assistant answers first.')
+      : conv.with === 'team' ? (conv.agentName ? conv.agentName + ' from EBUTECH is helping you' : 'The EBUTECH team is helping you')
+      : conv.with === 'waiting' ? 'Waiting for a person. ' + (meta.line || '')
+      : 'EBUTECH Assistant answers first. A person is a tap away.';
+    var h = '<div class="spt-chat-wrap">' + subHead('EBUTECH Support', status, 'support');
+    h += '<div class="spt-thread" id="supThread">';
+    if (id !== 'new' && !c && !s.chatError) h += '<div class="skeleton skeleton-card"></div>';
+    else if (s.chatError && !c) h += errorBlock(s.chatError, 'data-sup-chat="' + esc(id) + '"');
+    else {
+      // The welcome is drawn, not stored: the first thing on a new chat.
+      h += '<div class="spt-msg is-ai"><span class="spt-who">' + icon('i-spark') + 'EBUTECH Assistant</span>' +
+        '<div class="spt-bubble">' + esc((first ? 'Hi ' + first + '. ' : 'Hi. ') + 'What can we help you with today?') + '</div>' +
+        (!c || !c.messages.length ? '<div class="spt-chips">' + SUP_WELCOME_CHIPS.map(function (x) { return '<button class="spt-chip" data-sup-chip="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') +
+      '</div>';
+      if (c) h += c.messages.map(supBubble).join('');
+      if (conv && conv.typing) h += '<div class="spt-msg is-ai"><div class="spt-typing" aria-label="EBUTECH Assistant is typing"><i></i><i></i><i></i></div></div>';
+      if (s.pendingText) h += '<div class="spt-msg is-customer is-pending"><div class="spt-bubble">' + esc(s.pendingText) + '</div><span class="spt-red">Sending…</span></div>';
+    }
+    h += '</div>';
+    var lastMsg = c && c.messages[c.messages.length - 1];
+    var chipOffersPerson = lastMsg && (lastMsg.actions || []).indexOf('Talk to a person') !== -1;
+    // The button, unless the newest answer already offers the same thing as a chip.
+    var canHuman = conv && conv.with === 'assistant' && conv.status === 'open' && !chipOffersPerson;
+    h += '<form class="spt-compose" id="supForm">' +
+      (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Talk to a person</button>' : '') +
+      '<div class="spt-compose-row"><textarea id="supBox" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message"></textarea>' +
+      '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button></div>' +
+    '</form></div>';
+    return h;
+  }
+
+  function supSend(text) {
+    var s = state.support;
+    var body = String(text || '').trim();
+    if (!body || s.sending) return;
+    var id = state.param;
+    var cmid = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    s.sending = true;
+    s.pendingText = body;
+    render(); supScrollEnd();
+    var req = id === 'new'
+      ? sapi('POST', SUPPORT + '/conversations', { body: body, clientMsgId: cmid, topic: s.draftTopic || undefined, context: s.draftContext || undefined })
+      : sapi('POST', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/messages', { body: body, clientMsgId: cmid });
+    req.then(function (d) {
+      var conv = d && d.data && d.data.conversation;
+      s.sending = false;
+      s.pendingText = '';
+      s.draftContext = null; s.draftTopic = null;
+      s.convs = null;
+      if (id === 'new' && conv) {
+        s.chat = null;
+        location.replace('#/support-chat/' + conv.id);
+        return;
+      }
+      return loadSupportChat(id).then(function () { render(); supScrollEnd(); startSupportPoll(id); });
+    }).catch(function (err) {
+      s.sending = false;
+      s.pendingText = '';
+      render();
+      var box = document.getElementById('supBox');
+      if (box) { box.value = body; box.focus(); }
+      toast(err.message, 'error');
+    });
+  }
+
+  viewEl.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-sup-chat], [data-sup-chip], [data-sup-ctx], [data-sup-human], [data-sup-ask], [data-sup-open-topic]');
+    if (!t) return;
+    var s = state.support;
+    if (t.dataset.supOpenTopic) { if (!s.articles) s.articlesError = null; go('support-topic', t.dataset.supOpenTopic); return; }
+    if (t.dataset.supChip) { supSend(t.dataset.supChip); return; }
+    if (t.dataset.supHuman) {
+      var id = state.param;
+      sapi('POST', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/human')
+        .then(function () { return loadSupportChat(id); })
+        .then(function () { render(); supScrollEnd(); startSupportPoll(id); })
+        .catch(function (err) { toast(err.message, 'error'); });
+      return;
+    }
+    if (t.dataset.supAsk) {
+      var q = String(s.q || '').trim();
+      s.draftContext = null; s.draftTopic = null;
+      go('support-chat', 'new');
+      if (q) setTimeout(function () { supSend(q); }, 0);
+      return;
+    }
+    if (t.dataset.supCtx) {
+      var parts = t.dataset.supCtx.split(':');
+      var ctx = { kind: parts[0], ref: parts.slice(1).join(':') };
+      var existing = (s.convs || []).filter(function (x) { return x.status === 'open' && x.context && x.context.ref === ctx.ref; })[0];
+      if (existing) { go('support-chat', existing.id); return; }
+      s.draftContext = ctx; s.draftTopic = ctx.kind === 'order' ? 'shop' : 'booking';
+      go('support-chat', 'new');
+      return;
+    }
+    if (t.dataset.supChat) {
+      if (t.dataset.supChat === 'new') { s.draftContext = null; s.draftTopic = t.dataset.supTopic ? ({ jobs: 'jobs', earnings: 'earnings', account: 'account', safety: 'safety' })[t.dataset.supTopic] : null; }
+      go('support-chat', t.dataset.supChat);
+    }
+  });
+  viewEl.addEventListener('submit', function (e) {
+    if (e.target.id !== 'supForm') return;
+    e.preventDefault();
+    var box = document.getElementById('supBox');
+    var text = box ? box.value : '';
+    if (box) box.value = '';
+    supSend(text);
+  });
+  viewEl.addEventListener('keydown', function (e) {
+    if (e.target && e.target.id === 'supBox' && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      var f = document.getElementById('supForm');
+      if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    }
+  });
+  viewEl.addEventListener('input', function (e) {
+    if (e.target.id === 'supQ') { state.support.q = e.target.value; paintSupportResults(); }
+  });
+
+
+
   var VIEWS = {
     home: viewHome, jobs: viewJobs, earnings: viewEarnings,
     /* BOTH NAMES RESOLVE. `account` was the old path and links to it are loose
@@ -2965,6 +3350,8 @@
     settings: viewSettings,
     id: viewId, chats: viewChats, chat: viewChat, notifications: viewNotifications,
     payout: viewPayout,
+    // EBUTECH Support: the Help Center, one topic, a conversation.
+    support: viewSupport, 'support-topic': viewSupportTopic, 'support-chat': viewSupportChat,
     /* One job on its own screen. Jobs is the list; this is the job. */
     job: function () { return viewJob(state.param); },
     /* Asking the client for money, and asking about the price. Both are flows
@@ -3174,6 +3561,8 @@
     // A job id is the only parameter this portal takes, so anything that is not
     // one is dropped rather than passed into a request.
     if (v === 'chat' && !/^[a-f0-9]{24}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
+    if (v === 'support-chat' && !/^([a-f0-9]{24}|new)$/.test(String(p || ''))) { v = 'support'; p = null; }
+    if (v === 'support-topic' && ['jobs', 'earnings', 'account', 'safety'].indexOf(String(p)) === -1) { v = 'support'; p = null; }
     return { view: v, param: p };
   }
 
@@ -3211,6 +3600,16 @@
    */
   function enterView(view, param) {
     stopThreadPoll();
+    stopSupportPoll();
+    if (view === 'support') Promise.all([loadSupportMeta(), loadSupportArticles(), loadSupportConvs()]).then(render);
+    if (view === 'support-topic') loadSupportArticles().then(render);
+    if (view === 'support-chat') {
+      if (!state.support.meta) loadSupportMeta().then(render);
+      if (param && param !== 'new') {
+        if (!state.support.chat || state.support.chat.id !== param) state.support.chat = null;
+        loadSupportChat(param).then(function () { render(); supScrollEnd(); startSupportPoll(param); });
+      }
+    }
     /* BOOT does not call go(), so anything that loads on arrival belongs here
        — see the note above. A deep link straight into the flow needs its own
        state, because `state.pay` only exists if the job screen set it up. */

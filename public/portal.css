@@ -3696,7 +3696,6 @@ button.pill:hover { border-color: var(--gold-line); }
    The question goes to full strength when it opens: it is the heading of the
    answer underneath it then, not one item in a list of many. */
 [data-portal] .faq { border-bottom: 0; }
-[data-portal] .group-body > .faq:last-child { border-bottom: none; }
 [data-portal] .faq-q {
   display: flex; align-items: center; gap: 12px;
   min-height: var(--tap); padding: 15px var(--sp-wrap-x);
@@ -7586,4 +7585,153 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 
   [data-portal] .sp-step-b { width: 40px; }
   [data-portal] .sp-add { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+}
+
+/* ── EBUTECH SUPPORT (account-page.js, "EBUTECH Support") ─────────────────
+   The Help Center and the chat, the app's screens: a greeting and a search
+   on top, what you are asking about, the chat, the topics as tiles. Gold for
+   the chat's mark, the customer's own bubbles and the topic icons; spaces
+   and grounds between things, never a rule. */
+[data-portal] .spt-hero { padding: 6px var(--sp-wrap-x) 4px; }
+[data-portal] .spt-hi { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; color: var(--text); margin: 0 0 16px; }
+[data-portal] .spt-search {
+  display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px;
+  background: var(--s-sunken); border-radius: var(--radius-pill); color: var(--n300);
+}
+[data-portal] .spt-search svg { width: 18px; height: 18px; color: var(--gold); flex: 0 0 auto; }
+[data-portal] .spt-search input {
+  flex: 1; min-width: 0; border: 0; background: none; outline: none;
+  font: inherit; font-size: var(--fs-input); color: var(--text);
+}
+[data-portal] .spt-search input::placeholder { color: var(--n200); }
+[data-portal] .spt-sec { margin-top: 24px; padding: 0 var(--sp-wrap-x); }
+[data-portal] .spt-sec > .eyebrow { margin-bottom: 10px; }
+[data-portal] .spt-pad { padding: 0 var(--sp-wrap-x); margin-top: 14px; }
+
+[data-portal] .spt-ctx, [data-portal] .spt-chat, [data-portal] .spt-conv {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+  border: 0; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--s-raised); border-radius: var(--radius-lg); padding: 14px 16px;
+  box-shadow: var(--lift-raised);
+}
+[data-portal] .spt-ctx-ic {
+  width: 42px; height: 42px; border-radius: var(--radius-sm); flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gold-wash); color: var(--gold);
+}
+[data-portal] .spt-ctx-ic svg { width: 20px; height: 20px; }
+[data-portal] .spt-ctx-b, [data-portal] .spt-chat-b, [data-portal] .spt-conv-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+[data-portal] .spt-ctx-t, [data-portal] .spt-conv-t { font-size: 15px; font-weight: 700; }
+[data-portal] .spt-ctx-s, [data-portal] .spt-conv-s { font-size: 13px; color: var(--n300); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-portal] .spt-chev { color: var(--n200); flex: 0 0 auto; display: inline-flex; }
+[data-portal] svg.spt-chev { width: 16px; height: 16px; }
+
+[data-portal] .spt-chat { padding: 18px; background: var(--gold-wash); box-shadow: none; }
+[data-portal] .spt-mark {
+  width: 48px; height: 48px; border-radius: 50%; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gold-fill); color: var(--on-gold);
+}
+[data-portal] .spt-mark svg { width: 22px; height: 22px; }
+[data-portal] .spt-chat-t { font-size: 16.5px; font-weight: 700; letter-spacing: -.01em; }
+[data-portal] .spt-chat-s { font-size: 13.5px; color: var(--n400); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[data-portal] .spt-line { margin: 8px 4px 0; font-size: 12.5px; color: var(--n300); }
+[data-portal] .spt-badge {
+  min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gold-fill); color: var(--on-gold); font-size: 12px; font-weight: 800;
+}
+
+[data-portal] .spt-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+[data-portal] .spt-tile {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+  min-height: 116px; padding: 16px; text-align: left; border: 0; cursor: pointer;
+  font: inherit; color: var(--text); background: var(--s-raised); border-radius: var(--radius-lg);
+  box-shadow: var(--lift-raised);
+}
+[data-portal] .spt-tile.is-wide { grid-column: 1 / -1; min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; }
+[data-portal] .spt-tile-ic { color: var(--gold); display: inline-flex; }
+[data-portal] .spt-tile-ic svg { width: 24px; height: 24px; }
+[data-portal] .spt-tile-t { font-size: 15.5px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: break-word; }
+
+[data-portal] .spt-convs { display: flex; flex-direction: column; gap: 8px; }
+[data-portal] .spt-conv { box-shadow: none; background: var(--s-base); }
+[data-portal] .spt-conv-r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
+[data-portal] .spt-conv-time { font-size: 12px; color: var(--n300); }
+[data-portal] .spt-done { font-size: 11.5px; font-weight: 700; color: var(--success); }
+[data-portal] .spt-safe { margin: 26px var(--sp-wrap-x) 10px; font-size: 12.5px; color: var(--n200); text-align: center; }
+
+[data-portal] .spt-faqs { background: var(--s-raised); border-radius: var(--radius-lg); overflow: hidden; }
+[data-portal] .spt-ask {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 14px 16px;
+  border: 0; border-radius: var(--radius-lg); background: var(--gold-wash); color: var(--gold);
+  font: inherit; font-size: 14.5px; font-weight: 700; text-align: left; cursor: pointer;
+}
+[data-portal] .spt-ask svg { width: 18px; height: 18px; flex: 0 0 auto; }
+
+/* The chat. A column the height of the screen: the thread scrolls, the
+   composer stays at the bottom, above the tab bar. */
+[data-portal] .spt-chat-wrap { display: flex; flex-direction: column; min-height: calc(100dvh - var(--topbar-h) - var(--nav-h) - 24px); }
+[data-portal] .spt-thread { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 8px var(--sp-wrap-x) 18px; }
+[data-portal] .spt-msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 86%; }
+[data-portal] .spt-msg.is-customer { align-self: flex-end; align-items: flex-end; }
+[data-portal] .spt-msg.is-pending { opacity: .7; }
+[data-portal] .spt-who { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 5px; font-size: 12px; font-weight: 700; color: var(--n300); }
+[data-portal] .spt-msg.is-ai .spt-who { color: var(--gold); }
+[data-portal] .spt-who svg { width: 13px; height: 13px; }
+[data-portal] .spt-bubble {
+  padding: 11px 14px; border-radius: 20px; font-size: 14.5px; line-height: 1.5; color: var(--text);
+  background: var(--s-raised); border-bottom-left-radius: 6px; overflow-wrap: anywhere;
+}
+[data-portal] .spt-msg.is-customer .spt-bubble { background: var(--gold-fill); color: var(--on-gold); border-bottom-left-radius: 20px; border-bottom-right-radius: 6px; }
+[data-portal] .spt-red { margin: 5px 6px 0; font-size: 11.5px; color: var(--n300); }
+[data-portal] .spt-card { margin-top: 10px; border-radius: 14px; background: var(--s-sunken); }
+[data-portal] .spt-card summary {
+  display: flex; align-items: center; gap: 10px; padding: 11px 12px; list-style: none; cursor: pointer;
+  font-size: 13.5px; font-weight: 700; line-height: 1.35;
+}
+[data-portal] .spt-card summary::-webkit-details-marker { display: none; }
+[data-portal] .spt-card summary .spt-chev { margin-left: auto; transition: transform var(--motion-control) ease; }
+[data-portal] .spt-card[open] summary .spt-chev { transform: rotate(90deg); color: var(--gold); }
+[data-portal] .spt-card p { margin: 0; padding: 0 12px 12px; font-size: 13.5px; line-height: 1.55; color: var(--n400); }
+[data-portal] .spt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+[data-portal] .spt-chip {
+  min-height: 38px; padding: 8px 14px; border-radius: var(--radius-pill); cursor: pointer;
+  border: 1px solid var(--gold-line); background: none; color: var(--text);
+  font: inherit; font-size: 13.5px; font-weight: 600;
+}
+[data-portal] .spt-chip:hover { background: var(--gold-wash); }
+[data-portal] .spt-typing { display: inline-flex; gap: 5px; padding: 14px 16px; border-radius: 20px; border-bottom-left-radius: 6px; background: var(--s-raised); }
+[data-portal] .spt-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--n300); animation: spt-dot 1.2s infinite ease-in-out; }
+[data-portal] .spt-typing i:nth-child(2) { animation-delay: .15s; }
+[data-portal] .spt-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes spt-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .spt-typing i { animation: none; opacity: .7; }
+  [data-portal] .spt-card summary .spt-chev { transition: none; }
+}
+[data-portal] .spt-compose {
+  position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 5;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px var(--sp-wrap-x) 12px; background: var(--bg);
+}
+[data-portal] .spt-compose-row { display: flex; align-items: flex-end; gap: 10px; }
+[data-portal] .spt-compose textarea {
+  flex: 1; min-width: 0; resize: none; max-height: 140px; min-height: 48px;
+  padding: 13px 18px; border-radius: 24px; border: 0; outline: none;
+  background: var(--s-sunken); color: var(--text); font: inherit; font-size: var(--fs-input); line-height: 1.4;
+}
+[data-portal] .spt-send {
+  width: 48px; height: 48px; border-radius: 50%; border: 0; flex: 0 0 auto; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gold-fill); color: var(--on-gold);
+}
+[data-portal] .spt-send:disabled { opacity: .5; cursor: default; }
+[data-portal] .spt-send svg { width: 20px; height: 20px; }
+[data-portal] .spt-human {
+  align-self: flex-start; min-height: 36px; padding: 7px 14px; border-radius: var(--radius-pill);
+  border: 0; background: var(--s-raised); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+@media (min-width: 900px) {
+  [data-portal] .spt-compose { bottom: 0; }
 }

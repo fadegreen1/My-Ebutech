@@ -65,6 +65,8 @@
 
   var state = {
     view: 'home',
+    // EBUTECH Support: Help Center articles, conversations, the open chat.
+    support: { meta: null, articles: null, convs: null, unread: 0, chat: null, q: '', timer: null },
     param: null,          // booking code, when the view is a detail
     client: null,
     bookings: null,       // null = not loaded, [] = loaded and empty
@@ -2733,9 +2735,9 @@
       h += reportBlock(code, d);
       /* A PERSON, as well as a form. Somebody with a question rather than a
          complaint should not have to file a report to ask it. */
-      h += '<button class="row" data-go="care">' +
+      h += '<button class="row" data-sup-ctx="booking:' + esc(code) + '">' +
         '<span class="row-icon">' + icon('i-chat') + '</span>' +
-        '<span class="row-body"><span class="row-label">Customer care</span>' +
+        '<span class="row-body"><span class="row-label">EBUTECH Support</span>' +
           '<span class="row-hint">A question about this booking</span></span>' +
         '<span class="row-chev">' + icon('i-chev') + '</span>' +
       '</button>';
@@ -4320,7 +4322,7 @@
        Settings row drawn as a sun does not read as settings. */
     h += group('App', [
       rowBtn('i-gear', 'Settings', '', 'data-go="settings"'),
-      rowBtn('i-help', 'Customer care', '', 'data-go="care"'),
+      rowBtn('i-help', 'EBUTECH Support', 'Answers, and a chat with our team', 'data-go="support"'),
       rowBtn('i-gift', 'Invite a friend', '', 'data-invite'),
     ]);
 
@@ -5300,155 +5302,378 @@
         : '<p class="hint sec-hint">Could not load the documents. Please try again.</p>');
   }
 
-  /* ── Customer care ────────────────────────────────────────────────────────
+  /* ── EBUTECH Support ───────────────────────────────────────────────────────
    *
-   * ONE DOOR. Help used to be three unrelated rows scattered down a long list —
-   * WhatsApp, email, and a Safety page about verification — so somebody with a
-   * problem had to know which of them was the right one before they could
-   * start.
+   * Customer care became EBUTECH Support (docs/SUPPORT-PLAN.md), the app's
+   * screens one for one (app/(client)/support):
    *
-   * THE HUMANS COME FIRST, THE FAQ SECOND, and on this surface that ordering
-   * matters more than it does in the app: a browser has no back gesture people
-   * trust, so scrolling past twenty questions to find a phone number is a
-   * worse trip here than on a phone.
+   *   #/support            the Help Center: what you are asking about, the
+   *                        chat, and the help topics as tiles (search on top)
+   *   #/support-topic/<c>  one topic's questions, each a tap to open
+   *   #/support-chat/<id>  a conversation; `new` starts one
    *
-   * THE ANSWERS ARE THE PRODUCT'S REAL BEHAVIOUR, not reassurance — the
-   * four-hour chat window, where the arrival code comes from, why a payment
-   * goes to EBUTECH. THEY ARE THE SAME NINETEEN ANSWERS AS THE APP
-   * (app/(client)/customer-care.tsx). If a rule below stops being true, the
-   * behaviour changed and BOTH files are wrong.
+   * THE ANSWERS COME FROM THE SERVER (GET /api/support/articles), the same
+   * ones the app and the assistant use, so a fact is edited in one place.
+   * The search is the server's own scoring (utils/supportKnowledge), copied
+   * below so it runs as you type without a request per key.
+   *
+   * THE CHAT IS POLLED, like EBUCHAT: every 2 seconds while the assistant is
+   * typing, every 6 while the screen is open, never while you are typing.
    */
-  var FAQS = [
-    { title: 'Booking a service', items: [
-      ['How do I book a professional?',
-       'Tap Book a service on Home, choose what you need, tell us where and when, and send '
-       + 'it. EBUTECH assigns a verified professional to you. You do not pick one from a '
-       + 'list, because we match on who is genuinely available, close to you and rated for '
-       + 'that work.'],
-      ['How long before someone is assigned?',
-       'Usually within a few hours during working hours. You get a notification the moment '
-       + 'it happens, and their name, photo and rating appear on your booking. If nobody has '
-       + 'been assigned by the time you need them, message us.'],
-      ['Can I ask for the same professional again?',
-       'Yes. On a finished booking, tap "Book them again". It is a REQUEST rather than a '
-       + 'booking, because they may be busy or working elsewhere that day, so we will tell you if '
-       + 'we have to send somebody else.'],
-      ['Can I cancel?',
-       'Yes, from the booking, up until the professional starts work. Once work has started '
-       + 'the job has to be settled with us rather than cancelled.'],
-    ] },
-    { title: 'When they arrive', items: [
-      ['How do I know the person at my door is really from EBUTECH?',
-       'Every professional has an EBUTECH ID. It is on your booking while they are on their '
-       + 'way and at your door. Ask for theirs and check it matches. If it does not, do '
-       + 'not let them in, and tell us.'],
-      ['What is the arrival code for?',
-       'It is a 6-digit code we give YOU, not them. Work cannot officially start until you '
-       + 'hand it over, so nobody can claim a job they did not do. Give it only to the person '
-       + 'actually standing at your door.'],
-      ['The job is remote. Is there still a code?',
-       'Yes, and it does the same thing. Nobody is coming to a door, but the code is still '
-       + 'how you say you are happy for work to begin.'],
-    ] },
-    { title: 'Paying', items: [
-      ['How much will it cost?',
-       'You are not charged until the work is done. The professional then submits their '
-       + 'service fee and the cost of any materials, EBUTECH adds its platform fee, and you '
-       + 'see all three and the total on your booking before you pay anything.'],
-      ['What is the platform fee?',
-       'What EBUTECH charges for running the job: matching you with a vetted professional, '
-       + 'holding the payment, and standing behind the work. It is worked out from the '
-       + 'service fee only, never from materials.'],
-      ['How do I pay?',
-       'Bank transfer to the EBUTECH account on your booking, or tap Make payment for card, '
-       + 'transfer, USSD or a direct bank debit. Whichever you choose, the money goes to '
-       + 'EBUTECH.'],
-      ['Can I pay the professional directly?',
-       'No, and you should never be asked to. EBUTECH collects every payment and pays the '
-       + 'professional afterwards. Anyone asking you to send money to them personally, or to '
-       + 'any account other than the one on your booking, is breaking our rules. Report it '
-       + 'in your rating and tell us.'],
-      ['Where is my receipt?',
-       'On the booking, once payment is confirmed. It carries a receipt number that does not '
-       + 'change, so it stands up later if anything is ever queried.'],
-    ] },
-    { title: 'Messages and afterwards', items: [
-      ['Why can I no longer message my professional?',
-       'A job’s conversation closes four hours after the work is completed. It stays '
-       + 'readable in EBUCHAT as the record of what was agreed. You just cannot send '
-       + 'anything new. If something comes up after that, contact us rather than the '
-       + 'professional.'],
-      ['Why does the conversation close at all?',
-       'A job thread exists to get one job done. Left open it becomes a private line where '
-       + 'the next job gets arranged off the platform, which means no record, no protection '
-       + 'for you, and no way for us to stand behind the work.'],
-      ['The work was not right. What now?',
-       'Tell us before you rate, while the details are fresh. Your rating and any flag on it '
-       + 'go to EBUTECH and count against that professional, but a rating is not a complaint '
-       + 'Message us and we will deal with it properly.'],
-      ['Does my rating actually do anything?',
-       'Yes. It decides who we send next time, for you and for everybody else. Flags for '
-       + 'payment diversion or rudeness are reviewed by hand.'],
-    ] },
-    { title: 'Your account', items: [
-      ['Can I sign in with my email and a password?',
-       'Yes, once you have set one. Settings, then Sign-in and security. Accounts created '
-       + 'with Google do not have one until you do.'],
-      ['How do I stop getting so many notifications?',
-       'Settings, then Notification settings. You can switch off offers and keep the ones '
-       + 'about your own jobs.'],
-      ['How do I delete my account?',
-       'Settings, then Sign-in and security, at the bottom. It is permanent, and it removes '
-       + 'your bookings and addresses with it.'],
-    ] },
+  var SUPPORT = CLIENT + '/support';
+  /* The support chat scrolls the PAGE (its composer is sticky), not a pane
+     like EBUCHAT's, so it has its own way to the newest message. */
+  function supScrollEnd() {
+    requestAnimationFrame(function () { window.scrollTo(0, document.documentElement.scrollHeight); });
+  }
+  var SUP_TOPICS = [
+    { key: 'orders', title: 'Orders and delivery', icon: 'i-box' },
+    { key: 'payments', title: 'Payments and EBUPAY', icon: 'i-wallet' },
+    { key: 'bookings', title: 'Bookings and services', icon: 'i-calendar' },
+    { key: 'account', title: 'Account and security', icon: 'i-person' },
+    { key: 'safety', title: 'Safety', icon: 'i-shield' },
   ];
+  var SUP_WELCOME_CHIPS = ['Where is my order?', 'How do I pay?', 'How do I book a professional?', 'Talk to a person'];
 
-  function viewCare() {
-    var cfg = state.config || {};
-    var support = cfg.support || {};
-    var links = cfg.links || {};
-    var h = subHead('Customer care', 'Answers, and a way to reach a person');
+  /* utils/supportKnowledge.searchArticles, word for word in ES5. */
+  var SUP_STOP = ('a|an|and|are|as|at|be|but|by|can|could|did|do|does|for|from|get|got|has|have|how|i|if|in|is|it|its|me|my|no|not|of|on|or|our|so|than|that|the|their|them|then|there|they|this|to|up|us|was|we|what|when|where|which|who|why|will|with|would|you|your|im|ive|dont|cant|please|hi|hello|hey|thanks|thank|pls|abeg|sir|ma').split('|');
+  function supTokens(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9₦\s]/g, ' ').split(/\s+/)
+      .filter(function (w) { return w && w.length > 1 && SUP_STOP.indexOf(w) === -1; })
+      .map(function (w) { return w.replace(/(ing|ed|es|s)$/, function (s) { return w.length - s.length >= 3 ? '' : s; }); });
+  }
+  function supSearch(articles, query) {
+    var q = supTokens(query);
+    if (!q.length) return [];
+    var phrase = String(query || '').toLowerCase().trim();
+    var out = [];
+    (articles || []).forEach(function (a) {
+      var qs = supTokens(a.question), ks = supTokens((a.keywords || []).join(' ')), as = supTokens(a.answer);
+      var score = 0, covered = 0;
+      q.forEach(function (w) {
+        if (qs.indexOf(w) !== -1) score += 3;
+        else if (ks.indexOf(w) !== -1) score += 2;
+        else if (as.indexOf(w) !== -1) score += 1;
+        if (qs.indexOf(w) !== -1 || ks.indexOf(w) !== -1 || as.indexOf(w) !== -1) covered += 1;
+      });
+      if (phrase.length > 6 && String(a.question || '').toLowerCase().indexOf(phrase) !== -1) score += 6;
+      score *= 0.5 + (covered / q.length) / 2;
+      if (score >= 2) out.push({ a: a, score: score });
+    });
+    return out.sort(function (x, y) { return y.score - x.score; }).slice(0, 6).map(function (r) { return r.a; });
+  }
 
-    var rows = [];
-    if (support.whatsapp) {
-      rows.push(rowExt('i-chat', 'Chat on WhatsApp',
-        support.phone || 'Usually the fastest way', support.whatsapp));
+  function loadSupportMeta() {
+    return api('GET', '/api/support/meta').then(function (d) { state.support.meta = (d && d.data) || null; }).catch(function () {});
+  }
+  function loadSupportArticles() {
+    if (state.support.articles) return Promise.resolve();
+    return api('GET', '/api/support/articles?audience=client')
+      .then(function (d) { state.support.articles = (d && d.data) || []; state.support.articlesError = null; })
+      .catch(function (err) { state.support.articlesError = err.message; });
+  }
+  function loadSupportConvs() {
+    return api('GET', SUPPORT + '/conversations')
+      .then(function (d) {
+        state.support.convs = (d && d.data && d.data.conversations) || [];
+        state.support.unread = (d && d.data && d.data.unread) || 0;
+        state.support.convsError = null;
+      })
+      .catch(function (err) { state.support.convsError = err.message; });
+  }
+  function loadSupportChat(id) {
+    if (!id || id === 'new') return Promise.resolve();
+    var cur = state.support.chat && state.support.chat.id === id ? state.support.chat : null;
+    var last = cur && cur.messages.length ? cur.messages[cur.messages.length - 1].createdAt : null;
+    return api('GET', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/messages' + (last ? '?after=' + encodeURIComponent(last) : ''))
+      .then(function (d) {
+        var data = (d && d.data) || {};
+        var msgs = cur ? cur.messages.concat(data.messages || []) : (data.messages || []);
+        state.support.chat = { id: id, conversation: data.conversation, messages: msgs };
+        state.support.chatError = null;
+        if (data.conversation && data.conversation.unread) {
+          api('POST', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/read').catch(function () {});
+        }
+      })
+      .catch(function (err) { state.support.chatError = err.message; });
+  }
+  function stopSupportPoll() { if (state.support.timer) { clearTimeout(state.support.timer); state.support.timer = null; } }
+  function startSupportPoll(id) {
+    stopSupportPoll();
+    var c = state.support.chat;
+    var typing = c && c.conversation && c.conversation.typing;
+    state.support.timer = setTimeout(function () {
+      if (state.view !== 'support-chat' || state.param !== id) return;
+      var box = document.getElementById('supBox');
+      if (box && box.value.trim()) { startSupportPoll(id); return; }
+      var before = c ? c.messages.length : 0;
+      loadSupportChat(id).then(function () {
+        var now = state.support.chat;
+        if (!now || now.messages.length !== before || (now.conversation && now.conversation.typing) !== typing) { render(); supScrollEnd(); }
+        startSupportPoll(id);
+      });
+    }, typing ? 2000 : 6000);
+  }
+
+  /** What the person most likely needs help with: their newest order or booking. */
+  function supContextCandidate() {
+    var orders = (state.shop && state.shop.orders) || [];
+    var bookings = state.bookings || [];
+    var o = orders[0], b = bookings[0];
+    var pick = null;
+    if (o && (!b || new Date(o.createdAt || 0) >= new Date(b.createdAt || 0))) {
+      pick = { kind: 'order', ref: o.number, title: (o.items && o.items[0] && o.items[0].name) || 'Your order',
+        status: (ORDER_WORDS[o.status] && ORDER_WORDS[o.status].tag) || '' };
+    } else if (b) {
+      pick = { kind: 'booking', ref: b.code || b.trackingCode, title: b.serviceName || (b.specificService && b.specificService.name) || 'Your booking', status: '' };
     }
-    if (support.email) {
-      // Sanitise rather than percent-encode: encoding the '@' breaks the
-      // address in some mail clients.
-      rows.push(rowExt('i-mail', 'Email support', support.email,
-        'mailto:' + String(support.email).replace(/[^A-Za-z0-9@._+-]/g, '') +
-        '?subject=' + encodeURIComponent('EBUTECH support')));
+    return pick && pick.ref ? pick : null;
+  }
+
+  function viewSupport() {
+    var s = state.support;
+    var c = state.client || {};
+    var first = String(c.fullName || '').trim().split(/\s+/)[0];
+    var meta = s.meta || {};
+    var open = (s.convs || []).filter(function (x) { return x.status === 'open'; });
+    var latest = (s.convs || [])[0] || null;
+    var ctx = supContextCandidate();
+    var h = subHead('EBUTECH Support', '', 'account');
+
+    h += '<div class="spt-hero">' +
+      '<h2 class="spt-hi">' + esc(first ? 'Hi ' + first + ', how can we help?' : 'How can we help?') + '</h2>' +
+      '<label class="spt-search">' + icon('i-search') +
+        '<input id="supQ" type="search" autocomplete="off" placeholder="Search for help" value="' + esc(s.q || '') + '" aria-label="Search for help" />' +
+      '</label>' +
+    '</div>';
+
+    h += '<div id="supResults">' + supResultsHtml() + '</div>';
+
+    h += '<div id="supHome"' + (s.q && s.q.trim() ? ' hidden' : '') + '>';
+    if (ctx) {
+      h += '<div class="spt-sec"><div class="eyebrow">Get help with</div>' +
+        '<button class="spt-ctx" data-sup-ctx="' + esc(ctx.kind + ':' + ctx.ref) + '">' +
+          '<span class="spt-ctx-ic">' + icon(ctx.kind === 'order' ? 'i-box' : 'i-calendar') + '</span>' +
+          '<span class="spt-ctx-b"><span class="spt-ctx-t">' + esc(ctx.title) + '</span>' +
+          '<span class="spt-ctx-s">' + esc(ctx.ref + (ctx.status ? ' · ' + ctx.status : '')) + '</span></span>' +
+          icon('i-chev', 'spt-chev') +
+        '</button></div>';
     }
-    rows.push(rowExt('i-shield', 'Safety', 'How we verify every professional',
-      links.standards || '/community-standards'));
-    h += group('Talk to us', rows);
 
-    /* <details>, not a scripted accordion. It is keyboard-operable, findable
-       by the browser's own Find-in-page, and needs no JavaScript at all — and
-       its open state survives this page's wholesale re-render because
-       captureInputs() carries it, the same way it carries a half-typed form. */
-    h += FAQS.map(function (g, gi) {
-      return '<div class="group"><div class="group-title">' + esc(g.title) + '</div>' +
-        '<div class="group-body">' +
-        g.items.map(function (item, i) {
-          return '<details class="faq" id="faq-' + gi + '-' + i + '">' +
-            '<summary class="faq-q">' + esc(item[0]) +
-              '<span class="faq-chev">' + icon('i-chev') + '</span></summary>' +
-            '<div class="faq-a">' + esc(item[1]) + '</div>' +
-          '</details>';
-        }).join('') +
-        '</div></div>';
-    }).join('');
+    var unread = latest && latest.unread ? latest.unread : 0;
+    h += '<div class="spt-sec">' +
+      '<button class="spt-chat" data-sup-chat="' + esc(latest && latest.status === 'open' ? latest.id : 'new') + '">' +
+        '<span class="spt-mark">' + icon('i-chat') + '</span>' +
+        '<span class="spt-chat-b"><span class="spt-chat-t">Chat with EBUTECH</span>' +
+        '<span class="spt-chat-s">' + esc(latest && latest.status === 'open' && latest.lastPreview
+          ? latest.lastPreview : (meta.line || 'Our assistant answers first, and a person is a tap away.')) + '</span></span>' +
+        (unread ? '<span class="spt-badge">' + unread + '</span>' : icon('i-chev', 'spt-chev')) +
+      '</button>' +
+      // The hours line goes under the card once the card shows the last message instead.
+      (latest && latest.status === 'open' && latest.lastPreview && meta.line ? '<p class="spt-line">' + esc(meta.line) + '</p>' : '') +
+    '</div>';
 
-    h += '<p class="hint" style="text-align:center;padding:0 10px">' +
-      'EBUTECH will never email or text you a payment link, and will never ask for your card ' +
-      'details, your PIN or a password. If a message claims to be from us and does either, ' +
-      'it is not from us.</p>';
+    h += '<div class="spt-sec"><div class="eyebrow">Browse help topics</div><div class="spt-tiles">' +
+      SUP_TOPICS.map(function (t) {
+        return '<button class="spt-tile' + (t.key === 'safety' ? ' is-wide' : '') + '" data-sup-open-topic="' + esc(t.key) + '">' +
+          '<span class="spt-tile-ic">' + icon(t.icon) + '</span><span class="spt-tile-t">' + esc(t.title) + '</span></button>';
+      }).join('') + '</div></div>';
 
+    if ((s.convs || []).length > 1 || (latest && latest.status !== 'open')) {
+      h += '<div class="spt-sec"><div class="eyebrow">Your conversations</div><div class="spt-convs">' +
+        s.convs.slice(0, 6).map(function (x) {
+          return '<button class="spt-conv" data-sup-chat="' + esc(x.id) + '">' +
+            '<span class="spt-conv-b"><span class="spt-conv-t">' + esc(x.context ? x.context.ref : supTopicWord(x.topic)) + '</span>' +
+            '<span class="spt-conv-s">' + esc(x.lastPreview || '') + '</span></span>' +
+            '<span class="spt-conv-r"><span class="spt-conv-time">' + esc(P.shortWhen(x.lastMessageAt)) + '</span>' +
+            (x.unread ? '<span class="spt-badge">' + x.unread + '</span>' : (x.status === 'resolved' ? '<span class="spt-done">Resolved</span>' : '')) +
+            '</span></button>';
+        }).join('') + '</div></div>';
+    }
+    h += '<p class="spt-safe">EBUTECH never asks for your card details, PIN or password.</p>';
+    h += '</div>';
     return h;
   }
+
+  function supTopicWord(t) {
+    return { booking: 'A booking', payment: 'Payments', shop: 'An order', account: 'Account', safety: 'Safety', other: 'Chat with EBUTECH' }[t] || 'Chat with EBUTECH';
+  }
+
+  function supAnswerHtml(a, i) {
+    return '<details class="faq spt-faq" id="supA-' + esc(a.slug || i) + '">' +
+      '<summary class="faq-q">' + esc(a.question) + '<span class="faq-chev">' + icon('i-chev') + '</span></summary>' +
+      '<div class="faq-a">' + esc(a.answer) + '</div></details>';
+  }
+
+  function supResultsHtml() {
+    var s = state.support;
+    var q = String(s.q || '').trim();
+    if (!q) return '';
+    var hits = supSearch(s.articles, q);
+    return '<div class="spt-sec"><div class="eyebrow">' + (hits.length ? 'Answers' : 'No answer found') + '</div>' +
+      (hits.length ? '<div class="spt-faqs">' + hits.map(supAnswerHtml).join('') + '</div>' : '') +
+      '<button class="spt-ask" data-sup-ask="1">' + icon('i-chat') + '<span>Ask EBUTECH: ' + esc(q.length > 40 ? q.slice(0, 40) + '…' : q) + '</span></button></div>';
+  }
+  function paintSupportResults() {
+    var box = document.getElementById('supResults');
+    var home = document.getElementById('supHome');
+    if (box) box.innerHTML = supResultsHtml();
+    if (home) home.hidden = !!String(state.support.q || '').trim();
+  }
+
+  function viewSupportTopic() {
+    var t = SUP_TOPICS.filter(function (x) { return x.key === state.param; })[0] || SUP_TOPICS[0];
+    var s = state.support;
+    var h = subHead(t.title, '', 'support');
+    if (!s.articles && !s.articlesError) return h + '<div class="skeleton skeleton-card" style="margin:16px var(--sp-wrap-x)"></div><div class="skeleton skeleton-card" style="margin:0 var(--sp-wrap-x)"></div>';
+    if (s.articlesError && !s.articles) return h + errorBlock(s.articlesError, 'data-sup-open-topic="' + esc(t.key) + '"');
+    var rows = s.articles.filter(function (a) { return a.category === t.key; });
+    h += '<div class="spt-faqs spt-pad">' + (rows.map(supAnswerHtml).join('') || '<p class="hint">Nothing here yet.</p>') + '</div>';
+    h += '<div class="spt-pad"><button class="spt-ask" data-sup-chat="new" data-sup-topic="' + esc(t.key) + '">' + icon('i-chat') + '<span>Still need help? Chat with EBUTECH</span></button></div>';
+    return h;
+  }
+
+  function supBubble(m) {
+    var who = m.from === 'agent' ? (m.name ? m.name + ' · EBUTECH' : 'EBUTECH') : m.from === 'ai' ? 'EBUTECH Assistant' : '';
+    var arts = (m.articles || []).map(function (a) {
+      return '<details class="spt-card"><summary>' + esc(a.question) + icon('i-chev', 'spt-chev') + '</summary><p>' + esc(a.answer) + '</p></details>';
+    }).join('');
+    var last = state.support.chat && state.support.chat.messages[state.support.chat.messages.length - 1];
+    var chips = m === last && (m.actions || []).length
+      ? '<div class="spt-chips">' + m.actions.map(function (x) { return '<button class="spt-chip" data-sup-chip="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '';
+    return '<div class="spt-msg is-' + esc(m.from) + '">' +
+      (who ? '<span class="spt-who">' + (m.from === 'ai' ? icon('i-spark') : '') + esc(who) + '</span>' : '') +
+      '<div class="spt-bubble">' + esc(m.body || '').replace(/\n/g, '<br>') + arts + '</div>' +
+      (m.redacted ? '<span class="spt-red">For your safety we removed a card number or PIN.</span>' : '') +
+      chips + '</div>';
+  }
+
+  function viewSupportChat() {
+    var s = state.support;
+    var id = state.param;
+    var c = id !== 'new' && s.chat && s.chat.id === id ? s.chat : null;
+    var conv = c && c.conversation;
+    var first = String((state.client || {}).fullName || '').trim().split(/\s+/)[0];
+    var meta = s.meta || {};
+    var status = !conv ? (meta.line || 'Our assistant answers first.')
+      : conv.with === 'team' ? (conv.agentName ? conv.agentName + ' from EBUTECH is helping you' : 'The EBUTECH team is helping you')
+      : conv.with === 'waiting' ? 'Waiting for a person. ' + (meta.line || '')
+      : 'EBUTECH Assistant answers first. A person is a tap away.';
+    var h = '<div class="spt-chat-wrap">' + subHead('EBUTECH Support', status, 'support');
+    h += '<div class="spt-thread" id="supThread">';
+    if (id !== 'new' && !c && !s.chatError) h += '<div class="skeleton skeleton-card"></div>';
+    else if (s.chatError && !c) h += errorBlock(s.chatError, 'data-sup-chat="' + esc(id) + '"');
+    else {
+      // The welcome is drawn, not stored: the first thing on a new chat.
+      h += '<div class="spt-msg is-ai"><span class="spt-who">' + icon('i-spark') + 'EBUTECH Assistant</span>' +
+        '<div class="spt-bubble">' + esc((first ? 'Hi ' + first + '. ' : 'Hi. ') + 'What can we help you with today?') + '</div>' +
+        (!c || !c.messages.length ? '<div class="spt-chips">' + SUP_WELCOME_CHIPS.map(function (x) { return '<button class="spt-chip" data-sup-chip="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') +
+      '</div>';
+      if (c) h += c.messages.map(supBubble).join('');
+      if (conv && conv.typing) h += '<div class="spt-msg is-ai"><div class="spt-typing" aria-label="EBUTECH Assistant is typing"><i></i><i></i><i></i></div></div>';
+      if (s.pendingText) h += '<div class="spt-msg is-customer is-pending"><div class="spt-bubble">' + esc(s.pendingText) + '</div><span class="spt-red">Sending…</span></div>';
+    }
+    h += '</div>';
+    var lastMsg = c && c.messages[c.messages.length - 1];
+    var chipOffersPerson = lastMsg && (lastMsg.actions || []).indexOf('Talk to a person') !== -1;
+    // The button, unless the newest answer already offers the same thing as a chip.
+    var canHuman = conv && conv.with === 'assistant' && conv.status === 'open' && !chipOffersPerson;
+    h += '<form class="spt-compose" id="supForm">' +
+      (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Talk to a person</button>' : '') +
+      '<div class="spt-compose-row"><textarea id="supBox" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message"></textarea>' +
+      '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button></div>' +
+    '</form></div>';
+    return h;
+  }
+
+  function supSend(text) {
+    var s = state.support;
+    var body = String(text || '').trim();
+    if (!body || s.sending) return;
+    var id = state.param;
+    var cmid = 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    s.sending = true;
+    s.pendingText = body;
+    render(); supScrollEnd();
+    var req = id === 'new'
+      ? api('POST', SUPPORT + '/conversations', { body: body, clientMsgId: cmid, topic: s.draftTopic || undefined, context: s.draftContext || undefined })
+      : api('POST', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/messages', { body: body, clientMsgId: cmid });
+    req.then(function (d) {
+      var conv = d && d.data && d.data.conversation;
+      s.sending = false;
+      s.pendingText = '';
+      s.draftContext = null; s.draftTopic = null;
+      s.convs = null;
+      if (id === 'new' && conv) {
+        s.chat = null;
+        location.replace('#/support-chat/' + conv.id);
+        return;
+      }
+      return loadSupportChat(id).then(function () { render(); supScrollEnd(); startSupportPoll(id); });
+    }).catch(function (err) {
+      s.sending = false;
+      s.pendingText = '';
+      render();
+      var box = document.getElementById('supBox');
+      if (box) { box.value = body; box.focus(); }
+      toast(err.message, 'error');
+    });
+  }
+
+  viewEl.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-sup-chat], [data-sup-chip], [data-sup-ctx], [data-sup-human], [data-sup-ask], [data-sup-open-topic]');
+    if (!t) return;
+    var s = state.support;
+    if (t.dataset.supOpenTopic) { if (!s.articles) s.articlesError = null; go('support-topic', t.dataset.supOpenTopic); return; }
+    if (t.dataset.supChip) { supSend(t.dataset.supChip); return; }
+    if (t.dataset.supHuman) {
+      var id = state.param;
+      api('POST', SUPPORT + '/conversations/' + encodeURIComponent(id) + '/human')
+        .then(function () { return loadSupportChat(id); })
+        .then(function () { render(); supScrollEnd(); startSupportPoll(id); })
+        .catch(function (err) { toast(err.message, 'error'); });
+      return;
+    }
+    if (t.dataset.supAsk) {
+      var q = String(s.q || '').trim();
+      s.draftContext = null; s.draftTopic = null;
+      go('support-chat', 'new');
+      if (q) setTimeout(function () { supSend(q); }, 0);
+      return;
+    }
+    if (t.dataset.supCtx) {
+      var parts = t.dataset.supCtx.split(':');
+      var ctx = { kind: parts[0], ref: parts.slice(1).join(':') };
+      var existing = (s.convs || []).filter(function (x) { return x.status === 'open' && x.context && x.context.ref === ctx.ref; })[0];
+      if (existing) { go('support-chat', existing.id); return; }
+      s.draftContext = ctx; s.draftTopic = ctx.kind === 'order' ? 'shop' : 'booking';
+      go('support-chat', 'new');
+      return;
+    }
+    if (t.dataset.supChat) {
+      if (t.dataset.supChat === 'new') { s.draftContext = null; s.draftTopic = t.dataset.supTopic ? ({ orders: 'shop', payments: 'payment', bookings: 'booking', account: 'account', safety: 'safety' })[t.dataset.supTopic] : null; }
+      go('support-chat', t.dataset.supChat);
+    }
+  });
+  viewEl.addEventListener('submit', function (e) {
+    if (e.target.id !== 'supForm') return;
+    e.preventDefault();
+    var box = document.getElementById('supBox');
+    var text = box ? box.value : '';
+    if (box) box.value = '';
+    supSend(text);
+  });
+  viewEl.addEventListener('keydown', function (e) {
+    if (e.target && e.target.id === 'supBox' && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      var f = document.getElementById('supForm');
+      if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    }
+  });
+  viewEl.addEventListener('input', function (e) {
+    if (e.target.id === 'supQ') { state.support.q = e.target.value; paintSupportResults(); }
+  });
+
 
   /* ── EBUPAY ───────────────────────────────────────────────────────────────
    *
@@ -7385,7 +7610,7 @@
       '<div class="sp-addr">' + esc(d.phone) + '</div>' +
       (d.notes ? '<div class="sp-addr-note">' + esc(d.notes) + '</div>' : '') +
     '</div>';
-    h += group('Help', [rowBtn('i-help', 'Customer care', 'A question about this order', 'data-go="care"')]);
+    h += group('Help', [rowBtn('i-help', 'EBUTECH Support', 'A question about this order', 'data-sup-ctx="order:' + esc(o.number) + '"')]);
     return h;
   }
 
@@ -8131,7 +8356,8 @@
     transfer: viewTransfer, payments: viewPayments, 'pay-name': viewPayName,
     profile: viewProfile, addresses: viewAddresses, notifications: viewNotifications,
     security: viewSecurity, book: viewBook,
-    settings: viewSettings, care: viewCare, ebupay: viewEbupay, pay: viewPay,
+    settings: viewSettings, care: viewSupport, support: viewSupport,
+    'support-topic': viewSupportTopic, 'support-chat': viewSupportChat, ebupay: viewEbupay, pay: viewPay,
     'wallet-history': viewWalletHistory, 'wallet-receipt': viewWalletReceipt,
     'home-settings': viewHomeSettings, 'payment-settings': viewPaymentSettings,
     'payment-pin': viewPaymentPin,
@@ -8184,7 +8410,7 @@
     account: 'account', profile: 'account', addresses: 'account',
     // Settings and Customer care are reached FROM the account and are inside
     // its stack, so they keep it lit — as do the screens inside Settings.
-    settings: 'account', care: 'account',
+    settings: 'account', care: 'account', support: 'account', 'support-topic': 'account', 'support-chat': 'account',
     'home-settings': 'account', 'payment-settings': 'account', legal: 'account',
     /* The PIN keypad lights NOTHING. It is a full-screen task with one way out
        and one way on — a lit tab under it invites a tap that abandons a
@@ -8403,6 +8629,24 @@
    */
   function enterView(view, param) {
     stopThreadPoll();
+    stopSupportPoll();
+    /* EBUTECH Support. The Help Center needs the articles and the hours, and
+       the newest order or booking for "Get help with" (only fetched if this
+       session has not got them already). A chat loads itself and polls. */
+    if (view === 'support' || view === 'care') {
+      var need = [loadSupportMeta(), loadSupportArticles(), loadSupportConvs()];
+      if (!state.shop.orders) need.push(loadOrders());
+      if (!state.bookings) need.push(loadBookings());
+      Promise.all(need).then(render);
+    }
+    if (view === 'support-topic') loadSupportArticles().then(render);
+    if (view === 'support-chat') {
+      if (!state.support.meta) loadSupportMeta().then(render);
+      if (param && param !== 'new') {
+        if (!state.support.chat || state.support.chat.id !== param) state.support.chat = null;
+        loadSupportChat(param).then(function () { render(); supScrollEnd(); startSupportPoll(param); });
+      }
+    }
     stopDetailPoll();
     stopTransferPoll();
     /* An in-app transfer: read it (asking Paystack if it is due), then keep
@@ -8626,6 +8870,10 @@
     // The shop's two addressed screens: an order number, a product's slug.
     if (v === 'order' && !/^EBS-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'orders'; p = null; }
     if (v === 'product' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(p || ''))) { v = 'shop'; p = null; }
+    // Support: a conversation is an id or `new`; a topic is one of five.
+    if (v === 'support-chat' && !/^([a-f0-9]{24}|new)$/.test(String(p || ''))) { v = 'support'; p = null; }
+    if (v === 'support-topic' && ['orders', 'payments', 'bookings', 'account', 'safety'].indexOf(String(p)) === -1) { v = 'support'; p = null; }
+    if (v === 'care') v = 'support';
     // A guest sees the shop and nothing else of the account.
     if (GUEST && !GUEST_VIEWS[v]) { v = 'shop'; p = null; }
 
@@ -8903,7 +9151,7 @@
       return;
     }
     if (t.closest('[data-tr-retry]')) { state.transferError = null; render(); loadTransfer(state.param).then(render); return; }
-    if (t.closest('[data-tr-care]')) { go('care'); return; }
+    if (t.closest('[data-tr-care]')) { go('support'); return; }
     if (t.closest('[data-tr-sent]')) {
       /* "I HAVE SENT IT" ONLY ASKS AGAIN, and not more than every few
          seconds. It is not a claim of payment. */

@@ -399,6 +399,11 @@ const PAGES = {
     title: 'Cancellation & Refund Policy | EBUTECH Global Hub Innovation',
     desc: 'When you can cancel an EBUTECH booking, when a charge applies, and how refunds are handled.',
   },
+  support: {
+    view: 'pages/support',
+    title: 'EBUTECH Support: Help Center | EBUTECH Global Hub Innovation',
+    desc: 'Answers about bookings, payments, EBUTECH shop orders and your account, and a chat with the EBUTECH team.',
+  },
   'payment-safety': {
     view: 'pages/payment-safety',
     title: 'Payment Safety | EBUTECH Global Hub Innovation',
@@ -604,6 +609,27 @@ app.get('/privacy', renderPage('privacy'));
 app.get('/terms', renderPage('terms'));
 app.get('/refund-policy', renderPage('refund-policy'));
 app.get('/payment-safety', renderPage('payment-safety'));
+/* EBUTECH Support's public Help Center (docs/SUPPORT-PLAN.md). The answers
+   are the published "public" articles, rendered here so they are indexable
+   and readable without JavaScript; never fatal if the database is slow. */
+app.get(siteConfig.LINKS.support, async (req, res) => {
+  const meta = PAGES.support;
+  const TOPICS = [['orders', 'Orders and delivery'], ['payments', 'Payments and EBUPAY'],
+    ['bookings', 'Bookings and services'], ['account', 'Account and security'], ['safety', 'Safety']];
+  let rows = [];
+  try {
+    rows = await require('./utils/supportService').articlesFor('public');
+  } catch (e) { rows = []; }
+  if (!rows.length) rows = require('./utils/supportArticlesSeed').filter((a) => a.audience.includes('public'));
+  const { hours } = require('./utils/supportKnowledge');
+  res.render(meta.view, {
+    title: meta.title, desc: meta.desc, active: 'support', mode: 'personal',
+    topics: TOPICS.map(([key, title]) => ({ key, title, items: rows.filter((a) => a.category === key) })).filter((t) => t.items.length),
+    hoursLine: hours().line,
+    chatUrl: siteConfig.LINKS.accountSupport,
+    whatsapp: siteConfig.SUPPORT.whatsapp,
+  });
+});
 app.get('/community-standards', renderPage('community-standards'));
 app.get('/worker-agreement', renderPage('worker-agreement'));
 // Old/alternate paths a link might use → the canonical one.
@@ -773,6 +799,7 @@ const SEO_PAGES = [
   { path: '/business/partnerships',  priority: '0.6', freq: 'monthly' },
   { path: '/track',                  priority: '0.4', freq: 'monthly' },
   { path: '/payment-safety',         priority: '0.5', freq: 'monthly' },
+  { path: '/support',                priority: '0.6', freq: 'weekly' },
   { path: '/community-standards',    priority: '0.4', freq: 'yearly' },
   { path: '/worker-agreement',       priority: '0.4', freq: 'yearly' },
   { path: '/privacy',                priority: '0.3', freq: 'yearly' },

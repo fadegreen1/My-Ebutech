@@ -324,4 +324,19 @@ function mountAdmin(app, getAdmin) {
   app.patch('/api/admin/support/team/:id', (q, r) => { const m = TEAM.find((x) => x.id === q.params.id); if (m) m.active = !!q.body.active; r.json({ status: 'success', data: { member: m } }); });
 }
 
-module.exports = { mountCustomer, mountPublic, mountAdmin };
+/** The main site's Help Center page, from the seeded answers (account-stub only). */
+function mountHelpCenter(app) {
+  const site = require(path.join(ROOT, 'utils/siteConfig'));
+  app.get('/support', (q, r) => {
+    const TOPICS = [['orders', 'Orders and delivery'], ['payments', 'Payments and EBUPAY'],
+      ['bookings', 'Bookings and services'], ['account', 'Account and security'], ['safety', 'Safety']];
+    const rows = SEED.filter((a) => a.audience.includes('public'));
+    r.render('pages/support', {
+      title: 'EBUTECH Support: Help Center', desc: '', active: 'support', mode: 'personal',
+      topics: TOPICS.map(([key, title]) => ({ key, title, items: rows.filter((a) => a.category === key) })).filter((t) => t.items.length),
+      hoursLine: hoursNow().line, chatUrl: site.LINKS.accountSupport, whatsapp: site.SUPPORT.whatsapp,
+    });
+  });
+}
+
+module.exports = { mountCustomer, mountPublic, mountAdmin, mountHelpCenter };

@@ -1940,11 +1940,18 @@ and a chat with the team behind it. Design: `docs/SUPPORT-PLAN.md`; API:
 | the assistant | `utils/supportAssistant.js` (FAQ built in; Groq or Claude when a key is set) |
 | the rules | `utils/supportKnowledge.js` (search, what must go to a person, hours), `utils/supportRedact.js` (card numbers, PINs) |
 | starter answers | `utils/supportArticlesSeed.js`, inserted once by `utils/ensureSupport.js` |
+| web account | `#/support` (home: search, "Get help with" your latest order or booking, Chat with EBUTECH, topic tiles), `#/support-topic/<c>`, `#/support-chat/<id>` in `public/account-page.js`; `#/care` redirects |
+| worker portal | the same three screens in `public/worker-dashboard.js`, reached from Settings |
+| Help Center | `GET /support` (`views/pages/support.ejs`, `siteConfig.LINKS.support`): public, searchable, no sign-in; chat sends you to sign in, guests get WhatsApp |
 
 Money is never touched: support reads bookings, orders and payments to
 answer, and writes nothing to them. The `support` admin role reaches the
 Support inbox and nothing else. Conversations are kept 24 months.
 `node scripts/check-support.js` (with `MONGO_TEST_URI`) proves it.
+`scripts/support-stub.js` serves the same API in memory to the account,
+worker and admin stubs, so every support screen renders without a database;
+`check-dead-css.js` drives the chat (a held send, the typing dots, a card
+number removed) so its rules are proven live.
 
 ## Keeping the docs true
 

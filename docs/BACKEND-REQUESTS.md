@@ -4693,7 +4693,7 @@ signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
 
 
-## NEW-44 — EBUTECH Support: Help Center, assistant, chat with the team ✅ BUILT (backend)
+## NEW-44 — EBUTECH Support: Help Center, assistant, chat with the team ✅ BUILT (backend + admin + website)
 
 The full design is `docs/SUPPORT-PLAN.md`. What the app needs:
 
@@ -4758,6 +4758,18 @@ show the in-app chat when true, otherwise WhatsApp and email as before.
 the inbox, notes, assignment, takeover, articles, support accounts. A
 `support` account is refused every other admin route (middleware/auth.js).
 Payment references are masked except for the main admin.
+
+**On the website** (the app should match these): the web account's
+`#/support` is a greeting, one search box, a "Get help with" card for the
+latest order or booking (tap opens a chat about it), a "Chat with EBUTECH"
+card carrying `meta.line` or the newest reply, a 2x2 grid of topic tiles, your
+conversations, and one safety line. A topic is its questions, each tapped
+open. The chat opens with the assistant's welcome and chips ("Where is my
+order?", "How do I pay?", "How do I book a professional?", "Talk to a
+person"); answer cards fold open under the bubble; "Talk to a person" sits
+above the compose box only while the assistant has the thread and its last
+answer does not already offer it. The worker portal has the same screens with
+its own topics. The public Help Center is `links.support` (`/support`).
 
 Proved by `scripts/check-support.js` (21 checks against MongoDB, including
 ownership, the takeover race, notes never reaching a customer, redaction,
