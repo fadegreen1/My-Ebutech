@@ -240,8 +240,12 @@ app.use(express.static(path.join(__dirname, 'public'), {
 // Options: nosniff so a browser can never re-interpret an attachment as HTML/JS
 // and execute it in our origin.
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
-  setHeaders: (res) => {
+  setHeaders: (res, filePath) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    /* A photo saved on disk (the fallback when Cloudinary is not set up)
+       has a unique name that never changes, so a phone may keep it a week
+       rather than download it again on every visit to the store. */
+    if (/\.(jpe?g|png|webp|gif)$/i.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=604800');
   },
 }));
 

@@ -167,6 +167,8 @@ const EXPECTED_UNMATCHED = new Map([
 
   ['[data-portal] .tab[aria-selected="true"]', 'set at runtime by render()'],
   ['[data-portal] body.tabs-hidden .tabs', 'only while scrolled down'],
+  // The store's floating My orders drops to the edge when the bar slides away.
+  ['[data-portal] body.tabs-hidden .sp-dock', 'only while scrolled down'],
   ['[data-portal] .jc-rail-x::-webkit-scrollbar', 'pseudo-element'],
   // The EBUPAY history's window chips scroll horizontally for the same reason
   // the job-category rail does, and hide their bar the same way.

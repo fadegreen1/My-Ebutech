@@ -40,6 +40,25 @@
       else document.documentElement.removeAttribute('data-theme');
     })();
     document.documentElement.setAttribute('data-portal', 'account');
+
+    /* A GUEST HEADING FOR THE STORE, BEFORE ANYTHING IS DRAWN. /account is
+       gated on the server, which never sees the hash, so a signed-out visit to
+       /account#/store arrives here as /login?next=/account#/store. The store
+       is open to guests, so they go straight there; doing it in <head> means
+       the sign-in form is never painted on the way (client-auth.js did this
+       after the page had drawn, which showed sign-in for a moment). The page
+       is hidden while the browser leaves, in case it paints anyway. */
+    (function () {
+      if (location.pathname !== '<%= LINKS.login %>') return;
+      var next = null;
+      try { next = new URLSearchParams(location.search).get('next'); } catch (e) { return; }
+      if (next && next !== '<%= LINKS.account %>') return;
+      var h = location.hash;
+      if (!/^#\/(?:shop|store|cart|product\/[a-z0-9-]+)$/.test(h)) return;
+      document.documentElement.style.visibility = 'hidden';
+      var to = '<%= LINKS.shop %>' + (/^#\/(?:shop|store)$/.test(h) ? '' : h);
+      location.replace(to);
+    })();
   </script>
 
   <link rel="stylesheet" href="/portal.css" />

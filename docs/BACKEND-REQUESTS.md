@@ -4710,6 +4710,15 @@ signature, an under- or overpayment and a closed shop are each exercised in
   article already in the database on boot, but ONLY where its text is still
   exactly the old seed text: an answer the team edited is never touched.
 
+- **No sign-in flash**: a signed-out visit to `/account#/store` (or a
+  product, the basket, the old `#/shop`) is forwarded to `/store` from an
+  inline script in the auth page's `<head>`, before the sign-in form paints.
+- **Photos**: `images[].url` stays the 1200px Cloudinary URL
+  (`w_1200,c_limit,f_auto,q_auto`, WebP/AVIF). The website offers 400/800/1200
+  through `srcset`; the app picks one by the box and the screen density
+  (`sizedPhoto` in ShopParts) and prefetches the first three from Home. A disk
+  photo under `/uploads` is now cached a week.
+
 Proved by `check-shop-public.js` (old `#/shop` lands on `#/store`, signed in
 and as a guest) and `check-link-preview.js` (`/store` and `/shop` carry the
 store card).

@@ -189,11 +189,11 @@
         { href: '/residential',  label: 'Residential',  key: 'residential' },
         { href: '/commercial',   label: 'Commercial',   key: 'commercial' },
         { href: '/institutions', label: 'Institutions', key: 'institutions' },
-        /* THE PUBLIC SHOP (siteConfig.LINKS.shop): open without signing in;
-           signing in is asked for only to place an order. Here it shows on
-           the bar on a laptop and at the top of the menu on a phone (the
-           menu draws these links first), so it is not repeated below. */
-        { href: LINKS.shop,      label: 'Store',        key: 'shop' },
+        /* EBUTECH STORE (siteConfig.LINKS.shop): open without signing in;
+           signing in is asked for only to place an order. On the laptop bar
+           it sits with these; in the menu it comes after Services instead
+           (`barOnly`), next to what EBUTECH does rather than who it is for. */
+        { href: LINKS.shop,      label: 'Store',        key: 'shop', barOnly: true },
       ];
 
   // Full menu inside the hamburger overlay — mode aware.
@@ -211,6 +211,7 @@
         { href: '/about',             label: 'About',             key: 'about' },
         { href: '/our-professionals', label: 'Our Professionals', key: 'our-professionals' },
         { href: '/services',          label: 'Services',          key: 'services' },
+        { href: LINKS.shop,           label: 'Store',             key: 'shop' },
         { href: '/book-a-service',    label: 'Book a Service',    key: 'book-a-service' },
         { href: '/contact',           label: 'Contact',           key: 'contact' },
       ];
@@ -291,7 +292,7 @@
 
         <% if (navMode !== 'business') { %>
         <div class="nav-menu-section">
-          <% topLinks.forEach(function (l) { %>
+          <% topLinks.filter(function (l) { return !l.barOnly; }).forEach(function (l) { %>
             <% if (l.disabled) { %>
               <span class="nav-link is-disabled" aria-disabled="true"><%= l.label %><span class="nav-soon-tag">Soon</span></span>
             <% } else { %>

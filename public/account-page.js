@@ -6984,6 +6984,7 @@
       state.shop.open = !(d && d.checkoutOpen === false);
       if (d && d.payments) state.shop.payMode = d.payments;
       state.shop.products.forEach(function (p) { state.shop.bySlug[p.slug] = p; });
+      try { (window.requestIdleCallback || setTimeout)(function () { warmShopPhotos(state.shop.products); }); } catch (e) { /* a nicety */ }
     }).catch(function (e) {
       state.shop.productsError = e.message;
       if (!state.shop.products) state.shop.products = null;
@@ -7039,9 +7040,41 @@
   /* ── Pieces ─────────────────────────────────────────────────────────── */
   /** A product photograph, with a quiet sun holding the space when there is
       none yet (or it fails), so nothing changes height when it arrives. */
-  function shopImg(url, cls) {
+  /* PHOTOS AT THE SIZE THEY ARE DRAWN. The server sends a Cloudinary URL
+     already sized to 1200px wide in WebP or AVIF (utils/cloudinary.js
+     productImageUrl: w_1200,c_limit,f_auto,q_auto). A store card is about
+     350px wide on a phone, so it offers the browser 400, 800 and 1200 and
+     lets it take what the screen needs: on most phones the 800, a third of
+     the bytes. Anything that is not such a URL is used as it came. */
+  var CLD_W = /\/image\/upload\/w_\d+,c_limit,f_auto,q_auto\//;
+  function cldWidth(url, w) { return String(url).replace(CLD_W, '/image/upload/w_' + w + ',c_limit,f_auto,q_auto/'); }
+  function shopSrcset(url) {
+    return CLD_W.test(String(url || '')) ? [400, 800, 1200].map(function (w) { return cldWidth(url, w) + ' ' + w + 'w'; }).join(', ') : '';
+  }
+  /* `opts.sizes`: how wide it is drawn; `opts.eager`: the first photo on the
+     screen, fetched at once and first (it is what the page is waiting on). */
+  function shopImg(url, cls, opts) {
+    opts = opts || {};
+    var set = opts.sizes ? shopSrcset(url) : '';
     return '<span class="sp-img ' + (cls || '') + '">' + icon('i-sun', 'sp-img-ph') +
-      (url ? '<img data-sp-img src="' + esc(url) + '" alt="" loading="lazy" />' : '') + '</span>';
+      (url ? '<img data-sp-img src="' + esc(url) + '"' +
+        (set ? ' srcset="' + esc(set) + '" sizes="' + esc(opts.sizes) + '"' : '') +
+        ' alt="" decoding="async"' + (opts.eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' />' : '') + '</span>';
+  }
+  /* Warm the first photos as soon as the product list is known (Home loads
+     it for the store entry), so opening the store finds them in the cache.
+     The same width the card will ask for, so the request is not wasted. */
+  function warmShopPhotos(products) {
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    var need = Math.min(window.innerWidth || 390, 640) * dpr;
+    var w = need <= 400 ? 400 : need <= 800 ? 800 : 1200;
+    (products || []).slice(0, 3).forEach(function (p) {
+      var u = p.images && p.images[0] && p.images[0].url;
+      if (!u) return;
+      var im = new Image();
+      im.decoding = 'async';
+      im.src = CLD_W.test(u) ? cldWidth(u, w) : u;
+    });
   }
   function shopAvail(a) {
     a = a || { state: 'in_stock' };
@@ -7114,10 +7147,11 @@
       return h + '<div class="empty"><div class="empty-title">Nothing on sale right now</div>' +
         '<p class="empty-text">Our products appear here as soon as they go on sale.</p></div>';
     }
-    h += '<div class="sp-list">' + s.products.map(function (p) {
+    h += '<div class="sp-list">' + s.products.map(function (p, i) {
       return '<button class="sp-card" data-product="' + esc(p.slug) + '" aria-label="' +
           esc(p.name + ', ' + naira(p.priceNaira)) + '">' +
-        shopImg(p.images && p.images[0] && p.images[0].url, 'sp-card-img') +
+        shopImg(p.images && p.images[0] && p.images[0].url, 'sp-card-img',
+          { sizes: '(min-width: 700px) 640px, 100vw', eager: i === 0 }) +
         '<span class="sp-card-b">' +
           '<span class="sp-card-n">' + esc(p.name) + '</span>' +
           (p.tagline ? '<span class="sp-card-t">' + esc(p.tagline) + '</span>' : '') +
@@ -7163,8 +7197,8 @@
     s.qty[p.id] = qty;
     var photos = (p.images && p.images.length) ? p.images : [{ url: '' }];
 
-    h += '<div class="sp-gallery" data-sp-gallery>' + photos.map(function (ph) {
-      return shopImg(ph.url, 'sp-gal-img');
+    h += '<div class="sp-gallery" data-sp-gallery>' + photos.map(function (ph, i) {
+      return shopImg(ph.url, 'sp-gal-img', { sizes: '(min-width: 700px) 640px, 100vw', eager: i === 0 });
     }).join('') + '</div>';
     if (photos.length > 1) {
       h += '<div class="sp-dots">' + photos.map(function (_, i) {
@@ -7230,8 +7264,7 @@
     var h = subHead('Basket', null, 'store');
     if (!lines.length) {
       return h + '<div class="empty"><div class="empty-title">Your basket is empty</div>' +
-        '<p class="empty-text">Products you add from the store wait here until you check out.</p>' +
-        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="store">Visit the store</button></div>';
+        '<p class="empty-text">Products you add from the store wait here until you check out.</p></div>';
     }
     var q = s.quote;
     var lineOf = function (l) { return q ? q.lines.filter(function (x) { return x.productId === l.productId; })[0] : null; };
@@ -7302,8 +7335,7 @@
     if (!cartRead().length && s.leaving) return h + '<div class="skeleton skeleton-card"></div>';
     if (!cartRead().length) {
       return h + '<div class="empty"><div class="empty-title">Your basket is empty</div>' +
-        '<p class="empty-text">Add something from the store first.</p>' +
-        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="store">Visit the store</button></div>';
+        '<p class="empty-text">Add something from the store first.</p></div>';
     }
     var saved = c.addresses || [];
     var home = saved.filter(function (a) { return a.isDefault; })[0] || saved[0] || null;
@@ -7481,8 +7513,7 @@
     if (!s.orders) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
     if (!s.orders.length) {
       return h + '<div class="empty"><div class="empty-title">No orders yet</div>' +
-        '<p class="empty-text">What you buy from the EBUTECH STORE appears here, from payment to your door.</p>' +
-        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="store">Visit the store</button></div>';
+        '<p class="empty-text">What you buy from the EBUTECH STORE appears here, from payment to your door.</p></div>';
     }
     return h + '<div class="sp-orders">' + s.orders.map(function (o) {
       var owed = o.status === 'pending_payment';

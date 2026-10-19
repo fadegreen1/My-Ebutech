@@ -6930,15 +6930,15 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 /* My orders on the shop: sticky to the bottom of the screen, so it floats
    over the products until the list ends and then sits in its own place. */
 /* Above the tab bar while the bar shows; down to the edge when it slides
-   away on scroll, for a guest (no bar), and on a wide screen (a side rail). */
+   away on scroll, and on a wide screen (a side rail). A guest has no My
+   orders row at all, so needs no rule. */
 [data-portal] .sp-dock {
   position: sticky; z-index: 4;
   bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom, 0px));
   transition: bottom var(--motion-control) ease;
   margin: 18px 0 0; padding: 0 var(--sp-wrap-x);
 }
-[data-portal] body.tabs-hidden .sp-dock,
-[data-portal] .app.is-guest .sp-dock { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+[data-portal] body.tabs-hidden .sp-dock { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 @media (min-width: 900px) { [data-portal] .sp-dock { bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) { [data-portal] .sp-dock { transition: none; } }
 [data-portal] .sp-dock .row {
