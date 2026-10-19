@@ -8875,8 +8875,15 @@
       try { history.replaceState(history.state, '', location.pathname + location.search + location.hash.replace(/^#\/shop/, '#/store')); }
       catch (e) { location.replace(location.hash.replace(/^#\/shop/, '#/store')); }
     }
+    /* ON THE PUBLIC STORE PAGE the store is the page itself, so its own name
+       in the hash is noise: /store#/store (what an old /shop#/shop link
+       becomes after the redirect) is tidied to plain /store. A product or
+       the basket keeps its hash. */
+    if (GUEST && /^#\/store\/?$/.test(location.hash)) {
+      try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* keep the hash */ }
+    }
     var parts = String(location.hash || '').replace(/^#\/?/, '').split('/');
-    var v = parts[0] || 'home';
+    var v = parts[0] || (GUEST ? 'store' : 'home');
     if (!VIEWS[v]) v = 'home';
     var p = parts[1] ? decodeURIComponent(parts[1]) : null;
     if (v === 'booking' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'bookings'; p = null; }

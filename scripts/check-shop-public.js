@@ -121,7 +121,8 @@ const bad = (m) => { problems += 1; console.log(`  FAIL  ${m}`); };
   await page.waitForTimeout(900);
   const fwd = await page.evaluate(() => location.pathname + location.hash);
   // #/shop is the store's OLD address, still in links people saved: it lands on #/store.
-  if (fwd === `${LINKS.shop}#/store`) ok(`a guest opening the old ${LINKS.account}#/shop is forwarded to ${LINKS.shop}#/store`);
+  // ...and the store's own name is tidied off the hash: plain /store, not /store#/store.
+  if (fwd === LINKS.shop) ok(`a guest opening the old ${LINKS.account}#/shop is forwarded to ${LINKS.shop}`);
   else bad(`${LINKS.account}#/shop for a guest landed on ${fwd}`);
 
   /* The old address, signed in: /account#/shop becomes /account#/store in
