@@ -6924,10 +6924,17 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 [data-portal] .sp-ohead .eyebrow { margin: 0; }
-[data-portal] .sp-title {
-  margin: 8px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; color: var(--text);
+/* My orders on the shop: sticky to the bottom of the screen, so it floats
+   over the products until the list ends and then sits in its own place. */
+[data-portal] .sp-dock {
+  position: sticky; z-index: 4;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  margin: 18px 0 0; padding: 0 var(--sp-wrap-x);
 }
-[data-portal] .sp-lede { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--n300); max-width: 34em; }
+[data-portal] .sp-dock .row {
+  width: 100%; margin: 0; background: var(--s-floating); border-radius: var(--radius-lg);
+  box-shadow: var(--lift-floating); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
 [data-portal] .sp-soon { margin: 12px 0 0; font-size: 13.5px; font-weight: 700; line-height: 1.45; color: var(--text); }
 [data-portal] .sp-pad { padding-left: var(--sp-wrap-x); padding-right: var(--sp-wrap-x); }
 [data-portal] .sp-grow { flex: 1 1 auto; }

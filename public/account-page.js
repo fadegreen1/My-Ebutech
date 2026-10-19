@@ -7098,13 +7098,11 @@
   /* ── #/shop ─────────────────────────────────────────────────────────── */
   function viewShop() {
     var s = state.shop;
-    var h = shopHead('Shop', 'home') +
-      '<div class="sp-mast">' +
-        '<div class="eyebrow is-accent">EBUTECH shop</div>' +
-        '<h1 class="sp-title">Made by EBUTECH</h1>' +
-        '<p class="sp-lede">Power and products we build ourselves, paid to EBUTECH and delivered to your door.</p>' +
-        (!s.open ? '<p class="sp-soon">Ordering opens soon. You can look around and fill your basket now.</p>' : '') +
-      '</div>';
+    /* SHORT. The name in the header and the products under it: a headline
+       and a paragraph above the first photo pushed it off a phone's screen
+       and, side by side on a wide one, read as scattered. */
+    var h = shopHead('EBUTECH Shop', 'home') +
+      (!s.open ? '<div class="sp-mast"><p class="sp-soon">Ordering opens soon. You can look around and fill your basket now.</p></div>' : '');
     if (!s.products && s.productsError) return h + errorBlock(s.productsError, 'data-sp-retry');
     if (!s.products) {
       return h + '<div class="sp-list"><div class="skeleton skeleton-card sp-skel"></div>' +
@@ -7130,7 +7128,16 @@
         '</span>' +
       '</button>';
     }).join('') + '</div>';
-    if (!GUEST) h += group('', [rowBtn('i-receipt', 'My orders', 'Payment, delivery and receipts', 'data-go="orders"')]);
+    /* MY ORDERS FLOATS until you reach it. It is sticky to the bottom of the
+       screen, so it hovers over the products while you browse and settles
+       into its own place under the last one once you scroll there. An order
+       waiting for payment says so on it. */
+    if (!GUEST) {
+      var due = (s.orders || []).filter(function (o) { return o.status === 'pending_payment'; }).length;
+      h += '<div class="sp-dock">' + rowBtn('i-receipt', 'My orders',
+        due ? (due === 1 ? '1 order to pay' : due + ' orders to pay') : 'Payment, delivery and receipts',
+        'data-go="orders"', '') + '</div>';
+    }
     return h;
   }
 
@@ -8746,7 +8753,11 @@
       loadDetail(param).then(render);
       startDetailPoll(param);
     }
-    if (view === 'shop') loadProducts().then(render);
+    if (view === 'shop') {
+      loadProducts().then(render);
+      // For the "to pay" count on My orders; a failure leaves the plain hint.
+      if (!GUEST) loadOrders().then(function () { if (state.view === 'shop') render(); }, function () {});
+    }
     if (view === 'product' && param) loadProduct(param).then(render);
     if (view === 'cart') loadQuote().then(render);
     if (view === 'checkout') {
