@@ -86,13 +86,16 @@ const LINKS = {
      Paystack returns somebody after paying for an order, and where the
      order-paid email points, so it is a destination something links to and
      it lives here. */
-  accountShop: '/account#/shop',
+  accountShop: '/account#/store',
   accountOrder: '/account#/order/',
   /* THE PUBLIC SHOP: the same web app shop, open to somebody who has not
      signed in (browse, a product, the basket). Placing an order asks them to
      sign in or create an account first. The main site's menu links here, and
-     a guest who opens accountShop is forwarded here from the sign-in page. */
-  shop: '/shop',
+     a guest who opens accountShop is forwarded here from the sign-in page.
+     THE SHOP IS EBUTECH STORE: /shop and #/shop are old addresses now. /shop
+     301s here (app.js) and #/shop is rewritten by the page; the KEY stays
+     `shop` because shipped app builds read links.shop. */
+  shop: '/store',
   /* The admin dashboard's payments review, where a payment that needs a
      person is resolved. The payments alert email links here (Rule 1). */
   adminPaymentsReview: '/admin/dashboard#payments',
@@ -182,6 +185,8 @@ const SHARE_IMAGE = {
   height: 630,
   alt: 'EBUTECH Global Hub Innovation',
 };
+/** EBUTECH STORE has its own card: the emblem over "STORE". Same size. */
+const SHARE_IMAGE_STORE = { ...SHARE_IMAGE, path: '/images/og-store.jpg', alt: 'EBUTECH STORE' };
 
 const escAttr = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -190,8 +195,8 @@ const escAttr = (v) => String(v == null ? '' : v)
  * The Open Graph and Twitter tags for one page, as HTML. `origin` is the
  * site's canonical origin (crawlers need absolute URLs), `path` the page's.
  */
-function shareTags({ origin, path = '/', title, desc }) {
-  const img = origin + SHARE_IMAGE.path;
+function shareTags({ origin, path = '/', title, desc, image = SHARE_IMAGE }) {
+  const img = origin + image.path;
   const t = escAttr(title || 'EBUTECH Global Hub Innovation');
   const d = escAttr(desc || 'Verified professionals for every job, booked and paid in one place.');
   const u = escAttr(origin + path);
@@ -204,15 +209,15 @@ function shareTags({ origin, path = '/', title, desc }) {
     '<meta property="og:locale" content="en_NG" />',
     `<meta property="og:image" content="${escAttr(img)}" />`,
     `<meta property="og:image:secure_url" content="${escAttr(img)}" />`,
-    `<meta property="og:image:type" content="${SHARE_IMAGE.type}" />`,
-    `<meta property="og:image:width" content="${SHARE_IMAGE.width}" />`,
-    `<meta property="og:image:height" content="${SHARE_IMAGE.height}" />`,
-    `<meta property="og:image:alt" content="${escAttr(SHARE_IMAGE.alt)}" />`,
+    `<meta property="og:image:type" content="${image.type}" />`,
+    `<meta property="og:image:width" content="${image.width}" />`,
+    `<meta property="og:image:height" content="${image.height}" />`,
+    `<meta property="og:image:alt" content="${escAttr(image.alt)}" />`,
     '<meta name="twitter:card" content="summary_large_image" />',
     `<meta name="twitter:title" content="${t}" />`,
     `<meta name="twitter:description" content="${d}" />`,
     `<meta name="twitter:image" content="${escAttr(img)}" />`,
-    `<meta name="twitter:image:alt" content="${escAttr(SHARE_IMAGE.alt)}" />`,
+    `<meta name="twitter:image:alt" content="${escAttr(image.alt)}" />`,
   ].join('\n  ');
 }
 
@@ -233,5 +238,6 @@ module.exports = {
   LEGAL_DOCS,
   absoluteLinks,
   SHARE_IMAGE,
+  SHARE_IMAGE_STORE,
   shareTags,
 };

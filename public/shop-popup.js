@@ -80,7 +80,7 @@
 
     var card = el('aside', 'shop-pop');
     card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-label', 'EBUTECH shop');
+    card.setAttribute('aria-label', 'EBUTECH STORE');
 
     var close = el('button', 'shop-pop-x');
     close.type = 'button';
@@ -94,7 +94,7 @@
     media.appendChild(img);
 
     var body = el('div', 'shop-pop-body');
-    var eyebrow = el('div', 'shop-pop-eyebrow', 'EBUTECH shop');
+    var eyebrow = el('div', 'shop-pop-eyebrow', 'EBUTECH STORE');
     var name = el('div', 'shop-pop-name');
     var price = el('div', 'shop-pop-price');
     var now = el('span', 'shop-pop-now');

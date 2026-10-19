@@ -274,7 +274,10 @@ app.use((req, res, next) => {
   res.locals.currentPath = req.path;
   // The link preview, the same on every page (siteConfig.shareTags).
   res.locals.shareImage = siteConfig.SHARE_IMAGE.path;
-  res.locals.shareTags = (title, desc) => siteConfig.shareTags({ origin: SITE_ORIGIN, path: req.path, title, desc });
+  // A route can choose another card by setting res.locals.shareCard first (the store does).
+  res.locals.shareTags = (title, desc) => siteConfig.shareTags({
+    origin: SITE_ORIGIN, path: req.path, title, desc, image: res.locals.shareCard || siteConfig.SHARE_IMAGE,
+  });
   // Official profile URLs for schema.org sameAs — the strongest signal Google
   // has for telling this brand apart from similarly-spelled ones.
   res.locals.socialProfiles = siteConfig.SOCIAL_PROFILES;
@@ -423,7 +426,7 @@ const PAGES = {
   support: {
     view: 'pages/support',
     title: 'EBUTECH Support: Help Center | EBUTECH Global Hub Innovation',
-    desc: 'Answers about bookings, payments, EBUTECH shop orders and your account, and a chat with the EBUTECH team.',
+    desc: 'Answers about bookings, payments, EBUTECH STORE orders and your account, and a chat with the EBUTECH team.',
   },
   'payment-safety': {
     view: 'pages/payment-safety',
@@ -570,10 +573,17 @@ app.get('/account', requireClientPage, clientPage(
    the page itself, because only the browser knows the #/product they asked
    for. */
 const { hasClientSession } = require('./middleware/clientAuth');
+/* /shop WAS this page's address before the shop became EBUTECH STORE. It
+   is in links already shared, so it 301s, carrying any query along. */
+app.get('/shop', (req, res) => {
+  const q = req.originalUrl.indexOf('?');
+  res.redirect(301, siteConfig.LINKS.shop + (q === -1 ? '' : req.originalUrl.slice(q)));
+});
 app.get(siteConfig.LINKS.shop, (req, res) => {
   const guest = !hasClientSession(req);
+  res.locals.shareCard = siteConfig.SHARE_IMAGE_STORE;
   res.render('pages/account', {
-    title: 'Shop | EBUTECH',
+    title: 'EBUTECH STORE',
     desc: 'EBUTECH products, made by EBUTECH and delivered to your door.',
     active: 'shop', mode: 'personal', noindex: !guest, guest,
     googleEnabled: require('./controllers/clientAuthController').googleOAuthEnabled(),
@@ -825,6 +835,7 @@ const SEO_PAGES = [
   { path: '/track',                  priority: '0.4', freq: 'monthly' },
   { path: '/payment-safety',         priority: '0.5', freq: 'monthly' },
   { path: '/support',                priority: '0.6', freq: 'weekly' },
+  { path: siteConfig.LINKS.shop,      priority: '0.6', freq: 'weekly' },   // EBUTECH STORE, public
   { path: '/community-standards',    priority: '0.4', freq: 'yearly' },
   { path: '/worker-agreement',       priority: '0.4', freq: 'yearly' },
   { path: '/privacy',                priority: '0.3', freq: 'yearly' },

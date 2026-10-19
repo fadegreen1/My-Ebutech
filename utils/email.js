@@ -1585,7 +1585,7 @@ const sendShopOrderAdminEmail = async ({ order, adminUrl }) => {
   await deliver({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
-    subject: `Shop order ${order.number} paid: ${naira(order.totalNaira)}`,
+    subject: `Store order ${order.number} paid: ${naira(order.totalNaira)}`,
     html: emailShell({ preheader: `${order.number} is paid and needs packing`, bodyHtml }),
     text: `New paid order ${order.number}: ${naira(order.totalNaira)}\n\n${lines.join('\n')}\n\n`
       + `Deliver to ${d.name}, ${d.phone}\n${d.address}, ${d.state}${d.notes ? `\n${d.notes}` : ''}\n`

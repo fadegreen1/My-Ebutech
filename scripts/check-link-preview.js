@@ -18,10 +18,10 @@
 process.env.NODE_ENV = process.env.NODE_ENV || 'development';
 const path = require('path');
 const app = require(path.join(__dirname, '..', 'app'));
-const { SHARE_IMAGE, LINKS } = require(path.join(__dirname, '..', 'utils', 'siteConfig'));
+const { SHARE_IMAGE, SHARE_IMAGE_STORE, LINKS } = require(path.join(__dirname, '..', 'utils', 'siteConfig'));
 
 const PORT = Number(process.env.PREVIEW_PORT || 4690);
-const PAGES = ['/home', '/about', '/services', '/contact', LINKS.support, '/shop', '/track',
+const PAGES = ['/home', '/about', '/services', '/contact', LINKS.support, LINKS.shop, '/shop', '/track',
   '/join-workforce', '/terms', '/privacy', '/login', '/create-account', '/forgot-password',
   '/verify-email', '/account', '/worker', '/worker/dashboard', '/admin', '/admin/dashboard',
   '/admin/reset-password', '/this-page-does-not-exist'];
@@ -33,7 +33,9 @@ const srv = app.listen(PORT, async () => {
       const r = await fetch(`http://localhost:${PORT}${p}`);
       const html = await r.text();
       const imgs = [...html.matchAll(/property="og:image" content="([^"]+)"/g)].map((m) => m[1]);
-      const ok = imgs.length === 1 && imgs[0].endsWith(SHARE_IMAGE.path)
+      // EBUTECH STORE has its own card; /shop is its old address and lands there.
+      const want = (p === LINKS.shop || p === '/shop') ? SHARE_IMAGE_STORE.path : SHARE_IMAGE.path;
+      const ok = imgs.length === 1 && imgs[0].endsWith(want)
         && /name="twitter:card" content="summary_large_image"/.test(html)
         && /property="og:title" content="[^"]+"/.test(html);
       const where = r.url.replace(`http://localhost:${PORT}`, '');
@@ -46,6 +48,6 @@ const srv = app.listen(PORT, async () => {
   }
   srv.close();
   if (bad.length) { console.log(`\n${bad.length} page(s) without the EBUTECH card: ${bad.join(', ')}`); process.exit(1); }
-  console.log(`\nAll ${PAGES.length} pages share one EBUTECH card (${SHARE_IMAGE.path}).`);
+  console.log(`\nAll ${PAGES.length} pages carry their EBUTECH card (${SHARE_IMAGE.path}; the store ${SHARE_IMAGE_STORE.path}).`);
   process.exit(0);
 });

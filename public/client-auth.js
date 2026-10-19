@@ -28,7 +28,7 @@
      (siteConfig.LINKS via data-link-*), so nothing here is hardcoded. */
   var card = document.querySelector('[data-link-account]');
   var ACCOUNT = (card && card.getAttribute('data-link-account')) || '/account';
-  var SHOP = (card && card.getAttribute('data-link-shop')) || '/shop';
+  var SHOP = (card && card.getAttribute('data-link-shop')) || '/store';
   /* A screen inside the account, as the account's router writes it:
      "#/order/EBS-K7M2QP". Nothing else is carried. */
   var ACCOUNT_HASH = /^#\/[a-z-]+(?:\/[A-Za-z0-9-]+)?$/;
@@ -41,7 +41,8 @@
     if (!qs('loginForm')) return;
     var p = new URLSearchParams(location.search).get('next');
     if (p && p !== ACCOUNT) return;
-    if (/^#\/(?:shop|cart|product\/[a-z0-9-]+)$/.test(location.hash)) location.replace(SHOP + location.hash);
+    // #/shop is the store's old address (EBUTECH STORE): carried across as #/store.
+    if (/^#\/(?:shop|store|cart|product\/[a-z0-9-]+)$/.test(location.hash)) location.replace(SHOP + location.hash.replace(/^#\/shop$/, '#/store'));
   })();
 
   function safeNext(fallback) {

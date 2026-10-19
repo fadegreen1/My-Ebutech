@@ -1963,6 +1963,8 @@ head, the sign-in and account shells, and the admin and worker portals (the
 tags are added as the HTML is served) all use it. To change the picture,
 replace the file or change that one path. `node scripts/check-link-preview.js`
 starts the real app and fails on any page without exactly one card.
+EBUTECH STORE (`/store`) has its own card, `images/og-store.jpg`
+(`siteConfig.SHARE_IMAGE_STORE`).
 
 ## Keeping the docs true
 

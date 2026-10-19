@@ -74,7 +74,7 @@ const bad = (m) => { problems += 1; console.log(`  FAIL  ${m}`); };
   const signIn = await page.locator('#guestSignIn').getAttribute('href').catch(() => null);
   const join = await page.locator('#guestJoin').getAttribute('href').catch(() => null);
   if (signIn && join && signIn.startsWith(LINKS.login + '?next=') && join.startsWith(LINKS.createAccount + '?next=')
-    && decodeURIComponent(signIn.split('next=')[1]) === `${LINKS.account}#/shop`) ok(`Sign in and Create account, back to ${LINKS.account}#/shop`);
+    && decodeURIComponent(signIn.split('next=')[1]) === `${LINKS.account}#/store`) ok(`Sign in and Create account, back to ${LINKS.account}#/store`);
   else bad(`the guest top bar links are wrong: ${signIn} / ${join}`);
   const cards = await page.locator('[data-product]').count();
   if (cards > 0) ok(`a guest sees the products (${cards})`);
@@ -108,7 +108,7 @@ const bad = (m) => { problems += 1; console.log(`  FAIL  ${m}`); };
   await page.goto(ORIGIN + LINKS.shop + '#/checkout', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
   const typed = await page.evaluate(() => document.body.dataset.view);
-  if (typed === 'shop') ok('#/checkout typed by a guest stays in the shop');
+  if (typed === 'store') ok('#/checkout typed by a guest stays in the store');
   else bad(`a guest reached ${typed}`);
 
   page.off('request', onReq);
@@ -120,8 +120,27 @@ const bad = (m) => { problems += 1; console.log(`  FAIL  ${m}`); };
   await page.goto(`${ORIGIN}${LINKS.login}?next=${encodeURIComponent(LINKS.account)}#/shop`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
   const fwd = await page.evaluate(() => location.pathname + location.hash);
-  if (fwd === `${LINKS.shop}#/shop`) ok(`a guest opening ${LINKS.account}#/shop is forwarded to ${LINKS.shop}`);
+  // #/shop is the store's OLD address, still in links people saved: it lands on #/store.
+  if (fwd === `${LINKS.shop}#/store`) ok(`a guest opening the old ${LINKS.account}#/shop is forwarded to ${LINKS.shop}#/store`);
   else bad(`${LINKS.account}#/shop for a guest landed on ${fwd}`);
+
+  /* The old address, signed in: /account#/shop becomes /account#/store in
+     place, with no extra history entry for Back to bounce into. */
+  {
+    // The baseline: the same visit straight to #/store, in its own tab.
+    const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p1 = await ctx2.newPage();
+    await p1.goto(`${ORIGIN}${LINKS.account}#/store`, { waitUntil: 'domcontentloaded' });
+    await p1.waitForTimeout(1500);
+    const base = await p1.evaluate(() => history.length);
+    const p2 = await ctx2.newPage();
+    await p2.goto(`${ORIGIN}${LINKS.account}#/shop`, { waitUntil: 'domcontentloaded' });
+    await p2.waitForTimeout(1500);
+    const h = await p2.evaluate(() => ({ hash: location.hash, view: document.body.dataset.view, len: history.length }));
+    if (h.hash === '#/store' && h.view === 'store' && h.len === base) ok(`the old ${LINKS.account}#/shop opens ${LINKS.account}#/store, with nothing extra in history`);
+    else bad(`${LINKS.account}#/shop landed on ${h.hash} (view ${h.view}, history ${h.len}, a direct visit ${base})`);
+    await ctx2.close();
+  }
 
   await page.goto(`${ORIGIN}${LINKS.login}?next=${encodeURIComponent(LINKS.account)}#/order/EBS-WAITPY`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(600);

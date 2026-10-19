@@ -280,7 +280,7 @@ const TAB_TITLES = {
   payments:     'Payments review',
   'payment-settings': 'Payment settings',
   'manual-payments':  'Bank transfers',
-  shop:         'Shop',
+  shop:         'Store',
   testimonials: 'Testimonials',
   services:     'Service Catalogue',
   prices:       'Price bands',
@@ -3660,8 +3660,8 @@ function renderShopSwitch() {
   btn.classList.toggle('btn-primary', !s.checkoutOpen);
   const when = s.changedAt ? ` Changed by ${s.changedBy || 'an admin'} on ${fmtTime(s.changedAt)}.` : '';
   txt.textContent = s.checkoutOpen
-    ? 'The shop is taking orders. Clients can check out in the app and on the website.' + when
-    : 'The shop is NOT taking orders yet. Clients can see products on sale and fill a basket, but checkout '
+    ? 'The store is taking orders. Clients can check out in the app and on the website.' + when
+    : 'The store is NOT taking orders yet. Clients can see products on sale and fill a basket, but checkout '
       + 'says "Ordering opens soon". Before switching on: set PAYSTACK_SECRET_KEY on Render, register the '
       + 'webhook in Paystack, and make one real test payment end to end.' + when;
 }
@@ -3678,7 +3678,7 @@ document.getElementById('shopSwitchBtn')?.addEventListener('click', () => {
       const r = await api('PATCH', '/admin/shop/settings', { checkoutOpen: open });
       state.shop.settings = r.data;
       renderShopSwitch();
-      toast(open ? 'The shop is taking orders.' : 'The shop has stopped taking orders.');
+      toast(open ? 'The store is taking orders.' : 'The store has stopped taking orders.');
     },
     { confirmText: open ? 'Start taking orders' : 'Stop taking orders', danger: !open },
   );

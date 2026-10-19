@@ -4693,6 +4693,27 @@ signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
 
 
+## NEW-45 — The shop is EBUTECH STORE ✅ BUILT (backend + website + app)
+
+- **Addresses**: the public page is `/store` (`siteConfig.LINKS.shop`, key
+  unchanged so shipped apps keep reading `links.shop`); `/shop` 301s to it with
+  its query. The web account's view is `#/store`; an old `#/shop` (or
+  `#/shop/...`) is rewritten to `#/store` in place by `readHash`, with no extra
+  history entry. `LINKS.accountShop` is `/account#/store`.
+- **Wording**: "EBUTECH STORE" wherever the shop was named, set small in
+  capitals with letter spacing (`.sp-brand`); the main site's menu says
+  Store; the admin tab says Store. API paths (`/api/shop`), models and the
+  support topic id `shop` are unchanged.
+- **Link preview**: the store has its own card, `images/og-store.jpg`
+  (`siteConfig.SHARE_IMAGE_STORE`, chosen with `res.locals.shareCard`).
+- Seeded help article wording changed. `utils/ensureSupport.js` updates an
+  article already in the database on boot, but ONLY where its text is still
+  exactly the old seed text: an answer the team edited is never touched.
+
+Proved by `check-shop-public.js` (old `#/shop` lands on `#/store`, signed in
+and as a guest) and `check-link-preview.js` (`/store` and `/shop` carry the
+store card).
+
 ## NEW-44 — EBUTECH Support: Help Center, assistant, chat with the team ✅ BUILT (backend + admin + website)
 
 The full design is `docs/SUPPORT-PLAN.md`. What the app needs:

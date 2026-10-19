@@ -45,21 +45,21 @@
      (data-link-* on .app, from siteConfig.LINKS): rule 1. */
   var appEl = document.querySelector('.app');
   var GUEST = !!(appEl && appEl.getAttribute('data-guest') === '1');
-  var GUEST_VIEWS = { shop: 1, product: 1, cart: 1 };
+  var GUEST_VIEWS = { store: 1, product: 1, cart: 1 };
   function pageLink(k, fallback) {
     var v = appEl && appEl.getAttribute('data-link-' + k);
     return v && v.charAt(0) === '/' ? v : fallback;
   }
   var LINK = {
     login: pageLink('login', '/login'), create: pageLink('create', '/create-account'),
-    account: pageLink('account', '/account'), shop: pageLink('shop', '/shop'), home: pageLink('home', '/'),
+    account: pageLink('account', '/account'), shop: pageLink('shop', '/store'), home: pageLink('home', '/'),
   };
   /** The account address of a view: where a guest returns after signing in. */
   function accountHref(view, param) {
     return LINK.account + '#/' + view + (param ? '/' + encodeURIComponent(param) : '');
   }
   function signInTo(view, param) {
-    location.href = LINK.login + '?next=' + encodeURIComponent(accountHref(view || 'shop', param));
+    location.href = LINK.login + '?next=' + encodeURIComponent(accountHref(view || 'store', param));
   }
   var photoInput = document.getElementById('photoInput');
 
@@ -4301,7 +4301,7 @@
       /* MY ORDERS, WHERE "BOOKING HISTORY" WAS, as in the app: that row only
          opened the Bookings tab, which is in the bar on every screen, and the
          account is kept short on purpose. */
-      rowBtn('i-receipt', 'My orders', 'What you have bought from the EBUTECH shop', 'data-go="orders"'),
+      rowBtn('i-receipt', 'My orders', 'What you have bought from the EBUTECH STORE', 'data-go="orders"'),
       /* EVERY PAYMENT, with where it got to: Pending, Processing, Paid (the
          app's Payments row). */
       rowBtn('i-repeat', 'Payments', 'Every payment, from Pending to Paid', 'data-go="payments"'),
@@ -7059,14 +7059,16 @@
         (value >= max ? ' disabled' : '') + '>' + icon('i-plus') + '</button>' +
     '</span>';
   }
-  function shopHead(title, fallback) {
+  /* `brand`: the title is the store's name, set small in capitals with air
+     between the letters, so EBUTECH STORE reads as a mark, not a headline. */
+  function shopHead(title, fallback, brand) {
     var n = cartCount();
     /* A guest's way out of the shop is the main site, not the account. */
     var back = GUEST && (fallback || 'home') === 'home'
       ? '<a class="icon-btn" href="' + esc(LINK.home) + '" aria-label="EBUTECH home">' + icon('i-back') + '</a>'
       : '<button class="icon-btn" data-back="' + esc(fallback || 'home') + '" aria-label="Back">' + icon('i-back') + '</button>';
     return '<div class="detail-head sp-head">' + back +
-      '<div class="h1">' + esc(title) + '</div>' +
+      '<div class="h1' + (brand ? ' sp-brand' : '') + '">' + esc(title) + '</div>' +
       '<button class="icon-btn sp-bag" data-go="cart" aria-label="' +
         (n ? 'Basket, ' + n + ' item' + (n === 1 ? '' : 's') : 'Basket') + '">' + icon('i-bag') +
         (n ? '<span class="sp-bag-n">' + (n > 9 ? '9+' : n) + '</span>' : '') + '</button>' +
@@ -7095,13 +7097,13 @@
     return d ? d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) + ', ' + clockOnly(iso) : '';
   }
 
-  /* ── #/shop ─────────────────────────────────────────────────────────── */
+  /* ── #/store (was #/shop; old links are moved by readHash) ─────────────────────────────────────────────────────────── */
   function viewShop() {
     var s = state.shop;
     /* SHORT. The name in the header and the products under it: a headline
        and a paragraph above the first photo pushed it off a phone's screen
        and, side by side on a wide one, read as scattered. */
-    var h = shopHead('EBUTECH Shop', 'home') +
+    var h = shopHead('EBUTECH STORE', 'home', true) +
       (!s.open ? '<div class="sp-mast"><p class="sp-soon">Ordering opens soon. You can look around and fill your basket now.</p></div>' : '');
     if (!s.products && s.productsError) return h + errorBlock(s.productsError, 'data-sp-retry');
     if (!s.products) {
@@ -7146,7 +7148,7 @@
     var s = state.shop;
     var slug = state.param;
     var p = s.bySlug[slug];
-    var h = shopHead('Shop', 'shop');
+    var h = shopHead('EBUTECH STORE', 'store', true);
     if (!p && s.productError[slug]) return h + errorBlock(s.productError[slug], 'data-sp-retry');
     if (!p) return h + '<div class="skeleton skeleton-card sp-skel-hero"></div>';
 
@@ -7225,11 +7227,11 @@
   function viewCart() {
     var s = state.shop;
     var lines = cartRead();
-    var h = subHead('Basket', null, 'shop');
+    var h = subHead('Basket', null, 'store');
     if (!lines.length) {
       return h + '<div class="empty"><div class="empty-title">Your basket is empty</div>' +
-        '<p class="empty-text">Products you add from the shop wait here until you check out.</p>' +
-        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="shop">Visit the shop</button></div>';
+        '<p class="empty-text">Products you add from the store wait here until you check out.</p>' +
+        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="store">Visit the store</button></div>';
     }
     var q = s.quote;
     var lineOf = function (l) { return q ? q.lines.filter(function (x) { return x.productId === l.productId; })[0] : null; };
@@ -7300,8 +7302,8 @@
     if (!cartRead().length && s.leaving) return h + '<div class="skeleton skeleton-card"></div>';
     if (!cartRead().length) {
       return h + '<div class="empty"><div class="empty-title">Your basket is empty</div>' +
-        '<p class="empty-text">Add something from the shop first.</p>' +
-        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="shop">Visit the shop</button></div>';
+        '<p class="empty-text">Add something from the store first.</p>' +
+        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="store">Visit the store</button></div>';
     }
     var saved = c.addresses || [];
     var home = saved.filter(function (a) { return a.isDefault; })[0] || saved[0] || null;
@@ -7479,8 +7481,8 @@
     if (!s.orders) return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
     if (!s.orders.length) {
       return h + '<div class="empty"><div class="empty-title">No orders yet</div>' +
-        '<p class="empty-text">What you buy from the EBUTECH shop appears here, from payment to your door.</p>' +
-        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="shop">Visit the shop</button></div>';
+        '<p class="empty-text">What you buy from the EBUTECH STORE appears here, from payment to your door.</p>' +
+        '<button class="btn btn-quiet btn-auto" style="margin-top:16px" data-go="store">Visit the store</button></div>';
     }
     return h + '<div class="sp-orders">' + s.orders.map(function (o) {
       var owed = o.status === 'pending_payment';
@@ -7674,15 +7676,15 @@
       ? p.name + (list.length > 1 ? ' and more' : '') + ', from ' + naira(from)
       : 'Solar tanks and more, made by EBUTECH.';
     return '<div class="rule is-strong" style="margin-top:22px"></div>' +
-      '<div class="sec"><span class="eyebrow">Shop</span></div>' +
-      '<button class="sp-entry" data-go="shop" ' +
-          'aria-label="Open the EBUTECH shop. Solar tanks and other EBUTECH products.">' +
+      '<div class="sec"><span class="eyebrow">Store</span></div>' +
+      '<button class="sp-entry" data-go="store" ' +
+          'aria-label="Open the EBUTECH STORE. Solar tanks and other EBUTECH products.">' +
         (img ? shopImg(img, 'sp-entry-art') : '<span class="sp-entry-art is-icon">' + icon('i-bag') + '</span>') +
         '<span class="sp-entry-b">' +
           '<span class="sp-entry-t">EBUTECH products</span>' +
           '<span class="sp-entry-l">' + esc(line) + '</span>' +
         '</span>' +
-        '<span class="sp-entry-go">Shop' + icon('i-arrow') + '</span>' +
+        '<span class="sp-entry-go">Store' + icon('i-arrow') + '</span>' +
       '</button>';
   }
 
@@ -7791,14 +7793,14 @@
     root.setAttribute('data-promo-root', '');
     root.innerHTML =
       '<div class="of-shade" data-promo="later"></div>' +
-      '<div class="of-sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="An offer from the EBUTECH shop">' +
+      '<div class="of-sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="An offer from the EBUTECH STORE">' +
         '<div class="of-hero">' +
           shopImg(img, 'of-img') +
           '<span class="of-tag">' + icon(tag[1]) + esc(tag[0]) + '</span>' +
           '<button type="button" class="of-close" data-promo="later" aria-label="Close">' + icon('i-close') + '</button>' +
         '</div>' +
         '<div class="of-body">' +
-          '<div class="eyebrow is-sm">EBUTECH shop</div>' +
+          '<div class="eyebrow is-sm">EBUTECH STORE</div>' +
           '<div class="of-name">' + esc(p.name) + '</div>' +
           (line ? '<p class="of-line">' + esc(line) + '</p>' : '') +
           '<div class="of-price"><span class="of-now">' + esc(naira(p.priceNaira)) + '</span>' +
@@ -8372,7 +8374,7 @@
     categories: viewCategories, category: viewCategory, search: viewSearch,
     pro: viewPro,
     chats: viewChats, chat: viewChat, alerts: viewAlerts,
-    shop: viewShop, product: viewProduct, cart: viewCart, checkout: viewCheckout,
+    store: viewShop, product: viewProduct, cart: viewCart, checkout: viewCheckout,
     orders: viewOrders, order: viewOrder,
   };
 
@@ -8426,7 +8428,7 @@
     /* The shop is reached from Home's card, so it is inside Home's stack;
        orders are reached from the account (My orders), so they are inside
        that one. The same two homes the app gives them. */
-    shop: 'home', product: 'home', cart: 'home', checkout: 'home',
+    store: 'home', product: 'home', cart: 'home', checkout: 'home',
     orders: 'account', order: 'account', payments: 'account',
     // `alerts` is DELIBERATELY absent. The notification feed is reached from
     // the bell in the top bar, so it belongs to no tab and lights none.
@@ -8741,7 +8743,7 @@
        server's; orders are re-read because payment and delivery move on
        other rails. Paystack returns to #/order/<number>, which is exactly
        when a fresh read matters most. */
-    if (!GUEST && ['shop', 'product', 'cart', 'checkout'].indexOf(view) !== -1 && !cartSynced) {
+    if (!GUEST && ['store', 'product', 'cart', 'checkout'].indexOf(view) !== -1 && !cartSynced) {
       syncCart().then(function () {
         if (view === 'cart' || view === 'checkout') return loadQuote();
         return null;
@@ -8753,10 +8755,10 @@
       loadDetail(param).then(render);
       startDetailPoll(param);
     }
-    if (view === 'shop') {
+    if (view === 'store') {
       loadProducts().then(render);
       // For the "to pay" count on My orders; a failure leaves the plain hint.
-      if (!GUEST) loadOrders().then(function () { if (state.view === 'shop') render(); }, function () {});
+      if (!GUEST) loadOrders().then(function () { if (state.view === 'store') render(); }, function () {});
     }
     if (view === 'product' && param) loadProduct(param).then(render);
     if (view === 'cart') loadQuote().then(render);
@@ -8866,6 +8868,13 @@
   }
 
   function readHash() {
+    /* THE SHOP IS THE STORE NOW. #/shop is in links people have already
+       saved and shared, so it is rewritten to #/store in place (no history
+       entry: Back does not bounce them into the old address again). */
+    if (/^#\/shop(?=\/|$)/.test(location.hash)) {
+      try { history.replaceState(history.state, '', location.pathname + location.search + location.hash.replace(/^#\/shop/, '#/store')); }
+      catch (e) { location.replace(location.hash.replace(/^#\/shop/, '#/store')); }
+    }
     var parts = String(location.hash || '').replace(/^#\/?/, '').split('/');
     var v = parts[0] || 'home';
     if (!VIEWS[v]) v = 'home';
@@ -8880,13 +8889,13 @@
     if (v === 'chat' && !/^EBU-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'chats'; p = null; }
     // The shop's two addressed screens: an order number, a product's slug.
     if (v === 'order' && !/^EBS-[A-Z0-9]{6}$/i.test(String(p || ''))) { v = 'orders'; p = null; }
-    if (v === 'product' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(p || ''))) { v = 'shop'; p = null; }
+    if (v === 'product' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(p || ''))) { v = 'store'; p = null; }
     // Support: a conversation is an id or `new`; a topic is one of five.
     if (v === 'support-chat' && !/^([a-f0-9]{24}|new)$/.test(String(p || ''))) { v = 'support'; p = null; }
     if (v === 'support-topic' && ['orders', 'payments', 'bookings', 'account', 'safety'].indexOf(String(p)) === -1) { v = 'support'; p = null; }
     if (v === 'care') v = 'support';
     // A guest sees the shop and nothing else of the account.
-    if (GUEST && !GUEST_VIEWS[v]) { v = 'shop'; p = null; }
+    if (GUEST && !GUEST_VIEWS[v]) { v = 'store'; p = null; }
 
     /* UPPER-CASE THE BOOKING CODES, AND ONLY THOSE.
      *
@@ -9248,7 +9257,7 @@
     var spCancel = t.closest('[data-sp-cancel]');
     if (spCancel) { if (!state.shop.cancelling) cancelOrder(spCancel.dataset.spCancel); return; }
     if (t.closest('[data-sp-retry]')) {
-      if (state.view === 'shop') { state.shop.productsError = null; loadProducts().then(render); }
+      if (state.view === 'store') { state.shop.productsError = null; loadProducts().then(render); }
       if (state.view === 'product') loadProduct(state.param).then(render);
       if (state.view === 'orders') { state.shop.ordersError = null; loadOrders().then(render); }
       if (state.view === 'order') loadOrder(state.param).then(render);
@@ -10076,7 +10085,7 @@
      shop, at whatever #/product they opened. Only the browser has the hash,
      so the move happens here rather than as a server redirect. */
   if (!GUEST && location.pathname === LINK.shop) {
-    location.replace(LINK.account + (/^#\/[\w-]+/.test(location.hash) ? location.hash : '#/shop'));
+    location.replace(LINK.account + (/^#\/[\w-]+/.test(location.hash) ? location.hash : '#/store'));
     return;
   }
   var start = readHash();

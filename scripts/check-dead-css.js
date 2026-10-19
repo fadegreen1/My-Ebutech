@@ -502,7 +502,7 @@ function scopedSelectors(cssText) {
   await stub('reset');
   await stub('pending');
   await stub('elsewhere');
-  for (const h of ['#/shop', '#/product/ebutech-solar-panel', '#/product/ebutech-solar-tank',
+  for (const h of ['#/store', '#/product/ebutech-solar-panel', '#/product/ebutech-solar-tank',
     '#/cart', '#/orders', '#/order/EBS-7QK2MD', '#/order/EBS-WAITPY']) await visit(h);
   // A checkout pressed with a field left empty: the errors under the fields.
   await visit('#/checkout', async () => {
@@ -511,7 +511,7 @@ function scopedSelectors(cssText) {
     await page.waitForTimeout(300);
   });
   await stub('closed');
-  await visit('#/shop');
+  await visit('#/store');
   // Nothing on sale: Home's Shop row draws a bag instead of a photograph.
   await stub('empty');
   await visit('#/home');
@@ -519,7 +519,7 @@ function scopedSelectors(cssText) {
   await stub('closed');
   await stub('open');
   await stub('soldout');
-  await visit('#/shop');
+  await visit('#/store');
   await stub('reset');
 
   /* ── PAY BY TRANSFER, in every state the page has ───────────────────────
@@ -574,7 +574,7 @@ function scopedSelectors(cssText) {
   }
   /* The public shop for a guest (/shop, app.js): its top bar's Sign in and
      Create account. */
-  await visit('/shop');
+  await visit('/store');
   /* The name step (#/pay-name), refusing one word: its error line. */
   await visit('#/pay-name/EBU-BILL01', async () => {
     await page.fill('#pnName', 'Ada').catch(() => {});

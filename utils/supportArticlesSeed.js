@@ -17,8 +17,8 @@ const ALL = ['client', 'worker', 'public'];
 module.exports = [
   /* ── Orders and delivery (shop) ─────────────────────────────────────── */
   { slug: 'shop-how-to-order', category: 'orders', audience: C, order: 1,
-    question: 'How do I order from the EBUTECH shop?',
-    answer: 'Open Shop, pick a product and tap Add to basket. Then Check out, add where it goes, and pay. Your order appears in My orders straight away.',
+    question: 'How do I order from the EBUTECH STORE?',
+    answer: 'Open Store, pick a product and tap Add to basket. Then Check out, add where it goes, and pay. Your order appears in My orders straight away.',
     keywords: ['buy', 'purchase', 'basket', 'cart', 'checkout', 'solar', 'tank', 'x1'] },
   { slug: 'shop-delivery-time', category: 'orders', audience: C, order: 2,
     question: 'How long does delivery take?',
@@ -56,7 +56,7 @@ module.exports = [
     keywords: ['invoice', 'proof'] },
   { slug: 'ebupay-what', category: 'payments', audience: C, order: 5,
     question: 'What is EBUPAY?',
-    answer: 'Your EBUTECH balance. Add money once, then pay for jobs and shop orders in a tap with your 4-digit payment PIN.',
+    answer: 'Your EBUTECH balance. Add money once, then pay for jobs and store orders in a tap with your 4-digit payment PIN.',
     keywords: ['wallet', 'balance', 'ebupay', 'top up'] },
   { slug: 'ebupay-add', category: 'payments', audience: C, order: 6,
     question: 'How do I add money to EBUPAY?',

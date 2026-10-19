@@ -16,6 +16,20 @@
 
 const logger = require('./logger');
 
+const seedText = (slug, field) => {
+  const a = require('./supportArticlesSeed').find((x) => x.slug === slug);
+  return a ? a[field] : '';
+};
+const RESEEDED = [
+  { slug: 'shop-how-to-order', field: 'question', from: 'How do I order from the EBUTECH shop?', to: seedText('shop-how-to-order', 'question') },
+  { slug: 'shop-how-to-order', field: 'answer',
+    from: 'Open Shop, pick a product and tap Add to basket. Then Check out, add where it goes, and pay. Your order appears in My orders straight away.',
+    to: seedText('shop-how-to-order', 'answer') },
+  { slug: 'ebupay-what', field: 'answer',
+    from: 'Your EBUTECH balance. Add money once, then pay for jobs and shop orders in a tap with your 4-digit payment PIN.',
+    to: seedText('ebupay-what', 'answer') },
+].filter((r) => r.to && r.to !== r.from);
+
 async function ensureSupport() {
   try {
     const SupportArticle = require('../models/SupportArticle');
@@ -29,6 +43,14 @@ async function ensureSupport() {
     if (missing.length) {
       await SupportArticle.insertMany(missing, { ordered: false });
       logger.info(`Support: seeded ${missing.length} help article(s)`);
+    }
+
+    /* Wording the seed has since changed (the shop became EBUTECH STORE).
+       Each is applied only where the stored text is still EXACTLY the old
+       seed text, so an answer the team has edited is never touched. */
+    for (const r of RESEEDED) {
+      const res = await SupportArticle.updateOne({ slug: r.slug, [r.field]: r.from }, { $set: { [r.field]: r.to } });
+      if (res.modifiedCount) logger.info(`Support: updated ${r.slug} ${r.field} to the current wording`);
     }
   } catch (e) {
     logger.warn(`Support setup skipped: ${e.message}`);

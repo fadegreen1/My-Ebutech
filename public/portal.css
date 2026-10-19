@@ -6908,6 +6908,9 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    to edge, stays square. No lines: space and grouping separate everything. */
 [data-portal] .sp-head { display: flex; align-items: center; gap: 12px; }
 [data-portal] .sp-head .h1 { flex: 1 1 auto; }
+/* EBUTECH STORE in the header: a mark, not a headline. Small capitals with
+   air between them, so the name sits beside the basket without crowding it. */
+[data-portal] .sp-head .h1.sp-brand { font-size: 16px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 [data-portal] .sp-bag { position: relative; }
 [data-portal] .sp-bag-n {
   position: absolute; top: 2px; right: 0;
@@ -6926,13 +6929,22 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .sp-ohead .eyebrow { margin: 0; }
 /* My orders on the shop: sticky to the bottom of the screen, so it floats
    over the products until the list ends and then sits in its own place. */
+/* Above the tab bar while the bar shows; down to the edge when it slides
+   away on scroll, for a guest (no bar), and on a wide screen (a side rail). */
 [data-portal] .sp-dock {
   position: sticky; z-index: 4;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom, 0px));
+  transition: bottom var(--motion-control) ease;
   margin: 18px 0 0; padding: 0 var(--sp-wrap-x);
 }
+[data-portal] body.tabs-hidden .sp-dock,
+[data-portal] .app.is-guest .sp-dock { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 900px) { [data-portal] .sp-dock { bottom: 12px; } }
+@media (prefers-reduced-motion: reduce) { [data-portal] .sp-dock { transition: none; } }
 [data-portal] .sp-dock .row {
-  width: 100%; margin: 0; background: var(--s-floating); border-radius: var(--radius-lg);
+  /* The floating tone laid over the page's own ground, so it stays opaque:
+     product text must not show through it as it passes underneath. */
+  width: 100%; margin: 0; background: linear-gradient(var(--s-floating), var(--s-floating)), var(--bg); border-radius: var(--radius-lg);
   box-shadow: var(--lift-floating); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 [data-portal] .sp-soon { margin: 12px 0 0; font-size: 13.5px; font-weight: 700; line-height: 1.45; color: var(--text); }

@@ -666,7 +666,7 @@ exports.payWithWallet = async (req, res, next) => {
     const reference = `SHOP:${o.number}`;
     const move = await wallet.debit({
       walletId: w._id, clientId: req.client._id, amountKobo, reference,
-      kind: 'payment', channel: 'ebupay', note: `EBUTECH shop order ${o.number}`,
+      kind: 'payment', channel: 'ebupay', note: `EBUTECH STORE order ${o.number}`,
     });
     if (!move.ok) {
       const fresh = await Wallet.findById(w._id);
