@@ -17,7 +17,7 @@
     // Branded social card (EBUTECH emblem + wordmark) at the 1200x630 size every
     // platform expects. Was a plain background image, which is why shared links
     // previewed as an almost-empty dark rectangle with no branding on it.
-    var _ogImage = _origin + '/images/og-cover.jpg';
+    var _ogImage = _origin + ((typeof shareImage !== 'undefined' && shareImage) ? shareImage : '/images/og-cover.jpg');
     var _social = (typeof socialProfiles !== 'undefined' && Array.isArray(socialProfiles)) ? socialProfiles.filter(Boolean) : [];
     var _active = (typeof active !== 'undefined' && active) ? active : '';
     var _noindex = (typeof noindex !== 'undefined' && noindex) ? true : false;
@@ -134,24 +134,8 @@
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <% } %>
 
-  <!-- Open Graph / social share -->
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="EBUTECH Global Hub Innovation" />
-  <meta property="og:title" content="<%= title %>" />
-  <meta property="og:description" content="<%= desc %>" />
-  <meta property="og:url" content="<%= _canonical %>" />
-  <meta property="og:locale" content="en_NG" />
-  <meta property="og:image" content="<%= _ogImage %>" />
-  <meta property="og:image:secure_url" content="<%= _ogImage %>" />
-  <meta property="og:image:type" content="image/jpeg" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="EBUTECH Global Hub Innovation" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="<%= title %>" />
-  <meta name="twitter:description" content="<%= desc %>" />
-  <meta name="twitter:image" content="<%= _ogImage %>" />
-  <meta name="twitter:image:alt" content="EBUTECH Global Hub Innovation" />
+  <!-- Open Graph / social share: one card for every page (siteConfig.shareTags) -->
+  <%- (typeof shareTags === 'function') ? shareTags(title, desc) : '' %>
 
   <% if (_active === 'home') { %>
   <!-- Preload the hero photo (the page's LCP element) so the download starts

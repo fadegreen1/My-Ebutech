@@ -169,6 +169,53 @@ const LEGAL_DOCS = [
   { key: 'worker_agreement', title: 'Worker Agreement', link: 'workerAgreement' },
 ];
 
+/* ── The link preview ────────────────────────────────────────────────────
+ * ONE picture for every page somebody can share: the EBUTECH emblem and
+ * wordmark at 1200x630, the size every platform asks for. Pages that did not
+ * carry these tags (sign-in, the account, the worker and admin portals)
+ * previewed as a bare favicon in WhatsApp, X and Slack. Every page now prints
+ * the same block from here, so changing the picture is one line. */
+const SHARE_IMAGE = {
+  path: '/images/og-cover.jpg',
+  type: 'image/jpeg',
+  width: 1200,
+  height: 630,
+  alt: 'EBUTECH Global Hub Innovation',
+};
+
+const escAttr = (v) => String(v == null ? '' : v)
+  .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * The Open Graph and Twitter tags for one page, as HTML. `origin` is the
+ * site's canonical origin (crawlers need absolute URLs), `path` the page's.
+ */
+function shareTags({ origin, path = '/', title, desc }) {
+  const img = origin + SHARE_IMAGE.path;
+  const t = escAttr(title || 'EBUTECH Global Hub Innovation');
+  const d = escAttr(desc || 'Verified professionals for every job, booked and paid in one place.');
+  const u = escAttr(origin + path);
+  return [
+    '<meta property="og:type" content="website" />',
+    '<meta property="og:site_name" content="EBUTECH Global Hub Innovation" />',
+    `<meta property="og:title" content="${t}" />`,
+    `<meta property="og:description" content="${d}" />`,
+    `<meta property="og:url" content="${u}" />`,
+    '<meta property="og:locale" content="en_NG" />',
+    `<meta property="og:image" content="${escAttr(img)}" />`,
+    `<meta property="og:image:secure_url" content="${escAttr(img)}" />`,
+    `<meta property="og:image:type" content="${SHARE_IMAGE.type}" />`,
+    `<meta property="og:image:width" content="${SHARE_IMAGE.width}" />`,
+    `<meta property="og:image:height" content="${SHARE_IMAGE.height}" />`,
+    `<meta property="og:image:alt" content="${escAttr(SHARE_IMAGE.alt)}" />`,
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${t}" />`,
+    `<meta name="twitter:description" content="${d}" />`,
+    `<meta name="twitter:image" content="${escAttr(img)}" />`,
+    `<meta name="twitter:image:alt" content="${escAttr(SHARE_IMAGE.alt)}" />`,
+  ].join('\n  ');
+}
+
 /** Absolute versions of every link, for clients that want them ready-made. */
 function absoluteLinks(req) {
   const out = {};
@@ -185,4 +232,6 @@ module.exports = {
   SOCIAL_PROFILES,
   LEGAL_DOCS,
   absoluteLinks,
+  SHARE_IMAGE,
+  shareTags,
 };

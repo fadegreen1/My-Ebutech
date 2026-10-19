@@ -1953,6 +1953,17 @@ worker and admin stubs, so every support screen renders without a database;
 `check-dead-css.js` drives the chat (a held send, the typing dots, a card
 number removed) so its rules are proven live.
 
+## Link previews
+
+Every page somebody can share shows the same card in WhatsApp, X, Slack and
+the rest: the EBUTECH emblem and wordmark, `public/images/og-cover.jpg`
+(1200x630). `siteConfig.SHARE_IMAGE` names the picture and
+`siteConfig.shareTags()` prints the Open Graph and Twitter tags; the marketing
+head, the sign-in and account shells, and the admin and worker portals (the
+tags are added as the HTML is served) all use it. To change the picture,
+replace the file or change that one path. `node scripts/check-link-preview.js`
+starts the real app and fails on any page without exactly one card.
+
 ## Keeping the docs true
 
 These three files ARE the memory of this project — sessions start cold and read

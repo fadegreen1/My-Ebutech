@@ -11,6 +11,7 @@ const mongoSanitize = require('express-mongo-sanitize');
 const hpp = require('hpp');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
+const fs = require('fs');
 
 const logger = require('./utils/logger');
 const AppError = require('./utils/AppError');
@@ -182,12 +183,29 @@ const PORTAL_PAGES = {
   '/worker': 'worker-login.html',
   '/worker/dashboard': 'worker-dashboard.html',
 };
+/* What a shared portal link says under its title. Short, and nothing private. */
+const PORTAL_DESC = {
+  '/admin': 'EBUTECH staff sign in.',
+  '/admin/dashboard': 'EBUTECH staff sign in.',
+  '/admin/reset-password': 'Reset your EBUTECH staff password.',
+  '/admin/payment-account/verify': 'EBUTECH staff only.',
+  '/worker': 'Sign in to your EBUTECH worker account.',
+  '/worker/dashboard': 'Your EBUTECH jobs, earnings and payouts.',
+};
 Object.entries(PORTAL_PAGES).forEach(([urlPath, file]) => {
   app.get(urlPath, (req, res) => {
     // Portals must never be indexed, and must not be cached by a shared proxy.
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-cache, private');
-    res.sendFile(path.join(__dirname, 'public', file));
+    /* The link preview goes in on the way out, so a portal link pasted into
+       WhatsApp shows the EBUTECH card rather than a bare favicon. The file
+       stays plain HTML; a read failure falls back to sending it as it is. */
+    fs.readFile(path.join(__dirname, 'public', file), 'utf8', (err, html) => {
+      if (err) return res.sendFile(path.join(__dirname, 'public', file));
+      const title = ((/<title>([^<]*)<\/title>/.exec(html) || [])[1] || 'EBUTECH').trim();
+      const tags = siteConfig.shareTags({ origin: SITE_ORIGIN, path: urlPath, title, desc: PORTAL_DESC[urlPath] });
+      res.type('html').send(html.replace('</head>', `  ${tags}\n</head>`));
+    });
   });
 });
 // Old .html URLs → the clean equivalents (permanent, so they stop being used).
@@ -254,6 +272,9 @@ const HERO_FILES = [
 app.use((req, res, next) => {
   res.locals.siteOrigin = SITE_ORIGIN;
   res.locals.currentPath = req.path;
+  // The link preview, the same on every page (siteConfig.shareTags).
+  res.locals.shareImage = siteConfig.SHARE_IMAGE.path;
+  res.locals.shareTags = (title, desc) => siteConfig.shareTags({ origin: SITE_ORIGIN, path: req.path, title, desc });
   // Official profile URLs for schema.org sameAs — the strongest signal Google
   // has for telling this brand apart from similarly-spelled ones.
   res.locals.socialProfiles = siteConfig.SOCIAL_PROFILES;
@@ -604,7 +625,11 @@ app.get(['/careers', '/career', '/jobs', '/vacancies', '/become-a-professional']
 app.get(['/apply-now', '/application'], (req, res) => res.redirect(301, '/apply'));
 app.get(['/book', '/request-a-service', '/get-a-quote'], (req, res) => res.redirect(301, '/book-a-service'));
 app.get(['/tracking', '/track-booking'], (req, res) => res.redirect(301, '/track'));
-app.get(['/support', '/help'], (req, res) => res.redirect(301, '/contact'));
+/* /support WAS a redirect to /contact, from before there was a Help Center.
+   Registered ahead of the Help Center's own route, it answered first and the
+   page could never be reached. /support is the Help Center now (below);
+   /help, the other name people type, goes to it. */
+app.get(['/help', '/help-center', '/faq'], (req, res) => res.redirect(301, siteConfig.LINKS.support));
 app.get('/privacy', renderPage('privacy'));
 app.get('/terms', renderPage('terms'));
 app.get('/refund-policy', renderPage('refund-policy'));
