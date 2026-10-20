@@ -83,6 +83,11 @@
       alerts: 'off',
       notifications: 'off',
       pay: 'off',
+      /* The payment history and the name step before paying: both pushed in
+         the app (payments.tsx, pay-name.tsx), found missing here when the
+         parity check started reading every screen the page has. */
+      payments: 'off',
+      'pay-name': 'off',
       'wallet-history': 'off',
       'wallet-receipt': 'off',
       chat: 'off',
@@ -98,12 +103,22 @@
       care: 'off',
       /* The shop: every screen of it is pushed from Home or the account in
          the app, so none of them keeps either bar. */
+      /* EBUTECH STORE: the view is `store` now (#/shop is rewritten to it).
+         When it was renamed, `store` was missing here and fell through to
+         `full`, so the store came back with the wordmark, the bell and the
+         tabs around it. `shop` is kept for any old caller. */
+      store: 'off',
       shop: 'off',
       product: 'off',
       cart: 'off',
       checkout: 'off',
       orders: 'off',
       order: 'off',
+      /* EBUTECH Support: pushed in the app (app/(client)/support), so neither
+         bar. The chat gets the whole screen for the conversation. */
+      support: 'off',
+      'support-topic': 'off',
+      'support-chat': 'off',
     },
     worker: {
       /* Home, Jobs, Earnings and EBUCHAT are the four tabs. Everything below
@@ -120,6 +135,13 @@
       settings: 'off',
       payout: 'off',
       id: 'off',
+      // Asking the client for money, and adjusting the price: pushed in the app.
+      payreq: 'off',
+      adjust: 'off',
+      // EBUTECH Support, pushed from Settings in the app (app/(worker)/support).
+      support: 'off',
+      'support-topic': 'off',
+      'support-chat': 'off',
     },
   };
 

@@ -87,6 +87,7 @@ const NAMES = {
     'wallet-receipt': 'wallet-receipt/[id]',
     // The shop. The web's names are the screens' names; the app's are files.
     shop: 'shop/index',
+    store: 'shop/index',            // EBUTECH STORE: the app's route kept its name
     product: 'shop/[slug]',
     cart: 'shop/basket',
     checkout: 'shop/checkout',
@@ -94,6 +95,10 @@ const NAMES = {
     // A booking's journey on its own page, and paying by transfer in the app.
     status: 'status/[code]',
     transfer: 'transfer/[ref]',
+    support: 'support/index',
+    'support-topic': 'support/topic/[key]',
+    'support-chat': 'support/chat/[id]',
+    'wallet-history': 'wallet-history',
   },
   worker: {
     home: 'index',
@@ -102,6 +107,11 @@ const NAMES = {
     notifications: 'alerts/index',
     id: 'id-card',
     account: 'profile',             // an old path kept alive; resolves to profile
+    payreq: 'pay-request/[id]',     // asking the client for money mid-job
+    adjust: 'adjust-price/[id]',    // the capped price adjustment
+    support: 'support/index',
+    'support-topic': 'support/topic/[key]',
+    'support-chat': 'support/chat/[id]',
   },
 };
 
@@ -156,8 +166,16 @@ for (const [portal, group, views] of [
   /* THIS PORTAL'S BLOCK ONLY. Scanning the whole table put every client view
      into the worker's pass and vice versa, so the check reported a wall of
      screens "the app does not have" that simply belonged to the other half. */
+  /* AND EVERY SCREEN THE PAGE ACTUALLY HAS. Reading only the names above and
+     the table meant a screen missing from BOTH was never looked at: that is
+     how #/store, renamed from #/shop, fell through to a full shell (the
+     wordmark, the bell and the tabs around the store) with this check green. */
+  const spa = fs.readFileSync(path.join(ROOT, 'public', portal === 'account' ? 'account-page.js' : 'worker-dashboard.js'), 'utf8');
+  const viewsSrc = spa.slice(spa.indexOf('var VIEWS = {'), spa.indexOf('};', spa.indexOf('var VIEWS = {')));
+  const spaViews = [...viewsSrc.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/['"]?([a-z][a-z-]*)['"]?\s*:\s*view[A-Z]/g)].map((m) => m[1]);
   const webViews = [...new Set([
     ...Object.keys(named),
+    ...spaViews,
     ...[...blockFor(portal).matchAll(/['"]?([a-z-]+)['"]?\s*:\s*'(?:full|min|off)'/g)]
       .map((m) => m[1]),
   ])];

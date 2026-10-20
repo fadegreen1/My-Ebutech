@@ -5884,6 +5884,13 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   body.chrome-off .detail-head {
     padding-top: calc(18px + env(safe-area-inset-top));
   }
+
+  /* With no tab bar, what floated above it comes down to the edge: the
+     support chat's composer, and the store's My orders. The chat column is
+     the whole screen tall. */
+  body.chrome-off .spt-compose { bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  body.chrome-off .spt-chat-wrap { min-height: 100dvh; }
+  body.chrome-off .sp-dock { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Someone who asked for less motion still gets the space back — the bar

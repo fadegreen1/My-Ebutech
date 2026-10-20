@@ -3220,11 +3220,16 @@
     var conv = c && c.conversation;
     var first = String((state.worker || {}).fullName || '').trim().split(/\s+/)[0];
     var meta = s.meta || {};
-    var status = !conv ? (meta.line || 'Our assistant answers first.')
-      : conv.with === 'team' ? (conv.agentName ? conv.agentName + ' from EBUTECH is helping you' : 'The EBUTECH team is helping you')
-      : conv.with === 'waiting' ? 'Waiting for a person. ' + (meta.line || '')
-      : 'EBUTECH Assistant answers first. A person is a tap away.';
-    var h = '<div class="spt-chat-wrap">' + subHead('EBUTECH Support', status, 'support');
+    /* The header names WHO IS ANSWERING, not the department: the assistant,
+       the person who took over, or Support while it waits for one. With the
+       top bar and tabs gone (portal-chrome.js) it is the only chrome left. */
+    var title = !conv || conv.with === 'assistant' ? 'EBUTECH Assistant'
+      : conv.with === 'team' ? (conv.agentName ? conv.agentName + ', EBUTECH' : 'EBUTECH team')
+      : 'EBUTECH Support';
+    var status = !conv || conv.with === 'assistant' ? 'A person is a tap away.'
+      : conv.with === 'team' ? 'Here to help you.'
+      : 'Waiting for a person. ' + (meta.line || '');
+    var h = '<div class="spt-chat-wrap">' + subHead(title, status, 'support');
     h += '<div class="spt-thread" id="supThread">';
     if (id !== 'new' && !c && !s.chatError) h += '<div class="skeleton skeleton-card"></div>';
     else if (s.chatError && !c) h += errorBlock(s.chatError, 'data-sup-chat="' + esc(id) + '"');
