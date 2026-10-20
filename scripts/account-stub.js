@@ -36,12 +36,12 @@ const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   + '<path d="M16 96c0-18 14-30 32-30s32 12 32 30z" fill="#8E9AA6"/></svg>');
 // A URL that will never load, to prove a broken photo falls back to initials.
 const BROKEN = '/__no-such-photo.jpg';
-const CHAT_PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+const CHAT_PHOTO = 'data:image/svg+xml;base64,' + Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="960" viewBox="0 0 1280 960">'
   + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3f4b"/><stop offset="1" stop-color="#1b1d22"/></linearGradient></defs>'
   + '<rect width="1280" height="960" fill="url(#g)"/><rect x="420" y="250" width="440" height="460" rx="40" fill="#e9e6df"/>'
   + '<circle cx="560" cy="430" r="46" fill="#2a2c31"/><circle cx="720" cy="430" r="46" fill="#2a2c31"/>'
-  + '<rect x="610" y="560" width="60" height="90" rx="14" fill="#2a2c31"/></svg>');
+  + '<rect x="610" y="560" width="60" height="90" rx="14" fill="#2a2c31"/></svg>').toString('base64');
 /* A photo message: the shape the server sends (controllers/jobMessageController.js
    imageView). A multipart POST with a `photo` gets the same picture back. */
 const chatImage = () => ({ url: CHAT_PHOTO, thumb: CHAT_PHOTO, width: 1280, height: 960 });
