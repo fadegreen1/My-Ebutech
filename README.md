@@ -678,6 +678,16 @@ EBUCHAT itself is one surface across four clients (website account, website
 worker portal, and both sides of the app), sharing the `/messages` and
 `/conversations` endpoints.
 
+**It is drawn as a messenger** (the 2026 redesign, the same on all four):
+round faces, a search pill, **All / Unread / Open** chips with their counts,
+Today and Earlier, your own messages in gold bubbles. The **EBUTECH Assistant
+is pinned at the top with a gold tick** and opens the same support thread as
+the Help Center's "Chat with EBUTECH". The gold tick (`EbuPortal.tick`) marks
+EBUTECH and nothing else. **Photos**: the + in the composer; shrunk to 1280px
+JPEG in the browser or on the phone, stored on Cloudinary (never MongoDB), no
+video (NEW-46). The website's inbox, composer and photo viewer live once in
+`public/portal-chrome.js` and both portals call them.
+
 The inbox **searches** as you type — name, profession, service, category or
 booking code — over the conversations already loaded, so it is instant and works
 offline. It filters threads that exist; it is not a directory, and never lets

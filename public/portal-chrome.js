@@ -475,7 +475,6 @@
     return '<span class="chat-avatar' + (o.small ? ' chat-avatar-sm' : '') + '">' +
       esc(initialsOf(name)) +
       (photoUrl ? '<img class="chat-photo" src="' + esc(photoUrl) + '" alt="" />' : '') +
-      (o.dot ? '<span class="chat-dot"></span>' : '') +
     '</span>';
   }
 
@@ -546,9 +545,18 @@
       var mine = m.from === mineIs;
       // A run from one side sits tighter, so it reads as one turn rather than
       // a stack of identical cards.
-      h += '<div class="msg' + (mine ? ' msg-mine' : '') +
+      /* A PHOTO fills its bubble; the caption, if any, sits under it. The
+         thumb is drawn (640px, WebP where taken) and the full size opens on
+         a tap. The ratio is held so the thread does not jump as it loads. */
+      var im = m.image;
+      var ratio = im && im.width && im.height ? Math.max(0.75, Math.min(1.6, im.width / im.height)) : 4 / 3;
+      h += '<div class="msg' + (mine ? ' msg-mine' : '') + (im ? ' msg-has-photo' : '') +
         (m.from === lastFrom ? ' msg-run' : '') + '">' +
-        '<div class="msg-body">' + esc(m.body) + '</div>' +
+        (im ? '<button type="button" class="msg-photo" data-photo-full="' + esc(im.url) + '" ' +
+            'aria-label="' + (mine ? 'Your photo. Open it' : 'Photo. Open it') + '">' +
+            '<img src="' + esc(im.thumb || im.url) + '" alt="" loading="lazy" style="aspect-ratio:' + ratio.toFixed(3) + '" />' +
+          '</button>' : '') +
+        (m.body ? '<div class="msg-body">' + esc(m.body) + '</div>' : '') +
         '<div class="msg-meta">' + esc(clockOf(m.createdAt)) + '</div>' +
       '</div>';
       lastFrom = m.from;
@@ -571,7 +579,7 @@
       '<aside class="chat-side">' +
         '<div class="chat-side-head">' +
           '<div class="chat-side-title">EBUCHAT</div>' +
-          '<div class="chat-side-sub">' + esc(o.sideSub || 'Your conversations') + '</div>' +
+          '<div class="chat-side-sub">' + esc(o.sideSub || 'Your conversations, in one place') + '</div>' +
         '</div>' +
         o.list +
       '</aside>' +
@@ -589,6 +597,233 @@
       '</div>') +
     '</div>';
   }
+
+  /* ── The gold tick ────────────────────────────────────────────────────────
+     Marks EBUTECH and nothing else: the Assistant, EBUTECH Support and a team
+     member's replies. The same 24-point seal as the app's VerifiedTick
+     (src/components/swiss.tsx), gold fill with the ink check on it. */
+  var SEAL = (function () {
+    var pts = [];
+    for (var i = 0; i < 24; i += 1) {
+      var a = (Math.PI * 2 * i) / 24 - Math.PI / 2;
+      var r = i % 2 === 0 ? 11 : 9.4;
+      pts.push((12 + r * Math.cos(a)).toFixed(2) + ' ' + (12 + r * Math.sin(a)).toFixed(2));
+    }
+    return 'M' + pts.join(' L') + ' Z';
+  })();
+  function tick(cls) {
+    return '<svg class="vtick' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" role="img" ' +
+      'aria-label="Verified by EBUTECH"><path class="vtick-seal" d="' + SEAL + '"/>' +
+      '<path class="vtick-check" d="M7.6 12.3l2.9 2.9 5.9-6.2"/></svg>';
+  }
+
+  // Small inline glyphs the two pages' sprites do not both carry.
+  var GLYPH = {
+    spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 3l1.6 4.9L16.5 9.5l-4.9 1.6L10 16l-1.6-4.9L3.5 9.5l4.9-1.6zM18 13l.9 2.6 2.6.9-2.6.9L18 20l-.9-2.6-2.6-.9 2.6-.9z"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>',
+    photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></g></svg>',
+    search: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></g></svg>',
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>',
+  };
+
+  /* ── The EBUCHAT inbox ────────────────────────────────────────────────────
+     A messenger's list (the owner's 2026 redesign, the same as the app's
+     src/components/ChatInbox.tsx): search, three filters with their counts,
+     the EBUTECH Assistant pinned at the top with the gold tick, then the
+     threads under Today and Earlier. No lines between rows.
+
+     o = { conversations, side: 'client'|'worker', openId, query, filter,
+           pin: { id, preview, when, unread } | null,
+           errorHtml: what to say when the list failed to load }
+
+     SEARCH IS NOT A DIRECTORY: it filters threads that already exist, so it
+     cannot be used to find who works for EBUTECH or to take a job off the
+     platform. */
+  var PIN_WORDS = 'ebutech assistant support help customer care team';
+
+  function inboxHaystack(c) {
+    var cp = c.counterpart || {};
+    return [cp.name, cp.profession, c.service, c.category, c.code]
+      .filter(Boolean).join(' ').toLowerCase();
+  }
+
+  function inbox(o) {
+    var list = o.conversations || [];
+    var side = o.side;
+    var filter = o.filter || 'all';
+    var q = String(o.query || '').trim().toLowerCase();
+    var counts = {
+      all: list.length,
+      unread: list.filter(function (c) { return c.unread > 0; }).length,
+      open: list.filter(function (c) { return c.canSend; }).length,
+    };
+
+    var h = '<div class="chat-list">' +
+      '<div class="chat-search">' +
+        '<span class="chat-search-ic">' + GLYPH.search + '</span>' +
+        '<input class="chat-search-in" id="chatQ" type="search" placeholder="Search conversations" ' +
+          'aria-label="Search your conversations" value="' + esc(o.query || '') + '" />' +
+        (q ? '<button class="chat-search-x" data-chat-clear aria-label="Clear search">' + GLYPH.close + '</button>' : '') +
+      '</div>' +
+      '<div class="chat-chips" role="group" aria-label="Show">' +
+        ['all', 'unread', 'open'].map(function (k) {
+          var label = k === 'all' ? 'All' : k === 'unread' ? 'Unread' : 'Open';
+          return '<button class="chat-chip' + (filter === k ? ' is-on' : '') + '" data-chat-filter="' + k + '" ' +
+            'aria-pressed="' + (filter === k) + '">' + label + ' <b>' + counts[k] + '</b></button>';
+        }).join('') +
+      '</div>';
+
+    if (o.pin && filter === 'all' && (!q || PIN_WORDS.indexOf(q) !== -1)) {
+      var p = o.pin;
+      var pu = p.unread || 0;
+      h += '<button class="chat-row chat-pin' + (pu ? ' is-unread' : '') + '" data-chat-pin="' + esc(p.id) + '" ' +
+          'aria-label="EBUTECH Assistant, verified by EBUTECH' + (pu ? ', ' + pu + ' unread' : '') + '">' +
+        '<span class="chat-avatar chat-avatar-pin">' + GLYPH.spark + '</span>' +
+        '<span class="chat-main">' +
+          '<span class="chat-top"><span class="chat-name">EBUTECH Assistant</span>' + tick() +
+            (p.when ? '<span class="chat-when">' + esc(shortWhen(p.when)) + '</span>' : '') + '</span>' +
+          '<span class="chat-service is-live">EBUTECH Support</span>' +
+          '<span class="chat-bottom"><span class="chat-preview">' +
+            esc(p.preview || 'Ask anything. A person is a tap away.') + '</span>' +
+            (pu ? '<span class="chat-badge">' + (pu > 9 ? '9+' : pu) + '</span>' : '') +
+          '</span>' +
+        '</span>' +
+      '</button>';
+    }
+
+    var shown = list.filter(function (c) {
+      if (q && inboxHaystack(c).indexOf(q) === -1) return false;
+      return filter === 'unread' ? c.unread > 0 : filter === 'open' ? c.canSend : true;
+    });
+    var today = new Date().toDateString();
+    var isToday = function (c) {
+      try { return new Date((c.lastMessage && c.lastMessage.createdAt) || c.updatedAt).toDateString() === today; }
+      catch (e) { return false; }
+    };
+    var now = shown.filter(isToday);
+    var before = shown.filter(function (c) { return !isToday(c); });
+
+    var row = function (c) {
+      var last = c.lastMessage;
+      var mine = last && last.from === side;
+      var unread = c.unread > 0;
+      var cp = c.counterpart || {};
+      var who = cp.name || (side === 'client' ? 'Your professional' : 'Your client');
+      var said = last ? (last.body || (last.photo ? 'Photo' : '')) : 'No messages yet';
+      return '<button class="chat-row' + (c.id === o.openId ? ' is-open' : '') + (unread ? ' is-unread' : '') +
+          '" data-chat="' + esc(c.id) + '">' +
+        avatar(who, cp.photoUrl) +
+        '<span class="chat-main">' +
+          '<span class="chat-top"><span class="chat-name">' + esc(who) + '</span>' +
+            (last ? '<span class="chat-when">' + esc(shortWhen(last.createdAt)) + '</span>' : '') + '</span>' +
+          /* What it is ABOUT: gold while the thread is open (the accent marks
+             what is live), faint once it has closed. */
+          '<span class="chat-service' + (c.canSend ? ' is-live' : '') + '">' +
+            esc([c.isRemote ? 'Remote' : '', c.service, c.code].filter(Boolean).join(' · ')) + '</span>' +
+          '<span class="chat-bottom"><span class="chat-preview">' +
+            (last && last.photo ? GLYPH.photo : '') + esc((mine ? 'You: ' : '') + said) + '</span>' +
+            (!c.canSend ? '<span class="chat-closed">Closed</span>'
+              : unread ? '<span class="chat-badge">' + (c.unread > 9 ? '9+' : c.unread) + '</span>' : '') +
+          '</span>' +
+        '</span>' +
+      '</button>';
+    };
+    if (now.length) h += '<div class="chat-sec">Today</div>' + now.map(row).join('');
+    if (before.length) h += '<div class="chat-sec">' + (now.length ? 'Earlier' : 'Recent') + '</div>' + before.map(row).join('');
+
+    if (!shown.length && !list.length && o.errorHtml) return h + o.errorHtml + '</div>';
+    if (!shown.length) {
+      var title, text;
+      if (!list.length) {
+        title = 'No conversations yet';
+        text = side === 'client'
+          ? 'Once a professional is assigned to a booking, you can message them here.'
+          : 'When you are assigned a job, you can message the client here.';
+      } else if (q) {
+        title = 'Nothing matches “' + String(o.query).trim() + '”';
+        text = 'Search by name, service or booking code.';
+      } else if (filter === 'unread') {
+        title = 'All read'; text = 'You are up to date.';
+      } else {
+        title = 'No open conversations'; text = 'A conversation closes four hours after the job is done.';
+      }
+      h += '<div class="empty chat-empty"><div class="empty-title">' + esc(title) + '</div>' +
+        '<p class="empty-text">' + esc(text) + '</p></div>';
+    }
+    return h + '</div>';
+  }
+
+  /* ── The composer, with a photo ───────────────────────────────────────────
+     A + for a photo, the field, and Send. A picked photo waits above it with
+     an x, so a caption can be typed first. o = { sending, photoUrl } */
+  function composerHtml(o) {
+    var x = o || {};
+    return (x.photoUrl
+      ? '<div class="chat-pending"><img src="' + esc(x.photoUrl) + '" alt="" />' +
+          '<span class="chat-pending-b"><b>Photo ready</b><span>Add a caption, or send it as it is.</span></span>' +
+          '<button type="button" class="chat-pending-x" data-photo-clear aria-label="Remove the photo">' + GLYPH.close + '</button>' +
+        '</div>'
+      : '') +
+      '<form class="chat-composer" id="chatForm">' +
+        '<label class="chat-attach" aria-label="Send a photo" title="Send a photo">' + GLYPH.plus +
+          '<input class="chat-file" id="chatFile" type="file" accept="image/*" />' +
+        '</label>' +
+        '<textarea class="chat-input" id="chatBox" rows="1" maxlength="2000" placeholder="Message" aria-label="Message"></textarea>' +
+        '<button class="chat-send" type="submit" aria-label="Send"' + (x.sending ? ' disabled' : '') + '>' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" ' +
+          'stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M6 11l6-6 6 6"/></svg></button>' +
+      '</form>';
+  }
+
+  /* ── A photo made SMALLER before it is sent ───────────────────────────────
+     1280px on the long edge and JPEG at 70%, the same numbers as the app
+     (src/chatPhoto.ts) and the server's own limit (middleware/chatPhoto.js),
+     so nothing is thrown away twice. A 4MB phone photo leaves as 150 to
+     350KB. A picture the browser cannot open (some HEIC) goes as it is and the
+     server reduces it instead. Resolves a Blob. */
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve) {
+      if (!file || !/^image\//.test(file.type || '') || !window.URL || !URL.createObjectURL) { resolve(file); return; }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth, h = img.naturalHeight;
+          var s = Math.min(1, 1280 / Math.max(w, h));
+          var c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (b) { resolve(b && b.size < file.size ? b : file); }, 'image/jpeg', 0.7);
+        } catch (e) { URL.revokeObjectURL(url); resolve(file); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  /* ── A photo full screen ──────────────────────────────────────────────────
+     Black behind it on both themes and an x. Delegated once, so every thread
+     on either page opens the same way; Escape closes it. */
+  function openPhoto(url) {
+    var v = document.createElement('div');
+    v.className = 'photo-view';
+    v.setAttribute('role', 'dialog');
+    v.setAttribute('aria-label', 'Photo');
+    v.innerHTML = '<img src="' + esc(url) + '" alt="Photo" />' +
+      '<button class="photo-view-x" aria-label="Close the photo">' + GLYPH.close + '</button>';
+    var close = function () { v.remove(); document.removeEventListener('keydown', onKey); };
+    var onKey = function (e) { if (e.key === 'Escape') close(); };
+    v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('.photo-view-x')) close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(v);
+    var x = v.querySelector('.photo-view-x');
+    if (x) x.focus();
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-photo-full]');
+    if (b) { e.preventDefault(); openPhoto(b.getAttribute('data-photo-full')); }
+  });
 
   /**
    * Pin the thread to the newest message.
@@ -990,5 +1225,10 @@
     autogrow: autogrow,
     closesLine: closesLine,
     closedReason: closedReason,
+    tick: tick,
+    inbox: inbox,
+    composerHtml: composerHtml,
+    shrinkPhoto: shrinkPhoto,
+    openPhoto: openPhoto,
   };
 })();

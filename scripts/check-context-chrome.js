@@ -143,7 +143,9 @@ async function visit(page, base, screen) {
   await page.goto(`${base}#/${hash}`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(hash.startsWith('job/') ? 1800 : 750);
   if (action === 'open') {
-    const row = await page.$('.chat-item, [data-open-chat], .chat-list button');
+    // A CONVERSATION row: the list now opens with filter chips and the pinned
+    // Assistant, so "the first button in the list" is a chip.
+    const row = await page.$('.chat-list [data-chat], .chat-item, [data-open-chat]');
     if (row) { await row.click(); await page.waitForTimeout(700); }
   }
   return page.evaluate(readShell);

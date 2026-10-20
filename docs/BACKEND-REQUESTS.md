@@ -4722,6 +4722,15 @@ Proved by `scripts/check-chat-photos.js` (real app, test MongoDB, a fake
 Cloudinary that records every upload; moving the upload before the ownership
 check makes it fail).
 
+**Built on every client now** (website account, worker portal, both sides of
+the app). The website shrinks a photo in the browser before sending, to the
+same 1280px / JPEG 70% as the app (`EbuPortal.shrinkPhoto`), and opens a photo
+full screen on a tap (`EbuPortal.openPhoto`). The inbox on all four is the 2026
+messenger design: search, All / Unread / Open chips, Today and Earlier, and
+the EBUTECH Assistant pinned at the top with the gold tick, opening the same
+support thread as the Help Center (`EbuPortal.inbox`, the app's `ChatInbox`).
+Nothing new on the API for any of it.
+
 ## NEW-45 — The shop is EBUTECH STORE ✅ BUILT (backend + website + app)
 
 - **Addresses**: the public page is `/store` (`siteConfig.LINKS.shop`, key

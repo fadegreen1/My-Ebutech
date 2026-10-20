@@ -273,7 +273,7 @@ async function payloads() {
      first row. Both are silent: the first times out, the second opens the
      wrong conversation and asserts against it. */
   async function inspect(pg, i) {
-    const rows = await pg.$$('.chat-row');
+    const rows = await pg.$$('.chat-row[data-chat]');
     if (!rows[i]) {
       bad(`no conversation at row ${i + 1} — ${rows.length} rows on screen, the fixtures have changed`);
       return { composer: false, closing: '', closed: '' };
@@ -333,7 +333,7 @@ async function payloads() {
       await pg.waitForTimeout(700);
     }
 
-    const rows = await pg.$$eval('.chat-row', (els) => els.length);
+    const rows = await pg.$$eval('.chat-row[data-chat]', (els) => els.length);
     if (rows !== 3) { bad(`${label}: inbox has ${rows} rows, expected the 3 fixtures`); }
 
     // Row 1 — live, on the clock: composer present AND a countdown above it.

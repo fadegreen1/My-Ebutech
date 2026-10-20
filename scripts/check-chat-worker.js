@@ -50,15 +50,15 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
   let lit = await pg.$eval('.tab[aria-selected="true"]', (e) => e.dataset.view).catch(() => '');
   if (lit !== 'chats') note(`EBUCHAT lights the "${lit}" tab, expected chats`);
 
-  const rows = await pg.$$eval('.chat-row', (els) => els.length);
+  const rows = await pg.$$eval('.chat-row[data-chat]', (els) => els.length);
   // Three fixtures: live, closed by stage, and closed by the four-hour window.
   // See THREAD_STATE in scripts/worker-stub.js.
   if (rows !== 3) note(`inbox rendered ${rows} rows, expected 3`);
-  const photos = await pg.$$eval('.chat-row img.chat-photo', (els) => els.length);
+  const photos = await pg.$$eval('.chat-row[data-chat] img.chat-photo', (els) => els.length);
   if (photos !== 1) note(`inbox shows ${photos} photos — one real, one broken URL that must fall back to initials`);
 
   // Open a conversation: it takes the whole screen.
-  await pg.click('.chat-row');
+  await pg.click('.chat-row[data-chat]');
   await pg.waitForTimeout(900);
 
   const chrome = await pg.evaluate(() => ({
@@ -138,7 +138,7 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
 
   /* A closed job is read-only. By index, not :nth-child — the search box is
      the list's first child, so `.chat-row:nth-child(2)` is the FIRST row. */
-  await (await pg.$$('.chat-row'))[1].click();
+  await (await pg.$$('.chat-row[data-chat]'))[1].click();
   await pg.waitForTimeout(800);
   if (!(await pg.$$eval('.chat-closed-bar', (e) => e.length))) note('a closed job does not say the thread is read-only');
   if (await pg.$$eval('.chat-composer', (e) => e.length)) note('a closed job still offers a composer');
@@ -186,7 +186,7 @@ const seedToken = (ctx) => ctx.addInitScript(() => {
   await pg.waitForTimeout(900);
   await pg.click('[data-view="chats"]');
   await pg.waitForTimeout(700);
-  await pg.click('.chat-row');
+  await pg.click('.chat-row[data-chat]');
   await pg.waitForTimeout(900);
 
   const panes = await pg.evaluate(() => {

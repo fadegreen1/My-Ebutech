@@ -309,6 +309,17 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .rw-ava.is-pending', 'only before a worker is assigned'],
   ['[data-portal] .chat-row.is-open', 'two-pane desktop only; this sweep is 390px'],
   ['[data-portal] .chat-closed-bar', 'only on a finished job'],
+  // EBUCHAT 2026: states a passive sweep never reaches.
+  ['[data-portal] .chat-pending', 'only after a photo is picked with the +'],
+  ['[data-portal] .chat-pending img', 'only after a photo is picked with the +'],
+  ['[data-portal] .chat-pending-b', 'only after a photo is picked with the +'],
+  ['[data-portal] .chat-pending-b b', 'only after a photo is picked with the +'],
+  ['[data-portal] .chat-pending-b span', 'only after a photo is picked with the +'],
+  ['[data-portal] .chat-pending-x', 'only after a photo is picked with the +'],
+  ['[data-portal] .chat-pending-x svg', 'only after a photo is picked with the +'],
+  ['[data-portal] .chat-attach:focus-within', 'keyboard focus on the +'],
+  ['[data-portal] .chat-empty', 'only when a filter or a search matches nothing'],
+  ['[data-portal] .chat-preview svg', 'only when the last message was a photo with no caption'],
 
   // Variants no current screen uses, kept because the vocabulary is shared
   // with the app and the next screen to need one should not reinvent it.

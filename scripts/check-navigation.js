@@ -265,7 +265,7 @@ const litTab = (pg) => pg.evaluate(() => {
   if (chatsLit !== 'chats') note(`worker EBUCHAT lights "${chatsLit}", expected chats`);
 
   // And a conversation opened from it stays inside EBUCHAT.
-  const firstRow = await pg.$('.chat-row');
+  const firstRow = await pg.$('.chat-row[data-chat]');
   if (firstRow) {
     await firstRow.click();
     await pg.waitForTimeout(800);

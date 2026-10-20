@@ -267,13 +267,15 @@
      The status is now always carried, on the error and in the text of last
      resort, so a screenshot of the failure is enough to place it. */
   function api(path, method, body) {
+    // A photo goes as multipart FormData, and the browser writes the boundary.
+    var form = typeof FormData !== 'undefined' && body instanceof FormData;
     return fetch(path, {
       method: method || 'GET',
       headers: Object.assign(
         { 'Authorization': 'Bearer ' + token },
-        body ? { 'Content-Type': 'application/json' } : {},
+        body && !form ? { 'Content-Type': 'application/json' } : {},
       ),
-      body: body ? JSON.stringify(body) : undefined,
+      body: form ? body : body ? JSON.stringify(body) : undefined,
     }).then(function (res) {
       /* A 401 MEANS THE SESSION IS GONE, and a wrong PIN does not. This line
          used to sign a worker out for mistyping their own PIN while pointing
@@ -1589,7 +1591,7 @@
     // unstyled body copy.
     var head = openId ? '' : '<div class="wmast">' +
       '<h1 class="wmast-title">EBUCHAT</h1>' +
-      '<div class="wmast-meta">Your conversations with clients</div>' +
+      '<div class="wmast-meta">Your conversations, in one place</div>' +
     '</div>';
     return head + P.chatShell({
       list: chatList(openId),
@@ -1598,13 +1600,6 @@
       blankTitle: 'Your conversations',
       blankText: 'Pick a job on the left to read it, or send the client a message.',
     });
-  }
-
-  /** Everything about a conversation worth matching a search against. */
-  function chatHaystack(c) {
-    var cp = c.counterpart || {};
-    return [cp.name, c.service, c.category, c.code]
-      .filter(Boolean).join(' ').toLowerCase();
   }
 
   /** Redraw the list in place — a full render() would replace #view and take
@@ -1627,73 +1622,41 @@
   }
 
   function chatList(openId) {
-    if (state.convError && !(state.conversations || []).length) {
-      return '<div class="card"><p class="hint hint-error">' + esc(state.convError) + '</p>' +
-        '<button class="btn btn-quiet" data-action="retry-chats" style="margin-top:12px">Try again</button></div>';
+    if (!state.conversations && !state.convError) {
+      return '<div class="chat-list"><div class="skeleton skeleton-card"></div>' +
+        '<div class="skeleton skeleton-card"></div></div>';
     }
-    if (!state.conversations) {
-      return '<div class="card"><p class="hint">Loading…</p></div>';
-    }
-    if (!state.conversations.length) {
-      return '<div class="empty">' +
-        '<div class="empty-title">No conversations yet</div>' +
-        '<p class="empty-text">When you are assigned a job, you can message the ' +
-          'client here.</p>' +
-      '</div>';
-    }
+    /* Shared with the client account (EbuPortal.inbox) and drawn like the
+       app's: search, All / Unread / Open, the EBUTECH Assistant pinned with
+       the gold tick, Today and Earlier. A failed load keeps the Assistant on
+       screen, so the worker can still ask for help. */
+    return P.inbox({
+      conversations: state.conversations || [],
+      side: 'worker',
+      openId: openId,
+      query: state.chatQuery,
+      filter: state.chatFilter,
+      pin: supportPin(),
+      errorHtml: state.convError && !(state.conversations || []).length
+        ? '<div class="card"><p class="hint hint-error">' + esc(state.convError) + '</p>' +
+          '<button class="btn btn-quiet" data-action="retry-chats" style="margin-top:12px">Try again</button></div>'
+        : '',
+    });
+  }
 
-    /* SEARCH — the client's name, the service, or the booking code. Filters
-       what is already loaded (the whole inbox arrives in one call), so typing
-       is instant. A worker with thirty jobs behind them cannot otherwise find
-       the one they need to look back at. */
-    var q = String(state.chatQuery || '').trim().toLowerCase();
-    var shown = q ? state.conversations.filter(function (c) {
-      return chatHaystack(c).indexOf(q) !== -1;
-    }) : state.conversations;
-
-    var box = '<div class="chat-search">' +
-      icon('i-search') +
-      '<input class="chat-search-in" id="chatQ" type="search" ' +
-        'placeholder="Search a client, service or code" ' +
-        'aria-label="Search your conversations" value="' + esc(state.chatQuery || '') + '" />' +
-      (q ? '<button class="chat-search-x" data-chat-clear aria-label="Clear search">'
-        + icon('i-close') + '</button>' : '') +
-    '</div>';
-
-    if (!shown.length) {
-      return '<div class="chat-list">' + box +
-        '<div class="empty" style="padding-top:32px">' +
-          '<div class="empty-title">Nothing matches “' + esc(state.chatQuery) + '”</div>' +
-          '<p class="empty-text">Search by the client\'s name, the service, or the ' +
-            'booking code.</p>' +
-        '</div></div>';
-    }
-
-    return '<div class="chat-list">' + box + shown.map(function (c) {
-      var last = c.lastMessage;
-      var mine = last && last.from === 'worker';
-      var unread = c.unread > 0;
-      var cp = c.counterpart || {};
-      var who = cp.name || 'Client';
-      return '<button class="chat-row' + (c.id === openId ? ' is-open' : '') +
-        '" data-chat="' + esc(c.id) + '">' +
-        P.avatar(who, cp.photoUrl, { dot: unread }) +
-        '<span class="chat-main">' +
-          '<span class="chat-top">' +
-            '<span class="chat-name' + (unread ? ' is-unread' : '') + '">' + esc(who) + '</span>' +
-            (last ? '<span class="chat-when">' + esc(P.shortWhen(last.createdAt)) + '</span>' : '') +
-          '</span>' +
-          '<span class="chat-preview' + (unread ? ' is-unread' : '') + '">' +
-            (last ? (mine ? 'You: ' : '') + esc(last.body) : 'No messages yet') +
-          '</span>' +
-          '<span class="chat-bottom">' +
-            '<span class="chat-service">' + (c.isRemote ? '🌐 ' : '') + esc(c.service) + '</span>' +
-            (!c.canSend ? '<span class="chat-closed">Closed</span>' : '') +
-            (unread ? '<span class="chat-badge">' + esc(String(c.unread > 9 ? '9+' : c.unread)) + '</span>' : '') +
-          '</span>' +
-        '</span>' +
-      '</button>';
-    }).join('') + '</div>';
+  /** The pinned Assistant: the same thread as Support's "Chat with EBUTECH",
+   *  the newest one if it is open, a new one if not. */
+  function supportPin() {
+    var s = state.support;
+    if (s.convsError && !s.convs) return null;
+    var latest = (s.convs || [])[0];
+    var open = latest && latest.status === 'open' ? latest : null;
+    return {
+      id: open ? open.id : 'new',
+      preview: open ? open.lastPreview : '',
+      when: open ? open.lastMessageAt : '',
+      unread: open ? open.unread || 0 : 0,
+    };
   }
 
   function threadPane(id) {
@@ -1770,12 +1733,7 @@
     }
 
     if (canSend) {
-      h += '<form class="chat-composer" id="chatForm">' +
-        '<textarea class="chat-input" id="chatBox" rows="1" maxlength="2000" ' +
-          'placeholder="Message" aria-label="Message"></textarea>' +
-        '<button class="chat-send" type="submit" aria-label="Send"' +
-          (state.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button>' +
-      '</form>';
+      h += P.composerHtml({ sending: state.sending, photoUrl: state.chatPhoto && state.chatPhoto.url });
     } else {
       /* WHY it is read-only, not just that it is. "This job is finished" was
          true of a closed job and is now also true four hours after a completed
@@ -3001,10 +2959,11 @@
   var SUP_WELCOME_CHIPS = ['When do I get paid?', 'How do I get jobs?', 'How do I change my payout account?', 'Talk to a person'];
 
   /* utils/supportKnowledge.searchArticles, word for word in ES5. */
-  function subHead(title, sub, back) {
+  /** `badge`: markup after the title (the gold tick on a Support chat). */
+  function subHead(title, sub, back, badge) {
     return '<div class="detail-head">' +
       '<button class="icon-btn" data-go="' + esc(back || 'settings') + '" aria-label="Back">' + icon('i-back') + '</button>' +
-      '<div style="flex:1;min-width:0"><h1 class="h1">' + esc(title) + '</h1>' +
+      '<div style="flex:1;min-width:0"><h1 class="h1' + (badge ? ' h1-badged' : '') + '">' + esc(title) + (badge || '') + '</h1>' +
       (sub ? '<div class="small faint">' + esc(sub) + '</div>' : '') + '</div></div>';
   }
   function errorBlock(msg, attrs) {
@@ -3129,7 +3088,7 @@
     h += '<div class="spt-sec">' +
       '<button class="spt-chat" data-sup-chat="' + esc(latest && latest.status === 'open' ? latest.id : 'new') + '">' +
         '<span class="spt-mark">' + icon('i-chat') + '</span>' +
-        '<span class="spt-chat-b"><span class="spt-chat-t">Chat with EBUTECH</span>' +
+        '<span class="spt-chat-b"><span class="spt-chat-t">Chat with EBUTECH' + P.tick() + '</span>' +
         '<span class="spt-chat-s">' + esc(latest && latest.status === 'open' && latest.lastPreview
           ? latest.lastPreview : (meta.line || 'Our assistant answers first, and a person is a tap away.')) + '</span></span>' +
         (unread ? '<span class="spt-badge">' + unread + '</span>' : icon('i-chev', 'spt-chev')) +
@@ -3207,7 +3166,7 @@
     var chips = m === last && (m.actions || []).length
       ? '<div class="spt-chips">' + m.actions.map(function (x) { return '<button class="spt-chip" data-sup-chip="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '';
     return '<div class="spt-msg is-' + esc(m.from) + '">' +
-      (who ? '<span class="spt-who">' + (m.from === 'ai' ? icon('i-spark') : '') + esc(who) + '</span>' : '') +
+      (who ? '<span class="spt-who">' + (m.from === 'ai' ? icon('i-spark') : '') + esc(who) + P.tick() + '</span>' : '') +
       '<div class="spt-bubble">' + esc(m.body || '').replace(/\n/g, '<br>') + arts + '</div>' +
       (m.redacted ? '<span class="spt-red">For your safety we removed a card number or PIN.</span>' : '') +
       chips + '</div>';
@@ -3229,13 +3188,13 @@
     var status = !conv || conv.with === 'assistant' ? 'A person is a tap away.'
       : conv.with === 'team' ? 'Here to help you.'
       : 'Waiting for a person. ' + (meta.line || '');
-    var h = '<div class="spt-chat-wrap">' + subHead(title, status, 'support');
+    var h = '<div class="spt-chat-wrap">' + subHead(title, status, 'support', P.tick());
     h += '<div class="spt-thread" id="supThread">';
     if (id !== 'new' && !c && !s.chatError) h += '<div class="skeleton skeleton-card"></div>';
     else if (s.chatError && !c) h += errorBlock(s.chatError, 'data-sup-chat="' + esc(id) + '"');
     else {
       // The welcome is drawn, not stored: the first thing on a new chat.
-      h += '<div class="spt-msg is-ai"><span class="spt-who">' + icon('i-spark') + 'EBUTECH Assistant</span>' +
+      h += '<div class="spt-msg is-ai"><span class="spt-who">' + icon('i-spark') + 'EBUTECH Assistant' + P.tick() + '</span>' +
         '<div class="spt-bubble">' + esc((first ? 'Hi ' + first + '. ' : 'Hi. ') + 'What can we help you with today?') + '</div>' +
         (!c || !c.messages.length ? '<div class="spt-chips">' + SUP_WELCOME_CHIPS.map(function (x) { return '<button class="spt-chip" data-sup-chip="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') +
       '</div>';
@@ -3634,7 +3593,11 @@
     }
     if (view === 'chats') {
       loadConversations().then(render);
+      // The pinned Assistant's line and count.
+      loadSupportConvs().then(render);
     }
+    // A photo picked in one conversation never follows you into another.
+    if (view !== 'chat' || param !== state.chatPhotoFor) { clearChatPhoto(); state.chatPhotoFor = param; }
     if (view === 'notifications') {
       state.notifications = null;
       loadNotifications().then(render);
@@ -3889,16 +3852,26 @@
   function sendChat(form) {
     var box = form.querySelector('#chatBox');
     var body = String(box.value || '').trim();
-    if (!body || state.sending) return;
+    var photo = state.chatPhoto;
+    if ((!body && !photo) || state.sending) return;
     var id = state.param;
     state.sending = true;
     form.querySelector('.chat-send').disabled = true;
 
-    api('/api/worker/jobs/' + encodeURIComponent(id) + '/messages', 'POST', { body: body })
+    /* A photo goes as multipart (`photo`, and the caption as `body`); text
+       alone is still JSON. NEW-46. */
+    var payload = { body: body };
+    if (photo) {
+      payload = new FormData();
+      payload.append('photo', photo.blob, 'photo.jpg');
+      if (body) payload.append('body', body);
+    }
+    api('/api/worker/jobs/' + encodeURIComponent(id) + '/messages', 'POST', payload)
       .then(function () {
         // Cleared only once it is stored. Losing what someone wrote because the
         // network blinked is the one thing a chat must never do.
         box.value = '';
+        clearChatPhoto();
         return loadThread(id);
       })
       .then(function () {
@@ -3915,6 +3888,26 @@
         if (restored) { restored.value = body; restored.focus(); }
         toast(err.message, 'error');
       });
+  }
+
+  /** Hold a picked photo, made small, until it is sent or removed. The
+   *  draft survives the redraw that shows it. */
+  function pickChatPhoto(input) {
+    var file = input.files && input.files[0];
+    if (!file) return;
+    var box = document.getElementById('chatBox');
+    var draft = box ? box.value : '';
+    P.shrinkPhoto(file).then(function (blob) {
+      clearChatPhoto();
+      state.chatPhoto = { blob: blob, url: URL.createObjectURL(blob) };
+      render();
+      var again = document.getElementById('chatBox');
+      if (again) { again.value = draft; again.focus(); }
+    });
+  }
+  function clearChatPhoto() {
+    if (state.chatPhoto && state.chatPhoto.url) URL.revokeObjectURL(state.chatPhoto.url);
+    state.chatPhoto = null;
   }
 
   // ── Job actions ──────────────────────────────────────────────────────────
@@ -3951,6 +3944,8 @@
   });
 
   viewEl.addEventListener('change', function (e) {
+    // EBUCHAT: a photo picked with the +.
+    if (e.target.id === 'chatFile') { pickChatPhoto(e.target); return; }
     var f = state.payoutForm;
     if (f && f.open && e.target.id === 'pyBank' && f.accountName) {
       f.accountName = null; f.matchesYou = false; f.error = null;
@@ -4241,6 +4236,23 @@
 
     var jobOpen = e.target.closest('[data-job-open]');
     if (jobOpen) { go('job', jobOpen.dataset.jobOpen); return; }
+
+    var chatFilter = e.target.closest('[data-chat-filter]');
+    if (chatFilter) { state.chatFilter = chatFilter.dataset.chatFilter; paintChatList(); return; }
+    var chatPin = e.target.closest('[data-chat-pin]');
+    if (chatPin) {
+      state.support.draftContext = null; state.support.draftTopic = null;
+      go('support-chat', chatPin.dataset.chatPin);
+      return;
+    }
+    if (e.target.closest('[data-photo-clear]')) {
+      var keep = document.getElementById('chatBox');
+      var kept = keep ? keep.value : '';
+      clearChatPhoto(); render();
+      var back = document.getElementById('chatBox');
+      if (back) back.value = kept;
+      return;
+    }
 
     var row = e.target.closest('[data-chat]');
     if (row) { go('chat', row.dataset.chat); return; }

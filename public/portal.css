@@ -1328,13 +1328,6 @@ button.pill:hover { border-color: var(--gold-line); }
   width: 100%; height: 100%; object-fit: cover;
 }
 .chat-avatar-sm { width: 38px; height: 38px; font-size: var(--fs-meta); }
-/* A dot as well as the count, so an unread row reads as unread to someone who
-   scans left to right and stops. */
-.chat-dot {
-  position: absolute; top: 0; right: 0; z-index: 2;
-  width: 12px; height: 12px; border-radius: 50%;
-  background: var(--gold-fill, var(--gold)); border: 2px solid var(--bg);
-}
 
 .chat-main { flex: 1; min-width: 0; }
 .chat-top { display: flex; align-items: center; gap: 8px; }
@@ -1342,7 +1335,6 @@ button.pill:hover { border-color: var(--gold-line); }
   flex: 1; min-width: 0; font-size: var(--fs-label); font-weight: var(--fw-label);
   color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chat-name.is-unread { font-weight: var(--fw-figure); }
 .chat-when { flex: 0 0 auto; font-size: var(--fs-caps); color: var(--text-faint); }
 
 .chat-preview {
@@ -1350,7 +1342,6 @@ button.pill:hover { border-color: var(--gold-line); }
   font-size: var(--fs-sub); color: var(--text-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chat-preview.is-unread { color: var(--text); font-weight: var(--fw-label); }
 
 .chat-bottom { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .chat-service {
@@ -2469,7 +2460,7 @@ button.pill:hover { border-color: var(--gold-line); }
    cut-out rather than a shadow in intent — but rule 2 does not have an
    "in intent" clause, and a design rule with one is not a rule. A 2px border
    in the ground colour does exactly the same job with a property this system
-   allows, which is what `.rw-unread` and `.chat-dot` already do. */
+   allows, which is what `.rw-unread` already does. */
 [data-portal] .bell-badge {
   background: var(--gold-fill); color: var(--on-gold); border-radius: var(--radius-pill);
   border: 2px solid var(--bg); box-shadow: none;
@@ -4294,21 +4285,13 @@ button.pill:hover { border-color: var(--gold-line); }
   border-radius: var(--radius-sm); background: var(--block); color: var(--gold);
   font-weight: 800; border: 0;
 }
-/* Square, so the unread marker is a block in the corner rather than a
-   crescent clipped by a circle. */
-[data-portal] .chat-dot {
-  border-radius: var(--radius-pill); width: 12px; height: 12px;
-  background: var(--gold-fill); border: 2px solid var(--bg);
-}
 [data-portal] .chat-name {
   font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: var(--text);
 }
-[data-portal] .chat-name.is-unread { font-weight: 800; }
 [data-portal] .chat-when {
   font-size: 11.5px; color: var(--n200); font-variant-numeric: tabular-nums;
 }
 [data-portal] .chat-preview { font-size: 13.5px; color: var(--n300); margin-top: 2px; }
-[data-portal] .chat-preview.is-unread { color: var(--text); font-weight: 600; }
 /* What the conversation is ABOUT, as an eyebrow — a row's category in this
    language is tracked-out uppercase, and NOT accented: rule 4 keeps gold for
    what is live and what is owed, and every row has a service. */
@@ -4446,9 +4429,6 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 11px 16px;
   background: var(--s-raised);
   border: 0; border-radius: var(--radius-pill);
-}
-[data-portal] .chat-search > svg {
-  width: 17px; height: 17px; flex: 0 0 auto; color: var(--n200);
 }
 [data-portal] .chat-search-in {
   flex: 1; min-width: 0;
@@ -7761,3 +7741,155 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 @media (min-width: 900px) {
   [data-portal] .spt-compose { bottom: 0; }
 }
+
+/* ═══ EBUCHAT, THE MESSENGER (2026) ═══════════════════════════════════════
+   The owner's redesign, drawn the same as the app (src/components/ChatInbox
+   and ChatScreen): round faces, a search pill, All / Unread / Open chips, the
+   EBUTECH Assistant pinned with the gold tick, Today and Earlier, and in a
+   thread YOUR messages in gold bubbles and theirs raised. No lines anywhere:
+   rows are separated by space, not by a card edge or a rule. These rules come
+   last so they win over the flat variant above without rewriting it. */
+
+/* ── The gold tick ── */
+.vtick { width: 16px; height: 16px; flex: 0 0 auto; vertical-align: -3px; }
+.vtick-seal { fill: var(--gold-fill, var(--gold)); stroke: var(--gold-fill, var(--gold)); stroke-width: 1.6; stroke-linejoin: round; }
+.vtick-check { fill: none; stroke: var(--on-gold); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+[data-portal] .spt-who .vtick { width: 12px; height: 12px; }
+[data-portal] .spt-chat-t { display: inline-flex; align-items: center; gap: 6px; }
+[data-portal] .h1-badged { display: flex; align-items: center; gap: 7px; }
+[data-portal] .h1-badged .vtick { width: 17px; height: 17px; }
+
+/* ── The inbox ── */
+[data-portal] .chat-search { padding: 12px 16px; margin: 4px var(--sp-wrap-x) 0; }
+[data-portal] .chat-search-ic { display: inline-flex; flex: 0 0 auto; color: var(--n200); }
+[data-portal] .chat-search-ic svg { width: 18px; height: 18px; }
+[data-portal] .chat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px var(--sp-wrap-x) 6px; }
+[data-portal] .chat-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  /* 40px: under that a thumb misses it (check-responsive). */
+  min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--radius-pill);
+  background: var(--s-raised); color: var(--text);
+  font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+[data-portal] .chat-chip b { font-weight: 600; color: var(--n300); font-variant-numeric: tabular-nums; }
+[data-portal] .chat-chip.is-on { background: var(--gold-fill, var(--gold)); color: var(--on-gold); }
+[data-portal] .chat-chip.is-on b { color: var(--on-gold); }
+[data-portal] .chat-sec {
+  margin: 18px var(--sp-wrap-x) 2px;
+  font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; color: var(--n200);
+}
+[data-portal] .chat-row {
+  align-items: center; gap: 14px;
+  margin: 0; width: 100%; padding: 10px var(--sp-wrap-x);
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+[data-portal] .chat-row:hover { background: var(--fill-1); border-color: transparent; }
+[data-portal] .chat-row.is-open { background: var(--fill-2); }
+[data-portal] .chat-avatar,
+[data-portal] .chat-avatar img { border-radius: var(--radius-pill); }
+[data-portal] .chat-avatar { width: 52px; height: 52px; background: var(--gold-soft); color: var(--gold); font-size: 17px; }
+[data-portal] .chat-avatar-sm { width: 40px; height: 40px; font-size: 14px; }
+[data-portal] .chat-avatar-pin { background: var(--gold-fill, var(--gold)); color: var(--on-gold); }
+[data-portal] .chat-avatar-pin svg { width: 24px; height: 24px; }
+[data-portal] .chat-main { display: flex; flex-direction: column; gap: 2px; }
+[data-portal] .chat-top { gap: 6px; }
+[data-portal] .chat-name { flex: 0 1 auto; font-size: 16px; font-weight: 700; }
+[data-portal] .chat-row.is-unread .chat-name { font-weight: 800; }
+[data-portal] .chat-when { margin-left: auto; font-size: 12px; }
+[data-portal] .chat-row.is-unread .chat-when { color: var(--gold); font-weight: 700; }
+[data-portal] .chat-service {
+  flex: none; display: block; font-size: 12.5px; font-weight: 600;
+  letter-spacing: 0; text-transform: none; color: var(--n200);
+}
+[data-portal] .chat-service.is-live { color: var(--gold); }
+[data-portal] .chat-bottom { margin-top: 0; }
+[data-portal] .chat-preview {
+  flex: 1; min-width: 0; margin-top: 0; font-size: 14px; color: var(--n300);
+  display: flex; align-items: center; gap: 5px;
+}
+[data-portal] .chat-preview svg { width: 14px; height: 14px; flex: 0 0 auto; }
+[data-portal] .chat-row.is-unread .chat-preview { color: var(--text); font-weight: 600; }
+[data-portal] .chat-closed { font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+[data-portal] .chat-badge { min-width: 22px; height: 22px; font-size: 12px; font-weight: 800; }
+[data-portal] .chat-empty { padding: 24px var(--sp-wrap-x) 0; }
+/* Two panes: the list sits in its column, so the rows round their corners. */
+@media (min-width: 900px) {
+  [data-portal] .chat-side .chat-row { border-radius: var(--radius-md); padding: 10px 10px; }
+  [data-portal] .chat-side .chat-search,
+  [data-portal] .chat-side .chat-chips,
+  [data-portal] .chat-side .chat-sec { margin-left: 4px; margin-right: 4px; }
+}
+
+/* ── A thread ── */
+[data-portal] .chat-head { border-radius: 0; }
+[data-portal] .msg {
+  max-width: 80%; padding: 10px 14px;
+  background: var(--s-raised); border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-xs);
+}
+[data-portal] .msg-mine {
+  background: var(--gold-fill, var(--gold)); border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-lg);
+}
+[data-portal] .msg-mine .msg-body { color: var(--on-gold); }
+[data-portal] .msg-mine .msg-meta { color: var(--on-gold); opacity: .7; }
+[data-portal] .msg-failed { border: 0; }
+/* A photo fills its bubble; the caption sits under it. */
+[data-portal] .msg-has-photo { width: 260px; max-width: 80%; padding: 4px 4px 6px; }
+[data-portal] .msg-has-photo .msg-body,
+[data-portal] .msg-has-photo .msg-meta { padding: 0 10px; }
+[data-portal] .msg-has-photo .msg-body { padding-top: 8px; }
+[data-portal] .msg-photo {
+  display: block; width: 100%; padding: 0; border: 0; cursor: zoom-in;
+  background: var(--fill-2); border-radius: var(--radius-md); overflow: hidden;
+}
+[data-portal] .msg-photo img { display: block; width: 100%; height: auto; object-fit: cover; }
+
+/* ── The composer: a round +, the field, a round Send ── */
+[data-portal] .chat-composer { border-radius: 0; align-items: flex-end; gap: 8px; }
+[data-portal] .chat-attach {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--s-raised); color: var(--text); cursor: pointer;
+}
+[data-portal] .chat-attach svg { width: 22px; height: 22px; }
+[data-portal] .chat-attach:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* The file input is the label's, reached by clicking the +; it is kept in the
+   page (not display:none) so a keyboard can still reach it. */
+[data-portal] .chat-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+/* 44px tall, the size of the buttons beside it: 12 + a 20px line + 12. The
+   portal's general textarea rule (min-height 110px, for forms) was making the
+   message box two lines tall before anything was typed in it. */
+[data-portal] .chat-input {
+  border: 0; border-radius: var(--radius-xl); padding: 12px 16px; background: var(--s-raised);
+  min-height: 44px; max-height: 140px; line-height: 20px; resize: none;
+}
+[data-portal] .chat-input:focus { box-shadow: 0 0 0 2px var(--gold-line, var(--gold)); }
+[data-portal] .chat-pending {
+  display: flex; align-items: center; gap: 12px;
+  margin: 6px var(--sp-wrap-x) 0; padding: 8px;
+  background: var(--s-raised); border-radius: var(--radius-md);
+}
+[data-portal] .chat-pending img { width: 52px; height: 52px; object-fit: cover; border-radius: var(--radius-sm); }
+[data-portal] .chat-pending-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+[data-portal] .chat-pending-b b { font-size: 14px; }
+[data-portal] .chat-pending-b span { font-size: 12.5px; color: var(--n300); }
+[data-portal] .chat-pending-x {
+  width: 40px; height: 40px; border: 0; background: none; color: var(--n300); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-pill);
+}
+[data-portal] .chat-pending-x svg { width: 20px; height: 20px; }
+
+/* ── A photo full screen: black behind it on both themes ── */
+.photo-view {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--viewfinder, #000); cursor: zoom-out;
+}
+.photo-view img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.photo-view-x {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 10px;
+  width: 48px; height: 48px; border: 0; background: none; color: #fff; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.photo-view-x svg { width: 26px; height: 26px; }

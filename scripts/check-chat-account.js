@@ -66,14 +66,28 @@ const DESK = { viewport: { width: 1280, height: 860 } };
   await pg.waitForTimeout(600);
 
   // ── The inbox ──
-  const rows = await pg.$$eval('.chat-row', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+  const rows = await pg.$$eval('.chat-row[data-chat]', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
   // Three fixtures: one live, one closed by stage, one whose four-hour window
   // ran out. See THREAD_STATE in scripts/account-stub.js.
   if (rows.length !== 3) note(`inbox rendered ${rows.length} rows, expected 3`);
-  const photos = await pg.$$eval('.chat-row img.chat-photo', (els) => els.length);
+  const photos = await pg.$$eval('.chat-row[data-chat] img.chat-photo', (els) => els.length);
   if (photos !== 1) {
     note(`inbox shows ${photos} photos — one row has a real photo, one has a broken URL that must fall back to initials`);
   }
+
+  /* THE 2026 REDESIGN: the EBUTECH Assistant pinned at the top with the gold
+     tick, and filters that really filter. Conversation rows are
+     `.chat-row[data-chat]`; the pin is a `.chat-row` too but is not one. */
+  const pin = await pg.$$eval('.chat-pin', (els) => els.map((e) => ({ tick: !!e.querySelector('.vtick'), text: e.textContent })));
+  if (pin.length !== 1 || !pin[0].tick || !/EBUTECH Assistant/.test(pin[0].text)) {
+    note('the EBUTECH Assistant is not pinned at the top of the inbox with the gold tick');
+  }
+  await pg.click('[data-chat-filter="open"]');
+  await pg.waitForTimeout(300);
+  const openRows = await pg.$$eval('.chat-row[data-chat]', (els) => els.length);
+  if (openRows !== 1) note(`the Open filter shows ${openRows} conversations, expected the 1 live one`);
+  await pg.click('[data-chat-filter="all"]');
+  await pg.waitForTimeout(300);
 
   /* The tab lit while inside EBUCHAT — its own, now that it has one. The rule
      is unchanged: a tab lights when you are inside ITS stack, never someone
@@ -89,7 +103,7 @@ const DESK = { viewport: { width: 1280, height: 860 } };
   if (!chromeVisible.topbar || !chromeVisible.tabs) note('the inbox hid the top bar or the tabs — only a conversation should');
 
   // ── Open a conversation ──
-  await pg.click('.chat-row');
+  await pg.click('.chat-row[data-chat]');
   await pg.waitForTimeout(800);
 
   // THE ASK: the chat fills the entire page.
@@ -229,12 +243,21 @@ const DESK = { viewport: { width: 1280, height: 860 } };
      BY INDEX, NOT :nth-child. The search box is the list's first child, so
      `.chat-row:nth-child(2)` is the FIRST row — this used to open the live
      conversation and assert it was closed. */
-  await (await pg.$$('.chat-row'))[1].click();
+  await (await pg.$$('.chat-row[data-chat]'))[1].click();
   await pg.waitForTimeout(700);
   const closed = await pg.$$eval('.chat-closed-bar', (els) => els.length);
   const composerOnClosed = await pg.$$eval('.chat-composer', (els) => els.length);
   if (!closed) note('a closed job does not say the conversation is read-only');
   if (composerOnClosed) note('a closed job still offers a composer');
+
+  /* The pin opens the SAME support thread as the Help Center's "Chat with
+     EBUTECH": a support chat, not an EBUCHAT thread. */
+  await pg.goto(URL + '#/chats', { waitUntil: 'networkidle' });
+  await pg.waitForTimeout(900);
+  await pg.click('.chat-pin');
+  await pg.waitForTimeout(700);
+  const pinHash = await pg.evaluate(() => location.hash);
+  if (!/^#\/support-chat\/([a-f0-9]{24}|new)$/.test(pinHash)) note(`the pinned Assistant opened ${pinHash}, expected a support chat`);
 
   await ctx.close();
 
@@ -262,7 +285,7 @@ const DESK = { viewport: { width: 1280, height: 860 } };
   if (panes.side < 200) note(`desktop: the conversation list is ${panes.side}px wide`);
   if (!panes.blank) note('desktop: nothing explains the empty right-hand pane before a conversation is picked');
 
-  await pg.click('.chat-row');
+  await pg.click('.chat-row[data-chat]');
   await pg.waitForTimeout(800);
 
   panes = await pg.evaluate(() => {
