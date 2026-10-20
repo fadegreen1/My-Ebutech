@@ -3835,7 +3835,8 @@
   function chatArea(openCode) {
     var thread = openCode ? threadPane(openCode) : null;
     // Only the phone gets a screen title; the desktop pane has its own header.
-    var head = openCode ? '' : tabHead('EBUCHAT', 'Your conversations, in one place');
+    // EBUCHAT at the top centre and nothing under it (the owner's call).
+    var head = openCode ? '' : tabHead('EBUCHAT', '', true);
     return head + P.chatShell({
       list: chatList(openCode),
       thread: thread,
@@ -4368,13 +4369,14 @@
    * 19px bar. Mirrors the app, where Home, Bookings, EBUCHAT and Account all
    * open exactly this way.
    */
-  function tabHead(title, sub) {
+  /** `center`: the title at the top centre (EBUCHAT, as a messenger names itself). */
+  function tabHead(title, sub, center) {
     // An ALL-CAPS title renders visually larger than a mixed-case one at the
     // same size — no descenders, no counters, nowhere for the eye to rest —
     // so it is sized down. Detected rather than hardcoded, so the next
     // all-caps screen gets it for free.
     var caps = title === title.toUpperCase() && /[A-Z]{3}/.test(title);
-    return '<div class="mast">' +
+    return '<div class="mast' + (center ? ' is-center' : '') + '">' +
       '<h1 class="mast-title' + (caps ? ' is-caps' : '') + '">' + esc(title) + '</h1>' +
       (sub ? '<p class="mast-meta">' + esc(sub) + '</p>' : '') +
     '</div><div class="rule is-strong"></div>';
@@ -5304,7 +5306,7 @@
     { key: 'account', title: 'Account and security', icon: 'i-person' },
     { key: 'safety', title: 'Safety', icon: 'i-shield' },
   ];
-  var SUP_WELCOME_CHIPS = ['Where is my order?', 'How do I pay?', 'How do I book a professional?', 'Talk to a person'];
+  var SUP_WELCOME_CHIPS = ['Where is my order?', 'How do I pay?', 'How do I book a professional?', 'Ask a team member'];
 
   /* utils/supportKnowledge.searchArticles, word for word in ES5. */
   var SUP_STOP = ('a|an|and|are|as|at|be|but|by|can|could|did|do|does|for|from|get|got|has|have|how|i|if|in|is|it|its|me|my|no|not|of|on|or|our|so|than|that|the|their|them|then|there|they|this|to|up|us|was|we|what|when|where|which|who|why|will|with|would|you|your|im|ive|dont|cant|please|hi|hello|hey|thanks|thank|pls|abeg|sir|ma').split('|');
@@ -5437,7 +5439,7 @@
         '<span class="spt-mark">' + icon('i-chat') + '</span>' +
         '<span class="spt-chat-b"><span class="spt-chat-t">Chat with EBUTECH' + P.tick() + '</span>' +
         '<span class="spt-chat-s">' + esc(latest && latest.status === 'open' && latest.lastPreview
-          ? latest.lastPreview : (meta.line || 'Our assistant answers first, and a person is a tap away.')) + '</span></span>' +
+          ? latest.lastPreview : (meta.line || 'Our assistant answers first. Ask for a team member any time.')) + '</span></span>' +
         (unread ? '<span class="spt-badge">' + unread + '</span>' : icon('i-chev', 'spt-chev')) +
       '</button>' +
       // The hours line goes under the card once the card shows the last message instead.
@@ -5532,9 +5534,9 @@
     var title = !conv || conv.with === 'assistant' ? 'EBUTECH Assistant'
       : conv.with === 'team' ? (conv.agentName ? conv.agentName + ', EBUTECH' : 'EBUTECH team')
       : 'EBUTECH Support';
-    var status = !conv || conv.with === 'assistant' ? 'A person is a tap away.'
+    var status = !conv || conv.with === 'assistant' ? 'Ask for a team member any time.'
       : conv.with === 'team' ? 'Here to help you.'
-      : 'Waiting for a person. ' + (meta.line || '');
+      : 'Waiting for a team member. ' + (meta.line || '');
     // The gold tick: whoever is answering, it is EBUTECH.
     var h = '<div class="spt-chat-wrap">' + subHead(title, status, 'support', P.tick());
     h += '<div class="spt-thread" id="supThread">';
@@ -5552,11 +5554,12 @@
     }
     h += '</div>';
     var lastMsg = c && c.messages[c.messages.length - 1];
-    var chipOffersPerson = lastMsg && (lastMsg.actions || []).indexOf('Talk to a person') !== -1;
+    // 'Talk to a person' is the chip a thread from before the rename still carries.
+    var chipOffersPerson = lastMsg && (lastMsg.actions || []).some(function (a) { return a === 'Ask a team member' || a === 'Talk to a person'; });
     // The button, unless the newest answer already offers the same thing as a chip.
     var canHuman = conv && conv.with === 'assistant' && conv.status === 'open' && !chipOffersPerson;
     h += '<form class="spt-compose" id="supForm">' +
-      (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Talk to a person</button>' : '') +
+      (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Ask a team member</button>' : '') +
       '<div class="spt-compose-row"><textarea id="supBox" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message"></textarea>' +
       '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button></div>' +
     '</form></div>';

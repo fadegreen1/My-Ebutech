@@ -682,9 +682,9 @@
         '<span class="chat-main">' +
           '<span class="chat-top"><span class="chat-name">EBUTECH Assistant</span>' + tick() +
             (p.when ? '<span class="chat-when">' + esc(shortWhen(p.when)) + '</span>' : '') + '</span>' +
-          '<span class="chat-service is-live">EBUTECH Support</span>' +
+          // The name, the tick and one line: nothing else (the owner's call).
           '<span class="chat-bottom"><span class="chat-preview">' +
-            esc(p.preview || 'Ask anything. A person is a tap away.') + '</span>' +
+            '<span class="chat-preview-t">' + esc(p.preview || 'Ask anything') + '</span></span>' +
             (pu ? '<span class="chat-badge">' + (pu > 9 ? '9+' : pu) + '</span>' : '') +
           '</span>' +
         '</span>' +
@@ -716,12 +716,14 @@
         '<span class="chat-main">' +
           '<span class="chat-top"><span class="chat-name">' + esc(who) + '</span>' +
             (last ? '<span class="chat-when">' + esc(shortWhen(last.createdAt)) + '</span>' : '') + '</span>' +
-          /* What it is ABOUT: gold while the thread is open (the accent marks
-             what is live), faint once it has closed. */
+          /* Who they are to you: the professional's profession, or for a
+             worker the service booked. NO booking code (the owner's call); the
+             code is still searched. Gold while the thread is open. */
           '<span class="chat-service' + (c.canSend ? ' is-live' : '') + '">' +
-            esc([c.isRemote ? 'Remote' : '', c.service, c.code].filter(Boolean).join(' · ')) + '</span>' +
+            esc((side === 'client' && cp.profession) || c.service || '') + '</span>' +
           '<span class="chat-bottom"><span class="chat-preview">' +
-            (last && last.photo ? GLYPH.photo : '') + esc((mine ? 'You: ' : '') + said) + '</span>' +
+            (last && last.photo ? GLYPH.photo : '') +
+            '<span class="chat-preview-t">' + esc((mine ? 'You: ' : '') + said) + '</span></span>' +
             (!c.canSend ? '<span class="chat-closed">Closed</span>'
               : unread ? '<span class="chat-badge">' + (c.unread > 9 ? '9+' : c.unread) + '</span>' : '') +
           '</span>' +

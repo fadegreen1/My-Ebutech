@@ -4731,6 +4731,16 @@ the EBUTECH Assistant pinned at the top with the gold tick, opening the same
 support thread as the Help Center (`EbuPortal.inbox`, the app's `ChatInbox`).
 Nothing new on the API for any of it.
 
+**Wording: "a team member", never "a person"** (the owner's call). The
+assistant's chip is now `Ask a team member` (it was `Talk to a person`), the
+hand-over line says "A team member will reply here", and the status under the
+chat title is "Ask for a team member any time." / "Waiting for a team member."
+`needsPerson` treats both chip texts as `asked_for_person`, so a thread from
+before still works, and clients should accept either chip in `actions`.
+The inbox rows show the profession (client) or the service (worker), no
+booking code, though the code is still searchable; the Assistant row is the
+name, the tick and "Ask anything".
+
 **Fix (inbox ids):** `GET /api/client/conversations` no longer lists a booking
 that has no `trackingCode` (the field is optional). The client opens a thread
 by code, so such a row could not be opened, and two of them came back as two

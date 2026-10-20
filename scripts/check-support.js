@@ -130,6 +130,11 @@ async function until(fn, ms = 4000) {
       'the man asked me to pay him directly': 'fraud',
       'the worker threatened me': 'safety',
       'can I talk to a person': 'asked_for_person',
+      // The chip's own words, old and new: a thread from before the rename
+      // still offers 'Talk to a person'.
+      'Ask a team member': 'asked_for_person',
+      'Talk to a person': 'asked_for_person',
+      'I need a team member': 'asked_for_person',
       'I was charged twice': 'payment_problem',
     };
     for (const [t, want] of Object.entries(cases)) eq((K.needsPerson(t) || {}).reason, want, t);

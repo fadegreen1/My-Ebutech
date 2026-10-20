@@ -7893,3 +7893,10 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   display: inline-flex; align-items: center; justify-content: center;
 }
 .photo-view-x svg { width: 26px; height: 26px; }
+
+/* EBUCHAT names itself at the top centre, with nothing under it. */
+[data-portal] .mast.is-center,
+[data-portal="worker"] .wmast.is-center { text-align: center; }
+/* The preview is a flex row (it can hold the photo glyph), and a flex row
+   cannot end in an ellipsis, so the words sit in their own box that can. */
+[data-portal] .chat-preview-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

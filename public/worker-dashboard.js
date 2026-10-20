@@ -1589,9 +1589,9 @@
     // Same heading treatment as every other screen in the portal. It used a
     // `.sub` class that portal.css does not define, so the line rendered as
     // unstyled body copy.
-    var head = openId ? '' : '<div class="wmast">' +
+    // EBUCHAT at the top centre and nothing under it (the owner's call).
+    var head = openId ? '' : '<div class="wmast is-center">' +
       '<h1 class="wmast-title">EBUCHAT</h1>' +
-      '<div class="wmast-meta">Your conversations, in one place</div>' +
     '</div>';
     return head + P.chatShell({
       list: chatList(openId),
@@ -2956,7 +2956,7 @@
     { key: 'account', title: 'Your account', icon: 'i-person' },
     { key: 'safety', title: 'Safety', icon: 'i-shield' },
   ];
-  var SUP_WELCOME_CHIPS = ['When do I get paid?', 'How do I get jobs?', 'How do I change my payout account?', 'Talk to a person'];
+  var SUP_WELCOME_CHIPS = ['When do I get paid?', 'How do I get jobs?', 'How do I change my payout account?', 'Ask a team member'];
 
   /* utils/supportKnowledge.searchArticles, word for word in ES5. */
   /** `badge`: markup after the title (the gold tick on a Support chat). */
@@ -3090,7 +3090,7 @@
         '<span class="spt-mark">' + icon('i-chat') + '</span>' +
         '<span class="spt-chat-b"><span class="spt-chat-t">Chat with EBUTECH' + P.tick() + '</span>' +
         '<span class="spt-chat-s">' + esc(latest && latest.status === 'open' && latest.lastPreview
-          ? latest.lastPreview : (meta.line || 'Our assistant answers first, and a person is a tap away.')) + '</span></span>' +
+          ? latest.lastPreview : (meta.line || 'Our assistant answers first. Ask for a team member any time.')) + '</span></span>' +
         (unread ? '<span class="spt-badge">' + unread + '</span>' : icon('i-chev', 'spt-chev')) +
       '</button>' +
       // The hours line goes under the card once the card shows the last message instead.
@@ -3185,9 +3185,9 @@
     var title = !conv || conv.with === 'assistant' ? 'EBUTECH Assistant'
       : conv.with === 'team' ? (conv.agentName ? conv.agentName + ', EBUTECH' : 'EBUTECH team')
       : 'EBUTECH Support';
-    var status = !conv || conv.with === 'assistant' ? 'A person is a tap away.'
+    var status = !conv || conv.with === 'assistant' ? 'Ask for a team member any time.'
       : conv.with === 'team' ? 'Here to help you.'
-      : 'Waiting for a person. ' + (meta.line || '');
+      : 'Waiting for a team member. ' + (meta.line || '');
     var h = '<div class="spt-chat-wrap">' + subHead(title, status, 'support', P.tick());
     h += '<div class="spt-thread" id="supThread">';
     if (id !== 'new' && !c && !s.chatError) h += '<div class="skeleton skeleton-card"></div>';
@@ -3204,11 +3204,12 @@
     }
     h += '</div>';
     var lastMsg = c && c.messages[c.messages.length - 1];
-    var chipOffersPerson = lastMsg && (lastMsg.actions || []).indexOf('Talk to a person') !== -1;
+    // 'Talk to a person' is the chip a thread from before the rename still carries.
+    var chipOffersPerson = lastMsg && (lastMsg.actions || []).some(function (a) { return a === 'Ask a team member' || a === 'Talk to a person'; });
     // The button, unless the newest answer already offers the same thing as a chip.
     var canHuman = conv && conv.with === 'assistant' && conv.status === 'open' && !chipOffersPerson;
     h += '<form class="spt-compose" id="supForm">' +
-      (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Talk to a person</button>' : '') +
+      (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Ask a team member</button>' : '') +
       '<div class="spt-compose-row"><textarea id="supBox" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message"></textarea>' +
       '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button></div>' +
     '</form></div>';

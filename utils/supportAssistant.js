@@ -77,14 +77,14 @@ const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 function handoffLine(reason) {
   const line = hours().line;
   if (reason === 'safety' || reason === 'fraud') {
-    return `I've passed this to our team as urgent. A person will reply here. ${line} If you are in danger now, call the police on 112.`;
+    return `I've passed this to our team as urgent. A team member will reply here. ${line} If you are in danger now, call the police on 112.`;
   }
-  if (reason === 'no_answer') return `I couldn't find the answer to that, so I've passed it to our team. A person will reply here. ${line}`;
-  return `I've passed this to our team. A person will reply here. ${line}`;
+  if (reason === 'no_answer') return `I couldn't find the answer to that, so I've passed it to our team. A team member will reply here. ${line}`;
+  return `I've passed this to our team. A team member will reply here. ${line}`;
 }
 
 /** Quick replies offered under an answer. Each is sent as an ordinary message. */
-const AFTER_ANSWER = ['That helped', 'Talk to a person'];
+const AFTER_ANSWER = ['That helped', 'Ask a team member'];
 const HELPED = /^\s*(that helped|thanks?|thank you|ok(ay)?|great|perfect|solved|done)\b/i;
 
 /* Replies no engine may send: a promise only a person can make, or a claim
@@ -134,8 +134,8 @@ async function faqTurn({ text, conversation, customer, articles, context }) {
       return {
         body: `Hi${name ? ` ${name}` : ''}. Tell me in a few words what you need help with, or pick one below.`,
         actions: customer.kind === 'worker'
-          ? ['When do I get paid?', 'How do I get jobs?', 'Talk to a person']
-          : ['Where is my order?', 'How do I pay?', 'How do I book a professional?', 'Talk to a person'],
+          ? ['When do I get paid?', 'How do I get jobs?', 'Ask a team member']
+          : ['Where is my order?', 'How do I pay?', 'How do I book a professional?', 'Ask a team member'],
       };
     }
     return { handoff: { reason: 'no_answer', priority: 'normal' }, body: handoffLine('no_answer') };
@@ -198,7 +198,8 @@ function stableSystem(articles) {
     '- You can read the customer\'s own bookings and orders with the tools, and say what the record shows ("Your order shows as on its way"). You cannot change anything: no cancelling, refunding, rebooking or editing. Say how the customer does it in the app, or hand to a person.',
     '- Never say a payment is confirmed unless a tool result says Paid. Never promise a refund, a reversal, compensation or a delivery date.',
     '- A payment that went wrong, a refund, a dispute, a complaint about a professional, fraud, or anything about someone\'s safety: call hand_to_person at once with the matching reason.',
-    '- If the customer asks for a person at any point, call hand_to_person with reason asked_for_person.',
+    '- If the customer asks for a person or a team member at any point, call hand_to_person with reason asked_for_person.',
+    '- Call the EBUTECH staff "a team member" or "our team", never "a person".',
     '- Never ask for a card number, PIN, password or one-time code. If the customer shares one, tell them not to share it, and carry on.',
     '- Write like a helpful person at EBUTECH: plain words, one to three short sentences, steps only when they help. No emoji. Never use an em dash; use a full stop or a comma.',
     '',
@@ -386,7 +387,7 @@ async function reply({ text, conversation, customer, articles, history }) {
         return { handoff: { reason: 'needs_check', priority: 'normal' }, body: handoffLine('other'), via: which,
           inputTokens: out.inputTokens, outputTokens: out.outputTokens };
       }
-      return { ...out, actions: out.handoff ? [] : ['Talk to a person'], via: which };
+      return { ...out, actions: out.handoff ? [] : ['Ask a team member'], via: which };
     } catch (e) {
       // The message never goes in the log; the failure does.
       logger.warn(`Support assistant (${which}) failed, using the FAQ assistant: ${e.message}`);

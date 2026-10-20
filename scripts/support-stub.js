@@ -43,7 +43,7 @@ function demo() {
   DB.convs.push(c1);
   DB.msgs.push(
     { id: id(), conv: c1.id, from: 'customer', body: 'I paid for my order but it still says waiting for payment', createdAt: ago(55) },
-    { id: id(), conv: c1.id, from: 'ai', name: ASSISTANT, body: "I've passed this to our team. A person will reply here. We usually reply within an hour.", createdAt: ago(54) },
+    { id: id(), conv: c1.id, from: 'ai', name: ASSISTANT, body: "I've passed this to our team. A team member will reply here. We usually reply within an hour.", createdAt: ago(54) },
     { id: id(), conv: c1.id, from: 'agent', name: 'Tola', body: 'Hi Ada, Tola here. Your payment reached us and the order now shows as paid. It ships tomorrow.', createdAt: ago(20) },
   );
   const c2 = { id: id(), kind: 'client', name: 'Ada Okafor', topic: 'payment', context: null, status: 'resolved', handler: 'ai',
@@ -52,7 +52,7 @@ function demo() {
   DB.msgs.push(
     { id: id(), conv: c2.id, from: 'customer', body: 'How do I add money to EBUPAY?', createdAt: ago(60 * 26) },
     { id: id(), conv: c2.id, from: 'ai', name: ASSISTANT, body: 'Here is the answer.', createdAt: ago(60 * 26 - 1),
-      articles: [art('ebupay-add')], actions: ['That helped', 'Talk to a person'] },
+      articles: [art('ebupay-add')], actions: ['That helped', 'Ask a team member'] },
     { id: id(), conv: c2.id, from: 'customer', body: 'That helped', createdAt: ago(60 * 26 - 2) },
     { id: id(), conv: c2.id, from: 'ai', name: ASSISTANT, body: 'Glad that helped, Ada. Anything else, just ask here.', createdAt: ago(60 * 26 - 2) },
   );
@@ -62,9 +62,9 @@ function demo() {
   DB.convs.push(w1);
   DB.msgs.push(
     { id: id(), conv: w1.id, from: 'customer', body: 'When do I get paid for last week?', createdAt: ago(14) },
-    { id: id(), conv: w1.id, from: 'ai', name: ASSISTANT, body: 'Here is the answer.', createdAt: ago(14), articles: [art('w-payout-when')], actions: ['That helped', 'Talk to a person'] },
-    { id: id(), conv: w1.id, from: 'customer', body: 'Talk to a person', createdAt: ago(12) },
-    { id: id(), conv: w1.id, from: 'ai', name: ASSISTANT, body: "I've passed this to our team. A person will reply here. We usually reply within an hour.", createdAt: ago(12) },
+    { id: id(), conv: w1.id, from: 'ai', name: ASSISTANT, body: 'Here is the answer.', createdAt: ago(14), articles: [art('w-payout-when')], actions: ['That helped', 'Ask a team member'] },
+    { id: id(), conv: w1.id, from: 'customer', body: 'Ask a team member', createdAt: ago(12) },
+    { id: id(), conv: w1.id, from: 'ai', name: ASSISTANT, body: "I've passed this to our team. A team member will reply here. We usually reply within an hour.", createdAt: ago(12) },
   );
   // More for the admin queue.
   const c3 = { id: id(), kind: 'client', name: 'Bola Ade', topic: 'safety', context: { kind: 'booking', ref: 'EBU-DOOR01' }, status: 'open', handler: 'queue',
@@ -72,14 +72,14 @@ function demo() {
   DB.convs.push(c3);
   DB.msgs.push(
     { id: id(), conv: c3.id, from: 'customer', body: 'The man at my door asked me to pay into his personal account', createdAt: ago(5) },
-    { id: id(), conv: c3.id, from: 'ai', name: ASSISTANT, body: "I've passed this to our team as urgent. A person will reply here. We usually reply within an hour. If you are in danger now, call the police on 112.", createdAt: ago(4) },
+    { id: id(), conv: c3.id, from: 'ai', name: ASSISTANT, body: "I've passed this to our team as urgent. A team member will reply here. We usually reply within an hour. If you are in danger now, call the police on 112.", createdAt: ago(4) },
   );
   const c4 = { id: id(), kind: 'client', name: 'Emeka Nwosu', topic: 'other', context: null, status: 'open', handler: 'ai',
     priority: 'normal', customerUnread: 0, agentUnread: 0, createdAt: ago(2) };
   DB.convs.push(c4);
   DB.msgs.push(
     { id: id(), conv: c4.id, from: 'customer', body: 'How long does delivery take?', createdAt: ago(2) },
-    { id: id(), conv: c4.id, from: 'ai', name: ASSISTANT, body: 'Here is the answer.', createdAt: ago(2), articles: [art('shop-delivery-time')], actions: ['That helped', 'Talk to a person'] },
+    { id: id(), conv: c4.id, from: 'ai', name: ASSISTANT, body: 'Here is the answer.', createdAt: ago(2), articles: [art('shop-delivery-time')], actions: ['That helped', 'Ask a team member'] },
   );
   DB.notes.push({ id: id(), conv: c1.id, name: 'Tola Bakare', body: 'Transfer matched in the bank. Marked paid.', createdAt: ago(21) });
 }
@@ -116,21 +116,21 @@ function answer(conv, text, audience) {
       conv.handler = 'queue';
       conv.priority = gate.priority;
       conv.escalation = { reason: gate.reason, at: new Date().toISOString() };
-      return push({ body: `I've passed this to our team${gate.priority === 'urgent' ? ' as urgent' : ''}. A person will reply here. ${hoursNow().line}` });
+      return push({ body: `I've passed this to our team${gate.priority === 'urgent' ? ' as urgent' : ''}. A team member will reply here. ${hoursNow().line}` });
     }
     if (/^\s*(that helped|thanks?|thank you)\b/i.test(text)) return push({ body: 'Glad that helped. Anything else, just ask here.' });
     const found = K.searchArticles(SEED.filter((a) => a.audience.includes(audience)), text, { limit: 2, min: 3 });
     if (found.length) {
       return push({ body: found.length > 1 ? 'Here is what I found.' : 'Here is the answer.',
-        articles: found.map((r) => ({ slug: r.article.slug, question: r.article.question, answer: r.article.answer })), actions: ['That helped', 'Talk to a person'] });
+        articles: found.map((r) => ({ slug: r.article.slug, question: r.article.question, answer: r.article.answer })), actions: ['That helped', 'Ask a team member'] });
     }
     if (text.trim().split(/\s+/).length <= 3) {
       return push({ body: 'Tell me in a few words what you need help with, or pick one below.',
-        actions: audience === 'worker' ? ['When do I get paid?', 'How do I get jobs?', 'Talk to a person'] : ['Where is my order?', 'How do I pay?', 'Talk to a person'] });
+        actions: audience === 'worker' ? ['When do I get paid?', 'How do I get jobs?', 'Ask a team member'] : ['Where is my order?', 'How do I pay?', 'Ask a team member'] });
     }
     conv.handler = 'queue';
     conv.escalation = { reason: 'no_answer', at: new Date().toISOString() };
-    return push({ body: `I couldn't find the answer to that, so I've passed it to our team. A person will reply here. ${hoursNow().line}` });
+    return push({ body: `I couldn't find the answer to that, so I've passed it to our team. A team member will reply here. ${hoursNow().line}` });
   }, 900);
 }
 
@@ -195,7 +195,7 @@ function mountCustomer(app, prefix, kind) {
     if (conv.handler === 'ai') {
       conv.handler = 'queue';
       conv.escalation = { reason: 'asked_for_person', at: new Date().toISOString() };
-      DB.msgs.push({ id: id(), conv: conv.id, from: 'ai', name: ASSISTANT, body: `I've passed this to our team. A person will reply here. ${hoursNow().line}`, createdAt: new Date().toISOString() });
+      DB.msgs.push({ id: id(), conv: conv.id, from: 'ai', name: ASSISTANT, body: `I've passed this to our team. A team member will reply here. ${hoursNow().line}`, createdAt: new Date().toISOString() });
     }
     r.json({ status: 'success', data: { conversation: convView(conv) } });
   });

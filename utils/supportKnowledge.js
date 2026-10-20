@@ -82,7 +82,9 @@ const PERSON_RULES = [
   { reason: 'account_access', priority: 'high',
     re: /\b(hack(ed)?|someone (else )?(logged|signed) in|can'?t (log|sign) in|locked out|account (blocked|suspended|disabled))\b/i },
   { reason: 'asked_for_person', priority: 'normal',
-    re: /\b(talk|speak|chat) (to|with) (a |an |someone|somebody|person|human|agent|staff|team|customer care|support|representative)|\b(real|actual) (person|human)\b|^\s*(agent|human|person)\s*$/i },
+    // "Ask a team member" is the chip's own words now (it said "Talk to a
+    // person", which the owner found odd); both still mean the same thing.
+    re: /\b(talk|speak|chat) (to|with) (a |an |someone|somebody|person|human|agent|staff|team|customer care|support|representative)|\b(ask|request|need|want) (for )?(a |an )?(team member|person|human|agent|staff member)\b|\b(real|actual) (person|human)\b|^\s*(agent|human|person|team member)\s*$/i },
 ];
 
 /**
