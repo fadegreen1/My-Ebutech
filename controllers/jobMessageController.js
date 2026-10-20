@@ -23,9 +23,10 @@ const ContactInquiry = require('../models/ContactInquiry');
 const Worker = require('../models/Worker');
 const Client = require('../models/Client');
 const AppError = require('../utils/AppError');
-const { avatarUrl } = require('../utils/cloudinary');
+const { avatarUrl, productImageUrl } = require('../utils/cloudinary');
 const logger = require('../utils/logger');
 const { notifyBooking, notifyWorker } = require('../utils/push');
+const { storeChatPhoto } = require('../middleware/chatPhoto');
 
 const MAX_BODY = 2000;
 const PAGE_LIMIT = 200;
@@ -189,18 +190,30 @@ function clientOwns(booking, client) {
 exports.__clientOwns = clientOwns;
 
 /** Shape a message for either side. Identical both ways — there is nothing to hide. */
+/* A photo is sent at two delivery sizes off the one stored file: `thumb` for
+   the bubble, `url` for the full-screen view. Both WebP/AVIF where the phone
+   takes it (f_auto), quality chosen per size (q_auto). */
+const imageView = (img) => (img && img.url ? {
+  url: productImageUrl(img.url, 1280),
+  thumb: productImageUrl(img.url, 640),
+  width: img.width || null,
+  height: img.height || null,
+} : null);
+
 const view = (m) => ({
   id: m._id,
   from: m.from,
-  body: m.body,
+  body: m.body || '',
+  image: imageView(m.image),
   authorName: m.authorName || null,
   createdAt: m.createdAt,
 });
 
-/** Validate and normalise an incoming message body. */
+/** Validate and normalise an incoming message body. Empty is allowed when a
+ *  photo came with it (middleware/chatPhoto.js put it on req.chatPhoto). */
 function readBody(req) {
   const body = String((req.body && req.body.body) || '').trim();
-  if (!body) throw new AppError('Type a message first.', 400);
+  if (!body && !req.file) throw new AppError('Type a message first.', 400);
   if (body.length > MAX_BODY) throw new AppError(`Keep it under ${MAX_BODY} characters.`, 400);
   return body;
 }
@@ -343,11 +356,14 @@ exports.workerSend = async (req, res, next) => {
       ));
     }
     const body = readBody(req);
+    // Only now, with the job proved theirs and the thread open, is a photo stored.
+    await storeChatPhoto(req);
 
     const msg = await JobMessage.create({
       booking: job._id,
       from: 'worker',
       body,
+      image: req.chatPhoto || undefined,
       authorName: req.worker.fullName || null,
     });
 
@@ -355,7 +371,7 @@ exports.workerSend = async (req, res, next) => {
     // screen in public. The app fetches the thread once the user taps in.
     notifyBooking(job, {
       title: 'New message',
-      body: 'Your professional sent you a message.',
+      body: req.chatPhoto ? 'Your professional sent you a photo.' : 'Your professional sent you a message.',
       data: { type: 'job_message', code: job.trackingCode },
     }).catch(() => {});
 
@@ -461,18 +477,21 @@ exports.clientSend = async (req, res, next) => {
       return next(new AppError('You can message your professional once one is assigned.', 409));
     }
     const body = readBody(req);
+    // Only now, with the booking proved theirs and the thread open, is a photo stored.
+    await storeChatPhoto(req);
 
     const msg = await JobMessage.create({
       booking: booking._id,
       from: 'client',
       body,
+      image: req.chatPhoto || undefined,
       authorName: req.client.fullName || null,
     });
 
     // No message text and no client name — same rule, other direction.
     notifyWorker(booking.assignedWorker.id, {
       title: 'New message',
-      body: 'A client sent you a message about a job.',
+      body: req.chatPhoto ? 'A client sent you a photo about a job.' : 'A client sent you a message about a job.',
       data: { type: 'job_message', jobId: String(booking._id) },
     }).catch(() => {});
 
@@ -556,8 +575,10 @@ async function buildInbox(bookings, side) {
             phone: b.phone,
             photoUrl: photos.get(String(b.email || '').toLowerCase()) || null,
           },
+        // `photo`: the last message was a picture, so a row can say "Photo"
+        // when there is no caption to show.
         lastMessage: last
-          ? { body: last.body, from: last.from, createdAt: last.createdAt }
+          ? { body: last.body || '', from: last.from, createdAt: last.createdAt, photo: !!(last.image && last.image.url) }
           : null,
         unread: unreadBy.get(String(b._id)) || 0,
         // Read-only once the job is done, so the UI can say so up front rather

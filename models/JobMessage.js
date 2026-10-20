@@ -54,11 +54,23 @@ const jobMessageSchema = new mongoose.Schema(
       required: true,
     },
 
+    // The words. Optional only when the message is a photo (a caption is not
+    // required); the validator below refuses a message with neither.
     body: {
       type: String,
-      required: [true, 'A message cannot be empty'],
       trim: true,
+      default: '',
       maxlength: [2000, 'That message is too long'],
+    },
+
+    /* A PHOTO, when there is one: a LINK to Cloudinary and its size, never
+       the picture itself (middleware/chatPhoto.js says why). One per
+       message, like most chat apps; send two and they are two messages. */
+    image: {
+      url: { type: String, default: null },
+      publicId: { type: String, default: null },
+      width: { type: Number, default: null },
+      height: { type: Number, default: null },
     },
 
     // Snapshot of the sender's display name. Denormalised on purpose: a worker
@@ -74,6 +86,13 @@ const jobMessageSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+jobMessageSchema.pre('validate', function requireContent(next) {
+  if (!String(this.body || '').trim() && !(this.image && this.image.url)) {
+    this.invalidate('body', 'A message cannot be empty');
+  }
+  next();
+});
 
 // Every query is "this booking's messages, oldest first", or "…since X".
 jobMessageSchema.index({ booking: 1, createdAt: 1 });

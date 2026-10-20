@@ -4693,6 +4693,35 @@ signature, an under- or overpayment and a closed shop are each exercised in
 `scripts/check-shop.js` §6. Order numbers are crypto-random.
 
 
+## NEW-46 — EBUCHAT photos ✅ BUILT (backend)
+
+A message can carry ONE photo, from either side, on the existing send routes:
+
+- `POST /api/client/bookings/:code/messages` and
+  `POST /api/worker/jobs/:id/messages`, as `multipart/form-data` with a file
+  field **`photo`** (JPG, PNG, WEBP or HEIC; up to 10MB as sent) and an
+  optional text field **`body`** (the caption). Text-only messages are still
+  plain JSON `{ body }`, unchanged.
+- A message now reads `{ id, from, body, image, authorName, createdAt }`.
+  `image` is `null` or `{ url, thumb, width, height }`: `thumb` (640 wide) for
+  the bubble, `url` (1280 wide) for the full-screen view, both WebP/AVIF where
+  the phone takes it. `body` may be `''` on a photo.
+- The inbox row's `lastMessage` gains `photo: true|false`, so a row can say
+  "Photo" when there is no caption.
+- Push: "…sent you a photo." instead of "…a message." (still no names).
+
+**Where it is stored**: Cloudinary only (`ebutech/chat`), reduced on the way in
+to 1280px at automatic quality; MongoDB keeps the link and the size (about 150
+bytes). With Cloudinary not configured a photo is refused with **503** and a
+plain sentence; text still works. Errors: 415 not a photo, 413 too large or
+more than one, 404 not your booking, 409 thread closed. The photo is uploaded
+only AFTER ownership and the open thread are checked. 30 photos per account
+per 10 minutes (429). No video.
+
+Proved by `scripts/check-chat-photos.js` (real app, test MongoDB, a fake
+Cloudinary that records every upload; moving the upload before the ownership
+check makes it fail).
+
 ## NEW-45 — The shop is EBUTECH STORE ✅ BUILT (backend + website + app)
 
 - **Addresses**: the public page is `/store` (`siteConfig.LINKS.shop`, key

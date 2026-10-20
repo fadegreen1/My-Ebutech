@@ -60,10 +60,22 @@ const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   + '<rect width="96" height="96" fill="#1FA45C"/></svg>');
 // A URL that will never load, to prove a broken photo falls back to initials.
 const BROKEN = '/__no-such-photo.jpg';
+const CHAT_PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="960" viewBox="0 0 1280 960">'
+  + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3f4b"/><stop offset="1" stop-color="#1b1d22"/></linearGradient></defs>'
+  + '<rect width="1280" height="960" fill="url(#g)"/><rect x="420" y="250" width="440" height="460" rx="40" fill="#e9e6df"/>'
+  + '<circle cx="560" cy="430" r="46" fill="#2a2c31"/><circle cx="720" cy="430" r="46" fill="#2a2c31"/>'
+  + '<rect x="610" y="560" width="60" height="90" rx="14" fill="#2a2c31"/></svg>');
+/* A photo message: the shape the server sends (controllers/jobMessageController.js
+   imageView). A multipart POST with a `photo` gets the same picture back. */
+const chatImage = () => ({ url: CHAT_PHOTO, thumb: CHAT_PHOTO, width: 1280, height: 960 });
+const chatPhotoParse = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }).single('photo');
+
 
 let THREAD = [
   { id: 'm1', from: 'client', body: 'Hello, when can you start? I have the logo ready.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:00:00Z' },
   { id: 'm2', from: 'client', body: 'Also the domain is ebutechglobal.com.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:05:00Z' },
+  { id: 'm3', from: 'client', body: '', image: chatImage(), authorName: 'Ada Okafor', createdAt: '2026-08-20T09:07:00Z' },
 ];
 
 let AVAILABLE = true;
@@ -350,8 +362,8 @@ app.get('/api/worker/jobs/:id/messages', (q, r) => {
       : { name: 'Uche Nwosu', phone: '2348023456789', photoUrl: BROKEN },
   } });
 });
-app.post('/api/worker/jobs/:id/messages', (q, r) => {
-  const m = { id: 'm' + (THREAD.length + 1), from: 'worker', body: q.body.body, authorName: 'Chidi Obi', createdAt: new Date().toISOString() };
+app.post('/api/worker/jobs/:id/messages', chatPhotoParse, (q, r) => {
+  const m = { id: 'm' + (THREAD.length + 1), from: 'worker', body: (q.body && q.body.body) || '', image: q.file ? chatImage() : null, authorName: 'Chidi Obi', createdAt: new Date().toISOString() };
   THREAD.push(m); r.status(201).json({ status: 'success', data: m });
 });
 // Put the stub back to a known state. The checks call this first, so a run

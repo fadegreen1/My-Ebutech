@@ -3,6 +3,7 @@
 // saved addresses, and account-wide push devices.
 
 const express = require('express');
+const chatPhoto = require('../middleware/chatPhoto');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 
@@ -134,7 +135,8 @@ router.delete('/notifications/:id', protectClient, notifications.clientRemove);
 // bookings list uses — the booking's tracking code is not enough, because the
 // assigned worker is given that code too.
 router.get('/bookings/:code/messages', protectClient, jobMessages.clientList);
-router.post('/bookings/:code/messages', protectClient, jobMessages.clientSend);
+// A message may carry one photo (multipart `photo`): middleware/chatPhoto.js.
+router.post('/bookings/:code/messages', protectClient, chatPhoto.photoLimiter, chatPhoto, jobMessages.clientSend);
 
 // ── Saved addresses ─────────────────────────────────────────────────────────
 router.post('/addresses', protectClient, client.addAddress);

@@ -2,6 +2,7 @@
 // Worker-portal API: auth (set-PIN via link, login, me, logout) + job lifecycle.
 
 const express = require('express');
+const chatPhoto = require('../middleware/chatPhoto');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 
@@ -218,7 +219,8 @@ router.delete('/notifications/:id', protectWorker, notifications.workerRemove);
 // meet — but available on every job, because "what does the gate code look
 // like" is a question worth having a record of on any of them.
 router.get('/jobs/:id/messages', protectWorker, jobMessages.workerList);
-router.post('/jobs/:id/messages', protectWorker, jobMessages.workerSend);
+// A message may carry one photo (multipart `photo`): middleware/chatPhoto.js.
+router.post('/jobs/:id/messages', protectWorker, chatPhoto.photoLimiter, chatPhoto, jobMessages.workerSend);
 
 // ── Earnings & payout history (worker's own, USD only) ───────────────────────
 router.get('/earnings', protectWorker, payoutController.workerEarnings);
