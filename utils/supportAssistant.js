@@ -107,7 +107,7 @@ function statusLine(s) {
 
 /* ── The FAQ engine (free, always available) ─────────────────────────── */
 
-async function faqTurn({ text, conversation, customer, articles, context }) {
+async function faqTurn({ text, conversation, customer, articles, context, aiFailed = false }) {
   const name = firstName(customer.name);
   if (HELPED.test(text) && text.trim().split(/\s+/).length <= 4) {
     return { body: `Glad that helped${name ? `, ${name}` : ''}. Anything else, just ask here.`, actions: [] };
@@ -123,7 +123,9 @@ async function faqTurn({ text, conversation, customer, articles, context }) {
     else {
       const recent = await recentFor(customer.ref, 3).catch(() => null);
       const wantsOrder = /\b(order|deliver\w*|ship\w*|parcel|package|tank|product)\b/i.test(text);
-      const pick = recent && (wantsOrder ? recent.orders[0] : (recent.bookings[0] || recent.orders[0]));
+      // "My order" is often a booking: a customer with no store order but a
+      // booking means the booking.
+      const pick = recent && (wantsOrder ? (recent.orders[0] || recent.bookings[0]) : (recent.bookings[0] || recent.orders[0]));
       if (pick) status = statusLine(pick);
     }
   }
@@ -136,6 +138,16 @@ async function faqTurn({ text, conversation, customer, articles, context }) {
         actions: customer.kind === 'worker'
           ? ['When do I get paid?', 'How do I get jobs?', 'Ask a team member']
           : ['Where is my order?', 'How do I pay?', 'How do I book a professional?', 'Ask a team member'],
+      };
+    }
+    /* THE AI FAILED, so this is not a real "no answer": keep the chat. A
+       hand-over here passed the conversation to the team because Groq was
+       down for a moment, and a chat waiting for the team gets no more
+       assistant replies, so the assistant went silent for good. */
+    if (aiFailed) {
+      return {
+        body: 'I can\'t answer that one right now. Ask me again in a moment, or ask a team member.',
+        actions: ['Ask a team member'],
       };
     }
     return { handoff: { reason: 'no_answer', priority: 'normal' }, body: handoffLine('no_answer') };
@@ -296,8 +308,52 @@ async function claudeTurn({ customer, articles, history, context }) {
   throw new Error('claude: too many tool rounds');
 }
 
+/* ── Which Groq model ─────────────────────────────────────────────────
+   ASKED, NOT HARDCODED. The first version named llama-3.3-70b-versatile, and
+   when Groq retired it every request came back 404 model_not_found: the
+   assistant fell to the FAQ answers and then handed the chat to the team.
+   Groq's list of models is an API call, so the server asks which exist and
+   takes the first of these that does (smallest that reliably calls the
+   order and booking lookups first, so the free tier lasts longest), or any
+   chat model at all if none of them is there any more. SUPPORT_GROQ_MODEL
+   still wins when it is set and exists. The answer is kept for six hours and
+   forgotten on a 404, so a retirement mid-day costs one failed turn. */
+const GROQ_PREFERENCE = [
+  'openai/gpt-oss-20b',
+  'llama-3.1-8b-instant',
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'qwen/qwen3-32b',
+  'openai/gpt-oss-120b',
+  'llama-3.3-70b-versatile',
+];
+const NOT_CHAT = /whisper|tts|guard|embed|distil|playai|orpheus|compound|allam|safeguard/i;
+let groqPick = { model: '', at: 0 };
+
+async function groqModel() {
+  if (groqPick.model && Date.now() - groqPick.at < 6 * 3600 * 1000) return groqPick.model;
+  let ids = [];
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      ids = (d.data || []).filter((m) => m && m.id && m.active !== false).map((m) => m.id);
+    }
+  } catch (e) { /* the list is unreachable: fall through to the preference */ }
+  const wanted = String(process.env.SUPPORT_GROQ_MODEL || '').trim();
+  const pick = !ids.length ? (wanted || GROQ_PREFERENCE[0])
+    : (wanted && ids.includes(wanted) ? wanted
+      : GROQ_PREFERENCE.find((m) => ids.includes(m)) || ids.find((m) => !NOT_CHAT.test(m)) || ids[0]);
+  if (wanted && ids.length && pick !== wanted) logger.warn(`SUPPORT_GROQ_MODEL ${wanted} is not on Groq; using ${pick}`);
+  if (pick !== groqPick.model) logger.info(`Support assistant: Groq model ${pick}`);
+  groqPick = { model: pick, at: Date.now() };
+  return pick;
+}
+
 async function groqTurn({ customer, articles, history, context }) {
-  const model = process.env.SUPPORT_GROQ_MODEL || 'llama-3.3-70b-versatile';
+  let model = await groqModel();
   const messages = [
     { role: 'system', content: `${stableSystem(articles)}\n\n${liveSystem(customer, context)}` },
     ...transcript(history),
@@ -305,18 +361,31 @@ async function groqTurn({ customer, articles, history, context }) {
   const tools = TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
   let inputTokens = 0;
   let outputTokens = 0;
+  let repicked = false;
 
   for (let i = 0; i < 4; i += 1) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     let data;
     try {
+      const body = { model, messages, tools, tool_choice: 'auto', temperature: 0.2, max_tokens: 1200 };
+      // The gpt-oss models think before they answer; low keeps that short
+      // (fewer tokens, so the free tier lasts) and leaves room for the reply.
+      if (/^openai\/gpt-oss/.test(model)) body.reasoning_effort = 'low';
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages, tools, tool_choice: 'auto', temperature: 0.2, max_tokens: 700 }),
+        body: JSON.stringify(body),
         signal: ctrl.signal,
       });
+      if (res.status === 404 && !repicked) {
+        // Retired since it was picked: forget it, ask again, try ONCE more.
+        repicked = true;
+        groqPick = { model: '', at: 0 };
+        model = await groqModel();
+        i -= 1; // this round does not count
+        continue;
+      }
       if (!res.ok) throw new Error(`groq: HTTP ${res.status}`);
       data = await res.json();
     } finally {
@@ -377,6 +446,7 @@ async function reply({ text, conversation, customer, articles, history }) {
   // 3. An AI engine, inside the day's cap; the FAQ engine otherwise or on any failure.
   let which = engine();
   if (which !== 'faq' && (await aiTurnsToday()) >= dailyCap()) which = 'faq';
+  let aiFailed = false;
   if (which !== 'faq') {
     try {
       const out = which === 'claude'
@@ -391,10 +461,14 @@ async function reply({ text, conversation, customer, articles, history }) {
     } catch (e) {
       // The message never goes in the log; the failure does.
       logger.warn(`Support assistant (${which}) failed, using the FAQ assistant: ${e.message}`);
+      aiFailed = true;
     }
   }
-  const out = await faqTurn({ text, conversation, customer, articles, context: ctx });
+  const out = await faqTurn({ text, conversation, customer, articles, context: ctx, aiFailed });
   return { ...out, via: 'faq' };
 }
 
-module.exports = { reply, engine, handoffLine, statusLine, TOOLS, stableSystem, transcript, FORBIDDEN, faqTurn };
+/** Tests only: forget the Groq model picked, as a restart would. */
+function resetGroqModel() { groqPick = { model: '', at: 0 }; }
+
+module.exports = { reply, engine, handoffLine, statusLine, TOOLS, stableSystem, transcript, FORBIDDEN, faqTurn, groqModel, resetGroqModel };

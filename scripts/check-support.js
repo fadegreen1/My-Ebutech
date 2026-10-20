@@ -357,11 +357,18 @@ async function until(fn, ms = 4000) {
   const convStub = { ai: { turns: 0 }, context: {} };
   const history = (t) => [{ from: 'customer', body: t }];
 
+  /* Groq's model list, as GET /openai/v1/models answers. llama-3.3-70b is NOT
+     on it: Groq retired it, and naming it was what broke the assistant. */
+  const GROQ_MODELS = ['openai/gpt-oss-120b', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'whisper-large-v3'];
+  const modelsReply = (ids) => ({ ok: true, status: 200, json: async () => ({ data: ids.map((id) => ({ id, active: true })) }) });
+
   await check('13. Groq: answers through the scoped tool; another customer\'s order comes back null', async () => {
     process.env.GROQ_API_KEY = 'test-groq'; delete process.env.ANTHROPIC_API_KEY;
+    assistant.resetGroqModel();
     const seen = [];
     let n = 0;
     global.fetch = async (url, opts) => {
+      if (/\/models$/.test(String(url))) return modelsReply(GROQ_MODELS);
       const body = JSON.parse(opts.body);
       n += 1;
       if (n === 1) {
@@ -379,8 +386,48 @@ async function until(fn, ms = 4000) {
     yes(/On its way/.test(seen[0]), `own order: ${seen[0]}`);
     eq(seen[1], 'null', 'someone else\'s order must come back null');
   });
+  await check('13. Groq: the model is chosen from Groq\'s own list, the smallest that uses tools, thinking kept low', async () => {
+    assistant.resetGroqModel();
+    let sent = null;
+    global.fetch = async (url, opts) => {
+      if (/\/models$/.test(String(url))) return modelsReply(GROQ_MODELS);
+      sent = JSON.parse(opts.body);
+      return { ok: true, json: async () => ({ usage: {}, choices: [{ message: { content: 'Here you go.' } }] }) };
+    };
+    const out = await assistant.reply({ text: 'how long is delivery to Abuja', conversation: convStub, customer: customerA, articles, history: history('x') });
+    eq(out.via, 'groq', 'engine');
+    eq(sent && sent.model, 'openai/gpt-oss-20b', 'model');
+    eq(sent && sent.reasoning_effort, 'low', 'reasoning_effort');
+  });
+  await check('13. Groq: a model retired mid-day (404) is dropped, the list asked again, and the turn still answered', async () => {
+    let list = ['openai/gpt-oss-20b', 'llama-3.1-8b-instant'];
+    const models = [];
+    global.fetch = async (url, opts) => {
+      if (/\/models$/.test(String(url))) return modelsReply(list);
+      const body = JSON.parse(opts.body);
+      models.push(body.model);
+      if (body.model === 'openai/gpt-oss-20b') {
+        list = ['llama-3.1-8b-instant'];
+        return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found' } }) };
+      }
+      return { ok: true, json: async () => ({ usage: {}, choices: [{ message: { content: 'Answered.' } }] }) };
+    };
+    const out = await assistant.reply({ text: 'what can you help with', conversation: convStub, customer: customerA, articles, history: history('x') });
+    eq(out.via, 'groq', 'engine');
+    eq(out.body, 'Answered.', 'reply');
+    eq(models.join(' > '), 'openai/gpt-oss-20b > llama-3.1-8b-instant', 'models tried');
+  });
+  await check('13. Groq down: a question the FAQ cannot answer keeps the chat with the assistant, no hand-over', async () => {
+    assistant.resetGroqModel();
+    global.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+    const out = await assistant.reply({ text: 'do you have a branch near Ikeja market road', conversation: convStub, customer: customerA, articles, history: history('x') });
+    eq(out.via, 'faq', 'engine');
+    yes(!out.handoff, 'handed to the team because the AI was down: the assistant would go silent');
+    yes(/Ask a team member/.test((out.actions || []).join()), 'the team is still offered');
+  });
   await check('13. a reply promising a refund is replaced with a hand-over', async () => {
-    global.fetch = async () => ({ ok: true, json: async () => ({ usage: {}, choices: [{ message: { content: 'Good news, I have refunded your money.' } }] }) });
+    global.fetch = async (url) => (/\/models$/.test(String(url)) ? modelsReply(GROQ_MODELS)
+      : { ok: true, json: async () => ({ usage: {}, choices: [{ message: { content: 'Good news, I have refunded your money.' } }] }) });
     const out = await assistant.reply({ text: 'my product arrived scratched, what can I do', conversation: convStub, customer: customerA, articles, history: history('x') });
     yes(out.handoff, `not handed over: ${out.body}`);
   });

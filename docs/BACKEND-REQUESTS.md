@@ -4741,6 +4741,14 @@ The inbox rows show the profession (client) or the service (worker), no
 booking code, though the code is still searchable; the Assistant row is the
 name, the tick and "Ask anything".
 
+**Fix (assistant on Groq):** the default Groq model was hardcoded and Groq
+retired it, so every AI turn failed (404 `model_not_found`); the FAQ fallback
+then handed the chat to the team and the assistant went quiet in it. The
+model is now chosen from Groq's live model list (re-asked on a 404), and an
+AI failure never hands a chat over on its own: the assistant says it cannot
+answer right now and offers a team member. "My order" with no store order
+answers with the newest booking's status.
+
 **Fix (inbox ids):** `GET /api/client/conversations` no longer lists a booking
 that has no `trackingCode` (the field is optional). The client opens a thread
 by code, so such a row could not be opened, and two of them came back as two
@@ -4828,7 +4836,8 @@ assistant (free); `GROQ_API_KEY` switches on Groq, `ANTHROPIC_API_KEY` Claude
 Money, refunds, fraud, safety, complaints and "talk to a person" ALWAYS go to
 a person, before any engine is asked. Optional env: `SUPPORT_CLAUDE_MODEL`
 (default `claude-opus-5-5`), `SUPPORT_GROQ_MODEL`
-(default `llama-3.3-70b-versatile`), `SUPPORT_AI_DAILY_CAP` (500),
+(optional: with none, or one Groq has retired, the server asks Groq which models
+exist and takes the smallest that calls tools well, `openai/gpt-oss-20b` first), `SUPPORT_AI_DAILY_CAP` (500),
 `SUPPORT_AI_MAX_TURNS` (8), `SUPPORT_EMAIL` (team alerts; else `ADMIN_EMAIL`).
 
 **Push**: `{ type: 'support_message', conversationId, audience: 'client'|'worker' }`, title "EBUTECH
