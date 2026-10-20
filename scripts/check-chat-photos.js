@@ -22,6 +22,8 @@
  *   7. Cloudinary not configured: a plain 503, text still works, nothing is
  *      written to disk or to the database.
  *   8. The worker sends a photo too; the inbox row says the last message was one.
+ *   9. A booking with no code never reaches the client's inbox (it cannot be
+ *      opened there, and two of them were two rows with one empty id).
  *
  * Run: MONGO_TEST_URI='mongodb://127.0.0.1:27027/ebt_chatphoto_check?replicaSet=rs0&directConnection=true' \
  *      node scripts/check-chat-photos.js
@@ -163,6 +165,21 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
     const row = (inbox.data || []).find((c) => c.code === 'EBU-PHOTO1');
     check(row && row.lastMessage && row.lastMessage.photo === true && row.lastMessage.from === 'worker',
       '   and the client\'s inbox row says the last message was a photo', `row ${JSON.stringify(row && row.lastMessage)}`);
+
+    // 9. Bookings with no code (the field is optional): the client opens a
+    //    thread BY code, so two of these were two rows with the same empty id,
+    //    the "unique key" error the app showed on opening EBUCHAT.
+    await db.collection('contactinquiries').insertMany([
+      book(undefined, { trackingCode: undefined }), book(undefined, { trackingCode: undefined }),
+    ].map((b) => { delete b.trackingCode; return b; }));
+    const again = await (await fetch(`${base}/api/client/conversations`, { headers: { Authorization: `Bearer ${ADA}` } })).json();
+    const ids = (again.data || []).map((c) => c.id);
+    check(ids.length > 0 && ids.every(Boolean) && new Set(ids).size === ids.length,
+      '9. the client inbox lists no booking without a code: every row has its own id', `client ids ${JSON.stringify(ids)}`);
+    const wIn = await (await fetch(`${base}/api/worker/conversations`, { headers: { Authorization: `Bearer ${W}` } })).json();
+    const wIds = (wIn.data || []).map((c) => c.id);
+    check(wIds.length === 4 && new Set(wIds).size === 4,
+      '   and the worker still sees them, addressed by job id', `worker ids ${JSON.stringify(wIds)}`);
   } finally {
     srv.close();
     await mongoose.connection.dropDatabase();

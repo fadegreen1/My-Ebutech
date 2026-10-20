@@ -517,7 +517,14 @@ exports.clientSend = async (req, res, next) => {
  * end, so a conversation would be a row you cannot open.
  */
 async function buildInbox(bookings, side) {
-  const withWorker = bookings.filter((b) => b.assignedWorker && b.assignedWorker.id);
+  /* A client opens a thread BY ITS BOOKING CODE, and the code is optional on
+     the model (sparse): a booking without one cannot be opened from a
+     client's inbox, and two of them came back as two rows with the same
+     empty id, which the app reported as a "unique key" error the moment
+     EBUCHAT opened. Left out of the client's list; the worker addresses a
+     thread by job id, which always exists. */
+  const withWorker = bookings.filter((b) => b.assignedWorker && b.assignedWorker.id
+    && (side !== 'client' || b.trackingCode));
   if (!withWorker.length) return [];
 
   const ids = withWorker.map((b) => b._id);

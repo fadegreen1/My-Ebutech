@@ -4731,6 +4731,13 @@ the EBUTECH Assistant pinned at the top with the gold tick, opening the same
 support thread as the Help Center (`EbuPortal.inbox`, the app's `ChatInbox`).
 Nothing new on the API for any of it.
 
+**Fix (inbox ids):** `GET /api/client/conversations` no longer lists a booking
+that has no `trackingCode` (the field is optional). The client opens a thread
+by code, so such a row could not be opened, and two of them came back as two
+rows with the same empty `id`: the "Each child in a list should have a unique
+key" error the app showed on opening EBUCHAT. Every client row now has its own
+non-empty `id`; the worker list is unchanged (it uses the job id).
+
 ## NEW-45 — The shop is EBUTECH STORE ✅ BUILT (backend + website + app)
 
 - **Addresses**: the public page is `/store` (`siteConfig.LINKS.shop`, key
