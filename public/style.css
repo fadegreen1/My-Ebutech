@@ -4741,3 +4741,14 @@ body.account-app [hidden],
 @media (prefers-reduced-motion: reduce) {
   .sup-tile, .sup-faq summary::after { transition: none; }
 }
+
+/* ══ INSIDE THE MOBILE APP ══════════════════════════════════════════════
+   A page opened in the app's own browser (body.in-app, utils/siteConfig
+   isInApp) is the document and nothing else: the app draws its own close
+   button and title above it. The menu, the footer and the scrolling "Book a
+   Service" banner each led out of the app into the website, so they go. They
+   stay in the page, hidden, because script.js looks them up. */
+body.in-app .navbar,
+body.in-app .scroll-banner,
+body.in-app .footer { display: none !important; }
+body.in-app .page-hero { margin-top: 0; padding: 32px 0 28px; }

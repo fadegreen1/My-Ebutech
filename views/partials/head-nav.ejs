@@ -169,6 +169,10 @@
   // keeps it safe if one is ever built from something a user typed.
   var _bodyClass = (typeof bodyClass !== 'undefined' && bodyClass)
     ? String(bodyClass).replace(/[^a-zA-Z0-9 _-]/g, '').trim() : '';
+  // Inside the mobile app's own browser (utils/siteConfig.isInApp): the page
+  // is the document alone. No menu, no footer, no "Book a Service" banner,
+  // each of which led out of the app into the website.
+  if (typeof inApp !== 'undefined' && inApp) _bodyClass = (_bodyClass + ' in-app').trim();
 %>
 <body<%- _bodyClass ? ' class="' + _bodyClass + '"' : '' %>>
 

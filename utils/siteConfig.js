@@ -228,8 +228,21 @@ function absoluteLinks(req) {
   return out;
 }
 
+/* THE APP'S OWN BROWSER says who it is. The mobile app opens the legal pages
+   in a browser screen of its own (app/browser.tsx) whose user agent ends in
+   this word, and a page that sees it drops the website's chrome: the menu,
+   the footer and the "Book a Service" banner, which inside the app led out of
+   it into the web app. The app also adds `?app=1` to the first page. */
+const APP_UA = 'EBUTECHApp';
+function isInApp(req) {
+  return new RegExp(`\\b${APP_UA}\\b`).test(String(req.get('user-agent') || ''))
+    || String((req.query && req.query.app) || '') === '1';
+}
+
 module.exports = {
   PRODUCTION_ORIGIN,
+  APP_UA,
+  isInApp,
   canonicalOrigin,
   url,
   LINKS,

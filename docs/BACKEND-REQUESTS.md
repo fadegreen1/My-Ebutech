@@ -4741,6 +4741,13 @@ The inbox rows show the profession (client) or the service (worker), no
 booking code, though the code is still searchable; the Assistant row is the
 name, the tick and "Ask anything".
 
+**Pages inside the app.** The app opens legal pages in its own browser, whose
+user agent ends in `EBUTECHApp` (`siteConfig.APP_UA`; the first URL also has
+`?app=1`). `siteConfig.isInApp(req)` sees either, `res.locals.inApp` is set,
+and the page gets `body.in-app`: the menu, the footer and the "Book a Service"
+scroll banner are hidden (they led out of the app into the web app). A normal
+visit is unchanged.
+
 **Fix (assistant on Groq):** the default Groq model was hardcoded and Groq
 retired it, so every AI turn failed (404 `model_not_found`); the FAQ fallback
 then handed the chat to the team and the assistant went quiet in it. The

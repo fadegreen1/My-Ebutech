@@ -291,6 +291,8 @@ app.use((req, res, next) => {
      stop. One object, every template. */
   res.locals.LINKS = siteConfig.LINKS;
   res.locals.heroVer = assetVersionOf(HERO_FILES);
+  // Opened inside the mobile app's own browser: the page is the document only.
+  res.locals.inApp = siteConfig.isInApp(req);
 
   // Whether a client session cookie is present and valid, so the shared nav can
   // show "Account" instead of "Sign in". Cheap: verifies the JWT only, no DB
