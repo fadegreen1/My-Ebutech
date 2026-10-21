@@ -7528,23 +7528,49 @@
       return h + '<div class="empty"><div class="empty-title">No orders yet</div>' +
         '<p class="empty-text">What you buy from the EBUTECH STORE appears here, from payment to your door.</p></div>';
     }
-    return h + '<div class="sp-orders">' + s.orders.map(function (o) {
-      var owed = o.status === 'pending_payment';
-      var live = o.status === 'shipped';
-      return '<button class="sp-orow' + (owed ? ' is-owed' : '') + '" data-order="' + esc(o.number) + '" aria-label="' +
-          esc('Order ' + o.number + ', ' + ORDER_WORDS[o.status].tag + ', ' + naira(o.totalNaira)) + '">' +
-        shopImg(o.items[0] && o.items[0].image, 'sp-thumb is-sm') +
-        '<span class="sp-orow-b">' +
-          '<span class="sp-orow-top"><span class="sp-orow-n">' + esc(o.number) + '</span>' +
-            '<span class="sp-orow-d">' + esc(fmtShort(o.createdAt)) + '</span></span>' +
-          '<span class="sp-orow-w">' + esc(orderSummary(o)) + '</span>' +
-          '<span class="sp-orow-f"><span class="tag' + (owed || live ? ' is-accent' : '') + '">' +
-            (live ? '<span class="dot"></span>' : '') + esc(ORDER_WORDS[o.status].tag) + '</span>' +
-            '<span class="sp-orow-t' + (owed ? ' is-owed' : '') + '">' + esc(naira(o.totalNaira)) + '</span></span>' +
-        '</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>';
+    /* AN ORDER HISTORY, as the app's (app/(client)/orders.tsx): newest
+       first, under the month each was placed in, and each row two lines,
+       the product and where it stands on the left, the amount and the date
+       on the right. A cancelled amount is struck through. */
+    var sorted = s.orders.slice().sort(function (a, b) {
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    });
+    var months = [];
+    sorted.forEach(function (o) {
+      var t = monthOf(o.createdAt);
+      if (!months.length || months[months.length - 1].title !== t) months.push({ title: t, orders: [] });
+      months[months.length - 1].orders.push(o);
+    });
+    return h + '<div class="sp-orders">' + months.map(function (g) {
+      return '<div class="sp-omonth"><div class="eyebrow sp-omonth-t">' + esc(g.title) + '</div>' +
+        '<div class="sp-ocard-list">' + g.orders.map(function (o) {
+          var word = HISTORY_WORDS[o.status] || o.status;
+          return '<button class="sp-orow is-' + esc(o.status) + '" data-order="' + esc(o.number) + '" aria-label="' +
+              esc(orderSummary(o) + ', ' + word + ', ' + naira(o.totalNaira) + ', ' + fmtShort(o.createdAt)) + '">' +
+            shopImg(o.items[0] && o.items[0].image, 'sp-thumb is-xs') +
+            '<span class="sp-orow-b">' +
+              '<span class="sp-orow-w">' + esc(orderSummary(o)) + '</span>' +
+              '<span class="sp-orow-s">' + esc(word) + '</span>' +
+            '</span>' +
+            '<span class="sp-orow-r">' +
+              '<span class="sp-orow-t">' + esc(naira(o.totalNaira)) + '</span>' +
+              '<span class="sp-orow-d">' + esc(fmtShort(o.createdAt)) + '</span>' +
+            '</span>' +
+          '</button>';
+        }).join('') + '</div></div>';
     }).join('') + '</div>';
+  }
+  /** Where an order stands, in the word a history uses (the app's HISTORY_WORDS). */
+  var HISTORY_WORDS = {
+    pending_payment: 'Payment due', paid: 'Paid', processing: 'Processing',
+    shipped: 'Shipped', delivered: 'Completed', cancelled: 'Cancelled'
+  };
+  /** "October", or "October 2025" for a year that is not this one. */
+  function monthOf(iso) {
+    var d = asDate(iso);
+    if (!d) return 'Earlier';
+    return d.toLocaleDateString('en-NG', d.getFullYear() === new Date().getFullYear()
+      ? { month: 'long' } : { month: 'long', year: 'numeric' });
   }
   function fmtShort(iso) {
     var d = asDate(iso);

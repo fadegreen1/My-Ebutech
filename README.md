@@ -1925,6 +1925,10 @@ another, once per visit. `scripts/check-shop-public.js` proves the guest flow.
 - Every order move is recorded with who made it; a paid order also emails
   `ADMIN_EMAIL`.
 
+**My orders** (`viewOrders`) is an order history like the app's: newest
+first by month, two-line rows with a status word (Payment due, Paid,
+Processing, Shipped, Completed, Cancelled).
+
 **An order's page** (`viewOrder` in `public/account-page.js`) opens with the
 products, each a link to the product, then **Progress**: the step the order is
 at as a card, every step behind it newest first with a check, a tap for its
@@ -1939,8 +1943,10 @@ workbench arrives as the tank): a two-column grid of square tiles, and a
 7:6 gallery on a product. `shopImg(url, cls, { ratio })` in
 `public/account-page.js` builds those URLs; the app's `sizedPhoto` asks for
 the same ones. If a framed photo fails, the original is shown whole
-(`spImgFail`). Names and prices are set in **Fraunces** SemiBold
-(`public/fonts/fraunces-600semibold.woff2`, OFL), the app's store face too.
+(`spImgFail`). Names are set in **Manrope** SemiBold and prices in Manrope
+Bold (`public/fonts/manrope-*.woff2`, OFL), the app's store face too; it
+replaced Fraunces at the owner's request. Manrope has no ₦, so the sign is
+drawn by the page font.
 The account stub's `/__shop/many` adds a delivered and a cancelled order,
 and `/__catalog/full` gives Electrical eight services (enough for the app's
 picker to reach its cap of five); both are off until asked.

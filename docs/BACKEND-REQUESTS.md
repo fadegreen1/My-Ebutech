@@ -4812,9 +4812,20 @@ No API change. What changed around the store's photos:
   Cancel stops: photos already framed still upload. The upload endpoint is
   unchanged. Escape anywhere in the admin no longer throws: `closeModal`
   now tolerates an id with no modal on the page (`groupModal` has none).
-- **Typeface**: product names and prices in Fraunces SemiBold, self-hosted at
-  `/fonts/fraunces-600semibold.woff2` (it carries ₦). The app bundles the same
-  face through `@expo-google-fonts/fraunces`.
+- **Typeface**: product names in Manrope SemiBold and prices in Manrope Bold,
+  self-hosted at `/fonts/manrope-600semibold.woff2` and `manrope-700bold.woff2`
+  (no ₦ glyph: the sign falls through to the page font). The app bundles the
+  same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
+
+## NEW-47 — My orders is an order history; the store is set in Manrope ✅ BUILT (website + app)
+
+No API change. The website's `#/orders` (`viewOrders`) and the app's
+`app/(client)/orders.tsx` both list orders newest first under the month they
+were placed, each row two lines: the product and a status word on the left
+(Payment due, Paid, Processing, Shipped, Completed, Cancelled), the amount
+and the date on the right; a cancelled amount is struck through. The words
+are the list's own (`HISTORY_WORDS`); the order page keeps `ORDER_WORDS`.
+Store names and prices are Manrope (see NEW-46, now Manrope not Fraunces).
 
 ## NEW-44 — EBUTECH Support: Help Center, assistant, chat with the team ✅ BUILT (backend + admin + website)
 
