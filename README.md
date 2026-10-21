@@ -1941,7 +1941,9 @@ workbench arrives as the tank): a two-column grid of square tiles, and a
 the same ones. If a framed photo fails, the original is shown whole
 (`spImgFail`). Names and prices are set in **Fraunces** SemiBold
 (`public/fonts/fraunces-600semibold.woff2`, OFL), the app's store face too.
-The account stub's `/__shop/many` adds a delivered and a cancelled order.
+The account stub's `/__shop/many` adds a delivered and a cancelled order,
+and `/__catalog/full` gives Electrical eight services (enough for the app's
+picker to reach its cap of five); both are off until asked.
 
 `node scripts/check-shop.js` runs the pricing, the lifecycle, the settlement
 and the rules with no database. The account stub serves the shop with two

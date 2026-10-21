@@ -389,6 +389,19 @@ app.get('/api/client/bookings', (q, r) => {
   return r.json({ status: 'success', data: retype(live).slice(0, LIVE_N).concat(past) });
 });
 app.get('/api/services/tree', (q, r) => r.json({ status: 'success', data: TREE }));
+/* Electrical as long as the live one, so the app's picker can be driven to
+   its cap of five (app/(client)/category/[id].tsx). Off until asked, so every
+   other check keeps the two-service list it was written against. */
+app.all('/__catalog/full', (q, r) => {
+  const elec = TREE.filter((c) => c._id === 'cat-elec')[0];
+  [['svc-switch', 'Changing switches'], ['svc-build', 'Complete building wiring'],
+    ['svc-socket', 'Changing sockets'], ['svc-db', 'Distribution board installation'],
+    ['svc-gen', 'Generator changeover installation'], ['svc-conduit', 'Conduit piping']]
+    .forEach(([id, name]) => {
+      if (!elec.services.some((s) => s._id === id)) elec.services.push({ _id: id, name, deliveryMode: 'inherit', isRemote: false });
+    });
+  r.json({ ok: true, services: elec.services.length });
+});
 app.get('/api/services/active-states', (q, r) => r.json({ status: 'success',
   data: { active: ['Imo', 'Lagos', 'Rivers'], all: ['Abia','Anambra','Enugu','Imo','Lagos','Rivers','Yobe'] } }));
 /* THE REAL SHAPE, not an empty one.
