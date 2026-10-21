@@ -4793,6 +4793,29 @@ Proved by `check-shop-public.js` (old `#/shop` lands on `#/store`, signed in
 and as a guest) and `check-link-preview.js` (`/store` and `/shop` carry the
 store card).
 
+## NEW-46 — Store photos framed on the product, an admin cropper, a store typeface ✅ BUILT (website + admin; app done in the same round)
+
+No API change. What changed around the store's photos:
+
+- **Framed on the product, at delivery.** `images[].url` is still the 1200px
+  `w_1200,c_limit,f_auto,q_auto` URL. A client that draws a photo into a box
+  of a known shape rewrites the transformation to
+  `w_{w},h_{round(w/ratio)},c_fill,g_auto,f_auto,q_auto`: Cloudinary cuts the
+  photo to that shape around its main subject. The website does it in
+  `shopImg(url, cls, { ratio })` (tiles 1:1, the product gallery 7:6); the app
+  in `sizedPhoto(url, points, ratio)`. If that URL ever fails, both fall back
+  to the raw URL shown WHOLE (contain), never an accidental crop.
+- **The store is a two-column grid** of square tiles on both.
+- **Admin cropper.** Every photo picked in Store → Edit → Photographs opens a
+  crop screen first (drag; pinch, scroll or slider to zoom; Square, Wide 4:3,
+  Original). Only the framed part uploads, at most 1600px, JPEG (PNG stays PNG).
+  Cancel stops: photos already framed still upload. The upload endpoint is
+  unchanged. Escape anywhere in the admin no longer throws: `closeModal`
+  now tolerates an id with no modal on the page (`groupModal` has none).
+- **Typeface**: product names and prices in Fraunces SemiBold, self-hosted at
+  `/fonts/fraunces-600semibold.woff2` (it carries ₦). The app bundles the same
+  face through `@expo-google-fonts/fraunces`.
+
 ## NEW-44 — EBUTECH Support: Help Center, assistant, chat with the team ✅ BUILT (backend + admin + website)
 
 The full design is `docs/SUPPORT-PLAN.md`. What the app needs:

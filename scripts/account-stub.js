@@ -977,6 +977,20 @@ app.all('/__shop/:state/:arg?', (q, r) => {
       history: [{ status: 'pending_payment', at: new Date().toISOString(), note: 'Order placed' }] });
     ORDERS.unshift(o);
   }
+  /* A history to look along: a tank delivered in September and an order
+     cancelled, so My orders shows every group (app/(client)/orders.tsx). */
+  if (s === 'many' && !findOrder('EBS-DONE01')) {
+    const t = PRODUCTS_0[0];
+    const done = Object.assign(ORDER_0(), { _id: 'o-done', number: 'EBS-DONE01', status: 'delivered',
+      items: [{ product: t._id, slug: t.slug, name: t.name, image: t.images && t.images[0] && t.images[0].url,
+        unitNaira: 450000, qty: 1, lineNaira: 450000 }],
+      subtotalNaira: 450000, deliveryNaira: 5000, totalNaira: 455000, createdAt: '2026-09-12T09:00:00.000Z' });
+    done.history = done.history.concat([{ status: 'delivered', at: '2026-09-16T12:00:00.000Z', note: '' }]);
+    const gone = Object.assign(ORDER_0(), { _id: 'o-canc', number: 'EBS-CANC02', status: 'cancelled',
+      items: [Object.assign({}, ORDER_0().items[0], { qty: 2, lineNaira: 190000 })],
+      subtotalNaira: 190000, totalNaira: 193000, createdAt: '2026-08-28T09:00:00.000Z' });
+    ORDERS.push(done, gone);
+  }
   // The seeded order delivered, for the journey's finished state.
   if (s === 'delivered') {
     const o = findOrder('EBS-7QK2MD');

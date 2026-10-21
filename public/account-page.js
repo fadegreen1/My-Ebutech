@@ -7027,35 +7027,67 @@
      lets it take what the screen needs: on most phones the 800, a third of
      the bytes. Anything that is not such a URL is used as it came. */
   var CLD_W = /\/image\/upload\/w_\d+,c_limit,f_auto,q_auto\//;
-  function cldWidth(url, w) { return String(url).replace(CLD_W, '/image/upload/w_' + w + ',c_limit,f_auto,q_auto/'); }
-  function shopSrcset(url) {
-    return CLD_W.test(String(url || '')) ? [400, 800, 1200].map(function (w) { return cldWidth(url, w) + ' ' + w + 'w'; }).join(', ') : '';
+  /* FRAMED ON THE PRODUCT. Given the box's shape (`ratio`, width over
+     height), Cloudinary cuts the photo to exactly that shape around its main
+     subject (g_auto finds the product, not the middle of the frame), so a
+     photo of a tank on a workbench arrives as the tank and the box never
+     crops it again. The app asks for the same URLs (ShopParts sizedPhoto). */
+  function cldWidth(url, w, ratio) {
+    return String(url).replace(CLD_W, ratio
+      ? '/image/upload/w_' + w + ',h_' + Math.round(w / ratio) + ',c_fill,g_auto,f_auto,q_auto/'
+      : '/image/upload/w_' + w + ',c_limit,f_auto,q_auto/');
+  }
+  function shopSrcset(url, ratio) {
+    return CLD_W.test(String(url || '')) ? [400, 800, 1200].map(function (w) { return cldWidth(url, w, ratio) + ' ' + w + 'w'; }).join(', ') : '';
   }
   /* `opts.sizes`: how wide it is drawn; `opts.eager`: the first photo on the
-     screen, fetched at once and first (it is what the page is waiting on). */
+     screen, fetched at once and first (it is what the page is waiting on);
+     `opts.ratio`: the box's shape, for a photo framed on the product. If
+     that framed photo fails, the original is shown WHOLE (data-sp-raw,
+     spImgFail), never cut by the box. */
   function shopImg(url, cls, opts) {
     opts = opts || {};
-    var set = opts.sizes ? shopSrcset(url) : '';
+    var shaped = !!(opts.ratio && CLD_W.test(String(url || '')));
+    var set = opts.sizes ? shopSrcset(url, shaped ? opts.ratio : 0) : '';
+    var src = shaped ? cldWidth(url, 800, opts.ratio) : url;
     return '<span class="sp-img ' + (cls || '') + '">' + icon('i-sun', 'sp-img-ph') +
-      (url ? '<img data-sp-img src="' + esc(url) + '"' +
+      (url ? '<img data-sp-img src="' + esc(src) + '"' +
+        (shaped ? ' data-sp-raw="' + esc(url) + '"' : '') +
         (set ? ' srcset="' + esc(set) + '" sizes="' + esc(opts.sizes) + '"' : '') +
         ' alt="" decoding="async"' + (opts.eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' />' : '') + '</span>';
+  }
+  /** A photo that failed: a framed one falls back to the original, whole;
+      anything else gives way to the sun behind it. */
+  function spImgFail(img) {
+    var raw = img.getAttribute('data-sp-raw');
+    if (raw) {
+      img.removeAttribute('data-sp-raw');
+      img.removeAttribute('srcset');
+      img.classList.add('is-whole');
+      img.src = raw;
+      return;
+    }
+    img.remove();
   }
   /* Warm the first photos as soon as the product list is known (Home loads
      it for the store entry), so opening the store finds them in the cache.
      The same width the card will ask for, so the request is not wasted. */
   function warmShopPhotos(products) {
     var dpr = Math.min(3, window.devicePixelRatio || 1);
-    var need = Math.min(window.innerWidth || 390, 640) * dpr;
+    // A tile is half the screen (sizes in viewShop: 50vw, or 320px when wide).
+    var need = ((window.innerWidth || 390) >= 700 ? 320 : (window.innerWidth || 390) / 2) * dpr;
     var w = need <= 400 ? 400 : need <= 800 ? 800 : 1200;
-    (products || []).slice(0, 3).forEach(function (p) {
+    (products || []).slice(0, 4).forEach(function (p) {
       var u = p.images && p.images[0] && p.images[0].url;
       if (!u) return;
       var im = new Image();
       im.decoding = 'async';
-      im.src = CLD_W.test(u) ? cldWidth(u, w) : u;
+      im.src = CLD_W.test(u) ? cldWidth(u, w, 1) : u;
     });
   }
+  /* A product's photos are a little wider than tall, the same shape on the
+     app (app/(client)/shop/[slug].tsx); .sp-gal-img holds the box to it. */
+  var GAL_RATIO = 7 / 6;
   function shopAvail(a) {
     a = a || { state: 'in_stock' };
     var k = a.state === 'out_of_stock' ? 'is-out' : a.state === 'low' ? 'is-low' : 'is-in';
@@ -7120,8 +7152,9 @@
       (!s.open ? '<div class="sp-mast"><p class="sp-soon">Ordering opens soon. You can look around and fill your basket now.</p></div>' : '');
     if (!s.products && s.productsError) return h + errorBlock(s.productsError, 'data-sp-retry');
     if (!s.products) {
-      return h + '<div class="sp-list"><div class="skeleton skeleton-card sp-skel"></div>' +
-        '<div class="skeleton skeleton-card sp-skel"></div></div>';
+      return h + '<div class="sp-list">' + [0, 1, 2, 3].map(function () {
+        return '<div class="skeleton skeleton-card sp-skel"></div>';
+      }).join('') + '</div>';
     }
     if (!s.products.length) {
       return h + '<div class="empty"><div class="empty-title">Nothing on sale right now</div>' +
@@ -7131,7 +7164,7 @@
       return '<button class="sp-card" data-product="' + esc(p.slug) + '" aria-label="' +
           esc(p.name + ', ' + naira(p.priceNaira)) + '">' +
         shopImg(p.images && p.images[0] && p.images[0].url, 'sp-card-img',
-          { sizes: '(min-width: 700px) 640px, 100vw', eager: i === 0 }) +
+          { sizes: '(min-width: 700px) 320px, 50vw', eager: i < 2, ratio: 1 }) +
         '<span class="sp-card-b">' +
           '<span class="sp-card-n">' + esc(p.name) + '</span>' +
           (p.tagline ? '<span class="sp-card-t">' + esc(p.tagline) + '</span>' : '') +
@@ -7139,8 +7172,8 @@
             '<span class="sp-price">' + esc(naira(p.priceNaira)) + '</span>' +
             (p.compareAtNaira && p.compareAtNaira > p.priceNaira
               ? '<span class="sp-was">' + esc(naira(p.compareAtNaira)) + '</span>' : '') +
-            '<span class="sp-grow"></span>' + shopAvail(p.availability) +
           '</span>' +
+          shopAvail(p.availability) +
         '</span>' +
       '</button>';
     }).join('') + '</div>';
@@ -7178,7 +7211,7 @@
     var photos = (p.images && p.images.length) ? p.images : [{ url: '' }];
 
     h += '<div class="sp-gallery" data-sp-gallery>' + photos.map(function (ph, i) {
-      return shopImg(ph.url, 'sp-gal-img', { sizes: '(min-width: 700px) 640px, 100vw', eager: i === 0 });
+      return shopImg(ph.url, 'sp-gal-img', { sizes: '(min-width: 700px) 640px, 100vw', eager: i === 0, ratio: GAL_RATIO });
     }).join('') + '</div>';
     if (photos.length > 1) {
       h += '<div class="sp-dots">' + photos.map(function (_, i) {
@@ -7844,7 +7877,7 @@
     });
     document.addEventListener('keydown', onKey);
     root.querySelectorAll('img[data-sp-img]').forEach(function (im) {
-      im.addEventListener('error', function () { im.remove(); });
+      im.addEventListener('error', function () { spImgFail(im); });
       im.addEventListener('load', function () { im.classList.add('is-in'); });
       if (im.complete && im.naturalWidth) im.classList.add('is-in');
     });
@@ -8356,7 +8389,7 @@
     viewEl.querySelectorAll('img[data-sp-img]').forEach(function (img) {
       if (img.dataset.bound) return;
       img.dataset.bound = '1';
-      img.addEventListener('error', function () { img.remove(); });
+      img.addEventListener('error', function () { spImgFail(img); });
       img.addEventListener('load', function () { img.classList.add('is-in'); });
       if (img.complete && img.naturalWidth) img.classList.add('is-in');
     });

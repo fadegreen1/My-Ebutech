@@ -142,6 +142,16 @@
                  U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
                  U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+/* The store's typeface: a soft serif for a product's name and price, the
+   same Fraunces SemiBold the app sets them in (src/theme.ts fonts). One
+   weight, only on the store, so nothing else pays for it. It carries ₦. */
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/fraunces-600semibold.woff2') format('woff2');
+}
 
 /* ── Tokens ───────────────────────────────────────────────────────────────── */
 :root {
@@ -6949,6 +6959,9 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   opacity: 0; transition: opacity var(--motion-surface) var(--ease);
 }
 [data-portal] .sp-img img.is-in { opacity: 1; }
+/* The original photo, when the one framed on the product could not load:
+   all of it, on the panel, rather than a crop nobody chose. */
+[data-portal] .sp-img img.is-whole { object-fit: contain; }
 [data-portal] .sp-thumb { width: 72px; height: 72px; flex: 0 0 auto; border-radius: var(--radius-md); }
 /* ── AN ORDER: what was bought, on top, each a card into its product ───────
    (account-page.js viewOrder, the app's order screen). */
@@ -7013,24 +7026,46 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .sp-thumb.is-sm { width: 56px; height: 56px; }
 
 /* ── The catalogue ──────────────────────────────────────────────────────── */
-[data-portal] .sp-list { display: flex; flex-direction: column; gap: 16px; padding: 0 var(--sp-wrap-x); }
-[data-portal] .sp-skel { height: 300px; border-radius: var(--radius-lg); }
+/* TWO TILES A ROW, like every modern store (the app's shop/index.tsx): a
+   square photo framed on the product and the name under it, a shelf to look
+   along rather than one product filling the screen at a time. */
+[data-portal] .sp-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  padding: 0 var(--sp-wrap-x);
+}
+[data-portal] .sp-skel { height: auto; aspect-ratio: 3 / 4; border-radius: var(--radius-lg); }
 [data-portal] .sp-skel-hero { height: 320px; }
 [data-portal] .sp-card {
-  display: flex; flex-direction: column; width: 100%; padding: 10px;
+  display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 8px;
   background: var(--s-raised); border: 1px solid var(--e-line);
   border-radius: var(--radius-lg); box-shadow: var(--lift-raised);
   font-family: inherit; color: var(--text); text-align: left; cursor: pointer;
   transition: background var(--motion-control) var(--ease);
 }
 [data-portal] .sp-card:hover { background: var(--s-floating); }
-[data-portal] .sp-card-img { width: 100%; height: 210px; border-radius: var(--radius-md); }
-[data-portal] .sp-card-b { display: block; padding: 14px 6px 6px; }
-[data-portal] .sp-card-n { display: block; font-size: 18px; font-weight: 800; letter-spacing: -.015em; }
-[data-portal] .sp-card-t { display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.4; color: var(--n300); }
+[data-portal] .sp-card-img { width: 100%; aspect-ratio: 1; border-radius: var(--radius-md); }
+[data-portal] .sp-card-b { display: block; padding: 10px 4px 4px; }
+/* The store's typeface: Fraunces for what the product is called and what it
+   costs, the page's own font for everything that is not the product. */
+[data-portal] .sp-card-n {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-family: 'Fraunces', Georgia, serif; font-size: 15.5px; font-weight: 600; line-height: 1.3;
+  letter-spacing: -.005em;
+}
+[data-portal] .sp-card-t {
+  display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: var(--n300);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal] .sp-card .sp-price-row { flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 2px; margin-top: 8px; }
+[data-portal] .sp-card .sp-price { font-size: 17px; }
+[data-portal] .sp-card .sp-was { font-size: 12px; }
+[data-portal] .sp-card .sp-avail { display: flex; margin-top: 6px; font-size: 12px; }
 [data-portal] .sp-price-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 [data-portal] .sp-price-row.is-big { align-items: baseline; margin-top: 18px; }
-[data-portal] .sp-price { font-size: 20px; font-weight: 800; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+[data-portal] .sp-price {
+  font-family: 'Fraunces', Georgia, serif; font-size: 20px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 [data-portal] .sp-price-row.is-big .sp-price { font-size: 30px; letter-spacing: -.02em; }
 [data-portal] .sp-was { font-size: 14px; color: var(--n200); text-decoration: line-through; font-variant-numeric: tabular-nums; }
 [data-portal] .sp-price-row.is-big .sp-was { font-size: 16px; }
@@ -7050,7 +7085,8 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 [data-portal] .sp-gallery::-webkit-scrollbar { display: none; }
-[data-portal] .sp-gal-img { flex: 0 0 100%; height: min(86vw, 440px); scroll-snap-align: start; }
+/* The same shape the photo is framed to (GAL_RATIO), so it is never cut again. */
+[data-portal] .sp-gal-img { flex: 0 0 100%; aspect-ratio: 7 / 6; scroll-snap-align: start; }
 [data-portal] .sp-dots { display: flex; justify-content: center; gap: 6px; padding-top: 12px; }
 [data-portal] .sp-dot {
   width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--n100);
@@ -7058,7 +7094,10 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .sp-dot.is-on { width: 18px; background: var(--text); }
 [data-portal] .sp-body { padding: 22px var(--sp-wrap-x) 8px; }
-[data-portal] .sp-name { margin: 8px 0 0; font-size: 27px; font-weight: 800; letter-spacing: -.02em; line-height: 1.18; }
+[data-portal] .sp-name {
+  margin: 8px 0 0; font-family: 'Fraunces', Georgia, serif; font-size: 28px; font-weight: 600;
+  letter-spacing: -.01em; line-height: 1.18;
+}
 [data-portal] .sp-tagline { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: var(--n400); }
 [data-portal] .sp-avail-row { margin-top: 10px; }
 [data-portal] .sp-promises { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }

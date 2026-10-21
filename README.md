@@ -1911,7 +1911,9 @@ another, once per visit. `scripts/check-shop-public.js` proves the guest flow.
   EBUPAY with the PIN (`SHOP:<number>`). A wrong amount is refused and flagged;
   a late payment is honoured; opening an unpaid order asks Paystack directly.
 - **To put the solar tank on sale**: admin dashboard → Shop → Edit the draft,
-  set the price, add photographs (shrunk in the browser before upload), fill
+  set the price, add photographs (each opens in a **cropper** first, as on X:
+  drag, pinch or scroll to zoom, Square / Wide / Original; what uploads is the
+  framed part at up to 1600px, `cropPhoto` in `public/admin-dashboard.js`), fill
   in the description, highlights and specifications, set stock (blank = made
   to order), tick On sale.
 - **To start taking orders**: set `PAYSTACK_SECRET_KEY` on Render, register
@@ -1930,6 +1932,16 @@ words. `orderJourney` builds it from the order as the API already returns it
 (no API change), word for word the app's `src/orderJourney.ts`; the app repo's
 `scripts/check-order-journey.js` executes both and requires them equal. The
 account stub's `/__shop/delivered` moves the sample order to delivered.
+
+**Photos are framed on the product.** The store shows each photo cut to its
+box around its main subject (Cloudinary `c_fill,g_auto`, so a tank on a
+workbench arrives as the tank): a two-column grid of square tiles, and a
+7:6 gallery on a product. `shopImg(url, cls, { ratio })` in
+`public/account-page.js` builds those URLs; the app's `sizedPhoto` asks for
+the same ones. If a framed photo fails, the original is shown whole
+(`spImgFail`). Names and prices are set in **Fraunces** SemiBold
+(`public/fonts/fraunces-600semibold.woff2`, OFL), the app's store face too.
+The account stub's `/__shop/many` adds a delivered and a cancelled order.
 
 `node scripts/check-shop.js` runs the pricing, the lifecycle, the settlement
 and the rules with no database. The account stub serves the shop with two

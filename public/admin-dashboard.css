@@ -1998,3 +1998,56 @@ body.role-subadmin .subadmin-note {
   .sup-back { display: inline-flex; align-items: center; justify-content: center; }
   .sup-msg { max-width: 88%; }
 }
+
+/* ── Product photo cropper (admin-dashboard.js cropPhoto) ─────────────────
+   Dark on both themes, as every photo editor is: the photo is what is being
+   judged, and a light frame around it changes how it reads. Above the
+   product modal it was opened from. */
+.crop-overlay { z-index: 260; padding: 0; background: rgba(0,0,0,0.82); }
+.crop-sheet {
+  width: 100%; max-width: 620px; max-height: 100vh; display: flex; flex-direction: column;
+  background: #0e0e10; color: #f2f2f4; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 40px 90px -24px rgba(0,0,0,0.8);
+}
+@media (max-width: 640px) { .crop-sheet { height: 100%; border-radius: 0; } }
+.crop-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.crop-head h3 { flex: 1; font-size: 16px; font-weight: 800; text-align: center; color: #f2f2f4; }
+.crop-x {
+  width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent;
+  color: #f2f2f4; font-size: 26px; line-height: 1; cursor: pointer;
+}
+.crop-x:hover { background: rgba(255,255,255,0.08); }
+.crop-apply {
+  min-height: 36px; padding: 0 18px; border: 0; border-radius: 999px;
+  background: #f2f2f4; color: #0e0e10; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer;
+}
+.crop-apply:hover { background: #ffffff; }
+.crop-stage {
+  position: relative; flex: 1 1 auto; height: min(62vh, 460px); min-height: 260px;
+  overflow: hidden; background: #000; touch-action: none; cursor: grab; outline: none;
+  user-select: none; -webkit-user-select: none;
+}
+@media (max-width: 640px) { .crop-stage { height: auto; } }
+.crop-stage:active { cursor: grabbing; }
+.crop-stage img { position: absolute; max-width: none; pointer-events: none; }
+/* The frame: everything outside it dimmed, a thin edge, and the thirds. */
+.crop-frame {
+  position: absolute; pointer-events: none; border-radius: 2px;
+  box-shadow: 0 0 0 9999px rgba(0,0,0,0.6), inset 0 0 0 1.5px rgba(255,255,255,0.9);
+}
+.crop-frame i { position: absolute; background: rgba(255,255,255,0.28); }
+.crop-frame i:nth-child(1) { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.crop-frame i:nth-child(2) { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+.crop-frame i:nth-child(3) { top: 33.333%; left: 0; right: 0; height: 1px; }
+.crop-frame i:nth-child(4) { top: 66.666%; left: 0; right: 0; height: 1px; }
+.crop-stage:focus-visible .crop-frame { box-shadow: 0 0 0 9999px rgba(0,0,0,0.6), inset 0 0 0 2px #F5A623; }
+.crop-tools { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.crop-aspects { display: flex; justify-content: center; gap: 8px; }
+.crop-aspects button {
+  min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: rgba(255,255,255,0.08); color: #c9c9d1; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+}
+.crop-aspects button.is-on { background: #f2f2f4; color: #0e0e10; }
+.crop-zoom { display: flex; align-items: center; gap: 12px; color: #c9c9d1; font-size: 18px; font-weight: 700; }
+.crop-zoom input { flex: 1; accent-color: #F5A623; }
+.crop-hint { margin: 0; text-align: center; font-size: 12.5px; color: #8e8e98; }

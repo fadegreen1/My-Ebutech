@@ -320,6 +320,7 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .chat-attach:focus-within', 'keyboard focus on the +'],
   ['[data-portal] .chat-empty', 'only when a filter or a search matches nothing'],
   ['[data-portal] .chat-preview svg', 'only when the last message was a photo with no caption'],
+  ['[data-portal] .sp-img img.is-whole', 'only when a photo framed on the product fails to load (spImgFail)'],
 
   // Variants no current screen uses, kept because the vocabulary is shared
   // with the app and the next screen to need one should not reinvent it.

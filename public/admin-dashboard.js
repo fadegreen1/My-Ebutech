@@ -2432,7 +2432,9 @@ document.querySelectorAll('[data-close="professionModal"]').forEach(b =>
 // ═══════════════════════════════════════════════════════════════
 // MODAL UTILS
 // ═══════════════════════════════════════════════════════════════
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+// Tolerates an id with no modal on the page (groupModal has none), which made
+// every Escape press throw before it reached the modals listed after it.
+function closeModal(id) { document.getElementById(id)?.classList.remove('open'); }
 
 function closeModalOn(modalId, btnIds) {
   btnIds.forEach(id => {
@@ -3763,7 +3765,7 @@ function renderProductPhotos() {
   PF('pPhotoInput').disabled = !ed.id || ed.images.length >= 8;
   PF('pPhotoNote').textContent = !ed.id
     ? 'Save the product first, then add its photographs.'
-    : 'Photos are resized in your browser before they upload, so a large phone picture goes up quickly.';
+    : 'Each photo opens to crop before it uploads, and is resized in your browser so it goes up quickly.';
   wrap.innerHTML = ed.images.map((im, i) => `
     <div class="shop-photo">
       <img src="${esc(im.thumb || im.url)}" alt="" />
@@ -3824,6 +3826,242 @@ function compressImage(file, maxEdge = 1600, quality = 0.85) {
   });
 }
 
+/* ── CROP BEFORE IT GOES UP, the way X does ───────────────────────────────
+   Each chosen photo opens in a cropper: a frame of the chosen shape over the
+   photo, which is dragged to place and pinched, scrolled or slid to zoom.
+   Square is the default because that is the store's tile. What leaves the
+   browser is the framed part only, at most 1600px on its long edge.
+   The store ALSO frames every photo on the product when it shows it
+   (Cloudinary g_auto, account-page.js shopImg and the app's sizedPhoto), so
+   a photo uploaded as it is still arrives centred on the product. This is
+   for when the admin wants to choose the framing themselves. */
+const CROP_ASPECTS = [
+  { key: '1', label: 'Square', ratio: 1 },
+  { key: '4/3', label: 'Wide', ratio: 4 / 3 },
+  { key: 'orig', label: 'Original', ratio: 0 },
+];
+const CROP_MAX_EDGE = 1600;
+const CROP_MAX_ZOOM = 4;
+
+function cropModal() {
+  let el = document.getElementById('cropModal');
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'modal-overlay crop-overlay';
+  el.id = 'cropModal';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-labelledby', 'cropTitle');
+  el.innerHTML = `
+    <div class="crop-sheet">
+      <div class="crop-head">
+        <button type="button" class="crop-x" data-crop="cancel" aria-label="Cancel">&times;</button>
+        <h3 id="cropTitle">Crop photo</h3>
+        <button type="button" class="crop-apply" data-crop="apply">Apply</button>
+      </div>
+      <div class="crop-stage" id="cropStage" tabindex="0" aria-label="Drag to move the photo. Arrow keys move it, plus and minus zoom.">
+        <img id="cropImg" alt="" draggable="false" />
+        <div class="crop-frame" id="cropFrame"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="crop-tools">
+        <div class="crop-aspects" role="radiogroup" aria-label="Shape">
+          ${CROP_ASPECTS.map((a) => `<button type="button" role="radio" data-aspect="${a.key}">${a.label}</button>`).join('')}
+        </div>
+        <label class="crop-zoom">
+          <span aria-hidden="true">&minus;</span>
+          <input type="range" id="cropZoom" min="1" max="${CROP_MAX_ZOOM}" step="0.01" value="1" aria-label="Zoom" />
+          <span aria-hidden="true">+</span>
+        </label>
+        <p class="crop-hint">Drag to frame the product. The store also centres each photo on the product by itself.</p>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  return el;
+}
+
+/** Opens the cropper on one file. Resolves with the framed photo as a File,
+    `null` to stop (Cancel), or the original file if the browser cannot draw
+    it (an iPhone HEIC in some browsers): it then goes up as it was. */
+function cropPhoto(file, n, of) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const probe = new Image();
+    probe.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    probe.onload = () => run(probe.naturalWidth, probe.naturalHeight);
+    probe.src = url;
+
+    function run(iw, ih) {
+      const modal = cropModal();
+      const stage = modal.querySelector('#cropStage');
+      const img = modal.querySelector('#cropImg');
+      const frame = modal.querySelector('#cropFrame');
+      const zoomIn = modal.querySelector('#cropZoom');
+      modal.querySelector('#cropTitle').textContent = of > 1 ? `Crop photo ${n} of ${of}` : 'Crop photo';
+      img.src = url;
+
+      // View state: the frame (stage px), the zoom, and the photo's centre
+      // offset from the frame's centre (stage px).
+      let aspect = CROP_ASPECTS[0];
+      let fw = 0; let fh = 0; let fx = 0; let fy = 0;
+      let zoom = 1; let ox = 0; let oy = 0;
+      const base = () => Math.max(fw / iw, fh / ih); // the photo just covers the frame
+      const scale = () => base() * zoom;
+
+      function clamp() {
+        const s = scale();
+        const mx = Math.max(0, (iw * s - fw) / 2);
+        const my = Math.max(0, (ih * s - fh) / 2);
+        ox = Math.min(mx, Math.max(-mx, ox));
+        oy = Math.min(my, Math.max(-my, oy));
+      }
+      function layoutFrame() {
+        const sw = stage.clientWidth; const sh = stage.clientHeight;
+        const pad = 20;
+        const r = aspect.ratio || iw / ih;
+        fw = Math.min(sw - pad * 2, (sh - pad * 2) * r);
+        fh = fw / r;
+        fx = (sw - fw) / 2; fy = (sh - fh) / 2;
+        Object.assign(frame.style, { left: `${fx}px`, top: `${fy}px`, width: `${fw}px`, height: `${fh}px` });
+        modal.querySelectorAll('[data-aspect]').forEach((b) => {
+          const on = b.dataset.aspect === aspect.key;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+      }
+      function paint() {
+        clamp();
+        const s = scale();
+        const w = iw * s; const h = ih * s;
+        Object.assign(img.style, {
+          width: `${w}px`, height: `${h}px`,
+          left: `${fx + fw / 2 - w / 2 + ox}px`, top: `${fy + fh / 2 - h / 2 + oy}px`,
+        });
+        zoomIn.value = String(zoom);
+      }
+      function setZoom(z, cx, cy) {
+        // Zoom about a point (the pinch or the pointer), so it stays put.
+        const before = scale();
+        zoom = Math.min(CROP_MAX_ZOOM, Math.max(1, z));
+        const k = scale() / before;
+        const px = (cx === undefined ? fx + fw / 2 : cx) - (fx + fw / 2);
+        const py = (cy === undefined ? fy + fh / 2 : cy) - (fy + fh / 2);
+        ox = px - (px - ox) * k;
+        oy = py - (py - oy) * k;
+        paint();
+      }
+
+      // Drag with one finger or the mouse, pinch with two.
+      const pts = new Map();
+      let pinch = null;
+      const local = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      function down(e) {
+        stage.setPointerCapture(e.pointerId);
+        pts.set(e.pointerId, local(e));
+        if (pts.size === 2) {
+          const [a, b] = [...pts.values()];
+          pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom };
+        }
+      }
+      function move(e) {
+        if (!pts.has(e.pointerId)) return;
+        const prev = pts.get(e.pointerId);
+        const now = local(e);
+        pts.set(e.pointerId, now);
+        if (pts.size >= 2 && pinch) {
+          const [a, b] = [...pts.values()];
+          setZoom(pinch.z * (Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, pinch.d)), (a.x + b.x) / 2, (a.y + b.y) / 2);
+        } else if (pts.size === 1) {
+          ox += now.x - prev.x; oy += now.y - prev.y;
+          paint();
+        }
+      }
+      function up(e) { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; }
+      function wheel(e) {
+        e.preventDefault();
+        const p = local(e);
+        setZoom(zoom * Math.exp(-e.deltaY / 400), p.x, p.y);
+      }
+      function key(e) {
+        // Only the cropper closes: the product form under it stays open.
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); return; }
+        if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); finish(output()); return; }
+        if (e.target !== stage) return;
+        const step = e.shiftKey ? 40 : 10;
+        const moves = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+        if (moves[e.key]) { e.preventDefault(); ox += moves[e.key][0]; oy += moves[e.key][1]; paint(); }
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); setZoom(zoom * 1.1); }
+        if (e.key === '-') { e.preventDefault(); setZoom(zoom / 1.1); }
+      }
+      function click(e) {
+        const a = e.target.closest('[data-aspect]');
+        if (a) {
+          aspect = CROP_ASPECTS.find((x) => x.key === a.dataset.aspect) || aspect;
+          zoom = 1; ox = 0; oy = 0;
+          layoutFrame(); paint();
+          return;
+        }
+        const act = e.target.closest('[data-crop]');
+        if (act) finish(act.dataset.crop === 'apply' ? output() : null);
+      }
+      const onZoom = () => setZoom(Number(zoomIn.value));
+      const onResize = () => { layoutFrame(); paint(); };
+
+      /** The framed part, drawn at up to CROP_MAX_EDGE. PNG stays PNG so a
+          cut-out product keeps its clear background; everything else is JPEG. */
+      function output() {
+        const s = scale();
+        const w = iw * s; const h = ih * s;
+        const left = fx + fw / 2 - w / 2 + ox;
+        const top = fy + fh / 2 - h / 2 + oy;
+        const sx = Math.max(0, (fx - left) / s);
+        const sy = Math.max(0, (fy - top) / s);
+        const sWidth = Math.min(iw - sx, fw / s);
+        const sHeight = Math.min(ih - sy, fh / s);
+        const k = Math.min(1, CROP_MAX_EDGE / Math.max(sWidth, sHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(sWidth * k));
+        c.height = Math.max(1, Math.round(sHeight * k));
+        const g = c.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(probe, sx, sy, sWidth, sHeight, 0, 0, c.width, c.height);
+        const png = file.type === 'image/png';
+        return new Promise((done) => c.toBlob((blob) => {
+          if (!blob) return done(file);
+          const name = file.name.replace(/\.\w+$/, '') + (png ? '.png' : '.jpg');
+          done(new File([blob], name, { type: png ? 'image/png' : 'image/jpeg' }));
+        }, png ? 'image/png' : 'image/jpeg', 0.88));
+      }
+
+      function finish(result) {
+        stage.removeEventListener('pointerdown', down);
+        stage.removeEventListener('pointermove', move);
+        stage.removeEventListener('pointerup', up);
+        stage.removeEventListener('pointercancel', up);
+        stage.removeEventListener('wheel', wheel);
+        modal.removeEventListener('keydown', key);
+        modal.removeEventListener('click', click);
+        zoomIn.removeEventListener('input', onZoom);
+        window.removeEventListener('resize', onResize);
+        modal.classList.remove('open');
+        Promise.resolve(result).then((r) => { URL.revokeObjectURL(url); resolve(r); });
+      }
+
+      stage.addEventListener('pointerdown', down);
+      stage.addEventListener('pointermove', move);
+      stage.addEventListener('pointerup', up);
+      stage.addEventListener('pointercancel', up);
+      stage.addEventListener('wheel', wheel, { passive: false });
+      modal.addEventListener('keydown', key);
+      modal.addEventListener('click', click);
+      zoomIn.addEventListener('input', onZoom);
+      window.addEventListener('resize', onResize);
+      modal.classList.add('open');
+      layoutFrame(); paint();
+      stage.focus({ preventScroll: true });
+    }
+  });
+}
+
 PF('pPhotoInput')?.addEventListener('change', async (e) => {
   const ed = state.shop.editing;
   const input = e.target;
@@ -3831,10 +4069,20 @@ PF('pPhotoInput')?.addEventListener('change', async (e) => {
   input.value = '';
   if (!ed || !ed.id || !files.length) return;
   input.disabled = true;
-  PF('pPhotoNote').textContent = `Preparing ${files.length} photograph${files.length === 1 ? '' : 's'}…`;
   try {
-    // Shrunk side by side; uploaded one after another so they keep the order chosen.
-    const ready = await Promise.all(files.map((f) => compressImage(f)));
+    // Cropped one at a time, in the order chosen. Cancel stops there: the
+    // ones already framed still go up, the rest do not.
+    const framed = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const f = await cropPhoto(files[i], i + 1, files.length);
+      if (!f) break;
+      // A framed photo is already sized; one the browser could not draw
+      // goes through the old shrink, which hands it back as it was.
+      framed.push(f === files[i] ? await compressImage(f) : f);
+    }
+    if (!framed.length) return;
+    // Uploaded one after another so they keep the order chosen.
+    const ready = framed;
     for (let i = 0; i < ready.length; i += 1) {
       PF('pPhotoNote').textContent = `Uploading ${i + 1} of ${ready.length}…`;
       const fd = new FormData();
