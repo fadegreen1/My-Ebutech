@@ -333,9 +333,39 @@
    * behind is deliberate, and the alternative is text sliding under a bar that
    * is about to come back.
    */
+  /**
+   * THE LENS UNDER THE CHOSEN TAB, the app's (src/components/TabBar.tsx): one
+   * soft gold pill that slides from tab to tab when the choice changes. It
+   * follows `aria-selected`, which both portals already set, so neither page
+   * has to know it exists. It moves with `transform` and `width` only (the
+   * spring is in portal.css), which the compositor runs at the screen's frame
+   * rate. The first placement does not slide: it simply is there.
+   */
+  function tabLens(tabs) {
+    if (!tabs || tabs.querySelector('.tab-lens')) return;
+    var lens = document.createElement('span');
+    lens.className = 'tab-lens';
+    lens.setAttribute('aria-hidden', 'true');
+    tabs.insertBefore(lens, tabs.firstChild);
+    function place() {
+      var on = tabs.querySelector('.tab[aria-selected="true"]');
+      if (!on || on.hidden || !on.offsetWidth) { lens.classList.remove('is-on'); return; }
+      lens.style.width = on.offsetWidth + 'px';
+      lens.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+      lens.classList.add('is-on');
+    }
+    place();
+    // Only once it has a place does it start to slide between places.
+    requestAnimationFrame(function () { requestAnimationFrame(function () { lens.classList.add('is-ready'); }); });
+    new MutationObserver(place).observe(tabs, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'hidden'] });
+    window.addEventListener('resize', place);
+  }
+
   function autoHideTabs() {
     var tabs = document.querySelector('.tabs');
     if (!tabs) return;
+    // Both portals start the bar here, so the lens starts with it.
+    tabLens(tabs);
 
     /** Consistent movement in one direction before the bar reacts, in px. */
     var THRESHOLD = 12;

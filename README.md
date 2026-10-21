@@ -1925,6 +1925,10 @@ another, once per visit. `scripts/check-shop-public.js` proves the guest flow.
 - Every order move is recorded with who made it; a paid order also emails
   `ADMIN_EMAIL`.
 
+**The bottom bar** on a phone is a floating frosted capsule with a gold lens
+that slides to the chosen tab, in both portals (`tabLens` in
+`public/portal-chrome.js`), as the app's bar. No line over the chosen tab.
+
 **My orders** (`viewOrders`) is an order history like the app's: newest
 first by month, two-line rows with a status word (Payment due, Paid,
 Processing, Shipped, Completed, Cancelled).

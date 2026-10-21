@@ -4817,6 +4817,17 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-48 — The bottom bar is a floating capsule with a sliding gold lens ✅ BUILT (website + app)
+
+No API change. On a phone both web portals (account and worker) draw the
+bottom bar as the app's `src/components/TabBar.tsx` does: a floating frosted
+capsule with a soft gold lens that slides to the chosen tab
+(`tabLens` in `public/portal-chrome.js`, styles under "The tab bar" in
+`public/portal.css`). The gold line over the chosen tab is gone, on the
+desktop rail too (the chosen row takes the lens's gold ground). On a phone
+`--nav-h` is the capsule's whole footprint (80px), so everything that clears
+the bar by it still does.
+
 ## NEW-47 — My orders is an order history; the store is set in Manrope ✅ BUILT (website + app)
 
 No API change. The website's `#/orders` (`viewOrders`) and the app's

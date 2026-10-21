@@ -2486,8 +2486,12 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 /* ── The tab bar ───────────────────────────────────────────────────────────
-   FLUSH TO THE BOTTOM EDGE and separated by a rule, not floating on a
-   rounded raft. A floating bar is a card, and rule 2 has no cards. */
+   A FLOATING CAPSULE ON A PHONE, the app's (src/components/TabBar.tsx): the
+   owner called the full-width strip with a gold line over the chosen tab
+   generic. The capsule is frosted glass here for real (the page scrolls
+   under it and backdrop-filter blurs it), and the chosen tab sits on a soft
+   gold LENS that slides between tabs (tabLens in portal-chrome.js). On a
+   desk the bar is still the left rail, below. */
 [data-portal] .tabs {
   left: 0; right: 0; bottom: 0;
   /* THE FLAT SYSTEM TURNED THE BLUR OFF HERE and painted the bar in the
@@ -2514,11 +2518,62 @@ button.pill:hover { border-color: var(--gold-line); }
    it means nothing when a job actually is live. */
 [data-portal] .tab[aria-selected="true"] { color: var(--text); }
 [data-portal] .tab[aria-selected="true"] svg { stroke-width: 2.1; }
-/* The marker is a 2px gold rule ON the section rule, at the top of the tab —
-   the same construction the current row of the status record uses. */
-[data-portal] .tab[aria-selected="true"]::before {
-  content: ""; position: absolute; top: -2px; left: 0; right: 0;
-  height: 2px; background: var(--gold-fill);
+@media (max-width: 899px) {
+  /* The bar's whole footprint, capsule and the gap under it, so everything
+     that keeps clear of the bar by `--nav-h` (the page's bottom padding, the
+     chat composer, the store's My orders) keeps clear of the capsule. */
+  :root[data-portal] { --nav-h: 80px; }
+  [data-portal] .tabs {
+    left: 14px; right: 14px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    height: 64px; padding: 6px;
+    border-radius: var(--radius-pill);
+    /* A fine light rim: the edge of the glass, not a rule. */
+    border: 1px solid var(--hair);
+    /* Frosted harder than a flat bar: a capsule sits over the middle of a
+       card, not a margin, and its five words must read over anything. */
+    background: var(--s-overlay);
+    backdrop-filter: saturate(180%) blur(var(--blur-overlay));
+    -webkit-backdrop-filter: saturate(180%) blur(var(--blur-overlay));
+  }
+  /* Off the bottom with its gap, not just its height. */
+  body.tabs-hidden .tabs { transform: translateY(calc(100% + 24px)); }
+  [data-portal] .tab {
+    position: relative; z-index: 1; border-radius: var(--radius-pill);
+    font-size: 10.5px; font-weight: 700; letter-spacing: .01em; text-transform: none;
+    gap: 3px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* The press sinks the glyph a touch and lets it spring back. */
+  [data-portal] .tab svg { transition: transform var(--motion-control) cubic-bezier(.34, 1.4, .64, 1); }
+  [data-portal] .tab:active svg { transform: scale(.88); transition-duration: var(--motion-tap); }
+  /* Chosen: gold, as the app's bar, and the glyph springs as the lens lands. */
+  [data-portal] .tab[aria-selected="true"] { color: var(--gold); }
+  [data-portal] .tab[aria-selected="true"] svg { animation: tab-land var(--motion-screen) cubic-bezier(.34, 1.5, .64, 1); }
+  [data-portal] .tab-lens {
+    position: absolute; top: 6px; bottom: 6px; left: 0; z-index: 0;
+    border-radius: var(--radius-pill); background: var(--gold-soft);
+    pointer-events: none; opacity: 0;
+  }
+  [data-portal] .tab-lens.is-on { opacity: 1; }
+  /* The slide: a spring's overshoot and settle, on transform and width only,
+     which the compositor runs at the screen's own frame rate. */
+  [data-portal] .tab-lens.is-ready {
+    transition: transform var(--motion-screen) cubic-bezier(.32, 1.25, .5, 1), width var(--motion-screen) cubic-bezier(.32, 1.25, .5, 1);
+  }
+}
+/* A browser that cannot frost: the capsule is solid rather than see-through. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (max-width: 899px) { [data-portal] .tabs { background: var(--bg); } }
+}
+@keyframes tab-land {
+  0% { transform: scale(.8); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+@media (max-width: 899px) and (prefers-reduced-motion: reduce) {
+  [data-portal] .tab-lens.is-ready { transition: none; }
+  [data-portal] .tab[aria-selected="true"] svg { animation: none; }
 }
 [data-portal] .tab-badge {
   background: var(--gold-fill); color: var(--on-gold);
@@ -4879,13 +4934,12 @@ button.pill:hover { border-color: var(--gold-line); }
   /* Rule 4 again: the tab you are on is neither live nor owed. Weight and a
      lit edge say "here"; the shared layer's gold fill and gold ink would
      spend the accent on navigation. */
+  /* No line on the rail either: the chosen row takes the lens's soft gold
+     ground, the same mark the phone's bar slides. */
   [data-portal] .tab[aria-selected="true"] {
-    background: var(--fill-2); color: var(--text);
+    background: var(--gold-soft); color: var(--gold);
   }
-  /* The marker moves to the leading edge, where a vertical list reads it. */
-  [data-portal] .tab[aria-selected="true"]::before {
-    top: 0; bottom: 0; left: 0; right: auto; width: 2px; height: auto;
-  }
+  [data-portal] .tab-lens { display: none; }
   [data-portal] .rail-toggle {
     border-radius: var(--radius-sm); border: 1px solid var(--rule); color: var(--n300);
   }
