@@ -2284,11 +2284,12 @@ used to find out who has one.
 
 | Method | URL | Description |
 |---|---|---|
-| PATCH | `/me` | Name, phone, place |
-| POST | `/me/photo` | Avatar (multipart) |
+| PATCH | `/me` | Name, phone, email. A new email clears the verified mark and mails a code to it (NEW-49) |
+| POST | `/me/photo` | Avatar (multipart, kept at 640px). The views carry `avatarThumbUrl` / `avatarFullUrl` |
+| GET | `/me/summary` | `{ bookings, orders }` as counts, for the profile header |
 | PATCH | `/me/notifications` | What they want to be told about |
 | DELETE | `/me` | Delete the account — **this path is fixed**, Apple requires it |
-| POST | `/auth/verify-email/request` ⚖︎ · `/confirm` · GET `/link` | Email verification |
+| POST | `/auth/verify-email/request` ⚖︎ · `/confirm` · GET `/link` | Email verification. The link is bound to the address it was mailed to |
 | POST | `/addresses` · DELETE `/addresses/:id` · PATCH `/addresses/:id/default` | Saved addresses |
 | POST | `/devices` · DELETE `/devices` (or `/devices/:token`) | Push tokens. The token goes in the BODY — URLs end up in access logs |
 

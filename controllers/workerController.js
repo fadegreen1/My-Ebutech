@@ -235,6 +235,18 @@ exports.updateWorker = async (req, res, next) => {
     if (phone !== undefined) updateFields.phone = phone;
     if (email !== undefined) updateFields.email = email;
     if (state !== undefined) updateFields.state = state;
+    /* A NEW ADDRESS IS AN UNVERIFIED ADDRESS. The worker proved control of
+       the old inbox; that says nothing about the one typed in here, and the
+       app's worker section is unlocked by exactly this mark. Only a real
+       change clears it: the edit form sends the email back unchanged on every
+       save. */
+    if (email !== undefined) {
+      const current = await Worker.findById(req.params.id).select('email').lean();
+      const next_ = String(email || '').trim().toLowerCase();
+      if (current && next_ !== String(current.email || '').trim().toLowerCase()) {
+        updateFields.emailVerifiedAt = null;
+      }
+    }
     if (profession !== undefined) updateFields.profession = profession;
     // Only touched when the request carried it, so a partial PATCH — the
     // activate/deactivate toggle, say — cannot silently wipe a worker's

@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const { photoUrls } = require('../utils/cloudinary');
 const baseUrl = require('../utils/baseUrl');
 const crypto = require('crypto');
 const { hashToken, provisionWorkerLogin } = require('../utils/workerCredentials');
@@ -443,6 +444,9 @@ exports.login = async (req, res, next) => {
 // One shape for "who am I", used by getMe and after a photo change so the app
 // never has to guess what changed.
 function workerView(w) {
+  // The circle and the viewer each get the size they draw (utils/cloudinary
+  // photoUrls). `photoUrl` stays the stored value, for older app builds.
+  const photo = photoUrls(w.photoUrl, 160);
   return {
     id: w._id,
     fullName: w.fullName,
@@ -457,6 +461,8 @@ function workerView(w) {
     phone: w.phone,
     verificationCode: w.verificationCode,
     photoUrl: w.photoUrl || null,
+    photoThumbUrl: photo.thumb,
+    photoFullUrl: photo.full,
     rating: w.rating,
     jobsCompleted: w.jobsCompleted,
     emailVerified: !!w.emailVerifiedAt,

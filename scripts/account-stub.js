@@ -26,14 +26,18 @@ app.use(express.static(path.join(ROOT, 'public')));
 // A stand-in portrait. Not a flat block: the live card puts this on a dark
 // surface next to gold, and a solid primary-blue square made every screenshot
 // look broken when the photo path was in fact working.
-const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+/* BASE64, not `utf8,` + encodeURIComponent: react-native-web re-encodes an
+   SVG data URI written that way (resolveAssetUri), the doubled encoding does
+   not decode, and every app render showed an empty circle where the photo
+   was. A browser takes either. */
+const PHOTO = 'data:image/svg+xml;base64,' + Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">'
   + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
   + '<stop offset="0" stop-color="#5B6B7C"/><stop offset="1" stop-color="#33404D"/>'
   + '</linearGradient></defs>'
   + '<rect width="96" height="96" fill="url(#g)"/>'
   + '<circle cx="48" cy="38" r="16" fill="#8E9AA6"/>'
-  + '<path d="M16 96c0-18 14-30 32-30s32 12 32 30z" fill="#8E9AA6"/></svg>');
+  + '<path d="M16 96c0-18 14-30 32-30s32 12 32 30z" fill="#8E9AA6"/></svg>').toString('base64');
 // A URL that will never load, to prove a broken photo falls back to initials.
 const BROKEN = '/__no-such-photo.jpg';
 const CHAT_PHOTO = 'data:image/svg+xml;base64,' + Buffer.from(
@@ -1649,8 +1653,27 @@ app.post('/api/client/auth/verify-email/request', (q, r) =>
   r.json({ status: 'success', message: 'If that address needs verifying, a link is on its way.' }));
 app.post('/api/client/auth/logout', (q, r) => r.json({ status: 'success' }));
 app.delete('/api/client/me', (q, r) => r.json({ status: 'success' }));
-app.post('/api/client/me/photo', (q, r) =>
-  r.json({ status: 'success', data: { client: Object.assign({}, CLIENT, { avatarUrl: PHOTO }) } }));
+/* The photo is parsed and REMEMBERED (GET /__profile/last-upload), so
+   scripts/check-profile-photo.js can see what the page really sent: its type,
+   its size and its first bytes. */
+let LAST_UPLOAD = null;
+app.post('/api/client/me/photo', chatPhotoParse, (q, r) => {
+  const f = q.file;
+  LAST_UPLOAD = f ? { mimetype: f.mimetype, size: f.size, name: f.originalname, head: f.buffer.toString('base64') } : null;
+  Object.assign(CLIENT, { avatarUrl: PHOTO, avatarThumbUrl: PHOTO, avatarFullUrl: PHOTO });
+  r.json({ status: 'success', data: { client: Object.assign({}, CLIENT) } });
+});
+app.get('/__profile/last-upload', (q, r) => r.json({ status: 'success', data: LAST_UPLOAD }));
+/* The profile header's figures (controllers/clientController.js mySummary). */
+app.get('/api/client/me/summary', (q, r) =>
+  r.json({ status: 'success', data: { bookings: 12, orders: 3 } }));
+/* A profile with a photo, or without: GET /__profile/photo/1 or /0. */
+app.get('/__profile/photo/:on', (q, r) => {
+  const on = q.params.on === '1';
+  Object.assign(CLIENT, { avatarUrl: on ? PHOTO : null, avatarThumbUrl: on ? PHOTO : null, avatarFullUrl: on ? PHOTO : null });
+  LAST_UPLOAD = null;   // and forget the last upload, so a check sees only its own
+  r.json({ status: 'success', data: { photo: on } });
+});
 app.post('/api/client/devices', (q, r) => r.json({ status: 'success' }));
 app.delete('/api/client/devices/:token', (q, r) => r.json({ status: 'success' }));
 

@@ -654,6 +654,7 @@
     photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/></g></svg>',
     search: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></g></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>',
+    camera: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></g></svg>',
   };
 
   /* ── The EBUCHAT inbox ────────────────────────────────────────────────────
@@ -855,6 +856,293 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-photo-full]');
     if (b) { e.preventDefault(); openPhoto(b.getAttribute('data-photo-full')); }
+  });
+
+  /* ══ THE PROFILE ═════════════════════════════════════════════════════════
+     The same profile as the app's (src/components/ProfilePhoto.tsx), for the
+     customer account and the worker portal alike: a cover, the face large and
+     centred over its edge, the name with its seal, then the figures. Tap the
+     face and it grows out of its circle into the photo; change it from the
+     camera badge or from the viewer.
+
+     THE PHOTO IS MADE SMALL BEFORE IT LEAVES. A phone photo is 3 to 12MB; the
+     server refuses anything over 5MB and keeps 640px of what it does take.
+     So the browser crops it to a centred square (a profile photo is drawn in
+     a circle everywhere) and re-encodes it as a 640px JPEG at 60%: tens of
+     KB, seconds on a weak signal, and the same picture the server keeps. A
+     JPEG every time, so an iPhone's HEIC (which Safari hands over as one it
+     can decode) never reaches a server that would refuse it. */
+  var AVATAR_EDGE = 640;
+  function shrinkAvatar(file) {
+    return new Promise(function (resolve) {
+      if (!file || !window.URL || !URL.createObjectURL) { resolve(null); return; }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth, h = img.naturalHeight;
+          var side = Math.min(w, h);
+          var out = Math.min(AVATAR_EDGE, side);
+          var c = document.createElement('canvas');
+          c.width = out; c.height = out;
+          c.getContext('2d').drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, out, out);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (b) { resolve(b || null); }, 'image/jpeg', 0.6);
+        } catch (e) { URL.revokeObjectURL(url); resolve(null); }
+      };
+      // A format this browser cannot open (HEIC on a desktop): said, not sent.
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    });
+  }
+
+  /* Sends one photo, with progress. XHR rather than fetch for the progress
+     event, which is what fills the ring round the face while it goes up. The
+     error is always a sentence: a dropped connection says so, and a server
+     answer that is not JSON (a proxy's error page) never surfaces as a JSON
+     parse error, which is what the worker portal used to show. */
+  function sendPhoto(o) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      var fd = new FormData();
+      fd.append('photo', o.blob, 'photo.jpg');
+      xhr.open('POST', o.url);
+      xhr.withCredentials = true;
+      Object.keys(o.headers || {}).forEach(function (k) { xhr.setRequestHeader(k, o.headers[k]); });
+      xhr.timeout = 60000;
+      if (o.onProgress && xhr.upload) {
+        xhr.upload.onprogress = function (e) {
+          if (e.lengthComputable && e.total) o.onProgress(Math.min(1, e.loaded / e.total));
+        };
+      }
+      xhr.onload = function () {
+        var d = null;
+        try { d = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch (e) { d = null; }
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(d || {}); return; }
+        var err = new Error((d && d.message) || 'Could not update your photo. Please try again.');
+        err.status = xhr.status;
+        reject(err);
+      };
+      xhr.onerror = function () { reject(new Error('No connection. Check your internet and try again.')); };
+      xhr.ontimeout = function () { reject(new Error('The upload took too long. Please try again.')); };
+      xhr.send(fd);
+    });
+  }
+
+  /**
+   * The header. `o`:
+   *   name, sub, credential   the lines under the face
+   *   thumb, full             the photo at both sizes (NEW-49); either may be null
+   *   preview                 the chosen file, shown while it uploads
+   *   progress                0..1 while sending, null otherwise
+   *   verified, verifiedLabel, verifiedNote
+   *   editable                the camera badge (and "Change photo" in the viewer)
+   *   figures                 [{ v, l, small }]
+   *   extra                   HTML under the lines (a verify chip, skills)
+   */
+  /* The face alone: the circle, the ring while sending, the camera badge.
+     Its own function so the details form draws the same face as the
+     profile above it. */
+  function profileFace(o) {
+    var shown = o.preview || o.thumb;
+    var big = o.preview || o.full || o.thumb;
+    var sending = o.progress !== null && o.progress !== undefined;
+    var ring = '';
+    if (sending) {
+      var p = Math.max(0.04, Math.min(1, o.progress || 0));
+      var C = 2 * Math.PI * 54;
+      ring = '<svg class="ph-ring" viewBox="0 0 112 112" aria-hidden="true">' +
+        '<circle cx="56" cy="56" r="54" stroke-dasharray="' + C.toFixed(1) + '" ' +
+        'stroke-dashoffset="' + (C * (1 - p)).toFixed(1) + '"/></svg>';
+    }
+    var face = shown
+      ? '<img src="' + esc(shown) + '" alt="" />'
+      : '<span class="ph-initials">' + esc(initialsOf(o.name)) + '</span>';
+    return '<div class="ph-face-wrap">' +
+        '<button class="ph-face' + (sending ? ' is-sending' : '') + '" type="button" ' +
+          (big
+            ? 'data-photo-view="' + esc(big) + '" data-photo-thumb="' + esc(shown || '') + '" ' +
+              'data-photo-title="' + esc(o.name || '') + '"' + (o.verified ? ' data-photo-verified="' + esc(o.verifiedLabel || '') + '"' : '') +
+              (o.editable ? ' data-photo-editable' : '') + ' aria-label="Open profile photo"'
+            : (o.editable ? 'data-photo-change aria-label="Add a profile photo"' : 'aria-label="No profile photo"')) + '>' +
+          face + ring +
+        '</button>' +
+        (o.editable
+          ? '<button class="ph-cam" id="photoBtn" type="button" aria-label="Change your profile photo"' +
+              (sending ? ' disabled' : '') + '><span>' + GLYPH.camera + '</span></button>'
+          : '') +
+      '</div>';
+  }
+
+  function profileHero(o) {
+    var seal = o.verified
+      ? '<button class="ph-seal" type="button" data-seal-note="' + esc(o.verifiedNote || '') + '" ' +
+          'aria-label="' + esc(o.verifiedLabel || 'Verified') + '">' +
+          tick().replace('aria-label="Verified by EBUTECH"', 'aria-label="' + esc(o.verifiedLabel || 'Verified') + '"') +
+        '</button>'
+      : '';
+    return '<section class="ph">' +
+      '<div class="ph-cover" aria-hidden="true"></div>' +
+      profileFace(o) +
+      '<div class="ph-name"><span>' + esc(o.name || '') + '</span>' + seal + '</div>' +
+      (o.sub ? '<div class="ph-sub">' + esc(o.sub) + '</div>' : '') +
+      (o.credential ? '<div class="ph-cred">' + esc(o.credential) + '</div>' : '') +
+      (o.extra || '') +
+      ((o.figures || []).length
+        ? '<div class="ph-figs">' + o.figures.map(function (f) {
+            return '<div class="ph-fig' + (f.small ? ' is-wide' : '') + '">' +
+              '<b class="' + (f.small ? 'is-sm' : '') + '">' + esc(f.v) + '</b>' +
+              '<span>' + esc(f.l) + '</span></div>';
+          }).join('') + '</div>'
+        : '') +
+    '</section>';
+  }
+
+  /* The motion scale, read from the stylesheet so the viewer moves on the
+     same numbers as everything else (and at once under reduced motion). */
+  function motionMs(step, fallback) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 1;
+    var v = getComputedStyle(document.documentElement).getPropertyValue('--motion-' + step);
+    var n = parseFloat(v);
+    return isFinite(n) && n > 0 ? n : fallback;
+  }
+
+  /* THE VIEWER. The photo grows out of the circle it was in: the frame is
+     laid out where it ends, then animated FROM the circle's box (position,
+     scale, and a 50% corner that squares off), so the whole move is one
+     compositor transform. Tap round it, press Escape, the x, or drag it away
+     on a phone, and it shrinks back into the circle. */
+  function openProfilePhoto(from) {
+    var src = from.getAttribute('data-photo-view');
+    var thumb = from.getAttribute('data-photo-thumb') || '';
+    var title = from.getAttribute('data-photo-title') || '';
+    var verified = from.getAttribute('data-photo-verified');
+    var editable = from.hasAttribute('data-photo-editable');
+
+    var v = document.createElement('div');
+    v.className = 'pv';
+    v.setAttribute('role', 'dialog');
+    v.setAttribute('aria-modal', 'true');
+    v.setAttribute('aria-label', title ? title + ', profile photo' : 'Profile photo');
+    v.innerHTML =
+      '<div class="pv-ground"></div>' +
+      '<div class="pv-top">' +
+        '<div class="pv-title"><span>' + esc(title) + '</span>' + (verified ? tick() : '') + '</div>' +
+        '<button class="pv-x" type="button" aria-label="Close photo">' + GLYPH.close + '</button>' +
+      '</div>' +
+      '<div class="pv-frame">' +
+        (thumb ? '<img class="pv-thumb" src="' + esc(thumb) + '" alt="" />' : '') +
+        '<img class="pv-img" src="' + esc(src) + '" alt="' + esc(title ? title + '’s profile photo' : 'Profile photo') + '" />' +
+      '</div>' +
+      (editable
+        ? '<div class="pv-foot"><button class="btn btn-quiet pv-change" type="button">' +
+            GLYPH.camera + '<span>Change photo</span></button></div>'
+        : '');
+    document.body.appendChild(v);
+
+    var frame = v.querySelector('.pv-frame');
+    var ground = v.querySelector('.pv-ground');
+    var chrome = [v.querySelector('.pv-top'), v.querySelector('.pv-foot')].filter(Boolean);
+    var endRadius = getComputedStyle(frame).borderTopLeftRadius;
+
+    function startTransform() {
+      var a = from.getBoundingClientRect();
+      var b = frame.getBoundingClientRect();
+      if (!a.width || !b.width) return 'none';
+      var dx = (a.left + a.width / 2) - (b.left + b.width / 2);
+      var dy = (a.top + a.height / 2) - (b.top + b.height / 2);
+      return 'translate(' + dx + 'px,' + dy + 'px) scale(' + (a.width / b.width) + ')';
+    }
+    var animate = !!frame.animate;
+    var IN = motionMs('surface', 260);
+    var OUT = motionMs('control', 180);
+    if (animate) {
+      frame.animate([
+        { transform: startTransform(), borderRadius: '50%' },
+        { transform: 'none', borderRadius: endRadius },
+      ], { duration: IN, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      ground.animate([{ opacity: 0 }, { opacity: 1 }], { duration: IN, easing: 'ease-out' });
+      chrome.forEach(function (c) {
+        c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: IN });
+      });
+    }
+
+    var closing = false;
+    function close() {
+      if (closing) return;
+      closing = true;
+      document.removeEventListener('keydown', onKey);
+      if (!animate) { v.remove(); from.focus(); return; }
+      var current = frame.style.transform || 'none';
+      frame.animate([
+        { transform: current, borderRadius: endRadius },
+        { transform: startTransform(), borderRadius: '50%' },
+      ], { duration: OUT, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+      chrome.forEach(function (c) { c.style.opacity = '0'; });
+      ground.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OUT, fill: 'forwards' })
+        .onfinish = function () { v.remove(); from.focus(); };
+    }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+
+    v.addEventListener('click', function (e) {
+      if (e.target.closest('.pv-change')) {
+        close();
+        var cam = document.getElementById('photoBtn');
+        if (cam) cam.click();
+        return;
+      }
+      if (e.target.closest('.pv-x') || !e.target.closest('.pv-frame, .pv-top, .pv-foot')) close();
+    });
+
+    /* Drag it away, as in Photos: a short drag springs back. */
+    var y0 = null;
+    frame.addEventListener('pointerdown', function (e) { y0 = e.clientY; frame.setPointerCapture(e.pointerId); });
+    frame.addEventListener('pointermove', function (e) {
+      if (y0 === null) return;
+      var dy = e.clientY - y0;
+      frame.style.transform = 'translateY(' + dy + 'px)';
+      ground.style.opacity = String(Math.max(0.35, 1 - Math.abs(dy) / 320));
+    });
+    function release(e) {
+      if (y0 === null) return;
+      var dy = e.clientY - y0;
+      y0 = null;
+      if (Math.abs(dy) > 100) { close(); return; }
+      frame.style.transform = '';
+      ground.style.opacity = '';
+    }
+    frame.addEventListener('pointerup', release);
+    frame.addEventListener('pointercancel', release);
+
+    var x = v.querySelector('.pv-x');
+    if (x) x.focus();
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    var face = e.target.closest('[data-photo-view]');
+    if (face) { e.preventDefault(); openProfilePhoto(face); return; }
+    var add = e.target.closest('[data-photo-change]');
+    if (add) {
+      e.preventDefault();
+      var cam = document.getElementById('photoBtn');
+      if (cam) cam.click();
+      return;
+    }
+    // The seal says what it means, in words, when it is tapped.
+    var seal = e.target.closest('[data-seal-note]');
+    if (seal && seal.getAttribute('data-seal-note')) {
+      e.preventDefault();
+      var note = seal.querySelector('.ph-seal-note');
+      if (note) { note.remove(); return; }
+      var n = document.createElement('span');
+      n.className = 'ph-seal-note';
+      n.setAttribute('role', 'status');
+      n.textContent = seal.getAttribute('data-seal-note');
+      seal.appendChild(n);
+      setTimeout(function () { if (n.parentNode) n.remove(); }, 4000);
+    }
   });
 
   /**
@@ -1091,7 +1379,7 @@
    * nothing routable, which is the caller's cue to fall back.
    */
   var CODE_RE = /^EBU-[A-Z0-9]{6}$/;
-  var OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+  var OBJECT_ID_RE = /^.+$/;
 
   var NOTIF_DESTINATIONS = {
     /* Both sides, addressed differently: the worker by job id, the client by
@@ -1262,5 +1550,10 @@
     composerHtml: composerHtml,
     shrinkPhoto: shrinkPhoto,
     openPhoto: openPhoto,
+    shrinkAvatar: shrinkAvatar,
+    sendPhoto: sendPhoto,
+    profileHero: profileHero,
+    profileFace: profileFace,
+    openProfilePhoto: openProfilePhoto,
   };
 })();

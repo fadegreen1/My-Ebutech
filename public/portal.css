@@ -786,16 +786,6 @@ body.tabs-hidden .tabs { transform: translateY(100%); }
 .avatar-md { width: 42px; height: 42px; font-size: var(--fs-sub); }
 .avatar-lg { width: 76px; height: 76px; font-size: var(--fs-figure-lg); }
 
-.avatar-edit { position: relative; display: inline-block; cursor: pointer; }
-.avatar-edit-badge {
-  position: absolute; right: -1px; bottom: -1px;
-  width: 26px; height: 26px; border-radius: var(--radius-pill);
-  background: var(--gold-fill, var(--gold)); color: var(--on-gold);
-  display: flex; align-items: center; justify-content: center;
-  border: 2.5px solid var(--bg);
-}
-.avatar-edit-badge svg { width: 13px; height: 13px; }
-
 /* A small copy button beside a value worth copying — an account number, a
    code. Sized to the tap floor even though it looks smaller than that: the
    icon is 15px and the target around it is 40. */
@@ -1897,12 +1887,6 @@ button.pill:hover { border-color: var(--gold-line); }
 .bcard::before {
   content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
   background: var(--stage-c, transparent);
-}.ident .avatar-wrap { position: relative; display: inline-block; }
-.ident .avatar {
-  width: 84px; height: 84px;
-  font-size: var(--fs-figure);
-  border: 2px solid var(--gold-line);
-  box-shadow: 0 0 0 5px var(--gold-soft);
 }/* ── Row refinements ───────────────────────────────────────────────────────
    Two details that separate a settings list that feels considered from one
    that feels generated, applied to BOTH portals because both had them wrong:
@@ -2287,7 +2271,7 @@ button.pill:hover { border-color: var(--gold-line); }
    the page so "the ground is never a dead grey" — but a flat ground is the
    point here, and separation is meant to come from rules and air. The one
    gradient that survives is the account masthead's, and it earns its place
-   by doing what a card would otherwise do (see .band). */
+   by doing what a card would otherwise do (see .ident). */
 [data-portal] body::before,
 [data-portal] body::after { content: none; display: none; }
 
@@ -2803,7 +2787,6 @@ button.pill:hover { border-color: var(--gold-line); }
 /* SQUARE, everywhere except the client's own photo. A photo fills it edge to
    edge; with no photo it is a solid block with gold initials. */
 [data-portal] .avatar,
-[data-portal] .avatar-wrap,
 [data-portal] .rw-ava,
 [data-portal] .worker-photo {
   border-radius: var(--radius-sm);
@@ -2820,25 +2803,9 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 /* THE ONE CIRCLE IN THE WHOLE DESIGN (rule 1's single exception): your own
-   profile photo, on the account masthead. */
-[data-portal] .band .avatar-wrap,
-[data-portal] .ident .avatar-wrap {
-  border-radius: 50%; padding: 2px; background: var(--gold-fill);
-}
-[data-portal] .band .avatar,
-[data-portal] .ident .avatar {
-  border-radius: 50%; background: var(--block); overflow: hidden;
-}
-[data-portal] .band .avatar-edit-badge,
-[data-portal] .ident .avatar-edit-badge {
-  border-radius: 50%; background: var(--gold-fill); color: var(--on-gold);
-  border: 3px solid var(--bg);
-  right: 0; bottom: 0; width: 26px; height: 26px;
-}
-[data-portal] .band .avatar-edit-badge svg,
-[data-portal] .ident .avatar-edit-badge svg { width: 13px; height: 13px; }
-[data-portal] .band .avatar-edit,
-[data-portal] .ident .avatar-edit { display: block; width: 100%; height: 100%; }
+   profile photo. It lives with the profile now (.ph-face, at the end of this
+   file), drawn by EbuPortal.profileFace for the account, the details form
+   and the worker's profile alike. */
 
 /* ═══ LISTS ═══════════════════════════════════════════════════════════════ */
 
@@ -4408,7 +4375,7 @@ button.pill:hover { border-color: var(--gold-line); }
    for contact info, and the same shape: the photo large at the top, the facts
    under it, the actions at the bottom.
 
-   It shares the ACCOUNT MASTHEAD'S WASH (see .band). One construction for the
+   It shares the DETAILS FORM'S WASH (see .ident). One construction for the
    two screens that are about a person — you, and them — rather than two
    separate exceptions to rule 2. scripts/check-swiss.js names it that way.
 
@@ -4535,7 +4502,6 @@ button.pill:hover { border-color: var(--gold-line); }
 /* THE ONE GRADIENT IN THE SYSTEM, and it earns its place by doing what a card
    would otherwise do: marking this block as the top of the section without
    drawing a box around it. Straight off the app's account masthead. */
-[data-portal] .band,
 [data-portal] .ident {
   position: relative; overflow: hidden;
   padding: 20px var(--sp-wrap-x) 22px;
@@ -4544,35 +4510,6 @@ button.pill:hover { border-color: var(--gold-line); }
     rgba(242, 203, 87, 0.03) 45%,
     rgba(242, 203, 87, 0) 100%);
   border: 0; border-radius: var(--radius-md); box-shadow: none;
-}
-/* THE PORTRAIT SITS BESIDE THE NAME, and this rule is what makes it. It was
-   lost in a merge: `.band-id` and a `.band::after` that no longer has any
-   content ended up sharing `.band-b`'s declaration block, so `.band-id` got
-   `flex: 1` and never got `display: flex`. The result was the identity block
-   drawn down the middle of the screen — a circle centred over a name — with
-   two 2px gold slivers beside it, which are the `.avatar-wrap` ring collapsed
-   to nothing because the inline span it is on wrapped around a block child.
-   It was wrong on the customer account and the worker portal alike.
-
-   A selector line ending in a comma before what should be its own block is
-   invisible in review and this is the second time it has bitten this file. */
-[data-portal] .band-id {
-  display: flex; align-items: center; gap: 16px; min-width: 0;
-}
-[data-portal] .band-b { min-width: 0; flex: 1; }
-/* The gold ring. A flex item in its own right, so it keeps its 76px and the
-   ring is a ring rather than a sliver. */
-[data-portal] .band .avatar-wrap,
-[data-portal] .ident .avatar-wrap {
-  display: inline-flex; flex: 0 0 auto;
-}
-[data-portal] .band-n {
-  font-size: 26px; font-weight: 800; letter-spacing: -.027em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-[data-portal] .band-e {
-  margin-top: 5px; font-size: 13.5px; color: var(--n300);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 [data-portal] .vchip { margin-top: 8px; }
 
@@ -8011,3 +7948,128 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 /* The preview is a flex row (it can hold the photo glyph), and a flex row
    cannot end in an ellipsis, so the words sit in their own box that can. */
 [data-portal] .chat-preview-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ═══ THE PROFILE (customer account + worker portal) ══════════════════════
+   The app's ProfileHero (src/components/ProfilePhoto.tsx), drawn here by
+   EbuPortal.profileHero: a cover, the face centred over its edge, the name
+   with its seal, then the figures. The face is the system's one circle. */
+[data-portal] .ph { position: relative; text-align: center; padding: 0 var(--sp-wrap-x) 8px; }
+/* Full bleed, so square; neutral, because gold marks what is live and owed. */
+[data-portal] .ph-cover {
+  height: 112px; margin: 0 calc(-1 * var(--sp-wrap-x));
+  background: linear-gradient(180deg, var(--fill-5) 0%, var(--fill-3) 45%, transparent 100%);
+}
+[data-portal] .ph-face-wrap {
+  position: relative; width: 112px; height: 112px; margin: -60px auto 0;
+}
+[data-portal] .ph-face {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 112px; height: 112px; padding: 4px; border: 0; cursor: zoom-in;
+  border-radius: 50%; background: var(--bg);
+  transition: transform var(--motion-tap) ease-out;
+}
+[data-portal] .ph-face:active { transform: scale(.96); }
+[data-portal] .ph-face img,
+[data-portal] .ph-face .ph-initials {
+  width: 104px; height: 104px; border-radius: 50%; background: var(--block); object-fit: cover;
+}
+[data-portal] .ph-face .ph-initials {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 35px; font-weight: 800; color: var(--gold); letter-spacing: .02em;
+}
+[data-portal] .ph-face.is-sending img { opacity: .7; }
+[data-portal] .ph-ring { position: absolute; inset: 0; width: 112px; height: 112px; transform: rotate(-90deg); }
+[data-portal] .ph-ring circle {
+  fill: none; stroke: var(--gold-fill); stroke-width: 3; stroke-linecap: round;
+  transition: stroke-dashoffset var(--motion-control) ease-out;
+}
+/* A 44px target round a 34px badge: the badge is what you see, the button
+   is what your thumb finds. */
+[data-portal] .ph-cam {
+  position: absolute; right: -3px; bottom: -3px; width: 44px; height: 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: none; cursor: pointer;
+  transition: transform var(--motion-tap) ease-out;
+}
+[data-portal] .ph-cam > span {
+  width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
+  border: 3px solid var(--bg); border-radius: 50%;
+  background: var(--gold-fill); color: var(--on-gold);
+}
+[data-portal] .ph-cam:active { transform: scale(.9); }
+[data-portal] .ph-cam svg { width: 16px; height: 16px; }
+[data-portal] .ph-name {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  margin-top: 14px; font-size: 25px; font-weight: 800; letter-spacing: -.024em;
+}
+[data-portal] .ph-name > span { min-width: 0; overflow-wrap: anywhere; }
+/* 44px to press, the 22px seal drawn in the middle, and the negative margin
+   gives the line back the room the bigger target takes. */
+[data-portal] .ph-seal {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; margin: -11px -11px -11px -11px;
+  padding: 0; border: 0; background: none; cursor: pointer;
+}
+[data-portal] .ph-seal .vtick { width: 22px; height: 22px; vertical-align: 0; }
+[data-portal] .ph-seal-note {
+  position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  width: 240px; padding: 10px 12px; border-radius: var(--radius-md);
+  background: var(--block); color: var(--text);
+  font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0; z-index: 5;
+}
+[data-portal] .ph-sub { margin-top: 5px; font-size: 14px; color: var(--n300); overflow-wrap: anywhere; }
+[data-portal] .ph-sub + .ph-sub { margin-top: 3px; font-size: 13px; color: var(--n200); }
+[data-portal] .ph-cred {
+  margin-top: 8px; font-size: 13.5px; font-weight: 800; color: var(--gold);
+  letter-spacing: .13em; font-variant-numeric: tabular-nums;
+}
+[data-portal] .ph .vchip { margin-top: 12px; }
+[data-portal] .ph-figs { display: flex; margin-top: 22px; }
+[data-portal] .ph-fig { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0 2px; }
+/* A date is wider than a count: its column takes a share more. */
+[data-portal] .ph-fig.is-wide { flex-grow: 1.35; }
+[data-portal] .ph-fig b {
+  font-size: 19px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[data-portal] .ph-fig b.is-sm { font-size: 16px; }
+[data-portal] .ph-fig span { margin-top: 3px; font-size: 12px; color: var(--n300); white-space: nowrap; }
+
+/* ── The viewer: the photo grown out of its circle ── */
+.pv { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+/* Opaque, as Photos is: the page behind a photo is noise. */
+.pv-ground { position: absolute; inset: 0; background: var(--bg); }
+.pv-top {
+  position: absolute; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.pv-title { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 17px; font-weight: 800; color: var(--text); }
+.pv-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-title .vtick { width: 17px; height: 17px; vertical-align: 0; }
+.pv-x {
+  width: 40px; height: 40px; flex: 0 0 auto; border: 0; border-radius: var(--radius-pill);
+  background: var(--fill-4); color: var(--text); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pv-x svg { width: 22px; height: 22px; }
+/* The photo: the screen's width on a phone (a full-bleed band, so square),
+   a framed 560px square on anything wider. */
+.pv-frame {
+  position: relative; width: min(100vw, calc(100vh - 220px), 560px); aspect-ratio: 1;
+  border-radius: var(--radius-lg); overflow: hidden; background: var(--block);
+  touch-action: none; transform-origin: center;
+}
+@media (max-width: 600px) { .pv-frame { border-radius: 0; } }
+.pv-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pv-thumb { filter: blur(2px); }
+.pv-foot { position: absolute; left: 24px; right: 24px; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; justify-content: center; }
+.pv-change { width: 100%; max-width: 360px; gap: 8px; }
+.pv-change svg { width: 18px; height: 18px; }
+/* The details form draws the same face, with no cover above it. */
+[data-portal] .ident .ph-face-wrap { margin-top: 0; }
+/* A fact's own status under its label: "Verified" on the worker's email. */
+[data-portal] .row-mark {
+  display: flex; align-items: center; gap: 4px; margin-top: 3px;
+  font-size: 11.5px; font-weight: 700; color: var(--gold);
+}
+[data-portal] .row-mark svg { width: 12px; height: 12px; }

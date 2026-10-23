@@ -60,9 +60,9 @@ const upload = multer({
 /**
  * Parses the upload and, when Cloudinary is on, streams it up.
  * @param {string} folder Cloudinary folder to store the image in.
- * @param {number} [maxEdge=800] longest edge kept, in pixels.
+ * @param {number} [maxEdge=640] longest edge kept, in pixels.
  */
-function avatarParser(folder, maxEdge = 800) {
+function avatarParser(folder, maxEdge = 640) {
   return (req, res, next) => {
     upload(req, res, async (err) => {
       if (err) {
@@ -75,8 +75,10 @@ function avatarParser(folder, maxEdge = 800) {
 
       if (cloudinaryEnabled()) {
         try {
-          // An avatar is shown at 96px at most. 800 leaves room for a retina
-          // profile header and turns a 6MB phone photo into tens of KB.
+          // An avatar is drawn at 96px in a profile and a phone's width in
+          // the photo viewer. 640 is sharp at both, and it is what the app and
+          // the web account already shrink to before sending, so nothing is
+          // thrown away twice. A 6MB phone photo becomes tens of KB.
           // A product photograph is shown edge to edge, so it keeps more.
           await attachUploads([req.file], { folder, maxEdge });
         } catch (e) {

@@ -844,6 +844,28 @@ arrived but does not match is held for review, never applied, and returned
 from the bank. A bill is paid once whoever else is paying it. Card, Pay with
 Transfer and EBUPAY top-ups pause; an EBUPAY balance can still be spent.
 
+## 9e. The profile and the verified mark — **BUILT**
+
+Every EBUTECH user, client or worker, has the same profile on the app and the
+website: a cover, the photo centred over its edge, the name with a gold seal,
+then three figures (client: bookings, store orders, joined; worker: rating,
+jobs done, joined). Tapping the photo opens it full size; the camera badge or
+"Change photo" in the viewer replaces it. Contract: BACKEND-REQUESTS NEW-49.
+
+- **The photo is small before it leaves.** Both clients send a 640px JPEG at
+  60% (the website crops a centred square first): tens of KB from a 4 to 12MB
+  camera photo. The server keeps 640px and serves two sizes: a 160px face crop
+  for circles and a 1080px uncropped copy for the viewer.
+- **The seal means one thing per side.** On a client it is the EMAIL: shown
+  only when `emailVerifiedAt` is set, and offered as "Verify your email" until
+  then. On a worker it is EBUTECH's vetting; the worker's email row says
+  "Verified" separately.
+- **The mark follows the address, not the account.** Verification proves one
+  inbox, so: changing the email clears it and mails the new address; a magic
+  link only verifies the address it was mailed to; Google sign-in only
+  verifies the address Google proved; an admin changing a worker's email
+  clears the worker's mark. `scripts/check-profile-verify.js` holds all four.
+
 ## 10. Architecture — one backend, two clients
 
 **Key principle: build the business logic ONCE, in the backend API, and let both

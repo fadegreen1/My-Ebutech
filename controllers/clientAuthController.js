@@ -27,6 +27,7 @@ const Client = require('../models/Client');
 const ContactInquiry = require('../models/ContactInquiry');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const { photoUrls } = require('../utils/cloudinary');
 const siteConfig = require('../utils/siteConfig');
 const { sendSms, normalizeNgPhone, smsEnabled } = require('../utils/sms');
 const { emailEnabled } = require('../utils/email');
@@ -49,7 +50,11 @@ const EMAIL_VERIFY_TTL_MIN = 30;
 function issueEmailVerification(client, req) {
   const code = client.setEmailVerify(EMAIL_VERIFY_TTL_MIN);
   client.emailVerifySentAt = new Date();
-  const token = jwt.sign({ id: String(client._id), purpose: 'email_verify' }, process.env.JWT_SECRET, {
+  // THE ADDRESS IS IN THE TOKEN. A link proves control of the inbox it was
+  // sent to, and only that one: without it, a link mailed to an old address
+  // would verify whatever address the account holds by the time it is
+  // clicked, including one the person never had access to.
+  const token = jwt.sign({ id: String(client._id), purpose: 'email_verify', email: client.email }, process.env.JWT_SECRET, {
     expiresIn: '2d',
   });
   const link = siteConfig.url(`/api/client/auth/verify-email/link?token=${encodeURIComponent(token)}`, req);
@@ -203,12 +208,17 @@ function clearNameCookie(res) {
 }
 
 function clientView(c) {
+  // The circle and the viewer each get the size they draw (utils/cloudinary
+  // photoUrls). `avatarUrl` stays the stored value, for older app builds.
+  const photo = photoUrls(c.avatarUrl, 160);
   return {
     id: c._id,
     phone: c.phone || null,
     fullName: c.fullName || null,
     email: c.email || null,
     avatarUrl: c.avatarUrl || null,
+    avatarThumbUrl: photo.thumb,
+    avatarFullUrl: photo.full,
     emailVerified: Boolean(c.emailVerifiedAt),
     hasPassword: Boolean(c.passwordHash),
     hasGoogle: Boolean(c.googleId),
@@ -682,6 +692,15 @@ exports.verifyEmailLink = async (req, res) => {
         message: 'We could not find this account. Open the EBUTECH app and resend the email.',
       }));
     }
+    // Sent to a different address from the one the account holds now (the
+    // email was changed after it went out), or minted before links carried
+    // the address at all: it proves nothing about the current inbox.
+    if (!decoded.email || String(decoded.email).toLowerCase() !== String(client.email || '').toLowerCase()) {
+      return res.status(400).send(verifyResultPage({
+        ok: false, title: 'Link out of date',
+        message: 'This link was sent to a different email address. Open the EBUTECH app and resend it.',
+      }));
+    }
     if (!client.emailVerifiedAt) {
       client.emailVerifiedAt = new Date();
       client.clearEmailVerify();
@@ -714,6 +733,11 @@ exports.verifyEmailLink = async (req, res) => {
  * row (someone entered their phone but never verified) can't be silently taken
  * over by a matching email — real accounts only.
  */
+function sameEmail(a, b) {
+  const x = String(a || '').trim().toLowerCase();
+  return Boolean(x) && x === String(b || '').trim().toLowerCase();
+}
+
 async function resolveGoogleClient(payload) {
   const googleId = String(payload.sub);
   const email = String(payload.email || '').trim().toLowerCase();
@@ -775,10 +799,12 @@ async function resolveGoogleClient(payload) {
   if (!client.email && email) client.email = email;
   if (!client.avatarUrl && picture) client.avatarUrl = picture;
   if (!client.googleEmailVerifiedAt) client.googleEmailVerifiedAt = new Date();
-  // Both Google paths only reach here after email_verified === true, so the
-  // email is confirmed — mark it verified so Google users aren't asked again
-  // (and aren't blocked from booking). Existing Google rows heal on next sign-in.
-  if (!client.emailVerifiedAt) client.emailVerifiedAt = new Date();
+  // Both Google paths only reach here after email_verified === true, so
+  // Google has proved the GOOGLE address. That verifies the account's email
+  // only when they are the same address: an account found by googleId can
+  // hold a different one (changed in the profile since), and Google has
+  // proved nothing about that inbox.
+  if (!client.emailVerifiedAt && sameEmail(client.email, email)) client.emailVerifiedAt = new Date();
 
   client.lastLogin = new Date();
   return { client, isNew };
@@ -833,8 +859,9 @@ async function saveGoogleClient(payload) {
 
     client.googleId = googleId;
     client.googleEmailVerifiedAt = new Date();
-    if (!client.emailVerifiedAt) client.emailVerifiedAt = new Date();
     if (email && !client.email) client.email = email;
+    // Only the address Google proved (see resolveGoogleClient).
+    if (!client.emailVerifiedAt && sameEmail(client.email, email)) client.emailVerifiedAt = new Date();
     client.lastLogin = new Date();
     await client.save();
     return { client, isNew: false };
@@ -1126,12 +1153,24 @@ exports.updateMe = async (req, res, next) => {
       if (v && v.length > 120) return next(new AppError('That name is too long.', 400));
       req.client.fullName = v || undefined;
     }
+    // A NEW ADDRESS IS AN UNVERIFIED ADDRESS. The verified mark is a fact
+    // about one inbox; carried over to an address typed into a form it would
+    // say something nobody has proved, on the profile tick and on everything
+    // that trusts `emailVerifiedAt` (the EBUPAY gate among them). So a change
+    // clears it, drops any code or link sent to the old one, and sends a code
+    // to the new one.
+    let emailChanged = false;
     if (email !== undefined) {
       const v = String(email || '').trim().toLowerCase();
       if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) {
         return next(new AppError('Enter a valid email address.', 400));
       }
+      emailChanged = v !== String(req.client.email || '').toLowerCase();
       req.client.email = v || undefined;
+      if (emailChanged) {
+        req.client.emailVerifiedAt = null;
+        req.client.clearEmailVerify();
+      }
     }
     if (phone !== undefined) {
       const raw = String(phone || '').trim();
@@ -1144,6 +1183,19 @@ exports.updateMe = async (req, res, next) => {
       }
     }
     await req.client.save();
+    // The code for the new address goes out only once the address is saved
+    // (a save refused because another account holds it must not mail that
+    // account's owner), and under the same one-a-minute rule as the resend
+    // button: changing the email back and forth must not turn this into a
+    // way to mail strangers.
+    if (emailChanged && req.client.email) {
+      const prev = await Client.findById(req.client._id).select('+emailVerifySentAt').lean().catch(() => null);
+      const last = prev && prev.emailVerifySentAt ? new Date(prev.emailVerifySentAt).getTime() : 0;
+      if (Date.now() - last >= 60 * 1000) {
+        issueEmailVerification(req.client, req);
+        await req.client.save();
+      }
+    }
     // Keep the nav greeting in step with a name/email edit.
     setNameCookie(res, req.client);
     res.status(200).json({ status: 'success', data: { client: clientView(req.client) } });
@@ -1282,3 +1334,5 @@ module.exports.COOKIE = COOKIE;
 module.exports.clientView = clientView;
 module.exports.googleSignInEnabled = googleSignInEnabled;
 module.exports.googleOAuthEnabled = googleOAuthEnabled;
+// For scripts/check-profile-verify.js: which address Google sign-in verifies.
+module.exports._resolveGoogleClient = resolveGoogleClient;

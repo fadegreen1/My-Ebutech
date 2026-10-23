@@ -111,6 +111,8 @@ router.patch('/me', protectClient, auth.updateMe);
 // The client's own profile photo (multipart, field "photo").
 router.post('/me/photo', protectClient, uploadClientAvatar, auth.updatePhoto);
 router.patch('/me/notifications', protectClient, auth.updateNotificationPrefs);
+// The profile header's figures (bookings, store orders), as counts.
+router.get('/me/summary', protectClient, client.mySummary);
 router.delete('/me', protectClient, auth.deleteMe);   // Apple requires this path
 
 // ── Bookings ────────────────────────────────────────────────────────────────

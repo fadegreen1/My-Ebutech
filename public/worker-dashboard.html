@@ -164,7 +164,9 @@
   <div class="toast-host" id="toastHost" aria-live="polite"></div>
 
   <!-- Hidden input drives the profile-photo picker from the Account view. -->
-  <input type="file" id="photoInput" accept="image/jpeg,image/png,image/webp" hidden />
+  <!-- Any image: the page crops and re-encodes it as a JPEG before sending
+       (EbuPortal.shrinkAvatar), so an iPhone's HEIC arrives as one. -->
+  <input type="file" id="photoInput" accept="image/*" hidden />
 
   <!-- Shell behaviour shared with the worker portal: the collapsing rail, the
        visual-viewport plumbing that keeps the keyboard off the composer, and the

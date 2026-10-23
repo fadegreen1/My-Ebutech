@@ -103,8 +103,9 @@ const ROUND_OK = [
   // here is a CONTAINER — a tag, a tile, a button — which a rectangle
   // describes honestly. A face is not a container, and a square portrait of
   // yourself reads as an ID card rather than as you.
-  '.band .avatar-wrap', '.band .avatar', '.band .avatar-edit-badge',
-  '.ident .avatar-wrap', '.ident .avatar', '.ident .avatar-edit-badge',
+  // One profile face for both portals (EbuPortal.profileFace): the ring, the
+  // photo or initials in it, the camera badge, the ring that fills on upload.
+  '.ph-face', '.ph-face img', '.ph-face .ph-initials', '.ph-cam > span', '.ph-ring',
   // The pulse that marks a live job, and the unread dot on a conversation.
   // A 6px dot is a dot; squaring it makes it a speck of dust.
   '.dot', '.chat-dot',
@@ -130,7 +131,7 @@ const ROUND_OK = [
    Plus the <select> arrow, which is a background-image because a wrapper
    element would be one more node to keep aligned with a control the browser
    owns, and which is a data: URI rather than a gradient in spirit. */
-const GRADIENT_OK = ['.band', '.ident', '.pro-hero', 'select'];
+const GRADIENT_OK = ['.ph-cover', '.ident', '.pro-hero', 'select'];
 
 const problems = [];
 

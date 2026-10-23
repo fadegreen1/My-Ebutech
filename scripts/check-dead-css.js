@@ -179,7 +179,6 @@ const EXPECTED_UNMATCHED = new Map([
   // however real they are. Both are the ambient washes behind the account.
   ['[data-portal] body::before', 'pseudo-element'],
   ['[data-portal] body::after', 'pseudo-element'],
-  ['[data-portal] .band::after', 'pseudo-element'],
   ['[data-portal] .sheet::before', 'pseudo-element'],
   ['[data-portal] .sheet > *', 'child combinator on a rendered parent'],
   ['[data-portal] .isearch:hover', 'hover state'],
@@ -188,6 +187,23 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .jc:hover', 'hover state'],
   // Shown only to a client whose email is not confirmed; the fixture's is.
   ['[data-portal] .vchip-off', 'unverified email only'],
+  ['[data-portal] .ph .vchip', 'unverified email only (the chip sits in the profile)'],
+  /* The profile (EbuPortal.profileHero). Its photo, its upload ring and its
+     seal note are states, not screens: a photo once one is set, the ring
+     while one is sending, the note while the seal is pressed.
+     scripts/check-profile-photo.js drives the photo and the viewer in a real
+     browser on both portals; the rest are pointer states. */
+  ['[data-portal] .ph-face img', 'a profile with a photo (check-profile-photo.js)'],
+  ['[data-portal] .ph-face.is-sending img', 'while a photo uploads'],
+  ['[data-portal] .ph-ring', 'while a photo uploads'],
+  ['[data-portal] .ph-ring circle', 'while a photo uploads'],
+  ['[data-portal] .ph-seal-note', 'while the seal is pressed'],
+  ['[data-portal] .ph-face:active', 'pressed state'],
+  ['[data-portal] .ph-cam:active', 'pressed state'],
+  /* A professional nobody has rated yet ("No ratings"). The account's
+     "Member since" figure used to match it on every sweep; that moved into
+     the profile's own figures. */
+  ['[data-portal] .stat-v.stat-sm', 'an unrated professional only'],
 
   /* ── Added with the Swiss layer ──────────────────────────────────────────
      Everything below is a state a passive sweep cannot enter, a pseudo-element

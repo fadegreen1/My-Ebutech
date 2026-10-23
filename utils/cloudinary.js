@@ -293,7 +293,34 @@ function productImageUrl(url, width = 1200) {
   return `${u.slice(0, at + marker.length)}w_${px},c_limit,f_auto,q_auto/${rest}`;
 }
 
+/**
+ * A PROFILE PHOTO AT THE TWO SIZES IT IS DRAWN: `thumb` for the circle on a
+ * profile, `full` for the viewer that opens when it is tapped.
+ *
+ * The full size is 1080 on the long edge, c_limit (never cropped, never
+ * upscaled), f_auto/q_auto, so the viewer gets a sharp picture without
+ * pulling the stored original twice over. The thumb is avatarUrl's
+ * face-cropped square.
+ *
+ * GOOGLE'S PICTURE is a sign-in photo nobody uploaded; its size is the
+ * `=s96-c` on the end of the URL, and the same URL serves any size asked for.
+ * A 96px picture blown up to fill a phone is mush, so both sizes are asked
+ * of Google directly.
+ *
+ * Anything else (the disk fallback, an admin's pasted URL) is returned as it
+ * is, for the reason avatarUrl gives.
+ */
+const GOOGLE_PHOTO = /^(https:\/\/[a-z0-9-]+\.googleusercontent\.com\/[^=\s]+)=s\d+(?:-c)?$/i;
+
+function photoUrls(url, thumbSize = 160) {
+  const u = String(url || '').trim();
+  if (!u) return { thumb: null, full: null };
+  const g = GOOGLE_PHOTO.exec(u);
+  if (g) return { thumb: `${g[1]}=s${thumbSize * 2}-c`, full: `${g[1]}=s1080-c` };
+  return { thumb: avatarUrl(u, thumbSize), full: productImageUrl(u, 1080) };
+}
+
 module.exports = {
-  productImageUrl,
+  productImageUrl, photoUrls,
   cloudinaryEnabled, uploadBuffer, attachUploads, signedUrl, destroy, avatarUrl,
 };

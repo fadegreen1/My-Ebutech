@@ -4817,6 +4817,76 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-49 — The profile: photo sizes, a summary, and a tick that means what it says ✅ BUILT (backend + website + app)
+
+**Why.** Profile photos failed with "Network error" on a working network, were
+slow to send and slow to show, and the verified tick could be kept after the
+email it vouched for was changed. The upload failure was the app's (below); the
+rest was here.
+
+**Photo sizes** (`utils/cloudinary.photoUrls(url, 160)`):
+- `clientView` adds `avatarThumbUrl` (160px face crop, `w_160,h_160,c_fill,g_face,f_auto,q_auto,dpr_2.0`)
+  and `avatarFullUrl` (`w_1080,c_limit,f_auto,q_auto`: the viewer, never cropped
+  or upscaled). `workerView` adds `photoThumbUrl` and `photoFullUrl` the same
+  way. `avatarUrl` / `photoUrl` stay the stored value, for older builds.
+- A Google sign-in picture (`…googleusercontent.com/…=s96-c`) is asked for at
+  `=s320-c` and `=s1080-c` instead. Anything else (the disk fallback, an
+  admin's pasted URL) comes back as it is, in both fields.
+- Read them as `thumb || url` and `full || url`; a server without them still
+  works.
+- Uploads (`POST /api/client/me/photo`, `/api/worker/me/photo`) now keep
+  **640px** (was 800). Both the app and the website send a 640px JPEG at 60%
+  already, a centred square on the website, so nothing is thrown away twice.
+  Same field (`photo`), same limits (JPG/PNG/WEBP, 5MB).
+
+**`GET /api/client/me/summary`** (Bearer or cookie) → `{ data: { bookings, orders } }`.
+Counts for the profile header, matched by the same rules as the lists
+(`bookingQuery`, `ShopOrder.client`). The profile used to download the whole
+booking history to read one number off it.
+
+**The verified mark** (`emailVerified`, from `emailVerifiedAt`):
+- `PATCH /api/client/me` with a NEW email (compared case-insensitively) clears
+  `emailVerifiedAt`, drops any code or link sent to the old address, and, once
+  the save has succeeded, mails a code and link to the new one, under the same
+  one-a-minute rule as `verify-email/request`. The response's `client` has
+  `emailVerified: false`. A save refused because another account holds the
+  address (409) mails nobody.
+- The magic link's token now carries the address it was mailed to;
+  `GET /api/client/auth/verify-email/link` refuses one whose address is not the
+  account's current one, or that has none (links minted before this change):
+  the page says "Link out of date … resend it".
+- Google sign-in verifies the account's email only when it IS the address
+  Google proved. An account found by `googleId` that holds a different address
+  stays unverified.
+- `PATCH /api/admin/workers/:id` with a different email clears the worker's
+  `emailVerifiedAt` (the mark that unlocks the app's worker section). The edit
+  form sending the same address back changes nothing.
+
+**What the clients draw.** One profile on both sides and both surfaces: a
+cover, the face centred over its edge, the name with the seal, then three
+figures (client: Bookings, Orders, Joined; worker: rating, Jobs done, Joined).
+Tap the face and it grows into a full-width photo (`avatarFullUrl`), with
+"Change photo"; the camera badge changes it too. On a client the seal is the
+email ("Email verified"); unverified, a "Verify your email" chip sits in its
+place. On a worker the seal is EBUTECH's vetting, and the email row says
+"Verified" when `emailVerified` is true. Website: `EbuPortal.profileHero` /
+`profileFace` / `openProfilePhoto` / `shrinkAvatar` / `sendPhoto` in
+`public/portal-chrome.js`. App: `src/components/ProfilePhoto.tsx`,
+`src/profilePhoto.ts`.
+
+**The app's "Network error".** From Expo SDK 58 the global `fetch` is
+`expo/fetch`, whose FormData encoder throws on React Native's
+`{ uri, name, type }` file part before anything is sent. Every multipart call
+in the app (profile photos, EBUCHAT photos, booking attachments) now goes
+through React Native's `XMLHttpRequest` (`sendMultipart` in `src/api.ts`).
+No server change was needed for that.
+
+Proved by `scripts/check-profile-verify.js` (no database: the verification
+rules and the photo sizes, which fail 10 ways against the old controllers) and
+`scripts/check-profile-photo.js` (stubs: a 4000x3000 photo goes up from each
+portal as a 640x640 JPEG of about 40KB, opens in the viewer, and an unreadable
+file is refused in words). In the app: `scripts/check-uploads.js`.
+
 ## NEW-48 — The bottom bar is a floating capsule with a sliding gold lens ✅ BUILT (website + app)
 
 No API change. On a phone both web portals (account and worker) draw the

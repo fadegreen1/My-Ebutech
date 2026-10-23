@@ -55,9 +55,13 @@ let JOBS = [
 /** The fixture as written, so /__reset can put each job back where it started
  *  rather than where the last check left it. */
 const JOBS_PRISTINE = JSON.parse(JSON.stringify(JOBS));
-const PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+/* BASE64, not `utf8,` + encodeURIComponent: react-native-web re-encodes an
+   SVG data URI written that way (resolveAssetUri), the doubled encoding does
+   not decode, and every app render showed an empty circle where the photo
+   was. A browser takes either. */
+const PHOTO = 'data:image/svg+xml;base64,' + Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">'
-  + '<rect width="96" height="96" fill="#1FA45C"/></svg>');
+  + '<rect width="96" height="96" fill="#1FA45C"/></svg>').toString('base64');
 // A URL that will never load, to prove a broken photo falls back to initials.
 const BROKEN = '/__no-such-photo.jpg';
 const CHAT_PHOTO = 'data:image/svg+xml;base64,' + Buffer.from(
@@ -285,6 +289,22 @@ app.patch('/api/worker/jobs/:id/on-my-way', (q, r) => {
   r.json({ status: 'success', data: withChat(j) });
 });
 let SENT_POSITION = false;
+app.get('/__profile/last-upload', (q, r) => r.json({ status: 'success', data: LAST_UPLOAD }));
+/* A profile with a photo, or without: GET /__profile/photo/1 or /0. */
+app.get('/__profile/photo/:on', (q, r) => {
+  const on = q.params.on === '1';
+  Object.assign(WORKER, { photoUrl: on ? PHOTO : null, photoThumbUrl: on ? PHOTO : null, photoFullUrl: on ? PHOTO : null });
+  LAST_UPLOAD = null;   // and forget the last upload, so a check sees only its own
+  r.json({ status: 'success', data: { photo: on } });
+});
+let LAST_UPLOAD = null;
+const photoParse = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }).single('photo');
+app.post('/api/worker/me/photo', photoParse, (q, r) => {
+  const f = q.file;
+  LAST_UPLOAD = f ? { mimetype: f.mimetype, size: f.size, name: f.originalname, head: f.buffer.toString('base64') } : null;
+  Object.assign(WORKER, { photoUrl: PHOTO, photoThumbUrl: PHOTO, photoFullUrl: PHOTO });
+  r.json({ status: 'success', data: { worker: Object.assign({}, WORKER) } });
+});
 app.get('/__sent-position', (q, r) => r.json({ sent: SENT_POSITION }));
 /* The real controller computes the fee and the total from the two figures and
    NEVER reads them from the body; the fixture does the same, so a check that

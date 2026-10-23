@@ -1874,61 +1874,33 @@
   function viewProfile() {
     var w = state.worker || {};
     var hasRating = !!(w.rating && w.rating.count);
-    /* THE SAME MASTHEAD THE CUSTOMER ACCOUNT HAS — a gold wash falling out of
-       the top of the screen, the portrait in its gold ring, the name and trade
-       beside it, then a strip of figures. Two people looking at their EBUTECH
-       account should be looking at the same screen; only the rows differ,
-       because only their work does.
+    /* THE SAME PROFILE THE CUSTOMER ACCOUNT HAS, and the app has
+       (src/components/ProfilePhoto.tsx): the cover, the face centred over its
+       edge (tap it to see it whole), the name with the seal, the credential,
+       the figures. The seal here is EBUTECH's vetting, the whole proposition,
+       and tapping it says so. The worker's ID CARD photo stays square: there
+       it is the photograph on a credential rather than a portrait of you. */
+    var h = P.profileHero({
+      name: w.fullName || 'Professional',
+      sub: [w.profession || 'Professional', w.state].filter(Boolean).join(' \u00b7 '),
+      credential: w.workerNumber || '',
+      thumb: w.photoThumbUrl || w.photoUrl || null,
+      full: w.photoFullUrl || w.photoUrl || null,
+      preview: state.photoPreview,
+      progress: state.uploading ? (state.photoProgress || 0) : null,
+      verified: true,
+      verifiedLabel: 'Verified by EBUTECH',
+      verifiedNote: 'EBUTECH checked who you are before your first job. Clients see this mark next to your name.',
+      editable: true,
+      figures: [
+        { v: hasRating ? w.rating.avg.toFixed(1) : 'New',
+          l: hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews' },
+        { v: String(w.jobsCompleted || 0), l: 'Jobs done' },
+        { v: sinceMonth(w.createdAt), l: 'Joined', small: true },
+      ],
+    });
 
-       It was CENTRED: a square initials block, a centred name, a centred role
-       and a centred hint, stacked down the middle with nothing to align to.
-       The circle is rule 1's one exception, made here for the reason it is
-       made on the client side — everything else in this system is a container
-       that a rectangle describes honestly, and a face is not a container. The
-       worker's ID CARD photo stays square, because there it is the photograph
-       on a credential rather than a portrait of you. */
-    var h = '<div class="band">' +
-      '<div class="band-id">' +
-        '<span class="avatar-wrap">' +
-          '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
-            'style="border:none;background:none;padding:0;cursor:pointer">' +
-            avatarHtml(w.photoUrl, w.fullName, 'avatar-lg') +
-            '<span class="avatar-edit-badge">' +
-              (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) +
-            '</span>' +
-          '</button>' +
-        '</span>' +
-        '<div class="band-b">' +
-          '<div class="band-n">' + esc(w.fullName || 'Professional') + '</div>' +
-          '<div class="band-e">' +
-            esc([w.profession || 'Professional', w.state].filter(Boolean).join(' · ')) +
-          '</div>' +
-          '<div class="band-e" style="color:var(--n200);letter-spacing:.06em">' +
-            esc(w.workerNumber || '') + '</div>' +
-          // Verified by EBUTECH — the whole proposition, and the one thing on
-          // this screen a client is trusting.
-          '<span class="vchip">' + icon('i-check') + ' Verified professional</span>' +
-        '</div>' +
-      '</div>' +
-
-      '<div class="stats">' +
-        '<div class="stat"><div class="stat-v">' +
-          (hasRating ? esc(w.rating.avg.toFixed(1)) : 'New') + '</div>' +
-          '<div class="stat-l">' +
-            (hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews') +
-          '</div></div>' +
-        '<div class="stat"><div class="stat-v">' + (w.jobsCompleted || 0) + '</div>' +
-          '<div class="stat-l">Jobs done</div></div>' +
-        /* "Mar 2026", not "March 2026" — a stat tile is a third of 390px minus
-           padding, about 118px, and the long month name does not fit one. The
-           Worker Number went under the name for the same reason: its label
-           truncated to "Worker Num…" here, which is worse than useless. */
-        '<div class="stat"><div class="stat-v stat-sm">' + esc(sinceMonth(w.createdAt)) + '</div>' +
-          '<div class="stat-l">Joined</div></div>' +
-      '</div>' +
-    '</div>';
-
-    if (!w.photoUrl) {
+    if (!w.photoUrl && !state.photoPreview) {
       h += '<button class="prompt" id="photoPrompt">' +
         '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
         '<span class="prompt-b">' +
@@ -1948,7 +1920,9 @@
     // worse answer than a row that plainly states a fact.
     h += group('Your details', [
       rowStatic('i-id', 'Worker Number', w.workerNumber || ''),
-      w.email ? rowStatic('i-mail', 'Email', w.email) : '',
+      // The email's own status: the worker proved this inbox to open the
+      // worker side of the app, and the record says so.
+      w.email ? rowStatic('i-mail', 'Email', w.email, w.emailVerified ? 'Verified' : '') : '',
       w.phone ? rowStatic('i-phone', 'Phone', w.phone) : '',
       w.state ? rowStatic('i-pin', 'Area', w.state) : '',
     ]);
@@ -2128,10 +2102,12 @@
     '</button>';
   }
 
-  function rowStatic(ic, label, value) {
+  function rowStatic(ic, label, value, mark) {
     return '<div class="row row-static">' +
       '<span class="row-icon">' + icon(ic) + '</span>' +
-      '<span class="row-body"><span class="row-label">' + esc(label) + '</span></span>' +
+      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
+        (mark ? '<span class="row-mark">' + icon('i-check') + esc(mark) + '</span>' : '') +
+      '</span>' +
       '<span class="row-value">' + esc(value) + '</span>' +
     '</div>';
   }
@@ -2304,7 +2280,7 @@
       '<div class="idcard">' +
         '<div class="idcard-word">EBUTECH</div>' +
         '<div class="idcard-id">' +
-          avatarHtml(w.photoUrl, w.fullName, 'avatar-lg idcard-photo') +
+          avatarHtml(w.photoThumbUrl || w.photoUrl, w.fullName, 'avatar-lg idcard-photo') +
           '<div class="idcard-b">' +
             '<span class="eyebrow is-accent is-sm">Verified professional</span>' +
             '<div class="idcard-name">' + esc(w.fullName || 'Professional') + '</div>' +
@@ -3726,8 +3702,9 @@
   function drawerHtml() {
     var w = state.worker || {};
 
+    // The face-cropped 160px copy (NEW-49), not the stored original.
     var face = w.photoUrl
-      ? '<span class="wd-face" style="background-image:url(' + esc(w.photoUrl) + ')"></span>'
+      ? '<span class="wd-face" style="background-image:url(' + esc(w.photoThumbUrl || w.photoUrl) + ')"></span>'
       : '<span class="wd-face">' + esc(initials(w.fullName)) + '</span>';
 
     var h = '<div class="wd-ident">' +
@@ -3825,7 +3802,7 @@
     var dotEl = document.getElementById('drawerDot');
     if (faceEl) {
       if (w.photoUrl) {
-        faceEl.style.backgroundImage = 'url(' + w.photoUrl + ')';
+        faceEl.style.backgroundImage = 'url(' + (w.photoThumbUrl || w.photoUrl) + ')';
         faceEl.textContent = '';
       } else {
         faceEl.style.backgroundImage = '';
@@ -4493,36 +4470,43 @@
   }
 
   // ── Profile photo ────────────────────────────────────────────────────────
+  /* Cropped and shrunk in the browser first (EbuPortal.shrinkAvatar: a 640px
+     JPEG, tens of KB), shown at once, sent with a ring that fills as it goes.
+     The old path sent the camera's file as it came and read the answer with
+     res.json(), so a proxy's HTML error page surfaced as "Unexpected token <"
+     instead of a sentence. EbuPortal.sendPhoto always answers in words. */
   photoInput.addEventListener('change', function () {
     var file = photoInput.files && photoInput.files[0];
     photoInput.value = '';                    // let the same file be re-picked
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { toast('That photo is too large. Use one under 5MB.', 'error'); return; }
-
-    state.uploading = true;
-    render();
-
-    var fd = new FormData();
-    fd.append('photo', file);
-    // No Content-Type header: the browser must set it, boundary included.
-    fetch('/api/worker/me/photo', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + token },
-      body: fd,
-    }).then(function (res) {
-      return res.json().then(function (d) {
-        if (!res.ok) throw new Error((d && d.message) || 'Could not update your photo.');
-        return d;
-      });
-    }).then(function (d) {
-      if (d.data && d.data.worker) state.worker = d.data.worker;
-      toast('Photo updated.', 'ok');
-    }).catch(function (err) {
-      toast(err.message || 'Could not update your photo.', 'error');
-    }).then(function () {
-      state.uploading = false;
+    P.shrinkAvatar(file).then(function (blob) {
+      if (!blob) { toast('That photo could not be opened. Try a JPG or PNG.', 'error'); return null; }
+      if (state.photoPreview) URL.revokeObjectURL(state.photoPreview);
+      state.photoPreview = URL.createObjectURL(blob);
+      state.uploading = true;
+      state.photoProgress = 0;
       render();
-    });
+      return P.sendPhoto({
+        url: '/api/worker/me/photo',
+        headers: token ? { Authorization: 'Bearer ' + token } : {},
+        blob: blob,
+        onProgress: function (f) {
+          state.photoProgress = f;
+          var c = document.querySelector('.ph-ring circle');
+          if (c) {
+            var C = parseFloat(c.getAttribute('stroke-dasharray')) || 0;
+            c.setAttribute('stroke-dashoffset', String(C * (1 - Math.max(0.04, f))));
+          }
+        },
+      }).then(function (d) {
+        if (d && d.data && d.data.worker) state.worker = d.data.worker;
+        toast('Photo updated.', 'ok');
+      }, function (err) {
+        if (state.photoPreview) URL.revokeObjectURL(state.photoPreview);
+        state.photoPreview = null;
+        toast(err.message || 'Could not update your photo.', 'error');
+      });
+    }).then(function () { state.uploading = false; state.photoProgress = null; render(); });
   });
 
   // ── QR scanning ──────────────────────────────────────────────────────────

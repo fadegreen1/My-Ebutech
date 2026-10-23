@@ -62,6 +62,26 @@ function bookingQuery(client) {
    bookings the client's own history shows. One rule, not a copy. */
 exports.bookingQuery = bookingQuery;
 
+/**
+ * GET /api/client/me/summary
+ * The two figures on the profile header: how many bookings, how many store
+ * orders. Counts, not lists: the profile used to download the whole booking
+ * history (with faces and unread counts) to read one integer off it. Matched
+ * by the same rules as the lists themselves, so the figure and the list agree.
+ */
+exports.mySummary = async (req, res, next) => {
+  try {
+    const ShopOrder = require('../models/ShopOrder');
+    const [bookings, orders] = await Promise.all([
+      ContactInquiry.countDocuments(bookingQuery(req.client)),
+      ShopOrder.countDocuments({ client: req.client._id }).catch(() => 0),
+    ]);
+    res.status(200).json({ status: 'success', data: { bookings, orders } });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.myBookings = async (req, res, next) => {
   try {
     const bookings = await ContactInquiry.find(bookingQuery(req.client))

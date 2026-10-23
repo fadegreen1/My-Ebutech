@@ -258,9 +258,20 @@
       '<use href="#' + id + '" /></svg>';
   }
 
+  /* A Nigerian number the way people write it, as the app does
+     (src/phone.ts formatPhone): 2348012345678 reads as 0801 234 5678.
+     Anything that is not one is shown as it came. */
+  function localPhone(p) {
+    var d = String(p || '').replace(/\D/g, '');
+    if (/^234\d{10}$/.test(d)) d = '0' + d.slice(3);
+    if (!/^0\d{10}$/.test(d)) return String(p || '');
+    return d.slice(0, 4) + ' ' + d.slice(4, 7) + ' ' + d.slice(7);
+  }
+
   function avatarHtml(c, cls) {
     var k = 'avatar ' + (cls || 'avatar-sm');
-    var url = c && c.avatarUrl;
+    // The face-cropped 160px copy when there is one (NEW-49), not the original.
+    var url = c && (c.avatarThumbUrl || c.avatarUrl);
     return url
       ? '<span class="' + k + '"><img src="' + esc(url) + '" alt="" /></span>'
       : '<span class="' + k + '">' + esc(initials(c)) + '</span>';
@@ -4174,56 +4185,46 @@
     // ones to viewCare(), the legal documents to viewSettings().
     var h = '';
 
-    /* THE IDENTITY BAND — a warm surface at the top of a cold screen.
+    /* THE PROFILE, as every social app draws one and the app draws the same
+     * (src/components/ProfilePhoto.tsx): the cover, the face centred over its
+     * edge (tap it to see it whole), the name with the seal, the figures.
      *
-     * Centred name-over-avatar was symmetrical and inert: it used most of the
-     * first screen to say a name the client already knows, and everything
-     * under it was grey. The band puts the face and the name on ONE line at
-     * the left, on a gradient that carries a soft gold glow, and gives the
-     * space it saves to three numbers that are actually about this account.
-     *
-     * The stats are not decoration — they answer "how much have I used this,
-     * where do I get things done, how long have I been here" at a glance, and
-     * they are the reason this screen has a top rather than starting with a
-     * list of settings.
-     */
+     * The seal is the EMAIL. It appears when the address is confirmed and
+     * not before; until then the same place offers to confirm it. The
+     * figures are counts from GET /api/client/me/summary (NEW-49), not the
+     * length of whatever list happens to be loaded. */
+    if (!state.summary && !state.summaryLoading) {
+      state.summaryLoading = true;
+      api('GET', CLIENT + '/me/summary')
+        .then(function (d) { state.summary = (d && d.data) || null; render(); })
+        .catch(function () { /* the figures keep their ellipsis */ });
+    }
+    var sum = state.summary;
+    var verified = !!c.emailVerified;
     var addrN = (c.addresses || []).length;
-    var bookN = (state.bookings || []).length;
-
-    h += '<div class="band">' +
-      '<div class="band-id">' +
-        '<span class="avatar-wrap">' +
-          '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
-            'style="border:none;background:none;padding:0;cursor:pointer">' +
-            avatarHtml(c, 'avatar-lg') +
-            '<span class="avatar-edit-badge">' +
-              (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
-          '</button>' +
-        '</span>' +
-        '<div class="band-b">' +
-          '<div class="band-n">' + esc(c.fullName || 'Your account') + '</div>' +
-          (c.email ? '<div class="band-e">' + esc(c.email) + '</div>' : '') +
-          (c.emailVerified
-            ? '<span class="vchip">' + icon('i-check') + ' Verified</span>'
-            : '<button class="vchip vchip-off" data-verify-email>' +
-                icon('i-mail') + ' Verify your email</button>') +
-        '</div>' +
-      '</div>' +
-
-      '<div class="stats">' +
-        '<div class="stat"><div class="stat-v">' + bookN + '</div>' +
-          '<div class="stat-l">Booking' + (bookN === 1 ? '' : 's') + '</div></div>' +
-        '<div class="stat"><div class="stat-v">' + addrN + '</div>' +
-          '<div class="stat-l">Address' + (addrN === 1 ? '' : 'es') + '</div></div>' +
-        /* "Mar 2026", not "March 2026". Three stat tiles are equal thirds of
-           390px minus padding — about 118px each — and the long month name
-           does not fit one, so it either wraps or truncates while the two
-           numbers beside it sit in white space. */
-        '<div class="stat"><div class="stat-v stat-sm">' +
-          esc(c.createdAt ? fmtMonthYearShort(c.createdAt) : '—') + '</div>' +
-          '<div class="stat-l">Member since</div></div>' +
-      '</div>' +
-    '</div>';
+    h += P.profileHero({
+      name: c.fullName || 'Your account',
+      sub: c.email || localPhone(c.phone) || '',
+      thumb: c.avatarThumbUrl || c.avatarUrl || null,
+      full: c.avatarFullUrl || c.avatarUrl || null,
+      preview: state.photoPreview,
+      progress: state.uploading ? (state.photoProgress || 0) : null,
+      verified: verified,
+      verifiedLabel: 'Email verified',
+      verifiedNote: 'Your email address is confirmed. EBUTECH sends your receipts there, and it is how you get back into your account.',
+      editable: true,
+      extra:
+        (c.email && c.phone ? '<div class="ph-sub">' + esc(localPhone(c.phone)) + '</div>' : '') +
+        (verified ? '' : '<button class="vchip vchip-off" data-verify-email>' +
+          icon('i-mail') + ' Verify your email</button>'),
+      figures: [
+        { v: sum ? String(sum.bookings) : '\u2026', l: sum && sum.bookings === 1 ? 'Booking' : 'Bookings' },
+        { v: sum ? String(sum.orders) : '\u2026', l: sum && sum.orders === 1 ? 'Order' : 'Orders' },
+        /* "Mar 2026", not "March 2026": a third of a phone is not wide
+           enough for the long month name. */
+        { v: c.createdAt ? fmtMonthYearShort(c.createdAt) : '\u2026', l: 'Joined', small: true },
+      ],
+    });
 
     // Each row that HAS a current state now shows it on the right, the way a
     // considered settings screen does. Not decoration: it answers "how many
@@ -5027,14 +5028,16 @@
       // squircle with a dark chip one screen away — the same photo, styled two
       // different ways, two taps apart. The wrap is what the gloss hangs on.
       '<div class="ident" style="text-align:center;padding:4px 0 20px">' +
-        '<span class="avatar-wrap">' +
-          '<button class="avatar-edit" id="photoBtn" aria-label="Change your profile photo" ' +
-            'style="border:none;background:none;padding:0;cursor:pointer">' +
-            avatarHtml(c, 'avatar-lg') +
-            '<span class="avatar-edit-badge">' +
-              (state.uploading ? '<span class="small">…</span>' : icon('i-camera')) + '</span>' +
-          '</button>' +
-        '</span>' +
+        // The same face as the account's profile: tap to see it whole.
+        P.profileFace({
+          name: c.fullName || c.email || '',
+          thumb: c.avatarThumbUrl || c.avatarUrl || null,
+          full: c.avatarFullUrl || c.avatarUrl || null,
+          preview: state.photoPreview,
+          progress: state.uploading ? (state.photoProgress || 0) : null,
+          verified: !!c.emailVerified, verifiedLabel: 'Email verified',
+          editable: true,
+        }) +
         '<p class="hint" style="margin-top:10px">Your professional sees this when they arrive.</p>' +
       '</div>' +
       '<form class="card" id="profileForm">' +
@@ -9987,10 +9990,20 @@
     /* THE BUTTON SAYS HOW IT WENT. It used to go disabled and hand the answer
        to a toast in the corner, so the control you pressed went back to
        looking exactly as it did before you pressed it. */
+    var before = String((state.client && state.client.email) || '').toLowerCase();
     P.btnState(btn, 'working', { working: 'Saving' });
     api('PATCH', CLIENT + '/me', { fullName: name, phone: phone, email: email })
       .then(function (d) {
         if (d && d.data && d.data.client) state.client = d.data.client;
+        /* A NEW ADDRESS IS UNVERIFIED (NEW-49): the server cleared the seal
+           and mailed the new address a code and a link. Say where it went,
+           so the missing seal on the profile is not a surprise. */
+        if (email && email.toLowerCase() !== before && state.client && state.client.emailVerified === false) {
+          P.btnState(btn, 'done', { done: 'Saved' });
+          toast('Saved. We sent a link to ' + email + ' to verify it.', 'ok');
+          setTimeout(function () { go('account'); }, 420);
+          return;
+        }
         /* THE CONFIRMATION HAS TO BE SEEN. `go('account')` used to run in this
            same tick, which tears down the form and the button with it — so
            "Saved" existed in the DOM for zero frames and the state was
@@ -10149,32 +10162,43 @@
   }
 
   // ── Photo upload ─────────────────────────────────────────────────────────
+  /* Cropped and shrunk in the browser first (EbuPortal.shrinkAvatar: a 640px
+     JPEG, tens of KB), shown at once in the circle, then sent with a ring
+     that fills as it goes. The old path sent the file as it came off the
+     camera, so a phone photo over 5MB was refused before it started and the
+     rest took as long as a 5MB upload takes on a Nigerian mobile network. */
   photoInput.addEventListener('change', function () {
     var file = photoInput.files && photoInput.files[0];
     photoInput.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { toast('That photo is too large. Use one under 5MB.', 'error'); return; }
-
-    state.uploading = true;
-    render();
-
-    var fd = new FormData();
-    fd.append('photo', file);
-    // No Content-Type header — the browser must set the multipart boundary.
-    fetch(CLIENT + '/me/photo', { method: 'POST', credentials: 'same-origin', body: fd })
-      .then(function (r) {
-        return r.text().then(function (t) {
-          var d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {}
-          if (!r.ok) throw new Error(friendly(d, r.status));
-          return d;
-        });
-      })
-      .then(function (d) {
+    P.shrinkAvatar(file).then(function (blob) {
+      if (!blob) { toast('That photo could not be opened. Try a JPG or PNG.', 'error'); return null; }
+      if (state.photoPreview) URL.revokeObjectURL(state.photoPreview);
+      state.photoPreview = URL.createObjectURL(blob);
+      state.uploading = true;
+      state.photoProgress = 0;
+      render();
+      return P.sendPhoto({
+        url: CLIENT + '/me/photo',
+        blob: blob,
+        onProgress: function (f) {
+          state.photoProgress = f;
+          var c = document.querySelector('.ph-ring circle');
+          if (c) {
+            var C = parseFloat(c.getAttribute('stroke-dasharray')) || 0;
+            c.setAttribute('stroke-dashoffset', String(C * (1 - Math.max(0.04, f))));
+          }
+        },
+      }).then(function (d) {
         if (d && d.data && d.data.client) state.client = d.data.client;
+        // The preview stays: it is the picture just stored, already here.
         toast('Photo updated.', 'ok');
-      })
-      .catch(function (err) { toast(err.message || 'Could not update your photo.', 'error'); })
-      .then(function () { state.uploading = false; render(); });
+      }, function (err) {
+        if (state.photoPreview) URL.revokeObjectURL(state.photoPreview);
+        state.photoPreview = null;
+        toast(err.message || 'Could not update your photo.', 'error');
+      });
+    }).then(function () { state.uploading = false; state.photoProgress = null; render(); });
   });
 
   // ── Boot ─────────────────────────────────────────────────────────────────
