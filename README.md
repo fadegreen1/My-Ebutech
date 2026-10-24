@@ -50,6 +50,20 @@ at phone and desktop width and fails on a long edge, stripe or `<hr>`;
 `scripts/verify-no-lines.js` puts four of them back and requires it to
 notice.
 
+**Back always leads out, never round.** On the web account the in-app
+depth rides in `history.state`, so it survives a refresh, and a parent
+reached with nothing behind it replaces the screen rather than being pushed
+on top (that push is what looped order → My orders → order). A guest's way
+back ends in the store. `scripts/check-back-loop.js`. The admin dashboard is
+one scope again: the Prices tab and the payment-request, report and refund
+desks had been left outside it and threw on use;
+`scripts/check-admin-tabs.js` opens every tab and presses those buttons.
+
+**Never commit while a `verify-*.js` is running.** Each one plants a fault
+and puts it back; killed mid-run, it leaves the fault in the tree, and one
+was committed that way. `scripts/check-no-planted-faults.js` finds any of
+them and belongs in every pre-commit run.
+
 **Two themes on the web, the app's.** Both signed-in portals offer Light,
 Dark and **Match my phone** (the default) under Settings → Appearance, the
 same control and the same words as the app, stored under the app's key

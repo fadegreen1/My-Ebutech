@@ -5078,7 +5078,9 @@
   }
   function viewAddresses() {
     var list = (state.client && state.client.addresses) || [];
-    var max = 10;
+    // The server refuses an eleventh (clientController addAddress); this only
+    // says so before the press. Not a service cap: those come from EBUBasket.
+    var addrLimit = 10;
     var h = subHead('Saved addresses');
 
     if (list.length) {
@@ -5107,10 +5109,10 @@
       '</div>';
     }
 
-    var full = list.length >= max;
+    var full = list.length >= addrLimit;
     h += '<div class="ad-band">' +
-      '<span class="ad-count">' + (full ? 'All ' + max + ' saved. Remove one to add another.'
-        : list.length ? list.length + ' of ' + max + ' saved' : 'Save your first address') + '</span>' +
+      '<span class="ad-count">' + (full ? 'All ' + addrLimit + ' saved. Remove one to add another.'
+        : list.length ? list.length + ' of ' + addrLimit + ' saved' : 'Save your first address') + '</span>' +
       '<button type="button" class="ad-add" data-addr-new' + (full ? ' disabled' : '') + '>' +
         icon('i-plus') + '<span>Add</span></button>' +
     '</div>';
@@ -7571,8 +7573,27 @@
     s.placing = true;
     s.placeError = null;
     render();
+    /* TWO HANDLERS, NOT .then().catch(). A .catch() after the success
+       handler also caught anything that went wrong AFTER the order existed
+       (opening the transfer, drawing the order), and wrote "could not be
+       placed" over an order that was placed and a basket already emptied.
+       Only the request's own failure is a failure to place; anything after
+       lands on the order, which offers every way to pay it. */
     api('POST', SHOP + '/orders', { items: cartBasket(), delivery: delivery }).then(function (d) {
       var o = d.data;
+      try { afterPlaced(o); } catch (err) {
+        s.placing = false;
+        state.shop.notice[o.number] = { ok: false, message: 'Your order is placed. The payment did not open, so choose how to pay below.' };
+        go('order', o.number, { replace: true });
+      }
+    }, function (e) {
+      s.placing = false;
+      s.placeError = e.message;
+      if (e.code === 'BASKET_CHANGED') loadQuote().then(render);
+      render();
+    });
+
+    function afterPlaced(o) {
       /* THE ORDER EXISTS. The checkout is on its way out and must not draw
          "Your basket is empty" while the payment opens (viewCheckout). */
       s.leaving = o.number;
@@ -7587,7 +7608,7 @@
            rail lands on the order, which says why and offers the rest.
            This history entry becomes the order first, so Back from the
            payment lands on the order, not on an emptied checkout. */
-        history.replaceState(null, '', '#/order/' + encodeURIComponent(o.number));
+        history.replaceState(history.state, '', '#/order/' + encodeURIComponent(o.number));
         state.shop.notice[o.number] = null;
         startTransfer({ purpose: 'order', order: o.number }, function (e) {
           if (e.code === 'NAME_REQUIRED') { go('pay-name', o.number); return; }
@@ -7605,16 +7626,15 @@
       /* SAME TAB. Paystack's callback is this order's page
          (LINKS.accountOrder), so leaving in place brings them back to it. */
       if (/^https:\/\//.test(String(o.payment && o.payment.checkoutUrl || '').trim())) {
+        /* This entry becomes the order before leaving, as the transfer does
+           above: the browser's Back from Paystack then lands on the unpaid
+           order and its ways to pay, not on an emptied checkout. */
+        history.replaceState(history.state, '', '#/order/' + encodeURIComponent(o.number));
         location.assign(String(o.payment.checkoutUrl).trim());
         return;
       }
       go('order', o.number, { replace: true });
-    }).catch(function (e) {
-      s.placing = false;
-      s.placeError = e.message;
-      if (e.code === 'BASKET_CHANGED') loadQuote().then(render);
-      render();
-    });
+    }
   }
 
   /* ── #/orders ───────────────────────────────────────────────────────── */
@@ -9057,20 +9077,38 @@
    * not history.length: that counts the page they arrived from and everything
    * before it, so on a cold open at #/alerts history.back() would leave the
    * site entirely — the back button inside a screen must never do that.
+   *
+   * THE PARENT REPLACES THE SCREEN, IT IS NOT PUSHED ON TOP OF IT. With no
+   * history to go back through, Back used to go('orders') as a new entry, so
+   * My orders' own Back then had depth 1 and history.back() returned to the
+   * order: order, My orders, order, forever, after a refresh. Replacing walks
+   * up the parents instead (order, My orders, Account) and ends on a tab.
+   * A guest's parents end in the store, never a sign-in page.
    */
   function goBack(fallback) {
     if (state.depth > 0) { history.back(); return; }
-    go(fallback || 'account');
+    var to = fallback || 'account';
+    if (GUEST && !GUEST_VIEWS[to]) to = 'store';
+    go(to, null, { replace: true });
   }
 
   /* `replace` swaps the current history entry instead of adding one: a
-     finished flow (a placed order) must not be what Back returns to. */
+     finished flow (a placed order) must not be what Back returns to.
+
+     THE DEPTH TRAVELS WITH THE ENTRY. It was only a variable, so a refresh
+     set it to 0 while the browser still held every entry behind it; it now
+     rides in history.state, which a reload keeps, and is read back on boot
+     and on every popstate (depthOf). */
   function writeHash(replace) {
     var h = '#/' + state.view + (state.param ? '/' + encodeURIComponent(state.param) : '');
     if (location.hash === h) return;
-    if (replace) { history.replaceState(null, '', h); return; }
-    history.pushState(null, '', h);
+    if (replace) { history.replaceState(history.state, '', h); return; }
     state.depth += 1;
+    history.pushState({ ebuDepth: state.depth }, '', h);
+  }
+  function depthOf(st) {
+    var d = st && Number(st.ebuDepth);
+    return d > 0 ? Math.floor(d) : 0;
   }
 
   function readHash() {
@@ -9128,8 +9166,8 @@
     return { view: v, param: p ? (CODE_PARAM[v] ? String(p).toUpperCase() : String(p)) : null };
   }
 
-  window.addEventListener('popstate', function () {
-    state.depth = Math.max(0, state.depth - 1);
+  window.addEventListener('popstate', function (e) {
+    state.depth = depthOf(e.state);
     var r = readHash();
     go(r.view, r.param, { fromHash: true });
   });
@@ -9369,13 +9407,14 @@
       var trB = state.transfers[state.param];
       if (state.depth > 0) { history.back(); return; }
       var homeB = trB ? trHome(trB) : ['ebupay', null];
-      go(homeB[0], homeB[1]);
+      go(homeB[0], homeB[1], { replace: true });
       return;
     }
     if (t.closest('[data-pn-back]')) {
       var pnB = payNameBill();
       state.payName = null;
-      go(pnB.view, pnB.bill);
+      if (state.depth > 0) { history.back(); return; }
+      go(pnB.view, pnB.bill, { replace: true });
       return;
     }
     if (t.closest('[data-tr-done]')) {
@@ -9654,7 +9693,13 @@
     // Back to the CONVERSATION rather than the inbox: this screen is only
     // ever reached from a thread somebody is in the middle of.
     var backChat = t.closest('[data-back-chat]');
-    if (backChat) { go('chat', backChat.dataset.backChat); return; }
+    /* This screen is only opened from the thread, so back through history
+       is the thread. Pushing the thread again made its own Back return here. */
+    if (backChat) {
+      if (state.depth > 0) history.back();
+      else go('chat', backChat.dataset.backChat, { replace: true });
+      return;
+    }
 
     if (t.closest('[data-search-all]')) { state.searchAll = true; render(); return; }
     if (t.closest('[data-search-clear]')) {
@@ -9777,7 +9822,7 @@
     var stBack = t.closest('[data-back-status]');
     if (stBack) {
       if (state.depth > 0) history.back();
-      else go('booking', stBack.dataset.backStatus);
+      else go('booking', stBack.dataset.backStatus, { replace: true });
       return;
     }
 
@@ -10350,6 +10395,8 @@
     return;
   }
   var start = readHash();
+  // A refresh keeps the history behind this entry; the depth comes with it.
+  state.depth = depthOf(history.state);
   /* A guest: the shop, from public endpoints only. No account, no bookings,
      no conversations, no poll. */
   if (GUEST) {

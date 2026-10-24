@@ -871,6 +871,13 @@ jobs done, joined). Tapping the photo opens it full size; the camera badge or
   verifies the address Google proved; an admin changing a worker's email
   clears the worker's mark. `scripts/check-profile-verify.js` holds all four.
 
+**Back on the web account (NEW-51).** Back walks the browser's history when
+the page has some (the depth is stored on each history entry, so a refresh
+keeps it) and otherwise replaces the screen with its parent, up the tree to
+a tab: an order's parent is My orders, My orders' is Account. Never a push,
+so Back cannot cycle. A guest's parents end in the store. Leaving for a
+Paystack card page first turns the checkout entry into the order.
+
 ## 10. Architecture — one backend, two clients
 
 **Key principle: build the business logic ONCE, in the backend API, and let both

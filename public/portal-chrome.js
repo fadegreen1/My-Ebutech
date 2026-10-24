@@ -1379,7 +1379,7 @@
    * nothing routable, which is the caller's cue to fall back.
    */
   var CODE_RE = /^EBU-[A-Z0-9]{6}$/;
-  var OBJECT_ID_RE = /^.+$/;
+  var OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
 
   var NOTIF_DESTINATIONS = {
     /* Both sides, addressed differently: the worker by job id, the client by

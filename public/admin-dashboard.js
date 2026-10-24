@@ -4691,12 +4691,13 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// ═══════════════════════════════════════════════════════════════
-// START
-// ═══════════════════════════════════════════════════════════════
-boot();
-
-})();
+/* THE IIFE DOES NOT END HERE ANY MORE. It used to, and the price grid and
+   the worker-request, client-report and refund desks below were written
+   after it, at global scope, where api(), toast(), esc() and icon() do not
+   exist. The Prices tab threw "toast is not defined" on open and the grid
+   never loaded; Approve, Refuse, Answer and Mark refund sent each threw
+   before sending anything. Everything in this file shares one scope now,
+   and scripts/check-admin-tabs.js opens every tab to keep it that way. */
 
 // ═══════════════════════════════════════════════════════════════════════════
 // THE PRICE GRID
@@ -5196,3 +5197,11 @@ async function markRefundSent(inquiryId, reportId) {
   }
 }
 window.markRefundSent = markRefundSent;
+
+// ═══════════════════════════════════════════════════════════════
+// START: last, so every const above exists before a tab can open
+// (boot can restore the Prices tab, which reads pgState).
+// ═══════════════════════════════════════════════════════════════
+boot();
+
+})();

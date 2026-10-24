@@ -322,7 +322,10 @@ const admin = read('routes/adminRoutes.js');
     let asked = null;
     Product.find = (q) => { asked = q; return chain([
       onOffer(TANK, { stock: 0 }),                       // sold out: never offered
-      onOffer(PANEL),
+      // Home only shows a product worth showing (utils/shopShowcase.js): a
+      // photo, a name, a price, stock. The one with no photo is never offered.
+      onOffer(PANEL, { images: [{ url: 'https://res.cloudinary.com/x/panel.jpg' }] }),
+      onOffer(Object.assign({}, PANEL, { _id: 'e'.repeat(24), slug: 'bare', name: 'Bare' })),
     ]); };
     const run = async () => {
       let out = null;
@@ -342,8 +345,9 @@ const admin = read('routes/adminRoutes.js');
     if (!asked || asked.active !== true || asked['promo.on'] !== true) bad(`the offer feed asks for ${JSON.stringify(asked)}, not active products on offer`);
     else if (ids.includes(TANK.slug)) bad('a sold-out product was offered on Home');
     else if (!ids.includes(PANEL.slug)) bad('a product on offer and in stock was not offered');
+    else if (ids.includes('bare')) bad('a product with no photo was offered on Home');
     else if (!open.data[0].promo || open.data[0].promo.label !== 'hot') bad('the offer arrives without its tag');
-    else ok('only active products the admin switched on, never one that is sold out, with the admin\'s tag');
+    else ok('only active products the admin switched on, never one sold out or without a photo, with the admin\'s tag');
 
     const plain = shop._productView(Object.assign({}, PANEL, { promo: { on: false, label: 'hot', headline: 'x' } }), null);
     if (plain.promo !== null) bad('a product with its offer switched off still carries one');
@@ -358,7 +362,7 @@ const admin = read('routes/adminRoutes.js');
   /* ── 5. The standing rules, off the source ─────────────────────────── */
   console.log('\n5. The rules in CLAUDE.md');
 
-  if (!/accountShop:\s*'\/account#\/shop'/.test(site) || !/accountOrder:\s*'\/account#\/order\/'/.test(site)) {
+  if (!/accountShop:\s*'\/account#\/store'/.test(site) || !/accountOrder:\s*'\/account#\/order\/'/.test(site)) {
     bad('siteConfig.LINKS has no accountShop / accountOrder: rule 1, every destination lives there');
   } else if (/['"`]\/account#/.test(ctl)) {
     bad('shopController writes an /account# path by hand instead of LINKS.accountOrder (rule 1)');

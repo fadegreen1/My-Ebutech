@@ -4817,6 +4817,48 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-51 — Bug batch: Back never loops, a placed order is never "not placed", the admin's Prices tab and request desks work again ✅ BUILT (website + admin + app; no API change)
+
+No endpoint, field or URL changed. What the other half should know:
+
+- **Web account Back (account-page.js).** The in-app depth now rides in
+  `history.state` as `{ ebuDepth: n }` and is read back on boot and on every
+  popstate, so a refresh no longer resets it to 0 while the browser still
+  holds the entries behind the page. With nothing to go back through, Back
+  REPLACES the screen with its parent instead of pushing it, which is what
+  made order → My orders → order loop forever after a refresh. A guest's
+  parents end in the store, never a sign-in page. The same push-the-parent
+  pattern is gone from the professional's screen in a chat, the pay-name
+  step, the status page and the transfer page. `scripts/check-back-loop.js`.
+- **Card payment from the web checkout** turns the checkout's history entry
+  into `#/order/<number>` before leaving for Paystack, so the browser's Back
+  from Paystack lands on the unpaid order, not an emptied basket.
+- **Place order, web and app.** Only the order request's own failure says
+  "could not be placed". Anything that fails after the order exists (the
+  transfer account, drawing the order, the card sheet) lands on the order
+  with "Your order is placed. The payment did not open, so choose how to pay
+  below." (app `scripts/check-pay-open.js`).
+- **Admin dashboard.** The price grid and the worker payment-request,
+  client-report and refund desks sat after the dashboard's IIFE closed, at
+  global scope with no `api()`, `toast()` or `esc()`. The Prices tab threw
+  "toast is not defined" and never loaded; Approve, Refuse, Answer and Mark
+  refund sent threw before sending anything. The whole file is one scope
+  again and `boot()` runs last. `scripts/check-admin-tabs.js` opens all 15
+  tabs at desktop and phone width and presses all four desk buttons.
+- **A planted fault had been committed, now reverted.** `OBJECT_ID_RE` in
+  `public/portal-chrome.js` went out in 87a87b7 as `/^.+$/`, the fault
+  `verify-worker-panel.js` plants: a verify run was still going when that
+  commit was made. It let a notification's job id go into the worker portal's
+  address unchecked. It is `/^[a-f0-9]{24}$/i` again, and
+  `scripts/check-no-planted-faults.js` (in both repos) reads every fault the
+  verify scripts plant and fails if one is in the code. Run it before every
+  commit, and never commit while a verify script is running.
+- **App only:** the in-app browser no longer passes `decelerationRate="normal"`
+  (Android read it as a number and every legal page crashed); Place order
+  resets the stack with a complete state (Expo Router 58 refused the partial
+  one with "The action 'RESET' ... was not handled"); the booking's card
+  buttons report a payment sheet that did not open.
+
 ## NEW-50 — Home shows the products themselves, and only complete ones; a new offer card; saved addresses rebuilt ✅ BUILT (backend + website + app)
 
 **`showcase` on every product** (`productView`, so `/api/shop/products`,
