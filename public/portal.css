@@ -6420,44 +6420,75 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .pick-count.is-full { color: var(--gold); }
 
-/* Hairline-separated rows inside one bordered block: the services in a
-   category are one list, not five cards. */
+/* The services in a category are one grouped card, as on the category
+   screen (.svc-card): rows set apart by space, not by hairlines between
+   them, and the round gold mark rather than a ticked box. */
 [data-portal] .pick-list {
-  border: 1px solid var(--hair); border-radius: var(--radius-md);
-  overflow: hidden;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  border: 1px solid var(--e-line); border-radius: var(--radius-lg);
+  background: var(--s-raised);
 }
 [data-portal] .pick-row {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  min-height: 52px; padding: 13px;
-  background: none; border: 0; border-top: 1px solid var(--hair);
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  min-height: 56px; padding: 13px 12px;
+  background: none; border: 0; border-radius: var(--radius-md);
   font: inherit; color: inherit; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--motion-tap) var(--ease), background-color var(--motion-tap) var(--ease);
 }
-[data-portal] .pick-row:first-child { border-top: 0; }
-[data-portal] .pick-row.is-on { background: var(--surface-strong); }
+[data-portal] .pick-row:active { transform: scale(.98); background: var(--surface-strong); }
 [data-portal] .pick-name {
   flex: 1 1 auto; min-width: 0;
-  font-size: 14.5px; font-weight: 600; color: var(--text-dim);
+  font-size: 15.5px; font-weight: 600; color: var(--n500);
 }
 [data-portal] .pick-row.is-on .pick-name { color: var(--text); font-weight: 700; }
 
-/* The box is the GROUND role for the gold, so it takes the real gold on both
-   themes: a fill is never read against the page. */
-[data-portal] .pick-box {
-  flex: 0 0 auto;
-  width: 21px; height: 21px; border-radius: var(--radius-xs);
-  border: 1.5px solid var(--rule);
-  display: inline-flex; align-items: center; justify-content: center;
-}
-[data-portal] .pick-row.is-on .pick-box,
-[data-portal] .row.is-on .pick-box {
-  background: var(--gold-fill); border-color: var(--gold);
-}
-[data-portal] .pick-box-ic { width: 14px; height: 14px; color: var(--on-gold); }
+/* The square box with a tick is gone: every list that collects uses the
+   round gold mark (.smark), the app's SelectMark. */
 
-/* A service row on a category or a search screen: same tick, the page's own
-   row shape around it. The chevron is gone, because the row no longer goes
-   anywhere — a chevron on a row that collects lies about where the tap goes. */
-[data-portal] .row.is-on .row-label { color: var(--gold); }
+/* ── Choosing services: a category, search (the app's category screen) ──
+   The rule once at the top beside the category's mark, then the services as
+   ONE grouped card, the way an iPhone's settings group their rows. Chosen,
+   a row's name goes bold in the text colour (gold is the mark's job); full,
+   the rows that can no longer be chosen step back; refused, the row shakes. */
+[data-portal] .svc-head {
+  display: flex; align-items: center; gap: 14px;
+  padding: 4px var(--sp-wrap-x) 20px;
+}
+[data-portal] .svc-icon {
+  flex: 0 0 auto; width: 56px; height: 56px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-lg); background: var(--s-raised);
+  border: 1px solid var(--e-line); color: var(--gold);
+}
+[data-portal] .svc-icon svg { width: 26px; height: 26px; }
+[data-portal] .svc-lede { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.45; color: var(--n300); }
+[data-portal] .svc-card {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 0 calc(var(--sp-wrap-x) - 4px); padding: 6px;
+  border-radius: var(--radius-lg); background: var(--s-raised); border: 1px solid var(--e-line);
+  /* Room for the bar, so the last row ends above it rather than under it. */
+  margin-bottom: 150px;
+}
+[data-portal] .svc-row {
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  min-height: 58px; padding: 15px 12px; text-align: left;
+  border: 0; border-radius: var(--radius-md); background: none;
+  font-family: inherit; color: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--motion-tap) var(--ease), opacity var(--motion-control) var(--ease), background-color var(--motion-tap) var(--ease);
+}
+[data-portal] .svc-row:active { transform: scale(.98); background: var(--surface-strong); }
+[data-portal] .svc-row.is-dim { opacity: .4; }
+[data-portal] .svc-row.is-shake { animation: svc-shake .28s var(--ease); }
+@keyframes svc-shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(7px); } 75% { transform: translateX(-4px); } }
+[data-portal] .svc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+[data-portal] .svc-name {
+  flex: 1; min-width: 0;
+  font-size: 16px; font-weight: 600; letter-spacing: -.2px; color: var(--n500);
+}
+[data-portal] .svc-row.is-on .svc-name { color: var(--text); font-weight: 700; }
+[data-portal] .svc-hint { font-size: 12.5px; color: var(--n300); }
 
 /* What was already chosen, and the door back to the list. */
 [data-portal] .pick-chosen {
@@ -6480,37 +6511,82 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .pick-change-ic { width: 13px; height: 13px; }
 
-/* ── The basket bar ──────────────────────────────────────────────────────────
-   Sticky, on search and on a category, because both are scrolling lists: a
-   Continue at the bottom of forty results is a Continue somebody has to hunt
-   for after every pick. A full-bleed band at the foot of the screen, so it is
-   square per the curve rule. */
+/* ── The basket bar (account-page.js basketBar) ─────────────────────────────
+   The app's BasketBar: a band of glass held at the foot of the screen, Clear
+   at one end and Continue at the other with the count on a badge. It was a
+   see-through sticky strip inside the list, and on a phone the rows scrolled
+   through its words. It is a full-bleed band touching both edges, so it is
+   square per the curve rule, and nothing draws a line across its top. */
 [data-portal] .bsk {
-  position: sticky; bottom: 0; z-index: 3;
-  margin-top: 18px;
+  position: fixed; left: 0; right: 0; z-index: 30;
+  bottom: 0;
   padding: 12px var(--sp-wrap-x);
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  /* NO LINE ACROSS THE TOP. It was a 2px full-width rule, and the owner has
-     asked more than once for no long horizontal lines. The bar is told apart
-     from the list by its own surface. */
-  background: var(--surface);
+  /* Depth from the glass, not a shadow (rule 2 of the swiss layer). */
+  background: var(--s-floating);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 }
-[data-portal] .bsk-row {
-  display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+[data-portal] .bsk.is-rise { animation: bsk-rise var(--motion-surface) cubic-bezier(.2, .9, .25, 1.1) both; }
+@keyframes bsk-rise { from { transform: translateY(90px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* A laptop has the rail beside the column: the bar rides at the foot of the
+   column itself, rounded, rather than across a rail it would cover. */
+@media (min-width: 900px) {
+  [data-portal] .bsk {
+    position: sticky; bottom: 16px; margin: 20px var(--sp-wrap-x) 0;
+    border-radius: var(--radius-lg);
+  }
+  /* Room above the bar for the notice, so it never sits on a row. */
+  [data-portal] .svc-card { margin-bottom: 96px; }
 }
-[data-portal] .bsk-body { flex: 1 1 auto; min-width: 0; }
-[data-portal] .bsk-count {
-  display: block;
-  font-size: 10.5px; font-weight: 800; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--gold);
-  font-variant-numeric: tabular-nums;
+[data-portal] .bsk-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+[data-portal] .bsk-clear {
+  flex: 0 0 auto; width: 56px; height: 56px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--e-line); border-radius: var(--radius-pill);
+  background: var(--s-raised); color: var(--n400); cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease);
 }
-[data-portal] .bsk-names {
-  display: block; margin-top: 3px;
-  font-size: 13.5px; font-weight: 600; color: var(--text);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+[data-portal] .bsk-clear svg { width: 20px; height: 20px; }
+[data-portal] .bsk-go {
+  display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto;
+  height: 56px; padding: 0 22px 0 24px; border: 0; border-radius: var(--radius-pill);
+  background: var(--gold-fill); color: var(--on-gold); cursor: pointer;
+  font-family: inherit; font-size: 16.5px; font-weight: 800; letter-spacing: -.2px;
+  transition: transform var(--motion-tap) var(--ease);
 }
-[data-portal] .bsk .btn { margin-top: 0; }
+[data-portal] .bsk-go svg { width: 18px; height: 18px; }
+[data-portal] .bsk-clear:active, [data-portal] .bsk-go:active { transform: scale(.96); }
+[data-portal] .bsk-badge {
+  min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-pill); background: var(--on-gold); color: var(--gold-fill);
+  font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+[data-portal] .bsk-badge.is-bump { animation: bsk-bump .32s cubic-bezier(.2, .9, .25, 1.4) both; }
+@keyframes bsk-bump { from { transform: scale(.6); } to { transform: scale(1); } }
+/* The notice rides just above the band. */
+[data-portal] .bsk-slot { position: absolute; left: var(--sp-wrap-x); right: var(--sp-wrap-x); bottom: 100%; margin-bottom: 10px; pointer-events: none; }
+[data-portal] .bsk-notice {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+  /* Glass that is nearly solid: --bg-elevated is a translucent wash on
+     the dark theme, and the rows read through the words. */
+  border-radius: var(--radius-lg); background: var(--s-floating);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--e-line);
+  opacity: 0; transform: translateY(14px) scale(.94);
+  transition: opacity var(--motion-control) var(--ease), transform var(--motion-control) var(--ease);
+}
+[data-portal] .bsk-notice.is-show { animation: bsk-note var(--motion-surface) cubic-bezier(.2, .9, .25, 1.1) both; }
+@keyframes bsk-note { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
+[data-portal] .bsk-notice > svg { flex: 0 0 auto; width: 20px; height: 20px; color: var(--gold); }
+[data-portal] .bsk-notice-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+[data-portal] .bsk-notice-t { font-size: 14.5px; font-weight: 800; color: var(--text); }
+[data-portal] .bsk-notice-l { font-size: 12.5px; line-height: 1.35; color: var(--n300); }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .bsk.is-rise, [data-portal] .bsk-badge.is-bump,
+  [data-portal] .svc-row.is-shake { animation: none; }
+  [data-portal] .bsk-notice.is-show { animation: none; opacity: 1; transform: none; }
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    THE RADIAL, ON THE WEB
@@ -7506,6 +7582,9 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .smark.is-on { border-color: var(--gold-fill); }
 [data-portal] .smark.is-on::before { animation: smark-fill .34s cubic-bezier(.2, .9, .25, 1.15) both; }
 [data-portal] .smark.is-on::after { animation: smark-ping .6s var(--ease) both; }
+/* Already chosen before this render: full, without welling up again. */
+[data-portal] .smark.is-still::after { animation: none; }
+[data-portal] .smark.is-on.is-still::before { animation: none; transform: scale(1); opacity: 1; }
 @keyframes smark-fill { from { transform: scale(0); opacity: 1; } to { transform: scale(1); opacity: 1; } }
 @keyframes smark-ping { 0% { transform: scale(1); opacity: .45; } 100% { transform: scale(1.9); opacity: 0; } }
 [data-portal] .ad-lead { margin: 2px 0 4px; padding: 0 var(--sp-wrap-x); }

@@ -275,6 +275,16 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .btn-quiet:hover', 'hover state'],
   ['[data-portal] .row:hover', 'hover state'],
   ['[data-portal] .row:active', 'active state'],
+  ['[data-portal] .svc-row:active', 'active state'],
+  ['[data-portal] .pick-row:active', 'active state'],
+  ['[data-portal] .bsk-clear:active', 'active state'],
+  ['[data-portal] .bsk-go:active', 'active state'],
+  /* The bar's rise is a class on the render that first draws it; by the
+     time a sweep reads the page the next pick has drawn it settled. */
+  ['[data-portal] .bsk.is-rise', 'the first frame the bar is drawn'],
+  ['[data-portal] .bsk-badge.is-bump', 'the render that changed the count; a refused tap redraws it settled'],
+  ['[data-portal] .smark.is-still::after', 'pseudo-element'],
+  ['[data-portal] .smark.is-on.is-still::before', 'pseudo-element'],
   ['[data-portal] .row-b:hover', 'hover state'],
   ['[data-portal] .chat-row:hover', 'hover state'],
   ['[data-portal] .lrow:hover', 'hover state'],
@@ -602,6 +612,38 @@ function scopedSelectors(cssText) {
   await stub('soldout');
   await visit('#/store');
   await stub('reset');
+
+  /* ── CHOOSING SERVICES (the app's category screen) ──────────────────────
+     A passive sweep picks nothing, and everything here is a picked state: the
+     filled marks, the bar rising, the badge springing, the rows that step
+     back at the cap, the notice, and the shake of a refused tap. Then the
+     booking form's own list and, handed over from the category screen, its
+     chips. */
+  // Electrical as long as the live one, so the cap can be reached.
+  await page.goto(BASE.replace(/\/account$/, '') + '/__catalog/full', { waitUntil: 'domcontentloaded' });
+  await visit('#/category/cat-elec', async () => {
+    const rows = page.locator('[data-pick]');
+    for (let i = 0; i < 6; i += 1) { await rows.nth(i).click().catch(() => {}); await page.waitForTimeout(60); }
+  });
+  await visit('#/search', async () => {
+    await page.fill('#srchQ', 'wir').catch(() => {});
+    await page.waitForTimeout(300);
+    await page.locator('[data-pick]').first().click().catch(() => {});
+    await page.waitForTimeout(200);
+  });
+  await visit('#/book', async () => {
+    await page.click('[data-basket-clear]').catch(() => {});
+    await page.selectOption('#bkCategory', 'cat-elec').catch(() => {});
+    await page.waitForTimeout(300);
+    for (let i = 0; i < 6; i += 1) { await page.locator('.pick-row').nth(i).click().catch(() => {}); await page.waitForTimeout(60); }
+  });
+  await visit('#/category/cat-plumb', async () => {
+    await page.click('[data-basket-clear]').catch(() => {});
+    await page.locator('[data-pick]').first().click().catch(() => {});
+    await page.click('[data-basket-go]').catch(() => {});
+    await page.waitForTimeout(500);
+  });
+  await page.goto(BASE.replace(/\/account$/, '') + '/__catalog/short', { waitUntil: 'domcontentloaded' });
 
   /* ── PAY BY TRANSFER, in every state the page has ───────────────────────
      A transfer is created through the stub's own API (as the account would),

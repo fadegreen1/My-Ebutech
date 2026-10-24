@@ -187,11 +187,19 @@ async function waitForServer(tries = 60) {
       await page.waitForTimeout(150);
 
       const on = await page.locator('.pick-row.is-on').count();
-      check(on === 1, 'a second service under it is refused',
+      check(on === 1, 'a second service under it does not make two',
         `${on} rows are ticked. A backend developer is not a frontend `
         + 'developer; bundling both assigns somebody a job they cannot deliver.');
 
-      const why = (await page.locator('#bookForm .hint[style*="danger"]').first()
+      /* A CHOICE OF ONE SWAPS NOW, as a radio does and as the app's category
+         screen does: the second tap takes the place of the first rather than
+         being refused. What must still be true is that one stays chosen, it
+         is the one tapped last, and the reason is on screen. */
+      const kept = await page.locator('.pick-row.is-on').first().textContent().catch(() => '');
+      check(/E-commerce/.test(kept || ''), 'the second tap swapped the choice',
+        `the row still chosen is "${(kept || '').trim()}"; under a cap of one the `
+        + 'last tap is the choice.');
+      const why = (await page.locator('#bookForm .hint').filter({ hasText: /different\s+professional/ }).first()
         .textContent().catch(() => '')) || '';
       check(/different\s+professional/.test(why),
         'and the reason on screen is that they go to different professionals',
@@ -260,7 +268,9 @@ async function waitForServer(tries = 60) {
       await p2.locator('[data-pick]', { hasText: 'Borehole' }).click();
       await p2.waitForTimeout(200);
       const ticked = await p2.locator('[data-pick][aria-checked="true"]').count();
-      const bar = (await p2.locator('.bsk-names').textContent().catch(() => '')) || '';
+      // The bar is the app's now (count on a badge, no list of names); what it
+      // carries is said on Continue's label.
+      const bar = (await p2.locator('[data-basket-go]').getAttribute('aria-label').catch(() => '')) || '';
       check(ticked === 2 && !/Website/.test(bar),
         'two plumbing services tick, and nothing from Web Development is carried in',
         `${ticked} ticked, and the bar reads "${bar.trim()}". A basket from another `

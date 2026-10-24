@@ -4817,6 +4817,23 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-52 — Choosing services on the website is the app's screen ✅ BUILT (website only; no API change)
+
+`#/category/<id>` and the results of `#/search` now draw what the app's
+category screen draws (app/(client)/category/[id].tsx, components/Choose.tsx):
+the rule once at the top beside the category's mark, the services as one
+grouped card, the round gold mark (`.smark`, filled only on the row just
+chosen), no counter. The bar at the foot is the app's BasketBar: a glass
+band with Clear and a Continue pill carrying the count on a badge (its
+aria-label names what is chosen). Reaching the cap slides "Maximum of 5
+services" in above the bar, the rows left step back, a tap past it shakes
+the refused row; under a cap of one a second tap swaps. The old bar was a
+see-through sticky strip and on a phone its words printed over the rows;
+the list now ends above the band and the band and notice are opaque glass.
+The booking form's list uses the same mark and card (no hairlines between
+rows) and keeps its "n of 5" counter. `scripts/check-service-picker-web.js`;
+the stub gains `/__catalog/short` to undo `/__catalog/full`.
+
 ## NEW-51 — Bug batch: Back never loops, a placed order is never "not placed", the admin's Prices tab and request desks work again ✅ BUILT (website + admin + app; no API change)
 
 No endpoint, field or URL changed. What the other half should know:

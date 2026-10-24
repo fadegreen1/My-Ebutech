@@ -406,6 +406,14 @@ app.all('/__catalog/full', (q, r) => {
     });
   r.json({ ok: true, services: elec.services.length });
 });
+// And back to the two-service list, so a check that asked for the long one
+// leaves the stub as every other check expects it.
+app.all('/__catalog/short', (q, r) => {
+  const elec = TREE.filter((c) => c._id === 'cat-elec')[0];
+  const extra = ['svc-switch', 'svc-build', 'svc-socket', 'svc-db', 'svc-gen', 'svc-conduit'];
+  elec.services = elec.services.filter((s) => extra.indexOf(s._id) === -1);
+  r.json({ ok: true, services: elec.services.length });
+});
 app.get('/api/services/active-states', (q, r) => r.json({ status: 'success',
   data: { active: ['Imo', 'Lagos', 'Rivers'], all: ['Abia','Anambra','Enugu','Imo','Lagos','Rivers','Yobe'] } }));
 /* THE REAL SHAPE, not an empty one.

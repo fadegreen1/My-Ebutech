@@ -4507,33 +4507,43 @@
       state.book.category = '';
       state.book.service = '';
     }
+    /* THE APP'S SCREEN (app/(client)/category/[id].tsx). The rule said once
+       at the top beside the category's mark; the services as one grouped
+       card of rows, each with the round gold mark (smarkHtml); no counter.
+       The limit is a moment: reaching it slides a notice in over the bar,
+       and a tap past it shakes the row it refused (pickService). */
     var max = EBUBasket.cap(cat);
     var n = state.basket.categoryId === String(cat._id) ? state.basket.services.length : 0;
-    head += '<div class="pick-head" style="padding:0 var(--sp-wrap-x)">' +
-      '<span class="field-label" style="margin:0">' +
-        (max === 1 ? 'Choose one' : 'Choose up to ' + max) + '</span>' +
-      '<span class="pick-count' + (n >= max ? ' is-full' : '') + '">' + n + ' of ' + max + '</span>' +
+    var full = n >= max;
+    head += '<div class="svc-head">' +
+      '<span class="svc-icon">' + icon(catIcon(cat.name)) + '</span>' +
+      '<p class="svc-lede">' + (max === 1
+        ? 'Choose one. Each of these is its own piece of work.'
+        : 'Choose up to ' + max + '. One professional does them all in one visit.') + '</p>' +
     '</div>';
 
-    return head + svcs.map(function (s) {
+    return head + '<div class="svc-card">' + svcs.map(function (s) {
       var remote = typeof s.isRemote === 'boolean' ? s.isRemote : !!cat.isRemote;
       var on = EBUBasket.has(state.basket, s._id);
-      return '<button class="row' + (on ? ' is-on' : '') + '" role="checkbox" ' +
+      return '<button type="button" class="svc-row' + (on ? ' is-on' : '') +
+          (full && !on && max > 1 ? ' is-dim' : '') + '" role="checkbox" ' +
           'aria-checked="' + (on ? 'true' : 'false') + '" ' +
           'data-pick="' + esc(s._id) + '" data-pick-cat="' + esc(cat._id) + '" ' +
           'data-pick-name="' + esc(s.name) + '">' +
-        '<span class="pick-box">' + (on ? icon('i-tick', 'pick-box-ic') : '') + '</span>' +
-        '<span class="row-body">' +
-          '<span class="row-label">' + esc(s.name) + '</span>' +
-          (remote ? '<span class="row-hint">Delivered online</span>' : '') +
-        '</span>' +
+        smarkHtml(on, s._id) +
+        '<span class="svc-name">' + esc(s.name) + '</span>' +
+        (remote ? '<span class="pill">Remote</span>' : '') +
       '</button>';
-    }).join('') +
-      (state.pickRefused
-        ? '<p class="hint" style="color:var(--danger);padding:10px var(--sp-wrap-x) 0">' +
-          esc(state.pickRefused) + '</p>'
-        : '') +
-      basketBar();
+    }).join('') + '</div>' + basketBar();
+  }
+
+  /* The app's SelectMark (Choose.tsx): an empty ring that fills with gold.
+     It only wells up for the row JUST chosen (`justPicked`): every render
+     rebuilds the list, and five marks replaying their fill on each tap is a
+     page twitching, not a mark answering. */
+  function smarkHtml(on, id) {
+    return '<span class="smark' + (on ? ' is-on' : '') +
+      (on && String(state.justPicked) === String(id) ? '' : ' is-still') + '" aria-hidden="true"></span>';
   }
 
   // ── Search ───────────────────────────────────────────────────────────────
@@ -4633,24 +4643,19 @@
        them on one booking. The CATEGORY stays on the row, so the basket's
        one-category rule can refuse a second trade by name rather than by a row
        that quietly does nothing. */
-    return list.map(function (hit) {
+    return '<div class="svc-card">' + list.map(function (hit) {
       var on = EBUBasket.has(state.basket, hit.serviceId);
-      return '<button class="row' + (on ? ' is-on' : '') + '" role="checkbox" ' +
+      return '<button type="button" class="svc-row' + (on ? ' is-on' : '') + '" role="checkbox" ' +
           'aria-checked="' + (on ? 'true' : 'false') + '" ' +
           'data-pick="' + esc(hit.serviceId) + '" data-pick-cat="' + esc(hit.categoryId) + '" ' +
           'data-pick-name="' + esc(hit.name) + '">' +
-        '<span class="pick-box">' + (on ? icon('i-tick', 'pick-box-ic') : '') + '</span>' +
-        '<span class="row-body">' +
-          '<span class="row-label">' + esc(hit.name) + '</span>' +
-          '<span class="row-hint">' + esc(shortCat(hit.categoryName)) + '</span>' +
+        smarkHtml(on, hit.serviceId) +
+        '<span class="svc-body">' +
+          '<span class="svc-name">' + esc(hit.name) + '</span>' +
+          '<span class="svc-hint">' + esc(shortCat(hit.categoryName)) + '</span>' +
         '</span>' +
       '</button>';
-    }).join('') +
-      (state.pickRefused
-        ? '<p class="hint" style="color:var(--danger);padding:10px var(--sp-wrap-x) 0">' +
-          esc(state.pickRefused) + '</p>'
-        : '') +
-      basketBar();
+    }).join('') + '</div>' + basketBar();
   }
 
   // ── Profile ──────────────────────────────────────────────────────────────
@@ -4713,18 +4718,43 @@
    * is a form that would submit one.
    */
   function pickService(categoryId, serviceId, name) {
-    var r = EBUBasket.toggle(state.basket, categoryId, { id: serviceId, name: name },
-      EBUBasket.cap(categoryById(categoryId)));
-    if (r.refused) {
-      state.pickRefused = r.refused;
-      render();
-      return;
+    var max = EBUBasket.cap(categoryById(categoryId));
+    var had = EBUBasket.has(state.basket, serviceId);
+    var limitTitle = max === 1 ? 'One service per booking' : 'Maximum of ' + max + ' services';
+    var limitLine = max === 1
+      ? 'Each of these goes to a different professional.'
+      : 'One visit covers up to ' + max + '. Remove one to add another.';
+    var next;
+    /* A CHOICE OF ONE SWAPS, as a radio does and as the app does, rather
+       than refusing the second tap. */
+    if (max === 1 && !had && state.basket.services.length === 1 &&
+        state.basket.categoryId === categoryId) {
+      next = { categoryId: categoryId, services: [{ id: serviceId, name: name }] };
+    } else {
+      var r = EBUBasket.toggle(state.basket, categoryId, { id: serviceId, name: name }, max);
+      if (r.refused) {
+        state.pickRefused = r.refused;
+        if (state.basket.categoryId && state.basket.categoryId !== categoryId) {
+          sayPick('One category per booking', 'Finish this booking first, then book the other separately.');
+        } else sayPick(limitTitle, limitLine);
+        render();
+        // The row that was refused says no, the way an iPhone shakes a passcode.
+        var row = document.querySelector('[data-pick="' + String(serviceId).replace(/"/g, '') + '"]');
+        if (row) { row.classList.remove('is-shake'); void row.offsetWidth; row.classList.add('is-shake'); }
+        return;
+      }
+      next = r.basket;
     }
-    state.basket = r.basket;
+    state.basket = next;
     state.pickRefused = null;
-    state.book.category = r.basket.categoryId || '';
-    state.book.service = r.basket.services.length ? r.basket.services[0].id : '';
+    state.book.category = next.categoryId || '';
+    state.book.service = next.services.length ? next.services[0].id : '';
+    // THE LIMIT IS SAID WHEN IT IS REACHED, once, not counted on every pick.
+    if (!had && max > 1 && next.services.length === max) sayPick(limitTitle, limitLine);
+    else hushPick();
+    state.justPicked = had ? null : serviceId;
     render();
+    state.justPicked = null;
   }
 
   /** Every service on a category, flattened the one way this page flattens. */
@@ -4789,7 +4819,7 @@
           'role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '" ' +
           'data-pick="' + esc(s._id) + '" data-pick-cat="' + esc(categoryId) + '" ' +
           'data-pick-name="' + esc(s.name) + '">' +
-        '<span class="pick-box">' + (on ? icon('i-tick', 'pick-box-ic') : '') + '</span>' +
+        smarkHtml(on, s._id) +
         '<span class="pick-name">' + esc(s.name) + '</span>' +
         (s.isRemote ? '<span class="pill">Remote</span>' : '') +
       '</button>';
@@ -4822,25 +4852,66 @@
    * hunt for after every pick. It renders only when there is something in the
    * basket — an empty bar over a list is a permanent strip of nothing.
    */
+  /**
+   * The bar at the foot of a category or of search: the app's BasketBar.
+   *
+   * Clear at one end, Continue at the other with the count on a badge, on a
+   * band of glass held at the foot of the screen. It was a list of names and
+   * a full-width button on a see-through ground, sticky inside the list, and
+   * on a phone the rows scrolled through its words. The band is opaque
+   * glass now and the list ends above it (.svc-card's room at the foot).
+   *
+   * It rises in with the first pick and the badge springs on each one after;
+   * a notice (the limit, a refusal) rides above it (pickNoticeHtml).
+   */
   function basketBar() {
     var n = state.basket.services.length;
-    if (!n) return '';
-    var max = basketCap();
-    return '<div class="bsk">' +
+    var notice = pickNoticeHtml();
+    // Nothing chosen, nothing to say: every notice is about a basket.
+    if (!n) {
+      state.bskUp = false;
+      state.bskN = 0;
+      return '';
+    }
+    var rise = !state.bskUp;
+    var bump = !rise && state.bskN !== n;
+    state.bskUp = true;
+    state.bskN = n;
+    var names = state.basket.services.map(function (s) { return s.name; }).join(', ');
+    return '<div class="bsk' + (rise ? ' is-rise' : '') + '">' +
+      '<div class="bsk-slot">' + notice + '</div>' +
       '<div class="bsk-row">' +
-        '<span class="bsk-body">' +
-          '<span class="bsk-count">' + n + ' of ' + max + ' chosen</span>' +
-          '<span class="bsk-names">' +
-            esc(state.basket.services.map(function (s) { return s.name; }).join(' · ')) +
-          '</span>' +
-        '</span>' +
-        '<button type="button" class="icon-btn" data-basket-clear="1" ' +
+        '<button type="button" class="bsk-clear" data-basket-clear="1" ' +
             'aria-label="Clear the services you have chosen">' + icon('i-close') + '</button>' +
+        '<button type="button" class="bsk-go" data-basket-go="1" ' +
+            'aria-label="' + esc('Continue with ' + n + ' service' + (n === 1 ? '' : 's') + ': ' + names) + '">' +
+          '<span>Continue</span>' +
+          '<span class="bsk-badge' + (bump ? ' is-bump' : '') + '">' + n + '</span>' +
+          icon('i-arrow') +
+        '</button>' +
       '</div>' +
-      '<button type="button" class="btn" data-basket-go="1">Continue with ' + n +
-        ' service' + (n === 1 ? '' : 's') + '</button>' +
     '</div>';
   }
+
+  /** The app's Notice (Choose.tsx): one thing said over the foot, then gone. */
+  function pickNoticeHtml() {
+    var p = state.pickNotice;
+    if (!p || Date.now() > p.until) return '';
+    return '<div class="bsk-notice is-show" role="status">' + icon('i-help') +
+      '<span class="bsk-notice-b"><span class="bsk-notice-t">' + esc(p.title) + '</span>' +
+      (p.line ? '<span class="bsk-notice-l">' + esc(p.line) + '</span>' : '') + '</span></div>';
+  }
+  var pickNoticeTimer = null;
+  function sayPick(title, line) {
+    state.pickNotice = { title: title, line: line || '', until: Date.now() + 2800 };
+    clearTimeout(pickNoticeTimer);
+    pickNoticeTimer = setTimeout(function () {
+      // Goes by itself, without a re-render: the class, not the list.
+      var el = document.querySelector('.bsk-notice');
+      if (el) el.classList.remove('is-show');
+    }, 2800);
+  }
+  function hushPick() { state.pickNotice = null; clearTimeout(pickNoticeTimer); }
 
   function viewBook() {
     var c = state.client || {};
@@ -9649,6 +9720,7 @@
       return;
     }
     if (t.closest('[data-basket-clear]')) {
+      hushPick();
       state.basket = EBUBasket.empty();
       state.basketHandedOver = false;
       state.pickRefused = null;
