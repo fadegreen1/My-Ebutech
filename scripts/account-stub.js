@@ -860,12 +860,12 @@ const findOrder = (n) => ORDERS.filter((o) => o.number === String(n || '').toUpp
 let SHOP_OPEN = true;
 app.get('/api/shop/products', (q, r) => r.json({ status: 'success', checkoutOpen: SHOP_OPEN, payments: PAY_MODE,
   data: PRODUCTS.filter((p) => p.active).map((p) => pv(p, q)) }));
-/* The offer card's feed, as shopController.promo: on offer, on sale, not sold
-   out, and nothing at all while the shop is closed. OFF in the stub until
+/* The offer card's feed, as shopController.promo: on offer, on sale, ready to
+   show off (photo, name, price, stock), and nothing while the shop is closed. OFF in the stub until
    /__shop/promo, so every other check renders Home without a card over it. */
 app.get('/api/shop/promo', (q, r) => {
   const data = SHOP_OPEN ? PRODUCTS.filter((p) => p.active && p.promo && p.promo.on)
-    .map((p) => pv(p, q)).filter((v) => v.availability.state !== 'out_of_stock').slice(0, 3) : [];
+    .map((p) => pv(p, q)).filter((v) => v.showcase.ready).slice(0, 3) : [];
   r.json({ status: 'success', results: data.length, data });
 });
 app.get('/api/shop/products/:slug', (q, r) => {

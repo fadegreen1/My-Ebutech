@@ -4817,6 +4817,43 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-50 — Home shows the products themselves, and only complete ones; a new offer card; saved addresses rebuilt ✅ BUILT (backend + website + app)
+
+**`showcase` on every product** (`productView`, so `/api/shop/products`,
+`/products/:slug`, `/promo` and the admin list): `{ ready, score }`.
+`ready` is the owner's 70% rule (utils/shopShowcase.js): a photo, a name, a
+price above zero and stock (not sold out). Those four are 70 of the 100
+points; a tagline or description (15) and a second photo, highlights or specs
+(15) are the rest. `ready` needs all four; the rest only raises the score.
+- `GET /api/shop/promo` now returns only `ready` products (was: not sold out).
+- The admin list adds `showcase.missing` (`['a photo', 'a price', ...]`) and
+  the dashboard shows "Not on Home: needs ..." beside such a product.
+- The store itself still lists every active product, sold out included.
+- Clients read `showcase.ready`, and apply the same four checks to a response
+  without it (app `src/showcase.ts`, website `showcaseReady`).
+
+**Home's store row** shows products, not a row about them: up to three tiles
+(photo, name, price), two wider tiles when two are ready, one wide card when
+one is, and a plain "Visit the store" row when none is. "All" opens the store.
+The "EBUTECH products" card is gone from both.
+
+**The offer card** is a card that springs out of the middle over a blurred
+page (not a bottom sheet): the photo edge to edge, the tag on glass, name and
+price in Manrope, a percent-off when there is a previous price, one gold
+View, and "Not now" / "No offers for a week" inside it. The rules for when it
+shows are unchanged.
+
+**Saved addresses** (app `app/(client)/addresses.tsx`, website `#/addresses`):
+tap an address to make it the default (the gold selection mark, as in the
+service picker); hold one (or right-click on the website) to remove it; Add
+floats on a glass band and opens a sheet with one-tap labels (Home, Office,
+Shop) and "Use it first when I book". No API change: the same
+`POST /addresses`, `PATCH /addresses/:id/default`, `DELETE /addresses/:id`.
+
+Proved by `scripts/check-showcase.js` (the rule, the view, the promo feed and
+the website's use of it) and `check-promo-web.js`; in the app,
+`scripts/check-promo.js` now refuses an offer missing any of the four.
+
 ## NEW-49 — The profile: photo sizes, a summary, and a tick that means what it says ✅ BUILT (backend + website + app)
 
 **Why.** Profile photos failed with "Network error" on a working network, were

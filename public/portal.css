@@ -7271,10 +7271,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .sp-entry-art.is-icon svg { width: 26px; height: 26px; }
 [data-portal] .sp-entry-b { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 [data-portal] .sp-entry-t { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
-[data-portal] .sp-entry-l {
-  margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--n300);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
 [data-portal] .sp-entry-go {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
   min-height: 40px; padding: 0 14px;
@@ -7373,66 +7369,247 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .tr-ref-q { font-size: 13px; color: var(--n300); font-variant-numeric: tabular-nums; user-select: all; }
 
 /* ── AN EBUTECH OFFER, now and then (account-page.js, showPromo) ────────────
-   The app's PromoSheet: a sheet from the bottom on a phone, a card in the
-   middle on a laptop. The photograph large, the admin's tag in the gold
-   ground (a tag is a fill), one way in and three ways out, every one of
-   which the browser remembers. Drawn on the body, above everything. */
+   The app's PromoSheet: a card that springs out of the middle of the page
+   while the page behind it blurs, the photo edge to edge, the tag on glass,
+   the name and price in Manrope, one gold View and the quiet ways out inside
+   it. Drawn on the body, above everything. */
 [data-portal] .of-wrap {
   position: fixed; inset: 0; z-index: 1200;
-  display: flex; align-items: flex-end; justify-content: center;
-  animation: of-fade .22s var(--ease) both;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  animation: of-fade var(--motion-surface) var(--ease) both;
 }
-[data-portal] .of-wrap.is-out { animation: of-fade-out .2s var(--ease) both; }
-[data-portal] .of-shade { position: absolute; inset: 0; background: var(--scrim); }
+[data-portal] .of-wrap.is-out { animation: of-fade-out var(--motion-control) var(--ease) both; }
+[data-portal] .of-shade {
+  position: absolute; inset: 0; background: var(--scrim);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
 [data-portal] .of-sheet {
-  position: relative; width: 100%; max-width: 520px;
-  max-height: 92dvh; overflow-y: auto;
+  position: relative; width: 100%; max-width: 380px;
+  max-height: calc(100dvh - 40px); overflow-y: auto;
   background: var(--bg); box-shadow: var(--lift-overlay);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  padding: 12px 12px calc(18px + env(safe-area-inset-bottom));
-  animation: of-rise .42s cubic-bezier(.2, .8, .2, 1) both;
+  border-radius: var(--radius-xl);
+  animation: of-pop .46s cubic-bezier(.2, .9, .25, 1.12) both;
 }
+[data-portal] .of-wrap.is-out .of-sheet { animation: of-sink var(--motion-control) var(--ease) both; }
 [data-portal] .of-sheet:focus { outline: none; }
-@media (min-width: 760px) {
-  [data-portal] .of-wrap { align-items: center; }
-  [data-portal] .of-sheet { border-radius: var(--radius-xl); padding-bottom: 18px; }
-}
-[data-portal] .of-hero { position: relative; border-radius: var(--radius-lg); overflow: hidden; }
-[data-portal] .of-img { display: flex; width: 100%; height: 210px; border-radius: var(--radius-lg); }
+[data-portal] .of-hero { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+[data-portal] .of-img { display: flex; width: 100%; aspect-ratio: 1.1; }
 [data-portal] .of-tag {
-  position: absolute; top: 12px; left: 12px;
+  position: absolute; top: 14px; left: 14px;
   display: inline-flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 10px; border-radius: var(--radius-pill);
-  background: var(--gold-fill); color: var(--on-gold);
-  font-size: 12px; font-weight: 800; letter-spacing: .01em;
+  height: 30px; padding: 0 12px; border-radius: var(--radius-pill);
+  background: var(--s-floating); color: var(--text);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+  font-size: 12.5px; font-weight: 800;
 }
-[data-portal] .of-tag svg { width: 13px; height: 13px; }
+[data-portal] .of-tag svg { width: 13px; height: 13px; color: var(--gold); }
 [data-portal] .of-close {
   position: absolute; top: 10px; right: 10px;
   width: 40px; height: 40px; border-radius: var(--radius-pill);
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--bg); color: var(--text); border: 0; cursor: pointer;
+  background: var(--s-floating); color: var(--text); border: 0; cursor: pointer;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: transform var(--motion-tap) var(--ease);
 }
+[data-portal] .of-close:active { transform: scale(.9); }
 [data-portal] .of-close svg { width: 18px; height: 18px; }
-[data-portal] .of-body { padding: 16px 8px 0; }
-[data-portal] .of-name { margin-top: 6px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; color: var(--text); }
-[data-portal] .of-line { margin: 6px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--n300); }
-[data-portal] .of-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-[data-portal] .of-now { font-size: 22px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
-[data-portal] .of-was { font-size: 14px; color: var(--n300); font-variant-numeric: tabular-nums; }
-[data-portal] .of-low { font-size: 13px; font-weight: 700; color: var(--gold); }
-[data-portal] .of-go { margin-top: 18px; border-radius: var(--radius-md); }
+[data-portal] .of-body { padding: 16px 18px 6px; }
+[data-portal] .of-name { font-family: 'Manrope', inherit; font-weight: 600; font-size: 22px; line-height: 1.25; letter-spacing: -.018em; color: var(--text); }
+[data-portal] .of-line { margin: 5px 0 0; font-size: 14px; line-height: 1.42; color: var(--n300); }
+[data-portal] .of-buy { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+[data-portal] .of-price { flex: 1; min-width: 0; }
+[data-portal] .of-now { font-family: 'Manrope', inherit; font-weight: 700; font-size: 23px; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -.012em; }
+[data-portal] .of-off { margin-left: 8px; font-size: 13px; font-weight: 800; color: var(--gold); }
+[data-portal] .of-was { display: block; margin-top: 2px; font-size: 13px; color: var(--n300); font-variant-numeric: tabular-nums; }
+[data-portal] .of-low { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; color: var(--gold); }
+[data-portal] .of-go {
+  display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  height: 50px; padding: 0 18px 0 22px; border: 0; border-radius: var(--radius-pill);
+  background: var(--gold-fill); color: var(--on-gold); cursor: pointer;
+  font-family: inherit; font-size: 16px; font-weight: 800;
+  transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .of-go:active { transform: scale(.96); }
+[data-portal] .of-go svg { width: 17px; height: 17px; }
 [data-portal] .of-outs { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 [data-portal] .of-out {
-  min-height: 44px; padding: 0 4px; background: none; border: 0; cursor: pointer;
-  font-family: inherit; font-size: 14.5px; font-weight: 700; color: var(--text);
+  min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer;
+  font-family: inherit; font-size: 14px; font-weight: 700; color: var(--text);
 }
 [data-portal] .of-out.is-quiet { font-size: 13.5px; font-weight: 600; color: var(--n300); }
 @keyframes of-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes of-fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes of-rise { from { transform: translateY(60px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes of-pop { from { transform: translateY(24px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes of-sink { to { transform: translateY(12px) scale(.96); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  [data-portal] .of-wrap, [data-portal] .of-wrap.is-out, [data-portal] .of-sheet { animation: none; }
+  [data-portal] .of-wrap, [data-portal] .of-wrap.is-out, [data-portal] .of-sheet,
+  [data-portal] .of-wrap.is-out .of-sheet { animation: none; }
+}
+
+/* ── Home: the store's products (account-page.js, homeShop) ───────────────
+   The app's Home row: up to three tiles, two when there are two, one as a
+   wide card. Only products complete enough to show off are drawn. */
+[data-portal] .hs-head { display: flex; align-items: center; justify-content: space-between; }
+/* 44px to press, a 32px pill to see: the pill is drawn behind the label,
+   and the negative margin keeps the header its height. */
+[data-portal] .hs-all {
+  position: relative; isolation: isolate;
+  display: inline-flex; align-items: center; gap: 2px; height: 44px; margin: -6px 0; padding: 0 8px 0 12px;
+  border: 0; background: none; color: var(--text);
+  font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .hs-all::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 6px; bottom: 6px; z-index: -1;
+  border-radius: var(--radius-pill); background: var(--s-sunken);
+}
+[data-portal] .hs-all:active { transform: scale(.94); }
+[data-portal] .hs-all svg { width: 14px; height: 14px; }
+[data-portal] .hs-row {
+  display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 10px;
+  padding: 0 var(--sp-wrap-x);
+}
+/* On a wide column a tile keeps a phone's proportions, not the column's. */
+@media (min-width: 600px) { [data-portal] .hs-row { grid-template-columns: repeat(var(--cols, 2), minmax(0, 210px)); } }
+[data-portal] .hs-row.is-one { display: block; }
+[data-portal] .hs-tile {
+  display: flex; flex-direction: column; min-width: 0; padding: 0; text-align: left;
+  border: 0; border-radius: var(--radius-lg); overflow: hidden; cursor: pointer;
+  background: var(--s-raised); border: 1px solid var(--e-line); color: var(--text);
+  font-family: inherit;
+  transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .hs-tile:active { transform: scale(.97); }
+[data-portal] .hs-img { display: flex; width: 100%; aspect-ratio: 1; }
+[data-portal] .hs-b { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 11px; min-width: 0; }
+[data-portal] .hs-name { font-family: 'Manrope', inherit; font-weight: 600; font-size: 13.5px; line-height: 1.3; letter-spacing: -.01em; }
+[data-portal] .hs-price { font-family: 'Manrope', inherit; font-weight: 700; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+[data-portal] .hs-tile.is-wide { flex-direction: row; align-items: center; gap: 14px; width: 100%; padding: 12px; }
+[data-portal] .hs-tile.is-wide .hs-img { width: 84px; height: 84px; flex: 0 0 auto; border-radius: var(--radius-md); overflow: hidden; }
+[data-portal] .hs-tile.is-wide .hs-b { flex: 1; padding: 0; }
+[data-portal] .hs-go svg { width: 16px; height: 16px; }
+
+/* ── Saved addresses (account-page.js, viewAddresses) ─────────────────────
+   The app's screen: cards with the gold selection mark, hold to remove, a
+   floating glass band to add, a sheet that springs up. */
+/* THE SELECTION MARK, the app's Choose.tsx SelectMark: an empty ring that
+   fills with gold from the centre, and one ring rippling out as it does. */
+[data-portal] .smark {
+  position: relative; flex: 0 0 auto; width: 26px; height: 26px;
+  box-sizing: border-box; border-radius: 50%; border: 2px solid var(--n100);
+  transition: border-color var(--motion-control) var(--ease);
+}
+[data-portal] .smark::before, [data-portal] .smark::after {
+  content: ""; position: absolute; inset: -2px; border-radius: 50%; background: var(--gold-fill);
+  transform: scale(0); opacity: 0;
+}
+[data-portal] .smark.is-on { border-color: var(--gold-fill); }
+[data-portal] .smark.is-on::before { animation: smark-fill .34s cubic-bezier(.2, .9, .25, 1.15) both; }
+[data-portal] .smark.is-on::after { animation: smark-ping .6s var(--ease) both; }
+@keyframes smark-fill { from { transform: scale(0); opacity: 1; } to { transform: scale(1); opacity: 1; } }
+@keyframes smark-ping { 0% { transform: scale(1); opacity: .45; } 100% { transform: scale(1.9); opacity: 0; } }
+[data-portal] .ad-lead { margin: 2px 0 4px; padding: 0 var(--sp-wrap-x); }
+[data-portal] .ad-hint { text-align: center; margin-top: 16px; }
+[data-portal] .ad-list { display: flex; flex-direction: column; gap: 12px; padding: 0 var(--sp-wrap-x); }
+/* Room for the band held at the foot of a phone. */
+@media (max-width: 899px) { [data-portal] .ad-hint, [data-portal] .ad-empty { margin-bottom: 96px; } }
+[data-portal] .ad-card {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; text-align: left;
+  border: 1px solid var(--e-line); border-radius: var(--radius-lg); cursor: pointer; color: var(--text);
+  background: var(--s-raised); font-family: inherit;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  animation: ad-rise var(--motion-surface) var(--ease) both;
+  animation-delay: calc(var(--i, 0) * var(--motion-tap));
+  transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .ad-card:active { transform: scale(.97); }
+[data-portal] .ad-card.is-held { transform: scale(1.03); }
+[data-portal] .ad-well {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 46px; height: 46px; border-radius: var(--radius-md); background: var(--s-sunken); color: var(--n500);
+}
+[data-portal] .ad-card.is-on .ad-well { background: var(--gold-soft); color: var(--gold); }
+[data-portal] .ad-well svg { width: 21px; height: 21px; }
+[data-portal] .ad-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+[data-portal] .ad-label { font-size: 15.5px; font-weight: 800; letter-spacing: -.01em; }
+[data-portal] .ad-addr { margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--n300); }
+[data-portal] .ad-meta { margin-top: 3px; font-size: 12px; color: var(--n200); }
+[data-portal] .ad-first { margin-top: 6px; font-size: 11.5px; font-weight: 700; color: var(--gold); }
+@keyframes ad-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+[data-portal] .ad-empty-well {
+  display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px;
+  margin-bottom: 16px; border-radius: var(--radius-xl); background: var(--s-raised); color: var(--gold);
+}
+[data-portal] .ad-empty-well svg { width: 30px; height: 30px; }
+/* A full-bleed band at the foot of a phone, above the tab bar: square,
+   frosted, the list showing through it as it scrolls. */
+[data-portal] .ad-band {
+  position: fixed; left: 0; right: 0; z-index: 30;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px var(--sp-wrap-x);
+  background: var(--s-floating); box-shadow: var(--lift-floating);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+}
+/* A laptop has the rail beside the column: the band rides at the foot of
+   the column itself rather than across a rail it would cover. */
+@media (min-width: 900px) {
+  [data-portal] .ad-band {
+    position: sticky; bottom: 16px; margin: 20px var(--sp-wrap-x) 0;
+    border-radius: var(--radius-lg);
+  }
+}
+[data-portal] .ad-count { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--n400); }
+[data-portal] .ad-add {
+  display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto;
+  height: 50px; padding: 0 22px 0 18px; border: 0; border-radius: var(--radius-pill);
+  background: var(--gold-fill); color: var(--on-gold); cursor: pointer;
+  font-family: inherit; font-size: 16px; font-weight: 800;
+  transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .ad-add:active { transform: scale(.96); }
+[data-portal] .ad-add[disabled] { background: var(--s-sunken); color: var(--n300); cursor: default; }
+[data-portal] .ad-add svg { width: 20px; height: 20px; }
+[data-portal] .ad-sheet-wrap {
+  position: fixed; inset: 0; z-index: 1150; display: flex; align-items: flex-end; justify-content: center;
+  animation: of-fade var(--motion-surface) var(--ease) both;
+}
+[data-portal] .ad-sheet-wrap.is-out { animation: of-fade-out var(--motion-control) var(--ease) both; }
+[data-portal] .ad-shade { position: absolute; inset: 0; background: var(--scrim); }
+/* Top corners only: it sits on the bottom edge of the screen. */
+[data-portal] .ad-sheet {
+  position: relative; width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto;
+  padding: 10px 20px calc(16px + env(safe-area-inset-bottom));
+  background: var(--bg); box-shadow: var(--lift-overlay);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  animation: ad-up .42s cubic-bezier(.2, .9, .25, 1.06) both;
+}
+[data-portal] .ad-sheet-wrap.is-out .ad-sheet { animation: ad-down var(--motion-control) var(--ease) both; }
+@keyframes ad-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes ad-down { to { transform: translateY(100%); } }
+[data-portal] .ad-grab { display: block; width: 38px; height: 5px; margin: 0 auto 14px; border-radius: var(--radius-pill); background: var(--n100); }
+[data-portal] .ad-sheet-title { font-size: 21px; font-weight: 800; letter-spacing: -.02em; margin-bottom: 14px; }
+[data-portal] .ad-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+[data-portal] .ad-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px;
+  border: 0; border-radius: var(--radius-pill); background: var(--s-sunken); color: var(--n500);
+  font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease), background var(--motion-control) var(--ease);
+}
+[data-portal] .ad-chip:active { transform: scale(.95); }
+[data-portal] .ad-chip.is-on { background: var(--gold-fill); color: var(--on-gold); }
+[data-portal] .ad-chip svg { width: 16px; height: 16px; }
+[data-portal] .ad-line { min-height: 72px; resize: vertical; }
+[data-portal] .ad-default {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  min-height: 52px; margin-top: 14px; padding: 0 16px; border: 0; border-radius: var(--radius-md);
+  background: var(--s-sunken); color: var(--text); font-family: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer;
+}
+[data-portal] .ad-err { margin: 12px 0 0; font-size: 13px; color: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .ad-card, [data-portal] .ad-sheet, [data-portal] .ad-sheet-wrap,
+  [data-portal] .smark.is-on::before, [data-portal] .smark.is-on::after { animation: none; }
+  [data-portal] .smark.is-on::before { transform: scale(1); opacity: 1; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

@@ -204,6 +204,54 @@ const EXPECTED_UNMATCHED = new Map([
      "Member since" figure used to match it on every sweep; that moved into
      the profile's own figures. */
   ['[data-portal] .stat-v.stat-sm', 'an unrated professional only'],
+  /* SAVED ADDRESSES (NEW-50). The sheet opens on Add, the hold on a long
+     press, and an empty list only for a client with none: all driven and
+     asserted by check-addresses-web.js. The mark's fill is a pseudo-element. */
+  ['[data-portal] .ad-sheet-wrap', 'opened by Add (check-addresses-web.js)'],
+  ['[data-portal] .ad-sheet-wrap.is-out', 'while the sheet closes'],
+  ['[data-portal] .ad-shade', 'opened by Add (check-addresses-web.js)'],
+  ['[data-portal] .ad-sheet', 'opened by Add (check-addresses-web.js)'],
+  ['[data-portal] .ad-sheet-wrap.is-out .ad-sheet', 'while the sheet closes'],
+  ['[data-portal] .ad-grab', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-sheet-title', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-chips', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-chip', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-chip svg', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-chip.is-on', 'a label chosen in the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-chip:active', 'pressed state'],
+  ['[data-portal] .ad-line', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-default', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-err', 'a refused address in the add sheet (check-addresses-web.js)'],
+  // "(optional)" beside a label: its one user now is the add sheet.
+  ['[data-portal] .auth-optional', 'inside the add sheet (check-addresses-web.js)'],
+  ['[data-portal] .ad-card.is-held', 'while a card is held (check-addresses-web.js)'],
+  ['[data-portal] .ad-card:active', 'pressed state'],
+  ['[data-portal] .ad-add:active', 'pressed state'],
+  ['[data-portal] .ad-add[disabled]', 'ten addresses saved'],
+  ['[data-portal] .ad-empty', 'a client with no addresses'],
+  ['[data-portal] .ad-empty-well', 'a client with no addresses'],
+  ['[data-portal] .ad-empty-well svg', 'a client with no addresses'],
+  ['[data-portal] .smark::before', 'pseudo-element'],
+  ['[data-portal] .smark::after', 'pseudo-element'],
+  ['[data-portal] .smark.is-on::before', 'pseudo-element'],
+  ['[data-portal] .smark.is-on::after', 'pseudo-element'],
+  /* HOME'S STORE ROW. One wide card only when exactly one product is ready
+     to show off; the fixture has two. */
+  ['[data-portal] .hs-row.is-one', 'exactly one product ready to show'],
+  ['[data-portal] .hs-tile.is-wide', 'exactly one product ready to show'],
+  ['[data-portal] .hs-tile.is-wide .hs-img', 'exactly one product ready to show'],
+  ['[data-portal] .hs-tile.is-wide .hs-b', 'exactly one product ready to show'],
+  ['[data-portal] .hs-go svg', 'exactly one product ready to show'],
+  ['[data-portal] .hs-all::before', 'pseudo-element'],
+  ['[data-portal] .hs-all:active', 'pressed state'],
+  ['[data-portal] .hs-tile:active', 'pressed state'],
+  /* THE OFFER CARD, while it closes or is pressed; check-promo-web.js
+     drives it open and closed. A low-stock line only with under five left
+     and no previous price. */
+  ['[data-portal] .of-wrap.is-out .of-sheet', 'while the offer closes (check-promo-web.js)'],
+  ['[data-portal] .of-close:active', 'pressed state'],
+  ['[data-portal] .of-go:active', 'pressed state'],
+  ['[data-portal] .of-low', 'an offer with under five left and no previous price'],
 
   /* ── Added with the Swiss layer ──────────────────────────────────────────
      Everything below is a state a passive sweep cannot enter, a pseudo-element

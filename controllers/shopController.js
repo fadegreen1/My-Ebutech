@@ -33,6 +33,8 @@ const ShopOrder = require('../models/ShopOrder');
 const PaymentAttempt = require('../models/PaymentAttempt');
 const ShopSettings = require('../models/ShopSettings');
 const { productImageUrl } = require('../utils/cloudinary');
+const { showcaseOfDoc } = require('../utils/shopShowcase');
+const showcaseView = (p) => { const s = showcaseOfDoc(p); return { ready: s.ready, score: s.score }; };
 const Wallet = require('../models/Wallet');
 const wallet = require('../utils/wallet');
 const paystack = require('../utils/paystack');
@@ -113,6 +115,9 @@ function productView(p, req) {
       : p.stock <= 0
         ? { state: 'out_of_stock' }
         : p.stock < 5 ? { state: 'low', left: p.stock } : { state: 'in_stock' },
+    /* Ready to be SHOWCASED (Home's row, the offer popup): a photo, a name, a
+       price and stock (utils/shopShowcase.js). The clients read `ready`. */
+    showcase: showcaseView(p),
   };
 }
 
@@ -366,8 +371,11 @@ exports.promo = async (req, res, next) => {
     if (!settings.checkoutOpen) return res.json({ status: 'success', results: 0, data: [] });
     const rows = await Product.find({ active: true, 'promo.on': true })
       .sort({ sortOrder: 1, createdAt: -1 }).limit(6).lean();
+    /* Only a product ready to be shown off: photo, name, price, in stock
+       (utils/shopShowcase.js). An offer with a grey box for a picture is
+       what made the popup look generic. */
     const data = rows.map((p) => productView(p, req))
-      .filter((v) => v.availability.state !== 'out_of_stock')
+      .filter((v) => v.showcase.ready)
       .slice(0, 3);
     res.json({ status: 'success', results: data.length, data });
   } catch (e) { next(e); }
@@ -805,6 +813,8 @@ exports.adminListProducts = async (req, res, next) => {
       stock: p.stock,
       sortOrder: p.sortOrder || 0,
       images: adminImages(p, req),
+      // What it still needs before Home and the offer popup will show it.
+      showcase: Object.assign(showcaseView(p), { missing: showcaseOfDoc(p).missing }),
       // The editor needs the switch as stored, not only the public view.
       promoSettings: {
         on: !!(p.promo && p.promo.on),

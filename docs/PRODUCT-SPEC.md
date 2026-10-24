@@ -778,6 +778,11 @@ them back to the checkout with the basket intact. The main website has Shop in
 its menu and a small shop card that shows the products one after another in a
 random order (name, price, See specs), once per visit and never over a form.
 
+**Showcased products (NEW-50).** Home's store row and the offer card show a
+product only when it has a photo, a name, a price and stock: the owner's
+"70% complete" (utils/shopShowcase.js). The store lists everything; the
+admin list says what a hidden product still needs.
+
 ## 9c. Paying by transfer inside the app (no payment links) — **BUILT, in pilot**
 
 Nobody is sent to a payment link to pay EBUTECH, because a link is what a

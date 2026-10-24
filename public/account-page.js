@@ -5063,55 +5063,151 @@
   }
 
   // ── Addresses ────────────────────────────────────────────────────────────
+  /* ── Saved addresses ─────────────────────────────────────────────────────
+   * The app's screen (app/(client)/addresses.tsx), in the store's and the
+   * service picker's language: tap an address and the gold mark fills, which
+   * makes it the one used first when booking; hold one (or right-click it)
+   * to remove it; Add floats on a glass band at the foot and opens a sheet
+   * where the label is one tap. The cards rise in one after another. */
+  function addrGlyph(label) {
+    var l = String(label || '').toLowerCase();
+    if (/home|house|flat|apartment/.test(l)) return 'i-home';
+    if (/office|work|hq/.test(l)) return 'i-jobs';
+    if (/shop|store|market/.test(l)) return 'i-bag';
+    return 'i-pin';
+  }
   function viewAddresses() {
     var list = (state.client && state.client.addresses) || [];
-    var h = subHead('Saved addresses', 'So booking is two taps next time');
+    var max = 10;
+    var h = subHead('Saved addresses');
 
     if (list.length) {
-      h += '<div class="group"><div class="group-body">' + list.map(function (a) {
-        return '<div class="row row-static">' +
-          '<span class="row-icon' + (a.isDefault ? ' row-icon-gold' : '') + '">' + icon('i-pin') + '</span>' +
-          '<span class="row-body">' +
-            '<span class="row-label">' + esc(a.label || 'Address') +
-              (a.isDefault ? ' <span class="pill pill-gold" style="margin-left:6px">Default</span>' : '') + '</span>' +
-            '<span class="row-hint" style="white-space:normal">' + esc(a.address) +
-              (a.state ? ', ' + esc(a.state) : '') + '</span>' +
-          '</span>' +
-          '<span style="display:flex;gap:6px;flex:0 0 auto">' +
-            (a.isDefault ? '' : '<button class="icon-btn" data-addr-default="' + esc(a.id) +
-              '" aria-label="Make default" title="Make default">' + icon('i-check') + '</button>') +
-            '<button class="icon-btn" data-addr-del="' + esc(a.id) +
-              '" aria-label="Delete address" title="Delete">' + icon('i-trash') + '</button>' +
-          '</span>' +
-        '</div>';
-      }).join('') + '</div></div>';
+      h += '<p class="hint ad-lead">Tap an address to use it first when you book.</p>' +
+        '<div class="ad-list">' + list.map(function (a, i) {
+          var meta = [a.propertyType, a.state].filter(Boolean).join(' · ');
+          return '<button type="button" class="ad-card' + (a.isDefault ? ' is-on' : '') + '" role="radio" ' +
+              'aria-checked="' + (a.isDefault ? 'true' : 'false') + '" style="--i:' + Math.min(i, 5) + '" ' +
+              'data-addr-default="' + esc(a.id) + '" data-addr-hold="' + esc(a.id) + '">' +
+            '<span class="ad-well">' + icon(addrGlyph(a.label)) + '</span>' +
+            '<span class="ad-body">' +
+              '<span class="ad-label">' + esc(a.label || 'Address') + '</span>' +
+              '<span class="ad-addr">' + esc(a.address) + '</span>' +
+              (meta ? '<span class="ad-meta">' + esc(meta) + '</span>' : '') +
+              (a.isDefault ? '<span class="ad-first">Used first when you book</span>' : '') +
+            '</span>' +
+            '<span class="smark' + (a.isDefault ? ' is-on' : '') + '" aria-hidden="true"></span>' +
+          '</button>';
+        }).join('') + '</div>' +
+        '<p class="hint ad-hint">Hold an address to remove it.</p>';
     } else {
-      h += '<div class="empty">' +
-        '<div class="empty-title">No saved addresses</div>' +
-        '<p class="empty-text">Save the places you book for and they will be one tap away.</p>' +
+      h += '<div class="empty ad-empty">' +
+        '<span class="ad-empty-well">' + icon('i-pin') + '</span>' +
+        '<div class="empty-title">Nothing saved yet</div>' +
+        '<p class="empty-text">Save home, office or a shop. The booking form then fills itself in one tap.</p>' +
       '</div>';
     }
 
-    /* LABELS ABOVE THE BOXES, not placeholders doing the job of one. A
-       placeholder disappears the moment somebody types, which is precisely
-       when they most want to check what they are filling in — and on a form
-       of three near-identical boxes that is the difference between "which one
-       was the state" and having to clear a field to find out. The rest of the
-       account already works this way; these three were the last placeholders
-       carrying a label. */
-    h += '<form class="card" id="addrForm">' +
-      '<div class="group-title" style="margin:0 0 14px 0">Add an address</div>' +
-      '<label class="field-label" for="aLabel">Label</label>' +
-      '<input class="field" id="aLabel" maxlength="40" placeholder="Home, Office…" />' +
-      '<label class="field-label" for="aLine" style="margin-top:14px">Address</label>' +
-      '<input class="field" id="aLine" maxlength="300" placeholder="Street and area" required />' +
-      '<label class="field-label" for="aState" style="margin-top:14px">' +
-        'State <span class="auth-optional">(optional)</span></label>' +
-      '<input class="field" id="aState" maxlength="60" placeholder="Imo" />' +
-      '<button class="btn" type="submit" style="margin-top:18px">' + icon('i-plus') + ' Add address</button>' +
-    '</form>';
-
+    var full = list.length >= max;
+    h += '<div class="ad-band">' +
+      '<span class="ad-count">' + (full ? 'All ' + max + ' saved. Remove one to add another.'
+        : list.length ? list.length + ' of ' + max + ' saved' : 'Save your first address') + '</span>' +
+      '<button type="button" class="ad-add" data-addr-new' + (full ? ' disabled' : '') + '>' +
+        icon('i-plus') + '<span>Add</span></button>' +
+    '</div>';
     return h;
+  }
+
+  /* The add sheet: on the body, so a re-render under it never wipes a
+     half-typed address. Springs up; Escape, the shade or Cancel close it. */
+  function openAddressSheet() {
+    if (document.querySelector('.ad-sheet-wrap')) return;
+    var count = ((state.client && state.client.addresses) || []).length;
+    var first = count === 0;
+    var root = document.createElement('div');
+    root.className = 'ad-sheet-wrap';
+    root.innerHTML =
+      '<div class="ad-shade" data-ad-close></div>' +
+      '<form class="ad-sheet" role="dialog" aria-modal="true" aria-label="Add an address" novalidate>' +
+        '<span class="ad-grab" aria-hidden="true"></span>' +
+        '<div class="ad-sheet-title">Add an address</div>' +
+        '<div class="ad-chips" role="radiogroup" aria-label="Label">' +
+          ['Home', 'Office', 'Shop'].map(function (q) {
+            return '<button type="button" class="ad-chip" role="radio" aria-checked="false" data-ad-chip="' + q + '">' +
+              icon(addrGlyph(q)) + '<span>' + q + '</span></button>';
+          }).join('') +
+        '</div>' +
+        '<label class="field-label" for="aLabel">Label <span class="auth-optional">(optional)</span></label>' +
+        '<input class="field" id="aLabel" maxlength="40" placeholder="Home, Office, Shop…" autocomplete="off" />' +
+        '<label class="field-label" for="aLine" style="margin-top:14px">Address</label>' +
+        '<textarea class="field ad-line" id="aLine" maxlength="300" rows="2" placeholder="Plot 23, Mbaise Road, New Owerri"></textarea>' +
+        '<label class="field-label" for="aState" style="margin-top:14px">State <span class="auth-optional">(optional)</span></label>' +
+        '<input class="field" id="aState" maxlength="60" placeholder="Imo" />' +
+        (first ? '' :
+          '<button type="button" class="ad-default" role="checkbox" aria-checked="false" data-ad-default>' +
+            '<span>Use it first when I book</span><span class="smark" aria-hidden="true"></span></button>') +
+        '<p class="ad-err" role="alert" hidden></p>' +
+        '<button class="btn" type="submit" style="margin-top:16px">Save address</button>' +
+        '<button class="btn btn-quiet" type="button" data-ad-close style="margin-top:8px">Cancel</button>' +
+      '</form>';
+    document.body.appendChild(root);
+    var form = root.querySelector('.ad-sheet');
+    var label = root.querySelector('#aLabel');
+    var isDefault = first;
+    var close = function () {
+      document.removeEventListener('keydown', onKey);
+      root.classList.add('is-out');
+      setTimeout(function () { if (root.parentNode) root.parentNode.removeChild(root); }, 220);
+    };
+    var onKey = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    var syncChips = function () {
+      root.querySelectorAll('[data-ad-chip]').forEach(function (c) {
+        var on = label.value.trim().toLowerCase() === c.getAttribute('data-ad-chip').toLowerCase();
+        c.classList.toggle('is-on', on);
+        c.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+    };
+    label.addEventListener('input', syncChips);
+    root.addEventListener('click', function (e) {
+      if (e.target.closest('[data-ad-close]')) { close(); return; }
+      var chip = e.target.closest('[data-ad-chip]');
+      if (chip) {
+        var q = chip.getAttribute('data-ad-chip');
+        label.value = label.value.trim().toLowerCase() === q.toLowerCase() ? '' : q;
+        syncChips();
+        return;
+      }
+      var d = e.target.closest('[data-ad-default]');
+      if (d) {
+        isDefault = !isDefault;
+        d.setAttribute('aria-checked', isDefault ? 'true' : 'false');
+        d.querySelector('.smark').classList.toggle('is-on', isDefault);
+      }
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var err = root.querySelector('.ad-err');
+      var line = root.querySelector('#aLine').value.trim();
+      if (line.length < 5) { err.textContent = 'Enter the address: the street and the area.'; err.hidden = false; return; }
+      err.hidden = true;
+      var btn = form.querySelector('button[type="submit"]');
+      P.btnState(btn, 'working', { working: 'Saving' });
+      api('POST', CLIENT + '/addresses', {
+        label: label.value.trim(),
+        address: line,
+        state: root.querySelector('#aState').value.trim(),
+        isDefault: isDefault,
+      }).then(function (d) {
+        if (d && d.data) state.client.addresses = d.data;
+        P.btnState(btn, 'done', { done: 'Saved' });
+        setTimeout(function () { close(); render(); }, 320);
+      }).catch(function (x) {
+        err.textContent = x.message || 'Could not save that address.';
+        err.hidden = false;
+        P.btnState(btn, 'failed');
+      });
+    });
+    setTimeout(function () { root.querySelector('#aLine').focus({ preventScroll: true }); }, 280);
   }
 
   // ── Notifications ────────────────────────────────────────────────────────
@@ -7733,32 +7829,50 @@
     });
   }
 
-  /* ── Home: the way into the EBUTECH shop ───────────────────────────────
-     ABOVE BROWSE, AND ALWAYS HERE. EBUTECH makes things as well as sending
-     people, and the way to them was a card at the foot of Home that only
-     appeared once something was on sale, so nobody found it. One row in
-     plain words that opens the shop on a page of its own: services are
-     booked below it, products are bought in there. What is on sale only
-     changes the picture and the line. The app's Home, the same row. */
+  /* ── Home: the store's products ───────────────────────────────────────
+     THE PRODUCTS THEMSELVES, not a row about them (the owner asked for the
+     first products, with their pictures, and no "EBUTECH products"). Up to
+     three tiles, two when there are two, one product as a wide card, and
+     only a product ready to be shown off (showcaseReady). With nothing ready,
+     one plain way into the store stays. The app's Home, the same row. */
+  /* Ready to SHOWCASE: a photo, a name, a price and stock. The server says
+     (utils/shopShowcase.js, `showcase.ready`); this is the same rule for a
+     response that does not carry it. The store itself lists everything. */
+  function showcaseReady(p) {
+    if (!p) return false;
+    if (p.showcase) return !!p.showcase.ready;
+    return !!(p.images && p.images[0] && p.images[0].url) &&
+      String(p.name || '').trim().length >= 2 &&
+      Number(p.priceNaira) > 0 &&
+      !(p.availability && p.availability.state === 'out_of_stock');
+  }
   function homeShop() {
-    var list = state.shop.products || [];
-    var p = list[0];
-    var img = p && p.images && p.images[0] && (p.images[0].thumb || p.images[0].url);
-    var from = list.length ? Math.min.apply(null, list.map(function (x) { return x.priceNaira; })) : 0;
-    var line = p
-      ? p.name + (list.length > 1 ? ' and more' : '') + ', from ' + naira(from)
-      : 'Solar tanks and more, made by EBUTECH.';
-    return '<div class="rule is-strong" style="margin-top:22px"></div>' +
-      '<div class="sec"><span class="eyebrow">Store</span></div>' +
-      '<button class="sp-entry" data-go="store" ' +
-          'aria-label="Open the EBUTECH STORE. Solar tanks and other EBUTECH products.">' +
-        (img ? shopImg(img, 'sp-entry-art') : '<span class="sp-entry-art is-icon">' + icon('i-bag') + '</span>') +
-        '<span class="sp-entry-b">' +
-          '<span class="sp-entry-t">EBUTECH products</span>' +
-          '<span class="sp-entry-l">' + esc(line) + '</span>' +
-        '</span>' +
-        '<span class="sp-entry-go">Store' + icon('i-arrow') + '</span>' +
+    var ready = (state.shop.products || []).filter(showcaseReady);
+    var head = '<div class="rule is-strong" style="margin-top:22px"></div>' +
+      '<div class="sec hs-head"><span class="eyebrow">Store</span>' +
+        '<button type="button" class="hs-all" data-go="store" aria-label="Open the EBUTECH STORE">All' + icon('i-chev') + '</button>' +
+      '</div>';
+    var tile = function (p, wide) {
+      var img = p.images[0].url;
+      return '<button type="button" class="hs-tile' + (wide ? ' is-wide' : '') + '" data-product="' + esc(p.slug) + '" ' +
+          'aria-label="' + esc(p.name + ', ' + naira(p.priceNaira)) + '">' +
+        shopImg(img, 'hs-img', { ratio: 1 }) +
+        '<span class="hs-b"><span class="hs-name">' + esc(p.name) + '</span>' +
+          '<span class="hs-price">' + esc(naira(p.priceNaira)) + '</span></span>' +
+        (wide ? '<span class="hs-go">' + icon('i-arrow') + '</span>' : '') +
       '</button>';
+    };
+    if (ready.length === 1) return head + '<div class="hs-row is-one">' + tile(ready[0], true) + '</div>';
+    if (ready.length) {
+      var n = ready.length >= 3 ? 3 : 2;
+      return head + '<div class="hs-row" style="--cols:' + n + '">' +
+        ready.slice(0, n).map(function (p) { return tile(p, false); }).join('') + '</div>';
+    }
+    return head + '<button class="sp-entry" data-go="store" aria-label="Open the EBUTECH STORE">' +
+      '<span class="sp-entry-art is-icon">' + icon('i-bag') + '</span>' +
+      '<span class="sp-entry-b"><span class="sp-entry-t">Visit the store</span></span>' +
+      '<span class="sp-entry-go">' + icon('i-arrow') + '</span>' +
+    '</button>';
   }
 
   /* ── AN EBUTECH OFFER, NOW AND THEN ─────────────────────────────────────
@@ -7806,7 +7920,8 @@
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       if (!p || !p.promo) continue;
-      if (p.availability && p.availability.state === 'out_of_stock') continue;
+      // Only a product worth showing off: photo, name, price, in stock.
+      if (!showcaseReady(p)) continue;
       if (((mem[p.id] || {}).until || 0) > now) continue;
       return p;
     }
@@ -7864,26 +7979,37 @@
     var root = document.createElement('div');
     root.className = 'of-wrap';
     root.setAttribute('data-promo-root', '');
+    var off = p.compareAtNaira && p.compareAtNaira > p.priceNaira
+      ? Math.round((1 - p.priceNaira / p.compareAtNaira) * 100) : 0;
+    /* THE OWNER CALLED THE OLD ONE GENERIC AND WEIRD: a sheet from the
+       bottom with an eyebrow and two lines of buttons. Now the app's card
+       (src/components/PromoSheet.tsx): it springs out of the middle while the
+       page behind it blurs, the photo edge to edge, the tag on glass, the
+       name and price in Manrope, one gold View, and the quiet ways out
+       inside it. */
     root.innerHTML =
       '<div class="of-shade" data-promo="later"></div>' +
       '<div class="of-sheet" role="dialog" aria-modal="true" tabindex="-1" aria-label="An offer from the EBUTECH STORE">' +
-        '<div class="of-hero">' +
-          shopImg(img, 'of-img') +
-          '<span class="of-tag">' + icon(tag[1]) + esc(tag[0]) + '</span>' +
-          '<button type="button" class="of-close" data-promo="later" aria-label="Close">' + icon('i-close') + '</button>' +
-        '</div>' +
+        '<button type="button" class="of-hero" data-promo="open" aria-label="' + esc('View ' + p.name) + '">' +
+          shopImg(img, 'of-img', { ratio: 1.1 }) +
+        '</button>' +
+        '<span class="of-tag">' + icon(tag[1]) + esc(tag[0]) + '</span>' +
+        '<button type="button" class="of-close" data-promo="later" aria-label="Close the offer">' + icon('i-close') + '</button>' +
         '<div class="of-body">' +
-          '<div class="eyebrow is-sm">EBUTECH STORE</div>' +
           '<div class="of-name">' + esc(p.name) + '</div>' +
           (line ? '<p class="of-line">' + esc(line) + '</p>' : '') +
-          '<div class="of-price"><span class="of-now">' + esc(naira(p.priceNaira)) + '</span>' +
-            (p.compareAtNaira && p.compareAtNaira > p.priceNaira ? '<s class="of-was">' + esc(naira(p.compareAtNaira)) + '</s>' : '') +
-            (low ? '<span class="of-low">' + esc(low) + '</span>' : '') +
+          '<div class="of-buy">' +
+            '<div class="of-price">' +
+              '<div><span class="of-now">' + esc(naira(p.priceNaira)) + '</span>' +
+                (off >= 5 ? '<span class="of-off">' + off + '% off</span>' : '') + '</div>' +
+              (off >= 5 ? '<s class="of-was">' + esc(naira(p.compareAtNaira)) + '</s>'
+                : low ? '<span class="of-low">' + esc(low) + '</span>' : '') +
+            '</div>' +
+            '<button type="button" class="of-go" data-promo="open">View' + icon('i-arrow') + '</button>' +
           '</div>' +
-          '<button type="button" class="btn of-go" data-promo="open">' + icon('i-arrow') + ' See it</button>' +
           '<div class="of-outs">' +
             '<button type="button" class="of-out" data-promo="later">Not now</button>' +
-            '<button type="button" class="of-out is-quiet" data-promo="week">Hide offers for a week</button>' +
+            '<button type="button" class="of-out is-quiet" data-promo="week">No offers for a week</button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -9080,7 +9206,6 @@
     e.preventDefault();
     if (e.target.id === 'profileForm') return saveProfile(e.target);
     if (e.target.id === 'payNameForm') return savePayName(e.target);
-    if (e.target.id === 'addrForm') return addAddress(e.target);
     if (e.target.id === 'bookForm') return submitBooking(e.target);
     if (e.target.id === 'chatForm') return sendChat(e.target);
   });
@@ -9761,10 +9886,14 @@
       return;
     }
 
+    if (t.closest('[data-addr-new]')) { openAddressSheet(); return; }
     var mk = t.closest('[data-addr-default]');
-    if (mk) { setDefaultAddress(mk.dataset.addrDefault); return; }
-    var del = t.closest('[data-addr-del]');
-    if (del) { deleteAddress(del.dataset.addrDel); return; }
+    if (mk) {
+      // A hold that just opened the remove question is not also a tap.
+      if (addrHeld) { addrHeld = false; return; }
+      if (!mk.classList.contains('is-on')) setDefaultAddress(mk.dataset.addrDefault);
+      return;
+    }
   });
 
   // ── Actions ──────────────────────────────────────────────────────────────
@@ -10021,27 +10150,32 @@
       });
   }
 
-  function addAddress(form) {
-    var btn = form.querySelector('button[type="submit"]');
-    var address = form.querySelector('#aLine').value.trim();
-    if (!address) { toast('Enter the address.', 'error'); return; }
-    P.btnState(btn, 'working', { working: 'Saving' });
-    api('POST', CLIENT + '/addresses', {
-      label: form.querySelector('#aLabel').value.trim(),
-      address: address,
-      state: form.querySelector('#aState').value.trim(),
-    }).then(function (d) {
-      if (d && d.data) state.client.addresses = d.data;
-      /* Same as the profile form: render() replaces the button, so the
-         confirmation needs a beat to exist in. */
-      P.btnState(btn, 'done', { done: 'Saved' });
-      toast('Address saved.', 'ok');
-      setTimeout(render, 420);
-    }).catch(function (err) {
-      toast(err.message, 'error');
-      P.btnState(btn, 'failed');
-    });
-  }
+  /* HOLD AN ADDRESS to remove it, as in the app (a long press there lifts it
+     into a preview). A pointer held for the app's long-press delay, or a
+     right-click, asks the same question the app's Remove does. */
+  var addrHeld = false;
+  var addrHoldTimer = null;
+  viewEl.addEventListener('pointerdown', function (e) {
+    var c = e.target.closest && e.target.closest('[data-addr-hold]');
+    if (!c) return;
+    addrHeld = false;
+    clearTimeout(addrHoldTimer);
+    addrHoldTimer = setTimeout(function () {
+      addrHeld = true;
+      c.classList.add('is-held');
+      deleteAddress(c.getAttribute('data-addr-hold'));
+      setTimeout(function () { c.classList.remove('is-held'); }, 400);
+    }, 380);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+    viewEl.addEventListener(ev, function () { clearTimeout(addrHoldTimer); }, true);
+  });
+  viewEl.addEventListener('contextmenu', function (e) {
+    var c = e.target.closest && e.target.closest('[data-addr-hold]');
+    if (!c) return;
+    e.preventDefault();
+    deleteAddress(c.getAttribute('data-addr-hold'));
+  });
 
   function setDefaultAddress(id) {
     api('PATCH', CLIENT + '/addresses/' + encodeURIComponent(id) + '/default')

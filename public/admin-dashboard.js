@@ -3707,7 +3707,7 @@ async function loadShopProducts() {
           <td><strong>${esc(p.name)}</strong><div style="font-size:12px;color:var(--gray-light)">${esc(p.tagline || p.slug)}</div></td>
           <td>${p.priceNaira ? esc(naira0(p.priceNaira)) : '<span style="color:#b45309">No price yet</span>'}</td>
           <td>${p.stock === null || p.stock === undefined ? 'Made to order' : esc(String(p.stock))}</td>
-          <td><span class="badge ${p.active ? 'badge-published' : 'badge-draft'}">${p.active ? 'On sale' : 'Off'}</span>${p.promoSettings && p.promoSettings.on ? ' <span class="badge badge-published">Offer</span>' : ''}</td>
+          <td><span class="badge ${p.active ? 'badge-published' : 'badge-draft'}">${p.active ? 'On sale' : 'Off'}</span>${p.promoSettings && p.promoSettings.on ? ' <span class="badge badge-published">Offer</span>' : ''}${p.showcase && !p.showcase.ready ? ` <span class="badge badge-draft" title="Home and the offer popup only show a product with a photo, a name, a price and stock">Not on Home: needs ${esc((p.showcase.missing || []).join(', '))}</span>` : ''}</td>
           <td><button class="btn-ghost${offClass()}" ${offAttr()} onclick="openProduct('${esc(p.id)}')">Edit</button></td>
         </tr>`).join('')}
       </tbody>
