@@ -5034,8 +5034,8 @@ past the hero. Shop is also on the main site's bar and menu (`LINKS.shop`).
 ### 4. Real names at sign-up
 
 The app's sign-up and the website's create-account now ask for the full name
-(two names), captioned "Use your real name, as your bank shows it." (a bank
-transfer to EBUTECH is matched to it). The same caption is on the profile's
+(two names), captioned "Use your real name." (a bank transfer to EBUTECH is
+matched to it; the owner dropped "as your bank shows it" from the caption). The same caption is on the profile's
 name field. **`POST /api/client/auth/register` is unchanged and stays lenient**
 (`fullName` optional) so older app builds keep working; the forms ask.
 

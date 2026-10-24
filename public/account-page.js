@@ -5044,7 +5044,7 @@
         '<label class="field-label" for="pName">Full name</label>' +
         '<input class="field" id="pName" maxlength="120" autocomplete="name" ' +
           'value="' + esc(c.fullName || '') + '" placeholder="Add your name" aria-describedby="pNameHint" />' +
-        '<p class="hint" id="pNameHint" style="margin-top:6px">Use your real name, as your bank shows it.</p>' +
+        '<p class="hint" id="pNameHint" style="margin-top:6px">Use your real name.</p>' +
         '<label class="field-label" for="pPhone" style="margin-top:14px">Phone number</label>' +
         '<input class="field" id="pPhone" maxlength="20" inputmode="tel" autocomplete="tel" ' +
           'value="' + esc(c.phone || '') + '" placeholder="080..." />' +
