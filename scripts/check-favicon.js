@@ -8,7 +8,8 @@
  * install manifest claimed that one file was 192 and 512 at once. The set
  * now comes from the owner's mark (the gold E in its ring): public/favicon.ico
  * (16, 32, 48) and public/icons/ (16, 32, 48, the 180 Apple icon, the 192 and
- * 512 install icons, a 512 maskable one).
+ * 512 install icons, a 512 maskable one). The tab and install icons are
+ * round, a disc with transparent corners, as the owner asked.
  *
  * WHAT THIS PROVES, off the files:
  *   1. Each icon file exists at exactly the size its name and the manifest
@@ -38,6 +39,15 @@ Object.entries(WANT).forEach(([n, px]) => {
   const s = pngSize(f);
   if (s && s[0] === px && s[1] === px) ok(`${n} is ${px}x${px}`);
   else bad(`${n} is ${s ? s.join('x') : 'not a PNG'}, expected ${px}x${px}`);
+});
+/* ROUND, like a modern tab icon: the tab and install icons are a disc with
+   transparent corners, so they carry an alpha channel (PNG colour type 6).
+   The Apple icon stays square and opaque: iOS rounds it itself, and a
+   transparent corner turns black on a home screen. */
+['favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'icon-192.png', 'icon-512.png'].forEach((n) => {
+  const b = fs.readFileSync(path.join(ROOT, 'public/icons', n));
+  if (b[25] === 6) ok(`${n} is round (transparent outside the circle)`);
+  else bad(`${n} has no alpha channel, so it draws as a square`);
 });
 const ico = path.join(ROOT, 'public/favicon.ico');
 if (!fs.existsSync(ico)) bad('public/favicon.ico is missing: browsers and search engines ask for it first');

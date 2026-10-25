@@ -62,7 +62,9 @@ desks had been left outside it and threw on use;
 **The tab icon is the EBUTECH mark** (the gold E in its ring), as a set:
 `public/favicon.ico` (16, 32, 48, what browsers and search engines ask for
 first) and `public/icons/` (16, 32, 48, the 180 Apple icon, 192 and 512
-install icons, a 512 maskable one). Every head links the same four tags and
+install icons, a 512 maskable one). The tab and install icons are ROUND (a
+disc, transparent corners); the Apple and maskable icons stay square because
+the phone shapes those itself. Every head links the same four tags and
 the manifest lists the install sizes. The names are new, so browsers holding
 the old logo55.png for a week fetch these instead; the service worker's cache
 is v2. `scripts/check-favicon.js`. To change the mark, regenerate all of
