@@ -4817,6 +4817,34 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-53 — The EBUTECH STORE is in search: every product has its own address ✅ BUILT (backend + website; no API change)
+
+The store had never been indexed: /store rendered through the account shell,
+whose head always said `noindex`, and products lived behind `#/product/…`,
+which crawlers ignore. Now (utils/storeSeo.js):
+
+- **`/store/<slug>` is a product's public address** (`siteConfig.LINKS.shop
+  + '/' + slug`). It renders the store opened on that product
+  (account-page.js reads the path); an unknown or withdrawn product is a
+  404; a signed-in visitor is sent to `/account#/product/<slug>`. **The app
+  may use this URL when it shares a product** (it is the canonical one); the
+  old `/store#/product/<slug>` still works.
+- A guest's `/store` and every product page say `index, follow`, carry a
+  canonical, a schema.org `CollectionPage`/`ItemList` (store) or `Product`
+  with an `Offer` (price as NGN, InStock/OutOfStock from `stock`, delivery
+  fee, brand EBUTECH, made by the EBUTECH organisation), breadcrumbs, and a
+  plain-HTML copy in `<noscript>`. Only active products with a price are
+  listed; no rating, review or return policy is claimed. Signed-in copies
+  stay noindex.
+- `/sitemap.xml` lists every product (lastmod = the product's last edit);
+  the store's priority is 0.9 and the home page's canonical is `/` (it also
+  answers at `/home`).
+- The Organization data names the store (`hasOfferCatalog`), says EBUTECH
+  manufactures solar tanks and panels, and its logo is the new mark. The home
+  title and description mention the store; every client footer links it.
+
+`scripts/check-store-seo.js`.
+
 ## NEW-52 — Choosing services on the website is the app's screen ✅ BUILT (website only; no API change)
 
 `#/category/<id>` and the results of `#/search` now draw what the app's

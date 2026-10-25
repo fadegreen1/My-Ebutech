@@ -783,6 +783,11 @@ product only when it has a photo, a name, a price and stock: the owner's
 "70% complete" (utils/shopShowcase.js). The store lists everything; the
 admin list says what a hidden product still needs.
 
+**In search (NEW-53).** Every listed product has a public address,
+`/store/<slug>`, indexed with schema.org Product data (price in naira, stock,
+delivery, brand) so it can appear as a rich result; `/store` lists them all;
+the sitemap carries each one. Signed-in copies stay out of the index.
+
 ## 9c. Paying by transfer inside the app (no payment links) — **BUILT, in pilot**
 
 Nobody is sent to a payment link to pay EBUTECH, because a link is what a

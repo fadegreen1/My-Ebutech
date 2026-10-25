@@ -9195,8 +9195,15 @@
        becomes after the redirect) is tidied to plain /store. A product or
        the basket keeps its hash. */
     if (GUEST && /^#\/store\/?$/.test(location.hash)) {
-      try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* keep the hash */ }
+      // To the store's own address, not the path: on /store/<slug> the path
+      // names a product, and a refresh there must open the store it showed.
+      try { history.replaceState(history.state, '', LINK.shop + location.search); } catch (e) { /* keep the hash */ }
     }
+    /* A PRODUCT'S OWN ADDRESS, /store/<slug>: what a search result links to
+       (utils/storeSeo.js). With no hash, the path says which product. */
+    var pathSlug = location.pathname.indexOf(LINK.shop + '/') === 0
+      ? decodeURIComponent(location.pathname.slice(LINK.shop.length + 1)).replace(/\/+$/, '') : '';
+    if (!location.hash && pathSlug) return { view: 'product', param: pathSlug.toLowerCase() };
     var parts = String(location.hash || '').replace(/^#\/?/, '').split('/');
     var v = parts[0] || (GUEST ? 'store' : 'home');
     if (!VIEWS[v]) v = 'home';
@@ -10464,6 +10471,12 @@
      so the move happens here rather than as a server redirect. */
   if (!GUEST && location.pathname === LINK.shop) {
     location.replace(LINK.account + (/^#\/[\w-]+/.test(location.hash) ? location.hash : '#/store'));
+    return;
+  }
+  // From a search result straight to a product, signed in: the account's own copy of it.
+  if (!GUEST && location.pathname.indexOf(LINK.shop + '/') === 0) {
+    var signedSlug = location.pathname.slice(LINK.shop.length + 1).replace(/\/+$/, '');
+    location.replace(LINK.account + (/^[a-z0-9-]+$/.test(signedSlug) ? '#/product/' + signedSlug : '#/store'));
     return;
   }
   var start = readHash();

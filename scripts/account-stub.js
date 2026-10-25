@@ -1729,10 +1729,29 @@ app.get('/account', (q, r) => r.render('pages/account', {
 }));
 /* The public shop, as app.js's route: a GUEST unless ?signedin=1 (the stub
    has no session to read, so the query stands in for the cjwt cookie). */
-app.get(require('../utils/siteConfig').LINKS.shop, (q, r) => r.render('pages/account', {
-  title: 'Shop | EBUTECH', desc: '', active: 'shop', mode: 'personal',
-  noindex: q.query.signedin === '1', guest: q.query.signedin !== '1',
-}));
+/* And indexed for a guest, with each product at its own address, exactly as
+   app.js builds it (utils/storeSeo.js), from the stub's own products. */
+const storeSeo = require('../utils/storeSeo');
+storeSeo._setSource(async () => PRODUCTS);
+const STUB_ORIGIN = 'http://localhost:' + (process.env.PORT || 4601);
+const stubStore = (q, r, page) => {
+  const guest = q.query.signedin !== '1';
+  r.render('pages/account', Object.assign({ active: 'shop', mode: 'personal', noindex: !guest, guest }, page, { seo: guest ? page.seo : null }));
+};
+app.get(require('../utils/siteConfig').LINKS.shop, async (q, r) => {
+  storeSeo._resetCache();
+  stubStore(q, r, storeSeo.storeLocals(await storeSeo.listedProducts(), STUB_ORIGIN));
+});
+app.get(require('../utils/siteConfig').LINKS.shop + '/:slug', async (q, r) => {
+  storeSeo._resetCache();
+  const p = (await storeSeo.listedProducts()).find((x) => x.slug === q.params.slug);
+  if (!p) return r.status(404).send('Not found');
+  stubStore(q, r, storeSeo.productLocals(p, STUB_ORIGIN));
+});
+app.get('/sitemap-store.xml', async (q, r) => {
+  storeSeo._resetCache();
+  r.type('text/plain').send((await storeSeo.listedProducts()).map((p) => storeSeo.productPath(p.slug)).join('\n'));
+});
 // The public tracker. Locals mirror app.js's /track route — a stub that renders
 // with different locals is measuring a page that does not exist in production.
 app.get('/track', (q, r) => r.render('pages/track', {

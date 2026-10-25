@@ -13,7 +13,9 @@
     // sensibly if a view is ever rendered without them.
     var _origin = (typeof siteOrigin !== 'undefined' && siteOrigin) ? siteOrigin : 'https://www.ebutechglobal.com';
     var _path = (typeof currentPath !== 'undefined' && currentPath) ? currentPath : '/';
-    var _canonical = _origin + _path;
+    // The home page answers at / and at /home; one of them is the address,
+    // or Google splits the home page's standing between two URLs.
+    var _canonical = _origin + ((_path === '/home' || _path === '/') ? '/' : _path);
     // Branded social card (EBUTECH emblem + wordmark) at the 1200x630 size every
     // platform expects. Was a plain background image, which is why shared links
     // previewed as an almost-empty dark rectangle with no branding on it.
@@ -33,7 +35,7 @@
       privacy: 'Privacy Policy', terms: 'Terms & Conditions'
     };
     var _isBiz = (typeof mode !== 'undefined' && mode === 'business');
-    var _root = _isBiz ? { name: 'For Business', item: _origin + '/business' } : { name: 'Home', item: _origin + '/home' };
+    var _root = _isBiz ? { name: 'For Business', item: _origin + '/business' } : { name: 'Home', item: _origin + '/' };
     var _crumbs = [_root];
     if (_active && _active !== 'home' && _active !== 'business') {
       _crumbs.push({ name: _labels[_active] || 'Page', item: _canonical });
@@ -57,9 +59,10 @@
         // helps Google bind them to this entity instead.
         alternateName: ['EBUTECH', 'EBUTECH Global', 'Ebutech Global Hub', 'EBUTECH Nigeria'],
         url: _origin,
-        logo: { '@type': 'ImageObject', url: _origin + '/images/logo55.png', width: 1024, height: 1024 },
+        // The mark Google shows beside the result: the same one as the tab icon.
+        logo: { '@type': 'ImageObject', url: _origin + '/icons/icon-512.png', width: 512, height: 512 },
         image: _ogImage,
-        description: 'EBUTECH Global Hub Innovation is a Nigerian services company where homes and businesses book and hire verified workers — electricians, plumbers, solar and CCTV technicians, cleaners and skilled artisans — in minutes, tracked to your door and paid for securely.',
+        description: 'EBUTECH Global Hub Innovation is a Nigerian services company where homes and businesses book and hire verified workers — electricians, plumbers, solar and CCTV technicians, cleaners and skilled artisans — in minutes, tracked to your door and paid for securely. EBUTECH also manufactures solar tanks and solar panels and sells them through the EBUTECH STORE, delivered across Nigeria.',
         email: 'ebutechglobalhubinnovation@gmail.com',
         telephone: '+2348160125533',
         priceRange: '₦₦',
@@ -80,7 +83,8 @@
         knowsAbout: [
           'Booking and hiring verified workers', 'Electrical services', 'Plumbing',
           'Solar and inverter installation', 'CCTV and security systems',
-          'Air conditioning', 'Cleaning services', 'Artisan and technician hiring'
+          'Air conditioning', 'Cleaning services', 'Artisan and technician hiring',
+          'Solar tank manufacturing', 'Solar panels'
         ],
         // Direct disambiguation. The search problem is that "EBUTECH Global"
         // gets confused with the similarly-spelled "Edutech" education
@@ -99,6 +103,18 @@
         ].map(function (svc) {
           return { '@type': 'Offer', itemOffered: { '@type': 'Service', name: svc, areaServed: { '@type': 'Country', name: 'Nigeria' }, provider: { '@id': _orgId } } };
         }),
+        // THE STORE, as the second thing EBUTECH does: products it makes and
+        // sells. The products themselves (prices, stock) are on /store and
+        // /store/<slug> (utils/storeSeo.js); this ties them to the company.
+        hasOfferCatalog: {
+          '@type': 'OfferCatalog',
+          name: 'EBUTECH STORE',
+          url: _origin + ((typeof LINKS !== 'undefined' && LINKS.shop) ? LINKS.shop : '/store'),
+          itemListElement: [
+            { '@type': 'OfferCatalog', name: 'Solar tanks' },
+            { '@type': 'OfferCatalog', name: 'Solar panels' }
+          ]
+        },
         slogan: 'Innovation before time'
       },
       {

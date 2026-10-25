@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title><%= title %></title>
   <meta name="description" content="<%= desc %>" />
+  <% var _seo = (typeof seo !== 'undefined' && seo) ? seo : null; %>
+  <% if (_seo) { %>
+  <!-- The public EBUTECH STORE (a guest's /store and /store/<slug>):
+       indexed, with its own canonical and product data (utils/storeSeo.js). -->
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <link rel="canonical" href="<%= _seo.canonical %>" />
+  <script type="application/ld+json"><%- _seo.ld %></script>
+  <% } else { %>
   <!-- Personal account area: never indexed. -->
   <meta name="robots" content="noindex, nofollow" />
+  <% } %>
   <!-- The link preview: the same EBUTECH card as every page (siteConfig.shareTags). -->
   <%- (typeof shareTags === 'function') ? shareTags(title, desc) : '' %>
   <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />

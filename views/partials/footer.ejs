@@ -52,6 +52,10 @@
       </div>
       <span class="footer-legal-links">
         <% if (footMode !== 'business') { %>
+        <%# The store on every client page, as a real link: what tells a
+            search engine the store is part of this site, not an aside. %>
+        <a href="<%= LINKS.shop %>">EBUTECH STORE</a>
+        <span aria-hidden="true">·</span>
         <a href="/track">Track a Booking</a>
         <span aria-hidden="true">·</span>
         <a href="<%= LINKS.support %>">Help Center</a>

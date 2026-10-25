@@ -59,6 +59,13 @@ one scope again: the Prices tab and the payment-request, report and refund
 desks had been left outside it and threw on use;
 `scripts/check-admin-tabs.js` opens every tab and presses those buttons.
 
+**The store is indexed** (utils/storeSeo.js): each product has its own
+address, `/store/<slug>`, with schema.org Product data (price, stock,
+delivery, brand) for rich results, a canonical and a `<noscript>` copy; the
+sitemap lists every product. A signed-in copy stays noindex. Never claim a
+rating or review in that data that EBUTECH has not collected.
+`scripts/check-store-seo.js`.
+
 **The tab icon is the EBUTECH mark** (the gold E in its ring), as a set:
 `public/favicon.ico` (16, 32, 48, what browsers and search engines ask for
 first) and `public/icons/` (16, 32, 48, the 180 Apple icon, 192 and 512

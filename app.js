@@ -328,8 +328,10 @@ const PAGES = {
     // snippet in Google, and "book a verified electrician" earns a tap in a way
     // that "trusted solutions company" does not. Descriptions are kept near
     // 155 characters so Google doesn't truncate them mid-sentence.
-    title: 'EBUTECH | Hire a Verified Electrician, Plumber or Technician in Nigeria',
-    desc: 'Need to hire an electrician, plumber, solar or CCTV technician in Nigeria? EBUTECH matches you with a verified professional in minutes — tracked to your door and paid securely. For homes and businesses.',
+    // TWO THINGS NOW: hire a professional, and buy what EBUTECH makes. The
+    // title stays under ~65 characters so Google shows all of it.
+    title: 'EBUTECH | Hire Verified Technicians & Buy Solar Tanks in Nigeria',
+    desc: 'Hire a verified electrician, plumber, solar or CCTV technician in minutes, or order EBUTECH solar tanks and solar panels, made in Nigeria and delivered to your door.',
   },
   about: {
     view: 'pages/about',
@@ -585,15 +587,36 @@ app.get('/shop', (req, res) => {
   const q = req.originalUrl.indexOf('?');
   res.redirect(301, siteConfig.LINKS.shop + (q === -1 ? '' : req.originalUrl.slice(q)));
 });
-app.get(siteConfig.LINKS.shop, (req, res) => {
+/* THE STORE IS INDEXED NOW (utils/storeSeo.js). It rendered through the
+   account shell, whose head always said noindex, and every product lived
+   behind a # a crawler never reads, so the store had never been in Google.
+   A guest's /store, and each product at /store/<slug>, now carry an index
+   robots line, a canonical URL, schema.org data (the products, each with its
+   price and stock) and a plain copy of the page in <noscript>. A signed-in
+   client's copy stays noindex: it is the same page with an account around it. */
+const storeSeo = require('./utils/storeSeo');
+function storePage(req, res, page) {
   const guest = !hasClientSession(req);
   res.locals.shareCard = siteConfig.SHARE_IMAGE_STORE;
   res.render('pages/account', {
-    title: 'EBUTECH STORE',
-    desc: 'EBUTECH products, made by EBUTECH and delivered to your door.',
+    title: page.title, desc: page.desc,
     active: 'shop', mode: 'personal', noindex: !guest, guest,
+    seo: guest ? page.seo : null,
     googleEnabled: require('./controllers/clientAuthController').googleOAuthEnabled(),
   });
+}
+app.get(siteConfig.LINKS.shop, async (req, res) => {
+  storePage(req, res, storeSeo.storeLocals(await storeSeo.listedProducts(), SITE_ORIGIN));
+});
+/* One product, at an address of its own. The page is the store, opened on
+   that product (account-page.js reads the path). An unknown or withdrawn
+   product is a real 404, so no dead product lingers in an index. */
+app.get(siteConfig.LINKS.shop + '/:slug', async (req, res, next) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return next();
+  const p = (await storeSeo.listedProducts()).find((x) => x.slug === slug);
+  if (!p) return next();
+  storePage(req, res, storeSeo.productLocals(p, SITE_ORIGIN));
 });
 
 // Friendly entry point for the worker portal (the static login page).
@@ -825,7 +848,7 @@ app.get('/api/legal', (req, res) => {
 // Each page carries a priority + change frequency so crawlers spend their
 // budget on the pages that matter most.
 const SEO_PAGES = [
-  { path: '/home',                   priority: '1.0', freq: 'weekly' },
+  { path: '/',                       priority: '1.0', freq: 'weekly' },  // canonical home (/home points here)
   { path: '/services',               priority: '0.9', freq: 'weekly' },
   { path: '/book-a-service',         priority: '0.9', freq: 'weekly' },
   { path: '/residential',            priority: '0.8', freq: 'weekly' },
@@ -841,7 +864,7 @@ const SEO_PAGES = [
   { path: '/track',                  priority: '0.4', freq: 'monthly' },
   { path: '/payment-safety',         priority: '0.5', freq: 'monthly' },
   { path: '/support',                priority: '0.6', freq: 'weekly' },
-  { path: siteConfig.LINKS.shop,      priority: '0.6', freq: 'weekly' },   // EBUTECH STORE, public
+  { path: siteConfig.LINKS.shop,      priority: '0.9', freq: 'weekly' },   // EBUTECH STORE, public and indexed
   { path: '/community-standards',    priority: '0.4', freq: 'yearly' },
   { path: '/worker-agreement',       priority: '0.4', freq: 'yearly' },
   { path: '/privacy',                priority: '0.3', freq: 'yearly' },
@@ -860,10 +883,16 @@ app.get('/robots.txt', (req, res) => {
     `Sitemap: ${SITE_ORIGIN}/sitemap.xml\n`
   );
 });
-app.get('/sitemap.xml', (req, res) => {
+app.get('/sitemap.xml', async (req, res) => {
   const today = new Date().toISOString().split('T')[0];
-  const urls = SEO_PAGES.map((p) =>
-    `  <url>\n    <loc>${SITE_ORIGIN}${p.path}</loc>\n    <lastmod>${today}</lastmod>\n` +
+  /* Every listed product, at its own address, dated by its last edit, so a
+     price change is re-read rather than waiting for a crawl to happen by. */
+  const products = (await storeSeo.listedProducts()).map((p) => ({
+    path: storeSeo.productPath(p.slug), priority: '0.7', freq: 'weekly',
+    lastmod: p.updatedAt ? new Date(p.updatedAt).toISOString().split('T')[0] : today,
+  }));
+  const urls = SEO_PAGES.concat(products).map((p) =>
+    `  <url>\n    <loc>${SITE_ORIGIN}${p.path}</loc>\n    <lastmod>${p.lastmod || today}</lastmod>\n` +
     `    <changefreq>${p.freq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`
   ).join('\n');
   res.type('application/xml').send(

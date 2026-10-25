@@ -192,6 +192,9 @@
       <div class="wrap" id="view" role="tabpanel">
         <div class="skeleton skeleton-card"></div>
         <div class="skeleton skeleton-card"></div>
+        <%# The store in plain HTML for a crawler that does not run scripts
+            (built and escaped in app.js storePage). The store replaces it. %>
+        <% if (locals.seo && locals.seo.html) { %><noscript><%- locals.seo.html %></noscript><% } %>
       </div>
     </main>
   </div>
