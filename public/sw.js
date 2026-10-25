@@ -5,8 +5,8 @@
  * only used as an offline fallback. API, admin, and uploaded files are never
  * touched by the worker.
  */
-const CACHE = 'ebutech-v1';
-const PRECACHE = ['/offline.html', '/manifest.webmanifest', '/images/logo55.png'];
+const CACHE = 'ebutech-v2'; // v2: the new favicon set (old caches are dropped on activate)
+const PRECACHE = ['/offline.html', '/manifest.webmanifest', '/images/logo55.png', '/favicon.ico', '/icons/favicon-32.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
