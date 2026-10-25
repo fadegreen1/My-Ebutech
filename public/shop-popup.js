@@ -13,9 +13,13 @@
  *     closed or used (localStorage). Both fail quietly in a private window.
  *   · Only on the pages the footer allows (views/partials/footer.ejs):
  *     never over a form someone is filling in, never on a legal page.
- *   · Only products somebody can buy: active, not sold out, and only while
- *     the shop is taking orders. An ad for something nobody can buy teaches
- *     people to close ads (shopController.promo says the same).
+ *   · Only products somebody can buy AND that are worth showing: the same
+ *     70% rule as the app and the account (utils/shopShowcase.js): a photo,
+ *     a name, a price and stock. The server says so on each product
+ *     (`showcase.ready`); this checks the four again. A product with no
+ *     photo hid the picture column and the phone layout squeezed its name
+ *     into the 108px left behind, one word per line (the owner's
+ *     screenshot). Only while the shop is taking orders.
  *   · It moves on by itself every few seconds, pauses while the pointer or
  *     focus is on it, and does not move at all for prefers-reduced-motion.
  *
@@ -103,7 +107,7 @@
     price.appendChild(was);
 
     var foot = el('div', 'shop-pop-foot');
-    var go = el('a', 'shop-pop-go', 'See specs');
+    var go = el('a', 'shop-pop-go', 'View');
     var dots = el('div', 'shop-pop-dots');
     products.forEach(function (p, k) {
       var d = el('button', 'shop-pop-dot');
@@ -130,13 +134,13 @@
       card.classList.remove('is-in');
       // A frame, so the crossfade restarts for the next product.
       void card.offsetWidth;
-      var src = photoOf(p);
-      media.hidden = !src;
-      if (src) img.src = src;
+      img.src = photoOf(p);
+      img.alt = p.name;
       name.textContent = p.name;
       now.textContent = naira(p.priceNaira);
       was.textContent = p.compareAtNaira && p.compareAtNaira > p.priceNaira ? naira(p.compareAtNaira) : '';
-      go.href = SHOP + '#/product/' + p.slug;
+      // The product's own address (utils/storeSeo.js), the one search links to.
+      go.href = SHOP + '/' + p.slug;
       go.setAttribute('aria-label', 'See specs for ' + p.name);
       Array.prototype.forEach.call(dots.children, function (d, k2) {
         d.classList.toggle('is-on', k2 === i);
@@ -182,8 +186,13 @@
       .then(function (d) {
         if (!d || d.checkoutOpen === false || !Array.isArray(d.data)) return;
         var buyable = d.data.filter(function (p) {
-          return p && typeof p.name === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(p.slug || ''))
-            && typeof p.priceNaira === 'number' && !(p.availability && p.availability.state === 'out_of_stock');
+          var complete = p && typeof p.name === 'string' && p.name.trim()
+            && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(p.slug || ''))
+            && typeof p.priceNaira === 'number' && p.priceNaira > 0
+            && !(p.availability && p.availability.state === 'out_of_stock')
+            && !!photoOf(p);
+          // The server's verdict when it gives one; the four checks either way.
+          return complete && !(p.showcase && p.showcase.ready === false);
         });
         if (buyable.length) build(shuffle(buyable).slice(0, 8));
       })

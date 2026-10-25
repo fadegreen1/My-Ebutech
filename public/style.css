@@ -4615,7 +4615,12 @@ body.account-app [hidden],
 .shop-pop {
   position: fixed; z-index: 1090; /* under the scroll banner (1100) */
   right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
-  width: min(340px, calc(100vw - 32px));
+  /* SMALLER, AND ONE SHAPE AT EVERY WIDTH: the photo on the left, the words
+     beside it, Close in the corner. It was a 340px card with a 16:10 photo
+     on top on a laptop and a grid on a phone, which fell apart without a
+     photo. */
+  width: min(360px, calc(100vw - 24px));
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: stretch;
   background: var(--white); color: var(--dark);
   border: 1px solid var(--border); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -4625,59 +4630,59 @@ body.account-app [hidden],
 }
 .shop-pop.is-up { transform: none; opacity: 1; }
 .shop-pop-x {
-  position: absolute; top: 10px; right: 10px; z-index: 2;
-  width: 32px; height: 32px; border-radius: 999px;
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  width: 30px; height: 30px; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: rgba(17, 17, 17, 0.55); color: var(--white);
+  background: var(--gray-bg); color: var(--dark);
 }
-.shop-pop-x:hover { background: rgba(17, 17, 17, 0.75); }
-.shop-pop-media { background: var(--dark); aspect-ratio: 16 / 10; overflow: hidden; }
-.shop-pop-img { width: 100%; height: 100%; object-fit: cover; }
-.shop-pop-body { padding: 14px 16px 16px; }
+.shop-pop-x:hover { background: var(--border); }
+/* A 44px finger target around the 30px circle. */
+.shop-pop-x::after { content: ''; position: absolute; inset: -7px; }
+.shop-pop-media { background: var(--dark); min-height: 108px; overflow: hidden; }
+.shop-pop-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shop-pop-body { padding: 10px 40px 10px 12px; min-width: 0; display: flex; flex-direction: column; }
 .shop-pop-eyebrow {
-  font-size: 11px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; color: var(--gold-dark);
+  font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--gold-dark);
+  white-space: nowrap;
 }
-.shop-pop-name { margin-top: 4px; font-size: 17px; font-weight: 800; line-height: 1.25; color: var(--dark); }
-.shop-pop-price { margin-top: 4px; display: flex; align-items: baseline; gap: 8px; }
-.shop-pop-now { font-size: 18px; font-weight: 800; color: var(--dark); font-variant-numeric: tabular-nums; }
-.shop-pop-was { font-size: 13px; color: var(--gray-light); font-variant-numeric: tabular-nums; }
+/* The name in two lines at most, never one word per line. */
+.shop-pop-name {
+  margin-top: 3px; font-size: 14.5px; font-weight: 800; line-height: 1.25; color: var(--dark);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.shop-pop-price { margin-top: 3px; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 7px; }
+.shop-pop-now { font-size: 15px; font-weight: 800; color: var(--dark); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shop-pop-was { font-size: 12px; color: var(--gray-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .shop-pop-was:empty { display: none; }
-.shop-pop-foot { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shop-pop-foot { margin-top: auto; padding-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .shop-pop-go {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px;
-  border-radius: 999px; background: var(--gold); color: var(--black); font-weight: 700; font-size: 14.5px;
+  display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 16px;
+  border-radius: 999px; background: var(--gold); color: var(--black); font-weight: 700; font-size: 13.5px;
+  white-space: nowrap; flex: 0 0 auto;
 }
 .shop-pop-go:hover { background: var(--gold-light); }
-.shop-pop-dots { display: flex; gap: 2px; }
-/* The dot is 8px; the button around it is the 28px tap target. */
+.shop-pop-dots { display: flex; gap: 0; min-width: 0; overflow: hidden; }
+/* The dot is 7px; the button around it is the 24px tap target. */
 .shop-pop-dot {
-  width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
 }
 .shop-pop-dot::before {
-  content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--border);
+  content: ''; width: 7px; height: 7px; border-radius: 999px; background: var(--border);
   transition: background-color .2s ease, width .2s ease;
 }
-.shop-pop-dot.is-on::before { background: var(--gold); width: 18px; }
+.shop-pop-dot.is-on::before { background: var(--gold); width: 16px; }
 /* Each product fades in. */
 .shop-pop.is-in .shop-pop-media, .shop-pop.is-in .shop-pop-name, .shop-pop.is-in .shop-pop-price {
   animation: shopPopIn .4s ease both;
 }
 @keyframes shopPopIn { from { opacity: 0; } to { opacity: 1; } }
-/* A PHONE GETS THE COMPACT CARD: the photo square on the left, the words
-   beside it, so the ad takes a strip of the screen and not half of it. */
+/* A PHONE: the same card across the bottom, between the gutters, and a
+   little smaller still, so it takes a strip of the screen. */
 @media (max-width: 640px) {
-  .shop-pop {
-    left: 12px; right: 12px; width: auto;
-    display: grid; grid-template-columns: 108px 1fr; align-items: stretch;
-  }
-  .shop-pop-media { aspect-ratio: auto; height: 100%; min-height: 128px; }
-  .shop-pop-body { padding: 12px 44px 12px 14px; min-width: 0; }
-  .shop-pop-name { font-size: 15.5px; }
-  .shop-pop-now { font-size: 16px; }
-  .shop-pop-foot { margin-top: 8px; }
-  .shop-pop-go { min-height: 40px; padding: 0 16px; font-size: 14px; }
-  .shop-pop-x { top: 8px; right: 8px; background: var(--gray-bg); color: var(--dark); }
-  .shop-pop-x:hover { background: var(--border); }
+  .shop-pop { left: 12px; right: 12px; width: auto; grid-template-columns: 84px minmax(0, 1fr); }
+  .shop-pop-media { min-height: 96px; }
+  .shop-pop-name { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shop-pop, .shop-pop-dot::before { transition: none; }

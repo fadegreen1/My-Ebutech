@@ -4817,6 +4817,17 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-54 — The main site's store card: complete products only, smaller, one shape ✅ BUILT (website only)
+
+`public/shop-popup.js` (the card at the foot of the main site) now offers
+only a product with a photo, a name, a price and stock, the same 70% rule as
+Home and the app's offer card (`showcase.ready` from the server, and the four
+checked again). A product with no photo had hidden the picture and the phone
+layout squeezed its name into the empty 108px column, one word per line. The
+card is one compact shape at every width (photo left, words right, the name
+in two lines at most, "View"), and opens the product at `/store/<slug>`.
+`scripts/check-shop-popup.js`.
+
 ## NEW-53 — The EBUTECH STORE is in search: every product has its own address ✅ BUILT (backend + website; no API change)
 
 The store had never been indexed: /store rendered through the account shell,
