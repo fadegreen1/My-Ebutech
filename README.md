@@ -63,8 +63,10 @@ desks had been left outside it and threw on use;
 `public/favicon.ico` (16, 32, 48, what browsers and search engines ask for
 first) and `public/icons/` (16, 32, 48, the 180 Apple icon, 192 and 512
 install icons, a 512 maskable one). The tab and install icons are ROUND (a
-disc, transparent corners); the Apple and maskable icons stay square because
-the phone shapes those itself. Every head links the same four tags and
+disc, transparent corners), the Apple icon included: iPhone browsers show it
+beside address-bar suggestions, and on a home screen its corners turn black,
+the mark's own ground. Only the maskable icon stays square (Android shapes
+it). Heads also link the 192 PNG, which Google prefers for search results. Every head links the same four tags and
 the manifest lists the install sizes. The names are new, so browsers holding
 the old logo55.png for a week fetch these instead; the service worker's cache
 is v2. `scripts/check-favicon.js`. To change the mark, regenerate all of

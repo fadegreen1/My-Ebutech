@@ -31,7 +31,7 @@ const bad = (m) => { problems += 1; console.log(`  FAIL  ${m}`); };
 const pngSize = (f) => { const b = fs.readFileSync(f); return b.toString('ascii', 12, 16) === 'IHDR' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
 
 console.log('\n1. The icon files, at the sizes they claim');
-const WANT = { 'favicon-16.png': 16, 'favicon-32.png': 32, 'favicon-48.png': 48, 'apple-touch-icon.png': 180,
+const WANT = { 'favicon-16.png': 16, 'favicon-32.png': 32, 'favicon-48.png': 48, 'apple-touch-icon-round.png': 180,
   'icon-192.png': 192, 'icon-512.png': 512, 'icon-maskable-512.png': 512 };
 Object.entries(WANT).forEach(([n, px]) => {
   const f = path.join(ROOT, 'public/icons', n);
@@ -42,9 +42,11 @@ Object.entries(WANT).forEach(([n, px]) => {
 });
 /* ROUND, like a modern tab icon: the tab and install icons are a disc with
    transparent corners, so they carry an alpha channel (PNG colour type 6).
-   The Apple icon stays square and opaque: iOS rounds it itself, and a
-   transparent corner turns black on a home screen. */
-['favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'icon-192.png', 'icon-512.png'].forEach((n) => {
+   The Apple icon is round too: iPhone browsers draw it, not the favicon,
+   beside a suggestion in the address bar, and a square one showed there.
+   On a home screen its transparent corners turn black, which is the mark's
+   own ground, so nothing shows. */
+['favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon-round.png'].forEach((n) => {
   const b = fs.readFileSync(path.join(ROOT, 'public/icons', n));
   if (b[25] === 6) ok(`${n} is round (transparent outside the circle)`);
   else bad(`${n} has no alpha channel, so it draws as a square`);
@@ -75,7 +77,7 @@ heads.forEach((rel) => {
   // A page that includes a shared head is covered by that head.
   if (!/<head[\s>]/.test(src)) return;
   checked += 1;
-  const need = ['href="/favicon.ico"', 'href="/icons/favicon-32.png"', 'href="/icons/favicon-16.png"', 'rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png"'];
+  const need = ['href="/favicon.ico"', 'href="/icons/favicon-32.png"', 'href="/icons/favicon-16.png"', 'href="/icons/icon-192.png"', 'rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-round.png"'];
   const missing = need.filter((n) => !src.includes(n));
   if (missing.length) bad(`${rel} is missing ${missing.join(', ')}`);
   if (/rel="(icon|apple-touch-icon)"[^>]*logo55/.test(src)) bad(`${rel} still points a tab icon at logo55.png`);
