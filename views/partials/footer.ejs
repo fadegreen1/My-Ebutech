@@ -79,6 +79,13 @@
     </div>
   </footer>
 
+  <%# NOT ON THE PAGES PEOPLE READ: the legal pages, Payment Safety and the
+      Help Center. Someone reading the terms or a refund answer is not looking
+      to book, and the pill sliding over the text was in the way (the owner
+      asked twice). Without the banner script.js leaves the top bar as it is. %>
+  <% var _bannerOff = ['privacy', 'terms', 'refund-policy', 'payment-safety', 'community-standards', 'worker-agreement', 'support']
+       .indexOf(typeof active !== 'undefined' ? active : '') !== -1; %>
+  <% if (!_bannerOff) { %>
   <!-- ══ SCROLL BANNER — appears when user scrolls past hero ══ -->
   <div class="scroll-banner" id="scrollBanner" aria-live="polite">
     <div class="scroll-banner-inner">
@@ -99,6 +106,7 @@
     </div>
   </div>
   <!-- ══ END SCROLL BANNER ══ -->
+  <% } %>
 
   <script src="/script.js"></script>
   <%# THE EBUTECH SHOP CARD (public/shop-popup.js): products one after another,
