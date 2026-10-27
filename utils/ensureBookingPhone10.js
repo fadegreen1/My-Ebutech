@@ -24,54 +24,35 @@
 const ContactInquiry = require('../models/ContactInquiry');
 const logger = require('./logger');
 
+/* The last ten digits, as the model's pre-save hook derives them
+   (models/ContactInquiry.js). */
+function phone10Of(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  return d.length >= 10 ? d.slice(-10) : null;
+}
+
 async function ensureBookingPhone10() {
   try {
-    // A pre-save hook cannot help here: these documents are not being saved.
-    // An aggregation pipeline update does the whole collection server-side in
-    // one round trip rather than pulling every booking into Node.
-    const res = await ContactInquiry.updateMany(
-      { phone10: { $in: [null, ''] } },
-      [
-        {
-          $set: {
-            phone10: {
-              $let: {
-                vars: {
-                  // Strip everything that is not a digit. Mongo has no regex
-                  // replace before 4.4, so this reduces character by character
-                  // — the collection is small and this runs once.
-                  digits: {
-                    $reduce: {
-                      input: { $split: [{ $ifNull: ['$phone', ''] }, ''] },
-                      initialValue: '',
-                      in: {
-                        $cond: [
-                          { $in: ['$$this', ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']] },
-                          { $concat: ['$$value', '$$this'] },
-                          '$$value',
-                        ],
-                      },
-                    },
-                  },
-                },
-                in: {
-                  $cond: [
-                    { $gte: [{ $strLenCP: '$$digits' }, 10] },
-                    { $substrCP: [
-                      '$$digits',
-                      { $subtract: [{ $strLenCP: '$$digits' }, 10] },
-                      10,
-                    ] },
-                    null,
-                  ],
-                },
-              },
-            },
-          },
-        },
-      ],
-    );
-    const n = res.modifiedCount || res.nModified || 0;
+    /* IN NODE, NOT IN A PIPELINE. This was one aggregation update that split
+       the phone into characters with $split and an empty separator, which
+       MongoDB refuses ("$split requires a non-empty separator"), so it failed
+       on every boot and backfilled nothing. The collection is small; reading
+       the rows that need it and writing them back in batches is plain and
+       works on every MongoDB version. Only rows that have a phone and lack
+       phone10 are read, and only a usable result is written. */
+    const cursor = ContactInquiry.find(
+      { phone10: { $in: [null, ''] }, phone: { $nin: [null, ''] } },
+      { phone: 1 },
+    ).lean().cursor();
+    let ops = [];
+    let n = 0;
+    for await (const row of cursor) {
+      const p10 = phone10Of(row.phone);
+      if (!p10) continue;
+      ops.push({ updateOne: { filter: { _id: row._id }, update: { $set: { phone10: p10 } } } });
+      if (ops.length >= 500) { n += (await ContactInquiry.bulkWrite(ops, { ordered: false })).modifiedCount || 0; ops = []; }
+    }
+    if (ops.length) n += (await ContactInquiry.bulkWrite(ops, { ordered: false })).modifiedCount || 0;
     if (n) logger.info(`Backfilled phone10 on ${n} booking${n === 1 ? '' : 's'}.`);
   } catch (err) {
     logger.error(`Could not backfill booking phone10: ${err.message}`);
@@ -79,3 +60,4 @@ async function ensureBookingPhone10() {
 }
 
 module.exports = ensureBookingPhone10;
+module.exports.phone10Of = phone10Of;
