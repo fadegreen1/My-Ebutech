@@ -29,7 +29,7 @@
     "mongoose": "^8.24.1",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
-    "nodemailer": "^9.0.1",
+    "nodemailer": "^10.2.1",
     "qrcode": "^1.5.4",
     "winston": "^3.13.0",
     "xss-clean": "^0.1.4"
@@ -38,6 +38,6 @@
     "nodemon": "^3.1.4"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.23.4 <23"
   }
 }

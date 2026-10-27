@@ -59,6 +59,14 @@ one scope again: the Prices tab and the payment-request, report and refund
 desks had been left outside it and threw on use;
 `scripts/check-admin-tabs.js` opens every tab and presses those buttons.
 
+**Node is pinned to a patched release** (`.node-version` 22.23.4, and
+`engines` `>=22.23.4 <23` in package.json). Render's October 2026 advisory:
+eMudhra intermediate certificates were compromised and Node 22.23.4 / 24.22.1
+patch them along with TLS hostname-check and Brotli flaws; this server makes
+HTTPS calls to Paystack, Brevo, Termii, Cloudinary, Expo and Google. Raise
+the pin, never lower it. Keep `npm audit --omit=dev` at zero (nodemailer 10
+and body-parser 1.20.9 cleared the last two).
+
 **The store is indexed** (utils/storeSeo.js): each product has its own
 address, `/store/<slug>`, with schema.org Product data (price, stock,
 delivery, brand) for rich results, a canonical and a `<noscript>` copy; the
