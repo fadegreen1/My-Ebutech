@@ -4622,7 +4622,7 @@ button.pill:hover { border-color: var(--gold-line); }
   display: inline-flex; align-items: center; gap: 9px;
   min-height: var(--tap); text-decoration: none;
 }
-[data-portal] .auth-brand img { width: 24px; height: 24px; object-fit: contain; }
+[data-portal] .auth-brand img { width: 30px; height: 30px; object-fit: contain; border-radius: var(--radius-pill); }
 [data-portal] .auth-brand-word {
   font-size: var(--fs-caps); font-weight: 800;
   letter-spacing: .16em; color: var(--gold); text-transform: uppercase;
@@ -4641,146 +4641,173 @@ button.pill:hover { border-color: var(--gold-line); }
   padding: 0; position: relative;
 }
 
-[data-portal] .auth-head {
-  margin-bottom: 30px; padding-bottom: 0;
-  border-bottom: 0;
-}
+/* ── THE FORM, the app's (app/(client)/sign-in.tsx) ──────────────────────
+   A title in sentence case and one line under it; fields as soft rounded
+   boxes with their icon inside; the eye inside the password; "Forgot
+   password?" under the field it belongs to; one gold pill; "or" in space,
+   never between two rules (no long lines); Google as the one white button.
+   The owner's screenshot had tracked capitals on every label, an OR between
+   two rules and a Show button walled off by a divider. */
+[data-portal] .auth-head { margin-bottom: 26px; }
+/* The worker sign-in (public/worker-login.html) still names its portal
+   above the title. */
 [data-portal] .auth-eyebrow {
   display: block; margin-bottom: 12px;
-  font-size: var(--fs-caps); font-weight: 600;
-  letter-spacing: .11em; text-transform: uppercase; color: var(--gold);
+  font-size: 12.5px; font-weight: 700; color: var(--gold);
+}
+[data-portal] .auth-step {
+  display: inline-flex; align-items: center; height: 26px; padding: 0 11px; margin-bottom: 14px;
+  border-radius: var(--radius-pill); background: var(--gold-soft); color: var(--gold);
+  font-size: 12px; font-weight: 700;
 }
 [data-portal] .auth-title {
-  font-size: 34px; font-weight: 800; line-height: 1.05;
+  font-size: 30px; font-weight: 800; line-height: 1.1;
   letter-spacing: -.025em; color: var(--text); margin: 0;
 }
 [data-portal] .auth-lead {
-  margin-top: 10px; font-size: 13.5px; font-weight: 400;
+  margin-top: 10px; font-size: 15px; font-weight: 400;
   line-height: 1.5; color: var(--n300);
 }
-/* Back, on the two-step reset. A square outline, not a bare arrow glyph
-   floating above a heading. */
+[data-portal] .auth-lead strong { color: var(--text); font-weight: 700; }
+/* What an account gets, on Create account: three quiet chips. */
+[data-portal] .auth-perks {
+  display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none;
+}
+[data-portal] .auth-perks li {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 10px;
+  border-radius: var(--radius-pill); background: var(--fill-2);
+  font-size: 12.5px; font-weight: 600; color: var(--n400);
+}
+[data-portal] .auth-perks .auth-ic { width: 16px; height: 16px; color: var(--gold); }
+/* Back, on the two-step reset: a round button, the app's. */
 [data-portal] .auth-back {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 40px; height: 40px; margin-bottom: 16px;
-  border: 1px solid var(--rule); color: var(--text);
-  text-decoration: none; font-size: 17px;
+  width: 44px; height: 44px; margin: 0 0 18px -4px;
+  border-radius: var(--radius-pill); background: var(--fill-2); color: var(--text);
+  text-decoration: none;
 }
-[data-portal] .auth-back:hover { background: var(--fill-2); }
+[data-portal] .auth-back:hover { background: var(--fill-3); }
 
-/* An error and a confirmation, both as a ground between two rules — the
-   system's one construction for "read this now". Red for a refusal, gold for
-   a code that is on its way. */
+/* An error and a confirmation, each a soft ground: red for a refusal, gold
+   for a code on its way. */
 [data-portal] .auth-alert,
 [data-portal] .auth-note {
   margin-bottom: 20px; padding: 13px 14px;
-  border-radius: var(--radius-md); font-size: 13px; line-height: 1.45;
+  border: 0; border-radius: var(--radius-md); font-size: 14px; line-height: 1.45;
 }
-[data-portal] .auth-alert {
-  background: var(--danger-bg); color: var(--danger);
-  border-top: 0; border-bottom: 0;
-  border-radius: var(--radius-md);
-}
-[data-portal] .auth-note {
-  background: var(--gold-soft); color: var(--gold-hi);
-  border-top: 0; border-bottom: 0;
-  border-radius: var(--radius-md);
-}
+[data-portal] .auth-alert { background: var(--danger-bg); color: var(--danger); }
+[data-portal] .auth-note { background: var(--gold-soft); color: var(--gold-hi); }
 
 /* HIDDEN MEANS HIDDEN. `[hidden]` is an attribute selector and loses to any
-   class rule that sets `display`, so `.auth-form { display: flex }` below
-   painted all three sign-in forms — sign in, request a link, set a PIN — down
-   one page at once. Every element in this layer that a script toggles with
-   `hidden` is at risk of the same thing, so it is stated once, here, for all
-   of them rather than patched per component. */
+   class rule that sets `display`, so `.auth-form { display: flex }` painted
+   all three sign-in forms down one page at once. Stated once, for all. */
 [data-portal] [hidden] { display: none !important; }
 
 [data-portal] .auth-form { display: flex; flex-direction: column; gap: 18px; }
 [data-portal] .auth-field { display: flex; flex-direction: column; gap: 8px; }
-/* The label sits ABOVE the box, tracked out, never floating inside it — a
-   placeholder doubling as a label vanishes the moment somebody types, which
-   is precisely when they most want to check what they are filling in. */
-[data-portal] .auth-label {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  font-size: var(--fs-caps-sm); font-weight: 600;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--n300);
-}
-[data-portal] .auth-label-link {
-  font-size: 10px; font-weight: 800; letter-spacing: .08em;
-  color: var(--gold); text-decoration: none; text-transform: uppercase;
-}
-[data-portal] .auth-label-link:hover { text-decoration: underline; }
-[data-portal] .auth-optional { font-weight: 600; color: var(--n200); }
+/* The label sits ABOVE the box, in sentence case: a placeholder doubling as
+   a label vanishes the moment somebody types. */
+[data-portal] .auth-label { font-size: 13.5px; font-weight: 600; color: var(--n400); }
+[data-portal] .auth-optional { font-weight: 500; color: var(--n200); }
 
+/* The box: an icon, the input, and on a password the eye. */
+[data-portal] .auth-box {
+  position: relative; display: flex; align-items: center;
+  min-height: 54px; border-radius: var(--radius-md);
+  background: var(--fill-2); border: 1.5px solid transparent;
+  transition: border-color var(--motion-control) var(--ease), background-color var(--motion-control) var(--ease);
+}
+[data-portal] .auth-box > .auth-ic { flex: 0 0 auto; margin-left: 15px; color: var(--n200); transition: color var(--motion-control) var(--ease); }
+[data-portal] .auth-box:focus-within { border-color: var(--gold-fill); background: var(--fill-3); }
+[data-portal] .auth-box:focus-within > .auth-ic { color: var(--gold); }
+[data-portal] .auth-box.is-bad { border-color: var(--danger); }
 [data-portal] .auth-input {
-  width: 100%; min-height: 52px; padding: 14px;
-  background: var(--fill-2);
-  border: 1px solid var(--rule); border-radius: var(--radius-sm); box-shadow: none;
+  flex: 1; min-width: 0; width: 100%; min-height: 51px; padding: 14px 14px 14px 12px;
+  background: none; border: 0; border-radius: var(--radius-md); box-shadow: none; outline: none;
   color: var(--text); font-family: inherit;
-  /* 16px is the floor: below it iOS zooms the page on focus, and a zoomed
-     sign-in form is where people give up. */
-  font-size: var(--fs-input); font-weight: 400;
+  /* 16px is the floor: below it iOS zooms the page on focus. */
+  font-size: var(--fs-input); font-weight: 500;
 }
-[data-portal] .auth-input:focus {
-  outline: none; box-shadow: none;
-  border-color: var(--gold); background: var(--fill-3);
+[data-portal] .auth-input:focus { outline: none; box-shadow: none; }
+[data-portal] .auth-input::placeholder { color: var(--n200); font-weight: 400; }
+/* An input with no box around it (the one-time code) is its own box. */
+[data-portal] .auth-field > .auth-input {
+  min-height: 54px; padding: 14px 16px; background: var(--fill-2);
+  border: 1.5px solid transparent; border-radius: var(--radius-md);
 }
-[data-portal] .auth-input::placeholder { color: var(--n200); }
-[data-portal] .auth-hint { font-size: 11.5px; color: var(--n200); }
+[data-portal] .auth-field > .auth-input:focus { border-color: var(--gold-fill); background: var(--fill-3); }
+[data-portal] .auth-field > .auth-input.is-bad { border-color: var(--danger); }
+/* Six digits, spaced to read as a code. */
+[data-portal] .auth-code {
+  text-align: center; font-size: 24px !important; font-weight: 700; letter-spacing: .5em;
+  font-variant-numeric: tabular-nums; padding-left: calc(16px + .5em) !important;
+}
+[data-portal] .auth-code::placeholder { letter-spacing: .5em; color: var(--n100); }
+[data-portal] .auth-hint { font-size: 12.5px; color: var(--n200); }
+[data-portal] .auth-rule { transition: color var(--motion-control) var(--ease); }
+[data-portal] .auth-rule.is-ok { color: var(--gold); font-weight: 600; }
 
-[data-portal] .auth-pw { position: relative; display: block; }
-[data-portal] .auth-pw .auth-input { padding-right: 74px; }
 [data-portal] .auth-pw-toggle {
-  position: absolute; right: 1px; top: 1px; bottom: 1px;
-  padding: 0 16px; border: 0; border-left: 1px solid var(--hair);
-  background: none; color: var(--n400); cursor: pointer;
-  font-family: inherit; font-size: 10px; font-weight: 800;
-  letter-spacing: .1em; text-transform: uppercase;
+  flex: 0 0 auto; width: 48px; height: 48px; margin-right: 3px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--radius-pill); background: none;
+  color: var(--n300); cursor: pointer;
 }
-[data-portal] .auth-pw-toggle:hover { background: var(--fill-2); color: var(--text); }
+[data-portal] .auth-pw-toggle:hover { color: var(--text); background: var(--fill-2); }
+[data-portal] .auth-pw-toggle .auth-eye-hide,
+[data-portal] .auth-pw-toggle.is-on .auth-eye-show { display: none; }
+[data-portal] .auth-pw-toggle.is-on .auth-eye-hide { display: inline-flex; }
+[data-portal] .auth-pw-toggle span { display: inline-flex; }
+/* "Forgot password?" under the field it is about, at the end of the line. */
+[data-portal] .auth-aside {
+  align-self: flex-end; display: inline-flex; align-items: center; min-height: 32px; margin-top: -2px;
+  font-size: 13.5px; font-weight: 700; color: var(--gold); text-decoration: none;
+}
+[data-portal] .auth-aside:hover { text-decoration: underline; }
 
-/* The submit button carries .btn from the shared layer, which this file has
-   already made a flat gold block. All that is left is the height. */
-[data-portal] .auth-submit { min-height: 52px; margin-top: 4px; }
-[data-portal] .auth-submit:disabled { opacity: .45; box-shadow: none; transform: none; }
+/* The button: the shared layer's gold, as the app's pill. */
+[data-portal] .auth-submit {
+  min-height: 54px; margin-top: 6px; border-radius: var(--radius-pill);
+  font-size: 16px; font-weight: 800; letter-spacing: -.1px;
+  transition: transform var(--motion-tap) var(--ease), opacity var(--motion-control) var(--ease);
+}
+[data-portal] .auth-submit:active { transform: scale(.98); }
+[data-portal] .auth-submit:disabled { opacity: .55; box-shadow: none; transform: none; }
 
+/* "or", in space. */
 [data-portal] .auth-or {
-  display: flex; align-items: center; margin: 26px 0;
-  font-size: 10px; font-weight: 800; letter-spacing: .14em;
-  text-transform: uppercase; color: var(--n200);
+  margin: 22px 0; text-align: center;
+  font-size: 13px; font-weight: 600; color: var(--n200);
 }
-[data-portal] .auth-or::before,
-[data-portal] .auth-or::after {
-  content: ''; flex: 1; height: 1px; background: var(--hair);
-}
-[data-portal] .auth-or span { padding: 0 14px; }
 
-/* Google's mark is theirs and their brand guidelines fix its colours, so the
-   button stays a light one — that is not a break in the system, it is the one
-   element on the page we are not allowed to restyle. Squared, because the
-   corner radius IS ours. */
+/* Google's mark is theirs and their guidelines fix its colours, so the
+   button stays a light one: the one element here we may not restyle. */
 [data-portal] .auth-google {
   display: flex; align-items: center; justify-content: center; gap: 11px;
-  width: 100%; min-height: 52px; padding: 14px;
+  width: 100%; min-height: 54px; padding: 14px;
   background: #FFFFFF; color: #1F1F1F;
-  border: 0; border-radius: var(--radius-md); box-shadow: none;
-  font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  border: 1px solid var(--e-line); border-radius: var(--radius-pill); box-shadow: none;
+  font-family: inherit; font-size: 15.5px; font-weight: 700; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease), opacity var(--motion-control) var(--ease);
 }
-[data-portal] .auth-google:hover { border-color: transparent; box-shadow: none; opacity: .92; }
+[data-portal] .auth-google:hover { box-shadow: none; opacity: .92; }
+[data-portal] .auth-google:active { transform: scale(.98); }
 
 [data-portal] .auth-linkbtn {
-  align-self: flex-start; padding: 8px 0;
+  align-self: center; min-height: 44px; padding: 8px 12px;
   background: none; border: 0; cursor: pointer;
-  font-family: inherit; font-size: 12.5px; font-weight: 700;
-  color: var(--gold); text-decoration: underline;
+  font-family: inherit; font-size: 14px; font-weight: 700;
+  color: var(--gold);
 }
 [data-portal] .auth-switch,
 [data-portal] .auth-fine {
-  margin-top: 26px; font-size: 13px; line-height: 1.5; color: var(--n300);
+  margin-top: 26px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--n300);
 }
-[data-portal] .auth-fine { margin-top: 18px; font-size: 11.5px; color: var(--n200); }
+[data-portal] .auth-fine { margin-top: 20px; font-size: 12.5px; color: var(--n200); }
 [data-portal] .auth-switch a,
-[data-portal] .auth-fine a { color: var(--gold); font-weight: 700; }
+[data-portal] .auth-fine a { color: var(--gold); font-weight: 700; text-decoration: none; }
+[data-portal] .auth-switch a:hover,
+[data-portal] .auth-fine a:hover { text-decoration: underline; }
 
 /* Shown while /auth/me resolves, so there is no flash of an empty card before
    we know whether to redirect. */
@@ -4799,8 +4826,8 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 @media (min-width: 600px) {
-  [data-portal] .auth-wrap { padding-top: 24px; }
-  [data-portal] .auth-title { font-size: 40px; }
+  [data-portal] .auth-wrap { padding-top: 48px; }
+  [data-portal] .auth-title { font-size: 36px; }
 }
 
 /* ═══ RESPONSIVE ══════════════════════════════════════════════════════════

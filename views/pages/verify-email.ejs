@@ -7,8 +7,8 @@
     <div class="auth-wrap">
       <div class="auth-card" id="verifyCard" data-link-account="<%= LINKS.account %>" data-link-shop="<%= LINKS.shop %>" hidden>
         <div class="auth-head">
-          <span class="auth-eyebrow">One last step</span>
-          <h1 class="auth-title">Verify your email</h1>
+          <span class="auth-step">One last step</span>
+          <h1 class="auth-title">Check your email</h1>
           <p class="auth-lead">
             We sent a 6-digit code to <strong id="verifyEmail">your email</strong>.
             Enter it below, or tap the link in the email.
@@ -21,8 +21,8 @@
         <form class="auth-form" id="verifyForm" novalidate>
           <label class="auth-field">
             <span class="auth-label">Verification code</span>
-            <input type="text" id="verifyCode" class="auth-input" inputmode="numeric" autocomplete="one-time-code"
-                   maxlength="6" placeholder="123456" required />
+            <input type="text" id="verifyCode" class="auth-input auth-code" inputmode="numeric" autocomplete="one-time-code"
+                   maxlength="6" placeholder="••••••" required />
           </label>
           <button type="submit" class="btn btn-primary auth-submit" id="verifySubmit">Verify email</button>
           <button type="button" class="auth-linkbtn" id="verifyResend">Didn&rsquo;t get it? Resend code</button>

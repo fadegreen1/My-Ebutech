@@ -276,6 +276,27 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .row:hover', 'hover state'],
   ['[data-portal] .row:active', 'active state'],
   ['[data-portal] .svc-row:active', 'active state'],
+  /* THE AUTH PAGES (NEW-55). Pointer and focus states, and three states a
+     passive sweep never reaches; scripts/check-auth-web.js drives each one
+     (a refusal outlines its field, the 8-character rule lights, the eye is
+     switched on). The verify card is revealed only after /auth/me answers
+     for a signed-in, unverified client, which check-auth-web also walks. */
+  ['[data-portal] .auth-box:focus-within', 'focus state'],
+  ['[data-portal] .auth-box:focus-within > .auth-ic', 'focus state'],
+  ['[data-portal] .auth-field > .auth-input:focus', 'focus state'],
+  ['[data-portal] .auth-aside:hover', 'hover state'],
+  ['[data-portal] .auth-switch a:hover', 'hover state'],
+  ['[data-portal] .auth-fine a:hover', 'hover state'],
+  ['[data-portal] .auth-submit:active', 'active state'],
+  ['[data-portal] .auth-google:active', 'active state'],
+  ['[data-portal] .auth-code::placeholder', 'pseudo-element'],
+  ['[data-portal] .auth-box.is-bad', 'a refused field (check-auth-web)'],
+  ['[data-portal] .auth-field > .auth-input.is-bad', 'a refused one-time code (check-auth-web)'],
+  ['[data-portal] .auth-rule.is-ok', 'the 8-character rule met (check-auth-web)'],
+  ['[data-portal] .auth-pw-toggle.is-on .auth-eye-show', 'the eye switched on (check-auth-web)'],
+  ['[data-portal] .auth-pw-toggle.is-on .auth-eye-hide', 'the eye switched on (check-auth-web)'],
+  ['[data-portal] .auth-step', 'the verify card, revealed for an unverified client (check-auth-web)'],
+  ['[data-portal] .auth-lead strong', 'the address on the verify card (check-auth-web)'],
   ['[data-portal] .pick-row:active', 'active state'],
   ['[data-portal] .bsk-clear:active', 'active state'],
   ['[data-portal] .bsk-go:active', 'active state'],
@@ -799,9 +820,13 @@ function scopedSelectors(cssText) {
     });
   }
   await page.route('**/api/client/support/conversations**', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue();
-    await new Promise((res) => setTimeout(res, 1500));
-    return route.continue();
+    /* Caught: the sweep may have moved to the next page before the delay
+       ends, and a route continued twice threw out of the whole run. */
+    try {
+      if (route.request().method() !== 'POST') return await route.continue();
+      await new Promise((res) => setTimeout(res, 1500));
+      return await route.continue();
+    } catch (e) { /* navigated away from it */ }
   });
   await visit('#/support-chat/new', async () => {
     await page.fill('#supBox', 'My card is 4111 1111 1111 1111, how do I add money to EBUPAY?');

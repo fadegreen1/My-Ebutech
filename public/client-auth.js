@@ -103,17 +103,45 @@
 
   function emailValid(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v); }
 
-  // Show/hide password toggles (shared across the forms).
+  // Show/hide password toggles (shared across the forms). An eye, not the
+  // words Show and Hide: the button carries both icons and the state picks one.
   document.querySelectorAll('.auth-pw-toggle').forEach(function (t) {
     t.addEventListener('click', function () {
       var input = qs(t.dataset.toggle);
       if (!input) return;
       var show = input.type === 'password';
       input.type = show ? 'text' : 'password';
-      t.textContent = show ? 'Hide' : 'Show';
+      t.classList.toggle('is-on', show);
+      t.setAttribute('aria-pressed', show ? 'true' : 'false');
       t.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
     });
   });
+
+  /* THE FIELD THAT IS WRONG, NOT ONLY A SENTENCE ABOVE THE FORM. A refusal
+     outlines its own box and puts the cursor there; typing in it clears the
+     mark. */
+  function markBad(id) {
+    var input = qs(id);
+    if (!input) return;
+    var box = input.closest('.auth-box') || input;
+    box.classList.add('is-bad');
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+  }
+  document.querySelectorAll('.auth-input').forEach(function (input) {
+    input.addEventListener('input', function () {
+      var box = input.closest('.auth-box') || input;
+      box.classList.remove('is-bad');
+      input.removeAttribute('aria-invalid');
+    });
+  });
+  // The password rule turns gold the moment it is met, before submitting.
+  var pwRule = qs('createPwRule');
+  if (pwRule && qs('createPassword')) {
+    qs('createPassword').addEventListener('input', function () {
+      pwRule.classList.toggle('is-ok', this.value.length >= 8);
+    });
+  }
 
   // Wire the "Continue with Google" button on any page that has one. The server
   // runs the whole OAuth flow and lands the browser back on `next` already
@@ -152,8 +180,8 @@
       clearAlert();
       var email = qs('loginEmail').value.trim().toLowerCase();
       var password = qs('loginPassword').value;
-      if (!emailValid(email)) return showAlert('Enter a valid email address.');
-      if (!password) return showAlert('Enter your password.');
+      if (!emailValid(email)) { markBad('loginEmail'); return showAlert('Enter a valid email address.'); }
+      if (!password) { markBad('loginPassword'); return showAlert('Enter your password.'); }
 
       var btn = qs('loginSubmit');
       busy(btn, true, 'Signing in…');
@@ -178,10 +206,11 @@
       /* Two names at least, the rule a bank transfer is checked against. The
          server stays lenient (an older app sends none); the form asks. */
       if (name.split(' ').filter(function (w) { return w.length > 1; }).length < 2) {
+        markBad('createName');
         return showAlert('Enter your first and last name.');
       }
-      if (!emailValid(email)) return showAlert('Enter a valid email address.');
-      if (password.length < 8) return showAlert('Your password must be at least 8 characters.');
+      if (!emailValid(email)) { markBad('createEmail'); return showAlert('Enter a valid email address.'); }
+      if (password.length < 8) { markBad('createPassword'); return showAlert('Your password must be at least 8 characters.'); }
 
       var btn = qs('createSubmit');
       busy(btn, true, 'Creating account…');
@@ -206,7 +235,6 @@
     var preEmail = params.get('email') || '';
     if (preEmail) qs('forgotEmail').value = preEmail;
     if (isSet) {
-      qs('forgotEyebrow').textContent = 'Add a password';
       qs('forgotTitle').textContent = 'Set your password';
       qs('forgotLead').innerHTML =
         'We&rsquo;ll email a 6-digit code to confirm it&rsquo;s you, then you can pick a ' +

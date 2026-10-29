@@ -1660,6 +1660,25 @@ app.delete('/api/client/addresses/:id', (q, r) => {
 app.post('/api/client/auth/verify-email/request', (q, r) =>
   r.json({ status: 'success', message: 'If that address needs verifying, a link is on its way.' }));
 app.post('/api/client/auth/logout', (q, r) => r.json({ status: 'success' }));
+/* SIGN IN, SIGN UP, VERIFY: enough to walk a new client through the web
+   onboarding (scripts/check-auth-web.js). Password "wrong" is refused as the
+   real API refuses it; a new account starts unverified; code 123456 verifies. */
+app.post('/api/client/auth/login', (q, r) => {
+  if ((q.body || {}).password === 'wrong') return r.status(401).json({ status: 'fail', message: 'Email or password is incorrect.' });
+  UNVERIFIED = false;
+  r.json({ status: 'success', data: { client: CLIENT } });
+});
+app.post('/api/client/auth/register', (q, r) => {
+  const b = q.body || {};
+  if (b.email === 'taken@example.com') return r.status(409).json({ status: 'fail', message: 'An account with this email already exists. Sign in instead.' });
+  UNVERIFIED = true;
+  r.status(201).json({ status: 'success', data: { client: Object.assign({}, CLIENT, { fullName: b.fullName, email: b.email, emailVerified: false }) } });
+});
+app.post('/api/client/auth/verify-email/confirm', (q, r) => {
+  if ((q.body || {}).code !== '123456') return r.status(400).json({ status: 'fail', message: 'That code is not right. Check the email and try again.' });
+  UNVERIFIED = false;
+  r.json({ status: 'success' });
+});
 app.delete('/api/client/me', (q, r) => r.json({ status: 'success' }));
 /* The photo is parsed and REMEMBERED (GET /__profile/last-upload), so
    scripts/check-profile-photo.js can see what the page really sent: its type,

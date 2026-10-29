@@ -543,9 +543,19 @@ const clientPage = (view, title, desc, active) => (req, res) =>
     googleEnabled: require('./controllers/clientAuthController').googleOAuthEnabled(),
   });
 
-app.get('/login', clientPage(
+/* ALREADY SIGNED IN: straight on, not the form again. A client who taps
+   Sign in from the main site, or opens an old /login bookmark, used to be
+   shown the sign-in form over a session that was already valid. They go to
+   where they were headed (`next`, our own paths only) or their account. */
+function signedInGoesOn(req, res, next) {
+  const { hasClientSession: signedIn } = require('./middleware/clientAuth');
+  if (!signedIn(req)) return next();
+  const want = String(req.query.next || '');
+  return res.redirect(302, /^\/(?![\/\\])/.test(want) ? want : siteConfig.LINKS.account);
+}
+app.get('/login', signedInGoesOn, clientPage(
   'pages/login', 'Sign in | EBUTECH', 'Sign in to your EBUTECH account.', 'login'));
-app.get('/create-account', clientPage(
+app.get('/create-account', signedInGoesOn, clientPage(
   'pages/create-account', 'Create your account | EBUTECH',
   'Create an EBUTECH account to book verified professionals and track your jobs.', 'create-account'));
 app.get('/forgot-password', clientPage(

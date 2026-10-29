@@ -4817,6 +4817,25 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-55 — The web sign-in and sign-up, the app's; a signed-in visitor is sent on ✅ BUILT (website; no API change)
+
+/login, /create-account, /forgot-password and /verify-email follow the app's
+sign-in (app/(client)/sign-in.tsx): a sentence-case title ("Welcome back",
+"Create your account", "Check your email"), labels in sentence case above
+soft rounded boxes with their icon inside, an eye in the password box,
+"Forgot password?" under the password, one gold pill, "or" in space with no
+rules beside it, Google as the one white pill. Create account names what an
+account gets (verified professionals, tracked to your door, paid securely),
+the 8-character rule lights as it is met, and a refusal outlines its own
+field and focuses it. The one-time code is one wide spaced field.
+
+Onboarding: create account -> /verify-email (their address shown) -> the
+code -> /account, with `next` carried throughout. **New:** a signed-in
+visitor to /login or /create-account is redirected to `next` (own paths
+only) or /account instead of being shown the form. The stub gained
+/api/client/auth/login, /register and /verify-email/confirm.
+`scripts/check-auth-web.js`.
+
 ## NEW-54 — The main site's store card: complete products only, smaller, one shape ✅ BUILT (website only)
 
 `public/shop-popup.js` (the card at the foot of the main site) now offers
