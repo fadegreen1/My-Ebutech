@@ -293,6 +293,9 @@ function switchTab(tab) {
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
   document.getElementById('pageTitle').textContent = TAB_TITLES[tab] || tab;
+  // Support is a full page: the sidebar and the top bar step aside.
+  document.getElementById('adminWrap').classList.toggle('sup-full', tab === 'support');
+  document.body.classList.toggle('sup-full-page', tab === 'support');
   // Lazy load
   if (tab === 'support')      loadSupport(); else if (state.sup) supStopPolling();
   if (tab === 'requests')     loadRequests();
@@ -4498,12 +4501,13 @@ async function supLoadStats() {
     state.sup.stats = r.data;
     supBadge(r.data.needs || 0);
     const st = r.data;
+    const inHours = st.hours && st.hours.open;
     document.getElementById('supStatus').innerHTML =
-      `<span class="sup-pill${st.assistant === 'faq' ? '' : ' is-ai'}">${esc(SUP_ENGINE[st.assistant] || st.assistant)}</span>`
-      + `<span class="sup-pill ${st.hours && st.hours.open ? 'is-in' : ''}">${st.hours && st.hours.open ? 'Team hours now' : 'Out of hours'} · ${esc((st.hours && st.hours.window) || '')}</span>`;
+      `<span class="sup-pill sup-pill-engine${st.assistant === 'faq' ? '' : ' is-ai'}">${esc(SUP_ENGINE[st.assistant] || st.assistant)}</span>`
+      + `<span class="sup-pill ${inHours ? 'is-in' : ''}" title="${esc((st.hours && st.hours.window) || '')}"><i class="sup-live-dot"></i><span>${inHours ? 'Team hours' : 'Out of hours'}<span class="sup-pill-more"> · ${esc((st.hours && st.hours.window) || '')}</span></span></span>`;
     const counts = { needs: st.needs, mine: st.mine, unassigned: st.unassigned, ai: st.ai };
     document.getElementById('supViews').innerHTML = SUP_VIEWS.map(([k, label]) =>
-      `<button type="button" class="sup-view${state.sup.view === k ? ' is-on' : ''}" data-sup-view="${k}">${esc(label)}${counts[k] ? ` <b>${counts[k]}</b>` : ''}${k === 'needs' && st.urgent ? ' <i class="sup-urgent-dot" title="Urgent"></i>' : ''}</button>`).join('');
+      `<button type="button" role="tab" aria-selected="${state.sup.view === k}" class="sup-view${state.sup.view === k ? ' is-on' : ''}" data-sup-view="${k}">${k === 'needs' && st.urgent ? '<i class="sup-urgent-dot" title="Urgent"></i>' : ''}${esc(label)}${counts[k] ? `<b>${counts[k]}</b>` : ''}</button>`).join('');
   } catch (e) { /* the list still loads */ }
 }
 
@@ -4530,10 +4534,14 @@ function supRenderList() {
   box.innerHTML = rows.map((c) => {
     const reason = c.escalation && c.escalation.reason ? SUP_REASON[c.escalation.reason] || c.escalation.reason : null;
     const who = c.customer.kind === 'worker' ? 'Professional' : 'Client';
+    const name = c.customer.name || who;
     return `<button type="button" class="sup-row${String(c.id) === String(state.sup.openId) ? ' is-open' : ''}${c.unread ? ' is-unread' : ''}" data-sup-open="${esc(c.id)}">
-      <span class="sup-row-top"><span class="sup-prio is-${esc(c.priority)}" aria-label="${esc(c.priority)} priority"></span><span class="sup-row-name">${esc(c.customer.name || who)}</span><span class="sup-row-time">${esc(supAgo(c.lastMessageAt))}</span></span>
+      <span class="sup-avatar is-sm" aria-hidden="true">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>
+      <span class="sup-row-body">
+      <span class="sup-row-top"><span class="sup-prio is-${esc(c.priority)}" aria-label="${esc(c.priority)} priority"></span><span class="sup-row-name">${esc(name)}</span><span class="sup-row-time">${esc(supAgo(c.lastMessageAt))}</span>${c.unread ? `<span class="sup-unread">${c.unread}</span>` : ''}</span>
       <span class="sup-row-prev">${c.lastFrom === 'agent' ? 'You: ' : c.lastFrom === 'ai' ? 'Assistant: ' : ''}${esc(c.lastPreview || '')}</span>
-      <span class="sup-row-tags"><span class="sup-tag">${esc(who)}</span>${c.context ? `<span class="sup-tag">${esc(c.context.ref)}</span>` : `<span class="sup-tag">${esc(SUP_TOPIC[c.topic] || c.topic)}</span>`}${reason && c.handler !== 'ai' ? `<span class="sup-tag is-reason">${esc(reason)}</span>` : ''}${c.assignedName && c.handler === 'agent' ? `<span class="sup-tag">${esc(c.assignedName.split(' ')[0])}</span>` : ''}${c.unread ? `<span class="sup-unread">${c.unread}</span>` : ''}</span>
+      <span class="sup-row-tags"><span class="sup-tag">${esc(who)}</span>${c.context ? `<span class="sup-tag">${esc(c.context.ref)}</span>` : `<span class="sup-tag">${esc(SUP_TOPIC[c.topic] || c.topic)}</span>`}${reason && c.handler !== 'ai' ? `<span class="sup-tag is-reason">${esc(reason)}</span>` : ''}${c.assignedName && c.handler === 'agent' ? `<span class="sup-tag">${esc(c.assignedName.split(' ')[0])}</span>` : ''}</span>
+      </span>
     </button>`;
   }).join('');
 }
@@ -4580,26 +4588,35 @@ function supRenderThread(scrollToEnd) {
   const open = c.status === 'open';
   const box = document.getElementById('supThread');
   const draft = (document.getElementById('supReply') || {}).value || '';
+  const name = c.customer.name || who;
   box.innerHTML = `
     <header class="sup-thread-head">
       <button type="button" class="sup-back" data-sup-back aria-label="Back to the list">‹</button>
+      <span class="sup-avatar" aria-hidden="true">${esc(name.trim().charAt(0).toUpperCase() || '?')}</span>
       <div class="sup-thread-title">
-        <strong>${esc(c.customer.name || who)}</strong>
+        <strong>${esc(name)}</strong>
         <span>${esc(who)} · ${esc(SUP_TOPIC[c.topic] || c.topic)}${c.context ? ` · ${esc(c.context.ref)}` : ''}</span>
       </div>
       <span class="sup-state is-${esc(c.handler)}">${esc(open ? SUP_HANDLER[c.handler] : 'Resolved')}</span>
+      <button type="button" class="sup-icon-btn" data-sup-details aria-label="Customer details" title="Customer details">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg>
+      </button>
     </header>
     ${reason && c.handler !== 'ai' ? `<div class="sup-reason is-${esc(c.priority)}">${esc(reason)}${c.priority !== 'normal' ? ` · ${esc(c.priority)}` : ''}</div>` : ''}
     <div class="sup-tools">
-      ${open && c.handler !== 'agent' ? '<button type="button" class="btn btn-sm btn-primary" data-sup-act="takeover">Take over</button>' : ''}
-      ${open && c.handler !== 'ai' ? '<button type="button" class="btn btn-sm btn-outline" data-sup-act="hand-to-ai">Hand back to the assistant</button>' : ''}
-      ${open ? '<button type="button" class="btn btn-sm btn-outline" data-sup-act="resolve">Resolve</button>' : '<button type="button" class="btn btn-sm btn-outline" data-sup-act="reopen">Reopen</button>'}
-      <label class="sup-select">Priority <select data-sup-priority>${['normal', 'high', 'urgent'].map((p) => `<option value="${p}"${c.priority === p ? ' selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></label>
-      <label class="sup-select">Owner <select data-sup-assign><option value="">Nobody</option>${agents}</select></label>
+      <div class="sup-tools-acts">
+        ${open && c.handler !== 'agent' ? '<button type="button" class="btn btn-sm btn-primary" data-sup-act="takeover">Take over</button>' : ''}
+        ${open && c.handler !== 'ai' ? '<button type="button" class="btn btn-sm btn-outline" data-sup-act="hand-to-ai">Hand to assistant</button>' : ''}
+        ${open ? '<button type="button" class="btn btn-sm btn-outline" data-sup-act="resolve">Resolve</button>' : '<button type="button" class="btn btn-sm btn-outline" data-sup-act="reopen">Reopen</button>'}
+      </div>
+      <div class="sup-tools-meta">
+        <label class="sup-select"><span>Priority</span><select data-sup-priority>${['normal', 'high', 'urgent'].map((p) => `<option value="${p}"${c.priority === p ? ' selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></label>
+        <label class="sup-select"><span>Owner</span><select data-sup-assign><option value="">Nobody</option>${agents}</select></label>
+      </div>
     </div>
     <div class="sup-msgs" id="supMsgs">${d.messages.map(supMessageHtml).join('')}</div>
     <form class="sup-compose" id="supCompose">
-      <textarea id="supReply" rows="2" maxlength="4000" placeholder="${c.handler === 'ai' ? 'Reply to take over from the assistant' : 'Write a reply'}">${esc(draft)}</textarea>
+      <textarea id="supReply" rows="1" maxlength="4000" placeholder="${c.handler === 'ai' ? 'Reply to take over from the assistant' : 'Write a reply'}">${esc(draft)}</textarea>
       <button type="submit" class="btn btn-primary" id="supSend">Send</button>
     </form>`;
   const msgs = document.getElementById('supMsgs');
@@ -4615,6 +4632,7 @@ function supRenderSide() {
   const sum = (s) => `<div class="sup-item"><b>${esc(s.ref)}</b><span>${esc(s.title)}</span><span class="sup-item-st">${esc(s.status)}${s.payment ? ` · ${esc(s.payment)}` : ''}</span></div>`;
   const recent = ctx.recent ? [...(ctx.recent.orders || []), ...(ctx.recent.bookings || [])].slice(0, 6) : [];
   box.innerHTML = `
+    <div class="sup-side-head"><strong>Details</strong><button type="button" class="sup-icon-btn" data-sup-details aria-label="Close details">×</button></div>
     <div class="sup-card">
       <h3>${cu && cu.kind === 'worker' ? 'Professional' : 'Client'}</h3>
       ${cu ? row('Name', cu.name) + row('Email', cu.email) + row('Phone', cu.phone) + row('Worker number', cu.workerNumber)
@@ -4726,6 +4744,14 @@ document.getElementById('tab-support').addEventListener('click', async (e) => {
   const t = e.target.closest('button, [data-sup-open]');
   if (!t) return;
   if (t.dataset.supSection) return supShowSection(t.dataset.supSection);
+  if (t.hasAttribute('data-sup-menu')) {
+    document.getElementById('sidebar').classList.add('open');
+    document.getElementById('sidebarOverlay').classList.add('open');
+    return;
+  }
+  /* The details column: shown beside the conversation on a wide screen and
+     hidden until asked for on a narrow one; this flips whichever applies. */
+  if (t.hasAttribute('data-sup-details')) return document.getElementById('supGrid').classList.toggle('side-flip');
   if (t.dataset.supView) {
     state.sup.view = t.dataset.supView;
     supLoadStats();
@@ -4733,7 +4759,7 @@ document.getElementById('tab-support').addEventListener('click', async (e) => {
   }
   if (t.dataset.supOpen) return supOpen(t.dataset.supOpen);
   if (t.hasAttribute('data-sup-back')) {
-    document.getElementById('supGrid').classList.remove('is-open');
+    document.getElementById('supGrid').classList.remove('is-open', 'side-flip');
     state.sup.openId = null;
     return supRenderList();
   }
@@ -4822,7 +4848,16 @@ document.getElementById('supSearch').addEventListener('input', (e) => {
   clearTimeout(supSearchTimer);
   supSearchTimer = setTimeout(() => { state.sup.q = e.target.value.trim(); supLoadList(); }, 300);
 });
+// The reply box grows with what is typed, up to its max-height.
+document.getElementById('tab-support').addEventListener('input', (e) => {
+  if (e.target.id !== 'supReply') return;
+  e.target.style.height = 'auto';
+  e.target.style.height = `${e.target.scrollHeight + 2}px`;
+});
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('supGrid').classList.contains('side-flip') && window.innerWidth < 1280) {
+    document.getElementById('supGrid').classList.remove('side-flip');
+  }
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target && e.target.id === 'supReply') {
     document.getElementById('supCompose').requestSubmit();
   }

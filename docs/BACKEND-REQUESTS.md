@@ -4817,6 +4817,21 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-57 — The admin Support desk is a full page ✅ BUILT (admin only; no API change)
+
+While the Support tab is showing, the dashboard sidebar and top bar step
+aside (`.admin-wrap.sup-full`) and Support has the whole window. Its own bar
+carries a menu button (opens the dashboard sidebar as a drawer), the Inbox /
+Help articles / Team switch, and the assistant and team-hours pills. Each pane
+scrolls inside itself; the page never does. The queue: search with an icon,
+the views as one scrolling row of chips with counts, rows with an initial,
+time and unread count on one line. The conversation: avatar, name, state, a
+Details button; actions on the left and Priority/Owner on the right. Customer
+details sit beside it at 1280px and wider and slide over it below that (the
+Details button, or Escape). Phone: one pane at a time, Priority and Owner side
+by side. Help articles and Team are centred at 920px, with space rather than a
+rule under their headings. Every other tab is unchanged.
+
 ## NEW-56 — Admin two-step verification (Google Authenticator), and an admin audit ✅ BUILT (backend + admin; admin API only, nothing the app calls)
 
 **Two-step verification, opt-in per admin.** Standard TOTP (RFC 6238:

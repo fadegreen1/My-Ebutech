@@ -59,6 +59,10 @@ one scope again: the Prices tab and the payment-request, report and refund
 desks had been left outside it and threw on use;
 `scripts/check-admin-tabs.js` opens every tab and presses those buttons.
 
+**The admin Support desk is a full page**: no dashboard sidebar or top bar
+while it shows, a menu button in its own bar for the rest of the dashboard
+(docs/BACKEND-REQUESTS.md NEW-57).
+
 **Admins can turn on two-step verification** (Settings -> Two-step
 verification; Google Authenticator or any TOTP app, plus ten one-use backup
 codes). With it on, a password alone opens nothing: sign-in and the
