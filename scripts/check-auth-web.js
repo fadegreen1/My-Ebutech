@@ -48,6 +48,16 @@ const bad = (m) => { problems += 1; console.log(`  FAIL  ${m}`); };
       forgotAfterField: !!document.querySelector('.auth-pw ~ .auth-aside#forgotLink'),
     };
   });
+  const brand = await page.evaluate(() => {
+    const i = document.querySelector('.auth-brand img').getBoundingClientRect();
+    const rg = document.createRange(); rg.selectNodeContents(document.querySelector('.auth-brand-word'));
+    const t = rg.getBoundingClientRect();
+    const h = document.querySelector('.auth-title').getBoundingClientRect();
+    return { off: Math.abs((i.top + i.height / 2) - (t.top + t.height / 2)), left: Math.abs(i.left - h.left) };
+  });
+  // An older rule gave the mark a 12px bottom margin and lifted it 6px off the word.
+  if (brand.off <= 1.5 && brand.left <= 1) ok('the EBUTECH mark sits level with its word and in line with the title');
+  else bad(`the mark is ${brand.off.toFixed(1)}px off the word's centre and ${brand.left.toFixed(1)}px off the title's edge`);
   if (look.upper !== 'uppercase') ok('labels in sentence case');
   else bad('labels are still tracked capitals');
   if (look.boxes >= 2) ok('each field a box with its icon');

@@ -4622,7 +4622,11 @@ button.pill:hover { border-color: var(--gold-line); }
   display: inline-flex; align-items: center; gap: 9px;
   min-height: var(--tap); text-decoration: none;
 }
-[data-portal] .auth-brand img { width: 30px; height: 30px; object-fit: contain; border-radius: var(--radius-pill); }
+/* margin: 0, because an older `.auth-brand img` rule (the admin and worker
+   card, above) gives the image a 12px bottom margin, which pushed the mark
+   up off the word's centre line. */
+[data-portal] .auth-brand img { width: 30px; height: 30px; margin: 0; object-fit: contain; border-radius: var(--radius-pill); flex: 0 0 auto; }
+[data-portal] .auth-brand-word { line-height: 1; }
 [data-portal] .auth-brand-word {
   font-size: var(--fs-caps); font-weight: 800;
   letter-spacing: .16em; color: var(--gold); text-transform: uppercase;
