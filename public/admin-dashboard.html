@@ -708,6 +708,15 @@
             </form>
           </div>
 
+          <!-- Two-step verification (admin-dashboard.js renderTwoFactor) -->
+          <div class="settings-card" id="tfaCard">
+            <div class="settings-card-icon">🛡️</div>
+            <h2>Two-step verification</h2>
+            <p>After your password, sign-in asks for a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy). A stolen password alone then opens nothing.</p>
+            <div class="inline-alert" id="tfaAlertBox"></div>
+            <div id="tfaBody"><p class="tfa-muted">Loading…</p></div>
+          </div>
+
           <!-- Session Info -->
           <div class="settings-card">
             <div class="settings-card-icon">👤</div>

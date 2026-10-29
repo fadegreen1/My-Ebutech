@@ -4817,6 +4817,51 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-56 — Admin two-step verification (Google Authenticator), and an admin audit ✅ BUILT (backend + admin; admin API only, nothing the app calls)
+
+**Two-step verification, opt-in per admin.** Standard TOTP (RFC 6238:
+HMAC-SHA1, 30 s, 6 digits, the step either side accepted), so Google
+Authenticator, Microsoft Authenticator, Authy and 1Password all work.
+`utils/totp.js`, no new dependency, held to the RFC vectors by
+`scripts/check-admin-2fa.js`. The secret is stored encrypted
+(`utils/fieldCrypto.js`), never returned after setup. Ten backup codes,
+stored as SHA-256 hashes, each usable once. A code is refused twice
+(`lastStep`), and five wrong codes lock the second step for 15 minutes.
+
+- `POST /api/admin/auth/login`: with 2FA on, a right password answers
+  `{ status: '2fa_required', challenge }` and NO session. The challenge is a
+  5-minute JWT with `purpose: 'admin-2fa'`; `protect` refuses any token with a
+  `purpose`, so it can never be used as a session.
+- `POST /api/admin/auth/login/2fa` `{ challenge, code }` or
+  `{ challenge, backupCode }` -> the normal session response.
+- `GET /api/admin/auth/2fa` -> `{ enabled, enabledAt, backupCodesLeft }`.
+- `POST /api/admin/auth/2fa/setup` `{ password }` -> `{ secret, otpauth, qr }`
+  (409 if already on). `POST /auth/2fa/enable` `{ code }` turns it on, returns
+  the backup codes once, and signs out every other session.
+- `POST /auth/2fa/disable` `{ password, code | backupCode }`;
+  `POST /auth/2fa/backup-codes` `{ code }` replaces the set.
+- `POST /api/admin/team/:id/2fa/reset`: main admin only, never on self, for a
+  team member who lost their phone. No button for it yet.
+- The password-reset link no longer signs an admin with 2FA straight in: it
+  sets the password, ends every session, and sends them to sign in with the
+  code.
+
+Admin UI: Settings -> Two-step verification (QR, the key in groups of four,
+backup codes), and a code step on /admin. `scripts/check-admin-2fa-web.js`.
+
+**Bugs the audit found and fixed:**
+- `normalizeEmail()` with its defaults strips the dots from a Gmail address,
+  so an admin signed up as `first.last@gmail.com` could never sign in, and the
+  contact and worker forms stored the address mangled. All three validators
+  now keep the address as typed (lowercased only).
+- `/api/admin/auth/me` and the login response carried
+  `passwordResetToken`/`passwordResetExpires`; both are `select: false` now
+  and the session response is a sanitized view.
+- /admin/reset-password sent a signed-in admin to the old
+  `/admin-dashboard.html`; it goes to `/admin/dashboard`.
+- The admin stub's wallet drift knob had no undo, so
+  `check-wallet-admin-ui.js` failed on its second run; `/__wallet/agree`.
+
 ## NEW-55 — The web sign-in and sign-up, the app's; a signed-in visitor is sent on ✅ BUILT (website; no API change)
 
 /login, /create-account, /forgot-password and /verify-email follow the app's

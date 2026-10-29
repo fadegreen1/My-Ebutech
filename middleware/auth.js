@@ -30,6 +30,8 @@ exports.protect = async (req, res, next) => {
     let decoded;
     try {
       decoded = jwt.verify(token, process.env.JWT_SECRET);
+      // A two-step challenge proves a password, not a session.
+      if (decoded && decoded.purpose) return next(new AppError('Invalid authentication token.', 401));
     } catch (err) {
       if (err.name === 'TokenExpiredError') {
         return next(new AppError('Your session has expired. Please log in again.', 401));
@@ -73,7 +75,7 @@ exports.protect = async (req, res, next) => {
        its own sign-in routes; every other admin route answers 403. */
     if (currentAdmin.role === 'support') {
       const path = `${req.baseUrl || ''}${req.path || ''}`;
-      if (!/^\/api\/admin\/(support(\/|$)|auth\/(me|logout|change-password)$)/.test(path)) {
+      if (!/^\/api\/admin\/(support(\/|$)|auth\/(me|logout|change-password|2fa(\/(setup|enable|disable|backup-codes))?)$)/.test(path)) {
         return next(new AppError('Your account can only use EBUTECH Support.', 403));
       }
     }

@@ -92,6 +92,7 @@ window.copyText = (text, label) => {
 // Lucide geometry, drawn locally. `currentColor` means they inherit whatever
 // colour their surroundings use, which the <img> version could never do.
 const ICON_PATHS = {
+  'shield-check': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   'check': '<path d="M20 6 9 17l-5-5"/>',
   /* A NAIRA mark, not a dollar sign. This is a Nigerian product and every
      figure in it is in naira; a $ on a money heading is simply the wrong
@@ -2224,6 +2225,142 @@ function populateSettings() {
   set('settingsRole',  ROLE_LABEL[state.admin.role] || state.admin.role);
   set('settingsEmail', state.admin.email);
   set('settingsLoginTime', new Date().toLocaleString('en-NG', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }));
+  loadTwoFactor();
+}
+
+/* ── TWO-STEP VERIFICATION (controllers/authController.js) ─────────────────
+   Off: Set up -> password -> scan the QR (or type the key) -> the first code
+   -> ten backup codes, shown once. On: when it was turned on, how many backup
+   codes are left, new codes (needs a code) and Turn off (password and code). */
+function tfaAlert(msg, ok) {
+  const el = document.getElementById('tfaAlertBox');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'inline-alert' + (msg ? ' show ' + (ok ? 'success' : 'error') : '');
+}
+async function loadTwoFactor() {
+  const body = document.getElementById('tfaBody');
+  if (!body) return;
+  try {
+    const res = await api('GET', '/admin/auth/2fa');
+    renderTwoFactor(res.data || {});
+  } catch (err) {
+    body.innerHTML = `<p class="tfa-muted">${esc(err.message || 'Could not load this setting.')}</p>`;
+  }
+}
+function renderTwoFactor(st) {
+  const body = document.getElementById('tfaBody');
+  tfaAlert('');
+  if (st.enabled) {
+    const since = st.enabledAt ? new Date(st.enabledAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    body.innerHTML = `
+      <div class="tfa-state is-on">${icon('shield-check', 18)} <strong>On</strong>${since ? ` <span class="tfa-muted">since ${esc(since)}</span>` : ''}</div>
+      <p class="tfa-muted">${st.backupCodesLeft} backup code${st.backupCodesLeft === 1 ? '' : 's'} left.${st.backupCodesLeft <= 3 ? ' Make new ones before you run out.' : ''}</p>
+      <div class="tfa-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="tfaNewCodesBtn">New backup codes</button>
+        <button type="button" class="btn btn-danger btn-sm" id="tfaOffBtn">Turn off</button>
+      </div>
+      <div id="tfaStep"></div>`;
+    document.getElementById('tfaNewCodesBtn').onclick = () => tfaAsk({ code: true }, 'Make new codes', async (v) => {
+      const r = await api('POST', '/admin/auth/2fa/backup-codes', { code: v.code });
+      showBackupCodes(r.data.backupCodes, 'Your old backup codes no longer work. Save these new ones.');
+    });
+    document.getElementById('tfaOffBtn').onclick = () => tfaAsk({ password: true, code: true }, 'Turn off two-step verification', async (v) => {
+      await api('POST', '/admin/auth/2fa/disable', { password: v.password, code: v.code });
+      toast('Two-step verification is off.', 'warning');
+      loadTwoFactor();
+    });
+    return;
+  }
+  body.innerHTML = `
+    <div class="tfa-state">${icon('triangle-alert', 18)} <strong>Off</strong></div>
+    <div class="tfa-actions"><button type="button" class="btn btn-primary btn-sm" id="tfaSetupBtn">Set up</button></div>
+    <div id="tfaStep"></div>`;
+  document.getElementById('tfaSetupBtn').onclick = () => tfaAsk({ password: true }, 'Continue', async (v) => {
+    const r = await api('POST', '/admin/auth/2fa/setup', { password: v.password });
+    showSetup(r.data);
+  });
+}
+/* A small inline form asking for the password, a code, or both. */
+/* While a step is open, the card's own buttons step aside (Set up above a
+   QR code it already opened reads as a second, different action). */
+function tfaButtons(show) {
+  document.querySelectorAll('#tfaBody > .tfa-actions').forEach((el) => { el.hidden = !show; });
+}
+function tfaAsk(need, label, onSubmit) {
+  const step = document.getElementById('tfaStep');
+  tfaButtons(false);
+  step.innerHTML = `
+    <form class="tfa-form" novalidate>
+      ${need.password ? `<div class="form-group"><label>Your password</label><input type="password" name="password" autocomplete="current-password" required /></div>` : ''}
+      ${need.code ? `<div class="form-group"><label>Code from your app (or a backup code)</label><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required /></div>` : ''}
+      <div class="tfa-actions">
+        <button type="submit" class="btn btn-primary btn-sm">${esc(label)}</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-tfa-cancel>Cancel</button>
+      </div>
+    </form>`;
+  const form = step.querySelector('form');
+  form.querySelector('input').focus();
+  step.querySelector('[data-tfa-cancel]').onclick = () => { step.innerHTML = ''; tfaAlert(''); tfaButtons(true); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = { password: form.password ? form.password.value : '', code: form.code ? form.code.value.trim() : '' };
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    tfaAlert('');
+    try { await onSubmit(v); } catch (err) { tfaAlert(err.message || 'That did not work.'); btn.disabled = false; }
+  };
+}
+function showSetup(d) {
+  const step = document.getElementById('tfaStep');
+  const qrOk = typeof d.qr === 'string' && /^data:image\/png;base64,/.test(d.qr);
+  step.innerHTML = `
+    <ol class="tfa-steps">
+      <li>Open Google Authenticator (or Microsoft Authenticator, Authy) and add an account.</li>
+      <li>Scan this code${qrOk ? '' : ' (not available, use the key below)'}:</li>
+    </ol>
+    ${qrOk ? `<img class="tfa-qr" alt="QR code for your authenticator app" width="200" height="200" />` : ''}
+    <p class="tfa-muted">Can't scan? Choose "Enter a setup key" and type:</p>
+    <div class="tfa-key"><code>${esc(String(d.secret || '').replace(/(.{4})/g, '$1 ').trim())}</code>
+      <button type="button" class="btn btn-secondary btn-sm" id="tfaCopyKey">Copy</button></div>
+    <form class="tfa-form" novalidate>
+      <div class="form-group"><label>Then enter the 6-digit code it shows</label>
+        <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required /></div>
+      <div class="tfa-actions">
+        <button type="submit" class="btn btn-primary btn-sm">Turn on</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-tfa-cancel>Cancel</button>
+      </div>
+    </form>`;
+  if (qrOk) step.querySelector('.tfa-qr').src = d.qr;
+  document.getElementById('tfaCopyKey').onclick = () => copyText(String(d.secret || ''), 'Setup key');
+  step.querySelector('[data-tfa-cancel]').onclick = () => { step.innerHTML = ''; tfaAlert(''); tfaButtons(true); };
+  const form = step.querySelector('form');
+  form.code.focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    tfaAlert('');
+    try {
+      const r = await api('POST', '/admin/auth/2fa/enable', { code: form.code.value.trim() });
+      showBackupCodes(r.data.backupCodes, 'Two-step verification is on. Your other devices have been signed out.');
+    } catch (err) { tfaAlert(err.message || 'That code did not work.'); btn.disabled = false; }
+  };
+}
+/* Shown once: the server keeps only their hashes. */
+function showBackupCodes(codes, lead) {
+  const body = document.getElementById('tfaBody');
+  const list = (codes || []).map((c) => `<li><code>${esc(c)}</code></li>`).join('');
+  body.innerHTML = `
+    <div class="tfa-state is-on">${icon('shield-check', 18)} <strong>${esc(lead)}</strong></div>
+    <p>Save these backup codes somewhere safe (a password manager, or printed). Each signs you in once if you lose your phone. <strong>They will not be shown again.</strong></p>
+    <ol class="tfa-codes">${list}</ol>
+    <div class="tfa-actions">
+      <button type="button" class="btn btn-secondary btn-sm" id="tfaCopyCodes">Copy all</button>
+      <button type="button" class="btn btn-primary btn-sm" id="tfaSavedCodes">I have saved them</button>
+    </div>`;
+  document.getElementById('tfaCopyCodes').onclick = () => copyText((codes || []).join('\n'), 'Backup codes');
+  document.getElementById('tfaSavedCodes').onclick = () => loadTwoFactor();
 }
 
 // Session info is populated by switchTab('settings') — see switchTab() — so it

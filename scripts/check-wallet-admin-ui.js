@@ -55,6 +55,7 @@ async function openDesk(page) {
   try {
     /* ══ 1. The desk exists and finds a person ═════════════════════════════ */
     console.log('1. A client can be found, and their money is on the row');
+    await page.request.post(`${BASE}/__wallet/agree`);
     await openDesk(page);
 
     const rows = await page.$$eval('#walletsTableWrap tbody tr', (tr) => tr.length);
@@ -101,6 +102,7 @@ async function openDesk(page) {
     await page.evaluate(() => window.openWallet('c1'));
     await page.waitForTimeout(700);
     const drifted = await page.innerText('#walletDetailBody');
+    await page.request.post(`${BASE}/__wallet/agree`);
     check(/do not act on this wallet/i.test(drifted),
       'and when they do not, it says not to act on the wallet',
       'a wallet whose balance and ledger disagree renders exactly like a healthy '

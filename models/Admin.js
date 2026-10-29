@@ -63,8 +63,24 @@ const adminSchema = new mongoose.Schema(
     lastLogin: Date,
     lastLoginIp: String,
     passwordChangedAt: Date,
-    passwordResetToken: String,
-    passwordResetExpires: Date,
+    /* The reset token's HASH, and its expiry. select:false: /auth/me read the
+       whole document and sent both to the browser. */
+    passwordResetToken: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
+    /* TWO-STEP VERIFICATION (an authenticator app: Google Authenticator,
+       Microsoft Authenticator, Authy). utils/totp.js. Every secret is stored
+       encrypted (utils/fieldCrypto.js) and none is ever selected by default;
+       backup codes are SHA-256 hashes, each struck off once used. */
+    twoFactor: {
+      enabled: { type: Boolean, default: false },
+      secret: { type: String, select: false },          // encrypted base32
+      pendingSecret: { type: String, select: false },   // set up but not yet confirmed
+      backupCodes: { type: [String], select: false, default: undefined },
+      lastStep: { type: Number, select: false },        // the last 30s step used: no code twice
+      failures: { type: Number, default: 0, select: false },
+      lockedUntil: { type: Date, select: false },
+      enabledAt: Date,
+    },
   },
   {
     timestamps: true,

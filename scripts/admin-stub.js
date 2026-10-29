@@ -17,7 +17,60 @@ const ok = (data, extra) => Object.assign({ status: 'success', data }, extra || 
    the Support tab can be looked at as a support account sees it. */
 let ROLE = 'admin';
 app.post('/__role/:role', (q, r) => { ROLE = ['admin', 'subadmin', 'support'].includes(q.params.role) ? q.params.role : 'admin'; r.json({ ok: true, role: ROLE }); });
-app.get('/api/admin/auth/me', (q, r) => r.json(ok({ admin: { name: ROLE === 'support' ? 'Tola Bakare' : 'Ada', email: 'a@b.c', role: ROLE } })));
+/* SIGNED IN unless /__signed-out: the login page skips itself when /me
+   answers, so a check of the sign-in steps needs a signed-out admin. */
+let SIGNED_IN = true;
+app.post('/__signed-out', (q, r) => { SIGNED_IN = false; r.json({ ok: true }); });
+app.post('/__signed-in', (q, r) => { SIGNED_IN = true; r.json({ ok: true }); });
+app.get('/api/admin/auth/me', (q, r) => (SIGNED_IN
+  ? r.json(ok({ admin: { name: ROLE === 'support' ? 'Tola Bakare' : 'Ada', email: 'a@b.c', role: ROLE, twoFactor: { enabled: TFA.enabled } } }))
+  : r.status(401).json({ status: 'fail', message: 'You are not logged in.' })));
+
+/* TWO-STEP VERIFICATION, with the real code generator (utils/totp.js), so a
+   check can read the right code off the stub's secret (GET /__2fa/code).
+   Sign-in with two-step on: password "right-password", then the code. */
+const totp = require('../utils/totp');
+const TFA = { enabled: false, secret: null, pending: null, backup: [] };
+app.post('/__2fa/on', (q, r) => { TFA.enabled = true; TFA.secret = totp.newSecret(); TFA.backup = totp.newBackupCodes(); r.json({ ok: true }); });
+app.post('/__2fa/off', (q, r) => { Object.assign(TFA, { enabled: false, secret: null, pending: null, backup: [] }); r.json({ ok: true }); });
+app.get('/__2fa/code', (q, r) => r.json({ code: totp.codeAt(TFA.secret || TFA.pending, totp.stepOf()), backup: TFA.backup[0] }));
+app.post('/api/admin/auth/login', (q, r) => {
+  if ((q.body || {}).password !== 'right-password') return r.status(401).json({ status: 'fail', message: 'Incorrect email or password' });
+  if (TFA.enabled) return r.json({ status: '2fa_required', message: 'Enter the 6-digit code from your authenticator app.', challenge: 'stub-challenge' });
+  SIGNED_IN = true;
+  r.json(ok({ admin: { name: 'Ada', role: ROLE } }, { token: 'stub-token' }));
+});
+app.post('/api/admin/auth/login/2fa', (q, r) => {
+  const c = String((q.body || {}).code || '');
+  const good = (TFA.secret && totp.verify(TFA.secret, c) !== -1) || TFA.backup.includes(c.toLowerCase());
+  if (!good) return r.status(401).json({ status: 'fail', message: 'That code is not right. Check your authenticator app and try again.' });
+  SIGNED_IN = true;
+  r.json(ok({ admin: { name: 'Ada', role: ROLE } }, { token: 'stub-token' }));
+});
+app.get('/api/admin/auth/2fa', (q, r) => r.json(ok({ enabled: TFA.enabled, enabledAt: TFA.enabled ? new Date().toISOString() : null, backupCodesLeft: TFA.backup.length })));
+app.post('/api/admin/auth/2fa/setup', async (q, r) => {
+  if ((q.body || {}).password !== 'right-password') return r.status(401).json({ status: 'fail', message: 'Your password is not right.' });
+  TFA.pending = totp.newSecret();
+  const otpauth = totp.otpauthUri({ secret: TFA.pending, account: 'a@b.c' });
+  r.json(ok({ secret: TFA.pending, otpauth, qr: await require('qrcode').toDataURL(otpauth, { margin: 1, width: 240 }) }));
+});
+app.post('/api/admin/auth/2fa/enable', (q, r) => {
+  if (!TFA.pending || totp.verify(TFA.pending, (q.body || {}).code) === -1) return r.status(400).json({ status: 'fail', message: 'That code is not right. Check your authenticator app and try again.' });
+  Object.assign(TFA, { enabled: true, secret: TFA.pending, pending: null, backup: totp.newBackupCodes() });
+  r.json(ok({ backupCodes: TFA.backup }, { message: 'Two-step verification is on.' }));
+});
+app.post('/api/admin/auth/2fa/disable', (q, r) => {
+  const b = q.body || {};
+  if (b.password !== 'right-password') return r.status(401).json({ status: 'fail', message: 'Your password is not right.' });
+  if (totp.verify(TFA.secret, b.code) === -1 && !TFA.backup.includes(String(b.code))) return r.status(400).json({ status: 'fail', message: 'That code is not right.' });
+  Object.assign(TFA, { enabled: false, secret: null, backup: [] });
+  r.json(ok({}, { message: 'Two-step verification is off.' }));
+});
+app.post('/api/admin/auth/2fa/backup-codes', (q, r) => {
+  if (totp.verify(TFA.secret, (q.body || {}).code) === -1) return r.status(400).json({ status: 'fail', message: 'That code is not right.' });
+  TFA.backup = totp.newBackupCodes();
+  r.json(ok({ backupCodes: TFA.backup }));
+});
 // Held in memory so a profession added through the admin screen is really
 // there on the next read — the whole point of the chain being checked.
 let PROFESSIONS = [
@@ -134,6 +187,8 @@ supportStub.mountPublic(app);
 supportStub.mountAdmin(app, () => ({ role: ROLE }));
 
 app.all('/__wallet/drift', (q, r) => { DRIFT = 500; r.json({ ok: true }); });
+// Undo the knob above, so the wallet check can run twice on one stub.
+app.all('/__wallet/agree', (q, r) => { DRIFT = 0; r.json({ ok: true }); });
 app.post('/api/admin/wallets/:clientId/refund', (q, r) => {
   const ref = String((q.body && q.body.reference) || '');
   if (WALLET_LEDGER.some((e) => e.reference === 'RFD:' + ref)) {

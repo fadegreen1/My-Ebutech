@@ -5,6 +5,20 @@ const { body, validationResult } = require('express-validator');
 const AppError = require('../utils/AppError');
 
 /** Run validation and return 422 if any errors exist */
+/* LOWER-CASE, AND NOTHING ELSE. express-validator's normalizeEmail()
+   defaults rewrite Gmail addresses: "ebutech.global@gmail.com" became
+   "ebutechglobal@gmail.com" and a "+tag" was cut off. The admin login looked
+   the rewritten address up against the stored one (kept with its dots), so an
+   admin whose Gmail address has a dot could never sign in; a booking's email
+   stopped matching the client account it belonged to. */
+const KEEP_EMAIL_AS_TYPED = {
+  all_lowercase: true,
+  gmail_lowercase: true, gmail_remove_dots: false, gmail_remove_subaddress: false, gmail_convert_googlemaildotcom: false,
+  outlookdotcom_lowercase: true, outlookdotcom_remove_subaddress: false,
+  yahoo_lowercase: true, yahoo_remove_subaddress: false,
+  icloud_lowercase: true, icloud_remove_subaddress: false,
+};
+
 exports.validate = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -69,7 +83,7 @@ exports.contactFormRules = [
   body('name').trim().notEmpty().withMessage('Name is required')
     .isLength({ min: 2, max: 100 }).withMessage('Name must be 2–100 characters').escape(),
   body('email').trim().notEmpty().withMessage('Email is required')
-    .isEmail().withMessage('Please provide a valid email address').normalizeEmail(),
+    .isEmail().withMessage('Please provide a valid email address').normalizeEmail(KEEP_EMAIL_AS_TYPED),
   body('phone').trim().notEmpty().withMessage('Phone number is required')
     .matches(/^[\+]?[\d\s\-\(\)]{7,20}$/).withMessage('Please provide a valid phone number'),
 
@@ -136,7 +150,7 @@ exports.contactFormRules = [
 // ── Admin Auth ────────────────────────────────────────────────────────────────
 exports.adminLoginRules = [
   body('email').trim().notEmpty().withMessage('Email is required')
-    .isEmail().withMessage('Please provide a valid email').normalizeEmail(),
+    .isEmail().withMessage('Please provide a valid email').normalizeEmail(KEEP_EMAIL_AS_TYPED),
   body('password').notEmpty().withMessage('Password is required')
     .isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
 ];
@@ -202,7 +216,7 @@ exports.workerRules = [
   body('phone').trim().notEmpty().withMessage('Phone number is required')
     .matches(/^[\+]?[\d\s\-\(\)]{7,20}$/).withMessage('Please provide a valid phone number'),
   body('email').trim().notEmpty().withMessage('Email is required')
-    .isEmail().withMessage('Please provide a valid email address').normalizeEmail(),
+    .isEmail().withMessage('Please provide a valid email address').normalizeEmail(KEEP_EMAIL_AS_TYPED),
   body('state').trim().notEmpty().withMessage('State is required')
     .isLength({ max: 100 }).withMessage('State name cannot exceed 100 characters').escape(),
   // Presence and length only. The `isIn(Worker.PROFESSIONS)` check that used to

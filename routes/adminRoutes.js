@@ -57,6 +57,14 @@ const authLimiter = rateLimit({
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 router.post('/auth/login',           authLimiter, adminLoginRules, validate, authController.login);
+// The second step of signing in, and the authenticator app's settings.
+router.post('/auth/login/2fa',       authLimiter, authController.loginTwoFactor);
+router.get('/auth/2fa',              protect, authController.twoFactorStatus);
+router.post('/auth/2fa/setup',       authLimiter, protect, authController.twoFactorSetup);
+router.post('/auth/2fa/enable',      authLimiter, protect, authController.twoFactorEnable);
+router.post('/auth/2fa/disable',     authLimiter, protect, authController.twoFactorDisable);
+router.post('/auth/2fa/backup-codes', authLimiter, protect, authController.twoFactorNewBackupCodes);
+router.post('/team/:id/2fa/reset',   protect, restrictTo('admin'), authController.twoFactorResetForMember);
 router.post('/auth/logout',          protect, authController.logout);
 router.get('/auth/me',               protect, authController.getMe);
 router.patch('/auth/change-password', protect, authController.changePassword);

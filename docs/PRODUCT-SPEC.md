@@ -280,7 +280,9 @@
 - **Worker** — a vetted professional who fulfils jobs. Only workers whose CV /
   application has been **approved** get worker access.
 - **Admin / Agent** — reviews applications, assigns workers, oversees jobs,
-  handles payouts.
+  handles payouts. An admin can turn on two-step verification (TOTP, Google
+  Authenticator or similar, with one-use backup codes); with it on, neither a
+  password nor a reset link alone opens a session. BACKEND-REQUESTS NEW-56.
 
 ---
 

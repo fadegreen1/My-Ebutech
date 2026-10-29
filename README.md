@@ -59,6 +59,14 @@ one scope again: the Prices tab and the payment-request, report and refund
 desks had been left outside it and threw on use;
 `scripts/check-admin-tabs.js` opens every tab and presses those buttons.
 
+**Admins can turn on two-step verification** (Settings -> Two-step
+verification; Google Authenticator or any TOTP app, plus ten one-use backup
+codes). With it on, a password alone opens nothing: sign-in and the
+password-reset link both stop at the code step. The main admin can reset a
+team member's with `POST /api/admin/team/:id/2fa/reset`. `utils/totp.js`,
+`scripts/check-admin-2fa.js` and `check-admin-2fa-web.js`; contract in
+docs/BACKEND-REQUESTS.md NEW-56.
+
 **Node is pinned to a patched release** (`.node-version` 22.23.4, and
 `engines` `>=22.23.4 <23` in package.json). Render's October 2026 advisory:
 eMudhra intermediate certificates were compromised and Node 22.23.4 / 24.22.1
