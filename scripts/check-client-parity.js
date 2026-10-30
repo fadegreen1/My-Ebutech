@@ -294,14 +294,15 @@ if (/id="bkService"/.test(js) || /data-book="service"/.test(js)) {
   ok('the service is chosen from a list of checkboxes on the category screen, not on the form');
 }
 
-/* THE LIMIT BEFORE IT BITES. "Choose up to 5" is what tells somebody they
-   may pick more than one before they have picked any; and a tap past it is
-   refused with a sentence, not silence. */
+/* THE LIMIT, WHEN IT BITES. The "Choose up to 5" line above the list went
+   at the owner's request (NEW-60): the cap is said by the notice that slides
+   in when it is reached, and a tap past it is refused with a sentence, not
+   silence. */
 check2: {
   const cat = fnBody(js, 'viewCategory');
-  if (!/'Choose up to ' \+ max/.test(cat)) {
-    fail('the limit is shown before it is reached',
-      'the category screen does not say "Choose up to N" before the first pick');
+  if (/'Choose up to ' \+ max/.test(cat) || /svc-lede/.test(cat)) {
+    fail('the list sits straight under the header',
+      'the category screen draws the "Choose up to N" line again; the owner asked for it to go');
     break check2;
   }
   const pick = fnBody(js, 'pickService');
@@ -311,7 +312,7 @@ check2: {
       + 'row somebody taps three times and then decides the site is broken.');
     break check2;
   }
-  ok('the limit is said before the first pick, and a refused tap says why');
+  ok('no line above the list, and a refused tap says why');
 }
 
 /* ONE IS A DIFFERENT SENTENCE. Under Web Development it really is two pieces

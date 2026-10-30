@@ -132,10 +132,10 @@ async function waitForServer(tries = 60) {
       check(rows === 2, `${rows} services on screen as rows, not a dropdown`,
         `expected the category's 2 services as tickable rows, saw ${rows}.`);
 
-      const lede = ((await page.locator('.svc-lede').first().textContent()) || '').trim();
-      check(/up to 5/.test(lede), `the screen says "${lede}" before anything is picked`,
-        `the lede reads "${lede}". Saying "up to 5" is what tells somebody they `
-        + 'may pick more than one BEFORE they have, which is the whole feature.');
+      const lede = await page.locator('.svc-lede, .svc-head').count();
+      check(lede === 0, 'the services sit straight under the header, no icon or "Choose up to" line',
+        'the category screen still draws the icon and the "Choose up to 5" line '
+        + 'beside it; the owner asked for both to go (NEW-60).');
 
       await page.locator('[data-pick]', { hasText: 'Fan repairs' }).click();
       await page.locator('[data-pick]', { hasText: 'Full wiring' }).click();
@@ -185,10 +185,7 @@ async function waitForServer(tries = 60) {
       check(emptied === 0, 'a different category starts with nothing ticked',
         `${emptied} row(s) were already ticked. Everything in a basket belongs `
         + 'to the category it was picked under — one booking goes to one professional.');
-      const lede = ((await page.locator('.svc-lede').first().textContent()) || '').trim();
-      check(/Choose one/.test(lede) && /own piece of work/.test(lede),
-        `and it says "${lede}"`,
-        `the screen reads "${lede}". A backend developer is not a frontend developer.`);
+
       await page.locator('[data-pick]', { hasText: 'Website build' }).click();
       await page.locator('[data-pick]', { hasText: 'E-commerce store' }).click();
       await page.waitForTimeout(150);

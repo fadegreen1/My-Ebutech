@@ -6443,22 +6443,10 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    round gold mark (.smark), the app's SelectMark. */
 
 /* ── Choosing services: a category, search (the app's category screen) ──
-   The rule once at the top beside the category's mark, then the services as
-   ONE grouped card, the way an iPhone's settings group their rows. Chosen,
+   The services as ONE grouped card, straight under the header (NEW-60),
+  , the way an iPhone's settings group their rows. Chosen,
    a row's name goes bold in the text colour (gold is the mark's job); full,
    the rows that can no longer be chosen step back; refused, the row shakes. */
-[data-portal] .svc-head {
-  display: flex; align-items: center; gap: 14px;
-  padding: 4px var(--sp-wrap-x) 20px;
-}
-[data-portal] .svc-icon {
-  flex: 0 0 auto; width: 56px; height: 56px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: var(--radius-lg); background: var(--s-raised);
-  border: 1px solid var(--e-line); color: var(--gold);
-}
-[data-portal] .svc-icon svg { width: 26px; height: 26px; }
-[data-portal] .svc-lede { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.45; color: var(--n300); }
 [data-portal] .svc-card {
   display: flex; flex-direction: column; gap: 2px;
   margin: 0 calc(var(--sp-wrap-x) - 4px); padding: 6px;

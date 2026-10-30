@@ -62,7 +62,8 @@ desks had been left outside it and threw on use;
 **Booking is a flow on the web, as on the app**: services are chosen on a
 category screen or in search (Change on the form goes back there, ticks
 intact), then Describe (photos under Upload), Where (saved addresses, Add
-address as its own page); NEW-59. Each step
+address as its own page); NEW-59. The category screen is just the list,
+no icon or "Choose up to" line (NEW-60). Each step
 is its own address (`#/book`, `#/book/where` …), so Back walks them; the state is read
 off the address by `public/place-state.js`; who books is the account
 (docs/BACKEND-REQUESTS.md NEW-58).

@@ -4503,21 +4503,15 @@
       state.book.category = '';
       state.book.service = '';
     }
-    /* THE APP'S SCREEN (app/(client)/category/[id].tsx). The rule said once
-       at the top beside the category's mark; the services as one grouped
-       card of rows, each with the round gold mark (smarkHtml); no counter.
-       The limit is a moment: reaching it slides a notice in over the bar,
-       and a tap past it shakes the row it refused (pickService). */
+    /* THE APP'S SCREEN (app/(client)/category/[id].tsx). The services as
+       one grouped card of rows, each with the round gold mark (smarkHtml),
+       straight under the header: the owner had the icon and the "Choose up
+       to 5" line beside it taken off (NEW-60). The limit is a moment:
+       reaching it slides a notice in over the bar, and a tap past it shakes
+       the row it refused (pickService). */
     var max = EBUBasket.cap(cat);
     var n = state.basket.categoryId === String(cat._id) ? state.basket.services.length : 0;
     var full = n >= max;
-    head += '<div class="svc-head">' +
-      '<span class="svc-icon">' + icon(catIcon(cat.name)) + '</span>' +
-      '<p class="svc-lede">' + (max === 1
-        ? 'Choose one. Each of these is its own piece of work.'
-        : 'Choose up to ' + max + '. One professional does them all in one visit.') + '</p>' +
-    '</div>';
-
     return head + '<div class="svc-card">' + svcs.map(function (s) {
       var remote = typeof s.isRemote === 'boolean' ? s.isRemote : !!cat.isRemote;
       var on = EBUBasket.has(state.basket, s._id);

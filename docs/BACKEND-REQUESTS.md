@@ -4817,6 +4817,20 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-60 — The category screen is just the list; the description stays in view ✅ BUILT (app + website; no API change)
+
+- **Category screen**: the category's icon and the "Choose up to 5. One
+  professional does them all in one visit." line beside it are gone, on the
+  app and the web (owner's request). The services' grouped card sits straight
+  under the header. The cap is still said when it bites: the notice that
+  slides in at the limit, and the shake and sentence on a refused tap. An
+  empty category says "Nothing listed here yet." above See other services.
+- **App, Describe**: with photos under the box, the box sat behind the
+  keyboard and the Continue band. Now, while the description has the
+  keyboard, the page scrolls the box to the top of the space left, the box is
+  capped to that space, and the band drops the home-indicator inset the
+  keyboard covers. `scripts/check-booking-flow.js` holds it.
+
 ## NEW-59 — No services step on the booking: Change goes back to where they were chosen ✅ BUILT (app + website; no API change)
 
 The owner asked for the "What do you need?" step (a category dropdown and a
