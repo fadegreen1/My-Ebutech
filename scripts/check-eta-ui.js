@@ -407,8 +407,14 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   // is correctly absent — a remote job has no doorstep.
   await pg.selectOption('[data-book="category"]', { label: 'Electrical Services' }).catch(() => {});
   await pg.waitForTimeout(600);
-  await pg.selectOption('[data-book="service"]', { index: 1 }).catch(() => {});
+  /* The booking is a flow now (NEW-58): the opt-in lives on the Where step,
+     so the check walks there: a service, Continue, a description, Continue. */
+  await pg.locator('.pick-row').first().click().catch(() => {});
+  await pg.click('.bf-go').catch(() => {});
   await pg.waitForTimeout(600);
+  await pg.fill('#bkMessage', 'Two sockets in the kitchen are dead.').catch(() => {});
+  await pg.click('.bf-go').catch(() => {});
+  await pg.waitForTimeout(800);
 
   const toggle = await pg.evaluate(() => {
     const el = document.querySelector('[data-action="at-here"]');

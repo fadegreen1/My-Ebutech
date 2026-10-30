@@ -2685,9 +2685,6 @@ button.pill:hover { border-color: var(--gold-line); }
   font-size: var(--fs-caps-sm); font-weight: 600;
   letter-spacing: .12em; text-transform: uppercase; color: var(--n300);
 }
-[data-portal] .consent input[type="checkbox"] {
-  accent-color: var(--gold); border-radius: var(--radius-xs);
-}
 [data-portal] textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
 [data-portal] ::placeholder { color: var(--n200); }
 [data-portal] .field-error { color: var(--danger); font-size: var(--fs-small); margin-top: 6px; }
@@ -6521,26 +6518,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .svc-row.is-on .svc-name { color: var(--text); font-weight: 700; }
 [data-portal] .svc-hint { font-size: 12.5px; color: var(--n300); }
 
-/* What was already chosen, and the door back to the list. */
-[data-portal] .pick-chosen {
-  border: 1px solid var(--hair); border-radius: var(--radius-md);
-  padding: 12px 12px 4px;
-}
-[data-portal] .pick-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-[data-portal] .pick-chip {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
-  padding: 7px 10px; border-radius: var(--radius-sm);
-  background: var(--surface-strong);
-  font-size: 13.5px; font-weight: 700; color: var(--text);
-}
-[data-portal] .pick-chip-ic { width: 12px; height: 12px; color: var(--gold); flex: 0 0 auto; }
-[data-portal] .pick-change {
-  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
-  min-height: 40px; padding: 0 6px 0 0;
-  background: none; border: 0; cursor: pointer;
-  font-family: inherit; font-size: 13px; font-weight: 800; color: var(--gold);
-}
-[data-portal] .pick-change-ic { width: 13px; height: 13px; }
 
 /* ── The basket bar (account-page.js basketBar) ─────────────────────────────
    The app's BasketBar: a band of glass held at the foot of the screen, Clear
@@ -7720,6 +7697,227 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   [data-portal] .ad-card, [data-portal] .ad-sheet, [data-portal] .ad-sheet-wrap,
   [data-portal] .smark.is-on::before, [data-portal] .smark.is-on::after { animation: none; }
   [data-portal] .smark.is-on::before { transform: scale(1); opacity: 1; }
+}
+
+/* ── BOOK A SERVICE, ONE QUESTION AT A TIME (account-page.js viewBook) ──
+   The app's booking flow (app/(client)/request.tsx): three dots, a large
+   title, one question, and the next thing to do on a band at the foot. Each
+   step slides in from the side it comes from. No rules anywhere: space and
+   grouping separate everything. */
+[data-portal] .bf-dots { display: flex; gap: 6px; padding: 0 var(--sp-wrap-x) 4px; }
+[data-portal] .bf-dot {
+  width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--e-line);
+  transition: width var(--motion-control) var(--ease), background var(--motion-control) var(--ease);
+}
+[data-portal] .bf-dot.is-done { background: var(--n200); }
+[data-portal] .bf-dot.is-on { width: 26px; background: var(--gold-fill); }
+[data-portal] .bf { display: flex; flex-direction: column; }
+[data-portal] .bf-pane { flex: 1; padding: 6px var(--sp-wrap-x) 20px; }
+[data-portal] .bf-pane.is-fwd { animation: bf-in-r var(--motion-surface) var(--ease) both; }
+[data-portal] .bf-pane.is-back { animation: bf-in-l var(--motion-surface) var(--ease) both; }
+@keyframes bf-in-r { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes bf-in-l { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+[data-portal] .bf-title { margin: 8px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -.025em; line-height: 1.15; color: var(--text); }
+[data-portal] .bf-lead { margin: 5px 0 20px; font-size: 14px; line-height: 1.45; color: var(--n300); }
+[data-portal] .bf-label {
+  display: block; margin: 22px 0 10px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--n300);
+}
+[data-portal] .bf-err { margin: 9px 2px 0; font-size: 13px; line-height: 1.4; color: var(--danger); }
+[data-portal] .bf-small { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--n200); }
+[data-portal] .bf-hint { margin-top: 10px; }
+[data-portal] .bf-note {
+  display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; padding: 14px;
+  border-radius: var(--radius-md); background: var(--gold-soft); color: var(--n400); font-size: 13px; line-height: 1.45;
+}
+[data-portal] .bf-note > svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--gold); margin-top: 1px; }
+[data-portal] .bf-note b { display: block; color: var(--text); font-size: 13.5px; margin-bottom: 2px; }
+[data-portal] .bf-note .icon-btn { margin-left: auto; }
+
+/* What the description is about: the chosen services as chips, and Change. */
+[data-portal] .bf-for {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 14px; padding: 10px 14px 10px 10px;
+  border: 0; border-radius: var(--radius-md); background: var(--s-sunken); cursor: pointer; font-family: inherit; text-align: left;
+  transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .bf-for:active { transform: scale(.985); }
+[data-portal] .bf-for-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+[data-portal] .bf-for-chip { padding: 6px 11px; border-radius: var(--radius-pill); background: var(--s-raised); color: var(--text); font-size: 13px; font-weight: 700; }
+[data-portal] .bf-for-edit { flex: 0 0 auto; font-size: 13px; font-weight: 800; color: var(--gold); }
+
+/* The description: a box that lights while it is being written in. */
+[data-portal] .bf-describe {
+  padding: 6px 16px 10px; border: 1px solid var(--e-line); border-radius: var(--radius-lg); background: var(--s-raised);
+  transition: border-color var(--motion-control) var(--ease), box-shadow var(--motion-control) var(--ease);
+}
+[data-portal] .bf-describe:focus-within { border-color: var(--gold-fill); box-shadow: 0 0 0 3px var(--gold-soft); }
+[data-portal] .bf-describe.is-bad { border-color: var(--danger); }
+[data-portal] .bf-describe textarea {
+  display: block; width: 100%; min-height: 132px; max-height: 300px; padding: 10px 0 4px; border: 0; outline: 0; resize: vertical;
+  background: transparent; color: var(--text); font-family: inherit; font-size: 17px; line-height: 1.45; field-sizing: content;
+}
+[data-portal] .bf-describe textarea::placeholder { color: var(--n100); }
+[data-portal] .bf-describe-foot { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+[data-portal] .bf-count { min-width: 54px; text-align: right; font-size: 12px; font-weight: 600; color: var(--n200); }
+[data-portal] .bf-ring circle { fill: none; stroke-width: 2.4; }
+[data-portal] .bf-ring-track { stroke: var(--e-line); }
+[data-portal] .bf-ring-fill { stroke: var(--gold-fill); stroke-linecap: round; transition: stroke-dashoffset var(--motion-control) var(--ease); }
+[data-portal] .bf-ring-tick { fill: none; stroke: var(--on-gold); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+[data-portal] .bf-ring.is-ready .bf-ring-track { fill: var(--gold-fill); stroke: var(--gold-fill); }
+[data-portal] .bf-ring.is-ready .bf-ring-fill { stroke: var(--gold-fill); }
+[data-portal] .bf-ring.is-ready .bf-ring-tick { opacity: 1; }
+
+/* Photos, and Upload as the owner drew it: the word, underlined, the arrow
+   tilted to point up and to the right. */
+[data-portal] .bf-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+[data-portal] .bf-thumb {
+  position: relative; width: 78px; height: 78px;
+  animation: bf-pop var(--motion-surface) cubic-bezier(.2, .9, .25, 1.15) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+[data-portal] .bf-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-md); }
+[data-portal] .bf-thumb-x {
+  position: absolute; top: -6px; right: -6px; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-pill);
+  background: var(--gold-fill); color: var(--on-gold); cursor: pointer;
+}
+[data-portal] .bf-thumb-x svg { width: 13px; height: 13px; }
+@keyframes bf-pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+[data-portal] .bf-upload {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 18px; padding: 6px 0; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .bf-upload:active { transform: scale(.94); }
+[data-portal] .bf-upload-t { font-size: 16px; font-weight: 800; color: var(--gold); text-decoration: underline; text-underline-offset: 3px; }
+[data-portal] .bf-upload-arrow {
+  fill: none; stroke: var(--gold); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  transform: rotate(30deg); transition: transform var(--motion-control) var(--ease);
+}
+[data-portal] .bf-upload:hover .bf-upload-arrow { transform: rotate(30deg) translateY(-2px); }
+[data-portal] .bf-upload-h { margin-left: 8px; font-size: 13px; color: var(--n200); }
+
+/* Where: the saved-address cards, then Add address. */
+[data-portal] .bf-addrs { display: flex; flex-direction: column; gap: 10px; }
+[data-portal] .bf-add {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 15px; border: 0; border-radius: var(--radius-lg);
+  background: transparent; color: var(--gold); cursor: pointer; font-family: inherit; font-size: 15.5px; font-weight: 800; text-align: left;
+  transition: transform var(--motion-tap) var(--ease), background var(--motion-tap) var(--ease);
+}
+[data-portal] .bf-add:hover { background: var(--s-sunken); }
+[data-portal] .bf-add:active { transform: scale(.985); }
+[data-portal] .bf-add > span:nth-child(2) { flex: 1; }
+[data-portal] .bf-add-well {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 46px; height: 46px; border-radius: var(--radius-md); background: var(--gold-soft); color: var(--gold);
+}
+[data-portal] .bf-add-well svg { width: 22px; height: 22px; }
+[data-portal] .bf-add-chev { width: 16px; height: 16px; color: var(--n100); flex: 0 0 auto; }
+
+/* A fact read off the address: a tag, gold while it needs an answer. */
+[data-portal] .bf-facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+[data-portal] .bf-fact {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 36px; padding: 0 12px;
+  border: 0; border-radius: var(--radius-pill); background: var(--s-sunken); color: var(--text);
+  font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease), background var(--motion-control) var(--ease);
+}
+[data-portal] .bf-fact:active { transform: scale(.95); }
+[data-portal] .bf-fact > svg { width: 15px; height: 15px; color: var(--gold); flex: 0 0 auto; }
+[data-portal] .bf-fact > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-portal] .bf-fact .bf-fact-chev { width: 13px; height: 13px; color: var(--n200); transform: rotate(90deg); }
+[data-portal] .bf-fact.is-missing { background: var(--gold-fill); color: var(--on-gold); }
+[data-portal] .bf-fact.is-missing > svg { color: var(--on-gold); }
+[data-portal] .bf-here-now {
+  margin-top: 20px; padding: 14px 16px; border: 1px solid var(--e-line);
+  border-radius: var(--radius-lg); background: var(--s-raised);
+}
+
+/* Booking as: the account, shown, opened in Personal details. */
+[data-portal] .bf-who {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; text-align: left;
+  border: 1px solid var(--e-line); border-radius: var(--radius-lg); background: var(--s-raised); color: var(--text);
+  font-family: inherit; cursor: pointer; transition: transform var(--motion-tap) var(--ease);
+}
+[data-portal] .bf-who:active { transform: scale(.985); }
+[data-portal] .bf-who-well {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--gold-soft); color: var(--gold);
+  font-size: 14px; font-weight: 800;
+}
+[data-portal] .bf-who-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+[data-portal] .bf-who-name { font-size: 15px; font-weight: 800; }
+[data-portal] .bf-who-line { margin-top: 2px; font-size: 12.5px; color: var(--n300); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A new address: four name tiles, the location, the kind of building. */
+[data-portal] .bf-names { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+[data-portal] .bf-name {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 66px; padding: 0 4px;
+  border: 0; border-radius: var(--radius-md); background: var(--s-sunken); color: var(--n500);
+  font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease), background var(--motion-control) var(--ease);
+}
+[data-portal] .bf-name:active { transform: scale(.94); }
+[data-portal] .bf-name svg { width: 19px; height: 19px; }
+[data-portal] .bf-name.is-on { background: var(--gold-fill); color: var(--on-gold); }
+[data-portal] .bf-own { margin-top: 10px; font-size: 16px; }
+[data-portal] .bf-loc {
+  display: flex; align-items: flex-start; gap: 10px; padding-left: 14px;
+  border: 1px solid var(--e-line); border-radius: var(--radius-md); background: var(--s-raised);
+  transition: border-color var(--motion-control) var(--ease), box-shadow var(--motion-control) var(--ease);
+}
+[data-portal] .bf-loc:focus-within { border-color: var(--gold-fill); box-shadow: 0 0 0 3px var(--gold-soft); }
+[data-portal] .bf-loc.is-bad { border-color: var(--danger); }
+[data-portal] .bf-loc > svg { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 14px; color: var(--gold); }
+[data-portal] .bf-loc textarea {
+  flex: 1; min-width: 0; min-height: 72px; padding: 12px 14px 12px 0; border: 0; outline: 0; resize: vertical;
+  background: transparent; color: var(--text); font-family: inherit; font-size: 16px; line-height: 1.4;
+}
+[data-portal] .bf-loc textarea::placeholder { color: var(--n100); }
+[data-portal] .bf-loc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+[data-portal] .bf-loc-acts[hidden] { display: none; }
+[data-portal] .bf-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 340px) { [data-portal] .bf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+[data-portal] .bf-tile {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 84px; padding: 12px; text-align: left;
+  border: 1px solid var(--e-line); border-radius: var(--radius-md); background: var(--s-raised); color: var(--text);
+  font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1.3; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease), background var(--motion-control) var(--ease);
+}
+[data-portal] .bf-tile:active { transform: scale(.95); }
+[data-portal] .bf-tile svg { width: 22px; height: 22px; color: var(--n500); }
+[data-portal] .bf-tile.is-on { background: var(--gold-fill); border-color: transparent; color: var(--on-gold); }
+[data-portal] .bf-tile.is-on svg { color: var(--on-gold); }
+
+/* The list sheet: the state, or every kind of building. */
+[data-portal] .bf-sheet-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 6px;
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text);
+  font-family: inherit; font-size: 16px; text-align: left; cursor: pointer;
+}
+[data-portal] .bf-sheet-row:hover { background: var(--s-sunken); }
+[data-portal] .bf-sheet-row[disabled] { opacity: .45; cursor: default; }
+[data-portal] .bf-sheet-name { flex: 1; display: flex; flex-direction: column; }
+[data-portal] .bf-sheet-name small { font-size: 12px; color: var(--n200); }
+
+/* The next thing to do, on a band at the foot. Square on a phone (it
+   touches both edges); lifted by shadow, never ruled. */
+[data-portal] .bf-foot {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  padding: 12px var(--sp-wrap-x) calc(12px + env(safe-area-inset-bottom));
+  background: var(--s-floating); box-shadow: var(--lift-floating);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+}
+/* Room for the band, so the last field scrolls clear of it. */
+[data-portal] .bf-pane { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+/* A laptop has the rail beside the column: the band rides at the foot of the
+   column itself rather than across a rail it would cover. */
+@media (min-width: 900px) {
+  [data-portal] .bf-foot { position: sticky; bottom: 16px; margin: 20px var(--sp-wrap-x) 0; border-radius: var(--radius-lg); }
+  [data-portal] .bf-pane { padding-bottom: 8px; }
+}
+[data-portal] .bf-go { width: 100%; height: 54px; font-size: 16.5px; font-weight: 800; border-radius: var(--radius-pill); }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .bf-pane, [data-portal] .bf-thumb { animation: none; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

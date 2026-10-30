@@ -142,11 +142,8 @@
     rdNotice: null,
     rdTaken: null,
     rdDragging: false,
-    book: { category: '', service: '', state: '', address: '', propertyType: '',
-            preferredDate: '', message: '', consent: false,
-            // "I'm at this address now" — off unless the client says otherwise.
-            // atBusy is the moment between the tap and the browser answering.
-            atAddress: false, atBusy: false },
+    // The booking flow's answers (freshBook, beside viewBook).
+    book: freshBook(),
     booking: false,        // a submission is in flight
     // ── EBUCHAT ──
     conversations: null,
@@ -4794,24 +4791,8 @@
         n + ' of ' + max + '</span>' +
     '</div>';
 
-    /* WHAT WAS ALREADY CHOSEN, AND A WAY TO CHANGE IT. The choosing happened
-       on a category screen or in search, so meeting the whole list a second
-       time reads as the site not having heard you — and it is the longest
-       block on a form whose job is to be short. The list is one tap away,
-       because "and one more thing" is a real thing to want. */
-    if (o.collapsed && n) {
-      return head + '<div class="pick-chosen">' +
-        '<div class="pick-chips">' +
-          state.basket.services.map(function (s) {
-            return '<span class="pick-chip">' + icon('i-tick', 'pick-chip-ic') +
-              esc(s.name) + '</span>';
-          }).join('') +
-        '</div>' +
-        '<button type="button" class="pick-change" data-pick-open="1">' +
-          (n >= max ? 'Change' : 'Add or change') + icon('i-chev', 'pick-change-ic') +
-        '</button>' +
-      '</div>';
-    }
+    /* WHAT WAS ALREADY CHOSEN is shown on the booking flow's Describe step
+       now (its own chips, with Change), so the list here is always the list. */
 
     return head + '<div class="pick-list">' + svcs.map(function (s) {
       var on = EBUBasket.has(state.basket, s._id);
@@ -4913,180 +4894,358 @@
   }
   function hushPick() { state.pickNotice = null; clearTimeout(pickNoticeTimer); }
 
+  /* ── BOOK A SERVICE, ONE QUESTION AT A TIME ─────────────────────────────
+   *
+   * The app's flow (app/(client)/request.tsx), step for step, because the
+   * owner asked for the two to be one product. The old form was one long
+   * card: category, services, saved-address pills, an address box, the
+   * "I'm here" switch, property type, state, a date, the description and a
+   * consent box, all at once. Now each step asks one thing:
+   *
+   *   #/book/what      the category and the services (skipped when a category
+   *                    screen or search already chose them)
+   *   #/book/describe  the job in a few words, and photos under an Upload link
+   *   #/book/where     the address: saved ones to tap, the default chosen, and
+   *   #/book/place     "Add address", its own page: a name, where it is, what
+   *                    kind of building. No State field: it is read off the
+   *                    words (public/place-state.js) and shown as a tag.
+   *
+   * EACH STEP IS AN ADDRESS, so the page's Back arrow and the browser's own
+   * Back walk the steps one at a time and only leave the form from the first.
+   * Who is booking is the account's, shown and never asked: it changes in
+   * Personal details, not in the middle of a booking.
+   */
+  var BOOK_STEPS = ['what', 'describe', 'where', 'place'];
+  var BOOK_DOT = { what: 0, describe: 1, where: 2, place: 2 };
+  var PLACE_NAMES = ['Home', 'Office', 'Shop'];
+  var BOOK_PHOTO_MAX = 5;
+  var BOOK_PHOTO_BYTES = 8 * 1024 * 1024;
+
+  function freshBook() {
+    return {
+      category: '', service: '', message: '',
+      // "I'm at this address now": off unless the client says otherwise.
+      atAddress: false, atBusy: false,
+      repeatFrom: null, repeatName: null,
+      addrId: '', once: null, stateFix: '', typeFix: '',
+      draft: { label: '', address: '', state: '', propertyType: '' },
+      photos: [], errors: {},
+    };
+  }
+
+  /** The state reader, or one that reads nothing if the file did not load. */
+  function placeState() {
+    return window.EBUPlaceState || { fromText: function () { return null; }, canonical: function (s) { return s || null; } };
+  }
+
+  /** Which step to show. A step whose earlier answers are missing (a refresh
+   *  mid-flow, a link) opens the first one that is. */
+  function bookStep() {
+    var s = BOOK_STEPS.indexOf(state.param) !== -1 ? state.param
+      : (state.basketHandedOver && state.basket.services.length ? 'describe' : 'what');
+    if (s !== 'what' && !state.basket.services.length) return 'what';
+    if ((s === 'where' || s === 'place') && String(state.book.message || '').trim().length < 10) return 'describe';
+    return s;
+  }
+
+  /** Move to a step. One already walked is returned to through history, not
+   *  stacked again, so Back never loops describe → what → describe. */
+  function bookGo(to) {
+    var t = state.bookTrail || [];
+    var i = t.indexOf(to);
+    var n = i === -1 ? 0 : t.length - 1 - i;
+    state.book.errors = {};
+    if (n > 0 && state.depth >= n) { history.go(-n); return; }
+    go('book', to);
+  }
+
+  function bookSaved() { return (state.client && state.client.addresses) || []; }
+  /** No saved addresses: the address is typed on the Where step itself. */
+  function bookTypedHere() { return bookSaved().length === 0; }
+  function bookPlace() {
+    var b = state.book;
+    if (bookTypedHere()) return b.draft;
+    if (b.addrId === 'once') return b.once;
+    return bookSaved().filter(function (a) { return String(a.id) === String(b.addrId); })[0] || null;
+  }
+  function bookOwnState(p) {
+    var P = placeState();
+    return p ? (P.canonical(p.state) || P.fromText(p.address) || '') : '';
+  }
+  function bookUsualState() {
+    var s = bookSaved();
+    var d = s.filter(function (a) { return a.isDefault; })[0] || s[0];
+    return bookOwnState(d);
+  }
+  /* THE STATE IS READ, NOT ASKED: a correction, then what the address says,
+     then the state this account usually books in. */
+  function bookState() {
+    var b = state.book;
+    return b.stateFix || bookOwnState(bookPlace())
+      || (bookIsRemote() || !bookTypedHere() ? bookUsualState() : '');
+  }
+  function bookPropertyType() {
+    var p = bookPlace();
+    return (p && p.propertyType) || state.book.typeFix || '';
+  }
+  function bookDraftState() {
+    var d = state.book.draft;
+    var P = placeState();
+    return P.canonical(d.state) || P.fromText(d.address) || '';
+  }
+  function bookServed(s) {
+    var act = state.states && state.states.active;
+    if (bookIsRemote() || !s || !act || !act.length) return true;
+    return act.some(function (a) { return String(a).toLowerCase() === String(s).toLowerCase(); });
+  }
+  function initialsOf(name) {
+    var p = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return ((p[0] || '').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase() || '?';
+  }
+  function buildingIcon(name) {
+    var n = String(name || '').toLowerCase();
+    if (/apartment|flat|self|office|government|hotel|guest|hospital|clinic/.test(n)) return 'i-building';
+    if (/home|house|duplex|bungalow/.test(n)) return 'i-home';
+    if (/shop|store|supermarket|restaurant|lounge/.test(n)) return 'i-bag';
+    if (/warehouse|factory/.test(n)) return 'i-box';
+    if (/school/.test(n)) return 'i-school';
+    if (/church|mosque|hall|event/.test(n)) return 'i-people';
+    return 'i-more';
+  }
+  /* The common kinds as tiles, a home AND a workplace among them; every other
+     kind is a tap on More. */
+  function quickTypes() {
+    var want = [/home|house/i, /apartment|flat/i, /office/i, /shop|store/i, /duplex/i];
+    var picked = [];
+    want.forEach(function (re) {
+      var hit = PROPERTY_TYPES.filter(function (p) { return re.test(p) && picked.indexOf(p) === -1; })[0];
+      if (hit) picked.push(hit);
+    });
+    return picked.slice(0, 5);
+  }
+
+  function bookErr(key) {
+    var e = state.book.errors && state.book.errors[key];
+    return e ? '<p class="bf-err" role="alert">' + esc(e) + '</p>' : '';
+  }
+
+  /** A fact read off the address: a tag, gold while it still needs an answer. */
+  function bookFact(iconId, label, missing, sheet) {
+    return '<button type="button" class="bf-fact' + (missing ? ' is-missing' : '') + '" data-bk-sheet="' + sheet + '">' +
+      icon(iconId) + '<span>' + esc(label) + '</span>' + icon('i-chev', 'bf-fact-chev') + '</button>';
+  }
+
+  /** The progress ring: fills toward the ten characters, then a tick. */
+  function bookRing(n) {
+    var R = 8, C = 2 * Math.PI * R, ready = n >= 10;
+    var off = (C * (1 - Math.min(1, n / 10))).toFixed(2);
+    return '<svg class="bf-ring' + (ready ? ' is-ready' : '') + '" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">' +
+      '<circle cx="10" cy="10" r="' + R + '" class="bf-ring-track"/>' +
+      '<circle cx="10" cy="10" r="' + R + '" class="bf-ring-fill" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + off + '" transform="rotate(-90 10 10)"/>' +
+      '<path d="M6.3 10.2l2.4 2.4 5-5" class="bf-ring-tick"/></svg>';
+  }
+
+  /** A new address: a name, where it is, what kind of building. */
+  function bookPlaceForm(named) {
+    var b = state.book, d = b.draft, h = '';
+    var label = String(d.label || '');
+    var quick = PLACE_NAMES.some(function (q) { return q.toLowerCase() === label.trim().toLowerCase(); });
+    var custom = state.bookCustomName || (!!label && !quick);
+    if (named) {
+      h += '<span class="bf-label">Name</span><div class="bf-names" role="radiogroup" aria-label="Name">' +
+        PLACE_NAMES.map(function (q) {
+          var on = !custom && label.trim().toLowerCase() === q.toLowerCase();
+          return '<button type="button" class="bf-name' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" data-bk-name="' + q + '">' +
+            icon(addrGlyph(q)) + '<span>' + q + '</span></button>';
+        }).join('') +
+        '<button type="button" class="bf-name' + (custom ? ' is-on' : '') + '" role="radio" aria-checked="' + !!custom + '" data-bk-name="">' +
+          icon('i-more') + '<span>Other</span></button></div>' +
+        (custom ? '<input class="field bf-own" id="bkDraftLabel" data-bk-draft="label" maxlength="40" ' +
+          'placeholder="Mum’s flat, the warehouse" value="' + esc(label) + '" aria-label="Name this address" />' : '');
+    }
+    var st = bookDraftState();
+    h += '<label class="bf-label" for="bkDraftAddress">Location</label>' +
+      '<div class="bf-loc' + (b.errors.draftAddress ? ' is-bad' : '') + '">' + icon('i-pin') +
+        '<textarea id="bkDraftAddress" data-bk-draft="address" rows="2" maxlength="300" autocomplete="street-address" ' +
+          'placeholder="No. 9 Chief Wapara Street, Port Harcourt">' + esc(d.address) + '</textarea></div>' +
+      bookErr('draftAddress') +
+      '<div class="bf-loc-acts" id="bkDraftFacts"' + (String(d.address).trim().length >= 3 ? '' : ' hidden') + '>' +
+        bookFact('i-flag', st || 'Which state?', !st || !!b.errors.draftState, 'draftState') + '</div>' +
+      bookErr('draftState');
+    if (!bookIsRemote()) {
+      var tiles = quickTypes();
+      var other = d.propertyType && tiles.indexOf(d.propertyType) === -1;
+      h += '<span class="bf-label">Kind of building</span><div class="bf-tiles" role="radiogroup" aria-label="Kind of building">' +
+        tiles.map(function (p) {
+          var on = d.propertyType === p;
+          return '<button type="button" class="bf-tile' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" data-bk-type="' + esc(p) + '">' +
+            icon(buildingIcon(p)) + '<span>' + esc(p) + '</span></button>';
+        }).join('') +
+        '<button type="button" class="bf-tile' + (other ? ' is-on' : '') + '" data-bk-sheet="draftType">' +
+          icon(other ? buildingIcon(d.propertyType) : 'i-more') + '<span>' + esc(other ? d.propertyType : 'More') + '</span></button>' +
+      '</div>' + bookErr('draftType');
+    }
+    return h;
+  }
+
   function viewBook() {
     var c = state.client || {};
     var b = state.book;
-    var h = subHead('Book a service', 'Tell us what you need', 'home');
-
+    if (!b.errors) b.errors = {};
     if (state.catalogueError) {
-      return h + errorBlock(state.catalogueError, 'data-retry-catalogue');
+      return subHead('Book a service', null, 'home') + errorBlock(state.catalogueError, 'data-retry-catalogue');
     }
     if (!state.catalogue) {
-      return h + '<div class="card"><p class="hint">Loading services…</p></div>';
+      return subHead('Book a service', null, 'home') + '<div class="card"><p class="hint">Loading services…</p></div>';
     }
 
-    // Who this is booked as. Read, not retyped — and the one thing that might
-    // actually be missing (a phone number) is called out rather than silently
-    // failing on submit.
-    var missing = [];
-    if (!String(c.fullName || '').trim()) missing.push('name');
-    if (!String(c.phone || '').trim()) missing.push('phone number');
-    h += '<div class="card" style="display:flex;align-items:center;gap:12px">' +
-      '<span class="row-icon row-icon-gold">' + icon('i-person') + '</span>' +
-      '<span style="flex:1;min-width:0">' +
-        '<span class="row-label" style="display:block">' + esc(c.fullName || 'Your details') + '</span>' +
-        '<span class="row-hint" style="display:block">' +
-          esc([c.phone, c.email].filter(Boolean).join(' · ') || 'No contact details yet') + '</span>' +
-      '</span>' +
-      '<button class="btn btn-quiet btn-sm" data-go="profile" style="width:auto;flex:0 0 auto">Edit</button>' +
-    '</div>';
-    if (missing.length) {
-      h += '<p class="hint" style="color:var(--danger);margin:-4px 0 14px">' +
-        'Add your ' + esc(missing.join(' and ')) + ' before booking. Your professional needs it.</p>';
+    var step = bookStep();
+    /* THE TRAIL, kept in step with history: a step seen again is the one
+       returned to (Back), a new one is the way forward. The direction is what
+       the step slides in from. */
+    var t = state.bookTrail || (state.bookTrail = []);
+    var ti = t.indexOf(step);
+    var dir = 1;
+    if (ti === -1) t.push(step);
+    else { if (ti < t.length - 1) dir = -1; state.bookTrail = t.slice(0, ti + 1); }
+    var entering = state.bookShown !== step;
+    state.bookShown = step;
+
+    var saved = bookSaved();
+    if (step === 'where' && !bookTypedHere() && !b.addrId) {
+      var def = saved.filter(function (a) { return a.isDefault; })[0] || saved[0];
+      if (def) b.addrId = def.id;
     }
-
-    if (b.repeatFrom) {
-      h += '<div class="card card-gold" style="display:flex;align-items:center;gap:12px">' +
-        '<span class="row-icon row-icon-gold">' + icon('i-repeat') + '</span>' +
-        '<span style="flex:1;min-width:0">' +
-          '<span class="row-label" style="display:block">Asking for ' +
-            esc(b.repeatName || 'your previous professional') + '</span>' +
-          '<span class="row-hint" style="display:block;white-space:normal">We will try. ' +
-            'If they are not free, we will send someone else who is.</span>' +
-        '</span>' +
-        '<button class="icon-btn" type="button" data-book-clear-repeat aria-label="Cancel this request">' +
-          icon('i-close') + '</button>' +
-      '</div>';
-    }
-
-    h += '<form class="card" id="bookForm">';
-
-    // ── What ──
-    h += '<label class="field-label" for="bkCategory">What do you need?</label>';
-    h += '<select class="field" id="bkCategory" data-book="category">' +
-      '<option value="">Choose a service category</option>' +
-      (state.catalogue || []).map(function (cat) {
-        return '<option value="' + esc(cat._id) + '"' +
-          (String(cat._id) === String(b.category) ? ' selected' : '') + '>' +
-          esc(cat.name) + '</option>';
-      }).join('') + '</select>';
-
-    /* WHICH SERVICES, PLURAL, and as a list with checks rather than a
-       dropdown. This was a `<select>`, which meant a client who booked
-       switches, sockets and a rewire in one booking on their phone could book
-       exactly one of them here. See servicePicker. */
-    h += '<div style="margin-top:16px">' +
-      servicePicker(b.category, {
-        collapsed: state.basketHandedOver,
-        empty: 'Pick a category first.',
-      }) +
-    '</div>';
-
     var remote = bookIsRemote();
-    if (remote && b.service) {
-      // Said before the address question disappears, so its absence reads as
-      // deliberate rather than as a form that failed to load.
-      h += '<div class="card card-gold" style="margin:14px 0 0;padding:14px">' +
-        '<div class="row-label">Delivered online</div>' +
-        '<p class="hint" style="margin-top:4px">Nobody travels to you. Your professional ' +
-        'accepts the job, you get a start code, and you can message or call them ' +
-        'from your booking.</p>' +
-      '</div>';
-    }
+    var typed = bookTypedHere();
+    var TITLES = {
+      what: ['What do you need?', 'Pick one or more from one category.'],
+      describe: ['Describe the job', 'A few words so your professional knows what to bring.'],
+      where: [remote ? 'Almost done' : 'Where is the job?', remote ? 'Delivered online, so nobody travels.'
+        : typed ? 'Where it is and what kind of building.' : 'Tap an address, or add one.'],
+      place: ['New address', 'Where it is and what kind of building.'],
+    };
+    var dot = BOOK_DOT[step];
 
-    // ── Where — on-site work only ──
-    if (!remote) {
-      var saved = (c.addresses || []);
-      if (saved.length) {
-        h += '<div style="margin-top:16px"><span class="field-label">Saved addresses</span>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
-          saved.map(function (a) {
-            var on = b.address === a.address;
-            return '<button type="button" class="pill' + (on ? ' pill-gold' : '') +
-              '" data-book-addr="' + esc(a.id) + '" style="cursor:pointer;border:none;font-family:inherit">' +
-              esc(a.label || 'Address') + '</button>';
-          }).join('') + '</div></div>';
-      }
-      h += '<label class="field-label" for="bkAddress" style="margin-top:14px">Address</label>';
-      h += '<input class="field" id="bkAddress" data-book="address" maxlength="300" ' +
-        'placeholder="Plot 23, Mbaise Road, New Owerri" value="' + esc(b.address) + '" />';
+    var h = subHead(step === 'place' ? 'Add address' : 'Book a service', null, 'home');
+    h += '<div class="bf-dots" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="' + (dot + 1) + '" aria-label="Step ' + (dot + 1) + ' of 3">' +
+      [0, 1, 2].map(function (i) {
+        return '<span class="bf-dot' + (i < dot ? ' is-done' : '') + (i === dot ? ' is-on' : '') + '"></span>';
+      }).join('') + '</div>';
+    h += '<form id="bookForm" class="bf" data-step="' + step + '" novalidate>';
+    h += '<div class="bf-pane' + (entering ? (dir < 0 ? ' is-back' : ' is-fwd') : '') + '">';
+    h += '<h2 class="bf-title">' + esc(TITLES[step][0]) + '</h2><p class="bf-lead">' + esc(TITLES[step][1]) + '</p>';
 
-      // "I'm at this address now" — the same opt-in as the app, worded the
-      // same. A browser's position is not the job's position: somebody books
-      // their mother's flat from their office and the fix is the office.
-      // Attaching it anyway would put a confident wrong distance in front of
-      // the client AND keep a record of where they were sitting. Default off,
-      // and the permission is asked at the tap, not on page load.
-      // `type="button"` matters: this sits INSIDE #bookForm, and a bare
-      // <button> in a form defaults to type="submit" — tapping the toggle
-      // would submit a half-filled booking.
-      h += '<button type="button" class="duty at-here' + (b.atAddress ? ' is-on' : '') + '" ' +
-        'data-action="at-here" role="switch" aria-checked="' + (b.atAddress ? 'true' : 'false') + '">' +
-        '<span class="duty-body">' +
-          '<span class="duty-label">I\'m at this address now</span>' +
-          '<span class="duty-hint">' +
-            (b.atAddress
-              ? 'We\'ll use your location to show how far away your professional is.'
-              : 'Optional. Turn on for a live distance while your professional travels.') +
-          '</span>' +
-        '</span>' +
-        '<span class="duty-switch"><span class="duty-knob"></span></span>' +
-      '</button>';
-
-      h += '<label class="field-label" for="bkProperty" style="margin-top:14px">Property type</label>';
-      h += '<select class="field" id="bkProperty" data-book="propertyType">' +
-        '<option value="">Choose one</option>' +
-        PROPERTY_TYPES.map(function (p) {
-          return '<option value="' + esc(p) + '"' + (b.propertyType === p ? ' selected' : '') +
-            '>' + esc(p) + '</option>';
+    if (step === 'what') {
+      h += '<label class="field-label" for="bkCategory">Category</label>';
+      h += '<select class="field" id="bkCategory" data-book="category">' +
+        '<option value="">Choose a service category</option>' +
+        (state.catalogue || []).map(function (cat) {
+          return '<option value="' + esc(cat._id) + '"' +
+            (String(cat._id) === String(b.category) ? ' selected' : '') + '>' + esc(cat.name) + '</option>';
         }).join('') + '</select>';
+      h += bookErr('categoryId');
+      h += '<div style="margin-top:16px">' + servicePicker(b.category, { empty: 'Pick a category first.' }) + '</div>';
+      h += bookErr('serviceId');
     }
 
-    // ── State — asked either way; it is on every receipt ──
-    var actives = (state.states && state.states.active) || null;
-    var allStates = (state.states && state.states.all) || [];
-    h += '<label class="field-label" for="bkState" style="margin-top:14px">State</label>';
-    h += '<select class="field" id="bkState" data-book="state">' +
-      '<option value="">Choose your state</option>' +
-      allStates.map(function (st) {
-        // Greyed out where EBUTECH has nobody — but only for on-site work,
-        // since a remote professional can serve any state.
-        var off = !remote && actives && actives.indexOf(st) === -1;
-        return '<option value="' + esc(st) + '"' + (off ? ' disabled' : '') +
-          (b.state === st ? ' selected' : '') + '>' + esc(st) +
-          (off ? ' (not available yet)' : '') + '</option>';
-      }).join('') + '</select>';
+    if (step === 'describe') {
+      if (b.repeatFrom) {
+        h += '<div class="bf-note">' + icon('i-repeat') + '<span><b>Asking for ' + esc(b.repeatName || 'your previous professional') +
+          '</b>We will try. If they are not free, we will send another verified professional.</span>' +
+          '<button class="icon-btn" type="button" data-book-clear-repeat aria-label="Cancel this request">' + icon('i-close') + '</button></div>';
+      }
+      h += '<button type="button" class="bf-for" data-bk-go="what" aria-label="Change the services">' +
+        '<span class="bf-for-chips">' + state.basket.services.map(function (s) {
+          return '<span class="bf-for-chip">' + esc(s.name) + '</span>';
+        }).join('') + '</span><span class="bf-for-edit">Change</span></button>';
+      var n = String(b.message || '').trim().length;
+      h += '<div class="bf-describe' + (b.errors.message ? ' is-bad' : '') + '">' +
+        '<textarea id="bkMessage" data-book="message" rows="5" maxlength="2000" aria-label="Describe the job" placeholder="' +
+          esc(remote ? 'What are you looking to build, and what must it do?' : 'What is wrong, and anything they should know?') + '">' +
+          esc(b.message) + '</textarea>' +
+        '<div class="bf-describe-foot">' + bookRing(n) +
+          '<span class="bf-count" id="bkCount">' + (n >= 10 ? n + '/2000' : (10 - n) + ' more') + '</span></div>' +
+      '</div>' + bookErr('message');
+      if (b.photos.length) {
+        h += '<div class="bf-photos">' + b.photos.map(function (p, i) {
+          return '<span class="bf-thumb" style="--i:' + i + '"><img src="' + esc(p.url) + '" alt="" />' +
+            '<button type="button" class="bf-thumb-x" data-bk-photo-x="' + i + '" aria-label="Remove photo">' + icon('i-close') + '</button></span>';
+        }).join('') + '</div>';
+      }
+      if (b.photos.length < BOOK_PHOTO_MAX) {
+        /* UPLOAD IS A LINK, as the owner drew it: the word, underlined, and an
+           arrow tilted to point up and to the right. */
+        h += '<label class="bf-upload"><input type="file" id="bkPhotos" accept="image/*" multiple hidden />' +
+          '<span class="bf-upload-t">' + (b.photos.length ? 'Upload another' : 'Upload') + '</span>' +
+          '<svg class="bf-upload-arrow" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>' +
+          '<span class="bf-upload-h">' + (b.photos.length ? b.photos.length + ' of ' + BOOK_PHOTO_MAX : 'a photo, if it helps') + '</span></label>';
+      }
+      h += bookErr('photos');
+    }
 
-    // ── When + what exactly ──
-    h += '<label class="field-label" for="bkDate" style="margin-top:14px">Preferred date (optional)</label>';
-    h += '<input class="field" id="bkDate" type="date" data-book="preferredDate" value="' +
-      esc(b.preferredDate) + '" min="' + esc(new Date().toISOString().slice(0, 10)) + '" />';
+    if (step === 'where') {
+      var stNow = bookState();
+      var place = bookPlace();
+      if (remote) {
+        h += '<div class="bf-note">' + icon('i-globe') + '<span><b>Delivered online</b>No address needed. You get a start code when your professional accepts.</span></div>';
+        h += '<div class="bf-facts">' + bookFact('i-flag', stNow || 'Which state are you in?', !stNow || !!b.errors.state, 'state') + '</div>' + bookErr('state');
+      } else if (typed) {
+        h += bookPlaceForm(false);
+      } else {
+        h += '<div class="bf-addrs" role="radiogroup" aria-label="Address">' + saved.map(function (a, i) {
+          var on = String(a.id) === String(b.addrId);
+          var meta = [a.propertyType, bookOwnState(a)].filter(Boolean).join(' · ');
+          return '<button type="button" class="ad-card' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" style="--i:' + Math.min(i, 5) + '" data-bk-addr="' + esc(a.id) + '">' +
+            '<span class="ad-well">' + icon(addrGlyph(a.label)) + '</span>' +
+            '<span class="ad-body"><span class="ad-label">' + esc(a.label || 'Address') + '</span>' +
+              '<span class="ad-addr">' + esc(a.address) + '</span>' +
+              (meta ? '<span class="ad-meta">' + esc(meta) + '</span>' : '') + '</span>' +
+            '<span class="smark' + (on ? ' is-on' + (state.bookPicked === a.id ? '' : ' is-still') : '') + '" aria-hidden="true"></span></button>';
+        }).join('') +
+        (b.once ? '<button type="button" class="ad-card' + (b.addrId === 'once' ? ' is-on' : '') + '" role="radio" aria-checked="' + (b.addrId === 'once') + '" data-bk-addr="once">' +
+            '<span class="ad-well">' + icon(addrGlyph(b.once.label)) + '</span><span class="ad-body"><span class="ad-label">' + esc(b.once.label || 'This booking only') + '</span>' +
+            '<span class="ad-addr">' + esc(b.once.address) + '</span></span><span class="smark' + (b.addrId === 'once' ? ' is-on is-still' : '') + '" aria-hidden="true"></span></button>' : '') +
+        (saved.length < 10 ? '<button type="button" class="bf-add" data-bk-go="place"><span class="bf-add-well">' + icon('i-plus') + '</span><span>Add address</span>' + icon('i-chev', 'bf-add-chev') + '</button>' : '') +
+        '</div>' + (state.bookNote ? '<p class="hint bf-hint">' + esc(state.bookNote) + '</p>' : '') + bookErr('address');
+        var own = bookOwnState(place);
+        var needType = place && !place.propertyType;
+        if (place && (!own || b.stateFix || b.errors.state || needType)) {
+          h += '<div class="bf-facts">' +
+            (!own || b.stateFix || b.errors.state ? bookFact('i-flag', stNow || 'Which state?', !stNow || !!b.errors.state, 'state') : '') +
+            (needType ? bookFact('i-building', b.typeFix || 'What kind of building?', !b.typeFix, 'type') : '') + '</div>';
+        }
+        h += bookErr('state') + bookErr('propertyType');
+      }
 
-    h += '<label class="field-label" for="bkMessage" style="margin-top:14px">Describe the job</label>';
-    h += '<textarea class="field" id="bkMessage" data-book="message" rows="4" maxlength="2000" ' +
-      'style="resize:vertical;min-height:96px" placeholder="' +
-      esc(remote
-        ? 'What are you looking to build, and what does it need to do?'
-        : 'What needs doing? Anything the professional should know before arriving?') +
-      '">' + esc(b.message) + '</textarea>';
-    h += '<p class="hint" style="margin-top:6px">' +
-      esc(String(b.message || '').trim().length) + ' / 2000 · at least 10 characters</p>';
+      if (!remote) {
+        /* "I'm at this address now": the same opt-in as the app. `type=button`
+           matters: inside #bookForm a bare button would submit it. */
+        h += '<button type="button" class="duty at-here bf-here-now' + (b.atAddress ? ' is-on' : '') + '" ' +
+          'data-action="at-here" role="switch" aria-checked="' + (b.atAddress ? 'true' : 'false') + '">' +
+          '<span class="duty-body"><span class="duty-label">I am at this address now</span>' +
+            '<span class="duty-hint">' + (b.atAddress ? "We'll use your location to show how far away your professional is."
+              : 'Optional. Turn on for a live distance while your professional travels.') + '</span></span>' +
+          '<span class="duty-switch"><span class="duty-knob"></span></span></button>';
+      }
 
-    // Styled in portal.css rather than inline: the box was 18px square, which
-    // is a target you miss on a phone, and the label around it was only 21px
-    // tall so it did not rescue it. `.consent` gives the whole row the 40px
-    // floor. See scripts/check-type-floors.js.
-    h += '<label class="consent">' +
-      '<input type="checkbox" id="bkConsent" data-book="consent"' +
-      (b.consent ? ' checked' : '') + ' />' +
-      '<span class="consent-text">I agree to be contacted by EBUTECH about this request.</span>' +
-    '</label>';
+      h += '<span class="bf-label">Booking as</span>' +
+        '<button type="button" class="bf-who" data-go="profile" aria-label="Booking as ' + esc(c.fullName || 'you') + '. Open Personal details">' +
+          '<span class="bf-who-well">' + esc(initialsOf(c.fullName || c.email)) + '</span>' +
+          '<span class="bf-who-body"><span class="bf-who-name">' + esc(c.fullName || 'Your name') + '</span>' +
+            '<span class="bf-who-line">' + esc([localPhone(c.phone), c.email].filter(Boolean).join(' · ')) + '</span></span>' +
+          icon('i-chev', 'bf-add-chev') + '</button>' + bookErr('contact');
+    }
 
-    h += '<button class="btn" type="submit" style="margin-top:18px"' +
-      (state.booking ? ' disabled' : '') + '>' +
-      (state.booking ? 'Sending…' : 'Request this service ' + icon('i-arrow')) + '</button>';
+    if (step === 'place') h += bookPlaceForm(true);
+
+    h += '</div>';
+    var goLabel = step === 'place' ? 'Save address' : step === 'where' ? (state.booking ? 'Sending…' : 'Submit request')
+      : (step === 'what' && state.basket.services.length > 1 ? 'Continue with ' + state.basket.services.length : 'Continue');
+    h += '<div class="bf-foot"><button class="btn bf-go" type="submit"' + (state.booking || state.bookSaving ? ' disabled' : '') + '>' +
+      esc(state.bookSaving ? 'Saving…' : goLabel) + '</button>' +
+      (step === 'where' ? '<p class="bf-small">By booking you agree to be contacted about this request.</p>' : '') + '</div>';
     h += '</form>';
-
     return h;
   }
 
@@ -8912,6 +9071,8 @@
     /* A guest who reaches for anything outside the shop (checkout, orders,
        the account) is asked to sign in, and comes back to it. */
     if (GUEST && !GUEST_VIEWS[view]) { signInTo(view, param); return; }
+    // Arriving at the booking flow from elsewhere: a fresh trail of steps.
+    if (view === 'book' && state.view !== 'book') { state.bookTrail = []; state.bookShown = null; }
     state.view = view;
     state.param = param || null;
     if (!(opts && opts.fromHash)) writeHash(!!(opts && opts.replace));
@@ -9223,6 +9384,8 @@
     if (v === 'support-chat' && !/^([a-f0-9]{24}|new)$/.test(String(p || ''))) { v = 'support'; p = null; }
     if (v === 'support-topic' && ['orders', 'payments', 'bookings', 'account', 'safety'].indexOf(String(p)) === -1) { v = 'support'; p = null; }
     if (v === 'care') v = 'support';
+    // The booking flow's steps; anything else is the flow's first step.
+    if (v === 'book' && p && ['what', 'describe', 'where', 'place'].indexOf(p) === -1) p = null;
     // A guest sees the shop and nothing else of the account.
     if (GUEST && !GUEST_VIEWS[v]) { v = 'store'; p = null; }
 
@@ -9246,6 +9409,15 @@
 
   window.addEventListener('popstate', function (e) {
     state.depth = depthOf(e.state);
+    /* A booking just sent: the steps were rewound out of history (sendBooking)
+       and the form's first entry is now replaced by the booking itself. */
+    if (state.bookLanding !== undefined && state.bookLanding !== null) {
+      var landed = state.bookLanding;
+      state.bookLanding = null;
+      if (landed) go('booking', landed, { replace: true });
+      else go('bookings', null, { replace: true });
+      return;
+    }
     var r = readHash();
     go(r.view, r.param, { fromHash: true });
   });
@@ -9373,19 +9545,41 @@
       return;
     }
 
+    /* The new address being typed on the booking flow. Its state tag is the
+       only thing that follows the words, repainted without a render. */
+    var dr = e.target.closest('[data-bk-draft]');
+    if (dr) {
+      state.book.draft[dr.dataset.bkDraft] = dr.value;
+      if (dr.dataset.bkDraft === 'address') {
+        state.book.draft.state = '';
+        delete state.book.errors.draftAddress;
+        delete state.book.errors.draftState;
+        var loc = dr.closest('.bf-loc');
+        if (loc) {
+          loc.classList.remove('is-bad');
+          var le = loc.nextElementSibling;
+          if (le && le.classList.contains('bf-err')) le.parentNode.removeChild(le);
+        }
+        paintBookDraftFacts();
+      }
+      return;
+    }
+
     var f = e.target.closest('[data-book]');
     if (!f) return;
     var key = f.dataset.book;
     state.book[key] = f.type === 'checkbox' ? f.checked : f.value;
-    // The character counter is the only thing that needs redrawing as you
-    // type, and re-rendering the whole view for it would fight the cursor.
-    if (key === 'message') {
-      var counter = document.querySelector('#bookForm .hint');
-      if (counter) counter.textContent = String(f.value).trim().length + ' / 2000 · at least 10 characters';
-    }
+    // The ring and the count are the only things that follow the typing, and
+    // re-rendering the whole view for them would fight the cursor.
+    if (key === 'message') paintBookCount();
   });
 
   viewEl.addEventListener('change', function (e) {
+    if (e.target.id === 'bkPhotos') {
+      addBookPhotos(e.target.files);
+      e.target.value = '';
+      return;
+    }
     var f = e.target.closest('[data-book]');
     if (!f) return;
     var key = f.dataset.book;
@@ -9736,13 +9930,6 @@
       render();
       return;
     }
-    /* "Add or change" on the form: open the full list under the category that
-       is already chosen. */
-    if (t.closest('[data-pick-open]')) {
-      state.basketHandedOver = false;
-      render();
-      return;
-    }
 
     /* STILL HONOURED, because links into the account carry it: Home's
        "book again" rows and any `#/book` deep link with a service on it. It
@@ -9755,13 +9942,14 @@
         return String(s._id) === String(sId);
       })[0] || {}).name || '';
       state.basket = EBUBasket.empty();
-      state.basketHandedOver = false;
       state.pickRefused = null;
       state.book.category = sCat;
       state.book.service = sId;
       if (sId && sName) {
         state.basket = { categoryId: sCat, services: [{ id: sId, name: sName }] };
       }
+      // Chosen already, so the flow opens on describing it.
+      state.basketHandedOver = !!(sId && sName);
       go('book');
       return;
     }
@@ -9981,21 +10169,45 @@
     if (t.closest('[data-signout]')) { signOut(); return; }
     if (t.closest('[data-delete-account]')) { deleteAccount(); return; }
 
-    var pick = t.closest('[data-book-addr]');
-    if (pick) {
-      var a = ((state.client && state.client.addresses) || []).filter(function (x) {
-        return String(x.id) === String(pick.dataset.bookAddr);
-      })[0];
-      if (a) {
-        state.book.address = a.address || '';
-        // A saved address carries its state and property type; taking them too
-        // is the difference between a saved address being a shortcut and being
-        // one line of a form you still have to finish.
-        if (a.state) state.book.state = a.state;
-        if (a.propertyType) state.book.propertyType = a.propertyType;
-        // The three fields this tap just set, so the restore does not undo it.
-        render({ reset: ['bkAddress', 'bkState', 'bkProperty'] });
+    /* ── The booking flow's taps ── */
+    var bkGo = t.closest('[data-bk-go]');
+    if (bkGo) { bookGo(bkGo.dataset.bkGo); return; }
+    var bkAddr = t.closest('[data-bk-addr]');
+    if (bkAddr) {
+      var bkb = state.book;
+      if (String(bkb.addrId) !== String(bkAddr.dataset.bkAddr)) {
+        bkb.addrId = bkAddr.dataset.bkAddr;
+        state.bookPicked = bkb.addrId;
+        // A different address: its own state and building, and not "here".
+        bkb.stateFix = ''; bkb.typeFix = ''; bkb.atAddress = false;
+        delete bkb.errors.address; delete bkb.errors.state; delete bkb.errors.propertyType;
+        render();
+        state.bookPicked = null;
       }
+      return;
+    }
+    var bkName = t.closest('[data-bk-name]');
+    if (bkName) {
+      state.bookCustomName = !bkName.dataset.bkName;
+      state.book.draft.label = bkName.dataset.bkName;
+      render();
+      if (state.bookCustomName) { var own = document.getElementById('bkDraftLabel'); if (own) own.focus(); }
+      return;
+    }
+    var bkType = t.closest('[data-bk-type]');
+    if (bkType) {
+      state.book.draft.propertyType = bkType.dataset.bkType;
+      delete state.book.errors.draftType; delete state.book.errors.propertyType;
+      render();
+      return;
+    }
+    var bkSheet = t.closest('[data-bk-sheet]');
+    if (bkSheet) { openBookSheet(bkSheet.dataset.bkSheet); return; }
+    var bkX = t.closest('[data-bk-photo-x]');
+    if (bkX) {
+      var gone = state.book.photos.splice(Number(bkX.dataset.bkPhotoX), 1)[0];
+      if (gone) { try { URL.revokeObjectURL(gone.url); } catch (err) { /* gone */ } }
+      render();
       return;
     }
 
@@ -10022,36 +10234,215 @@
 
   // ── Actions ──────────────────────────────────────────────────────────────
 
-  function submitBooking(form) {
+  /* ── The booking flow's one button ─────────────────────────────────────
+     Continue on the first two steps, Save address on the Add address page,
+     Submit request on Where. Each checks its own step first and puts any
+     refusal under the field it is about, rather than in a toast. */
+  function submitBooking() {
+    var b = state.book;
+    var step = bookStep();
+    var e = {};
+    if (step === 'what') {
+      if (!b.category) e.categoryId = 'Choose a service category.';
+      else if (!state.basket.services.length) e.serviceId = 'Choose at least one service.';
+      return bookChecked(e, function () { bookGo('describe'); });
+    }
+    if (step === 'describe') {
+      var n = String(b.message || '').trim().length;
+      if (!n) e.message = 'Say what needs doing.';
+      else if (n < 10) e.message = 'A little more, please: at least 10 characters.';
+      return bookChecked(e, function () { bookGo('where'); });
+    }
+    if (step === 'place') return bookChecked(checkBookDraft(), saveBookDraft);
+    return bookChecked(checkBookWhere(), sendBookingNow);
+  }
+
+  function bookChecked(e, then) {
+    state.book.errors = e;
+    if (Object.keys(e).length) {
+      render();
+      var first = document.querySelector('.bf-err');
+      if (first) first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    then();
+  }
+
+  function checkBookDraft() {
+    var d = state.book.draft;
+    var e = {};
+    var a = String(d.address || '').trim();
+    if (!a) e.draftAddress = 'Where is it?';
+    else if (a.length < 5 || a.length > 300) e.draftAddress = 'An address is 5 to 300 characters.';
+    if (!bookIsRemote() && !d.propertyType) e.draftType = 'What kind of building is it?';
+    var st = bookDraftState();
+    if (!bookIsRemote() && a && !st) e.draftState = 'Which state is it in?';
+    else if (st && !bookServed(st)) e.draftState = 'EBUTECH is not in ' + st + ' yet.';
+    return e;
+  }
+
+  function checkBookWhere() {
     var c = state.client || {};
+    var remote = bookIsRemote();
+    var e = bookTypedHere() && !remote ? checkBookDraft() : {};
+    var place = bookPlace();
+    if (!remote && !bookTypedHere()) {
+      if (!place) e.address = 'Choose where the job is.';
+      else if (String(place.address || '').trim().length < 5) e.address = 'This address is too short to find. Add a new one.';
+    }
+    if (!remote && !bookPropertyType()) e.propertyType = 'What kind of building is it?';
+    var st = bookState();
+    if (!st) e.state = 'Which state is it in?';
+    else if (!bookServed(st)) e.state = 'EBUTECH is not in ' + st + ' yet.';
+    if (!String(c.fullName || '').trim() || !String(c.phone || '').trim() || !String(c.email || '').trim()) {
+      e.contact = 'Add your name and phone number in Personal details. Your professional needs them.';
+    }
+    return e;
+  }
+
+  /** Save the new address to the account, choose it, and go back to Where. */
+  function saveBookDraft() {
+    var b = state.book;
+    var d = b.draft;
+    var entry = {
+      label: String(d.label || '').trim() || undefined,
+      address: String(d.address).trim(),
+      state: bookDraftState() || undefined,
+      propertyType: d.propertyType || undefined,
+    };
+    state.bookSaving = true;
+    state.bookNote = null;
+    render();
+    api('POST', CLIENT + '/addresses', entry).then(function (res) {
+      var list = (res && res.data) || [];
+      if (state.client) state.client.addresses = list;
+      var mine = list.filter(function (a) {
+        return String(a.address).trim().toLowerCase() === entry.address.toLowerCase();
+      })[0];
+      if (mine) { b.addrId = mine.id; state.bookPicked = mine.id; } else { b.once = entry; b.addrId = 'once'; }
+    }).catch(function (err) {
+      // Still this booking's address: only the saving failed.
+      b.once = entry;
+      b.addrId = 'once';
+      state.bookNote = (err && err.message ? err.message + ' ' : '') + 'It is used for this booking only.';
+    }).then(function () {
+      state.bookSaving = false;
+      b.stateFix = '';
+      b.typeFix = '';
+      bookGo('where');
+    });
+  }
+
+  /** Photos chosen with Upload: kept as files, shown as thumbnails. */
+  function addBookPhotos(files) {
+    var b = state.book;
+    var skipped = 0;
+    Array.prototype.forEach.call(files || [], function (f) {
+      if (b.photos.length >= BOOK_PHOTO_MAX || !/^image\//.test(f.type)) return;
+      if (f.size > BOOK_PHOTO_BYTES) { skipped += 1; return; }
+      b.photos.push({ file: f, url: URL.createObjectURL(f) });
+    });
+    b.errors = skipped ? { photos: skipped + ' photo' + (skipped === 1 ? '' : 's') + ' skipped. Each must be under 8MB.' } : {};
+    render();
+  }
+
+  /* A list in a sheet: the state, or every kind of building. The add-address
+     sheet's shape, with the gold mark on the current answer. */
+  function openBookSheet(which) {
+    if (document.querySelector('.ad-sheet-wrap')) return;
+    var b = state.book;
+    var isState = which === 'state' || which === 'draftState';
+    var actives = (state.states && state.states.active) || null;
+    var all = (state.states && state.states.all) || (window.EBUPlaceState ? window.EBUPlaceState.STATES : []);
+    var current = which === 'state' ? bookState() : which === 'draftState' ? bookDraftState()
+      : which === 'type' ? b.typeFix : b.draft.propertyType;
+    var options = isState ? all : PROPERTY_TYPES;
+    var root = document.createElement('div');
+    root.className = 'ad-sheet-wrap';
+    root.innerHTML =
+      '<div class="ad-shade" data-ad-close></div>' +
+      '<div class="ad-sheet bf-sheet" role="dialog" aria-modal="true" aria-label="' + (isState ? 'State' : 'Kind of building') + '">' +
+        '<span class="ad-grab" aria-hidden="true"></span>' +
+        '<div class="ad-sheet-title">' + (isState ? 'State' : 'Kind of building') + '</div>' +
+        options.map(function (o) {
+          var off = isState && !bookIsRemote() && actives && actives.length && actives.indexOf(o) === -1;
+          var on = o === current;
+          return '<button type="button" class="bf-sheet-row" role="radio" aria-checked="' + on + '" data-bk-pick="' + esc(o) + '"' + (off ? ' disabled' : '') + '>' +
+            '<span class="bf-sheet-name">' + esc(o) + (off ? '<small>Not available yet</small>' : '') + '</span>' +
+            '<span class="smark' + (on ? ' is-on is-still' : '') + '" aria-hidden="true"></span></button>';
+        }).join('') +
+      '</div>';
+    document.body.appendChild(root);
+    var close = function () {
+      document.removeEventListener('keydown', onKey);
+      root.classList.add('is-out');
+      setTimeout(function () { if (root.parentNode) root.parentNode.removeChild(root); }, 220);
+    };
+    var onKey = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    root.addEventListener('click', function (e) {
+      if (e.target.closest('[data-ad-close]')) { close(); return; }
+      var row = e.target.closest('[data-bk-pick]');
+      if (!row || row.disabled) return;
+      var v = row.getAttribute('data-bk-pick');
+      if (which === 'state') { b.stateFix = v; delete b.errors.state; }
+      if (which === 'draftState') {
+        b.draft.state = v;
+        if (bookTypedHere()) b.stateFix = v;
+        delete b.errors.draftState; delete b.errors.state;
+      }
+      if (which === 'type') { b.typeFix = v; delete b.errors.propertyType; }
+      if (which === 'draftType') { b.draft.propertyType = v; delete b.errors.draftType; delete b.errors.propertyType; }
+      close();
+      render();
+    });
+  }
+
+  /** The draft's state tag, repainted as the address is typed (no render: the
+   *  caret and the keyboard stay where they are). */
+  function paintBookDraftFacts() {
+    var box = document.getElementById('bkDraftFacts');
+    if (!box) return;
+    var d = state.book.draft;
+    var st = bookDraftState();
+    box.hidden = String(d.address || '').trim().length < 3;
+    var tag = box.querySelector('.bf-fact');
+    if (!tag) return;
+    tag.classList.toggle('is-missing', !st);
+    tag.querySelector('span').textContent = st || 'Which state?';
+  }
+
+  /** The description's ring and count, repainted as it is typed. */
+  function paintBookCount() {
+    var ta = document.getElementById('bkMessage');
+    var count = document.getElementById('bkCount');
+    if (!ta || !count) return;
+    var n = String(ta.value || '').trim().length;
+    count.textContent = n >= 10 ? n + '/2000' : (10 - n) + ' more';
+    var ring = document.querySelector('.bf-ring');
+    if (ring) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = bookRing(n);
+      ring.parentNode.replaceChild(tmp.firstChild, ring);
+    }
+    // Words written: the refusal under the box has been answered.
+    var box = ta.closest('.bf-describe');
+    if (box && n) {
+      box.classList.remove('is-bad');
+      delete state.book.errors.message;
+      var err = box.nextElementSibling;
+      if (err && err.classList.contains('bf-err')) err.parentNode.removeChild(err);
+    }
+  }
+
+  function sendBookingNow() {
     var b = state.book;
     var remote = bookIsRemote();
-
-    // Checked here so the message names the field, rather than letting the
-    // server answer with whichever rule it happened to hit first.
-    if (!b.category) { toast('Choose a service category.', 'error'); return; }
-    if (!state.basket.services.length) { toast('Choose the service you need.', 'error'); return; }
-    if (!String(c.fullName || '').trim()) { toast('Add your name in your profile first.', 'error'); return; }
-    if (!String(c.phone || '').trim()) { toast('Add your phone number in your profile first.', 'error'); return; }
-    if (!String(c.email || '').trim()) { toast('Add your email in your profile first.', 'error'); return; }
-    if (!b.state) { toast('Choose your state.', 'error'); return; }
-    if (!remote && String(b.address || '').trim().length < 5) {
-      toast('Enter the address for this job.', 'error'); return;
-    }
-    if (!remote && !b.propertyType) { toast('Choose a property type.', 'error'); return; }
-    if (String(b.message || '').trim().length < 10) {
-      toast('Describe the job in at least 10 characters.', 'error'); return;
-    }
-    if (!b.consent) { toast('Please agree to be contacted about this request.', 'error'); return; }
-
     state.booking = true;
     render();
-
-    // Take the fix at SUBMIT, not when the toggle was flipped. They may have
-    // turned it on, then spent two minutes typing — and a browser is free to
-    // hand back a cached position anyway, which is why maximumAge is short.
+    // Take the fix at SUBMIT, not when the toggle was flipped.
     var coords = b.atAddress && !remote ? whereAmI() : Promise.resolve(null);
-    coords.then(function (at) { sendBooking(form, c, b, remote, at); });
+    coords.then(function (at) { sendBooking(state.client || {}, b, remote, at); });
   }
 
   /**
@@ -10175,26 +10566,26 @@
     });
   }
 
-  function sendBooking(form, c, b, remote, at) {
-    api('POST', '/api/contact', {
+  function sendBooking(c, b, remote, at) {
+    var place = bookPlace();
+    var fields = {
+      // Who is booking is the account, never typed on the form.
       name: c.fullName,
       email: c.email,
       phone: c.phone,
       serviceCategoryId: b.category,
       /* EVERY SERVICE, in the order they were ticked. `specificServiceId` goes
          too, as the first of them: the server accepts it from older clients
-         and a few of its own readers still reach for it, so sending only the
-         array would be a quiet regression for anything that does. Same pair
-         the app and the public form send. */
+         and a few of its own readers still reach for it. Same pair the app and
+         the public form send. */
       specificServiceIds: state.basket.services.map(function (s) { return s.id; }),
       specificServiceId: b.service,
-      state: b.state,
+      state: bookState(),
       // Sent empty on a remote job rather than omitted, so the server sees the
       // same absence it would from any other client.
-      address: remote ? '' : b.address.trim(),
-      propertyType: remote ? '' : b.propertyType,
-      preferredDate: b.preferredDate || undefined,
-      message: b.message.trim(),
+      address: remote ? '' : String((place && place.address) || '').trim(),
+      propertyType: remote ? '' : bookPropertyType(),
+      message: String(b.message || '').trim(),
       consent: true,
       // Booked from inside an account, not from an audience page.
       segment: 'general',
@@ -10205,24 +10596,61 @@
       // the key name is the contract. See controllers/contactController.js.
       atAddressLat: at ? String(at.lat) : undefined,
       atAddressLng: at ? String(at.lng) : undefined,
-    }).then(function (d) {
+    };
+    /* PHOTOS GO AS MULTIPART, the same `attachments` field the app sends;
+       without any, the JSON body is exactly what it always was. */
+    var body = fields;
+    if (b.photos.length) {
+      body = new FormData();
+      Object.keys(fields).forEach(function (k) {
+        var v = fields[k];
+        if (v === undefined || v === null || v === '') return;
+        body.append(k, Array.isArray(v) ? v.join(',') : String(v));
+      });
+      b.photos.forEach(function (p) { body.append('attachments', p.file, p.file.name); });
+    }
+    var typed = bookTypedHere() && !remote;
+    api('POST', '/api/contact', body).then(function (d) {
       var code = (d && d.data && (d.data.trackingCode || d.data.code)) || null;
+      /* An address typed on the Where step goes onto the account, so the next
+         booking starts with it chosen. Best-effort. */
+      if (typed && place && place.address) {
+        api('POST', CLIENT + '/addresses', {
+          label: String(place.label || '').trim() || 'Home',
+          address: String(place.address).trim(),
+          state: bookState() || undefined,
+          propertyType: bookPropertyType() || undefined,
+        }).then(function (r) { if (state.client && r && r.data) state.client.addresses = r.data; })
+          .catch(function () { /* the booking already exists */ });
+      }
+      b.photos.forEach(function (p) { try { URL.revokeObjectURL(p.url); } catch (e) { /* gone */ } });
+      // How many step entries sit above the form's first: rewound below.
+      var stepsWalked = Math.max(0, (state.bookTrail || []).length - 1);
       state.booking = false;
-      state.book = { category: '', service: '', state: '', address: '', propertyType: '',
-                     preferredDate: '', message: '', consent: false,
-                     atAddress: false, atBusy: false,
-                     repeatFrom: null, repeatName: null };
+      state.book = freshBook();
+      state.bookTrail = [];
+      state.bookShown = null;
       /* The basket goes with it. Left behind, the next booking opens with
          three services already ticked from the one that just succeeded. */
       state.basket = EBUBasket.empty();
       state.basketHandedOver = false;
       state.pickRefused = null;
       toast('Booking received.', 'ok');
-      // Straight to the new booking — the thing they now want to look at is
-      // its progress, not an empty form they have just finished with.
+      /* THE FLOW IS SPENT: the booking REPLACES the form's entry, so Back
+         from it does not walk into a form that has already been sent. */
       loadBookings().then(function () {
-        if (code) go('booking', String(code).toUpperCase());
-        else go('bookings');
+        var to = code ? String(code).toUpperCase() : '';
+        /* THE FLOW IS SPENT. Every step is rewound out of history and the
+           form's first entry becomes the booking (the popstate handler does
+           the replace), so Back from the booking leaves to wherever the client
+           came from instead of walking into a form already sent. */
+        if (stepsWalked > 0 && state.depth >= stepsWalked) {
+          state.bookLanding = to;
+          history.go(-stepsWalked);
+          return;
+        }
+        if (to) go('booking', to, { replace: true });
+        else go('bookings', null, { replace: true });
       });
     }).catch(function (err) {
       state.booking = false;

@@ -146,23 +146,34 @@ async function waitForServer(tries = 60) {
         + 'as one job on their phone must be able to do it here.');
     }
 
-    /* ── 3. A half-typed form survives a tick ────────────────────────────── */
-    console.log('\n3. Ticking a service does not wipe what was typed');
+    /* ── 3. A half-typed description survives going back to the services ──
+       The form is a flow now (NEW-58): what, describe, where. Going back to
+       change the services must not throw the description away. */
+    console.log('\n3. Changing the services does not wipe what was typed');
     {
-      await page.fill('#bkAddress', '23 Mbaise Road, New Owerri');
+      await page.locator('.bf-go').click();
+      await page.waitForSelector('#bkMessage', { timeout: 10000 });
       await page.fill('#bkMessage', 'Three sockets dead and the DB trips at night.');
+      await page.locator('[data-bk-go="what"]').click();
+      await page.waitForSelector('.pick-row', { timeout: 10000 });
       await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
-      await page.waitForTimeout(150);
-      const addr = await page.inputValue('#bkAddress');
+      await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
+      await page.locator('.bf-go').click();
+      await page.waitForSelector('#bkMessage', { timeout: 10000 });
       const msg = await page.inputValue('#bkMessage');
-      check(addr.indexOf('Mbaise') !== -1 && msg.indexOf('sockets') !== -1,
-        'the address and the job description are still there',
-        'a tick re-rendered the view and took the half-typed form with it. '
+      check(msg.indexOf('sockets') !== -1,
+        'the job description is still there after changing the services',
+        'going back to the services took the half-typed description with it. '
         + 'Losing a job description to a tap is the kind of thing nobody '
         + 'reports — they just stop using it.');
-      // Put it back, for the submit below.
-      await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
-      await page.waitForTimeout(150);
+      const back = await page.evaluate(() => location.hash);
+      check(back === '#/book/describe' || back === '#/book',
+        `and Continue returned to the same Describe step (${back}), not a new one stacked on top`,
+        `Continue from the services went to ${back}. Stacking a second Describe `
+        + 'makes Back walk describe, services, describe: a loop.');
+      // Back to the services, for section 4.
+      await page.locator('[data-bk-go="what"]').click();
+      await page.waitForSelector('.pick-row', { timeout: 10000 });
     }
 
     /* ── 4. Web Development takes exactly one, and says why ──────────────── */
@@ -209,25 +220,49 @@ async function waitForServer(tries = 60) {
     }
 
     /* ── 5. Every service picked reaches the server ──────────────────────── */
-    console.log('\n5. Every service picked is in the request');
+    console.log('\n5. Every service picked is in the request, and the account is who books');
     {
       await page.selectOption('#bkCategory', 'cat-elec');
       await page.waitForSelector('.pick-row', { timeout: 10000 });
       await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
       await page.locator('.pick-row', { hasText: 'Full wiring' }).click();
-      await page.selectOption('#bkState', 'Imo');
-      await page.selectOption('#bkProperty', 'Duplex');
-      await page.fill('#bkAddress', '23 Mbaise Road, New Owerri');
+      await page.locator('.bf-go').click();
+      await page.waitForSelector('#bkMessage', { timeout: 10000 });
       await page.fill('#bkMessage', 'Three sockets dead and the DB trips at night.');
-      await page.check('#bkConsent');
-      await page.waitForTimeout(150);
-      await page.locator('#bookForm button[type="submit"]').click();
+      await page.locator('.bf-go').click();
+      await page.waitForSelector('[data-bk-addr]', { timeout: 10000 });
 
+      const where = await page.evaluate(() => ({
+        hash: location.hash,
+        chosen: (document.querySelector('[data-bk-addr][aria-checked="true"] .ad-label') || {}).textContent || '',
+        personal: document.querySelectorAll('#bookForm input[type="email"], #bookForm input[inputmode="tel"], #bookForm input[type="tel"]').length,
+        stateSelect: !!document.querySelector('#bookForm select[data-book="state"], #bkState'),
+      }));
+      check(where.hash === '#/book/where' && /Home/.test(where.chosen),
+        'Where opens with the default address already chosen',
+        `on ${where.hash} the chosen address was "${where.chosen}". The default `
+        + 'is chosen on arrival, so most bookings never touch this step.');
+      check(where.personal === 0 && !where.stateSelect,
+        'and asks for no email, no phone and no state: the account answers those',
+        `Where carries ${where.personal} personal field(s)${where.stateSelect ? ' and a State select' : ''}. `
+        + 'Personal details change in Personal details, never mid-booking.');
+
+      // Back walks one step, and forward returns to Where.
+      await page.locator('.detail-head [data-back]').click();
+      await page.waitForTimeout(500);
+      const stepBack = await page.evaluate(() => location.hash);
+      check(stepBack === '#/book/describe', 'Back from Where goes to Describe',
+        `Back from Where went to "${stepBack}". The owner's complaint: Back took `
+        + 'them to the service list instead of the step before.');
+      await page.goForward();
+      await page.waitForSelector('[data-bk-addr]', { timeout: 10000 });
+
+      await page.locator('.bf-go').click();
       for (let i = 0; i < 40 && !posted; i++) await sleep(150);
 
       check(!!posted, 'the form submitted',
         'no POST to /api/contact was made. Something above it refused, and '
-        + 'the toast says which field.');
+        + 'the error under the field says which.');
       if (posted) {
         const ids = posted.specificServiceIds || [];
         check(Array.isArray(ids) && ids.length === 2,
@@ -244,7 +279,60 @@ async function waitForServer(tries = 60) {
           `specificServiceId was ${JSON.stringify(posted.specificServiceId)}. `
           + 'Readers on the server still reach for it; dropping it is a quiet '
           + 'regression for anything that does.');
+        check(posted.name === 'Ada Okafor' && posted.email === 'ada@example.com' && !!posted.phone,
+          'who is booking came from the account',
+          `name/email/phone were ${JSON.stringify([posted.name, posted.email, posted.phone])}.`);
+        check(/Mbaise/.test(posted.address || '') && posted.state === 'Imo' && posted.propertyType === 'Duplex',
+          'and the address, state and building came from the chosen saved address',
+          `address/state/type were ${JSON.stringify([posted.address, posted.state, posted.propertyType])}.`);
       }
+    }
+
+    /* ── 5b. A new address is three things, and its state is read ──────── */
+    console.log('\n5b. Add address: a name, where it is, what kind of building');
+    {
+      const p3 = await browser.newPage({ viewport: { width: 390, height: 900 } });
+      p3.on('pageerror', (e) => errors.push(String(e.message)));
+      let sent = null;
+      await p3.route('**/api/contact', async (route) => {
+        sent = JSON.parse(route.request().postData() || '{}');
+        await route.fulfill({ status: 201, contentType: 'application/json',
+          body: JSON.stringify({ status: 'success', data: { trackingCode: 'EBU-TEST02' } }) });
+      });
+      await p3.goto(`${BASE}/account#/book`, { waitUntil: 'domcontentloaded' });
+      await p3.waitForSelector('#bkCategory', { timeout: 15000 });
+      await p3.selectOption('#bkCategory', 'cat-elec');
+      await p3.locator('.pick-row', { hasText: 'Fan repairs' }).click();
+      await p3.locator('.bf-go').click();
+      await p3.fill('#bkMessage', 'The AC at the office drips water.');
+      await p3.locator('.bf-go').click();
+      await p3.locator('[data-bk-go="place"]').click();
+      await p3.waitForSelector('#bkDraftAddress', { timeout: 10000 });
+      const fields = await p3.evaluate(() => ({
+        state: !!document.querySelector('#bookForm select, #bookForm input[placeholder="Imo"]'),
+        personal: document.querySelectorAll('#bookForm input[type="email"], #bookForm input[type="tel"], #bookForm input[inputmode="tel"]').length,
+      }));
+      check(!fields.state && fields.personal === 0,
+        'no State, email or phone field on it',
+        'the Add address page asks for a state, an email or a phone.');
+      await p3.locator('[data-bk-name="Office"]').click();
+      await p3.fill('#bkDraftAddress', 'Plot 4 Trans Amadi Layout, Port Harcourt');
+      const tag = ((await p3.locator('#bkDraftFacts .bf-fact span').first().textContent().catch(() => '')) || '').trim();
+      check(tag === 'Rivers', `the state is read off the address ("${tag}")`,
+        `the state tag reads "${tag}" for an address in Port Harcourt.`);
+      await p3.locator('[data-bk-type="Office"]').click();
+      await p3.locator('.bf-go').click();
+      await p3.waitForSelector('[data-bk-addr]', { timeout: 10000 });
+      const chosen = ((await p3.locator('[data-bk-addr][aria-checked="true"] .ad-label').textContent().catch(() => '')) || '').trim();
+      check(chosen === 'Office' && (await p3.evaluate(() => location.hash)) === '#/book/where',
+        'saving it returns to Where with the new address chosen',
+        `after saving, the chosen address is "${chosen}".`);
+      await p3.locator('.bf-go').click();
+      for (let i = 0; i < 40 && !sent; i++) await sleep(150);
+      check(!!sent && sent.state === 'Rivers' && sent.propertyType === 'Office' && /Trans Amadi/.test(sent.address || ''),
+        'and the booking goes there, in Rivers, to an office',
+        `the booking carried ${JSON.stringify(sent && [sent.address, sent.state, sent.propertyType])}.`);
+      await p3.close();
     }
 
     /* ── 6. A category screen starts its own basket ──────────────────────

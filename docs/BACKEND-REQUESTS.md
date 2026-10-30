@@ -4817,6 +4817,46 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-58 — Booking a service is a flow, on the app and the web ✅ BUILT (app + website; no API change)
+
+The booking form was one long page, its "Booking as … Change" opened a second
+form where a client could retype their name and email mid-booking, and Back
+from there landed on the service list. It is a flow now, the same on both:
+
+1. **What**: the category and services. Skipped when a category screen or
+   search already chose them.
+2. **Describe**: the job in a few words (a ring fills toward the 10 characters
+   the server needs), and photos under an underlined **Upload** with an arrow
+   tilted up and to the right. The website sends photos now too: multipart
+   `attachments` on `POST /api/contact`, as the app always has; without photos
+   the JSON body is unchanged.
+3. **Where**: saved addresses as cards, the default already chosen;
+   **Add address** is its own page: a name (Home, Office, Shop, Other), the
+   location, the kind of building. It is saved with
+   `POST /api/client/addresses` and chosen. No State, phone or email field.
+
+**Who is booking is the account's**: name, email and phone are shown on Where
+and sent from the account, never typed (changed in Personal details).
+
+**The state is read off the address**, not asked: `public/place-state.js`
+(web) and `src/placeState.ts` (app) map state names, capitals and districts to
+a state, the last mention winning ("Ondo Street, Port Harcourt" is Rivers). It
+shows as a tag the client can correct; with no match it asks. `state` is still
+sent on every booking exactly as before. *If the server ever wants to infer or
+check it itself, the same table is the place to start.*
+
+**Back walks the steps**: on the web each step is an address (`#/book/what`,
+`#/book/describe`, `#/book/where`, `#/book/place`), so the page's arrow and the
+browser's own Back go one step at a time; a sent booking rewinds the steps out
+of history so Back from the new booking does not walk into a spent form. The
+web form no longer asks for a preferred date or a consent tick (the app never
+did); `consent: true` is sent with a line under Submit.
+
+Checks: `scripts/check-account-booking.js` (rewritten for the flow, every old
+assertion kept), `check-dead-css.js` and `check-eta-ui.js` walk the steps; the
+app's `scripts/check-booking-flow.js` also holds the two state readers to the
+same answers.
+
 ## NEW-57 — The admin Support desk is a full page ✅ BUILT (admin only; no API change)
 
 While the Support tab is showing, the dashboard sidebar and top bar step

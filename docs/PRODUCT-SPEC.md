@@ -279,6 +279,10 @@
 - **Client** — books a service (home, business, or institution).
 - **Worker** — a vetted professional who fulfils jobs. Only workers whose CV /
   application has been **approved** get worker access.
+- Booking (app and web) is a flow: what, describe, where. A signed-in client's
+  name, email and phone come from the account and are not editable mid-booking;
+  a new address is a name, a location and a kind of building, its state read
+  off the words. BACKEND-REQUESTS NEW-58.
 - **Admin / Agent** — reviews applications, assigns workers, oversees jobs,
   handles payouts. An admin can turn on two-step verification (TOTP, Google
   Authenticator or similar, with one-use backup codes); with it on, neither a

@@ -219,6 +219,32 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .ad-chip svg', 'inside the add sheet (check-addresses-web.js)'],
   ['[data-portal] .ad-chip.is-on', 'a label chosen in the add sheet (check-addresses-web.js)'],
   ['[data-portal] .ad-chip:active', 'pressed state'],
+  /* THE BOOKING FLOW (NEW-58): pressed, hover and focus states, and the
+     moments the sweep does not stop on. */
+  ['[data-portal] .bf-pane.is-fwd', 'a step arriving from the right'],
+  ['[data-portal] .bf-pane.is-back', 'a step arriving from the left (Back)'],
+  ['[data-portal] .bf-note', 'booking the same professional again (data-rebook)'],
+  ['[data-portal] .bf-note > svg', 'booking the same professional again (data-rebook)'],
+  ['[data-portal] .bf-note b', 'booking the same professional again (data-rebook)'],
+  ['[data-portal] .bf-note .icon-btn', 'booking the same professional again (data-rebook)'],
+  ['[data-portal] .bf-hint', 'an address that could not be saved to the account'],
+  ['[data-portal] .bf-facts', 'Where, when the chosen address does not name its state (check-account-booking.js)'],
+  ['[data-portal] .bf-describe.is-bad', 'Continue refused on Describe (check-account-booking.js)'],
+  ['[data-portal] .bf-for:active', 'pressed state'],
+  ['[data-portal] .bf-upload:active', 'pressed state'],
+  ['[data-portal] .bf-upload:hover .bf-upload-arrow', 'hover state'],
+  ['[data-portal] .bf-add:hover', 'hover state'],
+  ['[data-portal] .bf-add:active', 'pressed state'],
+  ['[data-portal] .bf-fact:active', 'pressed state'],
+  ['[data-portal] .bf-who:active', 'pressed state'],
+  ['[data-portal] .bf-name:active', 'pressed state'],
+  ['[data-portal] .bf-tile:active', 'pressed state'],
+  ['[data-portal] .bf-sheet-row:hover', 'hover state'],
+  ['[data-portal] .bf-sheet-row[disabled]', 'a state EBUTECH is not in yet'],
+  ['[data-portal] .bf-describe:focus-within', 'while the description is being typed'],
+  ['[data-portal] .bf-loc:focus-within', 'while the address is being typed'],
+  ['[data-portal] .bf-describe textarea::placeholder', 'pseudo-element'],
+  ['[data-portal] .bf-loc textarea::placeholder', 'pseudo-element'],
   ['[data-portal] .ad-line', 'inside the add sheet (check-addresses-web.js)'],
   ['[data-portal] .ad-default', 'inside the add sheet (check-addresses-web.js)'],
   ['[data-portal] .ad-err', 'a refused address in the add sheet (check-addresses-web.js)'],
@@ -657,6 +683,36 @@ function scopedSelectors(cssText) {
     await page.selectOption('#bkCategory', 'cat-elec').catch(() => {});
     await page.waitForTimeout(300);
     for (let i = 0; i < 6; i += 1) { await page.locator('.pick-row').nth(i).click().catch(() => {}); await page.waitForTimeout(60); }
+  });
+  /* THE BOOKING FLOW'S OTHER STEPS (NEW-58). The page is read once at the
+     end of each visit, so each step is its own visit, driven there by hash
+     on the same document (the flow's answers live in page state):
+     Describe with a description and a photo; Where; Add address refused
+     with a custom name and a building chosen; and the state sheet. */
+  await visit('#/book', async () => {
+    await page.click('[data-basket-clear]').catch(() => {});
+    await page.selectOption('#bkCategory', 'cat-elec').catch(() => {});
+    await page.waitForTimeout(300);
+    await page.locator('.pick-row').first().click().catch(() => {});
+    await page.click('.bf-go').catch(() => {});
+    await page.waitForTimeout(400);
+    await page.fill('#bkMessage', 'The ceiling fan grinds and stops.').catch(() => {});
+    await page.setInputFiles('#bkPhotos', { name: 'fan.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') }).catch(() => {});
+    await page.waitForTimeout(400);
+  });
+  await visit('#/book/where');
+  await visit('#/book/place', async () => {
+    await page.click('.bf-go').catch(() => {});                     // refused: the errors
+    await page.waitForTimeout(300);
+    await page.click('[data-bk-name=""]').catch(() => {});          // Other: its own name
+    await page.click('[data-bk-type]').catch(() => {});
+    await page.waitForTimeout(300);
+  });
+  await visit('#/book/place', async () => {
+    await page.fill('#bkDraftAddress', 'Behind the market').catch(() => {});   // no state in it
+    await page.click('[data-bk-sheet="draftState"]').catch(() => {});
+    await page.waitForTimeout(400);
   });
   await visit('#/category/cat-plumb', async () => {
     await page.click('[data-basket-clear]').catch(() => {});

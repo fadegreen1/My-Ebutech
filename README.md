@@ -59,6 +59,12 @@ one scope again: the Prices tab and the payment-request, report and refund
 desks had been left outside it and threw on use;
 `scripts/check-admin-tabs.js` opens every tab and presses those buttons.
 
+**Booking is a flow on the web, as on the app**: What, Describe (photos
+under Upload), Where (saved addresses, Add address as its own page). Each step
+is its own address (`#/book/describe` …), so Back walks them; the state is read
+off the address by `public/place-state.js`; who books is the account
+(docs/BACKEND-REQUESTS.md NEW-58).
+
 **The admin Support desk is a full page**: no dashboard sidebar or top bar
 while it shows, a menu button in its own bar for the rest of the dashboard
 (docs/BACKEND-REQUESTS.md NEW-57).
