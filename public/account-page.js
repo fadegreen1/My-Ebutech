@@ -4853,8 +4853,6 @@
    * Personal details, not in the middle of a booking.
    */
   var BOOK_STEPS = ['describe', 'where', 'place'];
-  /* The first dot is the services, chosen before the form opens. */
-  var BOOK_DOT = { describe: 1, where: 2, place: 2 };
   var PLACE_NAMES = ['Home', 'Office', 'Shop'];
   var BOOK_PHOTO_MAX = 5;
   var BOOK_PHOTO_BYTES = 8 * 1024 * 1024;
@@ -5112,13 +5110,8 @@
         : typed ? 'Where it is and what kind of building.' : 'Tap an address, or add one.'],
       place: ['New address', 'Where it is and what kind of building.'],
     };
-    var dot = BOOK_DOT[step];
 
     var h = subHead(step === 'place' ? 'Add address' : 'Book a service', null, 'home');
-    h += '<div class="bf-dots" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="' + (dot + 1) + '" aria-label="Step ' + (dot + 1) + ' of 3">' +
-      [0, 1, 2].map(function (i) {
-        return '<span class="bf-dot' + (i < dot ? ' is-done' : '') + (i === dot ? ' is-on' : '') + '"></span>';
-      }).join('') + '</div>';
     h += '<form id="bookForm" class="bf" data-step="' + step + '" novalidate>';
     h += '<div class="bf-pane' + (entering ? (dir < 0 ? ' is-back' : ' is-fwd') : '') + '">';
     h += '<h2 class="bf-title">' + esc(TITLES[step][0]) + '</h2><p class="bf-lead">' + esc(TITLES[step][1]) + '</p>';

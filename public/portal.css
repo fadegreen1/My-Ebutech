@@ -7672,13 +7672,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    title, one question, and the next thing to do on a band at the foot. Each
    step slides in from the side it comes from. No rules anywhere: space and
    grouping separate everything. */
-[data-portal] .bf-dots { display: flex; gap: 6px; padding: 0 var(--sp-wrap-x) 4px; }
-[data-portal] .bf-dot {
-  width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--e-line);
-  transition: width var(--motion-control) var(--ease), background var(--motion-control) var(--ease);
-}
-[data-portal] .bf-dot.is-done { background: var(--n200); }
-[data-portal] .bf-dot.is-on { width: 26px; background: var(--gold-fill); }
 [data-portal] .bf { display: flex; flex-direction: column; }
 [data-portal] .bf-pane { flex: 1; padding: 6px var(--sp-wrap-x) 20px; }
 [data-portal] .bf-pane.is-fwd { animation: bf-in-r var(--motion-surface) var(--ease) both; }
