@@ -4817,6 +4817,24 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-61 — Legal pages brought up to date; deleting an account removes its photo ✅ BUILT (website; one API behaviour)
+
+- **Terms, Privacy, Payment Safety, Refund Policy, Community Standards, Worker
+  Agreement**: no em dashes, "Last updated 30 October 2026", and each claim
+  checked against the code. Brought in line with what is built: the client may
+  choose between two professionals (or staff assign); the ₦10,000 pre-travel
+  adjustment; money asked for during a job is an in-app request paid to
+  EBUTECH; the platform fee is added to the agreed price; card on Paystack's
+  page or transfer to the account shown (Paystack's per-booking account, or the
+  company account while Paystack is off, confirmed by staff); no payment links
+  by SMS; accounts by phone, email or Google; the EBUTECH Store (Terms §9,
+  Refund Policy §8a); EBUCHAT, Support, location, EBUPAY and the service
+  providers in Privacy; remote start codes. Rescheduling is by contacting us
+  (there is no in-app reschedule).
+- **`DELETE /api/client/me`** now also clears `avatarUrl`/`avatarPublicId` and
+  best-effort destroys the uploaded image, as the Privacy Policy says the
+  profile is removed. Response unchanged.
+
 ## NEW-60 — The category screen is just the list; the description stays in view ✅ BUILT (app + website; no API change)
 
 - **Category screen**: the category's icon and the "Choose up to 5. One

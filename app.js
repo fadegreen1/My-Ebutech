@@ -454,7 +454,7 @@ const PAGES = {
   'worker-agreement': {
     view: 'pages/worker-agreement',
     title: 'Worker Agreement | EBUTECH Global Hub Innovation',
-    desc: 'The terms of working as an EBUTECH professional — how the worker system works, conduct rules, payment, safety, and account security.',
+    desc: 'The terms of working as an EBUTECH professional: how the worker system works, conduct rules, payment, safety, and account security.',
   },
 };
 

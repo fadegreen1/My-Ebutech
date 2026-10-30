@@ -1300,6 +1300,16 @@ exports.updatePhoto = async (req, res, next) => {
 exports.deleteMe = async (req, res, next) => {
   try {
     const c = req.client;
+    /* The photo is part of the profile the Privacy Policy says we remove.
+       Its id is select:false (see updatePhoto), so it is fetched here. */
+    const photo = c.avatarUrl || null;
+    let photoId = null;
+    if (photo) {
+      const row = await Client.findById(c._id).select('+avatarPublicId').lean().catch(() => null);
+      photoId = (row && row.avatarPublicId) || null;
+    }
+    c.avatarUrl = undefined;
+    c.avatarPublicId = undefined;
     c.isDeleted = true;
     c.deletedAt = new Date();
     c.isActive = false;
@@ -1317,6 +1327,22 @@ exports.deleteMe = async (req, res, next) => {
     c.phone = `deleted:${c._id}`;
     c.clearOtp();
     await c.save();
+
+    // Best-effort, after the account is gone: a failed cleanup never undoes
+    // the deletion the person asked for (rule 6).
+    if (photo) {
+      try {
+        if (photoId) {
+          const { destroy } = require('../utils/cloudinary');
+          await destroy(photoId).catch(() => {});
+        } else if (photo.startsWith('/uploads/avatars/')) {
+          const fs = require('fs');
+          const path = require('path');
+          const { AVATAR_DIR } = require('../middleware/avatarUpload');
+          fs.promises.unlink(path.join(AVATAR_DIR, path.basename(photo))).catch(() => {});
+        }
+      } catch { /* cleanup is optional */ }
+    }
 
     res.cookie(COOKIE, 'loggedout', { expires: new Date(Date.now() + 5000), httpOnly: true });
     clearNameCookie(res);
