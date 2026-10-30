@@ -1,0 +1,46 @@
+// middleware/workerAuth.js
+// Protects worker-portal routes. Verifies the worker JWT (Authorization header
+// or the 'wjwt' cookie), confirms it's a worker-scoped token, and attaches the
+// live Worker record to req.worker.
+
+'use strict';
+
+const jwt = require('jsonwebtoken');
+const Worker = require('../models/Worker');
+const AppError = require('../utils/AppError');
+const logger = require('../utils/logger');
+
+exports.protectWorker = async (req, res, next) => {
+  try {
+    let token;
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
+      token = req.headers.authorization.split(' ')[1];
+    } else if (req.cookies && req.cookies.wjwt) {
+      token = req.cookies.wjwt;
+    }
+    if (!token) {
+      return next(new AppError('Please log in to your worker profile.', 401));
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      return next(new AppError('Your session has expired. Please log in again.', 401));
+    }
+    if (!decoded || decoded.kind !== 'worker') {
+      return next(new AppError('Invalid worker session.', 401));
+    }
+
+    const worker = await Worker.findById(decoded.id);
+    if (!worker || !worker.isActive || !worker.accessEnabled) {
+      return next(new AppError('This worker account is no longer active.', 401));
+    }
+
+    req.worker = worker;
+    next();
+  } catch (err) {
+    logger.error(`Worker auth error: ${err.message}`);
+    next(new AppError('Authentication failed.', 401));
+  }
+};

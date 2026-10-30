@@ -1,0 +1,213 @@
+<%- include('../partials/head-nav', { title, desc, active, mode }) %>
+
+<%
+  const paths = [
+    { n: '01', t: 'Become a Worker', href: '/join-workforce', cta: 'Apply to join',
+      d: 'Skilled at what you do? Join as a verified professional and get matched with paying jobs near you, without chasing clients yourself.',
+      chips: ['Steady work', 'Verified profile', 'Get paid'] },
+    { n: '02', t: 'Register a Business', href: '/business/register', cta: 'Register now', disabled: true,
+      d: 'Run a service company? List it on EBUTECH to reach new customers, win bigger jobs, and grow under a name clients already trust.',
+      chips: ['More customers', 'Bigger jobs', 'Trusted brand'] },
+    { n: '03', t: 'Partnerships', href: '/business/partnerships', cta: 'Explore partnerships',
+      d: 'Have a project, contract, or bulk staffing need? Partner with EBUTECH to deliver at scale with one vetted, managed workforce.',
+      chips: ['Projects', 'Contracts', 'Workforce'] },
+  ];
+
+  const reviews = [
+    { name: 'Tunde Adeyemi', role: 'Electrician', loc: 'Lagos', initials: 'TA', color: '#0E7C66',
+      text: 'I get steady electrical jobs through EBUTECH now. The work is real, the clients are serious, and payment is straightforward.' },
+    { name: 'Blessing Okoro', role: 'Cleaning Business', loc: 'Port Harcourt', initials: 'BO', color: '#B8860B',
+      text: 'Listing our cleaning company brought us customers we would never have reached on our own. It has genuinely grown the business.' },
+    { name: 'Ibrahim Sani', role: 'Project Manager', loc: 'Abuja', initials: 'IS', color: '#334E68',
+      text: 'We needed twenty technicians for a project on short notice. EBUTECH supplied vetted, skilled people on time. One point of contact for everything.' },
+  ];
+
+  const faqs = [
+    { q: 'How do I get paid?', a: 'Payment terms are agreed upfront for each job. Once the work is completed and confirmed, you are paid for it. No hidden deductions or surprises.' },
+    { q: 'What does it cost to join?', a: 'Applying to become a verified worker is free. Our goal is to connect you with work, so there is nothing to lose by joining.' },
+    { q: 'How are jobs assigned?', a: 'When a client requests a service you offer in your area, we match them with a suitable verified professional and send you the details.' },
+    { q: 'Can I work part-time?', a: 'Yes. You choose the jobs you take on. Many professionals use EBUTECH to fill gaps alongside their existing work.' },
+    { q: 'Which areas do you cover?', a: 'EBUTECH operates across Nigeria. The more complete your profile and location details, the better we can match you with nearby jobs.' },
+    { q: 'How do I register my company?', a: 'Head to Register a Business, send us your details, and our team will verify and set you up so customers can find you.' },
+  ];
+
+  const workTypes = ['Electrical', 'Solar & Inverters', 'Plumbing', 'Air Conditioning', 'CCTV & Security', 'Cleaning', 'Carpentry', 'Painting & POP', 'Welding & Fabrication', 'Facility Management', 'Driving & Logistics', 'Hospitality', 'Industrial', 'Household Staff'];
+
+  // FAQ structured data — eligible for rich FAQ results in Google.
+  const _faqLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map(function (f) {
+      return { '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } };
+    })
+  };
+%>
+<script type="application/ld+json"><%- JSON.stringify(_faqLd).replace(/</g, '\\u003c') %></script>
+
+  <!-- ==================== HERO ==================== -->
+  <section class="page-hero biz-hero">
+    <div class="container">
+      <span class="eyebrow">EBUTECH FOR BUSINESS</span>
+      <h1>Grow with Nigeria's trusted service marketplace.</h1>
+      <p>Whether you're a skilled professional, run a service business, or need a vetted workforce for projects, EBUTECH connects you to real work and real customers, all in one place.</p>
+      <div class="page-hero-actions">
+        <a href="/join-workforce" class="btn btn-primary">Become a Worker <span class="btn-arrow">→</span></a>
+        <span class="btn btn-outline is-disabled" aria-disabled="true">Register a Business <span class="btn-soon-tag">Soon</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== INTRO ==================== -->
+  <section class="biz-intro">
+    <div class="container biz-intro-inner">
+      <h2>Work that finds you.</h2>
+      <p>Finding good, consistent work is hard when you are doing it alone. EBUTECH changes that. We bring clients who need trusted professionals, and we connect them to skilled people and businesses ready to deliver. You focus on the work; we handle the rest.</p>
+    </div>
+  </section>
+
+  <!-- ==================== THREE PATHS ==================== -->
+  <section class="aud-section biz-paths-section">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">CHOOSE YOUR PATH</span>
+        <h2>Three ways to work with EBUTECH.</h2>
+        <p class="section-sub">Pick the one that fits you and get started in minutes.</p>
+      </div>
+      <div class="aud-grid biz-grid">
+        <% paths.forEach(function (p) { %>
+          <% if (p.disabled) { %>
+          <div class="aud-card biz-path is-disabled" aria-disabled="true" data-animate>
+            <span class="biz-path-soon">Coming soon</span>
+            <span class="aud-num"><%= p.n %></span>
+            <h3><%= p.t %></h3>
+            <p><%= p.d %></p>
+            <div class="aud-chips">
+              <% p.chips.forEach(function (c) { %><span class="aud-chip"><%= c %></span><% }); %>
+            </div>
+            <span class="biz-path-cta">Not available yet</span>
+          </div>
+          <% } else { %>
+          <a href="<%= p.href %>" class="aud-card biz-path" data-animate>
+            <span class="aud-num"><%= p.n %></span>
+            <h3><%= p.t %></h3>
+            <p><%= p.d %></p>
+            <div class="aud-chips">
+              <% p.chips.forEach(function (c) { %><span class="aud-chip"><%= c %></span><% }); %>
+            </div>
+            <span class="biz-path-cta"><%= p.cta %> <span aria-hidden="true">→</span></span>
+          </a>
+          <% } %>
+        <% }); %>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== WHY EBUTECH ==================== -->
+  <section class="ab-section ab-do">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHY EBUTECH</span>
+        <h2>A platform built to work for you.</h2>
+        <p class="ab-lead">We bring the customers and the structure, so you can focus on doing great work and getting paid for it.</p>
+      </div>
+      <div class="ab-card-grid ab-grid-4">
+        <div class="ab-feature"><h3>Real customers</h3><p>Get matched with clients actively looking for your services, not cold leads.</p></div>
+        <div class="ab-feature"><h3>Steady work</h3><p>A growing stream of jobs across homes, businesses, and institutions.</p></div>
+        <div class="ab-feature"><h3>Trusted brand</h3><p>Work under a name clients already recognise and rely on.</p></div>
+        <div class="ab-feature"><h3>Fair &amp; simple</h3><p>Clear terms agreed upfront, honest pay, and support when you need it.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== WORK AVAILABLE ==================== -->
+  <section class="biz-work">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHAT'S IN DEMAND</span>
+        <h2>The kind of work waiting for you.</h2>
+        <p class="section-sub">Clients request these every day across the country.</p>
+      </div>
+      <div class="biz-work-cloud">
+        <% workTypes.forEach(function (w) { %><span class="biz-work-chip"><%= w %></span><% }); %>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== STATS BAND ==================== -->
+  <section class="why-choose">
+    <div class="why-choose-glow" aria-hidden="true"></div>
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">A GROWING NETWORK</span>
+        <h2>Join a platform on the rise.</h2>
+      </div>
+      <div class="stat-cards">
+        <div class="stat-tile"><div class="stat-num">50+</div><div class="stat-cap">Verified Workers</div></div>
+        <div class="stat-tile"><div class="stat-num">200+</div><div class="stat-cap">Services Offered</div></div>
+        <div class="stat-tile"><div class="stat-num">36</div><div class="stat-cap">States Reachable</div></div>
+        <div class="stat-tile"><div class="stat-num">24h</div><div class="stat-cap">Response Window</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== HOW IT WORKS ==================== -->
+  <section class="ab-section ab-how">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">HOW IT WORKS</span>
+        <h2>Start earning in three steps.</h2>
+      </div>
+      <div class="ab-steps">
+        <div class="ab-step"><span class="ab-step-num">1</span><h3>Apply &amp; get verified</h3><p>Submit your details and documents for a quick screening.</p></div>
+        <div class="ab-step"><span class="ab-step-num">2</span><h3>Get matched with jobs</h3><p>We connect you with clients who need your skills.</p></div>
+        <div class="ab-step"><span class="ab-step-num">3</span><h3>Do the work, get paid</h3><p>Deliver great service and grow your reputation.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VOICES ==================== -->
+  <section class="testimonials">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">FROM OUR NETWORK</span>
+        <h2>People already growing with EBUTECH.</h2>
+      </div>
+      <div class="reviews-grid">
+        <% reviews.forEach(function (r) { %>
+          <article class="review-card" data-animate>
+            <div class="review-head">
+              <span class="review-avatar" style="background: <%= r.color %>"><%= r.initials %></span>
+              <div class="review-who">
+                <strong><%= r.name %></strong>
+                <span><%= r.role %> &bull; <%= r.loc %></span>
+              </div>
+            </div>
+            <div class="review-stars" aria-label="Rated 5 out of 5">★★★★★</div>
+            <p class="review-text"><%= r.text %></p>
+          </article>
+        <% }); %>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== FAQ ==================== -->
+  <section class="faq">
+    <div class="container faq-narrow">
+      <div class="section-header">
+        <span class="eyebrow">FAQ</span>
+        <h2>Questions from workers &amp; businesses.</h2>
+      </div>
+      <div class="faq-list" id="faqList">
+        <% faqs.forEach(function (f) { %>
+          <div class="faq-item">
+            <button type="button" class="faq-q"><%= f.q %><span class="faq-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span></button>
+            <div class="faq-a"><div class="faq-a-inner"><p><%= f.a %></p></div></div>
+          </div>
+        <% }); %>
+      </div>
+    </div>
+  </section>
+
+  <script src="/home-page.js"></script>
+
+<%- include('../partials/footer') %>

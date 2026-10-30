@@ -1,0 +1,218 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap">
+  <style>
+    body { margin: 0; }
+    a { color: #F0D060; } a:hover { color: #FFE79A; }
+    .screen { position: relative; width: 390px; height: 844px; overflow: hidden;
+      background: #0B0C0F; color: #F4F5F7;
+      font-family: 'Manrope', -apple-system, 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased; }
+    .num { font-family: 'Archivo', 'Helvetica Neue', sans-serif; font-variant-numeric: tabular-nums; }
+
+    .map { position: absolute; left: 0; right: 0; top: 0; height: 300px; }
+    .map svg { display: block; width: 100%; height: 100%; }
+    .back { position: absolute; top: 16px; left: 13px; width: 44px; height: 44px;
+            display: grid; place-items: center; border-radius: 999px;
+            background: rgba(16,18,22,0.86); backdrop-filter: blur(14px);
+            border: 1px solid rgba(255,255,255,0.10); }
+
+    .sheet { position: absolute; left: 0; right: 0; top: 268px; bottom: 0;
+             background: #16181D; border-radius: 26px 26px 0 0;
+             border-top: 1px solid rgba(255,255,255,0.10);
+             box-shadow: 0 -18px 44px rgba(0,0,0,0.55);
+             padding: 8px 16px 16px; overflow: hidden; }
+    .grab { width: 38px; height: 4px; border-radius: 999px;
+            background: rgba(255,255,255,0.18); margin: 0 auto 13px; }
+
+    .hd { display: flex; align-items: flex-start; gap: 10px; }
+    .svc { font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
+    .svc-m { margin-top: 3px; font-size: 12px; color: rgba(244,245,247,.50); }
+    .chip { font-size: 9.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+            padding: 4px 9px; border-radius: 999px; margin-left: auto; flex: 0 0 auto; }
+
+    /* The arrival code — the anti-fraud moment, so it gets real presence. */
+    .code { margin-top: 15px; padding: 15px 16px 16px; border-radius: 17px;
+            background: linear-gradient(160deg, #241F33 0%, #1B1B26 100%);
+            border: 1px solid rgba(183,155,255,.30); }
+    .code-t { font-size: 10.5px; font-weight: 700; letter-spacing: .1em;
+              text-transform: uppercase; color: #B79BFF; }
+    .digits { display: flex; gap: 7px; margin-top: 10px; }
+    .dg { flex: 1; height: 50px; border-radius: 11px; background: rgba(255,255,255,.05);
+          border: 1px solid rgba(255,255,255,.09); display: grid; place-items: center;
+          font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+    .code-h { margin-top: 10px; font-size: 11.5px; line-height: 1.45; color: rgba(244,245,247,.55); }
+
+    .who { display: flex; align-items: center; gap: 12px; margin-top: 14px;
+           padding: 13px 14px; border-radius: 17px; background: #1D2027;
+           border: 1px solid rgba(255,255,255,0.07); }
+    .who-ava { width: 48px; height: 48px; border-radius: 999px; overflow: hidden; flex: 0 0 auto;
+               box-shadow: 0 0 0 2px rgba(240,208,96,.34); }
+    .who-ava svg { display: block; width: 100%; height: 100%; }
+    .who-n { font-size: 14.5px; font-weight: 700; }
+    .who-m { display: flex; align-items: center; gap: 5px; margin-top: 2px;
+             font-size: 11.5px; color: rgba(244,245,247,.52); }
+    .idc { margin-top: 6px; font-size: 10px; letter-spacing: .1em; color: #F0D060; font-weight: 700; }
+    .who-a { margin-left: auto; display: flex; gap: 7px; }
+    .circ { width: 42px; height: 42px; border-radius: 999px; display: grid; place-items: center;
+            background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.10); }
+
+    .jn { margin-top: 15px; }
+    .jn-t { font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
+            text-transform: uppercase; color: rgba(244,245,247,.34); margin-bottom: 10px; }
+    .st { display: flex; gap: 12px; }
+    .st-l { width: 18px; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; }
+    .st-d { width: 9px; height: 9px; border-radius: 999px; background: rgba(255,255,255,.16);
+            flex: 0 0 auto; margin-top: 4px; }
+    .st-d.done { background: #6FD79B; }
+    .st-d.now { background: #B79BFF; box-shadow: 0 0 0 4px rgba(183,155,255,.18); }
+    .st-line { width: 1.5px; flex: 1; background: rgba(255,255,255,.10); margin: 3px 0; }
+    .st-line.done { background: rgba(111,215,155,.45); }
+    .st-b { padding-bottom: 13px; }
+    .st-n { font-size: 13px; font-weight: 600; color: rgba(244,245,247,.55); }
+    .st-n.now { color: #F4F5F7; font-weight: 700; }
+    .st-s { font-size: 11px; color: rgba(244,245,247,.40); margin-top: 1px; }
+  </style>
+</helmet>
+
+<div class="screen">
+
+  <div class="map">
+    <svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky4" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#121620"/><stop offset="1" stop-color="#0A0B0F"/>
+        </linearGradient>
+      </defs>
+      <rect width="390" height="300" fill="url(#sky4)"/>
+      <g fill="#151A22">
+        <rect x="-20" y="30" width="140" height="90" rx="6"/>
+        <rect x="150" y="10" width="110" height="80" rx="6"/>
+        <rect x="290" y="60" width="130" height="110" rx="6"/>
+        <rect x="-10" y="160" width="120" height="120" rx="6"/>
+        <rect x="150" y="150" width="120" height="110" rx="6"/>
+      </g>
+      <g stroke="#1D222B" stroke-width="12" stroke-linecap="round" fill="none">
+        <path d="M-10 140 H 400"/><path d="M130 -10 V 310"/><path d="M285 -10 V 310"/>
+      </g>
+      <g stroke="#171C24" stroke-width="5" stroke-linecap="round" fill="none">
+        <path d="M-10 60 H 400"/><path d="M-10 235 H 400"/><path d="M50 -10 V 310"/>
+      </g>
+      <!-- arrived: the pin sits on the destination -->
+      <g transform="translate(195 150)">
+        <circle r="46" fill="#B79BFF" fill-opacity=".08"/>
+        <circle r="30" fill="#B79BFF" fill-opacity=".12"/>
+      </g>
+    </svg>
+  </div>
+
+  <!-- the professional, standing at the door -->
+  <div style="position:absolute;left:169px;top:122px;width:56px;height:56px;">
+    <div style="width:56px;height:56px;border-radius:999px;overflow:hidden;
+                box-shadow:0 0 0 3px #B79BFF, 0 10px 24px rgba(0,0,0,.6);">
+      <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#4A3F55"/>
+        <circle cx="32" cy="25" r="11" fill="#8A5F3E"/>
+        <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#372E42"/>
+        <path d="M20 20c3-6 21-6 24 0-2-8-22-8-24 0z" fill="#120E16"/></svg>
+    </div>
+  </div>
+
+  <div class="back">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F4F5F7"
+         stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15 19l-7-7 7-7"/></svg>
+  </div>
+
+  <div class="sheet">
+    <div class="grab"></div>
+
+    <div class="hd">
+      <div>
+        <div class="svc">Deep clean</div>
+        <div class="svc-m">EBU-P3R8ZK &middot; 23 Mbaise Road</div>
+      </div>
+      <span class="chip" style="background:rgba(183,155,255,.16);color:#B79BFF">At your door</span>
+    </div>
+
+    <div class="code">
+      <div class="code-t">Read this out to them</div>
+      <div class="digits num">
+        <span class="dg">4</span><span class="dg">8</span><span class="dg">1</span>
+        <span class="dg">9</span><span class="dg">0</span><span class="dg">2</span>
+      </div>
+      <div class="code-h">Only give this once they are with you. It proves EBUTECH sent
+        them, and it is what starts the job.</div>
+    </div>
+
+    <div class="who">
+      <span class="who-ava">
+        <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#4A3F55"/>
+          <circle cx="32" cy="25" r="11" fill="#8A5F3E"/>
+          <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#372E42"/>
+          <path d="M20 20c3-6 21-6 24 0-2-8-22-8-24 0z" fill="#120E16"/></svg>
+      </span>
+      <span>
+        <span class="who-n">Ngozi Eze</span>
+        <span class="who-m">Cleaner
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="#F0D060">
+            <path d="M12 2l3 6.5 7 .9-5 4.9 1.2 7L12 18l-6.2 3.3L7 14.3 2 9.4l7-.9z"/></svg>
+          <span class="num" style="color:#F4F5F7">5.0</span>
+          <span style="color:rgba(244,245,247,.35)">&middot; 214 jobs</span>
+        </span>
+        <span class="idc num">ID EBU-VC-4471</span>
+      </span>
+      <span class="who-a">
+        <span class="circ">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#F4F5F7"
+               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 1 4.2 2 2 0 0 1 3 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.1a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+        </span>
+        <span class="circ" style="background:rgba(240,208,96,.14);border-color:rgba(240,208,96,.28)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#F0D060"
+               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 20.5l1.6-4.8A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>
+        </span>
+      </span>
+    </div>
+
+    <div class="jn">
+      <div class="jn-t">Progress</div>
+
+      <div class="st">
+        <span class="st-l"><span class="st-d done"></span><span class="st-line done"></span></span>
+        <span class="st-b"><span class="st-n">Booking received</span>
+          <span class="st-s">Today, 08:40</span></span>
+      </div>
+      <div class="st">
+        <span class="st-l"><span class="st-d done"></span><span class="st-line done"></span></span>
+        <span class="st-b"><span class="st-n">Ngozi assigned</span>
+          <span class="st-s">Today, 08:52</span></span>
+      </div>
+      <div class="st">
+        <span class="st-l"><span class="st-d done"></span><span class="st-line done"></span></span>
+        <span class="st-b"><span class="st-n">On the way to you</span>
+          <span class="st-s">Today, 09:12</span></span>
+      </div>
+      <div class="st">
+        <span class="st-l"><span class="st-d now"></span><span class="st-line"></span></span>
+        <span class="st-b"><span class="st-n now">At your door</span>
+          <span class="st-s" style="color:#B79BFF">Waiting for your code</span></span>
+      </div>
+      <div class="st">
+        <span class="st-l"><span class="st-d"></span></span>
+        <span class="st-b"><span class="st-n">Work in progress</span></span>
+      </div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

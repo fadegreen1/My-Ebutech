@@ -13,7 +13,6 @@ const Admin = require('../models/Admin');
 const Testimonial = require('../models/Testimonial');
 const SiteContent = require('../models/SiteContent');
 const ServiceCategory = require('../models/ServiceCategory');
-const ServiceGroup = require('../models/ServiceGroup');
 const Service = require('../models/Service');
 const serviceCatalogueData = require('./serviceCatalogueData');
 
@@ -55,19 +54,40 @@ const seed = async () => {
     await connectDB();
     console.log('✅ Connected to MongoDB');
 
-    // ── Create superadmin ────────────────────────────────────────────────────
+    // ── Create main admin (full access) ──────────────────────────────────────
+    // Migrate any legacy 'superadmin' role first.
+    await Admin.updateMany({ role: 'superadmin' }, { $set: { role: 'admin' } });
+
     const existingAdmin = await Admin.findOne({ email: 'admin@ebutechhub.com' });
     if (!existingAdmin) {
       await Admin.create({
         name: 'EBUTECH Admin',
         email: 'admin@ebutechhub.com',
         password: 'Ebutech@2024!',
-        role: 'superadmin',
+        role: 'admin',
       });
-      console.log('✅ Superadmin created: admin@ebutechhub.com / Ebutech@2024!');
+      console.log('✅ Main admin created: admin@ebutechhub.com / Ebutech@2024!');
       console.log('   ⚠️  CHANGE THIS PASSWORD immediately via the Settings tab in the admin dashboard!');
     } else {
-      console.log('ℹ️  Admin already exists – skipping');
+      if (existingAdmin.role !== 'admin') {
+        existingAdmin.role = 'admin';
+        await existingAdmin.save({ validateBeforeSave: false });
+      }
+      console.log('ℹ️  Main admin already exists – skipping');
+    }
+
+    // ── Create example sub-admin (restricted access) ─────────────────────────
+    const existingSub = await Admin.findOne({ email: 'subadmin@ebutechhub.com' });
+    if (!existingSub) {
+      await Admin.create({
+        name: 'EBUTECH Sub-Admin',
+        email: 'subadmin@ebutechhub.com',
+        password: 'Ebutech@2025!',
+        role: 'subadmin',
+      });
+      console.log('✅ Sub-admin created: subadmin@ebutechhub.com / Ebutech@2025!');
+    } else {
+      console.log('ℹ️  Sub-admin already exists – skipping');
     }
 
     // ── Seed testimonials ────────────────────────────────────────────────────
@@ -88,11 +108,11 @@ const seed = async () => {
       console.log('ℹ️  Site content already exists – skipping');
     }
 
-    // ── Seed Service Catalogue (Category → Group → Specific Service) ────────
-    // Upserts by name at every level, so re-running this script is always safe
-    // and picks up any new categories/groups/services added to the source data
-    // without duplicating ones that already exist.
-    let catCount = 0, groupCount = 0, serviceCount = 0;
+    // ── Seed Service Catalogue (Category → Specific Service) ───────────────
+    // Upserts by name, so re-running is always safe and picks up any new
+    // categories/services added to the source data without duplicating ones
+    // that already exist.
+    let catCount = 0, serviceCount = 0;
     for (let ci = 0; ci < serviceCatalogueData.length; ci++) {
       const catData = serviceCatalogueData[ci];
       let category = await ServiceCategory.findOne({ name: catData.name });
@@ -101,39 +121,32 @@ const seed = async () => {
           name: catData.name,
           icon: catData.icon,
           displayOrder: ci,
+          // Both carried from the master list. Without them Web Development
+          // seeds as an on-site single-trade category, and a client is told a
+          // developer is travelling to their house.
+          deliveryMode: catData.deliveryMode === 'remote' ? 'remote' : 'onsite',
+          allowsMultipleProfessions: catData.allowsMultipleProfessions === true,
+          maxServicesPerBooking: Number(catData.maxServicesPerBooking) > 0
+            ? Number(catData.maxServicesPerBooking) : 5,
         });
         catCount++;
       }
 
-      for (let gi = 0; gi < catData.groups.length; gi++) {
-        const groupData = catData.groups[gi];
-        let group = await ServiceGroup.findOne({ name: groupData.name, category: category._id });
-        if (!group) {
-          group = await ServiceGroup.create({
-            name: groupData.name,
+      for (let si = 0; si < catData.services.length; si++) {
+        const serviceName = catData.services[si];
+        const exists = await Service.findOne({ name: serviceName, category: category._id });
+        if (!exists) {
+          await Service.create({
+            name: serviceName,
             category: category._id,
-            displayOrder: gi,
+            displayOrder: si,
           });
-          groupCount++;
-        }
-
-        for (let si = 0; si < groupData.services.length; si++) {
-          const serviceName = groupData.services[si];
-          const exists = await Service.findOne({ name: serviceName, group: group._id });
-          if (!exists) {
-            await Service.create({
-              name: serviceName,
-              group: group._id,
-              category: category._id,
-              displayOrder: si,
-            });
-            serviceCount++;
-          }
+          serviceCount++;
         }
       }
     }
-    if (catCount || groupCount || serviceCount) {
-      console.log(`✅ Service Catalogue seeded: ${catCount} new categories, ${groupCount} new groups, ${serviceCount} new services`);
+    if (catCount || serviceCount) {
+      console.log(`✅ Service Catalogue seeded: ${catCount} new categories, ${serviceCount} new services`);
     } else {
       console.log('ℹ️  Service Catalogue already up to date – skipping');
     }

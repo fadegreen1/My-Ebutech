@@ -1,0 +1,61 @@
+<%- include('../partials/auth-shell-head', { title, desc }) %>
+
+  <!-- ==================== SIGN IN ==================== -->
+  <section class="auth-section">
+    <div class="auth-wrap">
+      <div class="auth-card" id="loginCard" data-link-account="<%= LINKS.account %>" data-link-shop="<%= LINKS.shop %>">
+        <div class="auth-head">
+          <h1 class="auth-title">Welcome back</h1>
+          <p class="auth-lead">Sign in to book verified professionals, follow every job to your door and shop the EBUTECH STORE.</p>
+        </div>
+
+        <!-- Filled in by the Google callback when a browser sign-in fails, and by
+             the client script for other errors. -->
+        <p class="auth-alert" id="authAlert" role="alert" hidden></p>
+
+        <form class="auth-form" id="loginForm" novalidate>
+          <label class="auth-field">
+            <span class="auth-label">Email</span>
+            <span class="auth-box">
+              <%- include('../partials/auth-icon', { name: 'mail' }) %>
+              <input type="email" id="loginEmail" class="auth-input" autocomplete="email"
+                     inputmode="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" required />
+            </span>
+          </label>
+
+          <div class="auth-field">
+            <label class="auth-label" for="loginPassword">Password</label>
+            <span class="auth-box auth-pw">
+              <%- include('../partials/auth-icon', { name: 'lock' }) %>
+              <input type="password" id="loginPassword" class="auth-input" autocomplete="current-password"
+                     placeholder="Your password" required />
+              <button type="button" class="auth-pw-toggle" data-toggle="loginPassword" aria-label="Show password" aria-pressed="false">
+                <span class="auth-eye-show"><%- include('../partials/auth-icon', { name: 'eye' }) %></span><span class="auth-eye-hide"><%- include('../partials/auth-icon', { name: 'eyeoff' }) %></span>
+              </button>
+            </span>
+            <a href="/forgot-password" class="auth-aside" id="forgotLink">Forgot password?</a>
+          </div>
+
+          <button type="submit" class="btn btn-primary auth-submit" id="loginSubmit">Sign in</button>
+        </form>
+
+        <% if (typeof googleEnabled === 'undefined' || googleEnabled) { %>
+        <%# "or" in space, not between two rules: no long lines (the owner's rule). %>
+        <p class="auth-or">or</p>
+
+        <button type="button" class="auth-google" id="googleBtn">
+          <%- include('../partials/google-mark') %>
+          <span>Continue with Google</span>
+        </button>
+        <% } %>
+
+        <p class="auth-switch">
+          New to EBUTECH? <a href="/create-account" id="toCreate">Create an account</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <script src="/client-auth.js"></script>
+
+<%- include('../partials/auth-shell-foot') %>

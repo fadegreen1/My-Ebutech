@@ -1,0 +1,106 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+
+  <section class="receipt-page">
+    <div class="container">
+
+      <div class="receipt-card" id="receiptCard" hidden>
+        <div class="receipt-brandline">
+          <span class="receipt-mark">EBUTECH</span>
+          <span class="receipt-paid">PAID</span>
+        </div>
+
+        <h1 class="receipt-amount" id="rAmount">&nbsp;</h1>
+        <p class="receipt-sub" id="rSub">&nbsp;</p>
+
+        <dl class="receipt-rows">
+          <div><dt>Receipt no.</dt><dd id="rNumber">—</dd></div>
+          <div><dt>Booking code</dt><dd id="rCode">—</dd></div>
+          <div><dt>Service</dt><dd id="rService">—</dd></div>
+          <div><dt>Professional</dt><dd id="rPro">—</dd></div>
+          <div><dt>Paid on</dt><dd id="rDate">—</dd></div>
+          <div><dt>Method</dt><dd id="rMethod">—</dd></div>
+          <div><dt>Billed to</dt><dd id="rBilled">—</dd></div>
+        </dl>
+
+        <div class="receipt-issuer">
+          <strong>EBUTECH Global Hub Innovation</strong><br/>
+          Port Harcourt, Rivers State, Nigeria<br/>
+          <a href="mailto:ebutechglobalhubinnovation@gmail.com">ebutechglobalhubinnovation@gmail.com</a>
+          &middot; <a href="tel:+2348160125533">+234 816 012 5533</a>
+        </div>
+
+        <div class="receipt-actions no-print">
+          <button type="button" class="btn btn-primary" id="printBtn">Download / Print</button>
+          <a class="btn btn-ghost" href="/track">Track a booking</a>
+        </div>
+      </div>
+
+      <div class="receipt-state" id="receiptLoading">
+        <p>Loading your receipt…</p>
+      </div>
+
+      <div class="receipt-state" id="receiptError" hidden>
+        <h1>Receipt not available</h1>
+        <p id="rErrText">We couldn't find a paid booking with that code.</p>
+        <a class="btn btn-primary" href="/track">Track a booking</a>
+      </div>
+
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var code = (params.get('code') || '').trim().toUpperCase();
+      var card = document.getElementById('receiptCard');
+      var loading = document.getElementById('receiptLoading');
+      var errBox = document.getElementById('receiptError');
+
+      function fail(msg) {
+        loading.hidden = true;
+        if (msg) document.getElementById('rErrText').textContent = msg;
+        errBox.hidden = false;
+      }
+      function naira(n) {
+        return '₦' + Number(n || 0).toLocaleString('en-NG');
+      }
+      function when(iso) {
+        if (!iso) return '—';
+        try {
+          return new Date(iso).toLocaleString('en-NG', {
+            day: 'numeric', month: 'long', year: 'numeric',
+            hour: '2-digit', minute: '2-digit',
+          });
+        } catch (e) { return '—'; }
+      }
+      function set(id, v) { document.getElementById(id).textContent = v || '—'; }
+
+      if (!/^EBU-[A-Z0-9]{6}$/.test(code)) {
+        return fail('Add your booking code to the address, e.g. /receipt?code=EBU-K7M2QP');
+      }
+
+      fetch('/api/payments/' + encodeURIComponent(code) + '/receipt')
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); })
+        .then(function (res) {
+          if (!res.ok) return fail(res.b && res.b.message);
+          var d = res.b.data;
+          set('rAmount', naira(d.amount));
+          set('rSub', d.service + (d.state ? ' · ' + d.state : ''));
+          set('rNumber', d.receiptNumber);
+          set('rCode', d.bookingCode);
+          set('rService', d.service);
+          set('rPro', d.professional ? d.professional.name + (d.professional.profession ? ' (' + d.professional.profession + ')' : '') : '—');
+          set('rDate', when(d.paidAt));
+          set('rMethod', (d.method || 'Paystack').replace(/_/g, ' '));
+          set('rBilled', d.billedTo);
+          document.title = 'Receipt ' + (d.receiptNumber || d.bookingCode) + ' | EBUTECH';
+          loading.hidden = true;
+          card.hidden = false;
+        })
+        .catch(function () { fail('We could not load this receipt. Please try again.'); });
+
+      document.getElementById('printBtn').addEventListener('click', function () { window.print(); });
+    })();
+  </script>
+
+<%- include('../partials/footer') %>

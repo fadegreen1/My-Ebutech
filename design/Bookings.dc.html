@@ -1,0 +1,189 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap">
+  <style>
+    body { margin: 0; }
+    a { color: #F0D060; } a:hover { color: #FFE79A; }
+    .screen { position: relative; width: 390px; height: 844px; overflow: hidden;
+      background: #0B0C0F; color: #F4F5F7;
+      font-family: 'Manrope', -apple-system, 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased; }
+    .num { font-family: 'Archivo', 'Helvetica Neue', sans-serif; font-variant-numeric: tabular-nums; }
+    .body { position: absolute; inset: 0 0 62px 0; overflow: hidden; padding: 22px 16px 0; }
+
+    .h1 { font-size: 27px; font-weight: 700; letter-spacing: -.03em; }
+    .sub { margin-top: 4px; font-size: 12.5px; color: rgba(244,245,247,.48); }
+
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 18px;
+           padding: 4px; border-radius: 13px; background: #16181D;
+           border: 1px solid rgba(255,255,255,0.07); }
+    .sg { display: flex; align-items: center; justify-content: center; gap: 7px;
+          height: 38px; border-radius: 10px; font-size: 13px; font-weight: 600;
+          color: rgba(244,245,247,.52); }
+    .sg.on { background: #F0D060; color: #14151A; }
+    .sg-n { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+            background: rgba(255,255,255,.10); }
+    .sg.on .sg-n { background: rgba(20,21,26,.16); }
+
+    .row { position: relative; display: flex; align-items: center; gap: 12px;
+           margin-top: 10px; padding: 13px 14px 13px 16px; border-radius: 17px;
+           background: #16181D; border: 1px solid rgba(255,255,255,0.07); overflow: hidden; }
+    .row::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+    .row.live { background: #1B1F27; border-color: rgba(240,208,96,.22); }
+    .rw-ava { width: 46px; height: 46px; border-radius: 999px; overflow: hidden; flex: 0 0 auto; }
+    .rw-ava svg { display: block; width: 100%; height: 100%; }
+    .rw-b { flex: 1; min-width: 0; }
+    .rw-t { font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; }
+    .rw-m { margin-top: 3px; font-size: 11.5px; color: rgba(244,245,247,.50); }
+    .rw-eta { font-weight: 700; }
+    .rw-r { flex: 0 0 auto; text-align: right; }
+    .chip { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: .07em;
+            text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+    .amt { display: block; margin-top: 6px; font-size: 12.5px; color: rgba(244,245,247,.55); }
+
+    .grp { margin-top: 22px; font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
+           text-transform: uppercase; color: rgba(244,245,247,.34); }
+
+    .tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 62px;
+            display: grid; grid-template-columns: repeat(3,1fr);
+            background: #101216; border-top: 1px solid rgba(255,255,255,0.08); }
+    .tab { display: flex; flex-direction: column; align-items: center; justify-content: center;
+           gap: 4px; color: rgba(244,245,247,.42); font-size: 10px; font-weight: 600; }
+    .tab.on { color: #F0D060; }
+    .tab-badge { position: absolute; margin: -18px 0 0 16px; min-width: 15px; height: 15px;
+                 padding: 0 4px; border-radius: 999px; background: #E5484D; color: #fff;
+                 font-size: 9px; font-weight: 700; display: grid; place-items: center; }
+  </style>
+</helmet>
+
+<div class="screen">
+  <div class="body">
+
+    <div class="h1">Bookings</div>
+    <div class="sub">3 in progress &middot; 12 finished</div>
+
+    <div class="seg">
+      <div class="sg on">Active <span class="sg-n">3</span></div>
+      <div class="sg">Past <span class="sg-n">12</span></div>
+    </div>
+
+    <!-- On the way -->
+    <div class="row live">
+      <span style="position:absolute;left:0;top:0;bottom:0;width:3px;background:#7FB3F5"></span>
+      <span class="rw-ava" style="box-shadow:0 0 0 2px rgba(127,179,245,.5)">
+        <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#3C4A57"/>
+          <circle cx="32" cy="25" r="11" fill="#C79B76"/>
+          <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#2B3A46"/></svg>
+      </span>
+      <span class="rw-b">
+        <span class="rw-t">Fan repairs</span>
+        <span class="rw-m"><span class="rw-eta num" style="color:#7FB3F5">18 min away</span>
+          &middot; Chidi Obi</span>
+      </span>
+      <span class="rw-r">
+        <span class="chip" style="background:rgba(127,179,245,.15);color:#7FB3F5">On the way</span>
+      </span>
+    </div>
+
+    <!-- At the door -->
+    <div class="row live">
+      <span style="position:absolute;left:0;top:0;bottom:0;width:3px;background:#B79BFF"></span>
+      <span class="rw-ava" style="box-shadow:0 0 0 2px rgba(183,155,255,.5)">
+        <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#4A3F55"/>
+          <circle cx="32" cy="25" r="11" fill="#8A5F3E"/>
+          <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#372E42"/></svg>
+      </span>
+      <span class="rw-b">
+        <span class="rw-t">Deep clean</span>
+        <span class="rw-m"><span class="rw-eta" style="color:#B79BFF">Code 481902</span>
+          &middot; Ngozi Eze</span>
+      </span>
+      <span class="rw-r">
+        <span class="chip" style="background:rgba(183,155,255,.15);color:#B79BFF">At your door</span>
+      </span>
+    </div>
+
+    <!-- Working -->
+    <div class="row live">
+      <span style="position:absolute;left:0;top:0;bottom:0;width:3px;background:#67C7F0"></span>
+      <span class="rw-ava" style="box-shadow:0 0 0 2px rgba(103,199,240,.5)">
+        <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#33484A"/>
+          <circle cx="32" cy="25" r="11" fill="#B98A63"/>
+          <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#26383A"/></svg>
+      </span>
+      <span class="rw-b">
+        <span class="rw-t">Full rewiring</span>
+        <span class="rw-m"><span class="rw-eta num" style="color:#67C7F0">1h 20m in</span>
+          &middot; Emeka Nwosu</span>
+      </span>
+      <span class="rw-r">
+        <span class="chip" style="background:rgba(103,199,240,.15);color:#67C7F0">Working</span>
+      </span>
+    </div>
+
+    <div class="grp">Earlier this month</div>
+
+    <div class="row">
+      <span style="position:absolute;left:0;top:0;bottom:0;width:3px;background:#6FD79B"></span>
+      <span class="rw-ava">
+        <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#3C4A57"/>
+          <circle cx="32" cy="25" r="11" fill="#C79B76"/>
+          <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#2B3A46"/></svg>
+      </span>
+      <span class="rw-b">
+        <span class="rw-t">Socket replacement</span>
+        <span class="rw-m">Chidi Obi &middot; 12 August</span>
+      </span>
+      <span class="rw-r">
+        <span class="chip" style="background:rgba(111,215,155,.14);color:#6FD79B">Paid</span>
+        <span class="amt num">&#8358;25,000</span>
+      </span>
+    </div>
+
+    <div class="row">
+      <span style="position:absolute;left:0;top:0;bottom:0;width:3px;background:#6FD79B"></span>
+      <span class="rw-ava">
+        <svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#4A3F55"/>
+          <circle cx="32" cy="25" r="11" fill="#8A5F3E"/>
+          <path d="M10 64c0-12 10-20 22-20s22 8 22 20z" fill="#372E42"/></svg>
+      </span>
+      <span class="rw-b">
+        <span class="rw-t">End of tenancy clean</span>
+        <span class="rw-m">Ngozi Eze &middot; 3 August</span>
+      </span>
+      <span class="rw-r">
+        <span class="chip" style="background:rgba(111,215,155,.14);color:#6FD79B">Paid</span>
+        <span class="amt num">&#8358;48,000</span>
+      </span>
+    </div>
+
+  </div>
+
+  <div class="tabs">
+    <div class="tab">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg><span>Home</span>
+    </div>
+    <div class="tab on"><span class="tab-badge">3</span>
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/></svg><span>Bookings</span>
+    </div>
+    <div class="tab">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>Account</span>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

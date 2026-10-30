@@ -1,0 +1,98 @@
+# Render deployment blueprint for EBUTECH.
+# Use it via Render → New → Blueprint (reads this file), OR just create a
+# Web Service manually with the same Build/Start commands and env vars below.
+#
+# NOTE: the free plan has NO persistent disk, so files written to local disk are
+# wiped on restart/redeploy. Set the CLOUDINARY_* env vars below to store uploads
+# (worker CVs/IDs/selfies, contact attachments) durably on Cloudinary instead —
+# the app switches automatically when those keys are present.
+
+services:
+  - type: web
+    name: ebutech
+    runtime: node
+    plan: free
+    # Deploy the working branch (change to "main" once you merge).
+    branch: claude/ebutech-website-overhaul-b3kenx
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Non-secret defaults (safe to keep here)
+      - key: NODE_ENV
+        value: production
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: JWT_COOKIE_EXPIRES_IN
+        value: "7"
+      - key: EMAIL_PROVIDER
+        value: brevo
+      # Secrets / environment-specific — set these in the Render dashboard
+      # (sync:false means Render will prompt you and never store them in git).
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: APP_ENCRYPTION_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # Cloudinary — durable file storage (the free plan has no persistent disk,
+      # so set these to stop uploads being wiped on redeploy). If unset, the app
+      # falls back to local disk automatically.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # Paystack — job payments to the company account. If unset, jobs stop at
+      # "completed" with no payment step. Set the webhook in the Paystack
+      # dashboard to https://YOUR-DOMAIN/api/payments/webhook
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: PAYSTACK_PREFERRED_BANK
+        value: wema-bank
+      # THE EBUPAY / PAY WITH TRANSFER PILOT (docs/PAYMENTS-RUNBOOK.md).
+      # Comma list of verified client emails allowed EBUPAY and transfers.
+      # Unset = nobody (fails closed); "*" = everyone. Set it in the
+      # dashboard (pilot: the owner's own address).
+      - key: EBUPAY_ALLOWED_EMAILS
+        sync: false
+      # "true" only after Paystack support confirms Pay with Transfer is
+      # active on the business. Until then clients are offered the card.
+      - key: PAYSTACK_TRANSFER_ENABLED
+        value: "false"
+      # review (default): money that does not fit the bill is held for staff.
+      # wallet: it goes to the payer's EBUPAY (pilot clients only).
+      - key: PAYMENT_SURPLUS_POLICY
+        value: review
+      # With Paystack switched off in Admin, Payment settings (bank transfers
+      # confirmed by hand), how long an unpaid shop order keeps its items, in
+      # minutes. Default two days (docs/PAYMENTS-RUNBOOK.md section 10).
+      - key: SHOP_MANUAL_HOLD_MIN
+        value: "2880"
+      # Worker payout tuning (confidential formula weights are in code; these
+      # two are safe knobs). Override in the dashboard if needed.
+      - key: PAYOUT_BASE_SHARE
+        value: "0.55"
+      - key: PAYOUT_USD_RATE
+        value: "1600"
+      # SMS (Termii). If unset, SMS is skipped and email still sends.
+      - key: TERMII_API_KEY
+        sync: false
+      - key: TERMII_SENDER_ID
+        value: EBUTECH
+      - key: TERMII_CHANNEL
+        value: generic

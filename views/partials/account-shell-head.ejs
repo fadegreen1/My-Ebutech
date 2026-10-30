@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title><%= title %></title>
+  <meta name="description" content="<%= desc %>" />
+  <% var _seo = (typeof seo !== 'undefined' && seo) ? seo : null; %>
+  <% if (_seo) { %>
+  <!-- The public EBUTECH STORE (a guest's /store and /store/<slug>):
+       indexed, with its own canonical and product data (utils/storeSeo.js). -->
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <link rel="canonical" href="<%= _seo.canonical %>" />
+  <script type="application/ld+json"><%- _seo.ld %></script>
+  <% } else { %>
+  <!-- Personal account area: never indexed. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <% } %>
+  <!-- The link preview: the same EBUTECH card as every page (siteConfig.shareTags). -->
+  <%- (typeof shareTags === 'function') ? shareTags(title, desc) : '' %>
+  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A0B0F" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-round.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="EBUTECH" />
+
+  <!-- Light, dark, or the device's own choice, exactly as the app offers in
+       Settings → Appearance. It was dark only while half the design's
+       vocabulary was raw white washes and one gold; those are tokens now
+       (--fill-*, and gold as ink and fill), so both grounds hold. Set before
+       first paint so there is no flash on navigation.  scopes the
+       design layer so none of it can reach the marketing site. -->
+  <script>
+    /* THE THEME, BEFORE FIRST PAINT: the same three choices and the same key
+       as the app (src/useTheme.tsx, ebutech_theme_v1). Light or dark when
+       somebody chose one; otherwise no attribute, and the device decides. */
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('ebutech_theme_v1') || 'system'; } catch (e) { /* private mode */ }
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    })();
+    document.documentElement.setAttribute('data-portal', 'account');
+  </script>
+
+  <!-- The shared portal design system — the same one the worker portal uses,
+       so both signed-in areas of the site match the app. Deliberately NOT
+       style.css: that is the marketing stylesheet and none of it applies here. -->
+  <link rel="stylesheet" href="/portal.css" />
+</head>
+<body>

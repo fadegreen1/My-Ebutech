@@ -1,167 +1,181 @@
 <%- include('../partials/head-nav', { title, desc, active }) %>
 
+<%
+  // Short, benefit-led one-liners per category (keyed by name).
+  const SVC_DESC = {
+    'Electrical Services': 'Repairs, wiring and full electrical installations for homes, offices and industrial sites.',
+    'Solar Services': 'Solar lighting, inverters, panels and complete off-grid power solutions.',
+    'CCTV & Security Systems': 'CCTV, alarms, access control and electric fencing to keep your property secure.',
+    'Air Conditioning Services': 'Supply, installation, servicing and repair of every type of AC unit.',
+    'Interior & Finishing Services': 'POP, wallpaper, SPC flooring, tiling and premium interior finishing.',
+    'Furniture & Interior Services': 'Custom furniture, cabinets, wardrobes and interior fittings made to order.',
+    'Plumbing & Water Services': 'Pipework, bathrooms, tanks, pumps, boreholes and water treatment.',
+    'Appliance Repair Services': 'Fast repairs for fridges, washing machines, cookers and home appliances.',
+    'Fabrication & Construction Support': 'Welding, metal fabrication, gates, handrails and structural reinforcement.',
+    'Industrial Services': 'Industrial electricians, maintenance technicians and gas-plant installers.',
+    'Oil & Gas Services': 'Certified pipeline, rig, welding, NDT and HSE personnel for the energy sector.',
+    'Mechanical & Hydraulic Services': 'Hydraulic and pneumatic systems, fabrication, repairs and consultancy.',
+    'Industrial Electrical & Automation': 'Control panels, PLC programming, instrumentation and automation.',
+    'Marine Services': 'Marine electricians, welders, engineers and offshore support crew.',
+    'Heavy Equipment Services': 'Excavator, crane, forklift and heavy-plant operators and mechanics.',
+    'Cleaning Services': 'Home, office and post-construction cleaning, plus deep & industrial cleaning.',
+    'Outdoor Services': 'Gardening, landscaping, tree cutting, fumigation and pest control.',
+    'Security Services': 'Trained guards, gatemen and CCTV monitoring officers on demand.',
+    'Workforce Supply': 'Vetted technical, construction, driving, hospitality and office staff.',
+    'Specialized Technical Services': 'Generators, lifts, fire alarms, smart-home and network installations.',
+    'Facility Management': 'End-to-end maintenance for buildings, hotels, estates and offices.',
+    'Training & Technical Courses': 'Hands-on training in electrical, solar, CCTV, welding and safety.',
+  };
+
+  // Emoji → inline SVG (stroke) so category icons render crisp and on-brand.
+  const ICONS = {
+    '⚡': '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+    '☀️': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    '📷': '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z"/><circle cx="12" cy="13" r="4"/>',
+    '❄️': '<line x1="12" y1="2" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="19.1" y2="4.9"/>',
+    '🎨': '<path d="M12 22a9 9 0 1 1 9-10c0 1.5-1.2 2.5-2.5 2.5h-2.3c-1 0-1.7.9-1.4 1.8.4 1.3-.5 2.7-1.8 2.7Z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="10.5" r="1"/>',
+    '🪵': '<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M2 13a2 2 0 0 1 4 0v3h12v-3a2 2 0 0 1 4 0v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/><path d="M6 19v2M18 19v2"/>',
+    '🚰': '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    '🧰': '<rect x="4" y="2" width="16" height="20" rx="2"/><circle cx="12" cy="13" r="5"/><path d="M8 6h.01M11 6h.01"/>',
+    '🔩': '<path d="M15 12l-8.5 8.5a2.12 2.12 0 0 1-3-3L12 9"/><path d="M17.6 15 22 10.6"/><path d="m20.9 11.7-1.25-1.25a3.2 3.2 0 0 1-.93-2.25v-.86L16 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h.86c.85 0 1.65.33 2.25.93l1.25 1.25"/>',
+    '🏭': '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a.5.5 0 0 0-.8-.4l-5.2 4V8.5a.5.5 0 0 0-.8-.4l-5.2 4V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M7 18h.01M12 18h.01M17 18h.01"/>',
+    '🛢️': '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12a7 3 0 0 0 14 0V6"/><path d="M5 12a7 3 0 0 0 14 0"/>',
+    '⚙️': '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+    '🔌': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v3a6 6 0 0 1-12 0V8Z"/>',
+    '⚓': '<circle cx="12" cy="5" r="3"/><line x1="12" y1="22" x2="12" y2="8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/>',
+    '🚜': '<path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    '🧹': '<path d="M19.4 7.34 16.66 4.6A2 2 0 0 0 14 4.53l-9 9a2 2 0 0 0-.57 1.21l-.44 4.44a1 1 0 0 0 1.1 1.1l4.44-.44a2 2 0 0 0 1.21-.57l9-9a2 2 0 0 0 .06-2.72Z"/><path d="m15 5 4 4"/>',
+    '🌳': '<path d="M12 22V12"/><path d="M17 8a5 5 0 1 0-10 0c0 2 1 3.2 2.2 4H14.8C16 11.2 17 10 17 8Z"/><path d="M9.5 12H14.5"/>',
+    '🛡️': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    '👷': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    '🧩': '<path d="M4 7h3a1 1 0 0 0 1-1V5a2 2 0 1 1 4 0v1a1 1 0 0 0 1 1h3a1 1 0 0 1 1 1v3a1 1 0 0 0 1 1h1a2 2 0 1 1 0 4h-1a1 1 0 0 0-1 1v3a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-1a2 2 0 1 0-4 0v1a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a2 2 0 1 0 0-4H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/>',
+    '🏢': '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
+    '🎓': '<path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c0 1 2 3 6 3s6-2 6-3v-5"/>',
+  };
+  const svg = (emoji) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[emoji] || ICONS['⚙️']}</svg>`;
+
+  // Service catalogue as structured data (ItemList of Service) so search
+  // engines understand exactly what EBUTECH offers.
+  const _svcOrigin = (typeof siteOrigin !== 'undefined' && siteOrigin) ? siteOrigin : '';
+  const _svcLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'EBUTECH Services',
+    itemListElement: (typeof catalogue !== 'undefined' ? catalogue : []).map(function (cat, i) {
+      return {
+        '@type': 'ListItem',
+        position: i + 1,
+        item: {
+          '@type': 'Service',
+          name: cat.name,
+          description: SVC_DESC[cat.name] || (cat.name + ' by EBUTECH.'),
+          serviceType: cat.name,
+          provider: { '@type': 'Organization', name: 'EBUTECH Global Hub Innovation' },
+          areaServed: { '@type': 'Country', name: 'Nigeria' },
+          url: _svcOrigin + '/services#cat-' + cat.slug
+        }
+      };
+    })
+  };
+%>
+<script type="application/ld+json"><%- JSON.stringify(_svcLd).replace(/</g, '\\u003c') %></script>
+
   <!-- ==================== PAGE HERO ==================== -->
   <section class="page-hero">
     <div class="container">
       <span class="eyebrow">OUR SERVICES</span>
-      <h1>Complete Technical &amp; Engineering Solutions Under One Trusted Platform</h1>
-      <p>From minor repairs to complex engineering projects, EBUTECH provides qualified professionals for every technical need.</p>
-    </div>
-  </section>
-
-  <!-- ==================== SERVICES ==================== -->
-  <section class="services" id="services">
-    <div class="container">
-      <div class="services-grid">
-
-        <div class="service-card">
-          <div class="service-img service-img-1">
-            <img src="" alt="Electrical Installation" class="user-photo">
-            <div class="service-img-overlay"></div>
-          </div>
-          <div class="service-icon-badge" style="color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
-          <div class="service-body">
-            <h3>Electrical Installation</h3>
-            <ul>
-              <li>Power distribution</li>
-              <li>Fault troubleshooting</li>
-              <li>Maintenance support</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="service-card">
-          <div class="service-img service-img-2">
-            <img src="" alt="Air Conditioning Services" class="user-photo">
-            <div class="service-img-overlay"></div>
-          </div>
-          <div class="service-icon-badge" style="color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="19.07" y2="4.93"/></svg></div>
-          <div class="service-body">
-            <h3>Air Conditioning Services</h3>
-            <ul>
-              <li>Installation</li>
-              <li>Servicing</li>
-              <li>Repairs</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="service-card">
-          <div class="service-img service-img-3">
-            <img src="" alt="Cleaning Services" class="user-photo">
-            <div class="service-img-overlay"></div>
-          </div>
-          <div class="service-icon-badge" style="color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M3 12h4M12 17v4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></svg></div>
-          <div class="service-body">
-            <h3>Cleaning Services</h3>
-            <ul>
-              <li>Janitorial services</li>
-              <li>Hygiene management</li>
-              <li>Commercial cleaning</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="service-card">
-          <div class="service-img service-img-4">
-            <img src="" alt="Plumbing Services" class="user-photo">
-            <div class="service-img-overlay"></div>
-          </div>
-          <div class="service-icon-badge" style="color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>
-          <div class="service-body">
-            <h3>Plumbing Services</h3>
-            <ul>
-              <li>Repairs</li>
-              <li>Installations</li>
-              <li>Maintenance</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="service-card">
-          <div class="service-img service-img-5">
-            <img src="" alt="CCTV Installation" class="user-photo">
-            <div class="service-img-overlay"></div>
-          </div>
-          <div class="service-icon-badge" style="color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z"/><circle cx="12" cy="13" r="4"/></svg></div>
-          <div class="service-body">
-            <h3>CCTV Installation</h3>
-            <ul>
-              <li>Surveillance</li>
-              <li>Security systems</li>
-              <li>Monitoring</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="service-card">
-          <div class="service-img service-img-6">
-            <img src="" alt="Flooring and Finishing" class="user-photo">
-            <div class="service-img-overlay"></div>
-          </div>
-          <div class="service-icon-badge" style="color:#fff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/></svg></div>
-          <div class="service-body">
-            <h3>Flooring &amp; Finishing</h3>
-            <ul>
-              <li>SPC flooring</li>
-              <li>Commercial projects</li>
-              <li>Residential projects</li>
-            </ul>
-          </div>
-        </div>
-
-      </div>
-      <div class="projects-cta">
-        <a href="/workforce" class="btn btn-outline">Hire a Skilled Professional <span class="btn-arrow">→</span></a>
+      <h1>Everything EBUTECH can do for you, all in one place.</h1>
+      <p>Browse our full catalogue of professional services. Tap any category to explore the specific services inside, then request a verified professional in a couple of taps.</p>
+      <div class="page-hero-actions">
+        <a href="/book-a-service" class="btn btn-primary">Book a Service <span class="btn-arrow">→</span></a>
       </div>
     </div>
   </section>
 
-  <!-- ==================== PROJECTS ==================== -->
-  <section class="projects" id="projects">
+  <!-- ==================== SERVICES CATALOGUE ==================== -->
+  <section class="svc-catalogue" id="services">
     <div class="container">
-      <div class="section-header">
-        <span class="eyebrow">RECENT PROJECTS</span>
-        <h2>Quality Work. Proven Results.</h2>
-      </div>
-      <div class="projects-grid">
-        <div class="project-card large">
-          <div class="project-img project-worker-img">
-            <img src="" alt="Featured project" class="user-photo">
-            <div class="project-img-inner"></div>
-          </div>
+
+      <!-- Toolbar: search + category quick-jump / filter chips -->
+      <div class="svc-toolbar">
+        <div class="svc-search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="svcSearch" placeholder="Search for a service…" autocomplete="off" aria-label="Search for a service" />
+          <button type="button" class="svc-search-clear" id="svcSearchClear" aria-label="Clear search" hidden>&times;</button>
         </div>
-        <div class="project-card">
-          <div class="project-img project-elec-img">
-            <img src="" alt="Electrical project" class="user-photo">
-          </div>
-        </div>
-        <div class="project-card">
-          <div class="project-img project-ac-img">
-            <img src="" alt="AC project" class="user-photo">
-          </div>
-        </div>
-        <div class="project-card">
-          <div class="project-img project-plumb-img">
-            <img src="" alt="Plumbing project" class="user-photo">
-          </div>
-        </div>
-        <div class="project-card">
-          <div class="project-img project-cctv-img">
-            <img src="" alt="CCTV project" class="user-photo">
-          </div>
-        </div>
-        <div class="project-card">
-          <div class="project-img project-clean-img">
-            <img src="" alt="Cleaning project" class="user-photo">
-          </div>
-        </div>
-        <div class="project-card">
-          <div class="project-img project-floor-img">
-            <img src="" alt="Flooring project" class="user-photo">
-          </div>
+        <div class="svc-chips" id="svcChips">
+          <button type="button" class="svc-chip is-active" data-filter="all">All Services</button>
+          <% catalogue.forEach(function (cat) { %>
+            <button type="button" class="svc-chip" data-filter="<%= cat.slug %>"><%= cat.name %></button>
+          <% }); %>
         </div>
       </div>
+
+      <!-- Category cards -->
+      <div class="svc-grid" id="svcGrid">
+        <% catalogue.forEach(function (cat, i) {
+             // Catalogue is Category → Service; services list straight off the category.
+             const catServices = cat.services || [];
+             const searchIndex = (cat.name + ' ' + catServices.join(' ')).toLowerCase();
+        %>
+        <article class="svc-card" id="cat-<%= cat.slug %>" data-slug="<%= cat.slug %>" data-name="<%= cat.name.toLowerCase() %>" data-index="<%= searchIndex.replace(/"/g, '&quot;') %>">
+          <button type="button" class="svc-card-head" aria-expanded="false" aria-controls="exp-<%= cat.slug %>">
+            <div class="svc-media">
+              <!-- Real photo drops in automatically once /images/services/<slug>.webp
+                   (+ .jpg fallback) exists; until then the centred icon shows. -->
+              <picture>
+                <source type="image/webp" srcset="/images/services/<%= cat.slug %>.webp" />
+                <img class="svc-media-img" src="/images/services/<%= cat.slug %>.jpg" alt="<%= cat.name %>" loading="lazy" onerror="var p=this.closest('picture'); if(p) p.remove();" />
+              </picture>
+              <span class="svc-media-icon"><%- svg(cat.icon) %></span>
+            </div>
+            <div class="svc-card-info">
+              <div class="svc-card-titlerow">
+                <h3 class="svc-card-title"><%= cat.name %></h3>
+              </div>
+              <p class="svc-card-desc"><%= SVC_DESC[cat.name] || 'Explore the services available in this category.' %></p>
+              <div class="svc-card-foot">
+                <span class="svc-count"><%= cat.serviceCount %> services</span>
+                <span class="svc-explore">Tap to explore
+                  <svg class="svc-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <div class="svc-expand" id="exp-<%= cat.slug %>">
+            <div class="svc-expand-inner">
+              <div class="svc-groups">
+                <div class="svc-group">
+                  <ul class="svc-list">
+                    <% catServices.forEach(function (s) { %>
+                      <li data-svc="<%= s.toLowerCase() %>"><span class="svc-dot"></span><%= s %></li>
+                    <% }); %>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="svc-cta">
+                <div class="svc-cta-text">
+                  <strong>Need this service?</strong>
+                  <span>Tell us what you need and we'll match you with a verified professional — usually within 24 hours.</span>
+                </div>
+                <div class="svc-cta-btns">
+                  <a class="btn btn-outline-dark" href="/book-a-service?category=<%= encodeURIComponent(cat.name) %>#request-form">Talk to an Expert</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+        <% }); %>
+      </div>
+
+      <!-- No results -->
+      <div class="svc-empty" id="svcEmpty" hidden>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+        <p>No services match “<span id="svcEmptyTerm"></span>”. Try a different search.</p>
+      </div>
+
     </div>
   </section>
 
@@ -169,11 +183,13 @@
   <section class="page-cta-strip">
     <div class="container page-cta-strip-inner">
       <div>
-        <h3>Need a Verified Professional Today?</h3>
-        <p>From emergency repairs to complex engineering projects, EBUTECH is ready to help.</p>
+        <h3>Can't find exactly what you need?</h3>
+        <p>If it's technical, there's a good chance we handle it. Send us a message about your project and our team will reply to you directly.</p>
       </div>
-      <a href="/contact" class="btn btn-primary">Get Free Consultation <span class="btn-arrow">→</span></a>
+      <a href="mailto:ebutechglobalhubinnovation@gmail.com?subject=Tell%20us%20about%20your%20project&body=Hi%20EBUTECH%20team%2C%0D%0A%0D%0AI'd%20like%20to%20tell%20you%20about%20my%20project%3A%0D%0A%0D%0A" class="btn btn-primary">Message Us Directly <span class="btn-arrow">→</span></a>
     </div>
   </section>
+
+  <script src="/services-page.js"></script>
 
 <%- include('../partials/footer') %>

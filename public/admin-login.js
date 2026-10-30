@@ -38,9 +38,21 @@
   const backToLogin   = document.getElementById('backToLoginBtn');
 
   // ── Helpers ───────────────────────────────────────────────────────────────
+  // Two-step verification panel
+  const panel2fa   = document.getElementById('panel2fa');
+  const tfaForm    = document.getElementById('tfaForm');
+  const tfaCode    = document.getElementById('tfaCode');
+  const tfaAlert   = document.getElementById('tfaAlert');
+  const tfaBtn     = document.getElementById('tfaBtn');
+  const tfaLabel   = document.getElementById('tfaLabel');
+  const tfaLead    = document.getElementById('tfaLead');
+  let challenge = null;
+  let backupMode = false;
+
   const showPanel = (name) => {
     panelLogin.classList.toggle('hidden', name !== 'login');
     panelForgot.classList.toggle('hidden', name !== 'forgot');
+    panel2fa.classList.toggle('hidden', name !== '2fa');
   };
 
   const showAlert = (el, msg, isError = true) => {
@@ -51,6 +63,18 @@
   };
 
   const hideAlert = (el) => { el.classList.remove('show'); el.textContent = ''; };
+
+  /* WHERE TO GO AFTER SIGNING IN. A page that needed a session first (the
+     company account's confirmation link, emailed to the company mailbox)
+     sends the admin here with ?next=. Only a path under /admin/ on THIS site
+     is honoured, so the parameter can never send anybody elsewhere. */
+  const nextPath = (() => {
+    try {
+      const n = new URLSearchParams(window.location.search).get('next') || '';
+      return /^\/admin\/[A-Za-z0-9/_-]*(\?[A-Za-z0-9=&_%-]*)?$/.test(n) ? n : null;
+    } catch { return null; }
+  })();
+  const afterLogin = () => nextPath || '/admin/dashboard';
 
   const setLoading = (btn, loading) => {
     btn.disabled = loading;
@@ -102,6 +126,19 @@
       });
       const data = await res.json();
 
+      /* The password was right and the second step is on: ask for the
+         code. Nothing is signed in until it comes back. */
+      if (res.ok && data.status === '2fa_required' && data.challenge) {
+        challenge = data.challenge;
+        setLoading(loginBtn, false);
+        passwordInput.value = '';
+        setBackupMode(false);
+        showPanel('2fa');
+        tfaCode.value = '';
+        tfaCode.focus();
+        return;
+      }
+
       if (!res.ok || data.status !== 'success') {
         showAlert(loginAlert, data.message || 'Login failed. Please check your credentials.');
         setLoading(loginBtn, false);
@@ -109,10 +146,70 @@
       }
 
       if (data.token) sessionStorage.setItem('ebutech_admin_token', data.token);
-      window.location.href = '/admin-dashboard.html';
+      window.location.href = afterLogin();
     } catch {
       showAlert(loginAlert, 'Could not reach the server. Please check your connection.');
       setLoading(loginBtn, false);
+    }
+  });
+
+  // ── Two-step verification ─────────────────────────────────────────────────
+  function setBackupMode(on) {
+    backupMode = on;
+    hideAlert(tfaAlert);
+    tfaCode.value = '';
+    tfaCode.setAttribute('inputmode', on ? 'text' : 'numeric');
+    tfaCode.setAttribute('maxlength', on ? '12' : '7');
+    tfaCode.setAttribute('placeholder', on ? 'abcd-efgh' : '123 456');
+    tfaCode.setAttribute('autocomplete', on ? 'off' : 'one-time-code');
+    tfaLabel.textContent = on ? 'Backup code' : 'Authentication code';
+    tfaLead.textContent = on
+      ? 'Enter one of the backup codes you saved when you turned on two-step verification. Each works once.'
+      : 'Open your authenticator app (Google Authenticator or similar) and enter the 6-digit code for EBUTECH.';
+    document.getElementById('tfaBackupBtn').textContent = on ? 'Use the code from my app' : 'Lost your phone? Use a backup code';
+  }
+  document.getElementById('tfaBackupBtn').addEventListener('click', () => { setBackupMode(!backupMode); tfaCode.focus(); });
+  document.getElementById('tfaBackBtn').addEventListener('click', () => {
+    challenge = null;
+    hideAlert(tfaAlert);
+    showPanel('login');
+    passwordInput.focus();
+  });
+  // Six digits submit themselves, as an authenticator code does on a phone.
+  tfaCode.addEventListener('input', () => {
+    if (backupMode) return;
+    tfaCode.value = tfaCode.value.replace(/[^\d]/g, '').slice(0, 6);
+    if (tfaCode.value.length === 6 && !tfaBtn.disabled) tfaForm.requestSubmit();
+  });
+  tfaForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert(tfaAlert);
+    const code = tfaCode.value.trim();
+    if (!backupMode && !/^\d{6}$/.test(code)) { showAlert(tfaAlert, 'Enter the 6-digit code from your app.'); return; }
+    if (backupMode && code.replace(/[^a-z0-9]/gi, '').length < 8) { showAlert(tfaAlert, 'Enter a backup code, like abcd-efgh.'); return; }
+    setLoading(tfaBtn, true);
+    try {
+      const res = await fetch('/api/admin/auth/login/2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ challenge, code }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') {
+        showAlert(tfaAlert, data.message || 'That code did not work.');
+        setLoading(tfaBtn, false);
+        tfaCode.value = '';
+        tfaCode.focus();
+        // A timed-out challenge: back to the password.
+        if (res.status === 401 && /timed out/i.test(data.message || '')) { challenge = null; setTimeout(() => showPanel('login'), 1600); }
+        return;
+      }
+      if (data.token) sessionStorage.setItem('ebutech_admin_token', data.token);
+      window.location.href = afterLogin();
+    } catch {
+      showAlert(tfaAlert, 'Could not reach the server. Please check your connection.');
+      setLoading(tfaBtn, false);
     }
   });
 
@@ -163,7 +260,7 @@
   (async () => {
     try {
       const res = await fetch('/api/admin/auth/me', { method: 'GET', credentials: 'include' });
-      if (res.ok) window.location.href = '/admin-dashboard.html';
+      if (res.ok) window.location.href = afterLogin();
     } catch { /* show login form normally */ }
   })();
 

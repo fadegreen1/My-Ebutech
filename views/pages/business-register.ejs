@@ -1,0 +1,96 @@
+<%- include('../partials/head-nav', { title, desc, active, mode }) %>
+
+<%
+  // Lead-capture mailto (no business-registration backend yet).
+  var registerMail = "mailto:ebutechglobalhubinnovation@gmail.com?subject=Business%20Registration&body=Hi%20EBUTECH%20team%2C%0D%0A%0D%0AI'd%20like%20to%20register%20my%20business%20on%20EBUTECH.%0D%0A%0D%0ABusiness%20name%3A%0D%0AServices%20offered%3A%0D%0ALocation%2FState%3A%0D%0AContact%20phone%3A%0D%0A%0D%0AThank%20you.";
+%>
+
+  <!-- ==================== HERO ==================== -->
+  <section class="page-hero biz-hero">
+    <div class="container">
+      <span class="eyebrow">REGISTER A BUSINESS</span>
+      <h1>Put your business in front of ready customers.</h1>
+      <p>List your service business on EBUTECH and reach people actively looking to hire, without the cost and stress of chasing every lead yourself.</p>
+      <div class="page-hero-actions">
+        <a href="<%= registerMail %>" class="btn btn-primary">Register Your Business <span class="btn-arrow">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== BENEFITS ==================== -->
+  <section class="aud-section">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHY LIST WITH US</span>
+        <h2>More jobs, less hustle.</h2>
+        <p class="section-sub">EBUTECH brings the customers so you can focus on the work.</p>
+      </div>
+      <div class="aud-grid">
+        <article class="aud-card" data-animate>
+          <span class="aud-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span>
+          <h3>New customers</h3>
+          <p>Get discovered by clients searching for exactly what you offer.</p>
+        </article>
+        <article class="aud-card" data-animate>
+          <span class="aud-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
+          <h3>Bigger jobs</h3>
+          <p>Access larger projects and repeat contracts through the platform.</p>
+        </article>
+        <article class="aud-card" data-animate>
+          <span class="aud-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <h3>Trusted brand</h3>
+          <p>Operate under a name clients already know and rely on.</p>
+        </article>
+        <article class="aud-card" data-animate>
+          <span class="aud-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+          <h3>Less marketing</h3>
+          <p>Spend less time finding work and more time delivering it.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== HOW IT WORKS ==================== -->
+  <section class="ab-section ab-how">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">HOW IT WORKS</span>
+        <h2>Getting listed is simple.</h2>
+      </div>
+      <div class="ab-steps">
+        <div class="ab-step"><span class="ab-step-num">1</span><h3>Tell us about your business</h3><p>Share your services, location, and contact details.</p></div>
+        <div class="ab-step"><span class="ab-step-num">2</span><h3>We review &amp; verify</h3><p>A quick check to keep the platform trusted for clients.</p></div>
+        <div class="ab-step"><span class="ab-step-num">3</span><h3>Start receiving jobs</h3><p>Get matched with customers who need what you offer.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== WHO CAN JOIN ==================== -->
+  <section class="ab-section ab-serve">
+    <div class="container">
+      <div class="section-header">
+        <span class="eyebrow">WHO CAN JOIN</span>
+        <h2>Built for service businesses of every size.</h2>
+      </div>
+      <div class="ab-card-grid ab-grid-3">
+        <div class="ab-serve-card"><h3>Trade & technical firms</h3><p>Electrical, solar, plumbing, AC, CCTV, and more.</p></div>
+        <div class="ab-serve-card"><h3>Facility & cleaning companies</h3><p>Cleaning, maintenance, and facility management outfits.</p></div>
+        <div class="ab-serve-card"><h3>Specialist contractors</h3><p>Fabrication, interiors, industrial, and project teams.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CTA ==================== -->
+  <section class="page-cta-strip">
+    <div class="container page-cta-strip-inner">
+      <div>
+        <h3>Ready to grow your business?</h3>
+        <p>Send us your details and our team will get you set up.</p>
+      </div>
+      <a href="<%= registerMail %>" class="btn btn-primary">Register Your Business <span class="btn-arrow">→</span></a>
+    </div>
+  </section>
+
+  <script src="/home-page.js"></script>
+
+<%- include('../partials/footer') %>

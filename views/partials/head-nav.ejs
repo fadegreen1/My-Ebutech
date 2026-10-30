@@ -6,40 +6,335 @@
   <title><%= title %></title>
   <meta name="description" content="<%= desc %>" />
   <meta name="theme-color" content="#111111" />
+  <meta name="author" content="EBUTECH Global Hub Innovation" />
+  <%
+    // ── SEO context ────────────────────────────────────────────────────────
+    // siteOrigin/currentPath come from res.locals (set in app.js); fall back
+    // sensibly if a view is ever rendered without them.
+    var _origin = (typeof siteOrigin !== 'undefined' && siteOrigin) ? siteOrigin : 'https://www.ebutechglobal.com';
+    var _path = (typeof currentPath !== 'undefined' && currentPath) ? currentPath : '/';
+    // The home page answers at / and at /home; one of them is the address,
+    // or Google splits the home page's standing between two URLs.
+    var _canonical = _origin + ((_path === '/home' || _path === '/') ? '/' : _path);
+    // Branded social card (EBUTECH emblem + wordmark) at the 1200x630 size every
+    // platform expects. Was a plain background image, which is why shared links
+    // previewed as an almost-empty dark rectangle with no branding on it.
+    var _ogImage = _origin + ((typeof shareImage !== 'undefined' && shareImage) ? shareImage : '/images/og-cover.jpg');
+    var _social = (typeof socialProfiles !== 'undefined' && Array.isArray(socialProfiles)) ? socialProfiles.filter(Boolean) : [];
+    var _active = (typeof active !== 'undefined' && active) ? active : '';
+    var _noindex = (typeof noindex !== 'undefined' && noindex) ? true : false;
+    var _jsonLdEsc = function (s) { return String(s == null ? '' : s).replace(/</g, '\\u003c'); };
+
+    // Human labels for breadcrumbs, keyed by the page's `active` key.
+    var _labels = {
+      home: 'Home', about: 'About', 'our-professionals': 'Our Professionals',
+      services: 'Services', 'book-a-service': 'Book a Service', residential: 'Residential',
+      commercial: 'Commercial', institutions: 'Institutions', contact: 'Contact',
+      track: 'Track Booking', business: 'For Business', 'register-business': 'Register a Business',
+      'become-worker': 'Become a Worker', partnerships: 'Partnerships',
+      privacy: 'Privacy Policy', terms: 'Terms & Conditions'
+    };
+    var _isBiz = (typeof mode !== 'undefined' && mode === 'business');
+    var _root = _isBiz ? { name: 'For Business', item: _origin + '/business' } : { name: 'Home', item: _origin + '/' };
+    var _crumbs = [_root];
+    if (_active && _active !== 'home' && _active !== 'business') {
+      _crumbs.push({ name: _labels[_active] || 'Page', item: _canonical });
+    }
+    var _breadcrumbItems = _crumbs.map(function (c, i) {
+      return { '@type': 'ListItem', position: i + 1, name: c.name, item: c.item };
+    });
+
+    // Linked knowledge graph: one Organization + LocalBusiness + WebSite, plus
+    // a per-page BreadcrumbList. @id refs keep them connected.
+    var _orgId = _origin + '/#organization';
+    var _siteId = _origin + '/#website';
+    var _graph = [
+      {
+        '@type': ['Organization', 'ProfessionalService'],
+        '@id': _orgId,
+        name: 'EBUTECH Global Hub Innovation',
+        // Every real-world spelling people actually search for. "EBUTECH Global"
+        // is listed explicitly because that exact query currently surfaces the
+        // unrelated, similarly-spelled "Edutech" companies — naming the variants
+        // helps Google bind them to this entity instead.
+        alternateName: ['EBUTECH', 'EBUTECH Global', 'Ebutech Global Hub', 'EBUTECH Nigeria'],
+        url: _origin,
+        // The mark Google shows beside the result: the same one as the tab icon.
+        logo: { '@type': 'ImageObject', url: _origin + '/icons/icon-512.png', width: 512, height: 512 },
+        image: _ogImage,
+        description: 'EBUTECH Global Hub Innovation is a Nigerian services company where homes and businesses book and hire verified workers — electricians, plumbers, solar and CCTV technicians, cleaners and skilled artisans — in minutes, tracked to your door and paid for securely. EBUTECH also manufactures solar tanks and solar panels and sells them through the EBUTECH STORE, delivered across Nigeria.',
+        email: 'ebutechglobalhubinnovation@gmail.com',
+        telephone: '+2348160125533',
+        priceRange: '₦₦',
+        address: { '@type': 'PostalAddress', addressLocality: 'Port Harcourt', addressRegion: 'Rivers State', addressCountry: 'NG' },
+        geo: { '@type': 'GeoCoordinates', latitude: 4.8156, longitude: 7.0498 },
+        areaServed: { '@type': 'Country', name: 'Nigeria' },
+        openingHoursSpecification: [{
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+          opens: '08:00', closes: '18:00'
+        }],
+        contactPoint: {
+          '@type': 'ContactPoint', telephone: '+2348160125533', contactType: 'customer service',
+          areaServed: 'NG', availableLanguage: ['English']
+        },
+        // What this company is actually about. Reinforces the entity as a
+        // Nigerian engineering/workforce brand rather than an education one.
+        knowsAbout: [
+          'Booking and hiring verified workers', 'Electrical services', 'Plumbing',
+          'Solar and inverter installation', 'CCTV and security systems',
+          'Air conditioning', 'Cleaning services', 'Artisan and technician hiring',
+          'Solar tank manufacturing', 'Solar panels'
+        ],
+        // Direct disambiguation. The search problem is that "EBUTECH Global"
+        // gets confused with the similarly-spelled "Edutech" education
+        // companies. This one line states, in Google's own entity field, what
+        // kind of company this is — a skilled-trades marketplace, not an
+        // education/edtech provider — without naming the competitor and
+        // reinforcing the wrong association.
+        disambiguatingDescription: 'EBUTECH is a Nigerian services company where homes and businesses book and hire verified workers — electricians, plumbers, solar and CCTV technicians, AC engineers, cleaners and skilled artisans. It is a skilled-trades services marketplace, not an education or edtech provider.',
+        // What you can actually hire, as a service catalogue. This is the
+        // signal that ties the entity to "hire an electrician / plumber /
+        // technician" queries rather than only to the brand name.
+        makesOffer: [
+          'Electrician hire', 'Plumber hire', 'Solar and inverter installation',
+          'CCTV and security system installation', 'Air conditioning service and repair',
+          'Cleaning and fumigation', 'Painting', 'Carpentry', 'Handyman and home repairs'
+        ].map(function (svc) {
+          return { '@type': 'Offer', itemOffered: { '@type': 'Service', name: svc, areaServed: { '@type': 'Country', name: 'Nigeria' }, provider: { '@id': _orgId } } };
+        }),
+        // THE STORE, as the second thing EBUTECH does: products it makes and
+        // sells. The products themselves (prices, stock) are on /store and
+        // /store/<slug> (utils/storeSeo.js); this ties them to the company.
+        hasOfferCatalog: {
+          '@type': 'OfferCatalog',
+          name: 'EBUTECH STORE',
+          url: _origin + ((typeof LINKS !== 'undefined' && LINKS.shop) ? LINKS.shop : '/store'),
+          itemListElement: [
+            { '@type': 'OfferCatalog', name: 'Solar tanks' },
+            { '@type': 'OfferCatalog', name: 'Solar panels' }
+          ]
+        },
+        slogan: 'Innovation before time'
+      },
+      {
+        '@type': 'WebSite',
+        '@id': _siteId,
+        url: _origin,
+        name: 'EBUTECH Global Hub Innovation',
+        alternateName: 'EBUTECH Global',
+        publisher: { '@id': _orgId },
+        inLanguage: 'en-NG',
+        // Lets Google show a search box directly in the result for this site.
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: { '@type': 'EntryPoint', urlTemplate: _origin + '/services?q={search_term_string}' },
+          'query-input': 'required name=search_term_string'
+        }
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': _canonical + '#breadcrumb',
+        itemListElement: _breadcrumbItems
+      }
+    ];
+    // Only emit sameAs once real profile URLs exist — an empty array is a wasted
+    // signal, and a wrong URL points Google at the wrong company entirely.
+    if (_social.length) _graph[0].sameAs = _social;
+    var _ld = { '@context': 'https://schema.org', '@graph': _graph };
+  %>
+  <link rel="canonical" href="<%= _canonical %>" />
+  <% if (_noindex) { %>
+  <meta name="robots" content="noindex, nofollow" />
+  <% } else { %>
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <% } %>
+
+  <!-- Open Graph / social share: one card for every page (siteConfig.shareTags) -->
+  <%- (typeof shareTags === 'function') ? shareTags(title, desc) : '' %>
+
+  <% if (_active === 'home') { %>
+  <!-- Preload the hero photo (the page's LCP element) so the download starts
+       with the HTML instead of waiting for the slideshow script to run. The
+       art-directed mobile/desktop crops are selected by `media`. WebP only —
+       the rare browser without WebP support falls back to JPEG via the script. -->
+  <% var _hv = (typeof heroVer !== 'undefined' && heroVer) ? ('?v=' + heroVer) : ''; %>
+  <link rel="preload" as="image" href="/images/hero/hero-1.webp<%= _hv %>" media="(min-width: 641px)" fetchpriority="high" />
+  <link rel="preload" as="image" href="/images/hero/hero-1-mobile.webp<%= _hv %>" media="(max-width: 640px)" fetchpriority="high" />
+  <% } %>
+
+  <!-- PWA: installable to home screen -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-round.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="EBUTECH" />
+
+  <!-- Structured data: linked Organization + WebSite + Breadcrumbs -->
+  <script type="application/ld+json"><%- _jsonLdEsc(JSON.stringify(_ld)) %></script>
+
   <link rel="stylesheet" href="/style.css" />
 </head>
-<body>
+<%
+  // Optional page-level body class. Pages that need to change the site chrome
+  // (currently only /apply, which hides it) pass `bodyClass` from the route;
+  // every other page renders <body> exactly as before.
+  // Emitted unescaped so the attribute quotes survive, so it is stripped to
+  // class-name characters first — the value comes from a route today, and this
+  // keeps it safe if one is ever built from something a user typed.
+  var _bodyClass = (typeof bodyClass !== 'undefined' && bodyClass)
+    ? String(bodyClass).replace(/[^a-zA-Z0-9 _-]/g, '').trim() : '';
+  // Inside the mobile app's own browser (utils/siteConfig.isInApp): the page
+  // is the document alone. No menu, no footer, no "Book a Service" banner,
+  // each of which led out of the app into the website.
+  if (typeof inApp !== 'undefined' && inApp) _bodyClass = (_bodyClass + ' in-app').trim();
+%>
+<body<%- _bodyClass ? ' class="' + _bodyClass + '"' : '' %>>
+
+<%
+  // Site "world": personal (clients requesting a service for themselves,
+  // their home, shop, school, church, etc.) vs business (people/companies
+  // who want to work with EBUTECH). Defaults to personal.
+  var navMode = (typeof mode !== 'undefined' && mode) ? mode : 'personal';
+
+  // Audience quick-links shown inline on the top bar (desktop) — mode aware.
+  var topLinks = navMode === 'business'
+    ? [
+        { href: '/business/register',     label: 'Register a Business', key: 'register-business', disabled: true },
+        { href: '/join-workforce',        label: 'Become a Worker',     key: 'become-worker' },
+        { href: '/business/partnerships', label: 'Partnerships',        key: 'partnerships' },
+      ]
+    : [
+        { href: '/residential',  label: 'Residential',  key: 'residential' },
+        { href: '/commercial',   label: 'Commercial',   key: 'commercial' },
+        { href: '/institutions', label: 'Institutions', key: 'institutions' },
+        /* EBUTECH STORE (siteConfig.LINKS.shop): open without signing in;
+           signing in is asked for only to place an order. On the laptop bar
+           it sits with these; in the menu it comes after Services instead
+           (`barOnly`), next to what EBUTECH does rather than who it is for. */
+        { href: LINKS.shop,      label: 'Store',        key: 'shop', barOnly: true },
+      ];
+
+  // Full menu inside the hamburger overlay — mode aware.
+  var menuLinks = navMode === 'business'
+    ? [
+        { href: '/business',              label: 'Business Home',       key: 'business' },
+        { href: '/business/register',     label: 'Register a Business', key: 'register-business', disabled: true },
+        { href: '/join-workforce',        label: 'Become a Worker',     key: 'become-worker' },
+        { href: '/business/partnerships', label: 'Partnerships',        key: 'partnerships' },
+        { href: LINKS.shop,               label: 'Store',               key: 'shop' },
+        { href: '/business/contact',      label: 'Contact',             key: 'contact' },
+      ]
+    : [
+        { href: '/home',              label: 'Home',              key: 'home' },
+        { href: '/about',             label: 'About',             key: 'about' },
+        { href: '/our-professionals', label: 'Our Professionals', key: 'our-professionals' },
+        { href: '/services',          label: 'Services',          key: 'services' },
+        { href: LINKS.shop,           label: 'Store',             key: 'shop' },
+        { href: '/book-a-service',    label: 'Book a Service',    key: 'book-a-service' },
+        { href: '/contact',           label: 'Contact',           key: 'contact' },
+      ];
+
+  var homeHref = navMode === 'business' ? '/business' : '/home';
+%>
 
   <!-- ==================== NAVBAR ==================== -->
-  <header class="navbar" id="navbar">
+  <header class="navbar<%= active === 'home' ? ' navbar-overlay' : '' %>" id="navbar" data-mode="<%= navMode %>">
     <div class="container nav-inner">
       <!-- Logo -->
-      <a href="/home" class="logo">
+      <a href="<%= homeHref %>" class="logo">
         <div class="logo-icon">
-          <img src="images/logo36.png" alt="EBUTECH Logo" class="logo-img">
+          <img src="/images/logo36.png" alt="EBUTECH Logo" class="logo-img">
         </div>
         <div class="logo-text">
           <span class="logo-name">EBUTECH</span>
         </div>
       </a>
 
-      <!-- Desktop Nav -->
-      <nav class="nav-links" id="navLinks">
-        <a href="/home" class="nav-link<%= active === 'home' ? ' active' : '' %>">Home</a>
-        <a href="/about" class="nav-link<%= active === 'about' ? ' active' : '' %>">About</a>
-        <a href="/workforce" class="nav-link<%= active === 'workforce' ? ' active' : '' %>">Hire Professionals</a>
-        <a href="/services" class="nav-link<%= active === 'services' ? ' active' : '' %>">Engineering Solutions</a>
-        <a href="/industries" class="nav-link<%= active === 'industries' ? ' active' : '' %>">Industries</a>
-        <a href="/why-us" class="nav-link<%= active === 'why-us' ? ' active' : '' %>">Why EBUTECH</a>
-        <a href="/contact" class="nav-link<%= active === 'contact' ? ' active' : '' %>">Contact</a>
+      <!-- Inline audience links (desktop). Personal only — in Business mode these
+           live in the hamburger to avoid duplicating the on-page path cards. -->
+      <% if (navMode !== 'business') { %>
+      <nav class="nav-top" aria-label="Sections">
+        <% topLinks.forEach(function (l) { %>
+          <% if (l.disabled) { %>
+            <span class="nav-top-link is-disabled" aria-disabled="true"><%= l.label %><span class="nav-soon-tag">Soon</span></span>
+          <% } else { %>
+            <a href="<%= l.href %>" class="nav-top-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+          <% } %>
+        <% }); %>
       </nav>
+      <% } %>
 
-      <!-- Right actions -->
+      <!-- Right actions: account/sign-in + Personal/Business toggle + hamburger -->
       <div class="nav-actions">
-        <a href="/contact" class="btn btn-primary">Hire a Professional</a>
-        <button class="hamburger" id="hamburger" aria-label="Toggle menu">
+        <%
+          var _authed = (typeof isClientAuthed !== 'undefined' && isClientAuthed);
+          var _cname = (typeof clientName !== 'undefined' && clientName) ? clientName : '';
+          var _acctHref = _authed ? '/account' : '/login';
+          // Greet a signed-in user by their first name (that "the site knows me"
+          // feel), falling back to "Account" when we don't have a name yet.
+          var _acctLabel = _authed ? (_cname || 'Account') : 'Sign in';
+        %>
+        <a href="<%= _acctHref %>" class="nav-account<%= active === 'account' ? ' active' : '' %>" aria-label="<%= _authed ? 'Your account' : 'Sign in' %>">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+          <span class="nav-account-text"><%= _acctLabel %></span>
+        </a>
+        <div class="mode-toggle" role="tablist" aria-label="Choose experience">
+          <a href="/home" class="mode-opt<%= navMode === 'personal' ? ' is-active' : '' %>" role="tab" aria-selected="<%= navMode === 'personal' ? 'true' : 'false' %>">Personal</a>
+          <a href="/business" class="mode-opt<%= navMode === 'business' ? ' is-active' : '' %>" role="tab" aria-selected="<%= navMode === 'business' ? 'true' : 'false' %>">Business</a>
+        </div>
+        <button class="hamburger" id="hamburger" aria-label="Toggle menu" aria-expanded="false">
           <span></span><span></span><span></span>
         </button>
+      </div>
+    </div>
+
+    <!-- ============ SLIDE-OUT MENU (hamburger) ============ -->
+    <div class="nav-links" id="navLinks">
+      <div class="nav-panel">
+        <div class="nav-menu-top">
+          <button class="nav-close" id="navClose" aria-label="Close menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      <div class="nav-menu-inner">
+        <!-- Personal / Business toggle (shown inside the menu, mainly for mobile) -->
+        <div class="nav-menu-modes">
+          <a href="/home" class="nav-mode<%= navMode === 'personal' ? ' is-active' : '' %>">Personal</a>
+          <span class="nav-mode-sep" aria-hidden="true"></span>
+          <a href="/business" class="nav-mode<%= navMode === 'business' ? ' is-active' : '' %>">Business</a>
+        </div>
+
+        <div class="nav-menu-section">
+          <a href="<%= _acctHref %>" class="nav-link nav-link-account<%= active === 'account' ? ' active' : '' %>"><%= _authed ? 'My account' : 'Sign in or create account' %></a>
+        </div>
+
+        <% if (navMode !== 'business') { %>
+        <div class="nav-menu-section">
+          <% topLinks.filter(function (l) { return !l.barOnly; }).forEach(function (l) { %>
+            <% if (l.disabled) { %>
+              <span class="nav-link is-disabled" aria-disabled="true"><%= l.label %><span class="nav-soon-tag">Soon</span></span>
+            <% } else { %>
+              <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+            <% } %>
+          <% }); %>
+        </div>
+        <% } %>
+
+        <div class="nav-menu-section">
+          <% menuLinks.forEach(function (l) { %>
+            <% if (l.disabled) { %>
+              <span class="nav-link is-disabled" aria-disabled="true"><%= l.label %><span class="nav-soon-tag">Soon</span></span>
+            <% } else { %>
+              <a href="<%= l.href %>" class="nav-link<%= active === l.key ? ' active' : '' %>"><%= l.label %></a>
+            <% } %>
+          <% }); %>
+        </div>
+      </div>
       </div>
     </div>
   </header>

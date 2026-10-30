@@ -4,6 +4,8 @@
   --gold:       #F5A623;
   --gold-dark:  #D4891C;
   --gold-light: #FFC04D;
+  /* Tinted gold ground, to match --error-bg / --success-bg above. */
+  --gold-bg:    #fdf4e3;
   --black:      #111111;
   --dark:       #1a1a1a;
   --dark-2:     #222222;
@@ -57,6 +59,22 @@ html, body {
   padding: 24px 20px 20px;
   border-bottom: 1px solid rgba(255,255,255,0.08);
   text-decoration: none;
+}
+.logo-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+.logo-img-main {
+    width: 34px;
+    height: auto;
+    /* display: none; */
+    object-fit: contain;
+    border-radius: 0;
+    image-rendering: auto;
+    filter: brightness(1.03) contrast(0.92) saturate(0.9);
 }
 .logo-name {
   font-weight: 800;
@@ -160,6 +178,17 @@ html, body {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  /* MIN-WIDTH: 0, and it is load-bearing.
+     A flex item defaults to `min-width: auto`, which means "never shrink below
+     your content". The workers table is `min-width: max-content` — deliberately,
+     so its columns do not crush — and it sits inside `.table-scroll`, which is
+     `overflow-x: auto` and exists to absorb exactly that. But `auto` here let
+     the table's width climb all the way up this column instead: at 1280 the
+     content ran to 1402px and the whole ADMIN PAGE scrolled sideways, taking
+     the sidebar and the header with it, while the scroll container that was
+     supposed to handle it sat there unused. Zero lets this column shrink to
+     the space it actually has, and the table scrolls inside its own box. */
+  min-width: 0;
 }
 
 .content-header {
@@ -298,7 +327,7 @@ html, body {
   padding: 8px 12px 8px 34px;
   border: 1.5px solid var(--border);
   border-radius: 8px;
-  font-size: 13.5px;
+  font-size: 15px;
   font-family: var(--font);
   outline: none;
   background: var(--gray-bg);
@@ -360,6 +389,28 @@ html, body {
 .td-name { font-weight: 600; }
 .td-sub { font-size: 12px; color: var(--gray-light); margin-top: 2px; }
 
+/* ── HOW BIG IS THIS JOB ────────────────────────────────────────────────────
+   A booking can hold up to five services. The cell shows the first and a count
+   badge, because a dispatcher scanning twenty rows is triaging by size and a
+   cell that wrapped to three lines would make the list unreadable. The badge
+   carries the full list as a title, so hovering answers it without a click. */
+.svc-more {
+  display: inline-block; margin-left: 5px; padding: 1px 6px;
+  border-radius: 999px; background: var(--gold); color: #1a1a1a;
+  font-size: 11px; font-weight: 800; line-height: 1.5; cursor: help;
+  vertical-align: 1px;
+}
+/* The whole list, in the request modal. Numbered, not bulleted: it is a
+   checklist an admin quotes against and a worker works down. */
+.svc-scope {
+  margin: 0; padding-left: 20px;
+  font-size: 14px; font-weight: 600; color: var(--dark); line-height: 1.85;
+}
+.svc-scope li::marker { color: var(--gold-dark); font-weight: 800; }
+.svc-scope-note {
+  margin-top: 6px; font-size: 12.5px; line-height: 1.6; color: var(--gray-light);
+}
+
 /* ── Status badges ────────────────────────────────────────────────────── */
 .badge {
   display: inline-flex;
@@ -377,6 +428,8 @@ html, body {
 .badge-cancelled { background: #fee2e2; color: #991b1b; }
 .badge-published { background: #d1fae5; color: #065f46; }
 .badge-draft    { background: #f3f4f6; color: #6b7280; }
+.badge-success  { background: #d1fae5; color: #065f46; }
+.badge-muted    { background: #f3f4f6; color: #6b7280; }
 
 /* ── Pagination ───────────────────────────────────────────────────────── */
 .pagination {
@@ -736,8 +789,13 @@ html, body {
 .toggle-switch input:checked + .toggle-track { background: #10b981; }
 .toggle-switch input:checked + .toggle-track::before { transform: translateX(16px); }
 
-/* ── Responsive ───────────────────────────────────────────────────────── */
-@media (max-width: 768px) {
+/* ── Responsive ───────────────────────────────────────────────────────────
+   The drawer starts at 1024, not 768. Between those two the sidebar was a
+   permanent 240px and the worker table ran 130px off the right edge — which is
+   a tablet in landscape, the way this panel is actually used away from a desk.
+   Below 1024 the sidebar is a drawer behind the hamburger, which is what the
+   phone layout already did well. */
+@media (max-width: 1024px) {
   .sidebar {
     transform: translateX(-100%);
   }
@@ -749,8 +807,56 @@ html, body {
   .form-row { flex-direction: column; }
   .hamburger-btn { display: flex; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Columns only start dropping on a phone. A tablet has the room for all of
+   them, and hiding data an admin came to read is worse than a scroll. */
+@media (max-width: 768px) {
   .data-table th:nth-child(3),
   .data-table td:nth-child(3) { display: none; }
+}
+
+/* ── Tables scroll inside their own box ──
+   A wide table used to push the whole page sideways, so the sidebar and the
+   header moved too and the page never sat still. Now the table scrolls and
+   everything around it stays put. Applied by wrapTables() after each render. */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  /* Room for the scrollbar so the last row is not sitting under it. */
+  padding-bottom: 2px;
+}
+.table-scroll > .data-table { min-width: max-content; }
+
+/* ── Touch targets ──
+   Under 40px is a control adults miss. Only below 1024, where the panel is
+   being used with a finger; a mouse is precise and these are fine at a desk. */
+@media (max-width: 1024px) {
+  .nav-item { padding-top: 11px; padding-bottom: 11px; }
+  .btn-sm, .table-action { min-height: 40px; }
+  /* 16px or iOS zooms the page the moment the field takes focus, which leaves
+     the toolbar half off-screen and the admin hunting for it. */
+  .toolbar-search input,
+  .toolbar select,
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .filter-select { font-size: 16px; }
+
+  /* 38px after the padding bump. The nav is the one thing every screen here
+     is reached through, so it gets the full 44. */
+  .nav-item { min-height: 44px; }
+
+  /* The hamburger is 22x22 — the icon, with nothing around it. It is the ONLY
+     way to reach the nav below 1024, so it is the last control on the panel
+     that should be hard to hit. */
+  .hamburger-btn {
+    min-width: 44px; min-height: 44px;
+    align-items: center; justify-content: center;
+  }
+  .btn-logout { min-height: 44px; }
+  .quick-action-btn { min-height: 44px; }
 }
 @media (max-width: 480px) {
   .stats-grid { grid-template-columns: 1fr 1fr; }
@@ -1029,7 +1135,7 @@ kbd {
 @media (max-width: 768px) {
   .settings-grid { grid-template-columns: 1fr; }
   .quick-actions { gap: 8px; }
-  .quick-action-btn { font-size: 12px; padding: 8px 12px; }
+  .quick-action-btn { font-size: 12px; padding: 8px 12px; min-height: 44px; }
 }
 
 /* ── Worker Management + Assignment Workflow ─────────────────────────────── */
@@ -1044,6 +1150,18 @@ kbd {
   color: var(--dark);
   padding: 3px 9px;
   border-radius: 6px;
+}
+/* Worker location (state) chip in the verified-workers table. */
+.worker-loc-pill {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--gray-bg);
+  border: 1px solid var(--border);
+  color: var(--dark);
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 
 .worker-code-box {
@@ -1092,3 +1210,943 @@ kbd {
   body.printing-workers > *:not(#workerPrintArea) { display: none !important; }
   body.printing-workers #workerPrintArea { display: block !important; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   PREMIUM DARK THEME  ·  cinematic SpaceX/Starlink look, matched to the
+   admin login page.  Appended last so it layers cleanly over the base styles
+   above without rewriting them.  Structure/markup unchanged — skin only.
+
+   Scoped to prefers-color-scheme: dark so the panel follows the device/OS
+   appearance — cinematic dark in dark mode, the original clean light theme
+   in light mode. (Toggling your phone's Light/Dark switch flips it live.)
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (prefers-color-scheme: dark) {
+:root{
+  --pd-bg:        #0c0c0d;
+  --pd-card:      rgba(255,255,255,0.038);
+  --pd-card-2:    rgba(255,255,255,0.06);
+  --pd-text:      #ececf1;
+  --pd-text-soft: #b6b6bf;
+  --pd-text-dim:  #85858f;
+  --border:       rgba(255,255,255,0.10);
+  --gray-bg:      rgba(255,255,255,0.05);
+  --gray:         #b6b6bf;
+  --gray-light:   #85858f;
+}
+
+html, body { background: var(--pd-bg); color: var(--pd-text); }
+
+/* ── Cinematic backdrop on the content region ─────────────────────────── */
+.main-content{
+  background:
+    radial-gradient(circle at 12% 8%,  rgba(245,166,35,0.10) 0%, transparent 42%),
+    radial-gradient(circle at 90% 96%, rgba(245,166,35,0.07) 0%, transparent 46%),
+    var(--pd-bg);
+}
+.content-body{ position: relative; }
+.content-body::before{
+  content:''; position: fixed; inset: 0 0 0 var(--sidebar-w); z-index:0; pointer-events:none;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+          mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 70%);
+}
+.content-body > *{ position: relative; z-index:1; }
+
+/* ── Sidebar: deepen to match login black ─────────────────────────────── */
+.sidebar{ background: linear-gradient(180deg,#141416 0%,#0e0e10 100%); border-right:1px solid rgba(255,255,255,0.06); }
+
+/* ── Top header: frosted glass ────────────────────────────────────────── */
+.content-header{
+  background: rgba(16,16,18,0.72);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.content-header h1{ color: var(--pd-text); letter-spacing:-0.2px; }
+.header-badge{ background: rgba(255,255,255,0.06); color: var(--pd-text-soft); border:1px solid var(--border); }
+.hamburger-btn{ color: var(--pd-text); }
+
+/* ── Cards / panels ───────────────────────────────────────────────────── */
+.stat-card, .panel-card, .editor-section, .settings-card, .quick-action-btn{
+  background: var(--pd-card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 18px 40px -24px rgba(0,0,0,0.7);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.stat-label{ color: var(--pd-text-dim); }
+.stat-value{ color: var(--pd-text); }
+.stat-icon{ opacity: 1; }
+.stat-icon img{ opacity: 0.9; }
+.panel-card-header{ border-bottom-color: var(--border); }
+.panel-card-header h2{ color: var(--pd-text); }
+
+/* ── Quick actions (overview) ─────────────────────────────────────────── */
+.quick-action-btn{ color: var(--pd-text); }
+.quick-action-btn:hover{ border-color: var(--gold); background: rgba(245,166,35,0.10); color: var(--gold-light); }
+
+/* ── Toolbar inputs / selects ─────────────────────────────────────────── */
+.toolbar-search input, .toolbar select,
+.form-group input, .form-group select, .form-group textarea{
+  background: rgba(255,255,255,0.05);
+  border-color: var(--border);
+  color: var(--pd-text);
+}
+.toolbar-search input::placeholder, .form-group input::placeholder, .form-group textarea::placeholder{ color: var(--pd-text-dim); }
+.toolbar-search input:focus, .toolbar select:focus,
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus{
+  border-color: var(--gold); background: rgba(255,255,255,0.07);
+}
+.toolbar select option, .form-group select option{ background:#1a1a1e; color:var(--pd-text); }
+
+/* ── Tables ───────────────────────────────────────────────────────────── */
+.data-table th{ background: rgba(255,255,255,0.04); color: var(--pd-text-dim); border-bottom-color: var(--border); }
+.data-table td{ color: var(--pd-text); border-bottom-color: var(--border); }
+.data-table tbody tr:hover{ background: rgba(245,166,35,0.06); }
+.td-sub{ color: var(--pd-text-dim); }
+
+/* The service scope. `--dark` is deliberately NOT redefined for dark mode —
+   the dark theme uses --pd-text for body text — so a rule written against it
+   renders near-black on near-black here. The count badge needs nothing: gold
+   with #1a1a1a text reads in both. */
+.svc-scope{ color: var(--pd-text); }
+.svc-scope-note{ color: var(--pd-text-dim); }
+
+/* ── Status badges: translucent on dark ───────────────────────────────── */
+.badge-pending   { background: rgba(245,158,11,0.16); color:#f6bd52; }
+.badge-progress  { background: rgba(59,130,246,0.16); color:#83b4ff; }
+.badge-completed { background: rgba(16,185,129,0.16); color:#48d8a4; }
+  .badge-success  { background: rgba(16,185,129,0.16); color:#48d8a4; }
+  .badge-muted    { background: rgba(255,255,255,0.08); color:#9aa0a6; }
+.badge-cancelled { background: rgba(239,68,68,0.16);  color:#ff8f8f; }
+.badge-published { background: rgba(16,185,129,0.16); color:#48d8a4; }
+.badge-draft     { background: rgba(255,255,255,0.08); color:#adadb7; }
+
+/* ── Pagination / buttons ─────────────────────────────────────────────── */
+.pagination{ border-top-color: var(--border); color: var(--pd-text-soft); }
+.page-btn{ background: rgba(255,255,255,0.04); border-color: var(--border); color: var(--pd-text); }
+.page-btn:hover{ border-color: var(--gold); color: var(--gold-light); }
+.page-btn.active{ background: var(--gold); border-color: var(--gold); color:#151515; }
+.btn-outline{ color: var(--pd-text); border-color: var(--border); }
+.btn-outline:hover{ border-color: var(--gold); color: var(--gold-light); background: rgba(245,166,35,0.08); }
+
+/* ── Modals ───────────────────────────────────────────────────────────── */
+.modal-overlay{ background: rgba(0,0,0,0.68); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.modal{ background: #151518; border:1px solid var(--border); box-shadow: 0 40px 90px -24px rgba(0,0,0,0.8); }
+.modal-header{ background:#151518; border-bottom-color: var(--border); }
+.modal-header h3{ color: var(--pd-text); }
+.modal-close{ background: rgba(255,255,255,0.06); color: var(--pd-text-soft); }
+.modal-footer{ border-top-color: var(--border); }
+.modal-divider{ background: var(--border); }
+.detail-value{ color: var(--pd-text); }
+.detail-message{ background: rgba(255,255,255,0.05); color: var(--pd-text-soft); }
+.form-group label{ color: var(--pd-text-soft); }
+.modal-req-id{ background: rgba(255,255,255,0.06); color: var(--pd-text-soft); }
+
+/* ── Testimonials / editor / settings ─────────────────────────────────── */
+.testimonial-card{ border-bottom-color: var(--border); }
+.testimonial-name{ color: var(--pd-text); }
+.testimonial-title{ color: var(--pd-text-dim); }
+.testimonial-text{ color: var(--pd-text-soft); }
+.editor-section-header{ background: rgba(255,255,255,0.04); border-bottom-color: var(--border); }
+.editor-section-header h3{ color: var(--pd-text); }
+.settings-card h2{ color: var(--pd-text); }
+.settings-card p{ color: var(--pd-text-soft); }
+.settings-card.settings-danger{ background: rgba(239,68,68,0.06); border-color: rgba(239,68,68,0.35); }
+.session-row{ background: rgba(255,255,255,0.04); }
+.session-label{ color: var(--pd-text-dim); }
+.session-val{ color: var(--pd-text); }
+.shortcut-row{ color: var(--pd-text-soft); }
+kbd{ background: rgba(255,255,255,0.06); border-color: var(--border); color: var(--pd-text); }
+
+/* ── Service catalogue tree ───────────────────────────────────────────── */
+.cat-block{ border-color: var(--border); }
+.cat-header{ background: rgba(255,255,255,0.04); }
+.cat-header:hover{ background: rgba(255,255,255,0.07); }
+.cat-title{ color: var(--pd-text); }
+.grp-title{ color: var(--pd-text); }
+.svc-name{ color: var(--pd-text-soft); }
+.svc-row{ border-bottom-color: rgba(255,255,255,0.06); }
+.icon-btn{ background: rgba(255,255,255,0.05); border-color: var(--border); color: var(--pd-text-soft); }
+.svc-disabled-tag{ background: rgba(255,255,255,0.06); color: var(--pd-text-dim); }
+
+/* ── Worker management ────────────────────────────────────────────────── */
+.worker-code-pill{ background: rgba(245,166,35,0.12); border-color: rgba(245,166,35,0.30); color: var(--gold-light); }
+.worker-loc-pill{ background: rgba(255,255,255,0.05); border-color: var(--border); color: var(--pd-text-soft); }
+.worker-code-box{ background: rgba(255,255,255,0.04); }
+.worker-code-box span{ color: var(--pd-text-dim); }
+.worker-code-box strong{ color: var(--gold-light); }
+.assigned-worker-card{ background: rgba(16,185,129,0.08); border-color: rgba(16,185,129,0.30); }
+.assigned-worker-card .detail-label{ color:#48d8a4; }
+.assigned-worker-card .detail-value{ color: var(--pd-text); }
+
+/* ── State / loading ──────────────────────────────────────────────────── */
+.state-msg{ color: var(--pd-text-dim); }
+
+/* ── Lucide <img> icons render black by default → lift to light on dark.
+   Buttons on gold keep their dark glyph. ─────────────────────────────── */
+img[src*="lucide"]{ filter: brightness(0) invert(0.82); }
+.btn-primary img, .page-btn.active img, .nav-item.active img{ filter: none; }
+
+} /* end @media (prefers-color-scheme: dark) — premium dark theme */
+
+/* ── Professional Applications ────────────────────────────────────────── */
+.app-sect{ margin-bottom: 20px; }
+.app-sect-title{
+  font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;
+  color: var(--gold-dark); margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+}
+.app-doc-row{
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13.5px;
+}
+.app-doc-row:last-child{ border-bottom: none; }
+.app-doc-name{ word-break: break-word; }
+.app-doc-actions{ display: flex; gap: 8px; flex-shrink: 0; }
+.app-selfie{ width: 160px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+.app-note{ background: var(--gray-bg); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; }
+.app-note a{ color: var(--gold-dark); font-weight: 700; }
+.app-actions{ display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 18px; }
+
+/* The application's quotable reference — monospaced so an admin can read it
+   down a phone line without losing their place. */
+.app-ref{
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12.5px; font-weight: 700; letter-spacing: 0.6px;
+  color: var(--gold-dark); white-space: nowrap;
+}
+/* A repeat submission from the same email. */
+.app-repeat{
+  display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 999px;
+  background: var(--gray-bg); border: 1px solid var(--border);
+  font-size: 10.5px; font-weight: 800; color: var(--pd-text-dim, #777); vertical-align: middle;
+}
+.app-flag{
+  margin: 0 0 14px; padding: 10px 13px; border-left: 3px solid var(--gold);
+  background: var(--gray-bg); font-size: 13px; line-height: 1.5;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ROLE-BASED ACCESS — sub-admin "switched off" (transparent, non-functional)
+   Restricted controls stay VISIBLE so sub-admins can see the full dashboard,
+   but they render dimmed/greyed and don't respond to input.
+   ══════════════════════════════════════════════════════════════════════════ */
+.feature-off,
+[data-admin-only].feature-off {
+  opacity: 0.4 !important;
+  filter: grayscale(0.55);
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+  user-select: none;
+}
+.feature-off:hover { transform: none !important; box-shadow: none !important; }
+
+/* Website Editor locked state for sub-admins */
+.cms-locked .editor-section { opacity: 0.55; }
+.cms-locked input,
+.cms-locked textarea,
+.cms-locked select,
+.cms-locked button { pointer-events: none; }
+
+/* Inline "restricted" banner shown at the top of locked panels */
+.restricted-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(212,175,55,0.10);
+  border: 1px solid rgba(212,175,55,0.35);
+  color: var(--gold-dark, #b8860b);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+.restricted-banner img { opacity: 0.85; }
+
+/* Small "Main admin only" tag — only visible when the viewer is a sub-admin */
+.subadmin-note { display: none; }
+body.role-subadmin .subadmin-note {
+  display: inline;
+  color: var(--gold-dark, #b8860b);
+  font-weight: 700;
+}
+
+/* ── Catalogue: delivery mode + audience scoping ─────────────────────────────
+   Two settings that change how a job actually behaves, so they are visible on
+   the list rather than hidden inside a modal. Matches .svc-disabled-tag's
+   shape deliberately — same kind of information, same weight on the page. */
+.cat-tag {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+  padding: 2px 7px; border-radius: 10px; flex-shrink: 0;
+}
+.cat-tag-remote { color: var(--gold-dark); background: var(--gold-bg); }
+.cat-tag-scoped { color: var(--gray-light); background: var(--gray-bg); }
+
+/* Audience checkboxes in the category modal. Wraps rather than scrolls — three
+   items today, and a fourth audience should not push one off the edge. */
+.seg-check-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg-check {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer; user-select: none; background: var(--white);
+  /* 16px so iOS doesn't zoom the modal when the control takes focus. */
+  font-size: 16px; font-weight: 600;
+  transition: border-color 0.15s, background 0.15s;
+}
+.seg-check span { font-size: 13.5px; }
+.seg-check:hover { border-color: var(--gold-dark); }
+.seg-check input { width: 16px; height: 16px; accent-color: var(--gold-dark); cursor: pointer; margin: 0; }
+.seg-check:has(input:checked) { border-color: var(--gold-dark); background: var(--gold-bg); }
+
+.form-hint {
+  display: block; margin-top: 6px;
+  font-size: 12px; line-height: 1.5; color: var(--gray-light);
+}
+
+/* The Active toggle is a bare row, not a .form-group, so it carries no bottom
+   margin of its own — which ran it into whatever label came next once these
+   modals grew past a single toggle. */
+.form-group + .form-group { margin-top: 4px; }
+.modal-body > .form-group[style*="flex-direction:row"] { margin-bottom: 16px; }
+
+/* ── Tag input (professions) ─────────────────────────────────────────────────
+   A free-typing list, not a fixed multi-select, because the whole point is
+   that an admin can add a profession that did not exist five seconds ago. */
+.tag-input {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 7px 9px; min-height: 44px;
+  border: 1.5px solid var(--border); border-radius: 8px;
+  background: var(--white);
+  cursor: text;
+  transition: border-color 0.15s;
+}
+.tag-input:focus-within { border-color: var(--gold-dark); }
+.tag-input input {
+  flex: 1; min-width: 160px;
+  border: none; outline: none; background: none;
+  /* 16px so iOS does not zoom the modal when this takes focus. */
+  font-size: 16px; font-family: var(--font); color: var(--dark);
+  padding: 4px 2px;
+}
+.tag-list { display: contents; }
+.tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 8px; border-radius: 6px;
+  background: var(--gold-bg); color: var(--gold-dark);
+  font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+.tag button {
+  border: none; background: none; cursor: pointer; padding: 0;
+  color: inherit; opacity: 0.7; font-size: 14px; line-height: 1;
+}
+.tag button:hover { opacity: 1; }
+
+/* A worker's extra trades, on the workers table. */
+.prof-extra {
+  display: inline-block; margin-left: 6px;
+  font-size: 11px; font-weight: 700; color: var(--gray-light);
+}
+/* Marks a worker who actually covers the job being assigned. */
+.covers-badge {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+  color: var(--success); background: var(--success-bg);
+  padding: 2px 7px; border-radius: 10px; margin-left: 6px;
+}
+
+/* ── Professions panel ────────────────────────────────────────────────────
+   Lives beside the catalogue on the Services tab: a profession is defined by
+   the categories it covers, so the two belong on one screen. */
+.pf-chip {
+  display: inline-block;
+  margin: 2px 3px 2px 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--gold-soft, rgba(223,168,40,.12));
+  color: var(--gold-dark);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pf-cats {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  /* 40px so it is a real target on a tablet, where this panel gets used. */
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.check-row input { width: 17px; height: 17px; accent-color: var(--gold); flex: 0 0 auto; }
+
+/* The other trades a worker covers.
+   This used to live only in a title="" tooltip, which does not exist on a
+   touch screen — so on the tablet the admin actually uses, "+2" was a number
+   with no way to find out what it stood for. */
+.prof-also {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--gray-light);
+  line-height: 1.35;
+}
+
+/* A worker's own "can I take a job today" — distinct from isActive, which is
+   the roster flag an admin sets. Amber rather than red: off duty is a normal
+   thing a person does at the end of a shift, not a fault. */
+.badge-off { background: #fff3cd; color: #856404; }
+@media (prefers-color-scheme: dark) {
+  .badge-off { background: rgba(245,158,11,0.16); color: #f6bd52; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE PRICE GRID
+   ══════════════════════════════════════════════════════════════════════════
+   A few hundred cells, and the whole page is shaped around somebody sitting
+   down and filling them: a dense table they can tab across, a coverage strip
+   that shows the hole shrinking, and an "all buildings" column for the common
+   case where a service costs the same everywhere small. */
+.pg-lead {
+  margin: 0 0 16px; font-size: 13.5px; line-height: 1.65;
+  color: var(--text-secondary, #666); max-width: 78ch;
+}
+
+/* ── Coverage ──────────────────────────────────────────────────────────────
+   Not a vanity metric. "Start with the top 20 services" is an intention until
+   something says which 20 are missing, and this is the thing somebody watches
+   move while they work. */
+.pg-cover {
+  margin: 0 0 20px; padding: 14px 16px;
+  border: 1px solid var(--border, #e5e5e5); border-radius: 10px;
+  background: var(--surface-2, #fafafa);
+}
+.pg-cover-bar {
+  height: 6px; margin-bottom: 11px; border-radius: 999px;
+  background: var(--border, #e5e5e5); overflow: hidden;
+}
+.pg-cover-bar > span {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--gold, #c5a047); transition: width .4s ease;
+}
+.pg-cover-t { margin: 0 0 4px; font-size: 13px; line-height: 1.6; color: var(--text-secondary, #666); }
+.pg-jump {
+  background: none; border: 0; padding: 0 2px; cursor: pointer;
+  font: inherit; font-size: 13px; color: var(--gold-dark, #a8842f); text-decoration: underline;
+}
+
+.pg-meta {
+  display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline;
+  margin-bottom: 12px; font-size: 13px; color: var(--text-secondary, #666);
+}
+.pg-meta strong { font-size: 14.5px; color: var(--text, #1a1a1a); }
+
+.pg-table { min-width: 760px; }
+.pg-table th.pg-svc {
+  position: sticky; left: 0; z-index: 2;
+  background: var(--surface, #fff); text-align: left;
+  min-width: 190px; font-size: 13.5px; font-weight: 650;
+}
+.pg-table thead th { font-size: 12px; white-space: nowrap; }
+.pg-cell, .pg-table td.pg-all { padding: 7px 8px; vertical-align: top; }
+/* A priced cell reads differently from an empty one at a glance, which is how
+   somebody scanning a row of twenty finds the gap. */
+.pg-cell.is-set { background: rgba(197, 160, 71, .07); }
+
+.pg-band { display: flex; gap: 5px; }
+.pg-in {
+  width: 74px; min-width: 0; padding: 7px 8px;
+  border: 1px solid var(--border, #e5e5e5); border-radius: 7px;
+  background: var(--surface, #fff); color: var(--text, #1a1a1a);
+  /* 16px, never less: this page is opened on a phone often enough, and iOS
+     zooms the whole viewport on focus below that. */
+  font: inherit; font-size: 16px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pg-in:focus { outline: none; border-color: var(--gold, #c5a047); }
+.pg-in::placeholder { color: var(--text-faint, #aaa); font-size: 13px; }
+.pg-typ {
+  display: block; margin-top: 4px; font-size: 11.5px; color: var(--text-secondary, #666);
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+.pg-off, .pg-rem {
+  display: inline-block; margin-left: 5px; padding: 1px 6px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase;
+  background: var(--border, #e5e5e5); color: var(--text-secondary, #666);
+}
+.pg-rem { background: rgba(197, 160, 71, .18); color: var(--gold-dark, #a8842f); }
+
+/* The column that does most of the work. A socket costs the same in a shop as
+   in a house, so one band across twenty buildings is one action. */
+.pg-table .pg-all {
+  border-left: 2px solid var(--border, #e5e5e5);
+  min-width: 190px; white-space: nowrap;
+}
+.pg-applyall { margin-top: 6px; }
+
+/* ── Property types ───────────────────────────────────────────────────────── */
+.pg-types { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.pg-type {
+  padding: 13px 14px; border: 1px solid var(--border, #e5e5e5); border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.pg-type.is-off { opacity: .55; }
+.pg-type-n { display: block; font-size: 14.5px; font-weight: 650; color: var(--text, #1a1a1a); }
+.pg-type-c { display: block; margin-top: 3px; font-size: 12px; color: var(--text-secondary, #666); }
+.pg-type-h { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary, #666); }
+.pg-type-x {
+  margin-top: 9px; padding: 5px 11px; min-height: 32px;
+  background: none; border: 1px solid var(--border, #e5e5e5); border-radius: 999px;
+  font: inherit; font-size: 12.5px; color: var(--text-secondary, #666); cursor: pointer;
+}
+.pg-type-x:hover { color: var(--text, #1a1a1a); border-color: var(--gold, #c5a047); }
+.pg-addtype { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+.pg-addtype .form-input { flex: 1 1 200px; min-width: 0; }
+
+@media (max-width: 720px) {
+  .pg-table th.pg-svc { position: static; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   MONEY ASKED FOR ON A JOB · WHAT THE CLIENT REPORTED
+   ══════════════════════════════════════════════════════════════════════════
+   Both sit on the BOOKING rather than in a queue of their own, because an
+   admin answering a figure or a complaint needs the job in front of them: who
+   was assigned, what was booked, what EBUTECH quoted, what has already been
+   asked for. A separate inbox would make somebody answer with none of that. */
+.amr-h {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 700; margin: 0 0 14px;
+}
+.amr-wrap { display: grid; gap: 12px; }
+.amr {
+  padding: 14px 16px; border: 1px solid var(--border, #e5e5e5); border-radius: 10px;
+  background: var(--surface-2, #fafafa);
+}
+/* "Someone asked me to pay them directly" is the one report here that is about
+   conduct rather than a figure, and it is the behaviour the whole payment flow
+   exists to remove. It does not get the same weight as a dispute over ₦5,000. */
+.amr.is-grave { border-color: #f0b4b4; background: #fff8f8; }
+.amr-top {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+}
+.amr-what { font-size: 14.5px; font-weight: 650; color: var(--text, #1a1a1a); }
+.amr-amt {
+  font-size: 16px; font-weight: 800; white-space: nowrap;
+  font-variant-numeric: tabular-nums; color: var(--text, #1a1a1a);
+}
+.amr-urg, .amr-blk {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase;
+}
+.amr-urg { background: #fee2e2; color: #9a2b2b; }
+.amr-blk { background: #fef3c7; color: #92400e; }
+.amr-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px;
+  font-size: 12px; color: var(--gray-light, #999);
+}
+.amr-items { list-style: none; margin: 11px 0 0; padding: 0; }
+.amr-items li {
+  display: flex; justify-content: space-between; gap: 14px;
+  padding: 5px 0; border-bottom: 1px dashed var(--border, #e5e5e5);
+  font-size: 13px; color: var(--text-secondary, #666);
+}
+.amr-items li:last-child { border-bottom: 0; }
+.amr-items li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amr-why { margin: 10px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--text-secondary, #666); }
+.amr-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.amr-act .form-input { font-size: 16px; }   /* 16px floor: iOS zooms below it */
+.amr-amt-in { width: 120px; flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.amr-note-in { flex: 1 1 220px; min-width: 0; }
+.amr-out { flex: 1 1 240px; min-width: 0; }
+/* What the decision DOES, said beside the button that does it. These two
+   buttons email a client and tell a worker; an admin should not have to
+   remember which. */
+.amr-hint {
+  margin: 9px 0 0; font-size: 12px; line-height: 1.6; color: var(--gray-light, #999);
+  max-width: 76ch;
+}
+
+/* ═══ SHOP: the product editor's photographs ═══════════════════════════════ */
+.shop-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+.shop-photo { display: flex; flex-direction: column; gap: 6px; }
+.shop-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #f3f4f6; }
+.shop-photo-acts { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+.shop-photo-cover { font-size: 12px; font-weight: 700; color: var(--gold-dark, #b8860f); padding: 6px 0; }
+.shop-onsale { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* ═══ PAYMENT SETTINGS AND BANK TRANSFERS ═══════════════════════════════════
+   The Paystack switch, EBUTECH's company account, and the bank transfers to
+   it that staff confirm by hand. Grouped with space and tinted grounds, not
+   ruled lines. Every input here is 16px: iOS zooms on focus below that. */
+.pset-pad { padding: 4px 22px 20px; }
+.pset-lead { font-size: 14.5px; line-height: 1.65; color: var(--dark); max-width: 78ch; }
+.pset-sub { font-size: 13px; line-height: 1.65; color: var(--gray-light); max-width: 78ch; margin-top: 6px; }
+.pset-intro { font-size: 13px; line-height: 1.6; color: var(--gray-light); padding: 0 22px 12px; margin: 0; max-width: 90ch; }
+.pset-warn { background: var(--gold-bg); color: #8a5a00; border-radius: var(--radius); padding: 10px 14px; font-size: 13px; line-height: 1.6; margin-top: 12px; max-width: 78ch; }
+.pset-account {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 24px;
+  background: var(--gray-bg); border-radius: var(--radius-lg); padding: 16px 18px; max-width: 760px;
+}
+.pset-account dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--gray-light); }
+.pset-account dd { margin: 3px 0 0; font-size: 15px; font-weight: 700; color: var(--dark); word-break: break-word; }
+.pset-account dd.num { font-size: 20px; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.pset-pending { background: var(--gold-bg); border-radius: var(--radius-lg); padding: 14px 18px; margin-top: 14px; max-width: 760px; }
+.pset-pending p { font-size: 13.5px; line-height: 1.6; color: #6b4a00; }
+.pset-pending .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pay-form .form-group input, .pay-form .form-group select { font-size: 16px; }
+.pay-form #caBank { margin-top: 8px; }
+.mp-due { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; background: var(--gray-bg); border-radius: var(--radius-lg); padding: 14px 16px; }
+.mp-due .k { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--gray-light); }
+.mp-due .v { font-size: 15px; font-weight: 700; color: var(--dark); margin-top: 2px; word-break: break-word; }
+.mp-due .v.big { font-size: 22px; font-variant-numeric: tabular-nums; }
+.mp-due .full { grid-column: 1 / -1; }
+.mp-check { display: block; min-height: 18px; margin-top: 4px; font-size: 12.5px; font-weight: 600; }
+.mp-check.ok { color: var(--success); }
+.mp-check.no { color: var(--error); }
+.mp-actions { flex-wrap: wrap; }
+.mp-actions #mpNotReceived { margin-right: auto; }
+.mp-step { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--gray-light); }
+.mp-step b { color: var(--dark); }
+@media (max-width: 560px) { .mp-due { grid-template-columns: 1fr; } }
+@media (prefers-color-scheme: dark) {
+  .pset-lead, .pset-account dd, .mp-due .v, .mp-step b { color: var(--pd-text); }
+  .pset-warn, .pset-pending { background: rgba(245,166,35,0.12); color: #ffd27a; }
+  .pset-pending p { color: #ffd27a; }
+}
+/* "Nothing here" inside a card. It had no rule at all, so Payments review,
+   EBUPAY and these tabs printed it flush against the card's edge. */
+.empty-state { padding: 18px 22px 22px; font-size: 13.5px; line-height: 1.6; color: var(--gray-light); }
+/* Two fields side by side: neither may push past the dialog (an input's
+   intrinsic width does without min-width:0), and the second is not nudged
+   down by the "+ .form-group" spacing meant for stacked fields. */
+.pay-form .form-row .form-group { min-width: 0; }
+.pay-form .form-row .form-group + .form-group { margin-top: 0; }
+.pay-form .form-group input { width: 100%; min-width: 0; }
+@media (max-width: 560px) { .pay-form .form-row { flex-direction: column; gap: 0; } }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   EBUTECH SUPPORT: the inbox (admin-dashboard.js, "EBUTECH SUPPORT")
+   Three panes on a desktop, one at a time below 980px. The dashboard's own
+   palette, light and dark; gold only for what needs a person and for the
+   team's own replies.
+   ══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --sup-card: var(--white);
+  --sup-soft: #f6f7f9;
+  --sup-line: var(--border);
+  --sup-text: var(--dark);
+  --sup-dim: var(--gray-light);
+  --sup-mine: #fff4dc;
+  --sup-ai: #f3f3f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sup-card: rgba(255,255,255,0.038);
+    --sup-soft: rgba(255,255,255,0.05);
+    --sup-text: var(--pd-text);
+    --sup-dim: var(--pd-text-dim);
+    --sup-mine: rgba(245,166,35,0.16);
+    --sup-ai: rgba(255,255,255,0.07);
+  }
+}
+/* ── Full page ─────────────────────────────────────────────────────────
+   While Support is showing it has the whole window: the dashboard sidebar
+   becomes a drawer behind the menu button in Support's own bar, the top bar
+   goes, and each pane scrolls inside itself so the page never does. */
+.admin-wrap.sup-full .sidebar { transform: translateX(-100%); }
+.admin-wrap.sup-full .sidebar.open { transform: translateX(0); }
+.admin-wrap.sup-full .main-content { margin-left: 0; }
+.admin-wrap.sup-full .content-header { display: none; }
+.admin-wrap.sup-full .content-body { padding: 0; }
+.admin-wrap.sup-full .content-body::before { display: none; }
+body.sup-full-page { overflow: hidden; }
+#tab-support.active { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.sup-section { flex: 1 1 auto; min-height: 0; }
+.sup-section[hidden] { display: none !important; }
+#supInbox { padding: 0 16px 16px; }
+#supArticles, #supTeam { overflow-y: auto; padding: 0 16px 32px; }
+#supArticles > .panel-card, #supTeam > .panel-card, #supArticles > .empty-state, #supTeam > .empty-state { max-width: 920px; margin: 0 auto; }
+/* Space, not a rule, under each heading; the team form's two fields level. */
+#supArticles .panel-card-header, #supTeam .panel-card-header { border-bottom: 0; padding-bottom: 6px; }
+#supTeam .form-row { align-items: flex-start; }
+#supTeam .form-row .form-group { flex: 1; margin-top: 0; }
+.sup-team-row { padding: 12px 14px; margin-top: 8px; border-radius: 12px; background: var(--sup-soft); }
+
+/* ── The bar ─────────────────────────────────────────────────────────── */
+.sup-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; padding: 12px 16px; }
+.sup-menu { flex: 0 0 auto; width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--sup-card); color: var(--sup-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+.sup-menu:hover { color: var(--gold-dark); }
+.sup-bar-title { display: flex; flex-direction: column; line-height: 1.15; margin-right: 6px; }
+.sup-bar-title strong { font-size: 18px; font-weight: 800; color: var(--sup-text); letter-spacing: -0.2px; }
+.sup-bar-title span { font-size: 10.5px; font-weight: 800; letter-spacing: .14em; color: var(--gold-dark); }
+.sup-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--sup-card); border-radius: 999px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+.sup-seg-b { border: 0; background: none; padding: 8px 16px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; color: var(--sup-dim); cursor: pointer; white-space: nowrap; }
+.sup-seg-b:hover { color: var(--sup-text); }
+.sup-seg-b.is-on { background: var(--dark); color: #fff; }
+.sup-status { display: flex; gap: 8px; margin-left: auto; align-items: center; }
+.sup-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 999px; background: var(--sup-card); color: var(--sup-dim); white-space: nowrap; }
+.sup-pill.is-ai { color: var(--gold-dark); background: var(--gold-bg); }
+.sup-pill.is-in { color: var(--success); background: var(--success-bg); }
+.sup-live-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .8; }
+
+/* ── Three panes: the queue, the conversation, the customer ───────────── */
+.sup-grid { position: relative; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 12px; height: 100%; min-height: 0; }
+.sup-list-pane, .sup-thread-pane, .sup-side-pane {
+  background: var(--sup-card); border: 1px solid var(--sup-line); border-radius: var(--radius-lg);
+  min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+}
+.sup-side-pane { display: none; overflow-y: auto; padding: 0; background: transparent; border: 0; gap: 12px; }
+.sup-side-head { display: none; align-items: center; justify-content: space-between; padding: 2px 2px 0; }
+.sup-side-head strong { font-size: 15px; color: var(--sup-text); }
+@media (min-width: 1280px) {
+  .sup-grid.is-open:not(.side-flip) { grid-template-columns: 340px minmax(0, 1fr) 320px; }
+  .sup-grid.is-open:not(.side-flip) .sup-side-pane { display: flex; }
+}
+@media (max-width: 1279px) {
+  .sup-grid.is-open.side-flip .sup-side-pane {
+    display: flex; position: absolute; top: 0; right: 0; bottom: 0; width: min(360px, 100%); z-index: 5;
+    padding: 14px; border-radius: var(--radius-lg); background: var(--gray-bg);
+    box-shadow: -24px 0 48px -24px rgba(0,0,0,0.35);
+  }
+  .sup-grid.side-flip .sup-side-head { display: flex; }
+}
+
+/* The queue */
+.sup-list-head { display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 8px; }
+.sup-search { position: relative; }
+.sup-search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--sup-dim); pointer-events: none; }
+.sup-search input { width: 100%; font-size: 16px; padding: 10px 14px 10px 38px; border-radius: 12px; border: 1px solid transparent; background: var(--sup-soft); color: var(--sup-text); outline: none; }
+.sup-search input:focus { border-color: var(--gold); background: var(--sup-card); }
+.sup-views {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 2px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 20px), transparent 100%);
+          mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 20px), transparent 100%);
+}
+.sup-views::-webkit-scrollbar { display: none; }
+.sup-view { flex: 0 0 auto; border: 0; background: var(--sup-soft); color: var(--sup-dim); font: inherit; font-size: 12.5px; font-weight: 700; padding: 7px 11px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sup-view:hover { color: var(--sup-text); }
+.sup-view b { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--sup-card); color: var(--sup-text); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+.sup-view.is-on { background: var(--dark); color: #fff; }
+.sup-view.is-on b { background: var(--gold); color: #151515; }
+.sup-urgent-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--error); display: inline-block; }
+.sup-list { overflow-y: auto; padding: 0 8px 10px; flex: 1; }
+.sup-list-empty { padding: 40px 18px; font-size: 13.5px; color: var(--sup-dim); text-align: center; }
+.sup-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; border: 0; background: none; font: inherit; color: var(--sup-text); padding: 12px 10px; border-radius: 12px; cursor: pointer; margin-top: 2px; }
+.sup-row:hover { background: var(--sup-soft); }
+.sup-row.is-open { background: var(--gold-bg); }
+.sup-row-body { flex: 1; min-width: 0; display: block; }
+.sup-row-top { display: flex; align-items: center; gap: 8px; }
+.sup-row-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sup-row.is-unread .sup-row-name { font-weight: 800; }
+.sup-row-time { font-size: 12px; color: var(--sup-dim); flex: 0 0 auto; }
+.sup-row-prev { display: block; margin-top: 3px; font-size: 13px; color: var(--sup-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sup-row.is-unread .sup-row-prev { color: var(--sup-text); }
+.sup-row-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; align-items: center; }
+.sup-tag { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--sup-soft); color: var(--sup-dim); }
+.sup-row.is-open .sup-tag:not(.is-reason) { background: var(--sup-card); }
+.sup-tag.is-reason { background: var(--gold-bg); color: var(--gold-dark); }
+.sup-unread { flex: 0 0 auto; min-width: 20px; height: 20px; border-radius: 10px; background: var(--gold); color: #1a1a1a; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+.sup-prio { width: 8px; height: 8px; border-radius: 50%; background: transparent; flex: 0 0 auto; }
+.sup-prio:not(.is-high):not(.is-urgent) { display: none; }
+.sup-prio.is-high { background: var(--gold); }
+.sup-prio.is-urgent { background: var(--error); }
+.sup-avatar { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; background: var(--gold-bg); color: var(--gold-dark); font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.sup-avatar.is-sm { width: 36px; height: 36px; font-size: 14px; }
+.sup-row.is-open .sup-avatar { background: var(--gold); color: #151515; }
+
+/* The conversation */
+.sup-empty { margin: auto; text-align: center; padding: 30px; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--sup-dim); font-size: 13.5px; }
+.sup-empty svg { color: var(--gold); margin-bottom: 6px; }
+.sup-empty strong { color: var(--sup-text); font-size: 16px; }
+.sup-thread-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px; }
+.sup-back { display: none; flex: 0 0 auto; border: 0; background: var(--sup-soft); color: var(--sup-text); width: 36px; height: 36px; border-radius: 10px; font-size: 22px; cursor: pointer; align-items: center; justify-content: center; }
+.sup-icon-btn { flex: 0 0 auto; width: 36px; height: 36px; border: 0; border-radius: 10px; background: var(--sup-soft); color: var(--sup-text); font-size: 20px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.sup-icon-btn:hover { color: var(--gold-dark); }
+.sup-thread-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sup-thread-title strong { font-size: 16px; color: var(--sup-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sup-thread-title span { font-size: 12.5px; color: var(--sup-dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sup-state { flex: 0 0 auto; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 999px; background: var(--sup-soft); color: var(--sup-dim); white-space: nowrap; }
+.sup-state.is-queue { background: var(--gold-bg); color: var(--gold-dark); }
+.sup-state.is-agent { background: var(--success-bg); color: var(--success); }
+.sup-reason { margin: 0 16px 10px; padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; background: var(--gold-bg); color: var(--gold-dark); }
+.sup-reason.is-urgent { background: var(--error-bg); color: var(--error); }
+.sup-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; padding: 0 16px 12px; }
+.sup-tools-acts, .sup-tools-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sup-select { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--sup-dim); }
+.sup-select select { font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--sup-line); background: var(--sup-card); color: var(--sup-text); cursor: pointer; }
+.sup-msgs { flex: 1; overflow-y: auto; padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; background: var(--sup-soft); }
+.sup-msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 72%; }
+.sup-msg.is-mine { align-self: flex-end; align-items: flex-end; }
+.sup-msg.is-system { align-self: center; }
+.sup-msg-who { font-size: 11.5px; font-weight: 700; color: var(--sup-dim); margin: 0 4px 4px; }
+.sup-msg.is-ai .sup-msg-who { color: var(--gold-dark); }
+.sup-bubble { padding: 10px 13px; border-radius: 16px; font-size: 14px; line-height: 1.5; color: var(--sup-text); background: var(--sup-card); word-break: break-word; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+.sup-msg.is-customer .sup-bubble { border-bottom-left-radius: 6px; }
+.sup-msg.is-ai .sup-bubble { background: var(--sup-ai); border-bottom-left-radius: 6px; }
+.sup-msg.is-mine .sup-bubble { background: var(--sup-mine); border-bottom-right-radius: 6px; }
+.sup-msg-time { font-size: 11px; color: var(--sup-dim); margin: 4px 4px 0; }
+.sup-art { margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: var(--sup-card); display: flex; flex-direction: column; gap: 3px; }
+.sup-art b { font-size: 13px; }
+.sup-art span { font-size: 12.5px; color: var(--sup-dim); }
+.sup-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sup-chips span { font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--sup-line); color: var(--sup-dim); }
+.sup-compose { display: flex; gap: 10px; align-items: flex-end; padding: 12px 14px; background: var(--sup-card); }
+.sup-compose textarea { flex: 1; resize: none; min-height: 44px; max-height: 180px; font: inherit; font-size: 16px; line-height: 1.4; padding: 11px 14px; border-radius: 14px; border: 1px solid transparent; background: var(--sup-soft); color: var(--sup-text); outline: none; }
+.sup-compose textarea:focus { border-color: var(--gold); background: var(--sup-card); }
+.sup-compose .btn { min-height: 44px; border-radius: 14px; padding: 0 22px; }
+
+.sup-card { background: var(--sup-card); border: 1px solid var(--sup-line); border-radius: var(--radius-lg); padding: 14px 16px; }
+.sup-card h3 { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sup-dim); margin-bottom: 10px; display: flex; flex-direction: column; gap: 2px; }
+.sup-card h3 small { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.sup-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 4px 0; }
+.sup-kv span { color: var(--sup-dim); }
+.sup-kv b { color: var(--sup-text); text-align: right; word-break: break-word; }
+.sup-pay { margin-top: 8px; }
+.sup-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; font-size: 13px; }
+.sup-item b { color: var(--sup-text); }
+.sup-item span { color: var(--sup-dim); }
+.sup-item-st { font-weight: 700; color: var(--sup-text) !important; }
+.sup-note { padding: 9px 11px; border-radius: 10px; background: var(--gold-bg); margin-bottom: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #6b4a00; }
+.sup-note small { color: #8a6a1f; font-size: 11px; }
+.sup-note-form { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.sup-note-form textarea { font: inherit; font-size: 16px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--sup-line); background: var(--sup-soft); color: var(--sup-text); resize: vertical; }
+.sup-note-form .btn { align-self: flex-start; }
+.sup-muted { font-size: 13px; color: var(--sup-dim); }
+.sup-audit summary { cursor: pointer; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sup-dim); }
+.sup-audit-row { display: flex; flex-direction: column; gap: 2px; padding: 7px 0; font-size: 13px; color: var(--sup-text); }
+.sup-audit-row small { color: var(--sup-dim); font-size: 11.5px; }
+@media (prefers-color-scheme: dark) {
+  .sup-view.is-on { background: var(--gold); color: #151515; }
+  .sup-view.is-on b { color: #151515; background: rgba(0,0,0,0.16); }
+  .sup-seg-b.is-on { background: var(--gold); color: #151515; }
+  .sup-row.is-open, .sup-avatar { background: rgba(245,166,35,0.14); }
+  .sup-avatar { color: #ffc04d; }
+  .sup-grid.is-open.side-flip .sup-side-pane { background: var(--pd-bg); }
+  .sup-bar-title span { color: #ffc04d; }
+  .sup-note { background: rgba(245,166,35,0.12); color: #ffd27a; }
+  .sup-note small { color: #d8b066; }
+  .sup-pill.is-ai, .sup-tag.is-reason, .sup-state.is-queue, .sup-reason { background: rgba(245,166,35,0.14); color: #ffc04d; }
+  .sup-pill.is-in, .sup-state.is-agent { background: rgba(16,185,129,0.16); color: #48d8a4; }
+  .sup-reason.is-urgent { background: rgba(239,68,68,0.16); color: #ff8f8f; }
+  .sup-msg.is-ai .sup-msg-who { color: #ffc04d; }
+}
+
+.sup-art-group { padding: 4px 20px 14px; }
+.sup-art-group h3 { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sup-dim); margin: 12px 0 6px; }
+.sup-art-row { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; border: 0; background: var(--sup-soft); color: var(--sup-text); font: inherit; padding: 12px 14px; border-radius: 12px; margin-top: 6px; cursor: pointer; }
+.sup-art-row:disabled { cursor: default; }
+.sup-art-row b { font-size: 14px; }
+.sup-art-row span { font-size: 13px; color: var(--sup-dim); line-height: 1.5; }
+.sup-art-row small { font-size: 11.5px; color: var(--sup-dim); font-weight: 700; }
+.sup-art-row.is-off { opacity: .55; }
+.sup-art-form { padding: 14px; margin: 8px 20px; border-radius: 12px; background: var(--sup-soft); }
+.sup-art-form .form-group input, .sup-art-form .form-group textarea, .sup-art-form .form-group select,
+.sup-team-form .form-group input { font-size: 16px; width: 100%; }
+.sup-checks { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 0 12px; font-size: 13px; color: var(--sup-text); }
+.sup-form-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.sup-danger { margin-left: auto; color: var(--error) !important; }
+.sup-team { padding: 4px 20px 6px; }
+.sup-team-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.sup-team-row b { display: block; font-size: 14px; color: var(--sup-text); }
+.sup-team-row span { font-size: 12.5px; color: var(--sup-dim); }
+.sup-team-form { padding: 10px 20px 20px; }
+
+@media (max-width: 979px) {
+  .sup-bar { flex-wrap: wrap; gap: 10px 12px; padding: 10px 12px; }
+  .sup-seg { order: 3; width: 100%; }
+  .sup-seg-b { flex: 1; padding: 9px 8px; }
+  .sup-pill-engine, .sup-pill-more { display: none; }
+  #supInbox { padding: 0 12px 12px; }
+  #supArticles, #supTeam { padding: 0 12px 24px; }
+  .sup-grid { grid-template-columns: minmax(0, 1fr); }
+  .sup-thread-pane { display: none; }
+  .sup-grid.is-open .sup-list-pane { display: none; }
+  .sup-grid.is-open .sup-thread-pane { display: flex; }
+  .sup-grid.is-open.side-flip .sup-side-pane { width: 100%; }
+  .sup-back { display: inline-flex; }
+  .sup-msg { max-width: 88%; }
+  .sup-state { display: none; }
+  .sup-tools { justify-content: flex-start; }
+  .sup-tools-meta { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sup-select { flex-direction: column; align-items: stretch; gap: 4px; }
+  .sup-select select { font-size: 16px; width: 100%; }
+}
+@media (max-width: 1024px) {
+  .sup-menu, .sup-icon-btn, .sup-back { width: 44px; height: 44px; }
+}
+
+/* ── Product photo cropper (admin-dashboard.js cropPhoto) ─────────────────
+   Dark on both themes, as every photo editor is: the photo is what is being
+   judged, and a light frame around it changes how it reads. Above the
+   product modal it was opened from. */
+.crop-overlay { z-index: 260; padding: 0; background: rgba(0,0,0,0.82); }
+.crop-sheet {
+  width: 100%; max-width: 620px; max-height: 100vh; display: flex; flex-direction: column;
+  background: #0e0e10; color: #f2f2f4; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 40px 90px -24px rgba(0,0,0,0.8);
+}
+@media (max-width: 640px) { .crop-sheet { height: 100%; border-radius: 0; } }
+.crop-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.crop-head h3 { flex: 1; font-size: 16px; font-weight: 800; text-align: center; color: #f2f2f4; }
+.crop-x {
+  width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent;
+  color: #f2f2f4; font-size: 26px; line-height: 1; cursor: pointer;
+}
+.crop-x:hover { background: rgba(255,255,255,0.08); }
+.crop-apply {
+  min-height: 36px; padding: 0 18px; border: 0; border-radius: 999px;
+  background: #f2f2f4; color: #0e0e10; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer;
+}
+.crop-apply:hover { background: #ffffff; }
+.crop-stage {
+  position: relative; flex: 1 1 auto; height: min(62vh, 460px); min-height: 260px;
+  overflow: hidden; background: #000; touch-action: none; cursor: grab; outline: none;
+  user-select: none; -webkit-user-select: none;
+}
+@media (max-width: 640px) { .crop-stage { height: auto; } }
+.crop-stage:active { cursor: grabbing; }
+.crop-stage img { position: absolute; max-width: none; pointer-events: none; }
+/* The frame: everything outside it dimmed, a thin edge, and the thirds. */
+.crop-frame {
+  position: absolute; pointer-events: none; border-radius: 2px;
+  box-shadow: 0 0 0 9999px rgba(0,0,0,0.6), inset 0 0 0 1.5px rgba(255,255,255,0.9);
+}
+.crop-frame i { position: absolute; background: rgba(255,255,255,0.28); }
+.crop-frame i:nth-child(1) { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.crop-frame i:nth-child(2) { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+.crop-frame i:nth-child(3) { top: 33.333%; left: 0; right: 0; height: 1px; }
+.crop-frame i:nth-child(4) { top: 66.666%; left: 0; right: 0; height: 1px; }
+.crop-stage:focus-visible .crop-frame { box-shadow: 0 0 0 9999px rgba(0,0,0,0.6), inset 0 0 0 2px #F5A623; }
+.crop-tools { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.crop-aspects { display: flex; justify-content: center; gap: 8px; }
+.crop-aspects button {
+  min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: rgba(255,255,255,0.08); color: #c9c9d1; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+}
+.crop-aspects button.is-on { background: #f2f2f4; color: #0e0e10; }
+.crop-zoom { display: flex; align-items: center; gap: 12px; color: #c9c9d1; font-size: 18px; font-weight: 700; }
+.crop-zoom input { flex: 1; accent-color: #F5A623; }
+.crop-hint { margin: 0; text-align: center; font-size: 12.5px; color: #8e8e98; }
+
+/* ── Two-step verification card (admin-dashboard.js renderTwoFactor) ───── */
+.tfa-muted { color: var(--gray); font-size: 13.5px; margin: 6px 0 0; }
+.tfa-state { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; color: var(--warning, #b45309); }
+.tfa-state.is-on { color: var(--success); }
+.tfa-state .tfa-muted { margin: 0; }
+.tfa-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.tfa-form { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tfa-form input { font-size: 16px; }
+.tfa-steps { margin: 12px 0 8px 18px; padding: 0; font-size: 14px; line-height: 1.6; }
+.tfa-qr { display: block; width: 200px; height: 200px; border-radius: 12px; background: #fff; padding: 8px; margin: 6px 0 10px; }
+.tfa-key { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+.tfa-key code { font-size: 15px; letter-spacing: .06em; padding: 8px 12px; border-radius: 8px; background: var(--gray-bg, #f3f4f6); word-break: break-all; }
+.tfa-codes { columns: 2; margin: 12px 0 0 18px; padding: 0; font-size: 15px; line-height: 1.9; }
+.tfa-codes code { letter-spacing: .04em; }

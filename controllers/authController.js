@@ -6,18 +6,62 @@ const jwt = require('jsonwebtoken');
 const Admin = require('../models/Admin');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
-const { sendPasswordResetEmail } = require('../utils/email');
+const baseUrl = require('../utils/baseUrl');
+const { sendPasswordResetEmail, sendTestEmail, sendNewDeviceLoginEmail, emailEnabled } = require('../utils/email');
+const { clientIp, describeDevice, geolocateIp } = require('../utils/requestContext');
+const totp = require('../utils/totp');
+const { encrypt, decrypt } = require('../utils/fieldCrypto');
+
+// Concurrent-device caps per role. Main admin = single device (any new sign-in
+// signs the previous one out); a sub-admin may be signed in on up to 3 devices.
+const DEVICE_CAP = { admin: 1, subadmin: 3, support: 3 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const signToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
+const signToken = (id, sid) => {
+  return jwt.sign({ id, sid }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 };
 
-const sendTokenResponse = (admin, statusCode, res) => {
-  const token = signToken(admin._id);
+/**
+ * Register a fresh login session for `admin` on the current device, enforcing
+ * the per-role device cap by evicting the oldest sessions when over the limit.
+ * Returns { sid, evicted, device, location, ip } for the caller (login) to use
+ * for the security-alert email. Also persists the change.
+ */
+async function registerSession(admin, req, { reset = false } = {}) {
+  const ip = clientIp(req);
+  const userAgent = req.headers['user-agent'] || '';
+  const device = describeDevice(userAgent);
+  const location = (await geolocateIp(ip)) || 'Unknown location';
+  const sid = crypto.randomBytes(16).toString('hex');
+
+  if (!Array.isArray(admin.sessions)) admin.sessions = [];
+  // Password changes reset everything; a normal login keeps other devices
+  // (subject to the cap below).
+  if (reset) admin.sessions = [];
+
+  const cap = DEVICE_CAP[admin.role] || 1;
+  // How many existing sessions must be evicted to make room for this one.
+  let evicted = 0;
+  while (admin.sessions.length >= cap) {
+    admin.sessions.shift(); // drop the oldest (front of the array)
+    evicted++;
+  }
+
+  admin.sessions.push({ sid, ip, device, location, userAgent, createdAt: new Date(), lastSeen: new Date() });
+
+  const isNewIp = admin.lastLoginIp && admin.lastLoginIp !== ip;
+  admin.lastLogin = new Date();
+  admin.lastLoginIp = ip;
+  await admin.save({ validateBeforeSave: false });
+
+  return { sid, evicted, device, location, ip, isNewIp };
+}
+
+const sendTokenResponse = (admin, sid, statusCode, res) => {
+  const token = signToken(admin._id, sid);
 
   const cookieOptions = {
     expires: new Date(
@@ -31,12 +75,21 @@ const sendTokenResponse = (admin, statusCode, res) => {
 
   res.cookie('jwt', token, cookieOptions);
 
-  admin.password = undefined;
+  /* WHAT THE BROWSER GETS: the admin's own name, role and settings, never
+     the password hash, the session list, the reset token, or anything of the
+     second step beyond whether it is on. (A login through the second step
+     has those fields loaded.) */
+  const view = admin.toObject ? admin.toObject() : Object.assign({}, admin);
+  delete view.password;
+  delete view.sessions;
+  delete view.passwordResetToken;
+  delete view.passwordResetExpires;
+  view.twoFactor = { enabled: !!(view.twoFactor && view.twoFactor.enabled), enabledAt: (view.twoFactor && view.twoFactor.enabledAt) || null };
 
   res.status(statusCode).json({
     status: 'success',
     token,
-    data: { admin },
+    data: { admin: view },
   });
 };
 
@@ -55,20 +108,277 @@ exports.login = async (req, res, next) => {
       return next(new AppError('Incorrect email or password', 401));
     }
 
-    admin.lastLogin = Date.now();
-    await admin.save({ validateBeforeSave: false });
+    /* TWO-STEP VERIFICATION. The password alone opens nothing: the answer is
+       a five-minute challenge, and the session is created only when the code
+       from the authenticator app (or a backup code) comes back with it. */
+    if (admin.twoFactor && admin.twoFactor.enabled) {
+      return res.status(200).json({
+        status: '2fa_required',
+        message: 'Enter the 6-digit code from your authenticator app.',
+        challenge: signChallenge(admin._id),
+      });
+    }
 
-    logger.info(`Admin login: ${admin.email}`);
-    sendTokenResponse(admin, 200, res);
+    return finishLogin(admin, req, res);
   } catch (err) {
     next(err);
   }
 };
 
+/** Everything after the admin has proved who they are. */
+async function finishLogin(admin, req, res) {
+    // Register this device as a session (enforces the per-role device cap;
+    // for the main admin that means the previous device is signed out).
+    const { sid, evicted, device, location, ip, isNewIp } = await registerSession(admin, req);
+
+    logger.info(`Admin login: ${admin.email} (${device} · ${location} · ${ip})`);
+
+    // Security alert to the MAIN admin email when the main admin signs in on a
+    // new device (a previous session was evicted, or the IP is new). Best-effort
+    // and fire-and-forget so a slow mail send never delays the login response.
+    if (admin.role === 'admin' && (evicted > 0 || isNewIp) && emailEnabled()) {
+      const alertTo = process.env.ADMIN_EMAIL || admin.email;
+      sendNewDeviceLoginEmail({
+        to: alertTo,
+        name: admin.name,
+        device,
+        location,
+        ip,
+        time: new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }),
+        evicted: evicted > 0,
+      }).catch((e) => logger.error(`New-device login alert failed: ${e.message}`));
+    }
+
+    sendTokenResponse(admin, sid, 200, res);
+}
+
+/* ── TWO-STEP VERIFICATION ────────────────────────────────────────────────── */
+
+const CHALLENGE_TTL = '5m';
+const MAX_FAILURES = 5;
+const LOCK_MS = 15 * 60 * 1000;
+const TWO_FA_FIELDS = '+twoFactor.secret +twoFactor.pendingSecret +twoFactor.backupCodes +twoFactor.lastStep +twoFactor.failures +twoFactor.lockedUntil';
+
+/* A challenge is a short-lived token that says "this admin got the password
+   right" and nothing more. It carries no session id, so middleware/auth.js
+   refuses it as a session; its `purpose` keeps it out of anything else. */
+function signChallenge(id) {
+  return jwt.sign({ id, purpose: 'admin-2fa' }, process.env.JWT_SECRET, { expiresIn: CHALLENGE_TTL });
+}
+function readChallenge(token) {
+  try {
+    const d = jwt.verify(String(token || ''), process.env.JWT_SECRET);
+    return d && d.purpose === 'admin-2fa' ? d : null;
+  } catch (e) { return null; }
+}
+
+/**
+ * Check a code against an admin loaded with TWO_FA_FIELDS. A six-digit code
+ * is checked against the authenticator secret (the step either side allowed,
+ * and never the same step twice); anything else is tried as a backup code,
+ * which is struck off when used. Counts failures and locks the second step
+ * for 15 minutes after five. Saves the admin. Returns { ok, why, usedBackup }.
+ */
+async function checkSecondFactor(admin, code, { secretField = 'secret' } = {}) {
+  const tf = admin.twoFactor || {};
+  if (tf.lockedUntil && tf.lockedUntil > new Date()) {
+    const mins = Math.ceil((tf.lockedUntil - Date.now()) / 60000);
+    return { ok: false, why: `Too many wrong codes. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`, locked: true };
+  }
+  const raw = String(code || '').trim();
+  let ok = false;
+  let usedBackup = false;
+  if (/^\d{3}\s?\d{3}$/.test(raw)) {
+    const secret = decrypt(tf[secretField]);
+    const step = secret ? totp.verify(secret, raw.replace(/\s/g, '')) : -1;
+    if (step !== -1 && !(typeof tf.lastStep === 'number' && step <= tf.lastStep)) {
+      ok = true;
+      admin.twoFactor.lastStep = step;
+    }
+  } else if (raw && secretField === 'secret') {
+    const h = totp.hashBackup(raw);
+    const left = (tf.backupCodes || []);
+    if (left.includes(h)) {
+      ok = true;
+      usedBackup = true;
+      admin.twoFactor.backupCodes = left.filter((x) => x !== h);
+    }
+  }
+  if (ok) {
+    admin.twoFactor.failures = 0;
+    admin.twoFactor.lockedUntil = undefined;
+  } else {
+    admin.twoFactor.failures = (tf.failures || 0) + 1;
+    if (admin.twoFactor.failures >= MAX_FAILURES) {
+      admin.twoFactor.failures = 0;
+      admin.twoFactor.lockedUntil = new Date(Date.now() + LOCK_MS);
+      logger.warn(`Admin 2FA locked for 15 minutes after ${MAX_FAILURES} wrong codes: ${admin.email}`);
+    }
+  }
+  admin.markModified('twoFactor');
+  await admin.save({ validateBeforeSave: false });
+  return ok ? { ok: true, usedBackup } : { ok: false, why: 'That code is not right. Check your authenticator app and try again.' };
+}
+
+/**
+ * POST /api/admin/auth/login/2fa   { challenge, code }
+ * The second step of signing in.
+ */
+exports.loginTwoFactor = async (req, res, next) => {
+  try {
+    const ch = readChallenge(req.body && req.body.challenge);
+    if (!ch) return next(new AppError('Your sign-in timed out. Enter your email and password again.', 401));
+    const admin = await Admin.findOne({ _id: ch.id, isActive: true }).select(TWO_FA_FIELDS);
+    if (!admin || !admin.twoFactor || !admin.twoFactor.enabled) {
+      return next(new AppError('Your sign-in timed out. Enter your email and password again.', 401));
+    }
+    const r = await checkSecondFactor(admin, req.body && req.body.code);
+    if (!r.ok) return next(new AppError(r.why, r.locked ? 429 : 401));
+    if (r.usedBackup) {
+      logger.warn(`Admin signed in with a backup code: ${admin.email} (${(admin.twoFactor.backupCodes || []).length} left)`);
+    }
+    return finishLogin(admin, req, res);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** GET /api/admin/auth/2fa: is it on, and how many backup codes are left. */
+exports.twoFactorStatus = async (req, res, next) => {
+  try {
+    const admin = await Admin.findById(req.admin._id).select('+twoFactor.backupCodes');
+    const tf = admin.twoFactor || {};
+    res.json({ status: 'success', data: { enabled: !!tf.enabled, enabledAt: tf.enabledAt || null, backupCodesLeft: tf.enabled ? (tf.backupCodes || []).length : 0 } });
+  } catch (err) { next(err); }
+};
+
+/**
+ * POST /api/admin/auth/2fa/setup   { password }
+ * A new secret, held as pending until a code from it comes back. The
+ * password is asked again: a session left open on a desk must not be enough
+ * to bind somebody else's phone to this account.
+ */
+exports.twoFactorSetup = async (req, res, next) => {
+  try {
+    const admin = await Admin.findById(req.admin._id).select('+password ' + TWO_FA_FIELDS);
+    if (!(await admin.correctPassword(String((req.body && req.body.password) || ''), admin.password))) {
+      return next(new AppError('Your password is not right.', 401));
+    }
+    if (admin.twoFactor && admin.twoFactor.enabled) {
+      return next(new AppError('Two-step verification is already on. Turn it off first to move it to a new phone.', 409));
+    }
+    const secret = totp.newSecret();
+    const sealed = encrypt(secret);
+    if (!sealed) return next(new AppError('Two-step verification cannot be set up right now.', 500));
+    admin.twoFactor = Object.assign({}, (admin.twoFactor && admin.twoFactor.toObject) ? admin.twoFactor.toObject() : {}, { pendingSecret: sealed });
+    admin.markModified('twoFactor');
+    await admin.save({ validateBeforeSave: false });
+    const uri = totp.otpauthUri({ secret, account: admin.email });
+    const qr = await require('qrcode').toDataURL(uri, { margin: 1, width: 240 });
+    res.json({ status: 'success', data: { secret, otpauth: uri, qr } });
+  } catch (err) { next(err); }
+};
+
+/**
+ * POST /api/admin/auth/2fa/enable   { code }
+ * Confirms the phone has the secret, switches the second step on, and
+ * returns ten backup codes, shown this once. Every other device is signed
+ * out: they signed in without the second step.
+ */
+exports.twoFactorEnable = async (req, res, next) => {
+  try {
+    const admin = await Admin.findById(req.admin._id).select(TWO_FA_FIELDS);
+    if (!admin.twoFactor || !admin.twoFactor.pendingSecret) {
+      return next(new AppError('Start the setup again: scan a new code first.', 400));
+    }
+    const r = await checkSecondFactor(admin, req.body && req.body.code, { secretField: 'pendingSecret' });
+    if (!r.ok) return next(new AppError(r.why, r.locked ? 429 : 400));
+    const codes = totp.newBackupCodes();
+    admin.twoFactor.secret = admin.twoFactor.pendingSecret;
+    admin.twoFactor.pendingSecret = undefined;
+    admin.twoFactor.backupCodes = codes.map(totp.hashBackup);
+    admin.twoFactor.enabled = true;
+    admin.twoFactor.enabledAt = new Date();
+    admin.sessions = (admin.sessions || []).filter((x) => x.sid === req.sessionId);
+    admin.markModified('twoFactor');
+    await admin.save({ validateBeforeSave: false });
+    logger.info(`Admin 2FA turned on: ${admin.email}`);
+    res.json({ status: 'success', message: 'Two-step verification is on.', data: { backupCodes: codes } });
+  } catch (err) { next(err); }
+};
+
+/**
+ * POST /api/admin/auth/2fa/disable   { password, code }
+ * Both, so neither a borrowed session nor a stolen password alone can turn
+ * the protection off.
+ */
+exports.twoFactorDisable = async (req, res, next) => {
+  try {
+    const admin = await Admin.findById(req.admin._id).select('+password ' + TWO_FA_FIELDS);
+    if (!admin.twoFactor || !admin.twoFactor.enabled) return next(new AppError('Two-step verification is already off.', 400));
+    if (!(await admin.correctPassword(String((req.body && req.body.password) || ''), admin.password))) {
+      return next(new AppError('Your password is not right.', 401));
+    }
+    const r = await checkSecondFactor(admin, req.body && req.body.code);
+    if (!r.ok) return next(new AppError(r.why, r.locked ? 429 : 400));
+    admin.twoFactor = { enabled: false };
+    admin.markModified('twoFactor');
+    await admin.save({ validateBeforeSave: false });
+    logger.warn(`Admin 2FA turned off: ${admin.email}`);
+    res.json({ status: 'success', message: 'Two-step verification is off.' });
+  } catch (err) { next(err); }
+};
+
+/** POST /api/admin/auth/2fa/backup-codes  { code }: ten new codes, the old ones void. */
+exports.twoFactorNewBackupCodes = async (req, res, next) => {
+  try {
+    const admin = await Admin.findById(req.admin._id).select(TWO_FA_FIELDS);
+    if (!admin.twoFactor || !admin.twoFactor.enabled) return next(new AppError('Turn on two-step verification first.', 400));
+    const r = await checkSecondFactor(admin, req.body && req.body.code);
+    if (!r.ok) return next(new AppError(r.why, r.locked ? 429 : 400));
+    const codes = totp.newBackupCodes();
+    admin.twoFactor.backupCodes = codes.map(totp.hashBackup);
+    admin.markModified('twoFactor');
+    await admin.save({ validateBeforeSave: false });
+    res.json({ status: 'success', data: { backupCodes: codes } });
+  } catch (err) { next(err); }
+};
+
+/**
+ * POST /api/admin/team/:id/2fa/reset (main admin only)
+ * A team member who lost their phone and their backup codes: the main admin
+ * switches their second step off, and they set it up again on next sign-in.
+ */
+exports.twoFactorResetForMember = async (req, res, next) => {
+  try {
+    if (String(req.params.id) === String(req.admin._id)) {
+      return next(new AppError('Use your own backup codes, or turn it off in your settings.', 400));
+    }
+    const target = await Admin.findById(req.params.id);
+    if (!target) return next(new AppError('No such team member.', 404));
+    target.twoFactor = { enabled: false };
+    target.sessions = [];
+    target.markModified('twoFactor');
+    await target.save({ validateBeforeSave: false });
+    logger.warn(`Admin 2FA reset for ${target.email} by ${req.admin.email}`);
+    res.json({ status: 'success', message: `Two-step verification is off for ${target.name}, and they are signed out everywhere.` });
+  } catch (err) { next(err); }
+};
+
+exports._totp = { signChallenge, readChallenge, checkSecondFactor };
+
 /**
  * POST /api/admin/auth/logout
  */
-exports.logout = (req, res) => {
+exports.logout = async (req, res) => {
+  // Remove just this device's session so its token can't be reused.
+  try {
+    if (req.admin && req.sessionId && Array.isArray(req.admin.sessions)) {
+      req.admin.sessions = req.admin.sessions.filter((s) => s.sid !== req.sessionId);
+      await req.admin.save({ validateBeforeSave: false });
+    }
+  } catch (_) { /* best-effort */ }
+
   res.cookie('jwt', 'loggedout', {
     expires: new Date(Date.now() + 5 * 1000),
     httpOnly: true,
@@ -81,7 +391,7 @@ exports.logout = (req, res) => {
  */
 exports.getMe = async (req, res, next) => {
   try {
-    const admin = await Admin.findById(req.admin._id);
+    const admin = await Admin.findById(req.admin._id).select('-sessions');
     res.status(200).json({ status: 'success', data: { admin } });
   } catch (err) {
     next(err);
@@ -114,10 +424,41 @@ exports.changePassword = async (req, res, next) => {
     admin.password = newPassword;
     await admin.save();
 
+    // Changing the password signs out every device; keep only this one.
+    const { sid } = await registerSession(admin, req, { reset: true });
+
     logger.info(`Password changed for admin: ${admin.email}`);
-    sendTokenResponse(admin, 200, res);
+    sendTokenResponse(admin, sid, 200, res);
   } catch (err) {
     next(err);
+  }
+};
+
+/**
+ * POST /api/admin/test-email
+ * Admin – send a test email to confirm delivery is working. Returns the actual
+ * delivery error message so the admin can diagnose (blocked port, bad key, etc.).
+ */
+exports.sendTestEmail = async (req, res, next) => {
+  try {
+    const emailConfigured =
+      (process.env.EMAIL_HOST && process.env.EMAIL_USER) ||
+      (String(process.env.EMAIL_PROVIDER).toLowerCase() === 'brevo' && process.env.BREVO_API_KEY);
+    if (!emailConfigured) {
+      return next(new AppError('Email is not configured on the server (.env EMAIL_* / EMAIL_PROVIDER).', 400));
+    }
+
+    let to = (req.body && req.body.to ? String(req.body.to).trim() : '') || req.admin.email;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      return next(new AppError('Please provide a valid recipient email address.', 422));
+    }
+
+    await sendTestEmail({ to });
+    logger.info(`Test email sent to ${to} by admin ${req.admin.email}`);
+    res.status(200).json({ status: 'success', message: `Test email sent to ${to}. Check the inbox (and spam/Promotions).` });
+  } catch (err) {
+    logger.error(`Test email failed: ${err.message}`);
+    return next(new AppError(err.message || 'Failed to send test email.', 502));
   }
 };
 
@@ -151,10 +492,10 @@ exports.forgotPassword = async (req, res, next) => {
     await admin.save({ validateBeforeSave: false });
 
     // Build the full reset URL
-    const resetURL = `${req.protocol}://${req.get('host')}/admin-reset-password.html?token=${resetToken}`;
+    const resetURL = `${baseUrl(req)}/admin/reset-password?token=${resetToken}`;
 
     try {
-      if (process.env.EMAIL_HOST && process.env.EMAIL_USER) {
+      if (emailEnabled()) {
         await sendPasswordResetEmail({ name: admin.name, email: admin.email, resetURL });
       }
 
@@ -163,8 +504,11 @@ exports.forgotPassword = async (req, res, next) => {
         message: successMsg,
       };
 
-      // In development, expose the reset URL directly (no email configured)
-      if (process.env.NODE_ENV !== 'production') {
+      // Only in an explicit development environment do we expose the reset URL
+      // directly (no email configured). Fail-safe: if NODE_ENV is unset or
+      // anything other than 'development', the link is NEVER returned in the
+      // response — so a misconfigured deploy can't hand out password-reset links.
+      if (process.env.NODE_ENV === 'development') {
         responseData.devResetURL = resetURL;
       }
 
@@ -223,7 +567,23 @@ exports.resetPassword = async (req, res, next) => {
     await admin.save();
 
     logger.info(`Password reset successful for admin: ${admin.email}`);
-    sendTokenResponse(admin, 200, res);
+
+    /* A RESET LINK IS NOT THE SECOND STEP. It used to sign the admin straight
+       in, so anybody holding the admin's mailbox walked past two-step
+       verification. Every device is signed out; with the second step on, the
+       answer is a challenge, exactly as a sign-in. */
+    if (admin.twoFactor && admin.twoFactor.enabled) {
+      admin.sessions = [];
+      await admin.save({ validateBeforeSave: false });
+      return res.status(200).json({
+        status: '2fa_required',
+        message: 'Password changed. Enter the 6-digit code from your authenticator app to sign in.',
+        challenge: signChallenge(admin._id),
+      });
+    }
+    // A reset signs out every previously-active device; keep only this one.
+    const { sid } = await registerSession(admin, req, { reset: true });
+    sendTokenResponse(admin, sid, 200, res);
   } catch (err) {
     next(err);
   }

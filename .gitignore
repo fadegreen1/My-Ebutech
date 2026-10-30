@@ -14,6 +14,9 @@ npm-debug.log*
 # Uploaded files (user content, not source)
 uploads/
 
+# Applicant documents — sensitive identity data, NEVER commit
+secure-uploads/
+
 # OS/editor cruft
 .DS_Store
 .vscode/

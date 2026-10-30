@@ -1,0 +1,196 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+
+<%
+  // The form adapts to the section the client booked from (segment). Each
+  // segment gets its own heading, microcopy and property-type list.
+  //
+  // `propTypes` IS NOW A FALLBACK, NOT THE LIST. The real one comes from
+  // GET /api/property-types?segment=… and public/script.js replaces these
+  // options with it on load, carrying each type's id so the booking lands in
+  // the right cell of the price grid. These stay because a booking form must
+  // work when an endpoint does not (rule 6) — a client who cannot book is a
+  // worse outcome than a client who books without an estimate. The labels
+  // match the seeded types exactly, so the fallback path still resolves by
+  // name server-side. See utils/ensurePropertyTypes.js.
+  var segKey = (typeof segment !== 'undefined' && segment) ? segment : 'general';
+  var SEG = {
+    residential: {
+      badge: 'Home Service', eyebrow: 'HOME SERVICE REQUEST',
+      title: 'Book a service for your home.',
+      lead: "Tell us what you need and we'll send a verified professional to your home.",
+      addr: 'Home address (where the service is needed)',
+      propTypes: ['Home / House', 'Apartment / Flat', 'Duplex', 'Bungalow', 'Self-Contained', 'Estate Home', 'Other'],
+    },
+    commercial: {
+      badge: 'Commercial Service', eyebrow: 'COMMERCIAL SERVICE REQUEST',
+      title: 'Book a service for your business.',
+      lead: "Tell us what your premises need and we'll match you with the right professional.",
+      addr: 'Business address (where the service is needed)',
+      propTypes: ['Office', 'Shop / Store', 'Supermarket', 'Restaurant / Lounge', 'Hotel / Guest House', 'Warehouse', 'Filling Station', 'Other'],
+    },
+    institutions: {
+      badge: 'Institution Service', eyebrow: 'INSTITUTION SERVICE REQUEST',
+      title: 'Book a service for your facility.',
+      lead: "Tell us what your facility needs and we'll send a verified team.",
+      addr: 'Facility address (where the service is needed)',
+      propTypes: ['School', 'Church', 'Mosque', 'Hospital / Clinic', 'Estate / Facility', 'Government Building', 'Hall / Event Centre', 'Other'],
+    },
+    general: {
+      badge: '', eyebrow: 'BOOK A SERVICE',
+      title: 'Tell us what you need.',
+      lead: "Fill in a few details and we'll match you with a verified professional, usually within 24 hours.",
+      addr: 'Full Address (where the service is needed)',
+      propTypes: ['Home', 'Office', 'Shop', 'Hotel', 'Church', 'School', 'Factory', 'Estate', 'Other'],
+    },
+  };
+  var seg = SEG[segKey] || SEG.general;
+%>
+
+  <!-- ==================== PAGE HERO ==================== -->
+  <section class="page-hero">
+    <div class="container">
+      <span class="eyebrow"><%= seg.eyebrow %></span>
+      <h1><%= seg.title %></h1>
+      <p><%= seg.lead %></p>
+    </div>
+  </section>
+
+  <!-- ==================== BOOKING ==================== -->
+  <section class="cta-contact" id="contact">
+    <div class="container cta-contact-inner book-inner">
+      <!-- Left: reassurance + steps -->
+      <div class="cta-left book-aside">
+        <h2>Booking takes <span class="hero-accent">two minutes</span>.</h2>
+        <p>No back and forth. Share the job, and we handle the rest with a professional you can trust.</p>
+        <ul class="book-steps">
+          <li><span class="book-step-n">1</span><div><strong>Describe the job</strong><span>Pick a service and add your details.</span></div></li>
+          <li><span class="book-step-n">2</span><div><strong>We match you</strong><span>A verified pro suited to the task.</span></div></li>
+          <li><span class="book-step-n">3</span><div><strong>The work gets done</strong><span>Backed by our support from start to finish.</span></div></li>
+        </ul>
+        <div class="book-assure">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          Your details are secure and used only to process your request.
+        </div>
+      </div>
+
+      <!-- Right: request form (two steps; same field IDs the API expects) -->
+      <div class="contact-form-wrap" id="request-form">
+        <% if (seg.badge) { %><span class="book-segment-badge"><%= seg.badge %></span><% } %>
+        <input type="hidden" id="reqSegment" value="<%= segKey %>" />
+
+        <!-- Step progress -->
+        <div class="book-progress" id="bookProgress">
+          <span class="book-progress-step is-active" data-step="1"><b>1</b> Start Your Booking</span>
+          <span class="book-progress-line"></span>
+          <span class="book-progress-step" data-step="2"><b>2</b> Your Details</span>
+        </div>
+
+        <!-- STEP 1 — what & where -->
+        <div class="book-step" id="bookStep1">
+          <div class="contact-form-grid">
+            <select class="form-input full-span" id="reqCategory">
+              <option value="" disabled selected>Loading service categories…</option>
+            </select>
+            <select class="form-input full-span" id="reqService" disabled>
+              <option value="" disabled selected>Select a Service Category first</option>
+            </select>
+
+            <!-- ── ANYTHING ELSE IN THE SAME VISIT ──────────────────────────
+                 A homeowner wanting switches changed, sockets replaced AND the
+                 building rewired is describing ONE visit from ONE electrician,
+                 and the old form made them raise three bookings — which sends
+                 three workers to one house.
+
+                 The cap is the CATEGORY's, read off the catalogue rather than
+                 hardcoded: five for a trade, and ONE for Web Development,
+                 because a backend developer is not a frontend developer and
+                 bundling those would assign somebody work they cannot deliver.
+                 So this block hides itself entirely on a category of one.
+
+                 The select above stays the main service. These are the extras,
+                 and the hidden field is what posts — the same shape the apply
+                 form's trade tick-list uses, for the same reason: a checkbox
+                 group collapses under a serialiser that stores one value per
+                 name. ─────────────────────────────────────────────────── -->
+            <div class="full-span jw-hidden" id="reqExtrasWrap">
+              <label class="book-extras-label" id="reqExtrasLabel">Anything else in the same visit?</label>
+              <p class="book-extras-hint" id="reqExtrasHint">Optional. One professional, one visit.</p>
+              <div class="book-extras" id="reqExtras"></div>
+              <input type="hidden" id="reqExtrasValue" />
+            </div>
+
+            <select class="form-input" id="reqPropertyType" required>
+              <option value="" disabled selected>Property Type *</option>
+              <% seg.propTypes.forEach(function (pt) { %><option><%= pt %></option><% }); %>
+            </select>
+            <select class="form-input" id="reqState">
+              <option value="" disabled selected>State</option>
+            </select>
+            <input type="text" placeholder="<%= seg.addr %>" class="form-input full-span" id="reqAddress" />
+
+            <%#
+              WHAT WILL THIS COST — before anybody travels.
+
+              Every booking used to go out with no figure on it, so the client
+              decided to book blind and the first conversation on the doorstep
+              was about money.
+
+              The whole sentence is written server-side (utils/estimator.js →
+              estimateSentence) and deliberately says what the number is AND
+              what it is not, in one breath: those two facts arriving
+              separately is how an estimate becomes a grievance. No surface
+              composes its own.
+
+              Hidden until there is something to say, and it never blocks the
+              form — a failed estimate leaves the booking exactly as it was.
+            %>
+            <div class="full-span book-estimate jw-hidden" id="reqEstimate" aria-live="polite">
+              <span class="book-estimate-label">EBUTECH estimate</span>
+              <p class="book-estimate-body" id="reqEstimateBody"></p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary full-span form-submit" id="nextBtn">
+            Continue <span class="btn-arrow">→</span>
+          </button>
+        </div>
+
+        <!-- STEP 2 — your details -->
+        <div class="book-step" id="bookStep2" hidden>
+          <div class="contact-form-grid">
+            <input type="text" placeholder="Your Name" class="form-input" id="reqName" />
+            <input type="tel" placeholder="Phone Number" class="form-input" id="reqPhone" />
+            <input type="email" placeholder="Email Address" class="form-input full-span" id="reqEmail" />
+
+            <div class="form-field full-span">
+              <label class="form-field-label" for="reqDate">Preferred Service Date <span>(optional)</span></label>
+              <input type="date" class="form-input" id="reqDate" />
+            </div>
+
+            <textarea placeholder="Describe the service you need" class="form-input full-span form-textarea" id="reqMessage"></textarea>
+
+            <div class="form-field full-span">
+              <label class="form-field-label" for="reqAttachments">Upload Photos or Documents <span>(optional, up to 5 files, 8MB each)</span></label>
+              <input type="file" class="form-input form-file" id="reqAttachments" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" />
+            </div>
+
+            <label class="form-consent-row full-span" for="reqConsent">
+              <input type="checkbox" id="reqConsent" />
+              <span>I consent to be contacted by EBUTECH regarding this service request.</span>
+            </label>
+          </div>
+          <div class="book-step-actions">
+            <button type="button" class="btn btn-outline-dark" id="backBtn"><span class="btn-arrow" style="transform:rotate(180deg)">→</span> Back</button>
+            <button type="button" class="btn btn-primary form-submit" id="submitBtn">
+              Submit Request <span class="btn-arrow">→</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-success" id="formSuccess">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:6px"><polyline points="20 6 9 17 4 12"/></svg>Thank you! We'll be in touch shortly.
+        </div>
+      </div>
+    </div>
+  </section>
+
+<%- include('../partials/footer') %>

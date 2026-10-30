@@ -1,0 +1,219 @@
+<%- include('../partials/account-shell-head', { title, desc }) %>
+
+<!-- ==================== MY ACCOUNT ============================================
+     The customer's signed-in area, built on the shared portal design system so
+     it matches the mobile app and the worker portal rather than the marketing
+     site. Three tabs — Home, Bookings, Account — with detail views pushed on
+     top, exactly like the app.
+
+     This file is only the shell: every view is rendered by account-page.js from
+     the same /api/client endpoints the app uses. The httpOnly cjwt cookie
+     authenticates the same-origin requests; a missing or expired session
+     bounces to /login?next=/account. -->
+
+<!-- Icon sprite, referenced with <use> from markup and JS. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <g id="i-home"><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9.5" /></g>
+    <g id="i-jobs"><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /><path d="M3 12h18" /></g>
+    <g id="i-person"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" /></g>
+    <g id="i-sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" /></g>
+    <g id="i-moon"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></g>
+    <g id="i-camera"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5Z" /><circle cx="12" cy="13" r="3.5" /></g>
+    <g id="i-chev"><path d="m9 5 7 7-7 7" /></g>
+    <g id="i-panel"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9.5 4v16" /></g>
+    <g id="i-back"><path d="M20 12H5M11 6l-6 6 6 6" /></g>
+    <g id="i-arrow"><path d="M4 12h15M13 6l6 6-6 6" /></g>
+    <g id="i-star"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8Z" /></g>
+    <g id="i-check"><path d="m3 13 4 4 7-7" /><path d="m13 15 2 2 6-6" /></g>
+    <%# ONE tick, not the two `i-check` draws. That glyph is the read-receipt
+        mark in EBUCHAT and reads as "delivered and seen", which is not what a
+        finished job means. This is the completion mark. %>
+    <g id="i-tick"><path d="m4 12.5 5 5L20 6.5" /></g>
+    <g id="i-calendar"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></g>
+    <g id="i-mail"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 7 8.5 6 8.5-6" /></g>
+    <g id="i-phone"><path d="M6.5 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2L21 14.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4 5.2 2 2 0 0 1 6 3Z" /></g>
+    <g id="i-chat"><path d="M21 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.9-5.4A7.5 7.5 0 1 1 21 11.5Z" /></g>
+    <g id="i-doc"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></g>
+    <g id="i-logout"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 8 6 12l4 4M6 12h10" /></g>
+    <g id="i-shield"><path d="M12 3 5 6v6c0 4.2 2.9 7.9 7 9 4.1-1.1 7-4.8 7-9V6Z" /><path d="m9 12 2 2 4-4" /></g>
+    <g id="i-close"><path d="M6 6l12 12M18 6 6 18" /></g>
+    <g id="i-bell"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6.5-2 6.5h16S18 14 18 9Z" /><path d="M13.7 20a2 2 0 0 1-3.4 0" /></g>
+    <g id="i-pin"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z" /><circle cx="12" cy="10" r="2.6" /></g>
+    <g id="i-key"><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 8-8M17 6l2 2M14.5 8.5l2 2" /></g>
+    <g id="i-plus"><path d="M12 5v14M5 12h14" /></g>
+    <!-- The shop: the basket, one fewer, a padlock for the pay button, a parcel. -->
+    <g id="i-bag"><path d="M5 8h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></g>
+    <g id="i-minus"><path d="M5 12h14" /></g>
+    <g id="i-card"><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M3 10h18M7 15h3" /></g>
+    <g id="i-lock"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></g>
+    <g id="i-box"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" /><path d="M3 7.5 12 12l9-4.5M12 12v9" /></g>
+    <g id="i-trash"><path d="M4 7h16M10 11v6M14 11v6" /><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3" /></g>
+    <g id="i-copy"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h8" /></g>
+    <g id="i-gift"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M12 8v13" /><path d="M12 8S10.5 3.5 8 4.5 9.5 8 12 8Zm0 0s1.5-4.5 4-3.5S14.5 8 12 8Z" /></g>
+    <g id="i-receipt"><path d="M5 3v18l2.5-1.5L10 21l2-1.5L14 21l2.5-1.5L19 21V3Z" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></g>
+    <g id="i-repeat"><path d="M4 10V8a3 3 0 0 1 3-3h10l-2.5-2.5M20 14v2a3 3 0 0 1-3 3H7l2.5 2.5" /></g>
+    <g id="i-globe"><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z" /></g>
+    <!-- The price EBUTECH expected, on the booking before any bill exists. -->
+    <g id="i-tag"><path d="M11.5 3H20a1 1 0 0 1 1 1v8.5a1 1 0 0 1-.3.7l-8 8a1 1 0 0 1-1.4 0l-8-8a1 1 0 0 1 0-1.4l8-8a1 1 0 0 1 .7-.3Z" /><circle cx="16.5" cy="7.5" r="1.25" /></g>
+    <!-- "Something went wrong with this job" — quiet, and at the bottom. -->
+    <g id="i-flag"><path d="M5 21V4M5 4h11l-1.5 4L16 12H5" /></g>
+    <!-- ── CATEGORY GLYPHS ───────────────────────────────────────────────
+         catIcon() in account-page.js maps a category NAME to one of these, so
+         a category added in the admin panel gets a sensible glyph without a
+         release. The set matches the app's src/catalogue.ts one for one.
+
+         WHY THERE ARE SO MANY. Seven rules used to cover 23 live categories,
+         so most of them fell through to the same wrench and a column of
+         identical icons told a client nothing. Worse, the rules were ordered
+         broad-first: "Appliance Repair" matched /app/ and rendered a GLOBE.
+         One glyph per family, ordered most-specific-first, and
+         scripts/check-cat-icons.js fails on a repeat or a missing id. -->
+    <g id="i-search"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></g>
+    <g id="i-bolt"><path d="M13 2 4 14h6l-1 8 9-12h-6Z" /></g>
+    <g id="i-drop"><path d="M12 21c3.3 0 6-2.6 6-5.8C18 11 12 3 12 3S6 11 6 15.2C6 18.4 8.7 21 12 21Z" /></g>
+    <g id="i-spark"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" /></g>
+    <g id="i-brush"><path d="M14.5 5.5a4 4 0 0 0 5 5L15 15l-6 6-4-4 6-6Z" /></g>
+    <g id="i-snow"><path d="M12 2v20M4 7l16 10M20 7 4 17" /></g>
+    <g id="i-tools"><path d="M14.5 5.5a4 4 0 0 0 5 5L15 15l-6 6-4-4 6-6Z" /><path d="m5 5 3 3" /></g>
+    <g id="i-school"><path d="M12 4 2 9l10 5 10-5Z" /><path d="M6 11.5V17c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5" /></g>
+    <g id="i-cctv"><rect x="2" y="7" width="13" height="10" rx="2" /><path d="m22 8-7 4 7 4Z" /></g>
+    <g id="i-chip"><rect x="7" y="7" width="10" height="10" rx="1.5" /><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" /></g>
+    <g id="i-wrench"><path d="M20 5.5a5 5 0 0 1-6.6 6.6L6 19.5 4.5 18l7.4-7.4A5 5 0 0 1 18.5 4Z" /></g>
+    <g id="i-flask"><path d="M10 3v6L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9V3" /><path d="M9 3h6M7.5 14h9" /></g>
+    <g id="i-bed"><path d="M3 18v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8" /><path d="M3 14h18M3 18v2M21 18v2" /><circle cx="8" cy="11.5" r="1.6" /></g>
+    <g id="i-hammer"><path d="M14 4 9 9l2 2 5-5 3 3 2-2-6-6Z" /><path d="m10.5 10.5-7 7L5 19l7-7Z" /></g>
+    <g id="i-cog"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" /></g>
+    <g id="i-clock"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></g>
+    <g id="i-trend"><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></g>
+    <g id="i-flame"><path d="M12 21c3.9 0 6.5-2.6 6.5-6 0-4.5-4-6-4-10-3 1.5-4.5 4-4.5 6 0 1.5-1 1.5-1 0 0-1-.5-2-1.5-2.5C6 10 5.5 12 5.5 15c0 3.4 2.6 6 6.5 6Z" /></g>
+    <g id="i-boat"><path d="M3 17h18l-2.5 4H5.5Z" /><path d="M5.5 17 6 9h12l.5 8" /><path d="M12 9V4M12 4l5 3M12 4 7 7" /></g>
+    <g id="i-truck"><path d="M3 16V6h11v10" /><path d="M14 9h4l3 3.5V16h-7" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="18" r="2" /></g>
+    <g id="i-leaf"><path d="M4.5 19.5C3 15 5 7.5 12.5 5.5 17 4.3 20 4 20 4s.3 8-4 12c-3.5 3.3-9 3.5-11.5 3.5Z" /><path d="M4 20 14 10" /></g>
+    <g id="i-people"><circle cx="9" cy="8" r="3.2" /><path d="M2.5 20c0-3.3 3-5.5 6.5-5.5s6.5 2.2 6.5 5.5" /><path d="M16.5 6a3 3 0 0 1 0 6M18 14.5c2 .9 3.5 2.6 3.5 5" /></g>
+    <g id="i-building"><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M8 7h2M14 7h2M8 11h2M14 11h2M8 15h2M14 15h2M10 21v-3h4v3" /></g>
+    <g id="i-gauge"><path d="M3.5 17a9 9 0 1 1 17 0" /><path d="m12 13 4-4" /><circle cx="12" cy="17" r="1.6" /></g>
+    <g id="i-more"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></g>
+    <g id="i-wallet"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a1 1 0 0 1 1 1v2" /><rect x="3" y="8" width="18" height="11" rx="1.5" /><path d="M16 13.5h2" /></g>
+    <%# A REAL GEAR, with teeth. `i-cog` is a circle with eight straight rays —
+        which is a sun, and is why the Settings row did not read as settings.
+        It is not being fixed in place because it is also the glyph for the
+        Mechanical & Hydraulics and Generator service categories (see catIcon()
+        and scripts/check-cat-icons.js), so its shape is spoken for. %>
+    <g id="i-gear"><circle cx="12" cy="12" r="3.1" /><path d="M19.2 14.6a1.5 1.5 0 0 0 .3 1.66l.06.05a1.83 1.83 0 1 1-2.59 2.59l-.05-.06a1.5 1.5 0 0 0-1.66-.3 1.5 1.5 0 0 0-.91 1.38v.15a1.83 1.83 0 0 1-3.66 0v-.08a1.5 1.5 0 0 0-.98-1.37 1.5 1.5 0 0 0-1.66.3l-.05.06a1.83 1.83 0 1 1-2.59-2.59l.06-.05a1.5 1.5 0 0 0 .3-1.66 1.5 1.5 0 0 0-1.38-.91h-.15a1.83 1.83 0 0 1 0-3.66h.08a1.5 1.5 0 0 0 1.37-.98 1.5 1.5 0 0 0-.3-1.66l-.06-.05A1.83 1.83 0 1 1 8.2 4.83l.05.06a1.5 1.5 0 0 0 1.66.3h.07a1.5 1.5 0 0 0 .91-1.38v-.15a1.83 1.83 0 0 1 3.66 0v.08a1.5 1.5 0 0 0 .91 1.37 1.5 1.5 0 0 0 1.66-.3l.05-.06a1.83 1.83 0 1 1 2.59 2.59l-.06.05a1.5 1.5 0 0 0-.3 1.66v.07a1.5 1.5 0 0 0 1.38.91h.15a1.83 1.83 0 0 1 0 3.66h-.08a1.5 1.5 0 0 0-1.37.91z" /></g>
+    <g id="i-help"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7" /><path d="M12 17.3h.01" /></g>
+  </defs>
+</svg>
+
+<%# GUEST MODE (/shop for somebody not signed in, app.js): the shop and
+    nothing else of the account. No tabs and no bell are SENT, not just
+    hidden; the links the page needs come from siteConfig.LINKS (rule 1). %>
+<% var guest = typeof locals.guest !== 'undefined' && locals.guest === true; %>
+<div class="app<%= guest ? ' is-guest' : '' %>"<% if (guest) { %> data-guest="1"<% } %>
+  data-link-login="<%= LINKS.login %>" data-link-create="<%= LINKS.createAccount %>"
+  data-link-account="<%= LINKS.account %>" data-link-shop="<%= LINKS.shop %>" data-link-home="<%= LINKS.home %>">
+  <% if (!guest) { %>
+  <nav class="tabs" role="tablist" aria-label="Account sections">
+    <button class="rail-toggle" id="railBtn" type="button" aria-label="Collapse the menu" aria-expanded="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-panel" /></svg>
+    </button>
+    <button class="tab" role="tab" data-view="home" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-home" /></svg>
+      <span>Home</span>
+    </button>
+    <!-- CHAT IS SECOND, and it is the app's order — Home · Chat · Bookings ·
+         EBUPAY · Account. A reply waiting for you is the most time-sensitive
+         thing in the product: somebody is standing in your kitchen asking a
+         question. Bookings is third because it is where you go on purpose
+         rather than because you were pinged; money and identity end the row,
+         which is where every app people already use puts them.
+
+         The label reads "Chat", not "EBUCHAT". The screen still titles itself
+         EBUCHAT — that is its name — but a tab label is read at a glance in
+         ten-point caps, and five letters of brand there cost more than they
+         carry. -->
+    <button class="tab" role="tab" data-view="chats" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat" /></svg>
+      <span>Chat</span>
+      <span class="tab-badge" id="chatsBadge" hidden></span>
+    </button>
+    <button class="tab" role="tab" data-view="bookings" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-jobs" /></svg>
+      <span>Bookings</span>
+      <span class="tab-badge" id="bookingsBadge" hidden></span>
+    </button>
+    <button class="tab" role="tab" data-view="ebupay" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet" /></svg>
+      <span>EBUPAY</span>
+    </button>
+    <button class="tab" role="tab" data-view="account" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-person" /></svg>
+      <span>Account</span>
+    </button>
+  </nav>
+  <% } %>
+
+  <div class="shell">
+    <header class="topbar">
+      <a class="topbar-brand" href="/home" aria-label="EBUTECH home">
+        <img src="/images/logo36.png" alt="" />
+        <span class="topbar-word">EBUTECH</span>
+      </a>
+      <div class="topbar-actions">
+        <%# "Book a service" WAS HERE, and it is gone rather than moved: Home
+            carries the same control directly under the search field, where
+            somebody who came to book is already looking. Two buttons doing
+            one thing is not redundancy that costs nothing — the top bar is
+            the strip that follows you onto every screen in the account, so
+            this one repeated the offer while you were reading a receipt,
+            paying a bill or watching an electrician arrive, and it was the
+            widest thing on the bar while it did it.
+
+            The bell stays because it is the only way to reach notifications;
+            nothing else on any screen offers them. %>
+        <% if (guest) { %>
+        <%# The hrefs carry the page the guest is on, set by account-page.js. %>
+        <a class="topbar-link" id="guestSignIn" href="<%= LINKS.login %>">Sign in</a>
+        <a class="btn btn-auto topbar-join" id="guestJoin" href="<%= LINKS.createAccount %>">Create account</a>
+        <% } else { %>
+        <button class="icon-btn bell" id="bellBtn" type="button" aria-label="Notifications">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bell" /></svg>
+          <span class="bell-badge" id="bellBadge" hidden></span>
+        </button>
+        <% } %>
+        <%# The theme button is gone: the customer account is one designed dark
+            surface now (see the account gloss layer in portal.css), so there is
+            nothing for it to switch to. A control that does nothing is worse
+            than a missing one. The worker portal keeps its toggle. %>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="wrap" id="view" role="tabpanel">
+        <div class="skeleton skeleton-card"></div>
+        <div class="skeleton skeleton-card"></div>
+        <%# The store in plain HTML for a crawler that does not run scripts
+            (built and escaped in app.js storePage). The store replaces it. %>
+        <% if (locals.seo && locals.seo.html) { %><noscript><%- locals.seo.html %></noscript><% } %>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<!-- Drives the profile-photo picker from the Profile view. -->
+<!-- Any image: the page crops and re-encodes it as a JPEG before sending
+       (EbuPortal.shrinkAvatar), so an iPhone's HEIC arrives as one. -->
+  <input type="file" id="photoInput" accept="image/*" hidden />
+
+<!-- Shell behaviour shared with the worker portal: the collapsing rail, the
+     visual-viewport plumbing that keeps the keyboard off the composer, and the
+     pieces a conversation is drawn from. Must load first. -->
+<script src="/portal-chrome.js"></script>
+<!-- The service cap and the one-category rule, before the page that reads
+     them. One file, four pickers: see the header of basket.js. -->
+<script src="/basket.js"></script>
+<script src="/account-page.js"></script>
+
+<%- include('../partials/account-shell-foot') %>

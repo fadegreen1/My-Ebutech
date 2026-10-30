@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Worker portal – EBUTECH</title>
+  <!-- The tab icon. The marketing pages and the customer account had one; the
+       two portals and the admin login did not, so those tabs showed the
+       browser's blank default. Same asset as everywhere else. Root-relative,
+       because /worker/dashboard and /admin/dashboard sit a level deep. -->
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-round.png" />
+
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A0B0F" media="(prefers-color-scheme: dark)" />
+
+  <!-- Light, dark, or the phone's own setting, exactly as the app's worker
+       Settings offers. It was dark only because half the design's vocabulary
+       (raw white washes, one gold for type and fills alike, gold rules around
+       blocks) did not survive a light ground; those are tokens and corners
+       now, so both grounds hold. Set before first paint so navigating never
+       flashes the other theme.
+
+       `data-portal` is the OPT-IN to the Swiss layer in portal.css. The value
+       says which portal this is; setting it at all is what turns the design
+       on. -->
+  <script>
+    /* THE THEME, BEFORE FIRST PAINT: the same three choices and the same key
+       as the app (src/useTheme.tsx, ebutech_theme_v1). Light or dark when
+       somebody chose one; otherwise no attribute, and the device decides. */
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('ebutech_theme_v1') || 'system'; } catch (e) { /* private mode */ }
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    })();
+    document.documentElement.setAttribute('data-portal', 'worker');
+  </script>
+
+  <!-- Root-relative: this page is served from /worker/dashboard, so a relative
+       path would resolve to /worker/portal.css and 404. -->
+  <link rel="stylesheet" href="/portal.css" />
+</head>
+<body>
+  <!-- Icon sprite. Defined once, referenced with <use> from markup and JS. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="i-home"><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9.5" /></g>
+      <g id="i-jobs"><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /><path d="M3 12h18" /></g>
+      <g id="i-wallet"><path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2" /><rect x="3" y="7" width="18" height="12" rx="2" /><circle cx="16.5" cy="13" r="1.2" /></g>
+      <g id="i-person"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6" /></g>
+      <g id="i-camera"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5Z" /><circle cx="12" cy="13" r="3.5" /></g>
+      <g id="i-chev"><path d="m9 5 7 7-7 7" /></g>
+      <g id="i-arrow"><path d="M4 12h15M13 6l6 6-6 6" /></g>
+      <g id="i-panel"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9.5 4v16" /></g>
+      <g id="i-back"><path d="M20 12H5M11 6l-6 6 6 6" /></g>
+      <g id="i-star"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8Z" /></g>
+      <g id="i-check"><path d="m3 13 4 4 7-7" /><path d="m13 15 2 2 6-6" /></g>
+      <g id="i-calendar"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></g>
+      <g id="i-qr"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1" /></g>
+      <g id="i-id"><rect x="2.5" y="5" width="19" height="14" rx="2" /><circle cx="8.5" cy="11" r="2.3" /><path d="M4.8 16.4c.5-1.6 1.9-2.5 3.7-2.5s3.2.9 3.7 2.5M15 10h4M15 14h4" /></g>
+      <g id="i-mail"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 7 8.5 6 8.5-6" /></g>
+      <g id="i-phone"><path d="M6.5 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2L21 14.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4 5.2 2 2 0 0 1 6 3Z" /></g>
+      <g id="i-chat"><path d="M21 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.9-5.4A7.5 7.5 0 1 1 21 11.5Z" /></g>
+      <g id="i-doc"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></g>
+      <g id="i-logout"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 8 6 12l4 4M6 12h10" /></g>
+      <g id="i-shield"><path d="M12 3 5 6v6c0 4.2 2.9 7.9 7 9 4.1-1.1 7-4.8 7-9V6Z" /><path d="m9 12 2 2 4-4" /></g>
+      <g id="i-spark"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" /></g>
+      <g id="i-search"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></g>
+      <g id="i-close"><path d="M6 6l12 12M18 6 6 18" /></g>
+      <!-- Two sheets, one behind the other: the copy mark every OS uses, so
+           nobody has to be told what the button beside a booking code does. -->
+      <g id="i-copy"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h8" /></g>
+      <g id="i-bell"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6.5-2 6.5h16S18 14 18 9Z" /><path d="M13.7 20a2 2 0 0 1-3.4 0" /></g>
+      <g id="i-gear"><circle cx="12" cy="12" r="3.2" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 5 8.9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9.5a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9.5a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></g>
+      <g id="i-card"><rect x="2.5" y="5" width="19" height="14" rx="2" /><path d="M2.5 10h19" /></g>
+      <!-- Waiting on somebody else: the state a payment request sits in
+           while EBUTECH checks it or the client decides. -->
+      <g id="i-clock"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V12l3 2" /></g>
+      <g id="i-pin"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z" /><circle cx="12" cy="10" r="2.6" /></g>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <!-- On desktop this becomes the left rail; on mobile it's the bottom bar. -->
+    <nav class="tabs" role="tablist" aria-label="Worker portal sections">
+      <button class="rail-toggle" id="railBtn" type="button" aria-label="Collapse the menu" aria-expanded="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-panel" /></svg>
+      </button>
+      <button class="tab" role="tab" data-view="home" aria-selected="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-home" /></svg>
+        <span>Home</span>
+      </button>
+      <button class="tab" role="tab" data-view="jobs" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-jobs" /></svg>
+        <span>Jobs</span>
+      </button>
+      <button class="tab" role="tab" data-view="earnings" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet" /></svg>
+        <span>Earnings</span>
+      </button>
+      <!-- ACCOUNT IS NOT A TAB ANY MORE. It held this slot and it was the
+           screen a worker opened least; the bar should spend its quarters on
+           the places you WORK. It lives behind the worker's own portrait at
+           the top left now, which frees the slot for EBUCHAT — messages were
+           a screen reached from inside Jobs, so a client waiting on a reply
+           was two clicks away and borrowed the Jobs badge to say so. -->
+      <button class="tab" role="tab" data-view="chats" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chat" /></svg>
+        <span>EBUCHAT</span>
+        <span class="tab-badge" id="chatsBadge" hidden></span>
+      </button>
+    </nav>
+
+    <div class="shell">
+      <header class="topbar">
+        <!-- THE WORDMARK ALONE. The logo mark sat beside the word saying the
+             same thing twice, in a bar that is 44px tall and already carries a
+             bell. The word is the brand here; the mark is for the tab icon and
+             the app store, where there is no room for letters. -->
+        <!-- THE PORTRAIT IS THE DOOR TO THE ACCOUNT, and it is in the top bar
+             rather than on Home alone so that reaching your ID card from Jobs
+             does not mean going Home first. The dot on it is the drawer's
+             badge: anything waiting inside has no other way to announce
+             itself now that Account is not a tab. -->
+        <button class="wmast-portrait" id="drawerBtn" type="button"
+                aria-label="Your account" aria-haspopup="dialog" aria-expanded="false">
+          <span class="wmast-face" id="drawerFace"></span>
+          <span class="wmast-dot" id="drawerDot" hidden></span>
+        </button>
+        <div class="topbar-brand">
+          <span class="topbar-word">EBUTECH</span>
+        </div>
+        <div class="topbar-actions">
+          <!-- The notification feed. A bell rather than a tab: it is a place you
+               check, not a place you work, and the tab bar is already full. -->
+          <button class="icon-btn bell" id="bellBtn" type="button" aria-label="Notifications">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bell" /></svg>
+            <span class="bell-badge" id="bellBadge" hidden></span>
+          </button>
+        </div>
+      </header>
+
+      <main class="main">
+        <div class="wrap" id="view" role="tabpanel">
+          <div class="skeleton skeleton-card"></div>
+          <div class="skeleton skeleton-card"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- The account, as a side sheet. Hidden until the portrait is clicked.
+       It covers the tab bar and the rail deliberately: a drawer that leaves
+       the navigation showing reads as one that failed to open, and it leaves
+       two navigations on screen at once. -->
+  <div class="wdrawer" id="wdrawer" hidden>
+    <div class="wdrawer-scrim" id="wdrawerScrim"></div>
+    <aside class="wdrawer-panel" id="wdrawerPanel" role="dialog" aria-modal="true"
+           aria-label="Your account"></aside>
+  </div>
+
+  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+  <!-- Hidden input drives the profile-photo picker from the Account view. -->
+  <!-- Any image: the page crops and re-encodes it as a JPEG before sending
+       (EbuPortal.shrinkAvatar), so an iPhone's HEIC arrives as one. -->
+  <input type="file" id="photoInput" accept="image/*" hidden />
+
+  <!-- Shell behaviour shared with the worker portal: the collapsing rail, the
+       visual-viewport plumbing that keeps the keyboard off the composer, and the
+       pieces a conversation is drawn from. Must load first. -->
+  <script src="/portal-chrome.js"></script>
+  <script src="/worker-dashboard.js"></script>
+</body>
+</html>

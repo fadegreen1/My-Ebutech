@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title><%= title %></title>
+  <meta name="description" content="<%= desc %>" />
+  <!-- Sign-in, sign-up and the two code screens: never indexed. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <!-- The link preview: the same EBUTECH card as every page (siteConfig.shareTags). -->
+  <%- (typeof shareTags === 'function') ? shareTags(title, desc) : '' %>
+  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A0B0F" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-round.png" />
+
+  <!-- ==================== WHY THESE PAGES LEFT THE MARKETING SHELL ==========
+       Sign in used to be a white, rounded, shadowed card on the marketing
+       site's light grey, and it opened straight into a dark Swiss account.
+       So the product appeared to change identity at exactly the moment
+       somebody committed to it — the one screen a new client sees before they
+       have any reason to trust us, looking like a different company from the
+       one behind the password.
+
+       The app hit the same thing and answered it the same way: its auth
+       screens were the last of the old rounded system on the client side and
+       were rebuilt in the account's language. These follow.
+
+       They keep the site's own way back — the wordmark links to /home — but
+       they are the product, not the brochure. `data-portal="account"` is set
+       before first paint so there is no white flash on the way in. -->
+  <script>
+    /* THE THEME, BEFORE FIRST PAINT: the same three choices and the same key
+       as the app (src/useTheme.tsx, ebutech_theme_v1). Light or dark when
+       somebody chose one; otherwise no attribute, and the device decides. */
+    (function () {
+      var t = 'system';
+      try { t = localStorage.getItem('ebutech_theme_v1') || 'system'; } catch (e) { /* private mode */ }
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      else document.documentElement.removeAttribute('data-theme');
+    })();
+    document.documentElement.setAttribute('data-portal', 'account');
+
+    /* A GUEST HEADING FOR THE STORE, BEFORE ANYTHING IS DRAWN. /account is
+       gated on the server, which never sees the hash, so a signed-out visit to
+       /account#/store arrives here as /login?next=/account#/store. The store
+       is open to guests, so they go straight there; doing it in <head> means
+       the sign-in form is never painted on the way (client-auth.js did this
+       after the page had drawn, which showed sign-in for a moment). The page
+       is hidden while the browser leaves, in case it paints anyway. */
+    (function () {
+      if (location.pathname !== '<%= LINKS.login %>') return;
+      var next = null;
+      try { next = new URLSearchParams(location.search).get('next'); } catch (e) { return; }
+      if (next && next !== '<%= LINKS.account %>') return;
+      var h = location.hash;
+      if (!/^#\/(?:shop|store|cart|product\/[a-z0-9-]+)$/.test(h)) return;
+      document.documentElement.style.visibility = 'hidden';
+      var to = '<%= LINKS.shop %>' + (/^#\/(?:shop|store)$/.test(h) ? '' : h);
+      location.replace(to);
+    })();
+  </script>
+
+  <link rel="stylesheet" href="/portal.css" />
+</head>
+<body class="auth-body">
+  <header class="auth-bar">
+    <a class="auth-brand" href="/home" aria-label="EBUTECH home">
+      <img src="/icons/icon-192.png" alt="" width="30" height="30" />
+      <span class="auth-brand-word">EBUTECH</span>
+    </a>
+  </header>

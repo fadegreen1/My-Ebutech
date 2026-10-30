@@ -1,0 +1,84 @@
+<%- include('../partials/auth-shell-head', { title, desc }) %>
+
+  <!-- ==================== CREATE ACCOUNT ==================== -->
+  <section class="auth-section">
+    <div class="auth-wrap">
+      <div class="auth-card" id="createCard" data-link-account="<%= LINKS.account %>" data-link-shop="<%= LINKS.shop %>">
+        <div class="auth-head">
+          <h1 class="auth-title">Create your account</h1>
+          <p class="auth-lead">One account for booking, tracking, paying and the EBUTECH STORE, on the web and in the app.</p>
+          <%# What a new client gets, said once, before they fill anything in. %>
+          <ul class="auth-perks" aria-label="With an EBUTECH account">
+            <li><%- include('../partials/auth-icon', { name: 'shield' }) %><span>Verified professionals</span></li>
+            <li><%- include('../partials/auth-icon', { name: 'pin' }) %><span>Tracked to your door</span></li>
+            <li><%- include('../partials/auth-icon', { name: 'card' }) %><span>Paid securely</span></li>
+          </ul>
+        </div>
+
+        <p class="auth-alert" id="authAlert" role="alert" hidden></p>
+
+        <form class="auth-form" id="createForm" novalidate>
+          <%# YOUR REAL NAME. A bank transfer to EBUTECH is matched to the name
+              on the account (utils/payments/manual.js), and a professional
+              arriving at the door asks for it, so it is asked for here,
+              plainly, in four words of caption. %>
+          <label class="auth-field">
+            <span class="auth-label">Full name</span>
+            <span class="auth-box">
+              <%- include('../partials/auth-icon', { name: 'user' }) %>
+              <input type="text" id="createName" class="auth-input" autocomplete="name" autocapitalize="words"
+                     placeholder="e.g. Okafor Chief" maxlength="120" required />
+            </span>
+            <span class="auth-hint">Use your real name.</span>
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">Email</span>
+            <span class="auth-box">
+              <%- include('../partials/auth-icon', { name: 'mail' }) %>
+              <input type="email" id="createEmail" class="auth-input" autocomplete="email"
+                     inputmode="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" required />
+            </span>
+          </label>
+
+          <div class="auth-field">
+            <label class="auth-label" for="createPassword">Password</label>
+            <span class="auth-box auth-pw">
+              <%- include('../partials/auth-icon', { name: 'lock' }) %>
+              <input type="password" id="createPassword" class="auth-input" autocomplete="new-password"
+                     placeholder="At least 8 characters" required />
+              <button type="button" class="auth-pw-toggle" data-toggle="createPassword" aria-label="Show password" aria-pressed="false">
+                <span class="auth-eye-show"><%- include('../partials/auth-icon', { name: 'eye' }) %></span><span class="auth-eye-hide"><%- include('../partials/auth-icon', { name: 'eyeoff' }) %></span>
+              </button>
+            </span>
+            <span class="auth-hint auth-rule" id="createPwRule">Use 8 or more characters.</span>
+          </div>
+
+          <button type="submit" class="btn btn-primary auth-submit" id="createSubmit">Create account</button>
+        </form>
+
+        <% if (typeof googleEnabled === 'undefined' || googleEnabled) { %>
+        <%# "or" in space, not between two rules: no long lines (the owner's rule). %>
+        <p class="auth-or">or</p>
+
+        <button type="button" class="auth-google" id="googleBtn">
+          <%- include('../partials/google-mark') %>
+          <span>Continue with Google</span>
+        </button>
+        <% } %>
+
+        <p class="auth-fine">
+          By creating an account you agree to our
+          <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.
+        </p>
+
+        <p class="auth-switch">
+          Already have an account? <a href="/login" id="toLogin">Sign in</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <script src="/client-auth.js"></script>
+
+<%- include('../partials/auth-shell-foot') %>

@@ -1,0 +1,38 @@
+<%- include('../partials/head-nav', { title, desc, active, mode }) %>
+
+  <!-- ==================== PAGE HERO ==================== -->
+  <section class="page-hero">
+    <div class="container">
+      <span class="eyebrow">TRACK YOUR BOOKING</span>
+      <h1>Where's my request?</h1>
+      <p>Enter the booking reference from your confirmation email to see the latest status.</p>
+    </div>
+  </section>
+
+  <!-- ==================== TRACKER ==================== -->
+  <section class="track-section">
+    <div class="container track-narrow">
+      <form class="track-form" id="trackForm" novalidate>
+        <input
+          type="text"
+          id="trackInput"
+          class="form-input"
+          placeholder="e.g. EBU-K7M2QP"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Booking reference code"
+        />
+        <button type="submit" class="btn btn-primary" id="trackBtn">
+          Check status <span class="btn-arrow">→</span>
+        </button>
+      </form>
+      <p class="track-msg" id="trackMsg" role="status" aria-live="polite"></p>
+
+      <!-- Result -->
+      <div class="track-result" id="trackResult" hidden></div>
+    </div>
+  </section>
+
+  <script src="/track-page.js"></script>
+
+<%- include('../partials/footer') %>

@@ -1,0 +1,476 @@
+<%- include('../partials/head-nav', { title, desc, active }) %>
+
+  <!-- ==================== APPLICATION BAR ====================
+       The site nav, hero and footer are hidden on this page (body.focus-mode
+       in style.css). Seven steps of forms is a long stretch of attention; the
+       marketing chrome around it was competing for that attention and pushing
+       the first field below the fold. This bar is the whole of the interface
+       around the form: where you are, and the way out. -->
+  <header class="apply-bar" id="applyBar">
+    <div class="apply-bar-inner">
+      <a href="/join-workforce" class="apply-bar-exit" aria-label="Leave the application">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Leave</span>
+      </a>
+      <span class="apply-bar-title">
+        <img src="/images/logo36.png" alt="" class="apply-bar-mark" />
+        EBUTECH Application
+      </span>
+      <span class="apply-bar-step" id="wizCount">1<i>/</i>7</span>
+    </div>
+    <div class="wizard-progress"><div class="wizard-progress-bar" id="wizBar"></div></div>
+  </header>
+
+  <!-- ==================== WIZARD ==================== -->
+  <section class="wizard-wrap">
+    <div class="container jw-form-shell">
+
+      <div class="wizard-steplabel" id="wizLabel">Step 1 of 7 &middot; About you</div>
+
+      <!-- Restored-draft notice. Hidden until apply.js finds saved answers. -->
+      <div class="jw-draft" id="jwDraft" hidden>
+        <span id="jwDraftText">We brought back what you had filled in.</span>
+        <button type="button" class="jw-draft-clear" id="jwDraftClear">Start over</button>
+      </div>
+
+      <form id="jwForm" novalidate>
+        <div class="wizard-viewport" id="wizViewport">
+          <div class="wizard-track" id="wizTrack">
+
+            <!-- ══ STEP 1 · About you ══════════════════════════════════════
+                 This wizard was ELEVEN steps. Length is the single biggest
+                 cause of abandonment on a form like this, and several of those
+                 steps held three or four fields on one topic — a whole screen
+                 and two taps to answer "can you work weekends?".
+
+                 Seven steps now, grouped the way an applicant thinks about
+                 themselves rather than the way the database stores them: who
+                 you are, what you do, about you, your papers, your identity,
+                 who vouches for you, and what you are agreeing to. Nothing was
+                 dropped that anyone reads — see the notes on each step for
+                 what went and why. ══════════════════════════════════════ -->
+            <div class="wizard-step" data-step="About you">
+              <fieldset class="jw-section">
+                <legend>About you</legend>
+                <div class="jw-grid">
+                  <!-- autocomplete/inputmode throughout: on a phone these decide
+                       whether the keyboard that opens is the right one and
+                       whether the browser can fill the field at all. Typing a
+                       full application on an Android keyboard with no autofill
+                       is most of why people give up on long forms. -->
+                  <div class="form-field"><label>First Name <span class="req-star">*</span></label><input class="form-input" name="firstName" autocomplete="given-name" required maxlength="80" /></div>
+                  <div class="form-field"><label>Last Name <span class="req-star">*</span></label><input class="form-input" name="lastName" autocomplete="family-name" required maxlength="80" /></div>
+                  <div class="form-field"><label>Middle Name</label><input class="form-input" name="middleName" autocomplete="additional-name" maxlength="80" /></div>
+                  <div class="form-field"><label>Date of Birth <span class="req-star">*</span></label><input class="form-input" type="date" name="dateOfBirth" id="jwDob" autocomplete="bday" required /></div>
+                  <div class="form-field"><label>Age</label><input class="form-input" id="jwAge" readonly placeholder="&mdash;" /></div>
+                  <div class="form-field"><label>Gender <span class="req-star">*</span></label>
+                    <select class="form-input" name="gender" required>
+                      <option value="" disabled selected>Select</option>
+                      <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
+                    </select>
+                  </div>
+                  <div class="form-field"><label>Nationality</label><input class="form-input" name="nationality" value="Nigerian" maxlength="60" /></div>
+                  <!-- State of origin and state of residence are routinely
+                       different in Nigeria, and a personnel record carries
+                       both. Only residence is required — it is the one that
+                       decides which jobs you can be sent. -->
+                  <div class="form-field"><label>State of Origin</label>
+                    <select class="form-input" name="stateOfOrigin" id="jwStateOrigin"><option value="" selected>Select state</option></select>
+                  </div>
+                  <div class="form-field"><label>State of Residence <span class="req-star">*</span></label>
+                    <select class="form-input" name="stateOfResidence" id="jwState" required><option value="" disabled selected>Select state</option></select>
+                  </div>
+                  <div class="form-field"><label>Local Government Area (LGA)</label><input class="form-input" name="lga" maxlength="100" /></div>
+                  <div class="form-field jw-span-2"><label>Residential Address <span class="req-star">*</span></label><input class="form-input" name="residentialAddress" autocomplete="street-address" required maxlength="300" /></div>
+                  <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" autocomplete="tel" name="phone" required maxlength="30" /></div>
+                  <div class="form-field"><label>Alternative Phone</label><input class="form-input" type="tel" inputmode="tel" name="altPhone" maxlength="30" /></div>
+                  <!-- Every reply about this application goes to this address
+                       and nowhere else. A typo here means the applicant never
+                       hears back and we have no way to reach them, so the
+                       common domain slips get caught below the field. -->
+                  <div class="form-field jw-span-2"><label>Email Address <span class="req-star">*</span></label>
+                    <input class="form-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" name="email" id="jwEmail" required maxlength="120" />
+                    <p class="jw-fix jw-hidden" id="jwEmailFix">
+                      Did you mean <button type="button" class="jw-fix-btn" id="jwEmailFixBtn"></button>?
+                    </p>
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+
+            <!-- ══ STEP 2 · Your work ══════════════════════════
+                 What used to be three separate steps — Professional,
+                 Availability, and half of Screening — on one screen, because
+                 they are one question: what do you do, and when and where can
+                 you do it?
+
+                 Three questions here are NEW, and each replaces something that
+                 was previously found out in an interview or, worse, after
+                 hiring: which areas you can work in (EBUTECH dispatches by
+                 location and only knew where you lived), how you travel, and
+                 whether you have a smartphone — the whole job lifecycle runs
+                 in the app, so "no" ends the application, and it should end it
+                 here rather than three weeks in. ══════════════════ -->
+            <div class="wizard-step" data-step="Your work">
+              <fieldset class="jw-section">
+                <legend>Your work</legend>
+                <div class="jw-grid">
+                  <div class="form-field"><label>Profession <span class="req-star">*</span></label>
+                    <select class="form-input" name="profession" id="jwProfession" required>
+                      <!-- Filled from GET /api/professions?forApplication=1.
+                           This used to be thirty hardcoded <option>s that had to
+                           be edited and redeployed every time EBUTECH started
+                           hiring for something new — which is why adding Web
+                           Development to the catalogue left nobody able to apply
+                           to build it. The list is admin-managed now. -->
+                      <option value="" disabled selected>Loading professions…</option>
+                    </select>
+                  </div>
+                  <div class="form-field jw-hidden" id="jwOtherWrap"><label>Please specify your profession <span class="req-star">*</span></label><input class="form-input" name="otherProfession" maxlength="100" /></div>
+
+                  <!-- ── WHAT ELSE THEY CAN DO ────────────────────────────
+                       One person, one record. A CCTV technician who is also a
+                       plumber used to have two ways to say so: submit twice, or
+                       not say it. Both are wrong — the second loses half of what
+                       EBUTECH could send them to, and the first puts one person
+                       on the books as two.
+
+                       Optional, and deliberately below the major: the matcher
+                       searches the major profession first and only falls back to
+                       these, so ticking six boxes does not put anybody ahead of
+                       a specialist. The checkboxes carry no `name`; the hidden
+                       field below is what posts and what the draft saves.
+                       ──────────────────────────────────────────────────── -->
+                  <div class="form-field jw-span-2" id="jwSubProfsWrap" hidden>
+                    <label>What else can you do?</label>
+                    <p class="jw-hint">Optional. Tick any other trade you are competent in — we will only send you these jobs when no specialist is free.</p>
+                    <div class="jw-subprofs" id="jwSubProfs"></div>
+                    <input type="hidden" name="subProfessions" id="jwSubProfsValue" />
+                  </div>
+                  <div class="form-field"><label>Years of Experience</label><input class="form-input" type="number" inputmode="numeric" name="yearsOfExperience" min="0" max="70" /></div>
+                  <div class="form-field"><label>Employment Status</label>
+                    <select class="form-input" name="employmentStatus">
+                      <option value="" disabled selected>Select</option>
+                      <option>Self-employed</option><option>Freelancer</option><option>Company Employee</option><option>Unemployed</option>
+                    </select>
+                  </div>
+                  <div class="form-field"><label>Availability</label>
+                    <select class="form-input" name="availability"><option value="" disabled selected>Select</option><option>Full Time</option><option>Part Time</option><option>Contract</option></select>
+                  </div>
+                  <div class="form-field"><label>Can you work weekends?</label>
+                    <select class="form-input" name="canWorkWeekends"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+
+                  <!-- ── THE FOUR SITE QUESTIONS ──────────────────────────
+                       Only asked of somebody who has to physically arrive.
+                       A Full Stack Developer was made to name the towns they
+                       could reach and how they travelled there, both required,
+                       with no true answer available: the form was shaped like
+                       a site trade and every profession that is not one had to
+                       invent something or give up. `data-need="site"` is what
+                       apply.js hides when the chosen profession is remote; the
+                       `required` attribute is added and removed with it, so a
+                       hidden field can never block Next. ─────────────────── -->
+                  <div class="form-field jw-span-2" data-need="site"><label>Areas you can work in <span class="req-star">*</span></label>
+                    <input class="form-input" name="serviceAreas" id="jwAreas" required maxlength="300" placeholder="e.g. Port Harcourt, Obio-Akpor, Eleme" />
+                    <p class="jw-hint">Towns or LGAs you can reach for a job. We assign by location.</p>
+                  </div>
+                  <div class="form-field" data-need="site"><label>How do you travel to jobs? <span class="req-star">*</span></label>
+                    <select class="form-input" name="transport" required>
+                      <option value="" disabled selected>Select</option>
+                      <option>Own car</option><option>Motorcycle</option><option>Public transport</option><option>On foot</option>
+                    </select>
+                  </div>
+                  <div class="form-field"><label>Do you have a smartphone? <span class="req-star">*</span></label>
+                    <select class="form-input" name="hasSmartphone" id="jwSmartphone" required>
+                      <option value="" disabled selected>Select</option><option>Yes</option><option>No</option>
+                    </select>
+                    <p class="jw-hint">Jobs are accepted and completed in the EBUTECH app.</p>
+                  </div>
+                  <div class="form-field jw-span-2 jw-hidden" id="jwSmartphoneWarn">
+                    <p class="jw-warn">EBUTECH professionals accept jobs, confirm arrival and close them out in the app, so a smartphone is needed for the work. You are very welcome to apply again once you have one.</p>
+                  </div>
+
+                  <div class="form-field" data-need="site"><label>Willing to travel for jobs?</label>
+                    <select class="form-input" name="willingToTravel"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <!-- KEPT FOR REMOTE, RE-WORDED. "Own the tools for your
+                       profession?" reads as a trade question, but the answer
+                       matters just as much for software: a developer with no
+                       working computer cannot take a job either. apply.js
+                       swaps the label rather than hiding the field. -->
+                  <div class="form-field"><label id="jwToolsLabel">Own the tools for your profession?</label>
+                    <select class="form-input" name="ownsTools" id="jwOwnsTools"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <div class="form-field jw-span-2 jw-hidden" id="jwToolsWrap"><label id="jwToolsDescLabel">Describe your tools</label><input class="form-input" name="toolsDescription" maxlength="1000" /></div>
+
+                  <!-- ── WHERE THE WORK IS THE PORTFOLIO ──────────────────
+                       A developer or a designer judged on a CV alone is one
+                       nobody can judge, and this form had nowhere to put a
+                       GitHub link — so the single most useful thing about a
+                       software applicant was the one thing they could not
+                       send. Shown only where the profession says so. ─────── -->
+                  <div class="form-field jw-span-2 jw-hidden" data-need="portfolio">
+                    <label>Portfolio, GitHub or Behance link <span class="req-star">*</span></label>
+                    <input class="form-input" type="url" inputmode="url" autocapitalize="off" spellcheck="false"
+                           name="portfolioUrl" id="jwPortfolio" maxlength="300" placeholder="https://github.com/yourname" />
+                    <p class="jw-hint">Live work counts for more than a CV here. A repository, a site you built, or a design profile.</p>
+                  </div>
+
+                  <div class="form-field"><label>Expected Monthly Income (&#8358;)</label><input class="form-input" name="expectedMonthlyIncome" inputmode="numeric" maxlength="60" placeholder="e.g. 150,000" /></div>
+                </div>
+              </fieldset>
+            </div>
+
+            <!-- ══ STEP 3 · Your experience ══════════════════════
+                 There were FOUR free-text essays here, 2,000 characters each —
+                 eight thousand characters of typing on a phone keyboard, at the
+                 exact point in a long form where people give up. Two survive.
+
+                 "Describe a difficult project" and "what makes you different"
+                 are interview questions: worth asking a person, out loud, once
+                 they are worth an interview. Nobody was reading four essays
+                 from every applicant. Both fields stay on the model, so
+                 applications submitted before this still render in full on the
+                 record.
+
+                 The background questions moved up here — they are about a
+                 person's history, same as the rest of the step. "Ever worked
+                 for another engineering company" went: it asks nothing
+                 meaningful of a cleaner or a driver, and no decision has ever
+                 turned on the answer. ══════════════════════════ -->
+            <div class="wizard-step" data-step="Your experience">
+              <fieldset class="jw-section">
+                <legend>Your experience</legend>
+                <div class="jw-grid">
+                  <div class="form-field jw-span-2"><label>Why do you want to work with EBUTECH?</label><textarea class="form-input form-textarea" name="whyJoin" maxlength="2000"></textarea></div>
+                  <div class="form-field jw-span-2"><label>Describe your previous experience.</label><textarea class="form-input form-textarea" name="previousExperience" maxlength="2000"></textarea></div>
+                  <div class="form-field"><label>Worked directly with customers before?</label>
+                    <select class="form-input" name="workedWithCustomers"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <!-- REQUIRED, and it was not. EBUTECH sends people into
+                       strangers' homes; this is the one screening question the
+                       whole verification exists around, and an applicant could
+                       walk past it without answering. A "Yes" is not an
+                       automatic refusal — it is a conversation — but an
+                       unanswered one is an application nobody can assess. -->
+                  <div class="form-field"><label>Ever been convicted of fraud or theft? <span class="req-star">*</span></label>
+                    <select class="form-input" name="bgConviction" required><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                  <div class="form-field jw-span-2"><label>Can we contact your previous employer?</label>
+                    <select class="form-input" name="bgContactEmployer"><option value="" disabled selected>Select</option><option>Yes</option><option>No</option></select>
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+
+            <!-- ══ STEP 4 · Your documents ═══════════════════════
+                 THE STEP THAT WAS QUIETLY TURNING PEOPLE AWAY.
+
+                 A CV was required of everybody. A cleaner, a gardener, a
+                 security guard or a driver with twenty years of work behind
+                 them very often has no CV, no computer and no way to make one
+                 — and this is a hard wall, at step four, in exactly the
+                 professions EBUTECH needs volume in. Their guarantor, their
+                 references and their years of experience say more than a CV
+                 would. It is required where a CV is genuinely how the work is
+                 judged, and offered everywhere else.
+
+                 COREN regulates ENGINEERS. Putting "COREN Registration" in
+                 front of a cleaner, a driver or a web developer is not a
+                 neutral extra field: it reads as a bar they do not clear.
+
+                 And nobody was ever asked for a driving licence, including
+                 the Drivers.
+
+                 Every row here is now driven by the chosen profession, and
+                 the LABELS say which is which. "Professional / Trade
+                 Certificate(s)" carried no marker at all, so an applicant
+                 could not tell it was optional and went looking for one they
+                 did not need. ══════════════════════════════════════════ -->
+            <div class="wizard-step" data-step="Your documents">
+              <fieldset class="jw-section">
+                <legend>Your documents</legend>
+                <p class="jw-note">PDF, DOC, DOCX, JPG or PNG. Up to 6MB each &mdash; photos are compressed automatically, so a picture off your phone is fine.</p>
+                <p class="jw-note jw-hidden" id="jwDocsNone">Nothing here is required for this profession. Anything you do have is worth adding, and you can send more later.</p>
+                <div class="jw-grid">
+                  <div class="form-field jw-span-2" data-need="cv">
+                    <label>CV / Resume <span class="req-star">*</span> <span class="jw-opt" data-need-opt>(optional)</span></label>
+                    <input class="form-input form-file" type="file" name="cv" id="jwCv" accept=".pdf,.doc,.docx" required />
+                    <p class="jw-hint jw-hidden" data-need-hint>No CV? Leave it. Your guarantor, your references and your experience are what we go on.</p>
+                  </div>
+                  <div class="form-field jw-span-2" data-need="certificate">
+                    <label>Professional / Trade Certificate(s) <span class="req-star">*</span> <span class="jw-opt" data-need-opt>(optional)</span></label>
+                    <input class="form-input form-file" type="file" name="certificates" multiple accept=".pdf,.doc,.docx,image/*" />
+                  </div>
+                  <div class="form-field jw-hidden" data-need="driversLicence">
+                    <label>Driver's Licence <span class="req-star">*</span></label>
+                    <input class="form-input form-file" type="file" name="driversLicence" accept=".pdf,image/*" />
+                    <p class="jw-hint">Current and valid. We check the expiry date.</p>
+                  </div>
+                  <div class="form-field jw-hidden" data-need="licence"><label>Engineering License <span class="req-star">*</span> <span class="jw-opt" data-need-opt>(if you have one)</span></label><input class="form-input form-file" type="file" name="engineeringLicense" accept=".pdf,image/*" /></div>
+                  <div class="form-field jw-hidden" data-need="licence"><label>COREN Registration <span class="jw-opt">(recommended)</span></label><input class="form-input form-file" type="file" name="corenRegistration" accept=".pdf,image/*" /></div>
+                </div>
+              </fieldset>
+            </div>
+
+            <!-- ══ STEP 5 · Identity ═════════════════════════════ -->
+            <div class="wizard-step" data-step="Identity">
+              <fieldset class="jw-section">
+                <legend>Identity Verification</legend>
+                <p class="jw-note">Because EBUTECH professionals work inside clients' homes and businesses, we verify every applicant's identity to protect both our customers and our professionals. Your documents are stored securely and accessed only by authorized staff.</p>
+                <div class="jw-grid">
+                  <div class="form-field"><label>Government-issued ID Type <span class="req-star">*</span></label>
+                    <select class="form-input" name="idType" required>
+                      <option value="" disabled selected>Select</option>
+                      <option>NIN Slip</option><option>National ID Card</option><option>Driver's License</option>
+                      <option>International Passport</option><option>Voter's Card</option>
+                    </select>
+                  </div>
+                  <div class="form-field"><label>ID Number <span class="jw-opt">(encrypted)</span></label><input class="form-input" name="idNumber" maxlength="60" autocomplete="off" /></div>
+                  <div class="form-field jw-span-2"><label>Upload Government-issued ID <span class="req-star">*</span></label><input class="form-input form-file" type="file" name="governmentId" accept=".pdf,image/*" required /></div>
+                  <div class="form-field jw-span-2"><label>Proof of Address <span class="req-star">*</span> <span class="jw-opt">(utility bill within 3 months, bank statement, or tenancy agreement)</span></label><input class="form-input form-file" type="file" name="proofOfAddress" accept=".pdf,image/*" required /></div>
+                </div>
+                <div class="jw-selfie" id="jwSelfie">
+                  <div class="jw-selfie-label">Photo of you <span class="req-star">*</span></div>
+                  <p class="jw-note">So we can confirm it matches your ID. Take one now with your camera, or upload a recent photo.</p>
+                  <div class="jw-selfie-stage">
+                    <video id="jwVideo" autoplay playsinline muted class="jw-selfie-media"></video>
+                    <canvas id="jwCanvas" class="jw-selfie-media jw-hidden"></canvas>
+                    <img id="jwSelfiePreview" class="jw-selfie-media jw-hidden" alt="Your photo" />
+                  </div>
+                  <div class="jw-selfie-actions">
+                    <button type="button" class="btn btn-outline" id="jwStartCam">Use camera</button>
+                    <button type="button" class="btn btn-primary jw-hidden" id="jwCapture">Capture</button>
+                    <button type="button" class="btn btn-outline jw-hidden" id="jwRetake">Retake</button>
+                    <!--
+                      THE WAY OUT, and it is not optional garnish.
+
+                      This step used to accept a live camera capture and nothing
+                      else. getUserMedia is unavailable or blocked in every
+                      in-app browser (WhatsApp, Facebook, Instagram — where most
+                      of this form's traffic arrives from), on any non-HTTPS
+                      origin, on a desktop with no webcam, and permanently for
+                      anyone who once tapped Deny. In all of those the capture
+                      never happened, so Next and Submit stayed locked with no
+                      route past step 7. The application could not be finished
+                      at all, which is exactly what applicants were reporting.
+
+                      `capture="user"` still opens the camera directly on a
+                      phone; on anything else it is an ordinary file picker.
+                    -->
+                    <!-- Input BEFORE the label so the CSS focus ring
+                         (`:focus-visible + .btn`) can reach it: the input is
+                         invisible, so the ring has to land on the label that
+                         stands in for it. -->
+                    <input type="file" id="jwSelfieFile" accept="image/*" capture="user"
+                           class="jw-visually-hidden" />
+                    <label class="btn btn-outline" for="jwSelfieFile" id="jwSelfieUploadBtn">
+                      Upload a photo
+                    </label>
+                  </div>
+                  <p class="jw-selfie-status" id="jwSelfieStatus">Take a photo, or upload one.</p>
+                </div>
+              </fieldset>
+            </div>
+
+            <!-- ══ STEP 6 · People who can vouch for you ═════════
+                 Three consecutive steps — Emergency Contact, References,
+                 Guarantor — asking the same kind of question about the same
+                 kind of person. One step now.
+
+                 The guarantor and the emergency contact are REQUIRED here, and
+                 they were both entirely optional before. EBUTECH sends
+                 verified people into strangers' homes and businesses: a
+                 guarantor is the accountability behind that, and an emergency
+                 contact is who we ring if something happens to a professional
+                 on a job. Neither is paperwork — an application with both
+                 blank was an application we could not act on, and we were
+                 accepting them anyway. ═══════════════════════════ -->
+            <div class="wizard-step" data-step="People who can vouch for you">
+              <fieldset class="jw-section">
+                <legend>People who can vouch for you</legend>
+
+                <div class="jw-subhead">Guarantor <span class="req-star">*</span></div>
+                <p class="jw-note">Your guarantor stands behind you when we send you into a client's home or business. Someone established who has known you a while &mdash; not a parent or sibling.</p>
+                <div class="jw-grid">
+                  <div class="form-field"><label>Full Name <span class="req-star">*</span></label><input class="form-input" name="guarantorName" required maxlength="120" /></div>
+                  <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" name="guarantorPhone" required maxlength="30" /></div>
+                  <div class="form-field"><label>Relationship <span class="req-star">*</span></label><input class="form-input" name="guarantorRelationship" required maxlength="80" /></div>
+                  <div class="form-field"><label>Occupation</label><input class="form-input" name="guarantorOccupation" maxlength="100" /></div>
+                  <div class="form-field jw-span-2"><label>Residential Address</label><input class="form-input" name="guarantorAddress" maxlength="300" /></div>
+                  <div class="form-field jw-span-2"><label>Means of Identification <span class="jw-opt">(optional upload)</span></label><input class="form-input form-file" type="file" name="guarantorId" accept=".pdf,image/*" /></div>
+                </div>
+
+                <div class="jw-subhead">Emergency contact <span class="req-star">*</span></div>
+                <p class="jw-note">Who we call if something happens to you on a job.</p>
+                <div class="jw-grid">
+                  <div class="form-field"><label>Full Name <span class="req-star">*</span></label><input class="form-input" name="emergencyName" required maxlength="120" /></div>
+                  <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" name="emergencyPhone" required maxlength="30" /></div>
+                  <div class="form-field"><label>Relationship</label><input class="form-input" name="emergencyRelationship" maxlength="80" /></div>
+                  <div class="form-field"><label>Address</label><input class="form-input" name="emergencyAddress" maxlength="300" /></div>
+                </div>
+
+                <div class="jw-subhead">References <span class="jw-opt">(optional)</span></div>
+                <p class="jw-note">People who have seen your work. One is plenty.</p>
+                <div class="jw-grid">
+                  <div class="form-field"><label>Name</label><input class="form-input" name="ref1Name" maxlength="120" /></div>
+                  <div class="form-field"><label>Phone</label><input class="form-input" type="tel" inputmode="tel" name="ref1Phone" maxlength="30" /></div>
+                  <div class="form-field"><label>Relationship</label><input class="form-input" name="ref1Relationship" maxlength="80" /></div>
+                  <div class="form-field"><label>Occupation</label><input class="form-input" name="ref1Occupation" maxlength="100" /></div>
+                </div>
+                <details class="jw-more">
+                  <summary>Add a second reference</summary>
+                  <div class="jw-grid">
+                    <div class="form-field"><label>Name</label><input class="form-input" name="ref2Name" maxlength="120" /></div>
+                    <div class="form-field"><label>Phone</label><input class="form-input" type="tel" inputmode="tel" name="ref2Phone" maxlength="30" /></div>
+                    <div class="form-field"><label>Relationship</label><input class="form-input" name="ref2Relationship" maxlength="80" /></div>
+                    <div class="form-field"><label>Occupation</label><input class="form-input" name="ref2Occupation" maxlength="100" /></div>
+                  </div>
+                </details>
+              </fieldset>
+            </div>
+
+            <!-- ══ STEP 7 · Declarations ═════════════════════════ -->
+            <div class="wizard-step" data-step="Declarations">
+              <fieldset class="jw-section">
+                <legend>Declarations</legend>
+                <label class="form-consent-row" for="jwCertify">
+                  <input type="checkbox" id="jwCertify" name="certifyTrue" />
+                  <span>I certify that all information provided is true and understand that false information may result in rejection or termination.</span>
+                </label>
+                <label class="form-consent-row" for="jwConsent">
+                  <input type="checkbox" id="jwConsent" name="consentNDPA" />
+                  <span>I consent to EBUTECH securely processing my personal information solely for recruitment, identity verification, and employment purposes in accordance with the Nigeria Data Protection Act (NDPA).</span>
+                </label>
+                <p class="jw-note">Before you apply, please read the <a href="/worker-agreement" target="_blank" rel="noopener">Worker Agreement</a> — it explains how the worker system works and what's expected of every EBUTECH professional. When you submit, we'll review your application and contact you by email at every stage.</p>
+              </fieldset>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Wizard navigation -->
+        <div class="wizard-nav">
+          <button type="button" class="btn btn-outline" id="wizBack">&larr; Back</button>
+          <div class="wizard-nav-msg" id="wizMsg"></div>
+          <button type="button" class="btn btn-primary" id="wizNext">Next &rarr;</button>
+          <button type="button" class="btn btn-primary jw-submit" id="jwSubmit" style="display:none;">Submit Application <span class="btn-arrow">&rarr;</span></button>
+        </div>
+
+        <div class="form-success jw-msg" id="jwMsg"></div>
+      </form>
+
+      <!-- The site footer is hidden here, so the two things an applicant may
+           actually need mid-form live at the end of it. -->
+      <p class="apply-foot">
+        Your information is encrypted and used only to verify you and process this application.
+        <a href="/privacy" target="_blank" rel="noopener">Privacy</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="/contact" target="_blank" rel="noopener">Need help?</a>
+      </p>
+    </div>
+  </section>
+
+  <script src="/apply.js"></script>
+<%- include('../partials/footer') %>

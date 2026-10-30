@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow, noarchive" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-round.png" />
+<title><%= w.workerNumber || 'Worker' %> — <%= fullName %> — EBUTECH</title>
+<style>
+  /* Everything inline: a personnel file that only renders while logged into
+     the admin panel is not a file. Same rules as the application record. */
+  :root{
+    --ink:#14161a; --soft:#5b6068; --faint:#8b9099;
+    --line:#e2e4e8; --rule:#14161a; --gold:#B8912C; --wash:#faf9f6;
+    --bad:#a6262b; --good:#1f7a3d;
+  }
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0; background:#f2f2f0; color:var(--ink);
+    font:14px/1.55 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .bar{
+    position:sticky; top:0; z-index:5; background:#14161a; color:#fff;
+    display:flex; align-items:center; gap:10px; padding:11px 20px; flex-wrap:wrap;
+  }
+  .bar b{ font-size:13.5px; font-weight:700; letter-spacing:.4px; }
+  .bar .sp{ flex:1; }
+  .bar button, .bar a{
+    font:600 13px/1 inherit; color:#14161a; background:#fff; border:0;
+    padding:9px 15px; border-radius:6px; cursor:pointer; text-decoration:none;
+  }
+  .bar .ghost{ background:transparent; color:#fff; border:1px solid rgba(255,255,255,.35); }
+  .bar .warn{ background:#3a2f14; color:#f3d98a; border:1px solid #6b5620; }
+
+  .sheet{
+    max-width:820px; margin:22px auto 40px; background:#fff; padding:38px 44px 44px;
+    box-shadow:0 1px 3px rgba(0,0,0,.10);
+  }
+  .head{ display:flex; align-items:flex-start; gap:20px; border-bottom:2px solid var(--rule); padding-bottom:16px; }
+  .head .who{ flex:1; min-width:0; }
+  .brand{ display:flex; align-items:center; gap:9px; margin-bottom:12px; }
+  .brand img{ width:26px; height:26px; object-fit:contain; }
+  .brand span{ font-weight:800; font-size:15px; letter-spacing:.4px; }
+  .brand em{ font-style:normal; color:var(--faint); font-size:11.5px; font-weight:600; }
+  h1{ margin:0 0 3px; font-size:23px; font-weight:800; letter-spacing:-.4px; }
+  .sub{ font-size:13px; color:var(--soft); }
+  .photo, .photo-none{ width:104px; height:130px; flex:none; border:1px solid var(--line); background:var(--wash); }
+  .photo{ object-fit:cover; }
+  .photo-none{ display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; color:var(--faint); }
+
+  .refbar{ display:flex; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-bottom:4px; }
+  .refbar div{ padding:11px 18px 11px 0; margin-right:18px; }
+  .refbar .k{ font-size:10.5px; font-weight:700; letter-spacing:.9px; text-transform:uppercase; color:var(--faint); }
+  .refbar .v{ font-size:14.5px; font-weight:800; margin-top:2px; }
+  .refbar .num .v{ letter-spacing:1.2px; color:var(--gold); }
+
+  h2{
+    margin:26px 0 10px; font-size:11.5px; font-weight:800; letter-spacing:1.3px;
+    text-transform:uppercase; color:var(--faint);
+    border-bottom:1px solid var(--line); padding-bottom:6px;
+  }
+  table.kv{ width:100%; border-collapse:collapse; }
+  table.kv td{ padding:6px 10px 6px 0; vertical-align:top; border-bottom:1px solid #f1f2f4; }
+  table.kv td.k{ width:33%; color:var(--soft); font-size:12.5px; }
+  table.kv td.v{ font-weight:600; }
+  table.kv tr:last-child td{ border-bottom:0; }
+
+  table.rows{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.rows th{
+    text-align:left; font-size:10.5px; letter-spacing:.8px; text-transform:uppercase;
+    color:var(--faint); padding:0 10px 6px 0; border-bottom:1px solid var(--line);
+  }
+  table.rows td{ padding:7px 10px 7px 0; border-bottom:1px solid #f1f2f4; vertical-align:top; }
+
+  .masked{ color:var(--soft); font-weight:600; letter-spacing:1px; }
+  .note{ font-size:12px; color:var(--faint); margin-top:4px; line-height:1.6; }
+  .flag{
+    margin:14px 0 0; padding:10px 13px; background:#fdf6e3;
+    border-left:3px solid var(--gold); font-size:12.5px; color:#6b5620; line-height:1.6;
+  }
+  .flag.serious{ background:#fbecec; border-left-color:var(--bad); color:#7d2226; }
+  .stars{ color:var(--gold); letter-spacing:2px; }
+  .neg{ color:var(--bad); font-weight:700; }
+  .pos{ color:var(--good); font-weight:700; }
+
+  .confidential{
+    margin-top:30px; padding-top:12px; border-top:2px solid var(--rule);
+    font-size:11px; color:var(--faint); line-height:1.6;
+  }
+  .confidential b{ color:var(--soft); }
+
+  @page{ size:A4; margin:14mm 13mm 16mm; }
+  @media print{
+    body{ background:#fff; }
+    .bar{ display:none !important; }
+    .sheet{ max-width:none; margin:0; padding:0; box-shadow:none; }
+    h2{ break-after:avoid; page-break-after:avoid; }
+    table.kv, table.rows tr, .flag{ break-inside:avoid; page-break-inside:avoid; }
+    a{ color:inherit; text-decoration:none; }
+  }
+  @media (max-width:640px){
+    .sheet{ margin:0; padding:22px 18px 30px; }
+    table.kv td.k{ width:42%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <b><%= w.workerNumber || 'Worker' %></b>
+  <span class="sp"></span>
+  <button onclick="window.print()">Print</button>
+  <a href="<%= recordUrl %>?download=1<%= revealed ? '&reveal=1' : '' %>">Download</a>
+  <% if (applicationUrl) { %><a class="ghost" href="<%= applicationUrl %>">Their application</a><% } %>
+  <% if (canReveal && !revealed) { %>
+    <a class="ghost" href="<%= recordUrl %>?reveal=1">Reveal bank account</a>
+  <% } else if (revealed) { %>
+    <span class="warn">Bank account revealed — this access is logged</span>
+  <% } %>
+</div>
+
+<div class="sheet">
+
+  <div class="head">
+    <div class="who">
+      <div class="brand">
+        <img src="<%= logo %>" alt="" />
+        <span>EBUTECH</span>
+        <em><%= company %></em>
+      </div>
+      <h1><%= fullName %></h1>
+      <div class="sub"><%= w.profession || 'Professional' %><%= w.state ? ' · ' + w.state : '' %></div>
+    </div>
+    <% if (photo) { %>
+      <img class="photo" src="<%= photo %>" alt="Photograph of the worker" />
+    <% } else { %>
+      <div class="photo-none"><%= initials %></div>
+    <% } %>
+  </div>
+
+  <div class="refbar">
+    <div class="num"><div class="k">Worker number</div><div class="v"><%= w.workerNumber || 'Not provisioned' %></div></div>
+    <div><div class="k">Status</div><div class="v"><%= w.isActive ? 'Active' : 'Inactive' %></div></div>
+    <div><div class="k">Joined</div><div class="v"><%= joined %></div></div>
+    <div><div class="k">Record prepared</div><div class="v"><%= printed %></div></div>
+  </div>
+
+  <%# Conduct flags come FIRST when there are any. This document exists partly %>
+  <%# to be pulled when a worker is under question, and burying that under %>
+  <%# eight sections of contact details would defeat the point of it. %>
+  <% if (flagLines.length) { %>
+    <div class="flag serious">
+      <strong>Conduct flags raised by clients.</strong>
+      <% flagLines.forEach(function (l) { %><br /><%= l %><% }); %>
+      <br />Each of these comes from a client's review of a completed job. The individual jobs are listed under Job history below.
+    </div>
+  <% } %>
+
+  <h2>Identity and contact</h2>
+  <table class="kv">
+    <%- kv([
+      ['Full name', fullName],
+      ['Major profession', w.profession],
+      ['Sub-professions', (w.professions || []).join(', ')],
+      ['State', w.state],
+      ['Phone', w.phone],
+      ['Email', w.email],
+      ['Email verified', w.emailVerifiedAt ? 'Yes, ' + fmt(w.emailVerifiedAt) : 'No'],
+      ['Client-facing code', w.verificationCode],
+      ['Portal access', w.hasPin ? 'PIN set' : 'No PIN set — cannot sign in'],
+      ['On duty', w.isAvailable === undefined ? null : (w.isAvailable ? 'Yes' : 'Off duty')],
+    ]) %>
+  </table>
+
+  <h2>Standing</h2>
+  <table class="kv">
+    <%- kv([
+      ['Rating', rating],
+      ['Jobs completed', w.jobsCompleted != null ? w.jobsCompleted : 0],
+      ['Jobs on file', jobs.length],
+      ['Payment-diversion flags', flagCount(w, 'paymentDiversion')],
+      ['Conduct flags', flagCount(w, 'impolite')],
+    ]) %>
+  </table>
+
+  <h2>Payout account</h2>
+  <table class="kv">
+    <%- kv([
+      ['Status', payoutStatus],
+      ['Bank', payout.bankName],
+      ['Account number', accountHtml, true],
+      ['Account holder (per the bank)', payout.accountName],
+      ['Name matches this worker', payout.nameMatchesWorker === undefined ? null : (payout.nameMatchesWorker ? 'Yes' : 'NO — reviewed manually')],
+      ['Set up / last changed', payout.updatedAtByWorker ? fmt(payout.updatedAtByWorker) : null],
+      ['Verified', payout.verifiedAt ? fmt(payout.verifiedAt) : null],
+      ['Payouts held until', payout.holdUntil ? fmt(payout.holdUntil) : null],
+    ]) %>
+  </table>
+  <% if (!revealed) { %>
+    <p class="note">The account number is stored encrypted and is masked on this record by design. A full administrator can reveal it; every reveal is logged against this worker.</p>
+  <% } %>
+
+  <% if (payoutHistory.length) { %>
+    <h2>Payout account history</h2>
+    <%# The single most useful table on this page during an investigation: it %>
+    <%# answers "when did the account change, and was that before or after the %>
+    <%# payout that went missing" — a question with no answer without a log. %>
+    <table class="rows">
+      <thead><tr><th>When</th><th>What</th><th>Account</th><th>By</th><th>From</th></tr></thead>
+      <tbody>
+        <% payoutHistory.forEach(function (h) { %>
+          <tr>
+            <td><%= fmt(h.at) %></td>
+            <td><%= h.action %></td>
+            <td><%= h.bankName || '' %> <%= h.accountLast4 ? '••••' + h.accountLast4 : '' %></td>
+            <td><%= h.by || '' %></td>
+            <td><%= h.ip || '' %></td>
+          </tr>
+          <% if (h.note) { %><tr><td colspan="5" class="note"><%= h.note %></td></tr><% } %>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } %>
+
+  <% if (payouts.length) { %>
+    <h2>Payouts</h2>
+    <%# USD only. The NGN figures and the signal breakdown are confidential %>
+    <%# (standing rule 3) and this document leaves the building. %>
+    <table class="rows">
+      <thead><tr><th>Period</th><th>Jobs</th><th>Amount (USD)</th><th>Status</th><th>Paid</th></tr></thead>
+      <tbody>
+        <% payouts.forEach(function (p) { %>
+          <tr>
+            <td><%= fmtDay(p.periodStart) %> – <%= fmtDay(p.periodEnd) %></td>
+            <td><%= p.jobsCount || 0 %></td>
+            <td>$<%= Number(p.payoutUsd || 0).toFixed(2) %></td>
+            <td><%= p.status %></td>
+            <td><%= p.paidAt ? fmtDay(p.paidAt) : '—' %></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } %>
+
+  <h2>Job history<%= jobs.length >= jobLimit ? ' (' + jobLimit + ' most recent)' : '' %></h2>
+  <% if (jobs.length) { %>
+    <table class="rows">
+      <thead><tr><th>Date</th><th>Booking</th><th>Service</th><th>Stage</th><th>Client rating</th></tr></thead>
+      <tbody>
+        <% jobs.forEach(function (j) { %>
+          <tr>
+            <td><%= fmtDay(j.createdAt) %></td>
+            <td><%= j.trackingCode || '' %></td>
+            <td><%= j.service %><%= j.state ? ' · ' + j.state : '' %></td>
+            <td><%= j.stage %></td>
+            <td>
+              <% if (j.stars) { %><span class="stars"><%= '★'.repeat(j.stars) %></span><% } else { %>—<% } %>
+              <% if (j.paymentDiversion) { %><br /><span class="neg">Asked to be paid directly</span><% } %>
+              <% if (j.impolite) { %><br /><span class="neg">Conduct complaint</span><% } %>
+            </td>
+          </tr>
+          <% if (j.comment) { %><tr><td colspan="5" class="note">“<%= j.comment %>”</td></tr><% } %>
+        <% }); %>
+      </tbody>
+    </table>
+  <% } else { %>
+    <p class="note">No jobs on file for this worker.</p>
+  <% } %>
+
+  <% if (application) { %>
+    <h2>Original application</h2>
+    <table class="kv">
+      <%- kv([
+        ['Reference', application.applicationRef],
+        ['Submitted', fmt(application.createdAt)],
+        ['Status', application.status],
+        ['Guarantor', application.guarantor && application.guarantor.fullName],
+        ['Guarantor phone', application.guarantor && application.guarantor.phone],
+        ['Emergency contact', application.emergencyContact && application.emergencyContact.name],
+        ['Emergency phone', application.emergencyContact && application.emergencyContact.phone],
+      ]) %>
+    </table>
+    <p class="note">The full application, its documents and the identity check are on the application record.</p>
+  <% } else { %>
+    <h2>Original application</h2>
+    <p class="note">No application on file under this email address. Workers added directly by an administrator have none.</p>
+  <% } %>
+
+  <div class="confidential">
+    <b>CONFIDENTIAL — <%= company %>.</b>
+    This record contains personal data held for employment and identity
+    verification, processed under the Nigeria Data Protection Act. It is for
+    authorised EBUTECH staff only. Do not copy, forward or leave it unattended.
+    <br />Prepared <%= printed %> for <%= adminEmail %><%= revealed ? ' · bank account revealed and logged' : '' %>.
+  </div>
+
+</div>
+</body>
+</html>
