@@ -401,16 +401,14 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   await noCoords(pg, 'client account list');
 
   /* ── The booking form's opt-in ── */
-  await pg.goto('http://localhost:4601/account#/book', { waitUntil: 'domcontentloaded' });
+  /* Pick an ON-SITE service, or the address question (and the toggle with
+     it) is correctly absent: a remote job has no doorstep. The booking is a
+     flow (NEW-58/59): services on the category screen, then Describe, then
+     Where, which is where the opt-in lives. */
+  await pg.goto('http://localhost:4601/account#/category/cat-elec', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1500);
-  // Pick an ON-SITE service, or the address question (and the toggle with it)
-  // is correctly absent — a remote job has no doorstep.
-  await pg.selectOption('[data-book="category"]', { label: 'Electrical Services' }).catch(() => {});
-  await pg.waitForTimeout(600);
-  /* The booking is a flow now (NEW-58): the opt-in lives on the Where step,
-     so the check walks there: a service, Continue, a description, Continue. */
-  await pg.locator('.pick-row').first().click().catch(() => {});
-  await pg.click('.bf-go').catch(() => {});
+  await pg.locator('[data-pick]').first().click().catch(() => {});
+  await pg.click('[data-basket-go]').catch(() => {});
   await pg.waitForTimeout(600);
   await pg.fill('#bkMessage', 'Two sockets in the kitchen are dead.').catch(() => {});
   await pg.click('.bf-go').catch(() => {});

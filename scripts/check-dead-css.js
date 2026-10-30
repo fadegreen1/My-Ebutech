@@ -678,23 +678,17 @@ function scopedSelectors(cssText) {
     await page.locator('[data-pick]').first().click().catch(() => {});
     await page.waitForTimeout(200);
   });
-  await visit('#/book', async () => {
-    await page.click('[data-basket-clear]').catch(() => {});
-    await page.selectOption('#bkCategory', 'cat-elec').catch(() => {});
-    await page.waitForTimeout(300);
-    for (let i = 0; i < 6; i += 1) { await page.locator('.pick-row').nth(i).click().catch(() => {}); await page.waitForTimeout(60); }
-  });
   /* THE BOOKING FLOW'S OTHER STEPS (NEW-58). The page is read once at the
      end of each visit, so each step is its own visit, driven there by hash
      on the same document (the flow's answers live in page state):
      Describe with a description and a photo; Where; Add address refused
      with a custom name and a building chosen; and the state sheet. */
-  await visit('#/book', async () => {
+  /* Services are chosen on the category screen (NEW-59): pick one there and
+     Continue into Describe. */
+  await visit('#/category/cat-elec', async () => {
     await page.click('[data-basket-clear]').catch(() => {});
-    await page.selectOption('#bkCategory', 'cat-elec').catch(() => {});
-    await page.waitForTimeout(300);
-    await page.locator('.pick-row').first().click().catch(() => {});
-    await page.click('.bf-go').catch(() => {});
+    await page.locator('[data-pick]').first().click().catch(() => {});
+    await page.click('[data-basket-go]').catch(() => {});
     await page.waitForTimeout(400);
     await page.fill('#bkMessage', 'The ceiling fan grinds and stops.').catch(() => {});
     await page.setInputFiles('#bkPhotos', { name: 'fan.png', mimeType: 'image/png',

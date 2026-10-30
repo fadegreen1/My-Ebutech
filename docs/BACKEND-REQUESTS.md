@@ -4817,6 +4817,28 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-59 — No services step on the booking: Change goes back to where they were chosen ✅ BUILT (app + website; no API change)
+
+The owner asked for the "What do you need?" step (a category dropdown and a
+list of services) to go. Services are chosen only on a **category screen**
+or in **search**, as before:
+
+- **Change** on Describe goes back to the screen they were chosen on, with
+  the services still ticked, so a client can add or swap one and Continue.
+  With no such screen behind the form (Book again, a link) it opens that
+  category with them ticked, in the form's place. What was typed in Describe
+  is kept for the trip.
+- **Book** with nothing chosen (Home, Jobs, the web's top bar) opens the
+  categories. A booking address with no services (`#/book` on a refresh)
+  does the same.
+- **Book again** opens straight on Describe with the old booking's services
+  chosen: by id from the booking (`services[]`), else by name from a list
+  (`service` + `serviceCategory`); if they are no longer in the catalogue,
+  the client chooses on Browse and the repeat request rides along.
+- The Describe step itself is unchanged: the chosen services as chips with
+  Change beside them. Steps are now describe, where, place (`#/book`,
+  `#/book/where`, `#/book/place` on the web).
+
 ## NEW-58 — Booking a service is a flow, on the app and the web ✅ BUILT (app + website; no API change)
 
 The booking form was one long page, its "Booking as … Change" opened a second

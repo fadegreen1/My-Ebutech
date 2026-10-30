@@ -4475,8 +4475,7 @@
         '<div class="empty-title">Nothing listed here yet</div>' +
         '<p class="empty-text">Tell us what you need and we will match you ' +
           'with the right professional.</p>' +
-        '<button class="btn btn-auto" data-go="book" data-cat="' + esc(cat.name) + '">' +
-          'Request this anyway</button>' +
+        '<button class="btn btn-auto" data-go="categories">All services</button>' +
       '</div>';
     }
 
@@ -4760,70 +4759,6 @@
     return cat ? servicesOf(cat) : [];
   }
 
-  /**
-   * A LIST WITH CHECKS, NOT A DROPDOWN, and that is the point of this block.
-   *
-   * A `<select>` is right for one choice out of forty — a state, a property
-   * type — and wrong for a handful you are choosing BETWEEN: picking three
-   * services through a dropdown is nine interactions and three moments of not
-   * being able to see what you already have. A category holds between one and
-   * eight services, which fits on the screen, so it goes on the screen.
-   *
-   * THE COUNTER IS THERE BEFORE THE CAP BITES. "0 of 5" is what tells somebody
-   * they may pick more than one before they have picked any — which is the
-   * whole feature, and it is invisible if the counter only appears once they
-   * have.
-   */
-  function servicePicker(categoryId, opts) {
-    var o = opts || {};
-    var svcs = servicesOfId(categoryId);
-    var max = EBUBasket.cap(categoryById(categoryId));
-    var n = state.basket.services.length;
-
-    if (!svcs.length) {
-      return '<p class="hint" style="margin-top:8px">' +
-        esc(o.empty || 'Pick a category first.') + '</p>';
-    }
-
-    var head = '<div class="pick-head">' +
-      '<span class="field-label" style="margin:0">Services</span>' +
-      '<span class="pick-count' + (n >= max ? ' is-full' : '') + '">' +
-        n + ' of ' + max + '</span>' +
-    '</div>';
-
-    /* WHAT WAS ALREADY CHOSEN is shown on the booking flow's Describe step
-       now (its own chips, with Change), so the list here is always the list. */
-
-    return head + '<div class="pick-list">' + svcs.map(function (s) {
-      var on = EBUBasket.has(state.basket, s._id);
-      return '<button type="button" class="pick-row' + (on ? ' is-on' : '') + '" ' +
-          'role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '" ' +
-          'data-pick="' + esc(s._id) + '" data-pick-cat="' + esc(categoryId) + '" ' +
-          'data-pick-name="' + esc(s.name) + '">' +
-        smarkHtml(on, s._id) +
-        '<span class="pick-name">' + esc(s.name) + '</span>' +
-        (s.isRemote ? '<span class="pill">Remote</span>' : '') +
-      '</button>';
-    }).join('') + '</div>' +
-      (state.pickRefused
-        ? '<p class="hint" style="color:var(--danger);margin-top:9px">' +
-          esc(state.pickRefused) + '</p>'
-        : '') +
-      /* ONE IS NOT A SMALLER VERSION OF FIVE. Under a category that allows a
-         single service the honest line says these go to different people,
-         rather than inviting somebody to add a second and be refused.
-         NOT UNDER A REFUSAL: the refusal already says it, and two sentences
-         making the same point one above the other read as the page talking to
-         itself. */
-      (state.pickRefused ? '' :
-        '<p class="hint" style="margin-top:9px">' +
-          (max === 1
-            ? 'Each of these goes to a different professional, so one at a time.'
-            : n > 1
-              ? 'One professional will do all of these in one visit.'
-              : 'Add up to ' + max + ' from this category and one professional does them all.') +
-        '</p>');
-  }
 
   /**
    * The bar that says what is in the basket and moves on.
@@ -4902,8 +4837,10 @@
    * "I'm here" switch, property type, state, a date, the description and a
    * consent box, all at once. Now each step asks one thing:
    *
-   *   #/book/what      the category and the services (skipped when a category
-   *                    screen or search already chose them)
+   *   (services)       chosen on a category screen or in search, never here:
+   *                    the owner asked for the "What do you need?" step to go.
+   *                    Change goes back there with the ticks in place, and a
+   *                    booking opened with nothing chosen goes to Browse.
    *   #/book/describe  the job in a few words, and photos under an Upload link
    *   #/book/where     the address: saved ones to tap, the default chosen, and
    *   #/book/place     "Add address", its own page: a name, where it is, what
@@ -4915,8 +4852,9 @@
    * Who is booking is the account's, shown and never asked: it changes in
    * Personal details, not in the middle of a booking.
    */
-  var BOOK_STEPS = ['what', 'describe', 'where', 'place'];
-  var BOOK_DOT = { what: 0, describe: 1, where: 2, place: 2 };
+  var BOOK_STEPS = ['describe', 'where', 'place'];
+  /* The first dot is the services, chosen before the form opens. */
+  var BOOK_DOT = { describe: 1, where: 2, place: 2 };
   var PLACE_NAMES = ['Home', 'Office', 'Shop'];
   var BOOK_PHOTO_MAX = 5;
   var BOOK_PHOTO_BYTES = 8 * 1024 * 1024;
@@ -4941,11 +4879,55 @@
   /** Which step to show. A step whose earlier answers are missing (a refresh
    *  mid-flow, a link) opens the first one that is. */
   function bookStep() {
-    var s = BOOK_STEPS.indexOf(state.param) !== -1 ? state.param
-      : (state.basketHandedOver && state.basket.services.length ? 'describe' : 'what');
-    if (s !== 'what' && !state.basket.services.length) return 'what';
+    var s = BOOK_STEPS.indexOf(state.param) !== -1 ? state.param : 'describe';
     if ((s === 'where' || s === 'place') && String(state.book.message || '').trim().length < 10) return 'describe';
     return s;
+  }
+
+  /** Back to where the services were chosen, ticks in place: the category
+   *  screen or search behind this one, or, with neither behind it (Book
+   *  again, a link), the category opened in the form's place. */
+  function bookChangeServices() {
+    var from = state.bookFrom;
+    if ((from === 'category' || from === 'search') && state.depth > 0) { history.back(); return; }
+    go('category', state.basket.categoryId || state.book.category, { replace: true });
+  }
+
+  /** "Book the same professional again": the old booking's services, chosen
+   *  already, so the form opens on describing the job. By id when the booking
+   *  is open, by name from a list; nothing found, and Browse it is. */
+  function rebookBasket(code) {
+    var d = state.detail && state.detail[code];
+    var row = (state.bookings || []).filter(function (b) { return b.code === code; })[0] || {};
+    var cats = state.catalogue || [];
+    var ids = d && d.services ? d.services.map(function (x) { return String(x.id); }) : [];
+    var cat = null;
+    if (ids.length) {
+      cat = cats.filter(function (c) {
+        return servicesOf(c).some(function (x) { return String(x._id) === ids[0]; });
+      })[0] || null;
+    }
+    var picked = [];
+    if (cat) {
+      picked = servicesOf(cat).filter(function (x) { return ids.indexOf(String(x._id)) !== -1; })
+        .slice(0, EBUBasket.cap(cat)).map(function (x) { return { id: String(x._id), name: x.name }; });
+    } else {
+      var want = String((d && d.service) || row.service || '').trim().toLowerCase();
+      var wantCat = String((d && d.serviceCategory) || row.serviceCategory || '').trim().toLowerCase();
+      cats.some(function (c) {
+        if (wantCat && String(c.name).toLowerCase() !== wantCat) return false;
+        var x = servicesOf(c).filter(function (v) { return String(v.name).toLowerCase() === want; })[0];
+        if (x) { cat = c; picked = [{ id: String(x._id), name: x.name }]; return true; }
+        return false;
+      });
+    }
+    if (!cat || !picked.length) return false;
+    state.basket = { categoryId: String(cat._id), services: picked };
+    state.book.category = String(cat._id);
+    state.book.service = picked[0].id;
+    state.basketHandedOver = true;
+    state.bookFrom = null;
+    return true;
   }
 
   /** Move to a step. One already walked is returned to through history, not
@@ -5099,6 +5081,12 @@
       return subHead('Book a service', null, 'home') + '<div class="card"><p class="hint">Loading services…</p></div>';
     }
 
+    /* NOTHING CHOSEN (a refresh, a link, Book with an empty basket): the
+       services are chosen on Browse, so that is where this goes. */
+    if (!state.basket.services.length) {
+      setTimeout(function () { if (state.view === 'book') go('categories', null, { replace: true }); }, 0);
+      return subHead('Book a service', null, 'home') + '<div class="card"><p class="hint">Opening the services…</p></div>';
+    }
     var step = bookStep();
     /* THE TRAIL, kept in step with history: a step seen again is the one
        returned to (Back), a new one is the way forward. The direction is what
@@ -5119,7 +5107,6 @@
     var remote = bookIsRemote();
     var typed = bookTypedHere();
     var TITLES = {
-      what: ['What do you need?', 'Pick one or more from one category.'],
       describe: ['Describe the job', 'A few words so your professional knows what to bring.'],
       where: [remote ? 'Almost done' : 'Where is the job?', remote ? 'Delivered online, so nobody travels.'
         : typed ? 'Where it is and what kind of building.' : 'Tap an address, or add one.'],
@@ -5136,28 +5123,17 @@
     h += '<div class="bf-pane' + (entering ? (dir < 0 ? ' is-back' : ' is-fwd') : '') + '">';
     h += '<h2 class="bf-title">' + esc(TITLES[step][0]) + '</h2><p class="bf-lead">' + esc(TITLES[step][1]) + '</p>';
 
-    if (step === 'what') {
-      h += '<label class="field-label" for="bkCategory">Category</label>';
-      h += '<select class="field" id="bkCategory" data-book="category">' +
-        '<option value="">Choose a service category</option>' +
-        (state.catalogue || []).map(function (cat) {
-          return '<option value="' + esc(cat._id) + '"' +
-            (String(cat._id) === String(b.category) ? ' selected' : '') + '>' + esc(cat.name) + '</option>';
-        }).join('') + '</select>';
-      h += bookErr('categoryId');
-      h += '<div style="margin-top:16px">' + servicePicker(b.category, { empty: 'Pick a category first.' }) + '</div>';
-      h += bookErr('serviceId');
-    }
-
     if (step === 'describe') {
       if (b.repeatFrom) {
         h += '<div class="bf-note">' + icon('i-repeat') + '<span><b>Asking for ' + esc(b.repeatName || 'your previous professional') +
           '</b>We will try. If they are not free, we will send another verified professional.</span>' +
           '<button class="icon-btn" type="button" data-book-clear-repeat aria-label="Cancel this request">' + icon('i-close') + '</button></div>';
       }
-      h += '<button type="button" class="bf-for" data-bk-go="what" aria-label="Change the services">' +
-        '<span class="bf-for-chips">' + state.basket.services.map(function (s) {
-          return '<span class="bf-for-chip">' + esc(s.name) + '</span>';
+      /* What is being described, as chips. Change goes back to where the
+         services were chosen (the category screen or search), ticks intact. */
+      h += '<button type="button" class="bf-for" data-bk-change aria-label="Change the services">' +
+        '<span class="bf-for-chips">' + state.basket.services.map(function (sv) {
+          return '<span class="bf-for-chip">' + esc(sv.name) + '</span>';
         }).join('') + '</span><span class="bf-for-edit">Change</span></button>';
       var n = String(b.message || '').trim().length;
       h += '<div class="bf-describe' + (b.errors.message ? ' is-bad' : '') + '">' +
@@ -5241,7 +5217,7 @@
 
     h += '</div>';
     var goLabel = step === 'place' ? 'Save address' : step === 'where' ? (state.booking ? 'Sending…' : 'Submit request')
-      : (step === 'what' && state.basket.services.length > 1 ? 'Continue with ' + state.basket.services.length : 'Continue');
+      : 'Continue';
     h += '<div class="bf-foot"><button class="btn bf-go" type="submit"' + (state.booking || state.bookSaving ? ' disabled' : '') + '>' +
       esc(state.bookSaving ? 'Saving…' : goLabel) + '</button>' +
       (step === 'where' ? '<p class="bf-small">By booking you agree to be contacted about this request.</p>' : '') + '</div>';
@@ -9071,6 +9047,14 @@
     /* A guest who reaches for anything outside the shop (checkout, orders,
        the account) is asked to sign in, and comes back to it. */
     if (GUEST && !GUEST_VIEWS[view]) { signInTo(view, param); return; }
+    /* NOTHING CHOSEN YET: services are chosen on Browse, so Book (the top
+       bar, Home, an empty Jobs list) opens the categories rather than a form
+       with nothing in it. */
+    if (view === 'book' && !(state.basket && state.basket.services.length)) {
+      view = 'categories';
+      param = null;
+      if (opts && opts.fromHash) opts = { replace: true };
+    }
     // Arriving at the booking flow from elsewhere: a fresh trail of steps.
     if (view === 'book' && state.view !== 'book') { state.bookTrail = []; state.bookShown = null; }
     state.view = view;
@@ -9385,7 +9369,7 @@
     if (v === 'support-topic' && ['orders', 'payments', 'bookings', 'account', 'safety'].indexOf(String(p)) === -1) { v = 'support'; p = null; }
     if (v === 'care') v = 'support';
     // The booking flow's steps; anything else is the flow's first step.
-    if (v === 'book' && p && ['what', 'describe', 'where', 'place'].indexOf(p) === -1) p = null;
+    if (v === 'book' && p && ['describe', 'where', 'place'].indexOf(p) === -1) p = null;
     // A guest sees the shop and nothing else of the account.
     if (GUEST && !GUEST_VIEWS[v]) { v = 'store'; p = null; }
 
@@ -9917,6 +9901,8 @@
     if (t.closest('[data-basket-go]')) {
       state.basketHandedOver = true;
       state.pickRefused = null;
+      // Change on the form comes back here, ticks in place.
+      state.bookFrom = state.view;
       go('book');
       return;
     }
@@ -9950,7 +9936,8 @@
       }
       // Chosen already, so the flow opens on describing it.
       state.basketHandedOver = !!(sId && sName);
-      go('book');
+      state.bookFrom = null;
+      go(sId && sName ? 'book' : 'categories');
       return;
     }
 
@@ -10160,7 +10147,12 @@
       // whole appeal of asking for the same person is that it is quick.
       state.book.repeatFrom = rebook.dataset.rebook;
       state.book.repeatName = rebook.dataset.rebookName || '';
-      go('book');
+      /* The same services as last time, already chosen, so the form opens on
+         describing the job; if they cannot be found, Browse to choose. */
+      var rbCode = rebook.dataset.rebook;
+      (state.catalogue ? Promise.resolve() : loadCatalogue()).then(function () {
+        go(rebookBasket(rbCode) ? 'book' : 'categories');
+      });
       return;
     }
 
@@ -10172,6 +10164,7 @@
     /* ── The booking flow's taps ── */
     var bkGo = t.closest('[data-bk-go]');
     if (bkGo) { bookGo(bkGo.dataset.bkGo); return; }
+    if (t.closest('[data-bk-change]')) { bookChangeServices(); return; }
     var bkAddr = t.closest('[data-bk-addr]');
     if (bkAddr) {
       var bkb = state.book;
@@ -10242,11 +10235,6 @@
     var b = state.book;
     var step = bookStep();
     var e = {};
-    if (step === 'what') {
-      if (!b.category) e.categoryId = 'Choose a service category.';
-      else if (!state.basket.services.length) e.serviceId = 'Choose at least one service.';
-      return bookChecked(e, function () { bookGo('describe'); });
-    }
     if (step === 'describe') {
       var n = String(b.message || '').trim().length;
       if (!n) e.message = 'Say what needs doing.';
@@ -10630,6 +10618,7 @@
       state.book = freshBook();
       state.bookTrail = [];
       state.bookShown = null;
+      state.bookFrom = null;
       /* The basket goes with it. Left behind, the next booking opens with
          three services already ticked from the one that just succeeded. */
       state.basket = EBUBasket.empty();

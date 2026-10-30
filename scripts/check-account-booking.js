@@ -104,129 +104,108 @@ async function waitForServer(tries = 60) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message)));
 
+    /* SERVICES ARE CHOSEN ON THE CATEGORY SCREEN NOW (NEW-59): the form has
+       no services step, and Book with nothing chosen opens the categories. */
     await page.goto(`${BASE}/account#/book`, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#bookForm', { timeout: 15000 });
+    await page.waitForTimeout(1200);
+    const emptyBook = await page.evaluate(() => location.hash);
+    await page.goto(`${BASE}/account#/category/cat-elec`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-pick]', { timeout: 15000 });
 
     /* ── 1. The rule loaded at all ───────────────────────────────────────── */
-    console.log('1. The shared rule is on the page');
+    console.log('1. The shared rule is on the page, and the form is not where services are chosen');
     {
       const cap = await page.evaluate(() => (window.EBUBasket
         ? window.EBUBasket.cap({ maxServicesPerBooking: 1 }) : null));
       check(cap === 1, 'EBUBasket is loaded and answers for a cap of one',
         'window.EBUBasket is missing or wrong. /basket.js did not load before '
         + '/account-page.js, and every picker on the page is then broken.');
+      check(emptyBook === '#/categories', 'Book with nothing chosen opens the categories',
+        `#/book with an empty basket landed on "${emptyBook}". The form has no services `
+        + 'step any more (the owner asked for "What do you need?" to go).');
     }
 
     /* ── 2. A trade category takes five ──────────────────────────────────── */
     console.log('\n2. An electrician can be booked for more than one job');
     {
-      await page.selectOption('#bkCategory', 'cat-elec');
-      await page.waitForSelector('.pick-row', { timeout: 10000 });
-
-      const rows = await page.locator('.pick-row').count();
+      const rows = await page.locator('[data-pick]').count();
       check(rows === 2, `${rows} services on screen as rows, not a dropdown`,
-        `expected the category's 2 services as tickable rows, saw ${rows}. A `
-        + '<select> cannot express more than one, which is the bug.');
+        `expected the category's 2 services as tickable rows, saw ${rows}.`);
 
-      const before = (await page.locator('.pick-count').first().textContent() || '').trim();
-      check(before === '0 of 5', `the counter reads "${before}" before anything is picked`,
-        `the counter reads "${before}". "0 of 5" is what tells somebody they `
+      const lede = ((await page.locator('.svc-lede').first().textContent()) || '').trim();
+      check(/up to 5/.test(lede), `the screen says "${lede}" before anything is picked`,
+        `the lede reads "${lede}". Saying "up to 5" is what tells somebody they `
         + 'may pick more than one BEFORE they have, which is the whole feature.');
 
-      await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
-      await page.locator('.pick-row', { hasText: 'Full wiring' }).click();
+      await page.locator('[data-pick]', { hasText: 'Fan repairs' }).click();
+      await page.locator('[data-pick]', { hasText: 'Full wiring' }).click();
       await page.waitForTimeout(150);
 
-      const after = (await page.locator('.pick-count').first().textContent() || '').trim();
-      const on = await page.locator('.pick-row.is-on').count();
-      check(on === 2 && after === '2 of 5',
-        `two services ticked, and the counter says "${after}"`,
-        `${on} row(s) ticked and the counter says "${after}". This is the `
+      const on = await page.locator('[data-pick][aria-checked="true"]').count();
+      const badge = ((await page.locator('.bsk-badge').first().textContent().catch(() => '')) || '').trim();
+      check(on === 2 && badge === '2',
+        `two services ticked, and Continue carries ${badge}`,
+        `${on} row(s) ticked and Continue says "${badge}". This is the `
         + 'complaint itself: a client who books switches, sockets and a rewire '
         + 'as one job on their phone must be able to do it here.');
     }
 
-    /* ── 3. A half-typed description survives going back to the services ──
-       The form is a flow now (NEW-58): what, describe, where. Going back to
-       change the services must not throw the description away. */
-    console.log('\n3. Changing the services does not wipe what was typed');
+    /* ── 3. Change goes back to the category, and the description survives ─ */
+    console.log('\n3. Change returns to the category with the ticks, and keeps what was typed');
     {
-      await page.locator('.bf-go').click();
+      await page.locator('[data-basket-go]').click();
       await page.waitForSelector('#bkMessage', { timeout: 10000 });
+      const chips = await page.locator('.bf-for-chip').count();
+      check(chips === 2, `Describe shows the ${chips} chosen services as chips beside Change`,
+        `Describe shows ${chips} service chip(s) for two chosen.`);
       await page.fill('#bkMessage', 'Three sockets dead and the DB trips at night.');
-      await page.locator('[data-bk-go="what"]').click();
-      await page.waitForSelector('.pick-row', { timeout: 10000 });
-      await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
-      await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
-      await page.locator('.bf-go').click();
+      await page.locator('[data-bk-change]').click();
+      await page.waitForSelector('[data-pick]', { timeout: 10000 });
+      const there = await page.evaluate(() => location.hash);
+      const still = await page.locator('[data-pick][aria-checked="true"]').count();
+      check(there === '#/category/cat-elec' && still === 2,
+        'Change goes back to the category, both services still ticked',
+        `Change went to "${there}" with ${still} ticked.`);
+      await page.locator('[data-basket-go]').click();
       await page.waitForSelector('#bkMessage', { timeout: 10000 });
       const msg = await page.inputValue('#bkMessage');
       check(msg.indexOf('sockets') !== -1,
-        'the job description is still there after changing the services',
-        'going back to the services took the half-typed description with it. '
+        'and the description is still there on the way back',
+        'going back to change the services took the description with it. '
         + 'Losing a job description to a tap is the kind of thing nobody '
         + 'reports — they just stop using it.');
-      const back = await page.evaluate(() => location.hash);
-      check(back === '#/book/describe' || back === '#/book',
-        `and Continue returned to the same Describe step (${back}), not a new one stacked on top`,
-        `Continue from the services went to ${back}. Stacking a second Describe `
-        + 'makes Back walk describe, services, describe: a loop.');
-      // Back to the services, for section 4.
-      await page.locator('[data-bk-go="what"]').click();
-      await page.waitForSelector('.pick-row', { timeout: 10000 });
     }
 
     /* ── 4. Web Development takes exactly one, and says why ──────────────── */
-    console.log('\n4. Web Development takes one, and the refusal says why');
+    console.log('\n4. Web Development takes one, and the screen says why');
     {
-      await page.selectOption('#bkCategory', 'cat-web');
-      await page.waitForSelector('.pick-row', { timeout: 10000 });
-
-      const emptied = await page.locator('.pick-row.is-on').count();
-      check(emptied === 0, 'changing the category emptied the basket',
-        `${emptied} row(s) were still ticked after switching category. `
-        + 'Everything in a basket belongs to the category it was picked '
-        + 'under — one booking goes to one professional.');
-
-      const cap = (await page.locator('.pick-count').first().textContent() || '').trim();
-      check(cap === '0 of 1', `the counter reads "${cap}" under Web Development`,
-        `the counter reads "${cap}". The cap must come off the catalogue, and `
-        + 'this category sends 1.');
-
-      await page.locator('.pick-row', { hasText: 'Website build' }).click();
-      await page.locator('.pick-row', { hasText: 'E-commerce store' }).click();
+      await page.goto(`${BASE}/account#/category/cat-web`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-pick]', { timeout: 10000 });
+      const emptied = await page.locator('[data-pick][aria-checked="true"]').count();
+      check(emptied === 0, 'a different category starts with nothing ticked',
+        `${emptied} row(s) were already ticked. Everything in a basket belongs `
+        + 'to the category it was picked under — one booking goes to one professional.');
+      const lede = ((await page.locator('.svc-lede').first().textContent()) || '').trim();
+      check(/Choose one/.test(lede) && /own piece of work/.test(lede),
+        `and it says "${lede}"`,
+        `the screen reads "${lede}". A backend developer is not a frontend developer.`);
+      await page.locator('[data-pick]', { hasText: 'Website build' }).click();
+      await page.locator('[data-pick]', { hasText: 'E-commerce store' }).click();
       await page.waitForTimeout(150);
-
-      const on = await page.locator('.pick-row.is-on').count();
-      check(on === 1, 'a second service under it does not make two',
-        `${on} rows are ticked. A backend developer is not a frontend `
-        + 'developer; bundling both assigns somebody a job they cannot deliver.');
-
-      /* A CHOICE OF ONE SWAPS NOW, as a radio does and as the app's category
-         screen does: the second tap takes the place of the first rather than
-         being refused. What must still be true is that one stays chosen, it
-         is the one tapped last, and the reason is on screen. */
-      const kept = await page.locator('.pick-row.is-on').first().textContent().catch(() => '');
-      check(/E-commerce/.test(kept || ''), 'the second tap swapped the choice',
-        `the row still chosen is "${(kept || '').trim()}"; under a cap of one the `
-        + 'last tap is the choice.');
-      const why = (await page.locator('#bookForm .hint').filter({ hasText: /different\s+professional/ }).first()
-        .textContent().catch(() => '')) || '';
-      check(/different\s+professional/.test(why),
-        'and the reason on screen is that they go to different professionals',
-        `the refusal on screen was "${why.trim()}". A row that goes quiet is a `
-        + 'row somebody taps three times and then decides the site is broken, '
-        + 'and "1 is the most this can carry" reads as a limit to work around.');
+      const on = await page.locator('[data-pick][aria-checked="true"]').count();
+      const kept = ((await page.locator('[data-pick][aria-checked="true"]').first().textContent().catch(() => '')) || '');
+      check(on === 1 && /E-commerce/.test(kept), 'a second tap swaps the one choice, as a radio does',
+        `${on} rows are ticked ("${kept.trim()}"); under a cap of one the last tap is the choice.`);
     }
 
     /* ── 5. Every service picked reaches the server ──────────────────────── */
     console.log('\n5. Every service picked is in the request, and the account is who books');
     {
-      await page.selectOption('#bkCategory', 'cat-elec');
-      await page.waitForSelector('.pick-row', { timeout: 10000 });
-      await page.locator('.pick-row', { hasText: 'Fan repairs' }).click();
-      await page.locator('.pick-row', { hasText: 'Full wiring' }).click();
-      await page.locator('.bf-go').click();
+      await page.goto(`${BASE}/account#/category/cat-elec`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-pick]', { timeout: 10000 });
+      await page.locator('[data-pick]', { hasText: 'Fan repairs' }).click();
+      await page.locator('[data-pick]', { hasText: 'Full wiring' }).click();
+      await page.locator('[data-basket-go]').click();
       await page.waitForSelector('#bkMessage', { timeout: 10000 });
       await page.fill('#bkMessage', 'Three sockets dead and the DB trips at night.');
       await page.locator('.bf-go').click();
@@ -251,7 +230,10 @@ async function waitForServer(tries = 60) {
       await page.locator('.detail-head [data-back]').click();
       await page.waitForTimeout(500);
       const stepBack = await page.evaluate(() => location.hash);
-      check(stepBack === '#/book/describe', 'Back from Where goes to Describe',
+      // Describe is the form's first address: #/book, or #/book/describe.
+      const onDescribe = await page.locator('#bkMessage').count();
+      check((stepBack === '#/book' || stepBack === '#/book/describe') && onDescribe === 1,
+        'Back from Where goes to Describe',
         `Back from Where went to "${stepBack}". The owner's complaint: Back took `
         + 'them to the service list instead of the step before.');
       await page.goForward();
@@ -299,11 +281,11 @@ async function waitForServer(tries = 60) {
         await route.fulfill({ status: 201, contentType: 'application/json',
           body: JSON.stringify({ status: 'success', data: { trackingCode: 'EBU-TEST02' } }) });
       });
-      await p3.goto(`${BASE}/account#/book`, { waitUntil: 'domcontentloaded' });
-      await p3.waitForSelector('#bkCategory', { timeout: 15000 });
-      await p3.selectOption('#bkCategory', 'cat-elec');
-      await p3.locator('.pick-row', { hasText: 'Fan repairs' }).click();
-      await p3.locator('.bf-go').click();
+      await p3.goto(`${BASE}/account#/category/cat-elec`, { waitUntil: 'domcontentloaded' });
+      await p3.waitForSelector('[data-pick]', { timeout: 15000 });
+      await p3.locator('[data-pick]', { hasText: 'Fan repairs' }).click();
+      await p3.locator('[data-basket-go]').click();
+      await p3.waitForSelector('#bkMessage', { timeout: 10000 });
       await p3.fill('#bkMessage', 'The AC at the office drips water.');
       await p3.locator('.bf-go').click();
       await p3.locator('[data-bk-go="place"]').click();
@@ -345,11 +327,9 @@ async function waitForServer(tries = 60) {
          hash-only navigation on that document does not start the form over. */
       const p2 = await browser.newPage({ viewport: { width: 390, height: 900 } });
       p2.on('pageerror', (e) => errors.push(String(e.message)));
-      await p2.goto(`${BASE}/account#/book`, { waitUntil: 'domcontentloaded' });
-      await p2.waitForSelector('#bookForm', { timeout: 15000 });
-      await p2.selectOption('#bkCategory', 'cat-web');
-      await p2.waitForSelector('.pick-row', { timeout: 10000 });
-      await p2.locator('.pick-row', { hasText: 'Website build' }).click();
+      await p2.goto(`${BASE}/account#/category/cat-web`, { waitUntil: 'domcontentloaded' });
+      await p2.waitForSelector('[data-pick]', { timeout: 15000 });
+      await p2.locator('[data-pick]', { hasText: 'Website build' }).click();
       await p2.goto(`${BASE}/account#/category/cat-plumb`, { waitUntil: 'domcontentloaded' });
       await p2.waitForSelector('[data-pick]', { timeout: 10000 });
       await p2.locator('[data-pick]', { hasText: 'Leaking tap' }).click();

@@ -6435,41 +6435,9 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    A <select> is right for one choice out of forty — a state, a property type —
    and wrong for a handful you are choosing between. ───────────────────────── */
 
-[data-portal] .pick-head {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 16px; margin-bottom: 9px;
-}
-/* THE COUNTER IS THERE BEFORE THE CAP BITES. "0 of 5" is what says you may
-   pick more than one, and it is invisible if it only appears once you have. */
-[data-portal] .pick-count {
-  flex: 0 0 auto;
-  font-size: 11.5px; font-weight: 800; color: var(--n300);
-  font-variant-numeric: tabular-nums;
-}
-[data-portal] .pick-count.is-full { color: var(--gold); }
-
-/* The services in a category are one grouped card, as on the category
-   screen (.svc-card): rows set apart by space, not by hairlines between
-   them, and the round gold mark rather than a ticked box. */
-[data-portal] .pick-list {
-  display: flex; flex-direction: column; gap: 2px; padding: 6px;
-  border: 1px solid var(--e-line); border-radius: var(--radius-lg);
-  background: var(--s-raised);
-}
-[data-portal] .pick-row {
-  display: flex; align-items: center; gap: 14px; width: 100%;
-  min-height: 56px; padding: 13px 12px;
-  background: none; border: 0; border-radius: var(--radius-md);
-  font: inherit; color: inherit; text-align: left; cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform var(--motion-tap) var(--ease), background-color var(--motion-tap) var(--ease);
-}
-[data-portal] .pick-row:active { transform: scale(.98); background: var(--surface-strong); }
-[data-portal] .pick-name {
-  flex: 1 1 auto; min-width: 0;
-  font-size: 15.5px; font-weight: 600; color: var(--n500);
-}
-[data-portal] .pick-row.is-on .pick-name { color: var(--text); font-weight: 700; }
+/* The account's own list is gone: services are chosen on the category
+   screen and in search (.svc-row), and the booking flow shows them on its
+   Describe step (.bf-for). */
 
 /* The square box with a tick is gone: every list that collects uses the
    round gold mark (.smark), the app's SelectMark. */

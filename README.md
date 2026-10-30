@@ -59,9 +59,11 @@ one scope again: the Prices tab and the payment-request, report and refund
 desks had been left outside it and threw on use;
 `scripts/check-admin-tabs.js` opens every tab and presses those buttons.
 
-**Booking is a flow on the web, as on the app**: What, Describe (photos
-under Upload), Where (saved addresses, Add address as its own page). Each step
-is its own address (`#/book/describe` …), so Back walks them; the state is read
+**Booking is a flow on the web, as on the app**: services are chosen on a
+category screen or in search (Change on the form goes back there, ticks
+intact), then Describe (photos under Upload), Where (saved addresses, Add
+address as its own page); NEW-59. Each step
+is its own address (`#/book`, `#/book/where` …), so Back walks them; the state is read
 off the address by `public/place-state.js`; who books is the account
 (docs/BACKEND-REQUESTS.md NEW-58).
 

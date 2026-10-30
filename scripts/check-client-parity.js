@@ -283,33 +283,35 @@ if (/id="bkService"/.test(js) || /data-book="service"/.test(js)) {
   fail('the service is chosen from a list of checkboxes',
     'the form still has the single-service `<select>` (`bkService`). That '
     + 'element is the bug: it can only ever carry one.');
-} else if (!/function servicePicker\(/.test(js) || !/data-pick="/.test(js)) {
+} else if (!/data-pick="/.test(fnBody(js, 'viewCategory')) || /data-pick="/.test(fnBody(js, 'viewBook'))) {
+  /* WHERE THE CHOOSING HAPPENS (NEW-59): on the category screen and in
+     search, as the app does; the booking form has no service list of its
+     own, only the chosen services as chips with Change back to the list. */
   fail('the service is chosen from a list of checkboxes',
-    'there is no servicePicker() rendering `data-pick` rows');
+    'viewCategory() renders no `data-pick` rows, or the booking form has grown '
+    + 'its own service list again (the owner asked for that step to go)');
 } else {
-  ok('the service is chosen from a list of checkboxes, not a dropdown');
+  ok('the service is chosen from a list of checkboxes on the category screen, not on the form');
 }
 
-/* THE COUNTER BEFORE THE CAP BITES. "0 of 5" is what tells somebody they may
-   pick more than one before they have picked any, which is the whole feature
-   and is invisible if the counter only appears once they have. */
+/* THE LIMIT BEFORE IT BITES. "Choose up to 5" is what tells somebody they
+   may pick more than one before they have picked any; and a tap past it is
+   refused with a sentence, not silence. */
 check2: {
-  const pick = fnBody(js, 'servicePicker');
-  if (!/n \+ ' of ' \+ max/.test(pick)) {
+  const cat = fnBody(js, 'viewCategory');
+  if (!/'Choose up to ' \+ max/.test(cat)) {
     fail('the limit is shown before it is reached',
-      'servicePicker() does not render an "n of max" counter');
+      'the category screen does not say "Choose up to N" before the first pick');
     break check2;
   }
-  /* RENDERED, not merely mentioned: the line that hides the hint under a
-     refusal also names `pickRefused`, so testing for the word alone passed
-     with the refusal itself deleted. The verifier caught that. */
-  if (!/esc\(state\.pickRefused\)/.test(pick)) {
+  const pick = fnBody(js, 'pickService');
+  if (!/r\.refused/.test(pick) || !/sayPick\(/.test(pick)) {
     fail('and a refused tap says why',
-      'servicePicker() never shows `pickRefused`. A row that goes quiet is a '
+      'pickService() does not say why a tap was refused. A row that goes quiet is a '
       + 'row somebody taps three times and then decides the site is broken.');
     break check2;
   }
-  ok('the limit is shown from the first pick, and a refused tap says why');
+  ok('the limit is said before the first pick, and a refused tap says why');
 }
 
 /* ONE IS A DIFFERENT SENTENCE. Under Web Development it really is two pieces
