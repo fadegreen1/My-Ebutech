@@ -2130,6 +2130,8 @@ button.pill:hover { border-color: var(--gold-line); }
      against the page. On dark the two are the same value, so nothing about the
      dark account changed when they were split. */
   --gold-fill: #F2CB57;
+  /* Light on a glass bead (the Browse tiles): faint on dark, bright on light. */
+  --bead-hi: rgba(255, 255, 255, 0.2);
   /* Washes laid over the page: a hover, a press, a tile's ground. White on the
      dark theme, ink on the light one. They were raw rgba(255, 255, 255, …)
      values written into forty rules, which is why the account could not have
@@ -2358,7 +2360,7 @@ button.pill:hover { border-color: var(--gold-line); }
    reading the stylesheet, because that is the only way to find the ones nobody
    wrote a rule about. Token follows the box, as everywhere else. */
 [data-portal] .lv-chat { border-radius: var(--radius-sm); }  /* 42x42 icon button on the live card */
-[data-portal] .cat { border-radius: var(--radius-md); }  /* a browse tile */
+[data-portal] .cat-card { border-radius: var(--radius-md); }  /* an All services card */
 [data-portal] .wal-act { border-radius: var(--radius-md); }  /* EBUPAY's two actions */
 [data-portal] .chat-head { border-radius: var(--radius-md); }  /* the conversation header */
 [data-portal] .pay-rail { border-radius: var(--radius-md); }  /* the EBUPAY block on a booking */
@@ -4002,25 +4004,140 @@ button.pill:hover { border-color: var(--gold-line); }
    320px screen (an iPhone on Display Zoom) "Electrical" pushed the grid 2px
    past the edge and the page scrolled sideways. */
 [data-portal] .cats {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px; padding: 0 var(--sp-wrap-x); background: none;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 6px; padding: 0 var(--sp-wrap-x); background: none;
   border: 0;
 }
+/* LIKE ICONS ON A PHONE'S HOME SCREEN, as on the app: the bead, then the
+   name under it, no box round either. Three across on a narrow phone. */
 [data-portal] .cat {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 2px 0; background: none; border: 0; text-align: center;
+  font-family: inherit; color: var(--text); cursor: pointer; min-width: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-portal] .cat:focus-visible { outline: none; }
+[data-portal] .cat:focus-visible .bead { outline: 2px solid var(--gold); outline-offset: 3px; }
+[data-portal] .cat-t {
+  font-size: 13px; font-weight: 600; letter-spacing: -.01em; min-width: 0; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal] .cat.is-more .cat-t { color: var(--n400); }
+@media (max-width: 340px) {
+  [data-portal] .cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* All services (#/categories): the app's two-column cards, three across
+   once there is room. Not the Browse beads: this is a list to read. */
+[data-portal] .cats-all {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px; padding: 0 var(--sp-wrap-x);
+}
+[data-portal] .cat-card {
   display: flex; align-items: center; gap: 12px;
   padding: 14px;
   background: var(--s-raised); text-align: left;
   border: 1px solid var(--e-line); border-radius: var(--radius-lg);
   font-family: inherit; color: var(--text); cursor: pointer; min-height: 62px; min-width: 0;
 }
-[data-portal] .cat:hover { background: var(--fill-1); }
+[data-portal] .cat-card:hover { background: var(--fill-1); }
 [data-portal] .cat-ic {
   width: 34px; height: 34px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--fill-2); color: var(--n500); border-radius: var(--radius-sm);
 }
 [data-portal] .cat-ic svg { width: 18px; height: 18px; }
-[data-portal] .cat-t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: break-word; }
+[data-portal] .cat-card-t { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: break-word; }
+@media (min-width: 600px) {
+  [data-portal] .cats-all { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ── The liquid bead (the app's LiquidIcon) ──────────────────────────────
+   A clipped glass circle; two waves twice its width drift sideways at two
+   speeds inside a level that rests two thirds down; a press (.play) lifts the
+   level and the glyph, and both spring back. The glyph's own motion is per
+   trade. Everything is transform and opacity, so it stays on the compositor;
+   it pauses off screen (.is-still) and stops under Reduce Motion. */
+[data-portal] .bead {
+  position: relative; display: grid; place-items: center;
+  width: 60px; height: 60px; border-radius: var(--radius-pill); overflow: hidden;
+  background: var(--s-raised); box-shadow: inset 0 0 0 1px var(--e-line);
+  transition: transform .45s cubic-bezier(.2, 1.6, .4, 1);
+}
+[data-portal] .cat:active .bead { transform: scale(.92); transition-duration: .12s; }
+[data-portal] .bead::after {
+  content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(120% 70% at 30% 8%, var(--bead-hi), transparent 46%);
+}
+[data-portal] .bead-liquid { position: absolute; inset: 0; z-index: 1; }
+[data-portal] .bead-wave {
+  position: absolute; left: 0; bottom: 0; width: 200%; height: 100%;
+  transform: translateY(66%); transition: transform 1.1s cubic-bezier(.3, 1.5, .5, 1);
+  animation: bead-drift 5.5s linear infinite;
+}
+[data-portal] .bead-wave path { fill: var(--gold-fill); }
+[data-portal] .bead-wave.is-front path { opacity: .22; }
+[data-portal] .bead-wave.is-back { animation-duration: 8s; animation-direction: reverse; }
+[data-portal] .bead-wave.is-back path { opacity: .14; }
+[data-portal] .bead.play .bead-wave { transform: translateY(30%); transition-duration: .35s; }
+@keyframes bead-drift { from { translate: 0 0; } to { translate: -50% 0; } }
+
+[data-portal] .bead-glyph {
+  position: relative; z-index: 2; width: 30px; height: 30px; overflow: visible;
+  fill: none; stroke: var(--gold); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+[data-portal] .bead-glyph.is-icon { display: grid; place-items: center; color: var(--gold); }
+[data-portal] .bead-glyph.is-icon svg { width: 25px; height: 25px; }
+[data-portal] .cat.is-more .bead-glyph { stroke: var(--n400); }
+[data-portal] .bead-glyph .b-duo { fill: var(--gold-fill); fill-opacity: .28; }
+[data-portal] .bead-glyph .b-solid { fill: var(--gold); stroke: none; }
+[data-portal] .bead.play .bead-glyph { animation: bead-lift .55s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes bead-lift { 40% { transform: translateY(-3px) scale(1.08); } }
+
+/* Electrical: the bolt fills with light and lets it go */
+[data-portal] .b-glow { fill: var(--gold-fill); stroke: none; animation: bead-glow 2.6s ease-in-out infinite; }
+[data-portal] .bead.play .b-glow { animation: bead-flash .7s ease-out; }
+@keyframes bead-glow { 0%, 100% { opacity: 0; } 50% { opacity: .55; } }
+@keyframes bead-flash { 25% { opacity: 1; } 100% { opacity: 0; } }
+/* Plumbing: a drop falls and rings out */
+[data-portal] .b-drip { transform-box: fill-box; transform-origin: center; animation: bead-drip 2.4s cubic-bezier(.5, 0, 1, .6) infinite; }
+@keyframes bead-drip { 0%, 30% { transform: translateY(0) scale(.2); opacity: 0; } 40% { transform: translateY(0) scale(1); opacity: 1; } 75% { transform: translateY(5.5px); opacity: 1; } 78%, 100% { transform: translateY(5.5px) scale(.2); opacity: 0; } }
+[data-portal] .b-ripple { transform-box: fill-box; transform-origin: center; animation: bead-ripple 2.4s ease-out infinite; }
+@keyframes bead-ripple { 0%, 76% { transform: scale(.2); opacity: 0; } 80% { opacity: .9; } 100% { transform: scale(1.6); opacity: 0; } }
+/* AC: the snowflake turns; a press spins it */
+[data-portal] .b-flake { transform-box: fill-box; transform-origin: center; animation: bead-spin 12s linear infinite; }
+[data-portal] .bead.play .b-flake { animation: bead-spin .9s cubic-bezier(.2, .9, .3, 1) 1, bead-spin 12s linear .9s infinite; }
+@keyframes bead-spin { to { transform: rotate(360deg); } }
+/* Cleaning: sparkles twinkle in turn */
+[data-portal] .b-spark { transform-box: fill-box; transform-origin: center; animation: bead-twinkle 2.2s ease-in-out infinite; }
+[data-portal] .b-spark.b-s2 { animation-delay: .5s; } [data-portal] .b-spark.b-s3 { animation-delay: 1.1s; }
+@keyframes bead-twinkle { 0%, 100% { transform: scale(.55); opacity: .5; } 50% { transform: scale(1) rotate(45deg); opacity: 1; } }
+/* CCTV: the camera pans, the light blinks */
+[data-portal] .b-cam { transform-box: view-box; transform-origin: 7.5px 13px; animation: bead-pan 5s ease-in-out infinite; }
+@keyframes bead-pan { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+[data-portal] .b-rec { animation: bead-rec 1.4s steps(1) infinite; }
+@keyframes bead-rec { 50% { opacity: .15; } }
+/* Solar: the rays turn; a press flares them */
+[data-portal] .b-rays { transform-box: view-box; transform-origin: 12px 10px; animation: bead-spin 16s linear infinite; }
+[data-portal] .bead.play .b-rays { animation: bead-flare .8s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes bead-flare { 50% { transform: scale(1.25) rotate(30deg); } }
+/* Interior: the roller paints a stroke */
+[data-portal] .b-roller { animation: bead-roll 3s cubic-bezier(.5, 0, .3, 1) infinite; }
+@keyframes bead-roll { 0%, 10%, 100% { transform: translateY(-3px); } 55%, 70% { transform: translateY(5px); } }
+[data-portal] .b-paint { stroke: var(--gold-fill); stroke-width: 3.2; stroke-dasharray: 10; opacity: .8; animation: bead-paint 3s cubic-bezier(.5, 0, .3, 1) infinite; }
+@keyframes bead-paint { 0%, 10% { stroke-dashoffset: 10; } 55%, 100% { stroke-dashoffset: 0; } }
+/* Security: a pulse leaves the shield; a press draws the tick */
+[data-portal] .b-pulse { transform-box: fill-box; transform-origin: center; animation: bead-pulse 2.8s ease-out infinite; }
+@keyframes bead-pulse { 0% { transform: scale(.85); opacity: .5; } 70%, 100% { transform: scale(1.35); opacity: 0; } }
+[data-portal] .b-tick { stroke-dasharray: 12; }
+[data-portal] .bead.play .b-tick { animation: bead-draw .7s ease-out; }
+@keyframes bead-draw { from { stroke-dashoffset: 12; } to { stroke-dashoffset: 0; } }
+
+[data-portal] .cats.is-still .bead *,
+[data-portal] .cats.is-still .bead { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .bead, [data-portal] .bead * { animation: none !important; transition: none !important; }
+}
 
 /* The search box that opens Book a service.
  *
@@ -4853,15 +4970,6 @@ button.pill:hover { border-color: var(--gold-line); }
     --sp-wrap-x: 24px;
     --fs-display: 46px;
   }
-  /* Three across once there is room; the tile stops being a wide, empty bar.
-     The row/column rules move with the column count — see the note by .cats.
-     Order matters and they are all the same specificity: put the left rule
-     back on every odd tile (the two-column rule above took it off) before
-     taking it off the first of each three. */
-  [data-portal] .cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  [data-portal] .cat:nth-child(-n+3) { border-top: 0; }
-  [data-portal] .cat:nth-child(2n+1) { border-left: 1px solid var(--hair); }
-  [data-portal] .cat:nth-child(3n+1) { border-left: 0; }
   [data-portal] .empty { padding-top: 72px; }
 }
 
@@ -7907,6 +8015,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
     --rule: rgba(20, 21, 26, 0.17);
     --gold: #8A6410;
     --gold-fill: #F2CB57;
+    --bead-hi: rgba(255, 255, 255, 0.92);
     --gold-hi: #5E440A;
     --gold-deep: #8A6410;
     --gold-soft: rgba(242, 203, 87, 0.26);
@@ -7954,6 +8063,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   --rule: rgba(20, 21, 26, 0.17);
   --gold: #8A6410;
   --gold-fill: #F2CB57;
+  --bead-hi: rgba(255, 255, 255, 0.92);
   --gold-hi: #5E440A;
   --gold-deep: #8A6410;
   --gold-soft: rgba(242, 203, 87, 0.26);

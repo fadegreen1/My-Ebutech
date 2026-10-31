@@ -1560,16 +1560,65 @@
       '<div class="sec"><span class="eyebrow">Browse</span></div>' +
       '<div class="cats">' +
         cats.map(function (cat, i) {
-          return '<button class="cat" data-category="' + esc(cat._id) + '">' +
-            '<span class="cat-ic">' + icon(catIcon(cat.name)) + '</span>' +
+          return '<button class="cat" data-category="' + esc(cat._id) + '" aria-label="' + esc(cat.name) + '">' +
+            beadHtml(glyphKind(cat.name), catIcon(cat.name)) +
             '<span class="cat-t">' + esc(labels[i]) + '</span>' +
           '</button>';
         }).join('') +
-        '<button class="cat" data-go="categories">' +
-          '<span class="cat-ic">' + icon('i-more') + '</span>' +
-          '<span class="cat-t" style="color:var(--gold)">More</span>' +
+        '<button class="cat is-more" data-go="categories" aria-label="More services">' +
+          beadHtml('more', 'i-more') +
+          '<span class="cat-t">More</span>' +
         '</button>' +
       '</div>';
+  }
+
+  /* THE LIQUID BEAD (the app's src/components/LiquidIcon.tsx; the owner chose
+     "Liquid glass" from three drawn styles). A round glass bead of gold
+     liquid that drifts like water, and a glyph drawn here rather than taken
+     from the sprite, so it can do something that belongs to the trade: the
+     bolt glows, the tap drips, the snowflake turns, the camera pans. A press
+     adds `.play` (see the pointerdown listener) and the liquid surges.
+     The motion is CSS (portal.css, .bead); it pauses off screen and stops
+     under Reduce Motion. Same list, same order, as the app's `glyphKind`. */
+  function glyphKind(name) {
+    var n = String(name || '').toLowerCase();
+    if (/cctv|camera|surveillan/.test(n)) return 'cctv';
+    if (/security|guard|alarm|access control/.test(n)) return 'security';
+    if (/solar|photovolt/.test(n)) return 'solar';
+    if (/automation|instrumentation|plc|control system/.test(n)) return null;
+    if (/furnitur|carpent|joiner|uphols/.test(n)) return null;
+    if (/electric|wiring|invert/.test(n)) return 'electrical';
+    if (/plumb|water|borehole|drain|sanitary/.test(n)) return 'plumbing';
+    if (/air cond|hvac|refrigerat|cooling|\bac\b/.test(n)) return 'ac';
+    if (/clean|fumig|laundry|janitor/.test(n)) return 'cleaning';
+    if (/interior|paint|finish|decor|pop\b/.test(n)) return 'interior';
+    return null;
+  }
+  var BEAD_GLYPHS = {
+    electrical: '<path class="b-glow" d="M13 2 4.5 13.5h6.5l-1 8.5 8.5-11.5H12z"/><path d="M13 2 4.5 13.5h6.5l-1 8.5 8.5-11.5H12z"/>',
+    plumbing: '<path class="b-duo" d="M2.5 6.5h8.5a5 5 0 0 1 5 5v1.5h-4v-1.5a1 1 0 0 0-1-1H2.5z"/><path d="M6.5 3.5h4M8.5 3.5v3"/>' +
+      '<path class="b-drip b-solid" d="M14 15.2c.9 1.2 1.6 2.1 1.6 2.9a1.6 1.6 0 0 1-3.2 0c0-.8.7-1.7 1.6-2.9z"/><ellipse class="b-ripple" cx="14" cy="21.6" rx="3.6" ry="1"/>',
+    ac: '<g class="b-flake"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6"/><path d="M9.5 3.9 12 5.8l2.5-1.9M9.5 20.1 12 18.2l2.5 1.9M3.6 10.4l2.8-.6-.6-2.8M20.4 13.6l-2.8.6.6 2.8M5.8 16.8l.6-2.8-2.8-.6M18.2 7.2l-.6 2.8 2.8.6"/></g>',
+    cleaning: '<path class="b-spark b-duo" d="M10 3.5 11.6 9 17 10.5 11.6 12 10 17.5 8.4 12 3 10.5 8.4 9z"/><path class="b-spark b-s2" d="M18 14.5l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8z"/><path class="b-spark b-s3" d="M18.5 3l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/>',
+    cctv: '<path d="M3 15v6M3 18h4.5v-4"/><g class="b-cam"><rect class="b-duo" x="4" y="6" width="14" height="7" rx="2"/><path d="M18 8l3-1.5v6L18 11"/><circle class="b-rec b-solid" cx="7" cy="9.5" r="1"/></g>',
+    solar: '<g class="b-rays"><path d="M12 2.2v1.6M12 16.2v1.6M4.2 10H5.8M18.2 10h1.6M6.5 4.5l1.1 1.1M16.4 14.4l1.1 1.1M6.5 15.5l1.1-1.1M16.4 5.6l1.1-1.1"/></g><circle class="b-duo" cx="12" cy="10" r="3.6"/><path d="M5 22l2-4h10l2 4z"/>',
+    interior: '<path class="b-paint" d="M5 11v10"/><g class="b-roller"><rect class="b-duo" x="3" y="3" width="14" height="5" rx="1.6"/><path d="M17 5.5h2.5v4H11v3M11 12.5v3"/></g>',
+    security: '<path class="b-pulse" d="M12 2.8 19.5 6v5.4c0 4.6-3.2 8.4-7.5 9.8-4.3-1.4-7.5-5.2-7.5-9.8V6z"/><path class="b-duo" d="M12 2.8 19.5 6v5.4c0 4.6-3.2 8.4-7.5 9.8-4.3-1.4-7.5-5.2-7.5-9.8V6z"/><path class="b-tick" d="m8.6 12 2.4 2.4 4.6-4.8"/>',
+    more: '<rect x="4" y="4" width="6" height="6" rx="1.8"/><rect x="14" y="4" width="6" height="6" rx="1.8"/><rect x="4" y="14" width="6" height="6" rx="1.8"/><rect x="14" y="14" width="6" height="6" rx="1.8"/>'
+  };
+  function beadHtml(kind, fallbackIcon) {
+    var wave = function (cls, d) {
+      return '<svg class="bead-wave ' + cls + '" viewBox="0 0 120 60" preserveAspectRatio="none"><path d="' + d + '"/></svg>';
+    };
+    return '<span class="bead' + (kind ? ' is-' + kind : '') + '" aria-hidden="true">' +
+      '<span class="bead-liquid">' +
+        wave('is-back', 'M0 6 Q15 0 30 6 T60 6 T90 6 T120 6 V60 H0Z') +
+        wave('is-front', 'M0 6 Q15 12 30 6 T60 6 T90 6 T120 6 V60 H0Z') +
+      '</span>' +
+      (kind
+        ? '<svg class="bead-glyph" viewBox="0 0 24 24">' + BEAD_GLYPHS[kind] + '</svg>'
+        : '<span class="bead-glyph is-icon">' + icon(fallbackIcon) + '</span>') +
+    '</span>';
   }
 
   /** Where we would send somebody, if there is a saved address. */
@@ -4433,10 +4482,10 @@
       '</div>';
     }
 
-    return head + '<div class="cats">' + cats.map(function (c) {
-      return '<button class="cat" data-category="' + esc(c._id) + '">' +
+    return head + '<div class="cats-all">' + cats.map(function (c) {
+      return '<button class="cat-card" data-category="' + esc(c._id) + '">' +
         '<span class="cat-ic">' + icon(catIcon(c.name)) + '</span>' +
-        '<span class="cat-t">' + esc(shortCat(c.name)) + '</span>' +
+        '<span class="cat-card-t">' + esc(shortCat(c.name)) + '</span>' +
       '</button>';
     }).join('') + '</div>';
   }
@@ -5892,6 +5941,32 @@
       if (box) { box.value = body; box.focus(); }
       toast(err.message, 'error');
     });
+  }
+
+  /* A press on a Browse tile makes its liquid surge (.play, portal.css). On
+     pointerdown, not click: the click opens the category at once, and the
+     surge is the press being felt, as on the app. */
+  viewEl.addEventListener('pointerdown', function (e) {
+    var tile = e.target.closest && e.target.closest('.cat');
+    var bead = tile && tile.querySelector('.bead');
+    if (!bead) return;
+    bead.classList.remove('play'); void bead.offsetWidth; bead.classList.add('play');
+    clearTimeout(bead._play);
+    bead._play = setTimeout(function () { bead.classList.remove('play'); }, 1100);
+  });
+
+  /* THE BEADS MOVE ONLY WHILE THEY CAN BE SEEN: off screen, the grid takes
+     `.is-still` and every animation in it pauses (a hidden tab already
+     pauses them in the browser). */
+  var beadWatch = null;
+  function watchBeads() {
+    if (beadWatch) { beadWatch.disconnect(); beadWatch = null; }
+    var grid = viewEl.querySelector('.cats');
+    if (!grid || typeof IntersectionObserver !== 'function') return;
+    beadWatch = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { en.target.classList.toggle('is-still', !en.isIntersecting); });
+    });
+    beadWatch.observe(grid);
   }
 
   viewEl.addEventListener('click', function (e) {
@@ -8922,6 +8997,7 @@
     }
     viewEl.innerHTML = fn();
     restoreInputs(saved);
+    watchBeads();
 
     /* WHICH SCREEN THIS IS, on the body, so the SHELL can respond to it.
        The top bar lives outside #view and is the same element on every screen,

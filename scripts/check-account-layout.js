@@ -121,8 +121,15 @@ const SIZES = [
   const grid = await pg2.evaluate(() => {
     const cats = document.querySelector('.cats');
     if (!cats) return null;
-    const tiles = document.querySelectorAll('.cat');
+    let tiles = document.querySelectorAll('.cat');
     const cols = getComputedStyle(cats).gridTemplateColumns.split(' ').length;
+    /* Four across, the stub's eight tiles fill two rows exactly. Take one
+       out of THIS page so the last row is partial and the empty cell exists
+       to be looked at; the property is the grid's, not the count's. */
+    if (tiles.length % cols === 0 && tiles.length > 1) {
+      tiles[tiles.length - 1].remove();
+      tiles = document.querySelectorAll('.cat');
+    }
     return {
       tiles: tiles.length, cols,
       empty: Math.ceil(tiles.length / cols) * cols - tiles.length,

@@ -4817,6 +4817,26 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-62 — Home Browse is liquid glass beads, on the app and the web ✅ BUILT (app + website; no API change)
+
+The owner chose "Liquid glass" from three drawn styles. Each Browse tile is a
+round glass bead of gold liquid that drifts like water, with a glyph drawn in
+code that moves for its trade: Electrical glows, Plumbing drips, AC turns,
+Cleaning twinkles, CCTV pans, Solar's rays turn, Interior paints, Security
+pulses. A press surges the liquid and lifts the glyph. Categories with no
+drawn glyph (Web, Furniture, Automation...) keep their icon inside the bead.
+
+- **App**: `src/components/LiquidIcon.tsx` (react-native-svg + native-driver
+  transforms, so Android matches iOS). Loops only while Home is focused and
+  the grid is on screen; still under Reduce Motion. The Peek uses it too.
+- **Web**: `beadHtml`/`glyphKind` in `public/account-page.js`, motion in
+  `portal.css` (`.bead`, `.b-*`), paused off screen with an
+  IntersectionObserver (`.is-still`), stopped under reduced motion. The web
+  Browse now matches the app's layout: four beads to a row with the name
+  under each (three under 340px), not two columns of cards. All services
+  (`#/categories`) keeps its cards, renamed `.cats-all` / `.cat-card`.
+- `glyphKind` is the same list in both, in the same order; change both.
+
 ## NEW-61 — Legal pages brought up to date; deleting an account removes its photo ✅ BUILT (website; one API behaviour)
 
 - **Terms, Privacy, Payment Safety, Refund Policy, Community Standards, Worker

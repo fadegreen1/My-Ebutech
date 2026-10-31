@@ -63,7 +63,8 @@ desks had been left outside it and threw on use;
 category screen or in search (Change on the form goes back there, ticks
 intact), then Describe (photos under Upload), Where (saved addresses, Add
 address as its own page); NEW-59. The category screen is just the list,
-no icon or "Choose up to" line (NEW-60). Each step
+no icon or "Choose up to" line (NEW-60). Home's Browse is liquid glass
+beads with animated, code-drawn glyphs, as on the app (NEW-62). Each step
 is its own address (`#/book`, `#/book/where` …), so Back walks them; the state is read
 off the address by `public/place-state.js`; who books is the account
 (docs/BACKEND-REQUESTS.md NEW-58).
