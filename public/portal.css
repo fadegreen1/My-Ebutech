@@ -4183,18 +4183,18 @@ button.pill:hover { border-color: var(--gold-line); }
 /* The field and Book share one row, as on the app: the field takes what is
    left, Book is a gold pill of the same height. Under 380px the field says
    "Search" so neither word is cut. */
-[data-portal] .isearch-row { display: flex; align-items: stretch; gap: 10px; margin-top: 4px; }
+[data-portal] .isearch-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 [data-portal] .isearch-row .isearch { width: auto; flex: 1 1 auto; min-width: 0; margin: 0; }
 [data-portal] .isearch-ph { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-portal] .home-book {
-  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 56px; padding: 0 22px;
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 48px; padding: 0 18px;
   border: 0; border-radius: var(--radius-pill);
   background: var(--gold-fill, var(--gold)); color: var(--on-gold);
-  font-family: inherit; font-size: 17px; font-weight: 800; line-height: 1; letter-spacing: -.01em; cursor: pointer;
+  font-family: inherit; font-size: 15.5px; font-weight: 800; line-height: 1; letter-spacing: -.01em; cursor: pointer;
   transition: transform var(--motion-control) var(--ease);
 }
-[data-portal] .home-book svg { width: 20px; height: 20px; }
+[data-portal] .home-book svg { width: 17px; height: 17px; }
 [data-portal] .home-book:active { transform: scale(.96); }
 [data-portal] .home-book:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 @media (max-width: 379px) {
