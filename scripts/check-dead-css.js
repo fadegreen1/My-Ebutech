@@ -240,6 +240,9 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .bf-name:active', 'pressed state'],
   ['[data-portal] .bf-tile:active', 'pressed state'],
   ['[data-portal] .bf-sheet-row:hover', 'hover state'],
+  // Home's search row: Book beside the field, as on the app.
+  ['[data-portal] .home-book:active', 'pressed state'],
+  ['[data-portal] .home-book:focus-visible', 'keyboard focus'],
   // NEW-62, the liquid beads on Home's Browse.
   ['[data-portal] .cat:focus-visible', 'keyboard focus'],
   ['[data-portal] .cat:focus-visible .bead', 'keyboard focus'],

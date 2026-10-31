@@ -85,7 +85,9 @@ const SIZES = [
       const acts = box('.lv-acts');
       return {
         cats: row.length ? { l: Math.round(Math.min(...row.map((t) => t.left))), r: Math.round(Math.max(...row.map((t) => t.right))) } : null,
-        search: box('.isearch'), cue: box('.lv-cue'), acts,
+        // The field and Book share one row now (as on the app): the ROW is
+        // what must line up with the tiles.
+        search: box('.isearch-row') || box('.isearch'), cue: box('.lv-cue'), acts,
       };
     });
 

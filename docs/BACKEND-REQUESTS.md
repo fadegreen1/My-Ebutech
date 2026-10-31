@@ -4836,6 +4836,9 @@ drawn glyph (Web, Furniture, Automation...) keep their icon inside the bead.
   under each (three under 340px), not two columns of cards. All services
   (`#/categories`) keeps its cards, renamed `.cats-all` / `.cat-card`.
 - `glyphKind` is the same list in both, in the same order; change both.
+- **Search and Book share one row on web Home**, as on the app: the field
+  (`.isearch-row`), then a gold "+ Book" pill (`.home-book`) on the right; the
+  field reads "Search" under 380px.
 
 ## NEW-61 — Legal pages brought up to date; deleting an account removes its photo ✅ BUILT (website; one API behaviour)
 

@@ -1512,12 +1512,15 @@
       // The full-bleed pull lives in .isearch now, with the width that matches
       // it — half a measurement here and half in the stylesheet is how the bar
       // ended up 48px short on one side.
-      '<button class="isearch" data-go="search">' +
-        icon('i-search') +
-        '<span class="isearch-ph">Search services</span>' +
-      '</button>' +
-      '<button class="btn" style="margin-top:12px" data-go="book">' +
-        icon('i-plus') + 'Book a service</button>' +
+      // ONE ROW, as on the app: the field, and Book beside it on the right.
+      '<div class="isearch-row">' +
+        '<button class="isearch" data-go="search">' +
+          icon('i-search') +
+          '<span class="isearch-ph">Search<span class="isearch-more"> services</span></span>' +
+        '</button>' +
+        '<button class="home-book" data-go="book" aria-label="Book a service">' +
+          icon('i-plus') + 'Book</button>' +
+      '</div>' +
     '</div>';
   }
 
