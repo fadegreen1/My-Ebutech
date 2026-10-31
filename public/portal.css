@@ -2359,7 +2359,6 @@ button.pill:hover { border-color: var(--gold-line); }
    found by measuring every boxed element on fourteen screens rather than by
    reading the stylesheet, because that is the only way to find the ones nobody
    wrote a rule about. Token follows the box, as everywhere else. */
-[data-portal] .lv-chat { border-radius: var(--radius-sm); }  /* 42x42 icon button on the live card */
 [data-portal] .cat-card { border-radius: var(--radius-md); }  /* an All services card */
 [data-portal] .wal-act { border-radius: var(--radius-md); }  /* EBUPAY's two actions */
 [data-portal] .chat-head { border-radius: var(--radius-md); }  /* the conversation header */
@@ -2367,7 +2366,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .stat { border-radius: var(--radius-md); }  /* an account stat tile */
 [data-portal] .chat-composer { border-radius: var(--radius-md); }  /* the message composer */
 [data-portal] .hp-ic { border-radius: var(--radius-sm); }  /* the prompt's 36px icon tile */
-[data-portal] .strip-chip { border-radius: var(--radius-pill); }  /* the distance chip on the map strip */
 
 /* ═══ SHELL ═══════════════════════════════════════════════════════════════ */
 
@@ -3802,134 +3800,115 @@ button.pill:hover { border-color: var(--gold-line); }
    design. Deleted rather than kept "in case": CSS that matches nothing is a
    claim about markup nobody can check, and check-dead-css found it. */
 
-/* ── The live job ──────────────────────────────────────────────────────────
-   The loudest thing on the screen, and it is built the way this system
-   builds a loud thing: content on the ground, no box. */
-/* THE APP'S LIVE JOB: a faint gold ground with a corner, in the gutter. It
-   was content on the bare page; the app's block has a ground, and the two
-   surfaces are one design. */
+/* ── The live card (the app's src/components/LiveCard.tsx) ──────────────
+   One card that changes with the job: the service and a chip, a liquid
+   thread (gold flowing to where the job is, a shimmer running through it),
+   then ONE thing and ONE button for the stage. Everything that moves is a
+   transform or opacity, and stops under reduced motion. */
 [data-portal] .lv {
-  margin: 4px var(--sp-wrap-x) 20px;
-  background: var(--gold-wash);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
+  margin: 4px var(--sp-wrap-x) 20px; padding: 18px 18px 16px;
+  background: var(--s-raised); border-radius: var(--radius-xl); overflow: hidden;
 }
-[data-portal] .lv-body { padding: 18px; }
-[data-portal] .lv-acts { display: flex; gap: 10px; margin-top: 16px; }
-[data-portal] .lv-track { flex: 1; }
-[data-portal] .lv-book {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 0 18px; min-height: var(--tap);
-  background: none; border: 1px solid var(--gold); border-radius: var(--radius-md);
-  font-family: inherit; font-size: 14.5px; font-weight: 800; color: var(--gold); cursor: pointer;
+[data-portal] .lv-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+[data-portal] .lv-svc { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-portal] .lv-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--radius-pill);
+  background: var(--gold-soft); color: var(--gold); font-size: 12.5px; font-weight: 700; white-space: nowrap;
 }
-[data-portal] .lv-book svg { width: 16px; height: 16px; }
-[data-portal] .lv-top {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin-bottom: 14px;
-}
-[data-portal] .lv-code {
-  font-size: 11.5px; font-weight: 600; letter-spacing: .06em; color: var(--n200);
-  font-variant-numeric: tabular-nums;
-}
-[data-portal] .lv-figrow { display: flex; align-items: baseline; gap: 10px; }
-/* Flat gold. The gloss painted this through a cream→gold→bronze gradient with
-   background-clip:text so the number read "as metal"; at 44px on a flat
-   ground the weight already carries it, and a gradient numeral is the one
-   thing on the screen that could not be redrawn as a rule. */
-[data-portal] .lv-fig {
-  font-size: var(--fs-live); font-weight: 800; line-height: .95;
-  letter-spacing: -.035em; color: var(--gold);
-  font-variant-numeric: tabular-nums;
-}
-[data-portal] .lv-unit { font-size: 16px; font-weight: 600; color: var(--text); }
-[data-portal] .lv-head {
-  font-size: 30px; font-weight: 800; line-height: 1.05; letter-spacing: -.025em;
-}
-[data-portal] .lv-sub {
-  margin-top: 8px; font-size: 13px; font-weight: 400; color: var(--n300);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+[data-portal] .lv-chip i { width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--gold-fill); animation: lv-blink 1.6s ease-in-out infinite; }
+[data-portal] .lv-chip.is-quiet { background: var(--hair); color: var(--n300); }
+[data-portal] .lv-chip.is-quiet i { background: var(--n300); animation: none; }
+@keyframes lv-blink { 50% { opacity: .25; } }
 
-/* The arrival code cue, only while somebody is at the door. The faint gold
-   ground between two gold rules — this system's construction for the one
-   thing that matters most right now. */
-/* WIDTH: AUTO, not 100%. The negative margins are what pull this out to the
-   screen edges, and they can only do that if the width is left to the layout:
-   `width: 100%` pinned the box to the CONTENT width and then shifted the whole
-   thing 18px left, so it bled past the left edge and stopped 18px short of the
-   right one. It is a flex container, so auto fills. */
-/* The arrival cue, full-bleed like .isearch and for the same reason — see the
-   long note there. `width: auto` was the previous attempt at this and it does
-   not work on a BUTTON: Chrome sizes a form control to its content whatever
-   `display: flex` says, so the gold bar was 260px of "Show your arrival code"
-   floating in a 760px column instead of the band across the card it is drawn
-   as. The width is stated as the column plus both pulls. */
-/* NOW THE APP'S CUE: an outlined button with a corner, inside the live
-   block, not a full-bleed band between two gold rules. The rules were two of
-   the long lines the owner asked to be rid of; the outline is a control's
-   edge, all four sides, the width of the block. */
-[data-portal] .lv-cue {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%;
-  margin-top: 14px; padding: 13px;
-  background: var(--gold-wash);
-  border: 1px solid var(--gold); border-radius: var(--radius-md);
-  font-family: inherit; font-size: 14px; font-weight: 800; color: var(--gold);
-  text-align: left; cursor: pointer;
+[data-portal] .lv-thread { position: relative; height: 22px; margin-top: 14px; }
+[data-portal] .lv-track { position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: var(--radius-pill); background: var(--hair); overflow: hidden; }
+[data-portal] .lv-fill { position: relative; height: 100%; border-radius: var(--radius-pill); background: var(--gold-fill); overflow: hidden; transition: width .9s cubic-bezier(.3, 1.25, .4, 1); }
+[data-portal] .lv-fill::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -36px; width: calc(100% + 72px);
+  background: repeating-linear-gradient(110deg, transparent 0 14px, var(--bead-hi) 14px 22px, transparent 22px 36px);
+  opacity: .7; animation: lv-flow 1.4s linear infinite;
 }
-[data-portal] .lv-cue svg { width: 17px; height: 17px; flex: 0 0 auto; }
-[data-portal] .lv-cue span { flex: 1; }
+@keyframes lv-flow { to { transform: translateX(36px); } }
+[data-portal] .lv-stops { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; }
+[data-portal] .lv-stops .tk { position: relative; width: 8px; height: 8px; margin: 0 7px; border-radius: var(--radius-pill); background: var(--rule); }
+[data-portal] .lv-stops .tk.on { background: var(--gold-fill); }
+[data-portal] .lv-stops .tk.now { width: 12px; height: 12px; margin: 0 5px; background: var(--gold-fill); }
+[data-portal] .lv-stops .tk.now::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--gold-fill);
+  animation: lv-beat 1.8s ease-out infinite;
+}
+@keyframes lv-beat { from { transform: scale(1); opacity: .6; } to { transform: scale(2.2); opacity: 0; } }
 
-[data-portal] .lv-pro {
-  display: flex; align-items: center; gap: 12px; margin-top: 18px;
+[data-portal] .lv-hero { display: grid; gap: 14px; padding-top: 14px; }
+[data-portal] .lv-big { font-size: 25px; font-weight: 800; line-height: 1.2; letter-spacing: -.028em; text-wrap: balance; }
+[data-portal] .lv-small { margin-top: 3px; font-size: 14px; line-height: 1.45; color: var(--n300); }
+[data-portal] .lv-figrow { display: flex; align-items: baseline; gap: 6px; }
+[data-portal] .lv-fig { font-size: 52px; font-weight: 800; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+[data-portal] .lv-unit { font-size: 18px; font-weight: 700; color: var(--n300); }
+[data-portal] .lv-timer { font-size: 42px; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+[data-portal] .lv-owed { font-size: 44px; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+
+[data-portal] .lv-acts { display: flex; }
+[data-portal] .lv-go {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; padding: 0 18px; border: 0; border-radius: var(--radius-pill);
+  background: var(--gold-fill); color: var(--on-gold);
+  font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer;
+  transition: transform var(--motion-control) var(--ease);
 }
-[data-portal] .lv-pro-n { font-size: 14.5px; font-weight: 800; letter-spacing: -.01em; }
-[data-portal] .lv-pro-m { font-size: 12px; color: var(--n300); margin-top: 2px; }
+[data-portal] .lv-go svg { width: 18px; height: 18px; flex: 0 0 auto; }
+[data-portal] .lv-go:active { transform: scale(.96); }
+[data-portal] .lv-go.is-ghost { background: var(--hair); color: var(--text); }
+
+[data-portal] .lv-pro { display: flex; align-items: center; gap: 12px; }
+[data-portal] .lv-face { position: relative; flex: 0 0 auto; }
+[data-portal] .lv-face .avatar { border-radius: var(--radius-pill); }
+[data-portal] .lv-seal { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; }
+[data-portal] .lv-seal circle { fill: var(--gold-fill); }
+[data-portal] .lv-seal path { fill: none; stroke: var(--on-gold); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+[data-portal] .lv-pro-n { font-size: 16px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-portal] .lv-pro-m { font-size: 13.5px; color: var(--n300); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-portal] .lv-chat {
-  position: relative; width: 42px; height: 42px; flex: 0 0 auto;
+  position: relative; width: 44px; height: 44px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
-  background: none; border: 1px solid var(--rule); color: var(--text); cursor: pointer;
+  background: var(--hair); border: 0; border-radius: var(--radius-pill); color: var(--text); cursor: pointer;
 }
 [data-portal] .lv-chat svg { width: 18px; height: 18px; }
-[data-portal] .lv-chat .dot { position: absolute; top: 6px; right: 6px; }
+[data-portal] .lv-chat .dot { position: absolute; top: 9px; right: 10px; }
+@media (max-width: 359px) { [data-portal] .lv-chat.is-call { display: none; } }
 
-/* ── The progress rail ─────────────────────────────────────────────────────
-   One SQUARE segment per real lifecycle step, filled up to where the job has
-   got to. Segments, not a continuous bar: a bar at 43% invites the question
-   "43% of what", and the honest answer is "three steps out of seven". */
-[data-portal] .tks { display: flex; gap: 4px; margin-top: 14px; }
-[data-portal] .tk {
-  flex: 1; height: 3px; border-radius: var(--radius-xs);
-  background: var(--hair);
+/* Finding: rings ripple out of a liquid bead */
+[data-portal] .lv-radar { position: relative; height: 150px; display: grid; place-items: center; }
+[data-portal] .lv-radar > span:not(.bead) {
+  position: absolute; width: 64px; height: 64px; border-radius: var(--radius-pill);
+  border: 1.5px solid var(--gold-fill); opacity: 0; animation: lv-ring 2.4s cubic-bezier(.2, .6, .3, 1) infinite;
 }
-[data-portal] .tk.on,
-[data-portal] .tk.now { background: var(--gold-fill); }
-[data-portal] .tks-cap {
-  display: flex; justify-content: space-between; gap: 12px; margin-top: 8px;
-  font-size: 11.5px; font-weight: 600; letter-spacing: .1em;
-  text-transform: uppercase; color: var(--n200);
+[data-portal] .lv-radar > span:nth-child(2) { animation-delay: .8s; }
+[data-portal] .lv-radar > span:nth-child(3) { animation-delay: 1.6s; }
+@keyframes lv-ring { from { transform: scale(.7); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+/* At the door: the key bead breathes */
+[data-portal] .lv-door { display: grid; justify-items: center; gap: 4px; text-align: center; padding-top: 4px; }
+[data-portal] .lv-halo { position: relative; display: grid; place-items: center; margin-bottom: 8px; }
+[data-portal] .lv-halo .bead { width: 74px; height: 74px; }
+[data-portal] .lv-halo::before {
+  content: ""; position: absolute; width: 74px; height: 74px; border-radius: var(--radius-pill);
+  background: var(--gold-fill); opacity: 0; animation: lv-halo 2.2s ease-out infinite;
 }
-
-/* ── The route strip ───────────────────────────────────────────────────────
-   IT PLOTS NOBODY, and that has to stay true however much it looks like it
-   does. The roads and both markers are a fixed drawing; what is REAL is the
-   number in the chip, measured server-side on actual roads. Which is why it
-   is only ever rendered while a professional is genuinely on the way. */
-[data-portal] .strip {
-  position: relative; height: 132px; overflow: hidden;
-  background: var(--strip-bg); margin-bottom: 18px;
+@keyframes lv-halo { from { transform: scale(1); opacity: .5; } to { transform: scale(1.55); opacity: 0; } }
+/* On the way: the road to your door, drawn not mapped */
+[data-portal] .lv-road { position: relative; height: 22px; margin-right: 22px; }
+[data-portal] .lv-road::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: var(--radius-pill); background: var(--hair); }
+[data-portal] .lv-road-done { position: absolute; left: 0; top: 9px; width: 50%; height: 4px; border-radius: var(--radius-pill); background: var(--gold-fill); }
+[data-portal] .lv-road-head {
+  position: absolute; left: 50%; top: 5px; width: 12px; height: 12px; margin-left: -6px;
+  border-radius: var(--radius-pill); background: var(--gold-fill); animation: lv-pulse 1.6s ease-in-out infinite;
 }
-/* DIRECT CHILD. `.strip svg` also matched the pin inside .strip-chip, which
-   sits inside the band — so a 24px glyph was stretched to 402×132 and painted
-   a white chevron across the whole strip. */
-[data-portal] .strip > svg { width: 100%; height: 100%; display: block; }
-[data-portal] .strip-chip svg { width: 14px; height: 14px; flex: 0 0 auto; color: var(--gold); }
-[data-portal] .strip-chip {
-  position: absolute; left: var(--sp-wrap-x); bottom: 12px;
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 7px 12px; background: var(--bg);
-  font-size: 12px; font-weight: 600; color: var(--text);
+@keyframes lv-pulse { 50% { transform: scale(1.35); } }
+[data-portal] .lv-road-pin { position: absolute; right: -22px; top: 1px; color: var(--gold); }
+[data-portal] .lv-road-pin svg { width: 18px; height: 18px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .lv *, [data-portal] .lv *::before, [data-portal] .lv *::after,
+  [data-portal] .lv-halo::before { animation: none !important; }
 }
 
 /* A live job below the hero, as a CARD, the app's: every live job is its

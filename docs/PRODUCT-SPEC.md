@@ -242,6 +242,10 @@
   Bookings lists them all. (It used to be a sideways snap rail, which hid its
   own length behind a gesture nothing announced.) Anything reading `active[0]`
   anywhere, in either client, is wrong.
+  The lead job is a card that shows one thing and one button per stage,
+  from Finding your professional to Pay now, with a liquid thread for
+  progress; waiting bookings (requested, assigned) are on Home again, below
+  anything moving (BACKEND-REQUESTS NEW-63).
 
   **Home and Bookings answer different questions.** Home is "what is happening
   right now" and owns the live cards; Bookings is "show me my jobs" and owns

@@ -977,8 +977,14 @@
        the door, then somebody on the road, then work under way. The web kept
        the list's own order, so the same four jobs led with a different one
        on each surface. */
-    var URGENCY = { arrived: 0, en_route: 1, in_progress: 2 };
-    var live = all.filter(function (b) { return UNDERWAY.indexOf(b.stage) !== -1; })
+    /* THE WAITING STAGES CAME BACK with the live card (the app's
+       src/components/LiveCard.tsx): a booking still finding its professional,
+       or assigned and not yet moving, has a card of its own, ranked below
+       anything moving. A bill can be the card too, when it is the most urgent
+       thing. */
+    var URGENCY = { arrived: 0, en_route: 1, awaiting_payment: 2, in_progress: 3, assigned: 4, requested: 5 };
+    var HOME_LIVE = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress'];
+    var live = all.filter(function (b) { return HOME_LIVE.indexOf(b.stage) !== -1; })
       .map(function (b, i) { return { b: b, i: i }; })
       .sort(function (x, y) {
         var ux = URGENCY[x.b.stage] === undefined ? 9 : URGENCY[x.b.stage];
@@ -994,16 +1000,28 @@
        somebody who does not know what to search for gets started. */
     var hp = getHomePrefs();
 
+    // The card is the single most urgent thing; the rest are rows and bills.
+    /* The card belongs to the Live bookings switch: off, there is no card,
+       and a bill stays a row in its own band. */
+    var pool = hp.live ? live.concat(hp.owed ? owed : []) : [];
+    pool.sort(function (x, y) {
+      var ux = URGENCY[x.stage] === undefined ? 9 : URGENCY[x.stage];
+      var uy = URGENCY[y.stage] === undefined ? 9 : URGENCY[y.stage];
+      return ux - uy;
+    });
+    var hero = pool[0] || null;
+    var notHero = function (b) { return !hero || b.code !== hero.code; };
+
     return homeMast() +
       '<div class="rule is-strong"></div>' +
       homeVerify(c) +
-      (hp.live ? homeLive(live) : '') +
+      homeLive(hero, (hp.live ? live : []).filter(notHero)) +
       /* Above the bill it may be about, because the prompt for a short balance
          is how that bill gets paid. Under the same switch as the bill rows:
          somebody who turned off payment reminders has said what they think of
          being reminded about payment. */
       (hp.owed ? homePrompt(all, owed) : '') +
-      (hp.owed ? homeOwed(owed) : '') +
+      (hp.owed ? homeOwed(owed.filter(notHero)) : '') +
       homeBook() +
       (hp.again ? homeAgain(all) : '') +
       homeShop() +
@@ -1291,7 +1309,7 @@
   }
 
   /** What is happening now: the most urgent job in full, the next few as rows. */
-  function homeLive(live) {
+  function homeLive(hero, rest) {
     if (state.bookingsError && !state.bookings) {
       return '<div class="empty">' +
         '<div class="empty-title">Could not load your bookings</div>' +
@@ -1304,126 +1322,128 @@
       return '<div class="skeleton skeleton-card" style="margin-top:16px"></div>' +
         '<div class="skeleton skeleton-card"></div>';
     }
-    if (!live.length) return '';
+    if (!hero) return '';
 
     var h = '<div class="sec">' +
       '<span class="eyebrow is-accent">' +
-        (live.length === 1 ? 'Happening now' : live.length + ' happening now') +
+        (rest.length ? (rest.length + 1) + ' happening now' : 'Happening now') +
       '</span>' +
-    '</div>' + liveHero(live[0]);
+    '</div>' + liveCard(hero);
 
-    h += live.slice(1, 1 + HOME_REST).map(liveRow).join('');
+    h += rest.slice(0, HOME_REST).map(liveRow).join('');
 
-    if (live.length > 1 + HOME_REST) {
+    if (rest.length > HOME_REST) {
       h += '<button class="more" data-go="bookings">' +
-        'See all ' + live.length + ' in Bookings ' + icon('i-arrow') + '</button>';
+        'See all ' + (rest.length + 1) + ' in Bookings ' + icon('i-arrow') + '</button>';
     }
     return h + '<div class="rule is-strong" style="margin-top:22px"></div>';
   }
 
-  /**
-   * THE LIVE JOB — the loudest thing on the screen, built the way this system
-   * builds a loud thing: content on the ground, no box around it.
-   */
-  function liveHero(b) {
-    var stage = b.stage || 'requested';
-    var t = b.travel || null;
+  /* ── The live card (the app's src/components/LiveCard.tsx) ────────────
+     The owner's approved redesign: one card that changes with the job, ONE
+     thing and ONE button per stage. A liquid thread replaces the seven ticks
+     and "Step 4 of 7"; the booking code and the second Book are off the card.
+     "See who is near" opens the booking, where the radial offers the
+     search's two professionals. Motion is CSS (portal.css, .lv) and stops
+     under reduced motion; the work timer ticks from `startedAt`. */
+  var LV_STOPS = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_payment'];
+  var LV_STOPS_REMOTE = ['requested', 'assigned', 'in_progress', 'awaiting_payment'];
+  var LV_CHIP = {
+    requested: 'Finding a pro', assigned: 'Assigned', en_route: 'On the way',
+    arrived: 'At your door', in_progress: 'In progress', awaiting_payment: 'Payment due'
+  };
+  function lvClock(d) { return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function lvFirst(n) { return String(n || '').trim().split(/\s+/)[0] || 'Your professional'; }
+  function lvElapsed(start) {
+    var sec = Math.max(0, Math.floor((Date.now() - start) / 1000));
+    return [Math.floor(sec / 3600), Math.floor(sec % 3600 / 60), sec % 60]
+      .map(function (v) { return ('0' + v).slice(-2); }).join(':');
+  }
+  // One clock for every running timer on the page: cheap, and nothing to clean up.
+  setInterval(function () {
+    var els = document.querySelectorAll('[data-lv-start]');
+    for (var i = 0; i < els.length; i++) els[i].textContent = lvElapsed(Number(els[i].getAttribute('data-lv-start')));
+  }, 1000);
+
+  function liveCard(b) {
+    var stage = b.stage === 'completed' ? 'awaiting_payment' : (b.stage || 'requested');
+    var stops = b.isRemote ? LV_STOPS_REMOTE : LV_STOPS;
+    var at = Math.max(0, stops.indexOf(stage));
+    var pct = stops.length > 1 ? Math.round(at / (stops.length - 1) * 100) : 0;
     var w = b.worker || null;
-    var j = journeyFor(b.isRemote);
-    var at = journeyIndex(stage, b.isRemote);
-    var moving = UNDERWAY.indexOf(stage) !== -1;
-    var km = t && typeof t.distanceKm === 'number' ? Math.round(t.distanceKm * 10) / 10 : null;
-    var eta = t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0 ? t.etaMinutes : null;
-
-    var bits = [serviceName(b)];
-    if (b.isRemote) bits.push('Remote');
-    else if (km !== null) bits.push(km + ' km');
-    else if (b.address) bits.push(b.address);
-
-    /* The strip is only drawn while somebody is genuinely on the way, and it
-       carries the real measured distance. A route with no journey behind it
-       would be the one lie on a screen whose job is to say where somebody is. */
-    var strip = (stage === 'en_route' && !b.isRemote && t)
-      ? routeStrip(km !== null ? km + ' km away' : (t.line || ''))
-      : '';
-
-    var head;
-    if (stage === 'arrived') {
-      head = '<div class="lv-head">At your door</div>';
-    } else if (eta) {
-      head = '<div class="lv-figrow">' +
-        '<span class="lv-fig">' + esc(String(eta)) + '</span>' +
-        '<span class="lv-unit">min away</span>' +
-      '</div>';
+    var t = b.travel || null;
+    var quiet = stage === 'awaiting_payment';
+    var go = function (label, ic, after, extra) {
+      return '<div class="lv-acts"><button class="lv-go' + (extra || '') + '" data-booking="' + esc(b.code) + '">' +
+        (after ? '' : icon(ic)) + '<span>' + esc(label) + '</span>' + (after ? icon(ic) : '') +
+      '</button></div>';
+    };
+    var hero;
+    if (stage === 'requested') {
+      hero = '<div class="lv-radar"><span></span><span></span><span></span>' + beadHtml(null, 'i-search') + '</div>' +
+        '<div><div class="lv-big">Finding your professional</div>' +
+        '<div class="lv-small">Usually a few minutes. We will tell you who.</div></div>' +
+        go('See who is near', 'i-arrow', true);
+    } else if (stage === 'assigned') {
+      hero = '<div class="lv-big">' + esc(lvFirst(w && w.name)) + ' is getting ready</div>' +
+        (w && w.name ? lvPro(b, w) : '') +
+        go('View booking', 'i-arrow', true, ' is-ghost');
+    } else if (stage === 'en_route') {
+      var eta = t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0 ? t.etaMinutes : null;
+      var km = t && typeof t.distanceKm === 'number' ? Math.round(t.distanceKm * 10) / 10 : null;
+      var bits = [];
+      if (km !== null) bits.push(km + ' km away');
+      if (eta) bits.push('arriving ' + lvClock(new Date(Date.now() + eta * 60000)));
+      hero = '<div>' + (eta
+          ? '<div class="lv-figrow"><span class="lv-fig">' + esc(String(eta)) + '</span><span class="lv-unit">min</span></div>'
+          : '<div class="lv-big">On the way</div>') +
+        '<div class="lv-small">' + esc(bits.join(' · ') || b.address || 'Travelling to you') + '</div></div>' +
+        '<div class="lv-road" aria-hidden="true"><span class="lv-road-done"></span><span class="lv-road-head"></span>' +
+          '<span class="lv-road-pin">' + icon('i-pin') + '</span></div>' +
+        (w && w.name ? lvPro(b, w) : '') +
+        go('Track live', 'i-arrow', true);
+    } else if (stage === 'arrived') {
+      hero = '<div class="lv-door"><span class="lv-halo">' + beadHtml(null, 'i-key') + '</span>' +
+        '<div class="lv-big">' + esc(lvFirst(w && w.name)) + ' is at your door</div>' +
+        '<div class="lv-small">Give the code only to the person in front of you.</div></div>' +
+        go('Show arrival code', 'i-key', false, ' lv-cue');
+    } else if (stage === 'in_progress') {
+      var start = b.startedAt ? new Date(b.startedAt).getTime() : NaN;
+      hero = (isNaN(start)
+          ? '<div><div class="lv-big">Work is under way</div><div class="lv-small">Your professional has started.</div></div>'
+          : '<div><div class="lv-timer" data-lv-start="' + start + '">' + lvElapsed(start) + '</div>' +
+            '<div class="lv-small">Work started at ' + lvClock(new Date(start)) + '</div></div>') +
+        (w && w.name && working(b) ? lvPro(b, w) : '');
     } else {
-      head = '<div class="lv-head">' + esc(STAGE_LABEL[stage] || 'In progress') + '</div>';
+      hero = '<div>' + (b.amount ? '<div class="lv-owed">' + esc(naira(b.amount)) + '</div>' : '<div class="lv-big">Payment due</div>') +
+        '<div class="lv-small">The job is done. Pay EBUTECH, never the professional.</div></div>' +
+        go('Pay now', 'i-card');
     }
-
-    var ticks = j.map(function (_, i) {
-      return '<span class="tk' + (i <= at ? ' on' : '') + '"></span>';
+    var nodes = stops.map(function (_, i) {
+      return '<span class="tk' + (i < at ? ' on' : i === at ? ' now' : '') + '"></span>';
     }).join('');
-
-    return '<div class="lv">' + strip +
-      '<div class="lv-body">' +
-        '<div class="lv-top">' +
-          '<span class="tag' + (moving ? ' is-accent' : '') + '">' +
-            (moving ? '<span class="dot"></span>' : '') +
-            esc(STAGE_LABEL[stage] || stage) +
-          '</span>' +
-          '<span class="lv-code">' + esc(b.code || '') + '</span>' +
-        '</div>' +
-
-        head +
-        '<div class="lv-sub">' + esc(bits.join(' · ')) + '</div>' +
-
-        /* The arrival code cue, ONLY while somebody is at the door. It is the
-           one thing a client needs in that minute and it used to be a screen
-           away. Tapping opens the tracker, which is where the code is
-           actually fetched — it is released against proof of identity, never
-           pushed, so this card cannot show the digits. */
-        (stage === 'arrived'
-          ? '<button class="lv-cue" data-booking="' + esc(b.code) + '">' +
-              icon('i-key') + '<span>Show your arrival code</span>' + icon('i-arrow') +
-            '</button>'
-          : '') +
-
-        /* The professional strip — face, phone, message — only while one is
-           actually working on this. A booking sits in `awaiting_payment` on
-           this hero for as long as it takes somebody to pay, and it was
-           offering a call and a message to a person who finished and left.
-           `working()` rather than `isActive()`; see the note by that helper. */
-        (w && w.name && working(b) ? liveHeroPro(b, w) : '') +
-
-        '<div class="tks">' + ticks + '</div>' +
-        '<div class="tks-cap">' +
-          '<span>Step ' + (at + 1) + ' of ' + j.length + '</span>' +
-          '<span>' + esc(j[at] ? j[at].label : '') + '</span>' +
-        '</div>' +
-
-        /* THE APP'S TWO: Track, gold and wide, and Book beside it, outlined,
-           because the next thing somebody with a job on the go often wants
-           is another one. */
-        '<div class="lv-acts">' +
-          '<button class="btn lv-track" data-booking="' + esc(b.code) + '">' +
-            'Track ' + icon('i-arrow') + '</button>' +
-          '<button class="lv-book" data-go="book">' + icon('i-plus') + 'Book</button>' +
-        '</div>' +
-      '</div>' +
+    return '<div class="lv" data-stage="' + esc(stage) + '">' +
+      '<div class="lv-top"><span class="lv-svc">' + esc(serviceName(b)) + '</span>' +
+        '<span class="lv-chip' + (quiet ? ' is-quiet' : '') + '"><i></i>' + esc(LV_CHIP[stage] || 'In progress') + '</span></div>' +
+      '<div class="lv-thread" aria-hidden="true"><div class="lv-track"><div class="lv-fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="lv-stops">' + nodes + '</div></div>' +
+      '<div class="lv-hero">' + hero + '</div>' +
     '</div>';
   }
 
-  function liveHeroPro(b, w) {
+  function lvPro(b, w) {
     var unread = b.unreadMessages || 0;
     return '<div class="lv-pro">' +
-      avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md') +
+      '<span class="lv-face">' + avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md') +
+        '<svg class="lv-seal" viewBox="0 0 24 24" aria-label="Verified by EBUTECH"><circle cx="12" cy="12" r="10"/><path d="M7.6 12.3l2.9 2.9 5.9-6.2"/></svg></span>' +
       '<div class="row-body">' +
         '<div class="lv-pro-n">' + esc(w.name) + '</div>' +
         '<div class="lv-pro-m">' + esc(w.profession || 'Verified professional') +
-          (w.rating && w.rating.count ? '  ★ ' + esc(Number(w.rating.avg).toFixed(1)) : '') +
+          (w.rating && w.rating.count ? ' · ★ ' + esc(Number(w.rating.avg).toFixed(1)) : '') +
         '</div>' +
       '</div>' +
       (w.phone
-        ? '<a class="lv-chat" href="tel:' + esc(w.phone) + '" aria-label="Call ' + esc(w.name) + '">' +
+        ? '<a class="lv-chat is-call" href="tel:' + esc(w.phone) + '" aria-label="Call ' + esc(w.name) + '">' +
             icon('i-phone') + '</a>'
         : '') +
       // data-chat, not data-go: the data-go handler takes no parameter, so
@@ -1431,32 +1451,6 @@
       '<button class="lv-chat" data-chat="' + esc(b.code) + '" ' +
         'aria-label="Message ' + esc(w.name) + '">' + icon('i-chat') +
         (unread ? '<span class="dot"></span>' : '') + '</button>' +
-    '</div>';
-  }
-
-  /**
-   * The route strip. IT PLOTS NOBODY, and that has to stay true however much
-   * it looks like it does — the roads, the route and both markers are a fixed
-   * drawing. What is REAL is the number in the chip: `distanceKm`, measured
-   * server-side on actual roads. The caller only renders this while somebody
-   * is genuinely on the way.
-   */
-  function routeStrip(chip) {
-    return '<div class="strip" aria-hidden="true">' +
-      '<svg viewBox="0 0 402 132" preserveAspectRatio="xMidYMid slice">' +
-        '<g stroke="rgba(237,237,240,0.05)" stroke-width="1" fill="none">' +
-          '<path d="M0 30 H402 M0 70 H402 M0 108 H402 M60 0 V132 M150 0 V132 M250 0 V132 M340 0 V132"/>' +
-        '</g>' +
-        '<path d="M-10 115 L120 115 L120 54 L250 54 L250 30" fill="none" ' +
-          'stroke="rgba(237,237,240,0.09)" stroke-width="10"/>' +
-        '<path d="M40 120 L60 120 L60 16" fill="none" ' +
-          'stroke="rgba(237,237,240,0.07)" stroke-width="6"/>' +
-        '<path d="M-10 115 L120 115 L120 54 L250 54 L250 30" fill="none" ' +
-          'stroke="#F2CB57" stroke-width="2" stroke-dasharray="6 7" stroke-linecap="round"/>' +
-        '<rect x="244" y="24" width="12" height="12" fill="#F2CB57"/>' +
-        '<circle cx="-2" cy="115" r="5" fill="none" stroke="#F2CB57" stroke-width="2"/>' +
-      '</svg>' +
-      (chip ? '<span class="strip-chip">' + icon('i-pin') + esc(chip) + '</span>' : '') +
     '</div>';
   }
 

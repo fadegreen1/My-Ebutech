@@ -232,11 +232,19 @@ async function blocksOn(pg) {
      professional strip inside it is a different question. */
   console.log('\n3. The Home hero stops offering a professional who has finished');
 
-  await pg.goto(`${ORIGIN}/__stage/arrived`, { waitUntil: 'domcontentloaded' });
+  /* ASSIGNED, not arrived: since the live-card redesign the door state names
+     the professional in its headline ("Chidi is at your door") and shows only
+     the code button; the strip with call and chat is on assigned, on the way
+     and in progress. */
+  // One live booking, so the retyped one IS the card (all of them would put
+  // the arrived fixture first, most urgent).
+  await pg.goto(`${ORIGIN}/__live/1`, { waitUntil: 'domcontentloaded' });
+  await pg.goto(`${ORIGIN}/__stage/assigned`, { waitUntil: 'domcontentloaded' });
   await pg.goto(`${ORIGIN}/account#/home`, { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1200);
   let pro = await pg.evaluate(() => !!document.querySelector('.lv-pro'));
-  if (!pro) bad('Home: no professional strip on a booking at the door — it is hidden, not staged');
+  if (!pro) bad('Home: no professional strip on an assigned booking — it is hidden, not staged');
+  await pg.goto(`${ORIGIN}/__live/all`, { waitUntil: 'domcontentloaded' });
 
   await pg.goto(`${ORIGIN}/__stage/reset`, { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(300);

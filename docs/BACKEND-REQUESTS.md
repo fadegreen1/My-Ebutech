@@ -4817,6 +4817,42 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-63 — Home's live card, redesigned; `startedAt` on the booking list ✅ BUILT (app + website + one API field)
+
+**API: `GET /api/client/bookings` rows carry `startedAt`** (ISO date or null):
+`stageTimes.startedAt`, the moment the arrival (or start) code validated. Home
+counts the work timer from it. Additive; older clients ignore it.
+
+**The card** (app `src/components/LiveCard.tsx`, web `liveCard` in
+`public/account-page.js`, CSS `.lv*`), approved by the owner from a live
+preview: one card that changes with the job, ONE thing and ONE button per
+stage.
+
+| stage | the card shows | button |
+|---|---|---|
+| requested | rings out of a liquid bead, "Finding your professional" | See who is near (the booking, where the radial offers the two) |
+| assigned | "{Name} is getting ready", the face, call, chat | View booking |
+| en_route | the minutes large, "6.2 km away · arriving 10:42", a drawn road | Track live |
+| arrived | a breathing key bead, "{Name} is at your door" | Show arrival code |
+| in_progress | a live work timer from `startedAt` (no stale "min away") | none (call, chat) |
+| awaiting_payment | the amount large | Pay now |
+
+- A **liquid thread** (gold flowing to the current stop, a shimmer through it)
+  replaces the seven ticks and "Step n of m". The booking code and the second
+  Book are off the card; Book sits beside Search.
+- **Requested and assigned bookings show on Home again**, ranked below anything
+  moving (urgency: arrived, en_route, awaiting_payment, in_progress, assigned,
+  requested). A bill can be the card when it is the most urgent thing and
+  payment reminders are on.
+- **The card belongs to the Live bookings switch**: off, no card, and bills
+  stay rows in their band.
+- The account stub's `/__stage/:s` now gives each stage its real fields (no
+  travel once arrived, `startedAt` while working, an amount when due).
+- `scripts/check-live-card.js` drives all six stages: each stage's part and
+  button, no code/step/second Book, the timer counts, the switch hides the
+  card. check-eta-ui expects "min" (not "min away") beside the figure;
+  check-stale-ui looks for the professional strip on an assigned booking.
+
 ## NEW-62 — Home Browse is liquid glass beads, on the app and the web ✅ BUILT (app + website; no API change)
 
 The owner chose "Liquid glass" from three drawn styles. Each Browse tile is a

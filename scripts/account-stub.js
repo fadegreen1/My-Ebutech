@@ -384,9 +384,22 @@ app.get('/__unverified/:on', (q, r) => {
 app.get('/api/client/bookings', (q, r) => {
   // A copy, never a mutation: BOOKINGS is shared with every other route and a
   // retyped stage left on it would hand the next check a fixture nobody chose.
+  /* A retyped booking carries what that stage really has: no travel once the
+     professional has arrived, a start time while working, an amount when the
+     bill is due, nobody yet while the search runs. Otherwise "In progress"
+     rendered the en-route fixture's "18 min away". */
+  const fit = (b) => {
+    const st = b.stage;
+    const o = Object.assign({}, b);
+    if (st !== 'en_route') o.travel = null;
+    if (st === 'requested') o.worker = null;
+    if (st === 'in_progress' && !o.startedAt) o.startedAt = new Date(Date.now() - 42 * 60000).toISOString();
+    if (st === 'awaiting_payment' && !o.amount) o.amount = 25000;
+    return o;
+  };
   const retype = (list) => (STAGE_OVERRIDE && list.length
-    ? [Object.assign({}, list[0], { stage: STAGE_OVERRIDE })].concat(list.slice(1))
-    : list);
+    ? [fit(Object.assign({}, list[0], { stage: STAGE_OVERRIDE }))].concat(list.slice(1).map(fit))
+    : list.map(fit));
   const live = BOOKINGS.filter((b) => b.stage !== 'closed');
   const past = BOOKINGS.filter((b) => b.stage === 'closed');
   if (LIVE_N === null) return r.json({ status: 'success', data: retype(live).concat(past) });

@@ -252,9 +252,11 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
     note(`the home screen shows no live card for the job that is on the way `
        + `(${home.cards} live card(s) rendered)`);
   } else {
-    if (home.fig !== '18' || !/min away/i.test(home.unit || '')) {
+    /* "min" beside the figure since the live-card redesign; the distance
+       ("6.2 km away") is the line under it. */
+    if (home.fig !== '18' || !/^min\b/i.test(home.unit || '')) {
       note(`the home screen's ETA reads ${JSON.stringify(home.fig)} + `
-         + `${JSON.stringify(home.unit)}, expected "18" + "min away". `
+         + `${JSON.stringify(home.unit)}, expected "18" + "min". `
          + 'The estimate is on the wire; this is the screen it has to reach.');
     }
     if (home.h < 20) note(`the home screen's ETA renders ${home.h}px tall — invisible`);

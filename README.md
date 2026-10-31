@@ -64,7 +64,9 @@ category screen or in search (Change on the form goes back there, ticks
 intact), then Describe (photos under Upload), Where (saved addresses, Add
 address as its own page); NEW-59. The category screen is just the list,
 no icon or "Choose up to" line (NEW-60). Home's Browse is liquid glass
-beads with animated, code-drawn glyphs, as on the app (NEW-62). Each step
+beads with animated, code-drawn glyphs, as on the app (NEW-62). Home's live
+card shows one thing and one button per stage, from Finding your professional
+to Pay now, with a liquid thread for progress (NEW-63). Each step
 is its own address (`#/book`, `#/book/where` …), so Back walks them; the state is read
 off the address by `public/place-state.js`; who books is the account
 (docs/BACKEND-REQUESTS.md NEW-58).

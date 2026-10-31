@@ -240,6 +240,25 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .bf-name:active', 'pressed state'],
   ['[data-portal] .bf-tile:active', 'pressed state'],
   ['[data-portal] .bf-sheet-row:hover', 'hover state'],
+  // The live card (NEW-63): each stage draws different parts, and the
+  // fixture's card is the one at the door. Reach them with /__live/1 and
+  // /__stage/<stage>; check-live-card renders all six.
+  ['[data-portal] .lv-chip.is-quiet', 'a card in Payment due (/__stage/awaiting_payment)'],
+  ['[data-portal] .lv-chip.is-quiet i', 'a card in Payment due (/__stage/awaiting_payment)'],
+  ['[data-portal] .lv-fill::after', 'the thread shimmer, a pseudo-element'],
+  ['[data-portal] .lv-stops .tk.now::after', 'the current stop beating, a pseudo-element'],
+  ['[data-portal] .lv-timer', 'a card in progress with a start time (/__stage/in_progress)'],
+  ['[data-portal] .lv-owed', 'a card in Payment due with an amount (/__stage/awaiting_payment)'],
+  ['[data-portal] .lv-go:active', 'pressed state'],
+  ['[data-portal] .lv-go.is-ghost', 'a card in Assigned (/__stage/assigned)'],
+  ['[data-portal] .lv-radar', 'a card still finding its professional (/__stage/requested)'],
+  ['[data-portal] .lv-radar > span:not(.bead)', 'a card still finding its professional (/__stage/requested)'],
+  ['[data-portal] .lv-radar > span:nth-child(2)', 'a card still finding its professional (/__stage/requested)'],
+  ['[data-portal] .lv-radar > span:nth-child(3)', 'a card still finding its professional (/__stage/requested)'],
+  ['[data-portal] .lv-halo::before', 'the door bead breathing, a pseudo-element'],
+  ['[data-portal] .lv-road::before', 'the road track on the way, a pseudo-element'],
+  ['[data-portal] .lv *::before', 'reduced motion stops the card\'s pseudo-elements'],
+  ['[data-portal] .lv *::after', 'reduced motion stops the card\'s pseudo-elements'],
   // Home's search row: Book beside the field, as on the app.
   ['[data-portal] .home-book:active', 'pressed state'],
   ['[data-portal] .home-book:focus-visible', 'keyboard focus'],
