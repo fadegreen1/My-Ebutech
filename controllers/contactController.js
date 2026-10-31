@@ -269,6 +269,7 @@ exports.submitContactForm = async (req, res, next) => {
     }));
 
     const baseDoc = {
+      clientAccount: req.client ? req.client._id : null,
       name,
       email,
       phone,
@@ -797,15 +798,21 @@ exports.getArrivalCode = async (req, res, next) => {
     const inquiry = await ContactInquiry.findOne({ trackingCode: code }).select('+arrival.code');
     if (!inquiry) return next(new AppError('No booking found with that code.', 404));
 
-    // Identity check: must match the contact details on the booking itself.
-    const supplied = String((req.body && (req.body.email || req.body.phone)) || '').trim().toLowerCase();
-    if (!supplied) {
-      return next(new AppError('Please confirm the email or phone number on the booking.', 400));
+    /* WHO MAY HAVE THE CODE (NEW-64).
+       · The booking's own account, signed in: owning the booking is proved by
+         the session (utils/bookingScope.js), nothing more to type.
+       · Anybody else: the booking's EMAIL. Never the phone: the assigned
+         worker is shown the client's phone on their job screen, so a phone
+         accepted here handed the worker the code and let them validate their
+         own arrival with nobody at the door, the exact fraud this exists to
+         stop. (`choose` drew this line already; this endpoint had not.) */
+    const owner = !!(req.client && require('../utils/bookingScope').ownsBooking(inquiry, req.client));
+    const supplied = String((req.body && req.body.email) || '').trim().toLowerCase();
+    if (!owner && !supplied) {
+      return next(new AppError('Please confirm the email address on the booking.', 400));
     }
     const ownEmail = String(inquiry.email || '').trim().toLowerCase();
-    const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10); // last 10 digits ignores +234 / 0
-    const matches = (supplied === ownEmail) ||
-      (digits(supplied).length === 10 && digits(supplied) === digits(inquiry.phone));
+    const matches = owner || (!!ownEmail && supplied === ownEmail);
 
     // Count the attempt whether or not it matched, so this can't be ground down.
     inquiry.arrival = inquiry.arrival || {};
@@ -1011,13 +1018,14 @@ exports.cancelBooking = async (req, res, next) => {
     const inquiry = await ContactInquiry.findOne({ trackingCode: code });
     if (!inquiry) return next(new AppError('No booking found with that code.', 404));
 
-    const supplied = String((req.body && (req.body.email || req.body.phone)) || '').trim().toLowerCase();
+    // The same proof as the arrival code, for the same reason: the booking's
+    // signed-in account, or its email; never the phone the worker can see.
+    const owner = !!(req.client && require('../utils/bookingScope').ownsBooking(inquiry, req.client));
+    const supplied = String((req.body && req.body.email) || '').trim().toLowerCase();
     const ownEmail = String(inquiry.email || '').trim().toLowerCase();
-    const digits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
-    const matches = (supplied && supplied === ownEmail) ||
-      (digits(supplied).length === 10 && digits(supplied) === digits(inquiry.phone));
+    const matches = owner || (!!supplied && !!ownEmail && supplied === ownEmail);
     if (!matches) {
-      return next(new AppError('Please confirm the email or phone number on the booking.', 403));
+      return next(new AppError('Please confirm the email address on the booking.', 403));
     }
 
     if (inquiry.stage === 'cancelled') {

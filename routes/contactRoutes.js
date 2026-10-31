@@ -30,6 +30,9 @@ const contactLimiter = rateLimit({
 router.post(
   '/',
   contactLimiter,
+  // Who is signed in, if anybody: the booking records the account it was
+  // made from (clientAccount), which is how the account finds it again.
+  require('../middleware/clientAuth').attachClient,
   uploadAttachments,
   contactFormRules,
   validate,
@@ -70,7 +73,7 @@ const arrivalCodeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-router.post('/track/:code/arrival-code', arrivalCodeLimiter, contactController.getArrivalCode);
+router.post('/track/:code/arrival-code', arrivalCodeLimiter, require('../middleware/clientAuth').attachClient, contactController.getArrivalCode);
 
 // Client-initiated cancellation (before work starts). Also identity-checked.
 const cancelLimiter = rateLimit({
@@ -80,7 +83,7 @@ const cancelLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-router.post('/track/:code/cancel', cancelLimiter, contactController.cancelBooking);
+router.post('/track/:code/cancel', cancelLimiter, require('../middleware/clientAuth').attachClient, contactController.cancelBooking);
 
 /**
  * The client picks one of the two professionals the ring offered.

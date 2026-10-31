@@ -871,6 +871,11 @@ const contactInquirySchema = new mongoose.Schema(
       type: String,
       select: false,
     },
+    /* The account that made this booking, when it was made signed in. The
+       booking list matches on it (utils/bookingScope.js), so an account sees
+       what it booked itself before its email is verified, without email
+       alone being enough to read anybody else's bookings. */
+    clientAccount: { type: mongoose.Schema.Types.ObjectId, ref: 'Client', default: null, index: true },
     emailNotificationSent: { type: Boolean, default: false },
     autoReplySent: { type: Boolean, default: false },
 

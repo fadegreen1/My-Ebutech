@@ -4817,6 +4817,77 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-64 — Security audit: who owns a booking, the arrival code, sessions ✅ BUILT (backend + website + a one-line app change)
+
+A full pass over login, sign-up, admin auth, payments and the booking routes.
+Payments were sound: webhook HMAC is timing-safe and stored before it is
+acknowledged, money routes are `restrictTo('admin')`, top-ups are bounded. What
+was found and closed, with the behaviour the app can now see:
+
+**1. A booking belongs to an account only by proof.** `utils/bookingScope.js` is
+the one rule now (`bookingQuery(client)` for lists, `ownsBooking(booking,
+client)` for one booking), used by the booking list, the wallet, EBUCHAT and
+the notification feed. A booking is yours when:
+- its new `clientAccount` field is your account (set on every booking made
+  while signed in: `POST /api/contact` now reads the session if there is one), or
+- its email is your **verified** email (`emailVerifiedAt`), or
+- its phone is your **verified** phone.
+
+Before, an UNVERIFIED email matched, so anybody could sign up with a
+stranger's address and read their bookings, their chat and their
+notifications. **Visible effect:** an account whose email is not yet verified
+sees only the bookings it made while signed in, and the older ones appear the
+moment the email is verified. The app needs no change: the verify-email flow
+already exists.
+
+**2. The arrival code and cancel take the email, never the phone.**
+`POST /api/contact/track/:code/arrival-code` and `.../cancel` accept:
+- **the signed-in account that owns the booking** (Bearer or cookie; nothing
+  in the body), or
+- `{ email }` matching the booking.
+
+`{ phone }` is **no longer accepted**. The assigned worker is shown the
+client's phone on the job screen, so a phone accepted here let the worker fetch
+the code and validate their own arrival with nobody at the door (rule 4).
+Answers: `400` with nothing to check, `403` "That does not match the details on
+this booking." / "Please confirm the email address on the booking.", `429`
+after 12 lookups, as before. The app's `clientApi.arrivalCode` now sends
+`{ email }` or `{}`, and opens the email field when the saved address does not
+match the booking.
+
+**3. A changed phone is an unproved phone.** `PATCH /api/client/me` with a
+different number clears `phoneVerifiedAt` (compared in normalised form, so
+re-saving the same number written another way keeps it). It used to survive the
+edit, which let a verified account type a stranger's number and read their
+bookings. The app's `hasPhone` already reads `phone && phoneVerifiedAt`.
+
+**4. An SMS sign-in never lands in somebody else's account.** If
+`verify-otp` proves a number that sits UNVERIFIED on an account that has an
+email, password or Google sign-in, the number is taken off that account and the
+person who proved it gets their own. The response shape is unchanged.
+
+**5. Sessions end when the secret changes.** `Client.passwordChangedAt` (set by
+`setPassword`) and `Worker.pinChangedAt` (set by `setPin`): a token issued
+before the change is refused with `401` "Your password was changed. Please sign
+in again." (clients) or the usual worker 401. The device that made the change
+gets a fresh token in the same response, as before, so only OTHER devices are
+signed out. Both apps already treat a 401 as "sign in again".
+
+**6. Admin auth.** Forgot-password answers the generic 200 even when the mail
+provider fails (it answered 500, which told anybody which staff emails exist
+whenever mail was down). Login spends a bcrypt compare on an unknown email, as
+the client login now does too, so timing does not say which accounts exist.
+Non-text `email`/`password`/`token` fields are refused instead of crashing.
+
+**Checks:** `scripts/check-security-audit.js` drives the real controllers and
+middleware (no database) through every item above, and
+`scripts/verify-security-audit.js` reopens each hole in the source, one at a
+time, and requires the check to go red (all 9 caught; the files are restored
+even on Ctrl-C). `check-booking-ownership.js` covers the new rule.
+`check-wallet-pin-reset.js` and its verifier were brought up to date with the
+send moving into `utils/clientNotify.js` and the `requireEbupay` gate (all 18
+faults caught).
+
 ## NEW-63 — Home's live card, redesigned; `startedAt` on the booking list ✅ BUILT (app + website + one API field)
 
 **API: `GET /api/client/bookings` rows carry `startedAt`** (ISO date or null):

@@ -21,6 +21,14 @@ function readToken(req) {
   return null;
 }
 
+/* A session issued before the password was last set is over. A second's
+   grace, because the token minted in the same request as the change carries
+   a whole-second `iat` that can read just under `passwordChangedAt`. */
+function issuedBeforePasswordChange(client, decoded) {
+  if (!client.passwordChangedAt || !decoded || !decoded.iat) return false;
+  return decoded.iat * 1000 < client.passwordChangedAt.getTime() - 1000;
+}
+
 exports.protectClient = async (req, res, next) => {
   try {
     const token = readToken(req);
@@ -43,6 +51,9 @@ exports.protectClient = async (req, res, next) => {
     const client = await Client.findById(decoded.id).select('+passwordHash');
     if (!client || !client.isActive) {
       return next(new AppError('This account is no longer active.', 401));
+    }
+    if (issuedBeforePasswordChange(client, decoded)) {
+      return next(new AppError('Your password was changed. Please sign in again.', 401));
     }
 
     req.client = client;
@@ -69,7 +80,7 @@ exports.attachClient = async (req, res, next) => {
     // offer "set a password" to people who already have one. The hash is never
     // serialised — clientView only ever emits the boolean.
     const client = await Client.findById(decoded.id).select('+passwordHash');
-      if (client && client.isActive) req.client = client;
+      if (client && client.isActive && !issuedBeforePasswordChange(client, decoded)) req.client = client;
     }
   } catch (_) { /* anonymous is fine here */ }
   next();

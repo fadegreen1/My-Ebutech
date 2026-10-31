@@ -95,6 +95,10 @@ const sendTokenResponse = (admin, sid, statusCode, res) => {
 
 // ── Controllers ───────────────────────────────────────────────────────────────
 
+// A bcrypt hash of nothing in particular, compared against when the email has
+// no account, so a missing account costs the same time as a wrong password.
+const DUMMY_HASH = '$2a$12$C6UzMDM.H6dfI/f/IKcEeO5Vb9zH0qHTzM8nYqBqk1Q1jH5o0bQ7e';
+
 /**
  * POST /api/admin/auth/login
  */
@@ -104,7 +108,15 @@ exports.login = async (req, res, next) => {
 
     const admin = await Admin.findOne({ email, isActive: true }).select('+password');
 
-    if (!admin || !(await admin.correctPassword(password, admin.password))) {
+    /* THE SAME WORK EITHER WAY. Without an account there was no bcrypt
+       compare, so a wrong email answered in a millisecond and a wrong
+       password in ~100: a stopwatch told an attacker which staff emails
+       exist. A dummy compare evens the two out. */
+    if (!admin) {
+      await require('bcryptjs').compare(String(password || ''), DUMMY_HASH).catch(() => false);
+      return next(new AppError('Incorrect email or password', 401));
+    }
+    if (!(await admin.correctPassword(String(password || ''), admin.password))) {
       return next(new AppError('Incorrect email or password', 401));
     }
 
@@ -403,7 +415,9 @@ exports.getMe = async (req, res, next) => {
  */
 exports.changePassword = async (req, res, next) => {
   try {
-    const { currentPassword, newPassword, confirmPassword } = req.body;
+    const currentPassword = typeof req.body.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
+    const confirmPassword = typeof req.body.confirmPassword === 'string' ? req.body.confirmPassword : '';
 
     if (!currentPassword || !newPassword) {
       return next(new AppError('Please provide current and new password', 400));
@@ -468,7 +482,7 @@ exports.sendTestEmail = async (req, res, next) => {
  */
 exports.forgotPassword = async (req, res, next) => {
   try {
-    const { email } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email : '';
 
     if (!email) {
       return next(new AppError('Please provide your email address', 400));
@@ -514,12 +528,14 @@ exports.forgotPassword = async (req, res, next) => {
 
       res.status(200).json(responseData);
     } catch (emailErr) {
-      // Roll back token if email send failed
+      /* Roll the token back, and answer EXACTLY as for an unknown email. A
+         500 here, against a 200 for an address with no account, told anybody
+         which staff emails exist whenever the mail provider was down. */
       admin.passwordResetToken = undefined;
       admin.passwordResetExpires = undefined;
       await admin.save({ validateBeforeSave: false });
       logger.error(`Password reset email failed: ${emailErr.message}`);
-      return next(new AppError('Failed to send reset email. Please try again.', 500));
+      return res.status(200).json({ status: 'success', message: successMsg });
     }
   } catch (err) {
     next(err);
@@ -533,7 +549,8 @@ exports.forgotPassword = async (req, res, next) => {
 exports.resetPassword = async (req, res, next) => {
   try {
     const { token } = req.params;
-    const { newPassword, confirmPassword } = req.body;
+    const newPassword = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
+    const confirmPassword = typeof req.body.confirmPassword === 'string' ? req.body.confirmPassword : '';
 
     if (!token) {
       return next(new AppError('Reset token is required', 400));

@@ -90,6 +90,11 @@ const WalletModel = { findById: async (id) => (String(id) === 'w-ada' ? wallets.
 /* Patch `require` so the controller gets these. The controller itself is
    loaded UNCHANGED — a copy of it in this file is a copy that drifts. */
 const WALLET_CTRL = require.resolve(path.join(ROOT, 'controllers/walletController.js'));
+/* The controller no longer calls the mail module itself: the send goes through
+   the notification policy table (utils/clientNotify.js, where the PIN reset is
+   marked exempt). So the SAME slow provider is handed to that module too, or
+   the check would be timing a mail module that is switched off. */
+const CLIENT_NOTIFY = require.resolve(path.join(ROOT, 'utils/clientNotify.js'));
 const STUBS = {
   [WALLET_CTRL]: {
     '../utils/wallet': engineStub,
@@ -107,6 +112,10 @@ const STUBS = {
       }),
     },
   },
+};
+STUBS[CLIENT_NOTIFY] = {
+  './email': STUBS[WALLET_CTRL]['../utils/email'],
+  './logger': STUBS[WALLET_CTRL]['../utils/logger'],
 };
 
 const realResolve = Module._resolveFilename;

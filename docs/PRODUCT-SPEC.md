@@ -86,13 +86,19 @@
     { email }`. Deliberately **not** on the public tracker: the assigned worker
     is given `trackingCode`, so a tracker field would let a worker fetch the
     code and validate their own arrival with no client present. This route
-    requires the booking's email/phone, which the worker does not have.
+    requires the signed-in account that owns the booking, or the booking's
+    email. **Never the phone**: the worker is shown it (NEW-64).
   - **Worker accept / decline** — `PATCH /api/worker/jobs/:id/accept` (records
     `stageTimes.acceptedAt`; stage stays `assigned`) and `.../decline`, which
     clears the assignment, returns the job to `requested`, records `declinedBy[]`
     on the job and increments the worker's `jobsDeclined` ranking signal.
   - **Client cancel** — `POST /api/contact/track/:code/cancel`, allowed before
-    work starts, identity-checked for the same reason as the arrival code.
+    work starts, identity-checked for the same reason as the arrival code
+    (owning account or email, never the phone).
+  - **Who owns a booking** — one rule, `utils/bookingScope.js`: the booking's
+    `clientAccount`, or the account's VERIFIED email, or its VERIFIED phone. An
+    unverified address owns nothing. A changed phone loses its verified mark,
+    and a password or PIN change ends every other session (NEW-64).
   - **Worker photo** — `Worker.photoUrl`, surfaced on the tracker's
     `assignedWorker` next to `rating` and `verificationCode` (https URLs only).
   - **Booking recovery** — `POST /api/contact/my-bookings { email }` always

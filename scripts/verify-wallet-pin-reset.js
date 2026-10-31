@@ -107,12 +107,10 @@ const FAULTS = [
      route is as slow as the provider's worst minute. */
   ['the route awaiting the mail send',
     'ctrl',
-    `      sendClientWalletPinResetEmail({
-        name: req.client.fullName, email, resetUrl, minutes: expiresInMinutes,
-      }).catch(`,
-    `      await sendClientWalletPinResetEmail({
-        name: req.client.fullName, email, resetUrl, minutes: expiresInMinutes,
-      }).catch(`],
+    /* The send goes through the notification policy table now; the fault is
+       the same one, written against that call: wait for the provider. */
+    "      notifyClientEventInBackground('wallet_pin_reset', {",
+    "      await require('../utils/clientNotify').notifyClientEvent('wallet_pin_reset', {"],
 
   /* THE TOKEN IN THE PATH. It works perfectly. It also writes the one string
      that opens a wallet into every access log between the client and us. */
@@ -162,29 +160,29 @@ const FAULTS = [
      reset link into that inbox as often as they like. */
   ['the forgot route open to anyone',
     'routes',
-    "router.post('/wallet/pin/forgot', protectClient, walletPinResetLimiter, wallet.forgotPin);",
-    "router.post('/wallet/pin/forgot', walletPinResetLimiter, wallet.forgotPin);"],
+    "router.post('/wallet/pin/forgot', protectClient, requireEbupay, walletPinResetLimiter, wallet.forgotPin);",
+    "router.post('/wallet/pin/forgot', requireEbupay, walletPinResetLimiter, wallet.forgotPin);"],
 
   /* NO THROTTLE ON THE MAIL. One loop in a client is a mailbox full of links,
      each retiring the last, so none of them work by the time anyone taps one. */
   ['the reset-link request unthrottled',
     'routes',
-    "router.post('/wallet/pin/forgot', protectClient, walletPinResetLimiter, wallet.forgotPin);",
-    "router.post('/wallet/pin/forgot', protectClient, wallet.forgotPin);"],
+    "router.post('/wallet/pin/forgot', protectClient, requireEbupay, walletPinResetLimiter, wallet.forgotPin);",
+    "router.post('/wallet/pin/forgot', protectClient, requireEbupay, wallet.forgotPin);"],
 
   /* SPENDING THE LINK ON ITS OWN BUDGET, so twenty PIN guesses become forty by
      switching endpoint. */
   ['pin/reset given a budget of its own',
     'routes',
-    "router.post('/wallet/pin/reset', protectClient, walletPinLimiter, wallet.resetPin);",
-    "router.post('/wallet/pin/reset', protectClient, wallet.resetPin);"],
+    "router.post('/wallet/pin/reset', protectClient, requireEbupay, walletPinLimiter, wallet.resetPin);",
+    "router.post('/wallet/pin/reset', protectClient, requireEbupay, wallet.resetPin);"],
 
   /* THE TWO SHARING ONE BUDGET, so asking for links too often blocks SPENDING
      the link already in the inbox. */
   ['asking and spending sharing one budget',
     'routes',
-    "router.post('/wallet/pin/reset', protectClient, walletPinLimiter, wallet.resetPin);",
-    "router.post('/wallet/pin/reset', protectClient, walletPinResetLimiter, wallet.resetPin);"],
+    "router.post('/wallet/pin/reset', protectClient, requireEbupay, walletPinLimiter, wallet.resetPin);",
+    "router.post('/wallet/pin/reset', protectClient, requireEbupay, walletPinResetLimiter, wallet.resetPin);"],
 ];
 
 const original = {};

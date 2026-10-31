@@ -138,6 +138,8 @@ const workerSchema = new mongoose.Schema(
       index: true,
     },
     pinHash: { type: String, select: false },
+    /** When the PIN was last set; older sessions are refused. */
+    pinChangedAt: { type: Date, default: null },
     // ── Brute-force lockout on the PIN ──────────────────────────────────────
     // A PIN is four characters at its shortest, and workers pick digits because
     // it is called a PIN — so the space a guesser has to cover is 10,000. The
@@ -349,6 +351,9 @@ workerSchema.statics.PROFESSIONS = PROFESSIONS;
 // alphanumerics; enforce a minimum length at the controller layer.
 workerSchema.methods.setPin = async function (plainPin) {
   this.pinHash = await bcrypt.hash(String(plainPin), 12);
+  // Sessions issued before this stop working (middleware/workerAuth): setting
+  // a new PIN is how a worker throws out whoever had their session.
+  this.pinChangedAt = new Date();
   this.accessEnabled = true;
 };
 

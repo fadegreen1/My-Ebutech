@@ -34,24 +34,8 @@ function escapeRegex(s) {
  * which the profile-phone field made easy to hit). Email is unique per account,
  * so it can't bleed across accounts.
  */
-function bookingQuery(client) {
-  const or = [];
-  if (client.email) or.push({ email: String(client.email).toLowerCase() });
-  if (client.phoneVerifiedAt) {
-    // MATCH ON phone10, never on `phone`. The raw field is whatever the client
-    // typed and legitimately contains spaces and dashes, so the old
-    // `new RegExp(last10 + '$')` against it matched "+2348012345678" and missed
-    // "+234 801 234 5678" — the booking vanished from the client's history
-    // while remaining openable by code. See the field's comment on the model.
-    //
-    // Also: digits FIRST, then take ten. Slicing the raw string took the last
-    // ten *characters*, which for a formatted number is not a phone number at
-    // all.
-    const last10 = String(client.phone || '').replace(/\D/g, '').slice(-10);
-    if (last10.length === 10) or.push({ phone10: last10 });
-  }
-  return or.length ? { $or: or } : { _id: null };  // never match everything
-}
+// The one rule, in utils/bookingScope.js (verified email only, NEW-64).
+const { bookingQuery } = require('../utils/bookingScope');
 
 /**
  * GET /api/client/bookings

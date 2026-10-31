@@ -36,6 +36,11 @@ exports.protectWorker = async (req, res, next) => {
     if (!worker || !worker.isActive || !worker.accessEnabled) {
       return next(new AppError('This worker account is no longer active.', 401));
     }
+    // Issued before the PIN was last set: over (a second's grace for the
+    // token minted in the same request as the change).
+    if (worker.pinChangedAt && decoded.iat && decoded.iat * 1000 < worker.pinChangedAt.getTime() - 1000) {
+      return next(new AppError('Your PIN was changed. Please sign in again.', 401));
+    }
 
     req.worker = worker;
     next();

@@ -170,18 +170,10 @@ exports.OPEN_AFTER_COMPLETION_MS = OPEN_AFTER_COMPLETION_MS;
  * booking in one place and not the other, which reads as data loss.
  */
 function clientOwns(booking, client) {
-  if (!booking || !client) return false;
-  if (client.email && String(booking.email || '').toLowerCase() === String(client.email).toLowerCase()) {
-    return true;
-  }
-  // An unverified phone proves nothing — anyone can type a number into a
-  // booking form. Same bar as the bookings list.
-  if (client.phoneVerifiedAt) {
-    const mine = String(client.phone || '').replace(/\D/g, '').slice(-10);
-    const theirs = String(booking.phone || '').replace(/\D/g, '').slice(-10);
-    if (mine.length === 10 && mine === theirs) return true;
-  }
-  return false;
+  // The one rule (utils/bookingScope.js): the booking's account, a VERIFIED
+  // email, or a verified phone. Email alone used to be enough, which let an
+  // account registered with a stranger's address into their job's chat.
+  return require('../utils/bookingScope').ownsBooking(booking, client);
 }
 
 // Exposed so scripts/check-booking-ownership.js can compare this rule against
@@ -604,19 +596,13 @@ async function buildInbox(bookings, side) {
 /** GET /api/client/conversations */
 exports.clientConversations = async (req, res, next) => {
   try {
-    const or = [];
-    if (req.client.email) or.push({ email: req.client.email });
-    if (req.client.phoneVerifiedAt) {
-      const last10 = String(req.client.phone || '').replace(/\D/g, '').slice(-10);
-      if (last10.length === 10) or.push({ phone: new RegExp(last10 + '$') });
-    }
-    // Never match everything. Same guard as the bookings list.
-    if (!or.length) return res.status(200).json({ status: 'success', results: 0, data: [] });
+    // The bookings list's own rule (utils/bookingScope.js), never a copy.
+    const scope = require('../utils/bookingScope').bookingQuery(req.client);
 
-    const bookings = await ContactInquiry.find({ $or: or })
+    const bookings = await ContactInquiry.find(scope)
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage stageTimes completedAt isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
+      .select('trackingCode stage stageTimes completedAt isRemote serviceCategory specificService assignedWorker name phone email clientAccount createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'client');
@@ -632,7 +618,7 @@ exports.workerConversations = async (req, res, next) => {
     const bookings = await ContactInquiry.find({ 'assignedWorker.id': req.worker._id })
       .sort({ createdAt: -1 })
       .limit(100)
-      .select('trackingCode stage stageTimes completedAt isRemote serviceCategory specificService assignedWorker name phone email createdAt updatedAt')
+      .select('trackingCode stage stageTimes completedAt isRemote serviceCategory specificService assignedWorker name phone email clientAccount createdAt updatedAt')
       .lean();
 
     const data = await buildInbox(bookings, 'worker');

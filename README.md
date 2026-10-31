@@ -10,6 +10,13 @@ skilled services". A client books, a verified professional is assigned, the
 professional drives a job lifecycle to the client's door, the client pays
 EBUTECH, and the professional is paid out afterwards.
 
+**Who owns a booking is one rule** (`utils/bookingScope.js`, NEW-64): the
+booking's `clientAccount`, or the account's verified email or verified phone,
+never an unverified one. The arrival code and cancel take the owning session or
+the booking's email, never the phone the worker can see. A password or PIN
+change ends every other session. `scripts/check-security-audit.js` holds all of
+it, and `verify-security-audit.js` proves the check catches each hole reopened.
+
 **The client now picks their own professional.** An unassigned booking is
 matched by `utils/candidateMatcher.js` — major profession first, sub-profession
 only when the major pass finds nobody, never a worker mid-journey to another

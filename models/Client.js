@@ -32,6 +32,8 @@ const clientSchema = new mongoose.Schema(
       trim: true,
     },
     phoneVerifiedAt: { type: Date, default: null },
+    /** When the password was last set; older sessions are refused. */
+    passwordChangedAt: { type: Date, default: null },
 
     fullName: { type: String, trim: true, maxlength: 120 },
 
@@ -259,6 +261,9 @@ const BCRYPT_COST = Math.min(Math.max(parseInt(process.env.BCRYPT_COST, 10) || 1
 
 clientSchema.methods.setPassword = async function (plain) {
   this.passwordHash = await bcrypt.hash(String(plain), BCRYPT_COST);
+  // Sessions issued before this moment stop working (middleware/clientAuth):
+  // a reset is how somebody throws out whoever stole their session.
+  this.passwordChangedAt = new Date();
 };
 
 /** Verify a candidate password. Always false when no password is set. */

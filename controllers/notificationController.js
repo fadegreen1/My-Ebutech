@@ -42,7 +42,8 @@ const view = (n) => ({
  */
 function clientFilter(client) {
   const or = [];
-  if (client.email) or.push({ email: String(client.email).trim().toLowerCase() });
+  // A VERIFIED email only (NEW-64): an unproved address is anybody's.
+  if (client.email && client.emailVerifiedAt) or.push({ email: String(client.email).trim().toLowerCase() });
   if (client.phoneVerifiedAt) {
     const last10 = String(client.phone || '').replace(/\D/g, '').slice(-10);
     if (last10.length === 10) or.push({ phone10: last10 });

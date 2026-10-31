@@ -2302,8 +2302,9 @@
     var c = state.client || {};
     var d = state.detail[code] || {};
     var hasWorker = !!(d.assignedWorker && d.assignedWorker.name);
-    var contact = c.email ? { email: c.email } : (c.phone ? { phone: c.phone } : null);
-    if (!contact) { toast('Add your email in your profile first.', 'error'); return; }
+    // The session proves the booking is this account's (NEW-64); the email
+    // rides along for a booking it does not own. Never the phone.
+    var contact = c.email ? { email: c.email } : {};
     sheet({
       title: 'Cancel this booking?',
       text: hasWorker
@@ -3709,22 +3710,16 @@
 
   function fetchArrivalCode(code) {
     var c = state.client || {};
-    // Phone first: bookings are matched to an account by VERIFIED phone, so it
-    // is the field guaranteed to match. The email is a fallback for a booking
-    // made with the account address but a different number.
-    var proof = c.phone || c.email;
-    if (!proof) {
-      state.arrivalError = 'Add your phone number to your profile first.';
-      state.arrivalErrorFor = code;
-      render();
-      return;
-    }
     state.arrivalBusy = code;
     state.arrivalError = null;
     render();
 
+    /* Signed in, the session proves the booking is this account's and the
+       server needs nothing else (NEW-64). The email rides along for a
+       booking the account does not own, the only other proof it accepts;
+       a phone is no longer accepted, because the worker can see it. */
     api('POST', '/api/contact/track/' + encodeURIComponent(code) + '/arrival-code',
-      c.phone ? { phone: c.phone } : { email: c.email })
+      c.email ? { email: c.email } : {})
       .then(function (r) {
         state.arrivalBusy = null;
         var got = r && r.data && (r.data.code || r.data.arrivalCode);

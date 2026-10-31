@@ -67,8 +67,9 @@ ok(phone10Of(null) === null, 'a null phone produced a phone10');
 // that it does, by requiring the controller's source to still build the same
 // shape. If the controller drifts, the string check below fails loudly rather
 // than this file quietly testing a copy nobody uses.
+// The rule lives in utils/bookingScope.js since NEW-64 (one copy, shared).
 const raw = require('fs').readFileSync(
-  path.join(ROOT, 'controllers', 'clientController.js'), 'utf8');
+  path.join(ROOT, 'utils', 'bookingScope.js'), 'utf8');
 // COMMENTS STRIPPED FIRST. The first version of this scanned the whole file
 // and fired on the comment that EXPLAINS the old bug — "the old
 // `new RegExp(last10 + '$')`" reads exactly like the bug to a regex. A check
@@ -96,7 +97,9 @@ if (!__clientOwns) {
      + '`exports.__clientOwns = clientOwns` so the two rules can be compared');
 } else {
   const client = {
+    _id: 'c-ada',
     email: 'ada@example.com',
+    emailVerifiedAt: new Date(),
     phone: '2348012345678',
     phoneVerifiedAt: new Date(),
   };
@@ -133,6 +136,20 @@ if (!__clientOwns) {
   const shouty = { email: 'ADA@EXAMPLE.COM', phone: '0000000000', phone10: '0000000000' };
   ok(__clientOwns(shouty, client),
     'an email differing only in case failed the ownership check');
+
+  /* NEW-64: AN UNVERIFIED EMAIL OWNS NOTHING. Anybody can register with a
+     stranger's address; until the inbox is proved, only what the account
+     booked itself (clientAccount) is its own. */
+  const squatter = { _id: 'c-squat', email: 'ada@example.com', emailVerifiedAt: null };
+  const adas = { email: 'ada@example.com', phone: '0000000000', phone10: '0000000000', clientAccount: 'c-ada' };
+  ok(!__clientOwns(adas, squatter),
+    "an UNVERIFIED email was accepted as proof of ownership: anybody registering with a stranger's address reads their bookings");
+  ok(__clientOwns(adas, { _id: 'c-ada', email: 'x@y.z' }),
+    'a booking made from this account (clientAccount) is not recognised as its own');
+  const { bookingQuery } = require(path.join(ROOT, 'utils', 'bookingScope'));
+  const q = JSON.stringify(bookingQuery(squatter));
+  ok(!/ada@example\.com/.test(q), 'the list query matches an unverified email: ' + q);
+  ok(/clientAccount/.test(q), 'the list query does not include the account itself: ' + q);
 }
 
 /* ══ 5. Nothing matches an account with neither identity ══════════════════ */

@@ -208,7 +208,7 @@
       var out = document.getElementById('arrivalCode');
       var m = document.getElementById('arrivalMsg');
       var email = (emailEl.value || '').trim();
-      if (!email) { m.textContent = 'Enter the email or phone number you booked with.'; m.className = 'track-arrival-msg error'; return; }
+      if (!email) { m.textContent = 'Enter the email you booked with.'; m.className = 'track-arrival-msg error'; return; }
       btn.disabled = true;
       m.textContent = 'Checking…'; m.className = 'track-arrival-msg';
 
@@ -270,7 +270,7 @@
       var m = document.getElementById('cancelMsg');
       var email = (document.getElementById('cancelEmail').value || '').trim();
       var reason = (document.getElementById('cancelReason').value || '').trim();
-      if (!email) { m.textContent = 'Enter the email or phone number you booked with.'; m.className = 'track-cancel-msg error'; return; }
+      if (!email) { m.textContent = 'Enter the email you booked with.'; m.className = 'track-cancel-msg error'; return; }
       if (!window.confirm('Cancel booking ' + data.code + '?')) return;
 
       var go = document.getElementById('cancelGo');

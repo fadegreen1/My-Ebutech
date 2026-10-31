@@ -308,8 +308,8 @@ exports.verifyOtp = async (req, res, next) => {
     if (!phone) return next(new AppError('Enter a valid Nigerian phone number.', 400));
     if (!/^\d{6}$/.test(code)) return next(new AppError('Enter the 6-digit code we sent you.', 400));
 
-    const client = await Client.findOne({ phone })
-      .select('+otpHash +otpExpires +otpAttempts');
+    let client = await Client.findOne({ phone })
+      .select('+otpHash +otpExpires +otpAttempts +passwordHash');
     if (!client || !client.otpHash) {
       return next(new AppError('That code is not valid. Please request a new one.', 400));
     }
@@ -320,6 +320,22 @@ exports.verifyOtp = async (req, res, next) => {
       client.otpAttempts = (client.otpAttempts || 0) + 1;
       await client.save();
       return next(new AppError('That code is not valid or has expired.', 400));
+    }
+
+    /* THE NUMBER BELONGS TO WHOEVER PROVES IT (NEW-64). A profile phone can be
+       typed by anybody, so the row holding this number may be somebody else's
+       account that never proved it (an email, password or Google sign-in, and
+       no verified phone). Signing the person who just proved the number into
+       THAT account would put them inside a stranger's account, and anything
+       they booked there in the stranger's hands. So the unproved number is
+       taken off that row and the person who proved it gets their own. */
+    if (!client.phoneVerifiedAt && (client.email || client.passwordHash || client.googleId)) {
+      const squatter = client;
+      squatter.phone = undefined;
+      squatter.clearOtp();
+      await squatter.save();
+      logger.warn(`Unproved phone ${phone.slice(0, 6)}**** detached from account ${squatter._id} by an SMS sign-in`);
+      client = new Client({ phone });
     }
 
     const isNew = !client.phoneVerifiedAt;
@@ -454,6 +470,14 @@ exports.register = async (req, res, next) => {
  * One generic error whether the email is unknown or the password is wrong, so
  * this can't be used to enumerate which emails have accounts.
  */
+// A hash of nothing, at the client cost, made once on first use.
+let DUMMY;
+function dummyHash() {
+  const cost = Math.min(Math.max(parseInt(process.env.BCRYPT_COST, 10) || 10, 8), 14); // models/Client.js
+  if (!DUMMY) DUMMY = require('bcryptjs').hashSync('not-a-password', cost);
+  return DUMMY;
+}
+
 exports.login = async (req, res, next) => {
   try {
     const email = String((req.body && req.body.email) || '').trim().toLowerCase();
@@ -463,7 +487,12 @@ exports.login = async (req, res, next) => {
     }
 
     const client = await Client.findOne({ email }).select('+passwordHash');
-    const ok = client && (await client.checkPassword(password));
+    /* THE SAME WORK EITHER WAY: with no account (or no password on it) there
+       was no bcrypt compare, and the faster answer said which emails have an
+       EBUTECH account (rule 7). A dummy compare at the same cost evens it. */
+    let ok = false;
+    if (client && client.passwordHash) ok = await client.checkPassword(password);
+    else await require('bcryptjs').compare(password, dummyHash()).catch(() => false);
     if (!ok) {
       // Deliberately identical whether the email is unknown, the password is
       // wrong, or the account has no password because it was created through
@@ -1174,6 +1203,9 @@ exports.updateMe = async (req, res, next) => {
     }
     if (phone !== undefined) {
       const raw = String(phone || '').trim();
+      // Compared in the normalised form, so re-saving the same number written
+      // another way (0803…, +234803…) keeps its verified mark.
+      const before = normalizeNgPhone(String(req.client.phone || '')) || String(req.client.phone || '');
       if (!raw) {
         req.client.phone = undefined;
       } else {
@@ -1181,6 +1213,12 @@ exports.updateMe = async (req, res, next) => {
         if (!norm) return next(new AppError('Enter a valid Nigerian phone number.', 400));
         req.client.phone = norm;
       }
+      /* A NEW NUMBER IS AN UNPROVED NUMBER (NEW-64). The verified mark used to
+         survive the edit, so an account that had proved its own number could
+         type a stranger's in and the booking list, which matches a verified
+         phone, handed over the stranger's bookings. The mark follows the
+         number, exactly as the email's does. */
+      if (String(req.client.phone || '') !== before) req.client.phoneVerifiedAt = null;
     }
     await req.client.save();
     // The code for the new address goes out only once the address is saved

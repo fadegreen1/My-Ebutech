@@ -45,15 +45,7 @@ const { settleJobAsPaid } = require('./paymentController');
  * second, looser copy of "which bookings are yours" is how one account pays
  * for — or reads — another's job. Email is the account identity; an unverified
  * profile phone is contact detail and is deliberately not enough. */
-function bookingQuery(client) {
-  const or = [];
-  if (client.email) or.push({ email: String(client.email).toLowerCase() });
-  if (client.phoneVerifiedAt) {
-    const last10 = String(client.phone || '').replace(/\D/g, '').slice(-10);
-    if (last10.length === 10) or.push({ phone10: last10 });
-  }
-  return or.length ? { $or: or } : { _id: null };  // never match everything
-}
+const { bookingQuery } = require('../utils/bookingScope');
 
 /** What the client is allowed to see about their own wallet. */
 function walletView(w) {
