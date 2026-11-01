@@ -912,7 +912,7 @@ one code path. `data.client` now also carries `emailVerified` and `hasPassword`.
 |---|---|---|
 | **400** | bad email / password < 8 / bad code | show the field message |
 | **401** | login: wrong email or password | generic "Incorrect email or password." (identical for an unknown email and a Google-only account) |
-| **409** | register: email already exists | offer "Sign in instead" |
+| **409** | register: email already exists | "This email is already registered. Sign in, or reset your password if you have forgotten it." Never says how the account was made. Both clients show one line and take the person to sign in with the email filled in (app: `/sign-in?email=`, web: `/login?email=`). The standard X and Facebook follow: sign-up says the email is taken, sign-in failure stays generic. |
 | **429** | rate-limited, or too many reset attempts | back off |
 
 ### Server env

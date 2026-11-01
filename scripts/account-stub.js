@@ -1683,7 +1683,7 @@ app.post('/api/client/auth/login', (q, r) => {
 });
 app.post('/api/client/auth/register', (q, r) => {
   const b = q.body || {};
-  if (b.email === 'taken@example.com') return r.status(409).json({ status: 'fail', message: 'An account with this email already exists. Sign in instead.' });
+  if (b.email === 'taken@example.com') return r.status(409).json({ status: 'fail', message: 'This email is already registered. Sign in, or reset your password if you have forgotten it.' });
   UNVERIFIED = true;
   r.status(201).json({ status: 'success', data: { client: Object.assign({}, CLIENT, { fullName: b.fullName, email: b.email, emailVerified: false }) } });
 });

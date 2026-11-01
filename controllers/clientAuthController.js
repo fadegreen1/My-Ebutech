@@ -412,8 +412,12 @@ exports.register = async (req, res, next) => {
         !existing.emailVerifiedAt &&
         !existing.phoneVerifiedAt;
 
+      /* THE STANDARD THE OWNER ASKED FOR (X, Facebook): sign-up says plainly
+         that the email is taken and offers the way in. It does not say HOW the
+         account was made (password or Google). Bulk probing is held off by the
+         sign-up limiter, and sign-in's failure stays generic (rule 7). */
       if (!unclaimed) {
-        return next(new AppError('An account already exists for this email. Please sign in instead.', 409));
+        return next(new AppError('This email is already registered. Sign in, or reset your password if you have forgotten it.', 409));
       }
 
       logger.info(`Claiming unclaimed account row for ${email}`);
@@ -459,7 +463,7 @@ exports.register = async (req, res, next) => {
           'Something went wrong creating your account. Please try again shortly.', 500,
         ));
       }
-      return next(new AppError('An account already exists for this email. Please sign in instead.', 409));
+      return next(new AppError('This email is already registered. Sign in, or reset your password if you have forgotten it.', 409));
     }
     next(err);
   }

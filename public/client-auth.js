@@ -174,6 +174,13 @@
     // The Google callback bounces failures back here as ?error=…
     var err = new URLSearchParams(location.search).get('error');
     if (err) showAlert(err);
+    /* From Create account with an email that is already registered: carried
+       here so only the password is left to type, as in the app. */
+    var carried = new URLSearchParams(location.search).get('email');
+    if (carried && emailValid(carried) && qs('loginEmail') && !qs('loginEmail').value) {
+      qs('loginEmail').value = carried;
+      if (qs('loginPassword')) qs('loginPassword').focus();
+    }
 
     loginForm.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -216,6 +223,18 @@
       busy(btn, true, 'Creating account…');
       post('/register', { email: email, password: password, fullName: name })
         .then(function (res) {
+          /* ALREADY REGISTERED: say so in one line and take them to sign in
+             with the email filled in, the app's behaviour (and X's, and
+             Facebook's). Where they were going goes with them. */
+          if (res.status === 409) {
+            showAlert('This email is already registered. Taking you to sign in.');
+            var nx409 = safeNext('');
+            setTimeout(function () {
+              location.replace('/login?email=' + encodeURIComponent(email) +
+                (nx409 ? '&next=' + encodeURIComponent(nx409) : ''));
+            }, 1200);
+            return;
+          }
           if (!res.ok) { showAlert(friendlyError(res, 'Could not create your account.')); busy(btn, false); return; }
           // Signed in immediately but unverified — send them to confirm their
           // email, exactly like the app does on sign-up. Where they were going
