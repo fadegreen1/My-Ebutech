@@ -6972,7 +6972,40 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   padding: 12px 14px; border-radius: var(--radius-xl);
   background: var(--s-raised); border: 1px solid var(--e-line);
 }
+[data-portal] .js-card { padding: 20px 18px 18px; }
 [data-portal] .js-card .tl { padding: 0; }
+[data-portal] .js-note { margin: 14px 0 0; font-size: 14.5px; font-weight: 500; line-height: 1.4; color: var(--n400); }
+
+/* The steps (journeyLedger), the app's JourneySteps. */
+[data-portal] .jy-row { display: flex; }
+[data-portal] .jy-rail { width: 34px; flex: none; display: flex; flex-direction: column; align-items: center; }
+[data-portal] .jy-mark {
+  position: relative; width: 34px; height: 34px; flex: none; border-radius: 999px;
+  display: grid; place-items: center; border: 1.5px solid var(--hair); color: var(--n100);
+}
+[data-portal] .jy-mark svg { width: 17px; height: 17px; position: relative; }
+[data-portal] .jy-row.is-done .jy-mark { background: var(--hair); border-color: transparent; color: var(--text); }
+[data-portal] .jy-row.is-done .jy-mark svg { stroke-width: 2.2; }
+[data-portal] .jy-row.is-now .jy-mark { background: var(--gold-fill); border-color: transparent; color: var(--on-gold); }
+[data-portal] .jy-mark.is-live::before {
+  content: ''; position: absolute; inset: -1.5px; border-radius: 999px;
+  background: var(--gold-fill); animation: jy-ring 1.8s ease-out infinite;
+}
+@keyframes jy-ring { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(1.55); } }
+@media (prefers-reduced-motion: reduce) { [data-portal] .jy-mark.is-live::before { animation: none; opacity: 0; } }
+[data-portal] .jy-stem { width: 2px; flex: 1; min-height: 14px; margin: 3px 0; border-radius: var(--radius-pill); background: var(--hair); }
+[data-portal] .jy-row.is-done .jy-stem { background: var(--n100); }
+[data-portal] .jy-body {
+  flex: 1; min-width: 0; margin-left: 14px; padding: 7px 0 22px;
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+}
+[data-portal] .jy-row:last-child .jy-body { padding-bottom: 4px; }
+[data-portal] .jy-label { flex: 1 1 0; min-width: 0; font-size: 15px; font-weight: 500; color: var(--n200); letter-spacing: -.01em; }
+[data-portal] .jy-row.is-done .jy-label { font-weight: 600; color: var(--n400); }
+[data-portal] .jy-row.is-now .jy-label { font-size: 16px; font-weight: 800; color: var(--text); letter-spacing: -.015em; }
+[data-portal] .jy-now { font-size: 12.5px; font-weight: 800; color: var(--gold); }
+@media (max-width: 360px) { [data-portal] .jy-time { flex-basis: 100%; margin-top: -4px; } }
+[data-portal] .jy-time { font-size: 12.5px; font-weight: 500; color: var(--n300); font-variant-numeric: tabular-nums; }
 [data-portal] .js-card .hint { margin: 0; }
 [data-portal] .bk-status .code-copy { margin-top: 0; }
 [data-portal] .bk-code-prompt {

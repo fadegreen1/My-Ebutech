@@ -2500,91 +2500,54 @@
    * of it. One lit row, gold only while something is live (rule 4), and the
    * one line of what happens next on that row and nowhere else.
    */
+  /* What happens next on this booking, in one line: the live travel line
+     while somebody is on the way, otherwise the stage's own note. Said ONCE,
+     under where the job is, as the app's status page does. */
+  function journeyNote(d) {
+    if (d.stage === 'en_route' && d.travel && d.travel.line) {
+      return d.travel.line + (d.travel.startedAt ? ' · set off ' + P.clockOf(d.travel.startedAt) : '');
+    }
+    return NEXT_NOTE[d.stage] || '';
+  }
+
+  /* One icon per step, keyed by stage. The app's STEP_ICON
+     (src/components/JourneySteps.tsx). */
+  var STEP_ICON = {
+    requested: 'i-receipt', assigned: 'i-person', en_route: 'i-truck', arrived: 'i-home',
+    in_progress: 'i-hammer', completed: 'i-check', paid: 'i-card',
+  };
+
+  /* ── THE STEPS, as an order tracker draws them ─────────────────────────
+     A tick in a soft disc behind the job; the step's own icon on a gold disc
+     where the job IS, with "Now" beside it; a faint outline of the icon for
+     what is still to come. The rail is solid behind the job and faint ahead.
+     No band of colour across the current row, and no advice inside the list:
+     the next step is said once, above (journeyNote). The app's JourneySteps. */
   function journeyLedger(d) {
     var remote = !!d.isRemote;
     var journey = journeyFor(remote);
     var idx = journeyIndex(d.stage, remote);
-  var h = '<div class="tl">' + journey.map(function (step, i) {
-      var done = i < idx, now = i === idx;
-      var settled = now && (d.stage === 'paid' || d.stage === 'closed');
-
-      /* The line that earns this redesign. "Work complete" tells somebody
-         where the job got to; it does not tell them what is now THEIRS to
-         do, and that gap is where a booking sits untouched for three days.
-         Only ever on the current row — every row carrying advice is a wall
-         of text. */
-      var note = '';
-      if (now) {
-        if (step.key === 'en_route' && d.travel && d.travel.line) {
-          /* How far off they are, hung on the step it describes rather than
-             floated somewhere else on the screen. Only while it is the
-             CURRENT step: once they have arrived, "about 6 km away" is a
-             fossil. It goes UNDER the label, not in the time column — "about
-             18 min away · set off 09:12" in a right-aligned column of short
-             timestamps wraps to three lines and breaks the ledger. */
-          note = d.travel.line
-            + (d.travel.startedAt ? ' · set off ' + P.clockOf(d.travel.startedAt) : '');
-        } else {
-          note = NEXT_NOTE[d.stage] || '';
-        }
-      }
-
-      /* A TIME ONLY WHERE A REAL ONE EXISTS — which is the booking's own
-         createdAt and nothing else. Every other step would need a stageTimes
-         payload the tracker does not send, and inventing "Today, 09:40" for
-         an assignment nobody recorded is the kind of detail that reads as
-         precision and is a guess. */
+    var settled = d.stage === 'paid' || d.stage === 'closed';
+    var live = UNDERWAY.indexOf(d.stage) !== -1 || d.stage === 'completed' || d.stage === 'awaiting_payment';
+    return '<div class="tl jy">' + journey.map(function (step, i) {
+      var done = i < idx || (settled && i === idx);
+      var now = i === idx && !settled;
+      var last = i === journey.length - 1;
+      /* A time only where a real one exists: the booking's own createdAt. */
       var when = i === 0 ? fmtWhen(d.createdAt) : '';
-
-      /* ── The spine ────────────────────────────────────────────────────
-         A NUMBER IS NOT PROGRESS. This column read "01 02 03 04", which tells
-         somebody the position of a step in a list they are not counting, and
-         a client opening Status wants one thing: how far along is my job. So
-         the numbers are gone and the column draws the answer instead — a rail
-         with a mark per step, filled behind where the job has got to and
-         hollow in front of it. The eye reads the whole shape before it reads
-         a word. Square marks and a 2px rail, the same vocabulary as the rest
-         of this design; gold on the current mark only, and only while
-         something is actually live (rule 4). */
-      var spine = '<span class="tl-spine">' +
-          '<span class="tl-stem' + (i === 0 ? ' is-hidden' : '')
-            + ((done || now) ? ' is-on' : '') + '"></span>' +
-          '<span class="tl-mark"></span>' +
-          '<span class="tl-stem' + (i === journey.length - 1 ? ' is-hidden' : '')
-            + (done ? ' is-on' : '') + '"></span>' +
-        '</span>';
-
-      return '<div class="tl-row' + (done ? ' is-done' : '') +
-          (now && !settled ? ' is-now' : '') + (settled ? ' is-done' : '') + '">' +
-        spine +
-        '<span class="tl-body">' +
-          '<span class="tl-labelrow">' +
-            '<span class="tl-label">' + esc(step.label) + '</span>' +
-            /* UNDERWAY, not merely active. The pulse marks ONE thing —
-               this job is moving right now — and used anywhere else it
-               becomes decoration and stops meaning anything. A booking in
-               `awaiting_payment` is active, but nothing is happening on it:
-               the work is finished and the ball is in the client's court,
-               which is what the note below already says. */
-            (now && !settled && UNDERWAY.indexOf(d.stage) !== -1
-              ? '<span class="dot"></span>' : '') +
-          '</span>' +
-          (note ? '<span class="tl-note">' + esc(note) + '</span>' : '') +
+      return '<div class="jy-row' + (done ? ' is-done' : '') + (now ? ' is-now' : '') + '">' +
+        '<span class="jy-rail">' +
+          '<span class="jy-mark' + (now && live ? ' is-live' : '') + '">' +
+            icon(done ? 'i-tick' : (STEP_ICON[step.key] || 'i-more')) + '</span>' +
+          (last ? '' : '<span class="jy-stem"></span>') +
         '</span>' +
-        (when ? '<span class="tl-time">' + esc(when) + '</span>' : '') +
+        '<span class="jy-body">' +
+          '<span class="jy-label">' + esc(step.label) + '</span>' +
+          (now ? '<span class="jy-now">Now</span>'
+            : when ? '<span class="jy-time">' + esc(when) + '</span>' : '') +
+        '</span>' +
       '</div>';
     }).join('') + '</div>';
-    if (remote) {
-      h += '<p class="hint" style="margin-top:10px">This job is delivered online, ' +
-        'so there are no travel steps. Work starts when you give your professional ' +
-        'your start code.</p>';
-    }
-    if (remote) {
-      h += '<p class="hint" style="margin-top:10px">This job is delivered online, ' +
-        'so there are no travel steps. Work starts when you give your professional ' +
-        'your start code.</p>';
-    }
-    return h;
   }
 
   /**
@@ -2629,6 +2592,7 @@
           '<div class="js-now">' + esc(cancelled ? 'Cancelled' : journey[idx].label) + '</div>' +
         '</div>' +
       '</div>' +
+      (!cancelled && journeyNote(d) ? '<p class="js-note">' + esc(journeyNote(d)) + '</p>' : '') +
       (!cancelled && (owed || moving || finished)
         ? '<span class="lv-chip bk-chip js-chip' + (finished ? ' is-quiet' : '') + '"><i></i>' +
             esc(owed ? 'Payment due' : moving ? 'Live' : 'Complete') + '</span>'
