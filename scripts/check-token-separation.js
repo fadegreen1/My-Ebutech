@@ -73,6 +73,13 @@ const TOKENS = {
        + 'is the most-logged place a token can be',
   },
   admin: { payload: { id: ID, sid: 'sid-1' }, door: 'admin' },
+  'admin-2fa': {
+    payload: { id: ID, purpose: 'admin-2fa' },
+    door: null,
+    why: 'the five-minute challenge between the password and the authenticator code. '
+       + 'If it opened the admin API, the password alone would be a session and the '
+       + 'second step would be decoration',
+  },
   // The obvious forgery attempt: no claim at all.
   bare: { payload: { id: ID }, door: null, why: 'a token with no claim about what it is' },
 };
@@ -248,8 +255,8 @@ function everySignIsLabelled() {
 
       const calls = src.match(/jwt\.sign\(\s*\{[^}]*\}/g) || [];
       for (const call of calls) {
-        const kind = (call.match(/kind:\s*'([a-z_]+)'/) || [])[1];
-        const purpose = (call.match(/purpose:\s*'([a-z_]+)'/) || [])[1];
+        const kind = (call.match(/kind:\s*'([a-z0-9_-]+)'/) || [])[1];
+        const purpose = (call.match(/purpose:\s*'([a-z0-9_-]+)'/) || [])[1];
         const hasSid = /\bsid\b/.test(call);
 
         if (!kind && !purpose && !hasSid) {
