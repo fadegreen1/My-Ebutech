@@ -155,12 +155,22 @@ const MSG = (type) => ({
     ];
   };
 
-  await ok('matches on email', async () => {
+  await ok('matches on a VERIFIED email', async () => {
     seed();
     const { out } = await call(notifications.clientList,
-      { client: { email: 'ada@example.com', phone: '08012345678' } });
+      { client: { email: 'ada@example.com', emailVerifiedAt: new Date(), phone: '08012345678' } });
     const titles = out.data.map((d) => d.title);
     assert.deepStrictEqual(titles, ['Hers'], 'got: ' + JSON.stringify(titles));
+  });
+
+  // NEW-64: signing up with somebody else's address must not hand over their feed.
+  await ok('an UNVERIFIED email matches nothing on its own', async () => {
+    seed();
+    const { out } = await call(notifications.clientList,
+      { client: { email: 'ada@example.com', phone: '08012345678' } });   // neither verified
+    assert.strictEqual(out.data.length, 0,
+      "an unverified email was matched: anyone who signed up with this address "
+      + "would receive this client's notifications");
   });
 
   await ok('an UNVERIFIED phone matches nothing on its own', async () => {
