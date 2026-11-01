@@ -2616,30 +2616,30 @@
       .map(function (x) { return typeof x === 'string' ? x : (x && x.name); })
       .filter(Boolean).join(', ') || d.service || d.serviceCategory || 'Your booking';
 
+    var owed = d.stage === 'completed' || d.stage === 'awaiting_payment';
+    var cat = d.serviceCategory || d.service || '';
+    /* THE APP'S STATUS PAGE (status/[code].tsx): the booking's bead beside
+       what it is and where it stands, one chip, then the steps in a card.
+       No code, no step count, no second way back: the arrow at the top
+       already goes to the booking. */
     h += '<div class="js-head">' +
-      '<div class="eyebrow is-sm">' + esc(code) + '</div>' +
-      '<div class="js-what">' + esc(what) + '</div>' +
-      '<div class="js-now">' + esc(cancelled ? 'Cancelled' : journey[idx].label) + '</div>' +
-      (cancelled ? '' :
-        '<div class="js-count">' + (moving ? '<span class="dot"></span>' : '') +
-          '<span>' + (finished ? 'All steps complete' : 'Step ' + (idx + 1) + ' of ' + journey.length) +
-          (moving ? ' · updating live' : '') + '</span></div>') +
+      '<div class="bk-headrow' + (moving ? '' : ' is-still') + '">' + beadHtml(glyphKind(cat), catIcon(cat)) +
+        '<div class="bk-headtext">' +
+          '<div class="js-what">' + esc(what) + '</div>' +
+          '<div class="js-now">' + esc(cancelled ? 'Cancelled' : journey[idx].label) + '</div>' +
+        '</div>' +
+      '</div>' +
+      (!cancelled && (owed || moving || finished)
+        ? '<span class="lv-chip bk-chip js-chip' + (finished ? ' is-quiet' : '') + '"><i></i>' +
+            esc(owed ? 'Payment due' : moving ? 'Live' : 'Complete') + '</span>'
+        : '') +
     '</div>';
 
-    if (cancelled) {
-      h += '<div class="js-body"><p class="hint">Nothing further will happen on this booking. ' +
-        'Contact EBUTECH if that is unexpected.</p></div>';
-    } else {
-      h += '<div class="js-body">' + journeyLedger(d) + '</div>';
-    }
-    h += '<div class="js-body">' +
-      '<button type="button" class="btn btn-quiet" data-back-status="' + esc(code) + '">' +
-        icon('i-back') + ' Back to the booking</button>' +
-      /* Only where the detail poll actually runs (see startDetailPoll): a
-         sentence promising updates on a job waiting for payment is untrue. */
-      (d.stage === 'requested' || WORKING_STAGES.indexOf(d.stage) !== -1
-        ? '<p class="js-foot">Updates on its own while the job is moving.</p>' : '') +
-    '</div>';
+    h += '<div class="js-body"><div class="js-card">' +
+      (cancelled
+        ? '<p class="hint">Nothing further will happen on this booking.</p>'
+        : journeyLedger(d)) +
+    '</div></div>';
     return h;
   }
 

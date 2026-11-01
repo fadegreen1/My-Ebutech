@@ -6960,18 +6960,20 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    Where it is in large type, which step of how many, then the ledger with
    room to breathe. The app's app/(client)/status/[code].tsx. */
 [data-portal] .js-head { padding: 6px var(--sp-wrap-x) 0; }
-[data-portal] .js-what { margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--n300); line-height: 1.4; }
+[data-portal] .js-what { font-size: 13.5px; font-weight: 600; color: var(--n300); line-height: 1.35; }
 [data-portal] .js-now {
-  margin-top: 6px; font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1;
+  margin-top: 2px; font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1;
   color: var(--text);
 }
-[data-portal] .js-count {
-  display: flex; align-items: center; gap: 8px; margin-top: 10px;
-  font-size: 14px; font-weight: 600; color: var(--n300); font-variant-numeric: tabular-nums;
+[data-portal] .js-head .bk-headrow .bead { width: 52px; height: 52px; }
+[data-portal] .js-chip { display: inline-flex; margin-top: 16px; }
+[data-portal] .js-body { padding: 0 var(--sp-wrap-x); margin-top: 22px; }
+[data-portal] .js-card {
+  padding: 12px 14px; border-radius: var(--radius-xl);
+  background: var(--s-raised); border: 1px solid var(--e-line);
 }
-[data-portal] .js-body { padding: 0 var(--sp-wrap-x); margin-top: 28px; }
-[data-portal] .js-body .tl { padding: 0; }
-[data-portal] .js-foot { margin-top: 14px; text-align: center; font-size: 13px; color: var(--n300); }
+[data-portal] .js-card .tl { padding: 0; }
+[data-portal] .js-card .hint { margin: 0; }
 [data-portal] .bk-status .code-copy { margin-top: 0; }
 [data-portal] .bk-code-prompt {
   font-size: 18px; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; color: var(--text);
