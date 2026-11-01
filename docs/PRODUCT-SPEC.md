@@ -95,6 +95,11 @@
   - **Client cancel** — `POST /api/contact/track/:code/cancel`, allowed before
     work starts, identity-checked for the same reason as the arrival code
     (owning account or email, never the phone).
+  - **The booking section** (NEW-66): the list is glass Active/Past, active
+    bookings as cards (bead, chip, the number that matters now, the thread),
+    past bookings as a monthly history; a booking opens on the bead and chip,
+    a Now card, the professional, and a Details card, with the bill as a
+    receipt card on Payment. Same parts as Home, on both surfaces.
   - **Who owns a booking** — one rule, `utils/bookingScope.js`: the booking's
     `clientAccount`, or the account's VERIFIED email, or its VERIFIED phone. An
     unverified address owns nothing. A changed phone loses its verified mark,

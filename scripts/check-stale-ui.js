@@ -174,7 +174,7 @@ async function blocksOn(pg) {
 
     // The screen must actually BE at that stage, or the rest of this loop is
     // asserting against a booking that never moved.
-    const pill = await pg.$eval('.pill-stage', (e) => e.textContent.trim()).catch(() => '');
+    const pill = await pg.$eval('.bk-chip, .pill-stage', (e) => e.textContent.trim()).catch(() => '');
     if (!pill) bad(`${stage}: the detail screen rendered no stage pill`);
 
     /* BOTH DIRECTIONS, and the second one is the important one.

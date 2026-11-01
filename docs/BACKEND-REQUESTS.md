@@ -4817,6 +4817,44 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-66 — The booking section, redesigned ✅ BUILT (app + website; no API change)
+
+The Bookings list and the booking page in the language of Home, the service
+picker and Describe the job, on both surfaces, made of Home's own parts.
+
+**The list.** A Liquid Glass segmented control (one capsule, a gold lens that
+slides to Active or Past). An active booking is a card: the category's liquid
+BEAD, the service, who is doing it, the live card's status CHIP (gold only
+while something moves or is owed), the one number that matters now (the
+minutes while travelling, what is owed, or the estimate) and the live card's
+THREAD. Past bookings are an order history like My orders: by month, two-line
+rows, a status word, the amount. Never grouped by status.
+
+**The booking.** The bead beside the service, the chip, the minutes, the code
+(copies on a tap). The same glass control for Job, Payment and Help. Job: the
+arrival code as a gold CARD (no longer a full-width band), a NOW card (where
+the job is, the next thing in a line, the thread; it opens every step), the
+professional in a card with a round photo, then a DETAILS card: the services,
+where (the state; the tracker carries no street address), the appointment and
+when it was booked. Payment: the bill as a receipt card, the ways to pay under
+it rather than inside it. The radial is unchanged.
+
+**Two bugs found on the way, both fixed:**
+- **App:** `services` on `GET /api/contact/track/:code` is an array of NAMES
+  (`serviceNames()`), but the app typed and read it as `{ id, name }`, so the
+  ring's services, the status page's title and Book again's pre-chosen services
+  read `.name` off a string and drew nothing. It reads either shape now
+  (`serviceNamesOf` in src/api.ts). **Backend: no change.** The contract stays
+  names; this paragraph is the record of it.
+- **Website:** `state.bookingTab` was declared twice in the state literal
+  (`'active'` for the list, `{}` for each booking's tab), so the second won and
+  the Bookings list opened on Past with neither segment lit. Each booking's
+  tab is `state.bookingSection` now.
+
+Web: `bkCard`, `bkPast`, `gseg`, `bkThread`, the Now and Details cards in
+account-page.js; the `.gseg`, `.bkc`, `.bkp`, `.bk-now`, `.bk-details` rules at
+the end of portal.css. The old list (`.row-b`, `.rw-*`, `bookingCard`) is gone.
+
 ## NEW-65 — No em dashes anywhere a person reads ✅ BUILT (website + server copy; no API shape change)
 
 The owner finds the em dash generic. 380 of them were left in text people see

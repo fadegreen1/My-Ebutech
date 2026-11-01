@@ -149,6 +149,26 @@ const STATES = [
 /* Selectors that are allowed to match nothing, each with the state that would
    bring it to life. Anything not on this list and not matched is a finding. */
 const EXPECTED_UNMATCHED = new Map([
+  /* The booking section (NEW-66): press, hover and keyboard focus on the
+     glass control and the cards, and the states no fixture holds still long
+     enough to sweep. */
+  ['[data-portal] .gseg-btn:active', 'press state'],
+  ['[data-portal] .gseg-btn:focus-visible', 'keyboard focus'],
+  ['[data-portal] .gseg-btn.stab:hover', 'hover state'],
+  ['[data-portal] .gseg-btn.stab.is-on:hover', 'hover state'],
+  ['[data-portal] .bkc:active', 'press state'],
+  ['[data-portal] .bkc:focus-visible', 'keyboard focus'],
+  ['[data-portal] .bkp:hover', 'hover state'],
+  ['[data-portal] .bkp:active', 'press state'],
+  ['[data-portal] .bk-now:active', 'press state'],
+  ['[data-portal] .lv-thread.is-settled .lv-fill::after', 'a finished booking (its shimmer switched off)'],
+  ['[data-portal] .lv-thread.is-settled .tk.now::after', 'a finished booking (its beat switched off)'],
+  ['[data-portal] .lv-thread.is-still .lv-fill::after', 'a booking where nothing moves (paused shimmer)'],
+  ['[data-portal] .lv-thread.is-still .tk.now::after', 'a booking where nothing moves (paused beat)'],
+  ['[data-portal] .bkp .bead-glyph.is-icon', 'a past booking in a category with no drawn glyph'],
+  ['[data-portal] .bkp .bead-glyph.is-icon svg', 'a past booking in a category with no drawn glyph'],
+  ['[data-portal] .bkp-w.is-gone', 'a cancelled booking in the history'],
+  ['[data-portal] .bk-eta', 'a booking on the way, opened from the radial with "See what you booked"'],
   ['[data-portal] .btn:hover', 'hover state'],
   ['[data-portal] .jd-actions .btn-quiet:hover', 'hover state'],
   ['[data-portal] .pin-screen.is-waiting .pin-key:hover', 'hover state'],

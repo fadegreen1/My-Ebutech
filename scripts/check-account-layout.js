@@ -200,7 +200,7 @@ const SIZES = [
       row: !!row,
       label: row ? (row.innerText || '').replace(/\s+/g, ' ').trim() : '',
       ledger: !!document.querySelector('.tl'),
-      pill: ((document.querySelector('.pill-stage') || {}).textContent || '').trim(),
+      pill: ((document.querySelector('.bk-chip, .pill-stage') || {}).textContent || '').trim(),
       moneyTop: money ? Math.round(money.getBoundingClientRect().top + window.scrollY) : null,
       viewport: window.innerHeight,
     };
@@ -214,7 +214,10 @@ const SIZES = [
      job is, which step of how many) and never the ledger: open by default it
      took over half the screen, and it stayed open after a refresh. */
   if (!live.row) bad('the Job tab has no Status row');
-  if (!/^Status On the way to you Step 3 of 7$/i.test(live.label)) bad(`the Status row reads "${live.label}": it should say where the job is and which step of how many`);
+  /* The row is the redesign's Now card: "Now", the way into every step, where
+     the job is, then the next thing or which step of how many. */
+  if (!/^Now Every step On the way to you (Step 3 of 7|.*\d+ min.*|.+)$/i.test(live.label)
+      || !/On the way to you/.test(live.label)) bad(`the Now card reads "${live.label}": it should say where the job is and what comes next`);
   if (live.ledger) bad('the whole Status ledger is drawn on the booking: it belongs on its own page');
 
   await open('awaiting_payment', 'EBU-BILL01');

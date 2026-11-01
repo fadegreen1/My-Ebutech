@@ -308,11 +308,14 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   await pg.goto('http://localhost:4601/account#/bookings', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1500);
   const list = await pg.evaluate(() => {
-    const cards = [...document.querySelectorAll('.row-b')];
-    const live = cards.filter((c) => c.classList.contains('is-live')).length;
+    /* The redesigned list (NEW-66): one `.bkc` card per active booking, the
+       minutes in `.bkc-fig`; a booking where nothing is moving is `.is-still`. */
+    const cards = [...document.querySelectorAll('.bkc')];
+    // Every card on the Active list is a live booking; `is-still` only stops its motion.
+    const live = cards.length;
     const card = cards.find((c) => /on the way/i.test(c.textContent || ''));
     if (!card) return { cards: cards.length, live, card: false };
-    const eta = card.querySelector('.rw-eta');
+    const eta = card.querySelector('.bkc-fig');
     const r = eta ? eta.getBoundingClientRect() : null;
     return {
       cards: cards.length,

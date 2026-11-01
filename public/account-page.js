@@ -164,7 +164,11 @@
     liveTimer: null,
     /* Which of the booking's three tabs is open, per booking, once somebody
        has picked one. Unset means the booking decides. */
-    bookingTab: {},
+    /* Which tab (Job, Payment, Help) each booking is on, by code. ITS OWN KEY:
+       it was a second `bookingTab` in this literal, which silently replaced the
+       list's 'active', so the Bookings list opened on Past with neither segment
+       lit, and choosing Active turned this map into a string. */
+    bookingSection: {},
     /* In-app transfers, by reference (#/transfer/<ref>), and where a refusal
        of the transfer rail sends a booking: its own account and the card. */
     transfers: {}, transferError: null, transferStarting: false, transferChecking: false,
@@ -1814,10 +1818,12 @@
     var h = tabHead('Bookings',
       active.length + ' in progress · ' + past.length + ' finished');
 
-    h += '<div class="seg">' +
-      segBtn('active', 'Active', active.length) +
-      segBtn('past', 'Past', past.length) +
-    '</div>';
+    /* THE APP'S GLASS SEGMENTED CONTROL (BookingParts.GlassSegmented): one
+       capsule, a gold lens that slides to the chosen side. */
+    h += gseg('bookings', [
+      { key: 'active', label: 'Active', count: active.length, attrs: 'data-seg="active"' },
+      { key: 'past', label: 'Past', count: past.length, attrs: 'data-seg="past"' },
+    ], state.bookingTab === 'past' ? 1 : 0, 'bk-seg');
 
     if (!list.length) {
       h += '<div class="empty">' +
@@ -1841,119 +1847,199 @@
        in each meta line is a list you have to read; "Earlier this month" and
        "August" above them is a list you can skim. Active jobs get none — they
        are all happening now, which is what the segment already said. */
+    /* ACTIVE: one card each, as the app (jobs.tsx ActiveCard). PAST: the
+       history My orders keeps, by month, two-line rows in one card a month.
+       Never grouped by status: the owner rejected that on orders. */
     if (state.bookingTab === 'active') {
-      h += list.map(bookingCard).join('');
+      h += '<div class="bkl">' + list.map(bkCard).join('') + '</div>';
     } else {
-      var lastGroup = null;
-      h += list.map(function (b) {
-        var g = dateGroup(b.updatedAt || b.createdAt);
-        var head = g !== lastGroup ? '<div class="grp">' + esc(g) + '</div>' : '';
-        lastGroup = g;
-        return head + bookingCard(b);
-      }).join('');
+      var groups = [];
+      list.forEach(function (b) {
+        var g = bkMonth(b.updatedAt || b.createdAt);
+        var last = groups[groups.length - 1];
+        if (last && last.t === g) last.rows.push(b); else groups.push({ t: g, rows: [b] });
+      });
+      h += '<div class="bkl">' + groups.map(function (g) {
+        return '<div class="bkl-month">' + esc(g.t) + '</div>' +
+          '<div class="bkl-group">' + g.rows.map(bkPast).join('') + '</div>';
+      }).join('') + '</div>';
     }
 
     return h;
   }
 
-  /**
-   * "Earlier this month" / "August" / "August 2025".
+  /* ══════════════════════════════════════════════════════════════════════
+     THE BOOKING SECTION, REDESIGNED (the app's jobs.tsx and booking/[code])
+     ══════════════════════════════════════════════════════════════════════
    *
-   * Relative for the recent past and absolute beyond it, which is how people
-   * actually hold dates: last week is "last week", and eight months ago is a
-   * month name. A list that says "3 months ago" for everything older than a
-   * season is arithmetic, not a heading.
+   * Built from the parts Home already uses on this page: the liquid BEAD for
+   * the category, the live card's chip and its THREAD for the journey, and a
+   * glass segmented control. Same order, same words, same gold rules as the
+   * app, so a client moving from the phone to a laptop sees one product.
    */
-  function dateGroup(iso) {
-    if (!iso) return 'Earlier';
-    var d, now = new Date();
-    try { d = new Date(iso); } catch (e) { return 'Earlier'; }
-    if (isNaN(d.getTime())) return 'Earlier';
 
-    var days = Math.floor((now - d) / 86400000);
-    if (days <= 0) return 'Today';
-    if (days === 1) return 'Yesterday';
-    if (days < 7) return 'This week';
-    if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) {
-      return 'Earlier this month';
-    }
+  /** "October", or "October 2025" for a year that is not this one. */
+  function bkMonth(iso) {
+    var d = new Date(iso || '');
+    if (isNaN(d.getTime())) return 'Earlier';
     try {
-      return d.toLocaleDateString('en-NG', d.getFullYear() === now.getFullYear()
-        ? { month: 'long' }
-        : { month: 'long', year: 'numeric' });
+      return d.toLocaleDateString('en-NG', d.getFullYear() === new Date().getFullYear()
+        ? { month: 'long' } : { month: 'long', year: 'numeric' });
     } catch (e) { return 'Earlier'; }
   }
-
-  function segBtn(key, label, count) {
-    var on = state.bookingTab === key;
-    return '<button class="seg-btn' + (on ? ' is-on' : '') + '" data-seg="' + key + '">' +
-      esc(label) + (count ? ' <span class="seg-count">' + count + '</span>' : '') + '</button>';
+  function bkDay(iso) {
+    var d = new Date(iso || '');
+    if (isNaN(d.getTime())) return '';
+    try { return d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
+  }
+  function bkDayTime(iso) {
+    var d = new Date(iso || '');
+    if (isNaN(d.getTime())) return '';
+    try {
+      return d.toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + lvClock(d);
+    } catch (e) { return ''; }
+  }
+  /** The names of the services, whichever shape the server sent. */
+  function bkServices(d) {
+    var out = (d && d.services || []).map(function (x) {
+      return String((typeof x === 'string' ? x : x && x.name) || '').trim();
+    }).filter(Boolean);
+    return out.length ? out : [serviceName(d)];
   }
 
   /**
-   * A booking in the list.
-   *
-   * ONE ROW SHAPE for live and finished, because they are the same object and
-   * a client scanning for "the cleaner" should not have to learn two layouts.
-   * What changes is what each side carries:
-   *
-   *   left   the professional's face, ringed in the stage colour when live
-   *   middle the service, then the most useful second line there is — the ETA
-   *          while somebody is travelling, the arrival code while they are at
-   *          the door, otherwise who did it and when
-   *   right  a stage chip, and the money once there is money
-   *
-   * The stage colour appears three times on a live row (stripe, ring, chip) and
-   * nowhere on a finished one. That is what makes a live job findable in a list
-   * of twelve without it shouting.
+   * The glass segmented control. The lens slides by a custom property: the
+   * view is redrawn on every change, so the new markup is drawn at the index
+   * it was LAST at and `slideSegs()` (after render) moves it to the new one,
+   * which is what lets a fresh element animate at all.
    */
-  function bookingCard(b) {
-    var w = b.worker || null;
-    var t = b.travel || null;
-    var live = isActive(b);
-    var stage = b.stage || 'closed';
-    var cvar = 'var(--stage-' + esc(stage) + ', var(--border))';
+  function gseg(key, opts, at, cls) {
+    state.gsegAt = state.gsegAt || {};
+    var from = typeof state.gsegAt[key] === 'number' ? state.gsegAt[key] : at;
+    state.gsegAt[key] = at;
+    return '<div class="gseg' + (cls ? ' ' + cls : '') + '" role="tablist" ' +
+        'style="--n:' + opts.length + ';--i:' + from + '" data-gseg-to="' + at + '">' +
+      '<span class="gseg-lens" aria-hidden="true"></span>' +
+      opts.map(function (o, i) {
+        var on = i === at;
+        return '<button type="button" class="gseg-btn' + (o.cls ? ' ' + o.cls : '') + (on ? ' is-on' : '') + '" ' +
+            'role="tab" aria-selected="' + (on ? 'true' : 'false') + '" ' + (o.attrs || '') + '>' +
+          esc(o.label) +
+          (typeof o.count === 'number' ? '<span class="gseg-count">' + o.count + '</span>' : '') +
+          (o.dot ? '<span class="gseg-dot stab-dot" aria-label="something is owed"></span>' : '') +
+        '</button>';
+      }).join('') +
+    '</div>';
+  }
+  function slideSegs() {
+    var segs = viewEl.querySelectorAll('.gseg[data-gseg-to]');
+    if (!segs.length) return;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        Array.prototype.forEach.call(segs, function (el) {
+          el.style.setProperty('--i', el.getAttribute('data-gseg-to'));
+        });
+      });
+    });
+  }
 
-    var face = '<span class="rw-face">' +
-      ((w && w.name)
-        ? avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-md rw-ava')
-        : '<span class="avatar avatar-md rw-ava">' + icon('i-jobs') + '</span>') +
-      (b.unreadMessages ? '<span class="rw-unread"></span>' : '') +
-    '</span>';
+  /** The live card's thread, as spans so it can sit inside a button. */
+  function bkThread(stage, remote, opts) {
+    opts = opts || {};
+    var stops = remote ? LV_STOPS_REMOTE : LV_STOPS;
+    var at = Math.max(0, stops.indexOf(stage === 'completed' ? 'awaiting_payment' : stage));
+    if (opts.settled) at = stops.length - 1;
+    var pct = stops.length > 1 ? Math.round(at / (stops.length - 1) * 100) : 0;
+    var nodes = stops.map(function (_, i) {
+      return '<span class="tk' + (i < at ? ' on' : i === at ? ' now' : '') + '"></span>';
+    }).join('');
+    return '<span class="lv-thread' + (opts.compact ? ' is-compact' : '') + (opts.settled ? ' is-settled' : '') +
+        (opts.still ? ' is-still' : '') + '" aria-hidden="true">' +
+      '<span class="lv-track"><span class="lv-fill" style="width:' + pct + '%"></span></span>' +
+      '<span class="lv-stops">' + nodes + '</span></span>';
+  }
 
-    // The second line, in order of what a client wants to know right now.
-    var meta;
-    if (live && stage === 'arrived') {
-      meta = '<span class="rw-eta">Read out your arrival code</span>';
-    } else if (live && t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0) {
-      meta = '<span class="rw-eta">' + esc(String(t.etaMinutes)) + ' min away</span>' +
-             (w && w.name ? ' · ' + esc(w.name) : '');
-    } else if (w && w.name) {
-      meta = esc(w.name) + (live
-        ? (w.profession ? ' · ' + esc(w.profession) : '')
-        : ' · ' + esc(fmtDate(b.updatedAt || b.createdAt)));
-    } else {
-      meta = live ? 'Finding your professional' : esc(b.address || b.code || '');
+  var BK_MOVING = ['en_route', 'arrived', 'in_progress'];
+  /* The chip's words: the app's TAG_LABEL (jobs.tsx), shorter than
+     STAGE_LABEL because a chip has about eleven characters of room. */
+  var BK_TAG = {
+    requested: 'Received', assigned: 'Assigned', en_route: 'On the way', arrived: 'At your door',
+    in_progress: 'In progress', completed: 'Completed', awaiting_payment: 'Payment due',
+    paid: 'Paid', closed: 'Closed', cancelled: 'Cancelled',
+  };
+
+  /* The line under the current step: the app's NEXT_NOTE (src/bookingSteps.ts),
+     word for word, and the live travel line while somebody is on the way. */
+  var BK_NEXT = {
+    requested: 'We are matching you with the right professional.',
+    assigned: 'Your professional will set off shortly.',
+    en_route: '',
+    arrived: 'Give your arrival code to your professional to start the work.',
+    in_progress: '',
+    completed: 'The work is done. Pay to close this booking.',
+    awaiting_payment: 'The work is done. Pay to close this booking.',
+    paid: 'Paid in full. Nothing else to do.',
+    closed: 'This booking is closed.',
+  };
+  function bkNext(d) {
+    if (d.stage === 'en_route' && d.travel && d.travel.line) {
+      var off = d.travel.startedAt ? new Date(d.travel.startedAt) : null;
+      return d.travel.line + (off && !isNaN(off.getTime()) ? ' · set off ' + lvClock(off) : '');
     }
+    return BK_NEXT[d.stage] || '';
+  }
 
-    return '<button class="row-b' + (live ? ' is-live' : '') + '" ' +
-        'data-booking="' + esc(b.code) + '" style="--stage-c:' + cvar + '">' +
-      '<span class="rw-stripe"></span>' +
-      face +
-      '<span class="rw-b">' +
-        '<span class="rw-t">' + esc(serviceName(b)) +
-          (b.isRemote ? '<span class="rw-rem">Remote</span>' : '') + '</span>' +
-        '<span class="rw-m">' + meta + '</span>' +
-      '</span>' +
-      /* Chip and money ONLY. An unread count was a third thing stacked here,
-         which made the row 100px tall and put three unrelated numbers in a
-         column. Unread now shows as a dot on the face — same information, on
-         the thing it is about (that professional messaged you), and EBUCHAT's
-         own tab carries the count. */
-      '<span class="rw-r">' +
-        '<span class="chip">' + esc(STAGE_LABEL[stage] || stage) + '</span>' +
-        (b.amount ? '<span class="amt">' + esc(naira(b.amount)) + '</span>' : '') +
-      '</span>' +
+  /** One active booking: the app's ActiveCard. */
+  function bkCard(b) {
+    var stage = b.stage || 'requested';
+    var w = b.worker || null;
+    var moving = BK_MOVING.indexOf(stage) >= 0;
+    var due = stage === 'awaiting_payment' || stage === 'completed';
+    var searching = stage === 'requested' && !(w && w.name);
+    var t = b.travel || null;
+    var eta = moving && t && typeof t.etaMinutes === 'number' && t.etaMinutes > 0 ? t.etaMinutes : null;
+    var cat = b.serviceCategory || serviceName(b);
+    var label = searching ? 'Finding a pro' : (BK_TAG[stage] || stage);
+    var live = moving || due || searching;
+    var fig = eta
+      ? '<span class="bkc-fig">' + esc(String(eta)) + '<small> min</small></span>'
+      : b.amount
+        ? '<span class="bkc-money' + (due ? ' is-due' : '') + '">' +
+            esc(due ? naira(b.amount) : 'Est. ' + naira(b.amount)) + '</span>'
+        : '';
+    var sub = w && w.name
+      ? [w.name, w.profession].filter(Boolean).join(' · ')
+      : 'Finding your professional';
+    return '<button type="button" class="bkc' + (moving || searching ? '' : ' is-still') + '" data-booking="' + esc(b.code) + '" ' +
+        'aria-label="' + esc(serviceName(b) + ', ' + label + (eta ? ', ' + eta + ' minutes away' : '') +
+          (due && b.amount ? ', ' + naira(b.amount) + ' to pay' : '')) + '">' +
+      '<span class="bkc-top">' + beadHtml(glyphKind(cat), catIcon(cat)) +
+        '<span class="bkc-b"><span class="bkc-t">' + esc(serviceName(b)) + '</span>' +
+          '<span class="bkc-s">' + esc(sub) + '</span></span>' +
+        (b.unreadMessages ? '<span class="bkc-unread" aria-label="New message"></span>' : '') +
+        '<span class="bkc-chev">' + icon('i-chev') + '</span></span>' +
+      '<span class="bkc-mid"><span class="lv-chip' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span>' + fig + '</span>' +
+      bkThread(stage, b.isRemote, { compact: true, still: !(moving || searching) }) +
+    '</button>';
+  }
+
+  var BK_PAST_WORD = { paid: 'Paid', closed: 'Completed', cancelled: 'Cancelled' };
+  /** One finished booking: a two-line row in the month's card. */
+  function bkPast(b) {
+    var stage = b.stage || 'closed';
+    var gone = stage === 'cancelled';
+    var word = BK_PAST_WORD[stage] || STAGE_LABEL[stage] || stage;
+    var w = b.worker || null;
+    var cat = b.serviceCategory || serviceName(b);
+    var when = bkDay(b.updatedAt || b.createdAt);
+    return '<button type="button" class="bkp" data-booking="' + esc(b.code) + '" ' +
+        'aria-label="' + esc(serviceName(b) + ', ' + word + (b.amount ? ', ' + naira(b.amount) : '') + ', ' + when) + '">' +
+      '<span class="bkp-bead">' + beadHtml(glyphKind(cat), catIcon(cat)) + '</span>' +
+      '<span class="bkp-l"><span class="bkp-t">' + esc(serviceName(b)) + '</span>' +
+        '<span class="bkp-w' + (gone ? ' is-gone' : '') + '">' + esc(w && w.name ? word + ' · ' + w.name : word) + '</span></span>' +
+      '<span class="bkp-r">' +
+        (b.amount && !gone ? '<span class="bkp-a">' + esc(naira(b.amount)) + '</span>' : '') +
+        '<span class="bkp-d">' + esc(when) + '</span></span>' +
     '</button>';
   }
 
@@ -2586,11 +2672,26 @@
 
     /* ── The masthead, the app's: the category in gold over the service in
        large type, then the stage and the code you copy. */
+    /* THE BOOKING'S OWN BEAD beside what it is, then where it stands in the
+       live card's chip, the minutes while travelling, and the code. The app's
+       masthead (booking/[code].tsx), mark for mark. */
+    var hCat = d.serviceCategory || d.service || '';
+    var hMoving = BK_MOVING.indexOf(d.stage) >= 0;
+    var hDue = d.stage === 'awaiting_payment';
+    var hDone = d.stage === 'paid' || d.stage === 'closed' || d.stage === 'cancelled';
+    var hEta = d.stage === 'en_route' && d.travel && typeof d.travel.etaMinutes === 'number' && d.travel.etaMinutes > 0
+      ? d.travel.etaMinutes : null;
     h += '<div class="bk-head">' +
-      (d.serviceCategory ? '<div class="eyebrow is-accent is-sm">' + esc(d.serviceCategory) + '</div>' : '') +
-      '<div class="bk-title job-service">' + esc(d.service || d.serviceCategory || 'Service request') + '</div>' +
+      '<div class="bk-headrow' + (hMoving ? '' : ' is-still') + '">' + beadHtml(glyphKind(hCat), catIcon(hCat)) +
+        '<div class="bk-headtext">' +
+          (d.serviceCategory ? '<div class="bk-cat">' + esc(d.serviceCategory) + '</div>' : '') +
+          '<div class="bk-title job-service">' + esc(d.service || d.serviceCategory || 'Service request') + '</div>' +
+        '</div>' +
+      '</div>' +
       '<div class="bk-status">' +
-        stagePill(d.stage) +
+        '<span class="lv-chip bk-chip' + (hDone || !(hMoving || hDue || d.stage === 'requested') ? ' is-quiet' : '') + '">' +
+          '<i></i>' + esc(BK_TAG[d.stage] || d.stage) + '</span>' +
+        (hEta ? '<span class="bk-eta">' + esc(String(hEta)) + ' min away</span>' : '') +
         /* THE CODE IS THE THING PEOPLE ARE ASKED FOR, by support, by the
            tracker, as a bank reference, and retyping it is how an O becomes a
            0. One tap copies it, through the same `data-copy` handler the
@@ -2617,16 +2718,15 @@
        booking decides: Payment when money is owed, the job otherwise. The
        gold dot is the one gold mark the tabs carry, and it means owed. */
     var owed = bookingOwes(d);
-    var tab = state.bookingTab[code] || (owed ? 'pay' : 'job');
-    h += '<div class="stabs" role="tablist">' + [
-      ['job', 'Job'], ['pay', 'Payment'], ['help', 'Help'],
-    ].map(function (t) {
-      var on = t[0] === tab;
-      return '<button type="button" class="stab' + (on ? ' is-on' : '') + '" role="tab" ' +
-          'aria-selected="' + (on ? 'true' : 'false') + '" data-btab="' + t[0] + '" data-code="' + esc(code) + '">' +
-          esc(t[1]) + (t[0] === 'pay' && owed ? '<span class="stab-dot" aria-label="something is owed"></span>' : '') +
-        '</button>';
-    }).join('') + '</div>';
+    var tab = state.bookingSection[code] || (owed ? 'pay' : 'job');
+    /* THE APP'S GLASS SEGMENTED CONTROL, the same one the list uses. `stab`
+       stays on each segment for the checks that click them. */
+    var tabKeys = ['job', 'pay', 'help'];
+    h += gseg('booking:' + code, [
+      { key: 'job', label: 'Job', cls: 'stab', attrs: 'data-btab="job" data-code="' + esc(code) + '"' },
+      { key: 'pay', label: 'Payment', cls: 'stab', dot: owed, attrs: 'data-btab="pay" data-code="' + esc(code) + '"' },
+      { key: 'help', label: 'Help', cls: 'stab', attrs: 'data-btab="help" data-code="' + esc(code) + '"' },
+    ], Math.max(0, tabKeys.indexOf(tab)), 'stabs bk-tabs');
 
     h += '<div class="bk-body">';
 
@@ -2650,25 +2750,25 @@
          had already read. Now it is one row saying where the job is, and a
          way into the whole journey on a page of its own (#/status/<code>),
          as in the app. */
-      h += '<button type="button" class="card bk-journey" data-status-page="' + esc(code) + '" ' +
-          'aria-label="Status: ' + esc(journey[idx].label) + ', step ' + (idx + 1) + ' of ' + journey.length + '. Open the full status.">' +
-        '<span class="bk-journey-body">' +
-          '<span class="group-title" style="margin:0">Status</span>' +
-          '<span class="bk-journey-now">' + esc(journey[idx].label) + '</span>' +
-          '<span class="bk-journey-step">' +
-            ((d.stage === 'paid' || d.stage === 'closed')
-              ? 'All steps complete'
-              : 'Step ' + (idx + 1) + ' of ' + journey.length) +
-          '</span>' +
+      /* THE NOW CARD, the app's: where the job is in a sentence, the next
+         thing in a line, the live card's thread under it. The whole card
+         opens every step on its own page. */
+      var jDone = d.stage === 'paid' || d.stage === 'closed';
+      h += '<button type="button" class="bk-journey bk-now" data-status-page="' + esc(code) + '" ' +
+          'aria-label="Now: ' + esc(journey[idx].label) + ', step ' + (idx + 1) + ' of ' + journey.length + '. Open every step.">' +
+        '<span class="bk-now-top"><span class="bk-now-l">' + (jDone ? 'Done' : 'Now') + '</span>' +
+          '<span class="bk-now-more">Every step ' + icon('i-chev') + '</span></span>' +
+        '<span class="bk-journey-now">' + esc(journey[idx].label) + '</span>' +
+        '<span class="bk-journey-step">' +
+          (jDone ? 'All steps complete' : esc(bkNext(d) || ('Step ' + (idx + 1) + ' of ' + journey.length))) +
         '</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+        bkThread(d.stage, remote, { settled: jDone, still: BK_MOVING.indexOf(d.stage) < 0 }) +
       '</button>';
     }
 
       if (d.assignedWorker && d.assignedWorker.name && working({ stage: d.stage })) {
         var w = d.assignedWorker;
-        h += '<div class="card">' +
-          '<div class="group-title" style="margin:0 0 12px 0">Your professional</div>' +
+        h += '<div class="card bk-pro">' +
           '<div class="worker-row">' +
             avatarHtml({ avatarUrl: w.photoUrl, fullName: w.name }, 'avatar-lg worker-photo') +
             '<div style="flex:1;min-width:0">' +
@@ -2711,6 +2811,24 @@
 
       h += chatLink(code, d);
 
+      /* ── DETAILS, the app's inset card: what was booked, where, when. Only
+         facts the tracker carries; the street address is not on it (the
+         tracker is public to whoever holds the code), so it says the state. */
+      if (!cancelled) {
+        var svcs = bkServices(d);
+        var info = function (ic, label, value) {
+          return '<div class="bk-info"><span class="bk-info-ic">' + icon(ic) + '</span>' +
+            '<span class="bk-info-b"><span class="bk-info-l">' + esc(label) + '</span>' +
+            '<span class="bk-info-v">' + esc(value) + '</span></span></div>';
+        };
+        h += '<div class="bk-details"><div class="bk-details-t">Details</div><div class="bk-details-c">' +
+          info('i-tools', svcs.length > 1 ? svcs.length + ' services, one visit' : 'Service', svcs.join(', ')) +
+          info(remote ? 'i-globe' : 'i-pin', 'Where', remote ? 'Remote, delivered online' : (d.state || 'At your address')) +
+          (d.appointmentDate ? info('i-calendar', 'Appointment', bkDayTime(d.appointmentDate)) : '') +
+          (d.createdAt ? info('i-clock', 'Booked', bkDayTime(d.createdAt)) : '') +
+        '</div></div>';
+      }
+
       // Rate. The rating form is HERE now; it used to be a link to
       // the public tracker, which is a strange place to send somebody who is
       // already signed in and looking at the job they want to rate.
@@ -2719,8 +2837,8 @@
          this booking, and "thank you" said nothing about what was recorded. */
       if (d.rated) {
         var given = Math.max(0, Math.min(5, Number(d.reviewStars) || 0));
-        h += '<div class="card">' +
-          '<div class="group-title" style="margin:0 0 6px 0">Your rating</div>' +
+        h += '<div class="card bk-rate">' +
+          '<div class="bk-now-l">Your rating</div>' +
           '<div class="bk-stars" aria-label="' + given + ' of 5 stars">' +
             new Array(given + 1).join('★') + new Array(5 - given + 1).join('☆') + '</div>' +
           '<p class="hint" style="margin-top:6px">Thank you for rating this job.</p>' +
@@ -2754,7 +2872,10 @@
            receipt is in the bar. */
         var priced = !!priceBlock(d);
         if (paid && priced) { /* the breakdown and the bar say it all */ } else {
-        h += '<div class="card">' +
+        /* Under a drawn bill these are the ways to pay, not a second record,
+           so they sit under the receipt card rather than in a box of their
+           own (the app's payWays). */
+        h += '<div class="card' + (priced ? ' bk-payways' : '') + '">' +
           (priced ? '' :
             '<div class="group-title" style="margin:0 0 8px 0">Payment</div>' +
             '<div class="pay-amount">' + esc(naira(d.payment.amount)) + '</div>' +
@@ -8990,6 +9111,7 @@
     viewEl.innerHTML = fn();
     restoreInputs(saved);
     watchBeads();
+    slideSegs();
 
     /* WHICH SCREEN THIS IS, on the body, so the SHELL can respond to it.
        The top bar lives outside #view and is the same element on every screen,
@@ -9798,13 +9920,13 @@
         var bkD = state.detail && state.detail[bkTrC];
         if (bkD && bkD.payment && bkD.payment.method === 'manual') {
           state.manualProblem[bkTrC] = { message: e.message };
-          state.bookingTab[bkTrC] = 'pay';
+          state.bookingSection[bkTrC] = 'pay';
           return;
         }
         /* The rail is off: the booking's own account and the card take
            over, and the Payment tab says why. */
         state.transferOff[bkTrC] = e.message;
-        state.bookingTab[bkTrC] = 'pay';
+        state.bookingSection[bkTrC] = 'pay';
       });
       return;
     }
@@ -10118,7 +10240,7 @@
     /* The booking's three tabs. */
     var bt = t.closest('[data-btab]');
     if (bt) {
-      state.bookingTab[bt.dataset.code] = bt.dataset.btab;
+      state.bookingSection[bt.dataset.code] = bt.dataset.btab;
       render();
       window.scrollTo(0, 0);
       return;

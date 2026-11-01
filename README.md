@@ -10,6 +10,11 @@ skilled services". A client books, a verified professional is assigned, the
 professional drives a job lifecycle to the client's door, the client pays
 EBUTECH, and the professional is paid out afterwards.
 
+**The booking section is made of Home's parts** (NEW-66): the Bookings list
+and the booking page use the liquid bead, the live card's chip and thread, and
+a glass segmented control, on the app and the website alike. Past bookings are
+a month-by-month history like My orders.
+
 **No em dashes in anything a person reads** (NEW-65): pages, admin, worker
 portal, emails, SMS, push and API messages. `scripts/check-no-em-dash.js`
 fails on one; comments are exempt.

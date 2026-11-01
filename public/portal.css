@@ -2314,8 +2314,7 @@ button.pill:hover { border-color: var(--gold-line); }
    Tracked-out uppercase above the thing it names. `is-accent` for what a row
    IS; plain for a section heading. */
 [data-portal] .eyebrow,
-[data-portal] .group-title,
-[data-portal] .grp {
+[data-portal] .group-title {
   font-size: var(--fs-caps);
   font-weight: var(--fw-caps);
   letter-spacing: .11em;
@@ -2784,7 +2783,6 @@ button.pill:hover { border-color: var(--gold-line); }
 /* SQUARE, everywhere except the client's own photo. A photo fills it edge to
    edge; with no photo it is a solid block with gold initials. */
 [data-portal] .avatar,
-[data-portal] .rw-ava,
 [data-portal] .worker-photo {
   border-radius: var(--radius-sm);
   background: var(--block);
@@ -2794,8 +2792,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 /* A booking with nobody assigned yet. A dashed box says "there is no person
    here yet"; an empty block would say "this person has no photo". */
-[data-portal] .avatar.is-pending,
-[data-portal] .rw-ava.is-pending {
+[data-portal] .avatar.is-pending {
   background: none; border: 1.5px dashed var(--n100);
 }
 
@@ -2914,7 +2911,6 @@ button.pill:hover { border-color: var(--gold-line); }
 
    The gutter moved from padding to margin. A row that pays its own gutter
    runs edge to edge and cannot have a corner; a card sits inside the gutter. */
-[data-portal] .row-b,
 [data-portal] .chat-row {
   position: relative;
   display: flex; align-items: flex-start; gap: 14px;
@@ -2928,54 +2924,12 @@ button.pill:hover { border-color: var(--gold-line); }
   text-align: left; font-family: inherit; color: var(--text);
   cursor: pointer;
 }
-[data-portal] .row-b:hover,
 [data-portal] .chat-row:hover {
   background: var(--s-floating);
   border-color: var(--e-chrome);
 }
 
-/* The stripe is gone. It was a 3px bar of the stage colour down the left edge
-   of every live row — a fifth thing saying "live" next to the ring, the chip,
-   the ETA and the pulse, and the one of the five that a reader cannot name.
-   Rule 4: the accent marks what is live ONCE. */
-[data-portal] .rw-stripe { display: none; }
-
-[data-portal] .rw-face { position: relative; flex: 0 0 auto; }
-[data-portal] .rw-b { flex: 1; min-width: 0; }
-[data-portal] .rw-t {
-  display: flex; align-items: center; gap: 8px;
-  font-size: var(--fs-item); font-weight: 800; letter-spacing: -.01em;
-}
-[data-portal] .rw-m {
-  display: block; font-size: 12.5px; font-weight: 400; color: var(--n300); margin-top: 3px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-[data-portal] .rw-r {
-  display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto;
-}
-[data-portal] .rw-eta { font-size: 12.5px; font-weight: 600; color: var(--gold); }
-/* A remote job, marked on the row rather than left to the address line — a
-   job with no address is otherwise a row with a gap where a place should be. */
-[data-portal] .rw-rem {
-  flex: 0 0 auto; padding: 2px 7px;
-  background: var(--fill-3); color: var(--n400);
-  font-size: 9.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
-}
-/* Unread is a DOT on the face — same information, on the thing it is about
-   (that professional messaged you) — and EBUCHAT's tab carries the count. */
-[data-portal] .rw-unread {
-  position: absolute; top: -3px; right: -3px;
-  width: 12px; height: 12px; border-radius: var(--radius-pill);
-  background: var(--gold-fill); border: 2px solid var(--bg);
-}
 [data-portal] .amt { font-size: 13px; font-weight: 800; color: var(--text); }
-[data-portal] .row-b .chip { max-width: 46vw; }
-[data-portal] .row-b .chip,
-/* A group heading in the past list. */
-[data-portal] .grp {
-  padding: 26px var(--sp-wrap-x) 10px;
-  background: none; border: 0;
-}
 
 /* ═══ STAT TILES ══════════════════════════════════════════════════════════ */
 /* A figure and what it counts. Square, hairlined, no fill. */
@@ -6140,7 +6094,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="account"] .stat-v { font-weight: 720; letter-spacing: -.024em; }
 [data-portal="account"] .empty-title { font-weight: 700; letter-spacing: -.018em; }
 [data-portal="account"] .h1 { font-weight: 700; }
-[data-portal="account"] .rw-t { font-weight: 680; }
 [data-portal="account"] .amt { font-weight: 680; }
 /* The lit ledger row, which is the one place on the booking screen where the
    step somebody is on has to out-weigh the six around it. 700 keeps the step
@@ -6994,15 +6947,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    The whole journey is a page of its own now (#/status/<code>). On the
    booking it is one raised row: where the job is, which step of how many,
    and a chevron into the rest. Same shape as the app's journeyRow. */
-[data-portal] .bk-body > .card.bk-journey {
-  display: flex; align-items: center; gap: 12px;
-  width: calc(100% - 2 * var(--sp-wrap-x)); margin: 10px var(--sp-wrap-x);
-  padding: 14px 16px;
-  background: var(--s-raised); border: 0; border-radius: var(--radius-lg);
-  font-family: inherit; text-align: left; color: inherit; cursor: pointer;
-  transition: background-color var(--motion-tap) ease;
-}
-[data-portal] .bk-journey-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 [data-portal] .bk-journey-now {
   margin-top: 6px; font-size: 18px; font-weight: 800; letter-spacing: -.02em;
   color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -8616,3 +8560,181 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   font-size: 11.5px; font-weight: 700; color: var(--gold);
 }
 [data-portal] .row-mark svg { width: 12px; height: 12px; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THE BOOKING SECTION, REDESIGNED: the app's jobs.tsx and booking/[code].tsx
+   ══════════════════════════════════════════════════════════════════════════
+   Built from Home's own parts: the bead, the live card's chip and thread, and
+   a glass segmented control. No line anywhere: space separates every band
+   (rule 6). Cards sit in the gutter with the large curve. */
+
+/* The glass segmented control: one capsule, a gold lens sliding to --i. */
+[data-portal] .gseg {
+  position: relative; display: flex; align-items: stretch; height: 46px; padding: 4px;
+  margin: 16px var(--sp-wrap-x) 0;
+  background: var(--s-floating); border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--hair), var(--lift-raised);
+  -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+}
+[data-portal] .gseg-lens {
+  position: absolute; top: 4px; bottom: 4px; left: 4px;
+  width: calc((100% - 8px) / var(--n));
+  transform: translateX(calc(var(--i) * 100%));
+  border-radius: var(--radius-pill); background: var(--gold-soft);
+  transition: transform .42s cubic-bezier(.3, 1.3, .45, 1);
+}
+[data-portal] .gseg-btn {
+  position: relative; z-index: 1; flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 0; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: none; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 700; color: var(--n300);
+  transition: color .2s ease, transform .18s ease;
+}
+[data-portal] .gseg-btn:active { transform: scale(.96); }
+[data-portal] .gseg-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+[data-portal] .gseg-btn.is-on { color: var(--gold); font-weight: 800; }
+[data-portal] .gseg-count { font-size: 13px; font-weight: 700; color: var(--n200); font-variant-numeric: tabular-nums; }
+[data-portal] .gseg-btn.is-on .gseg-count { color: var(--gold); }
+[data-portal] .gseg-dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--gold-fill); }
+
+/* The list. */
+[data-portal] .bkl { display: grid; gap: 12px; padding: 18px var(--sp-wrap-x) 8px; }
+[data-portal] .bkc {
+  display: grid; gap: 14px; width: 100%; padding: 16px; text-align: left; cursor: pointer;
+  border: 0; border-radius: var(--radius-xl); background: var(--s-raised); color: var(--text); font: inherit;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  transition: transform .18s ease, background-color .18s ease;
+}
+[data-portal] .bkc:active { transform: scale(.985); }
+[data-portal] .bkc:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+[data-portal] .bkc-top { position: relative; display: flex; align-items: center; gap: 14px; }
+[data-portal] .bkc .bead, [data-portal] .bkp .bead, [data-portal] .bk-headrow .bead { background: var(--s-sunken); }
+[data-portal] .bkc .bead { width: 48px; height: 48px; }
+[data-portal] .bkc .bead-glyph.is-icon svg { width: 21px; height: 21px; }
+[data-portal] .bkc-b { flex: 1; min-width: 0; display: grid; gap: 3px; }
+[data-portal] .bkc-t { font-size: 17px; font-weight: 800; letter-spacing: -.018em; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[data-portal] .bkc-s { font-size: 13px; color: var(--n300); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-portal] .bkc-chev { display: inline-flex; color: var(--n200); }
+[data-portal] .bkc-chev svg { width: 18px; height: 18px; }
+[data-portal] .bkc-unread { position: absolute; left: 36px; top: 0; width: 11px; height: 11px; border-radius: var(--radius-pill);
+  background: var(--gold-fill); box-shadow: 0 0 0 2px var(--s-raised); }
+[data-portal] .bkc-mid { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+[data-portal] .bkc-fig { font-size: 22px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+[data-portal] .bkc-fig small { font-size: 13px; font-weight: 700; color: var(--n300); letter-spacing: 0; }
+[data-portal] .bkc-money { font-size: 14px; font-weight: 600; color: var(--n300); font-variant-numeric: tabular-nums; }
+[data-portal] .bkc-money.is-due { font-size: 20px; font-weight: 800; color: var(--gold); letter-spacing: -.02em; }
+[data-portal] .lv-thread.is-compact { height: 16px; margin-top: 0; }
+[data-portal] .lv-thread.is-compact .lv-track { top: 6px; height: 4px; }
+[data-portal] .lv-thread.is-compact .tk { width: 6px; height: 6px; margin: 0 5px; }
+[data-portal] .lv-thread.is-compact .tk.now { width: 9px; height: 9px; margin: 0 3.5px; }
+[data-portal] .lv-thread.is-settled .lv-fill,
+[data-portal] .lv-thread.is-settled .tk.on,
+[data-portal] .lv-thread.is-settled .tk.now { background: var(--n200); }
+[data-portal] .lv-thread.is-settled .lv-fill::after,
+[data-portal] .lv-thread.is-settled .tk.now::after { display: none; }
+/* Still: nothing on this booking is moving, so nothing on it loops. */
+[data-portal] .is-still .bead-wave,
+[data-portal] .lv-thread.is-still .lv-fill::after,
+[data-portal] .lv-thread.is-still .tk.now::after { animation-play-state: paused; }
+
+/* Past: the month, and one card of two-line rows. */
+[data-portal] .bkl-month { margin: 6px 0 -4px 4px; font-size: 13px; font-weight: 700; color: var(--n300); letter-spacing: .01em; }
+[data-portal] .bkl-group { padding: 4px; border-radius: var(--radius-lg); background: var(--s-raised); box-shadow: inset 0 0 0 1px var(--hair); }
+[data-portal] .bkp {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; cursor: pointer;
+  border: 0; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit;
+  transition: background-color .18s ease, transform .18s ease;
+}
+[data-portal] .bkp:hover { background: var(--hair); }
+[data-portal] .bkp:active { transform: scale(.985); }
+[data-portal] .bkp .bead { width: 38px; height: 38px; }
+[data-portal] .bkp .bead-wave { animation-play-state: paused; }
+[data-portal] .bkp .bead-glyph { stroke: var(--n400); }
+[data-portal] .bkp .bead-glyph.is-icon { color: var(--n400); }
+[data-portal] .bkp .bead-glyph.is-icon svg { width: 17px; height: 17px; }
+[data-portal] .bkp-l { flex: 1; min-width: 0; display: grid; gap: 2px; }
+[data-portal] .bkp-t { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-portal] .bkp-w { font-size: 12.5px; color: var(--n300); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-portal] .bkp-w.is-gone { color: var(--n200); }
+[data-portal] .bkp-r { display: grid; justify-items: end; gap: 2px; }
+[data-portal] .bkp-a { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-portal] .bkp-d { font-size: 12px; color: var(--n300); }
+
+/* The booking's masthead. */
+[data-portal] .bk-headrow { display: flex; align-items: center; gap: 14px; }
+[data-portal] .bk-headrow .bead { width: 58px; height: 58px; flex: none; }
+[data-portal] .bk-headtext { flex: 1; min-width: 0; }
+[data-portal] .bk-cat { font-size: 12.5px; font-weight: 700; color: var(--n300); letter-spacing: .01em; }
+[data-portal] .bk-headtext .bk-title { margin-top: 2px; }
+[data-portal] .bk-status { margin-top: 16px; }
+[data-portal] .bk-eta { font-size: 13px; font-weight: 800; color: var(--gold-hi); }
+[data-portal] .bk-tabs { margin-top: 20px; }
+
+/* The Now card. */
+[data-portal] .bk-now {
+  display: block; width: calc(100% - 2 * var(--sp-wrap-x)); padding: 16px; margin: 14px var(--sp-wrap-x) 0; text-align: left; cursor: pointer;
+  border: 0; border-radius: var(--radius-xl); background: var(--s-raised); color: var(--text); font: inherit;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  transition: transform .18s ease;
+}
+[data-portal] .bk-now:active { transform: scale(.985); }
+[data-portal] .bk-now-top { display: flex; align-items: center; justify-content: space-between; }
+[data-portal] .bk-now-l { font-size: 12.5px; font-weight: 700; color: var(--n300); letter-spacing: .01em; }
+[data-portal] .bk-now-more { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--n300); }
+[data-portal] .bk-now-more svg { width: 15px; height: 15px; }
+[data-portal] .bk-now .bk-journey-now { display: block; margin-top: 8px; font-size: 22px; font-weight: 800; letter-spacing: -.024em; white-space: normal; }
+[data-portal] .bk-now .bk-journey-step { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.4; color: var(--n300); }
+[data-portal] .bk-now .lv-thread { display: block; }
+
+/* The professional, the rating: cards with the large curve. */
+[data-portal] .bk-body .bk-pro,
+[data-portal] .bk-body .bk-rate { border-radius: var(--radius-xl); }
+[data-portal] .bk-pro .worker-photo { border-radius: var(--radius-pill); }
+
+/* Details: the app's inset card. */
+[data-portal] .bk-details { margin: 14px var(--sp-wrap-x) 0; }
+[data-portal] .bk-details-t { margin: 0 0 8px 4px; font-size: 13px; font-weight: 700; color: var(--n300); letter-spacing: .01em; }
+[data-portal] .bk-details-c { padding: 6px 0; border-radius: var(--radius-lg); background: var(--s-raised); box-shadow: inset 0 0 0 1px var(--hair); }
+[data-portal] .bk-info { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+[data-portal] .bk-info-ic { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: var(--radius-pill); background: var(--hair); color: var(--n300); }
+[data-portal] .bk-info-ic svg { width: 16px; height: 16px; }
+[data-portal] .bk-info-b { display: grid; gap: 1px; min-width: 0; }
+[data-portal] .bk-info-l { font-size: 12px; color: var(--n300); }
+[data-portal] .bk-info-v { font-size: 15px; font-weight: 600; line-height: 1.33; }
+
+/* The bill: a receipt card in the gutter. */
+[data-portal] .bk-body .price-block {
+  margin: 14px var(--sp-wrap-x) 0; padding: 16px;
+  border-radius: var(--radius-xl); background: var(--s-raised); box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .gseg-lens, [data-portal] .gseg-btn, [data-portal] .bkc, [data-portal] .bk-now { transition: none; }
+}
+
+/* THE REDESIGN SUPERSEDES THE FLAT SECTIONS above: every block on a booking
+   is a card in the gutter now, as in the app, and the arrival code's gold
+   ground is a card too rather than an edge-to-edge band. */
+[data-portal] .bk-body > .card {
+  margin: 14px var(--sp-wrap-x) 0; padding: 16px;
+  background: var(--s-raised); border: 0; border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+[data-portal] .bk-body > .card.card-gold {
+  margin: 14px var(--sp-wrap-x) 0; padding: 22px 18px;
+  background: var(--gold-soft); border-radius: var(--radius-xl); box-shadow: none;
+}
+/* The booking's tabs are the glass control now; the old groove yields. */
+[data-portal] .gseg.stabs { gap: 0; margin: 20px var(--sp-wrap-x) 4px; background: var(--s-floating); }
+[data-portal] .gseg-btn.stab { height: auto; font-size: 14px; letter-spacing: 0; }
+[data-portal] .gseg-btn.stab.is-on { background: none; color: var(--gold); font-weight: 800; }
+[data-portal] .gseg-btn.stab:hover { color: var(--text); }
+[data-portal] .gseg-btn.stab.is-on:hover { color: var(--gold); }
+/* The thread is built of spans so it can sit inside a button; a span is
+   inline and ignores its height, so the fill never drew. */
+[data-portal] .lv-thread, [data-portal] .lv-track, [data-portal] .lv-fill { display: block; }
+[data-portal] .lv-stops { display: flex; }
+/* Their EBUTECH ID inside the professional's card: large enough to compare
+   against a badge, small enough to stay on one line on a phone. */
+[data-portal] .bk-pro .verify-code { font-size: clamp(20px, 6vw, 26px); letter-spacing: .12em; white-space: nowrap; }
+[data-portal] .bk-body > .card.bk-payways { background: none; box-shadow: none; padding: 0; }
