@@ -53,8 +53,11 @@
       return r;
     }).catch(function (err) {
       clearTimeout(timer);
-      if (timedOut) throw new Error('That took too long. Check your connection and try again.');
-      throw new Error('No connection. Check your network and try again.');
+      // Short, the app's words (src/errors.ts): slow, offline, or not answering.
+      if (timedOut) throw new Error('Connection is slow. Please try again.');
+      throw new Error(navigator.onLine === false
+        ? "You're offline. Check your connection."
+        : "Can't reach EBUTECH. Please try again.");
     });
   }
 

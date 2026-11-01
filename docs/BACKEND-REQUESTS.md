@@ -4817,6 +4817,33 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-67 — Failures say what they are, in a few words ✅ BUILT (app + website; no API change)
+
+The owner's standard: "You're offline", not "You are offline, or we could not
+reach EBUTECH. Anything running is still running." One table, on both
+surfaces (`src/errors.ts` ERROR_COPY in the app, `EbuPortal.ERROR_COPY` in
+portal-chrome.js), each failure a short title and a line:
+
+| kind | title | line |
+|---|---|---|
+| offline | You're offline | Check your connection and try again. |
+| slow | Connection is slow | Please try again. |
+| unreachable | Can't reach EBUTECH | Please try again in a moment. |
+| server (5xx) | Something went wrong | Please try again shortly. |
+| session (401) | Session expired | Please sign in again. |
+| busy (429) | Too many attempts | Please wait a moment. |
+
+**Who decides.** The server cannot tell a phone it is offline: with no
+connection the request never reaches it. So the CLIENT classifies where the
+request failed: the app asks the phone (`expo-network`, new dependency, SDK 58
+version), the website asks the browser (`navigator.onLine`). A timeout is
+`slow`; connected but no answer is `unreachable`. The server's part is
+unchanged: its own sentence is shown when it sends one, and the status
+sentences (`messageForStatus` / `statusMessage`) are shorter and still word for
+word the same on both (check-error-messages).
+
+**Backend: nothing to do.** Keep sending `{ message }` on every error.
+
 ## NEW-66 — The booking section, redesigned ✅ BUILT (app + website; no API change)
 
 The Bookings list and the booking page in the language of Home, the service

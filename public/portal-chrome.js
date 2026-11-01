@@ -923,8 +923,8 @@
         err.status = xhr.status;
         reject(err);
       };
-      xhr.onerror = function () { reject(new Error('No connection. Check your internet and try again.')); };
-      xhr.ontimeout = function () { reject(new Error('The upload took too long. Please try again.')); };
+      xhr.onerror = function () { reject(networkError(false)); };
+      xhr.ontimeout = function () { reject(networkError(true)); };
       xhr.send(fd);
     });
   }
@@ -1328,17 +1328,58 @@
    * two different things about it.
    */
   function statusMessage(status) {
+    /* SHORT, word for word the app's messageForStatus (src/errors.ts);
+       check-error-messages holds the two equal. */
     var s = Number(status);
-    if (s === 400 || s === 422) return 'Some of that was not right. Please check it and try again.';
-    if (s === 401) return 'Those sign-in details are incorrect, or your session has expired.';
-    if (s === 403) return 'You do not have access to that.';
-    if (s === 404) return 'We could not find that.';
-    if (s === 409) return 'That cannot be done right now. Refresh and try again.';
-    if (s === 413) return 'That file is too large.';
-    if (s === 429) return 'Too many attempts. Please wait a minute and try again.';
-    if (s >= 500) return 'Something went wrong on our end. Please try again shortly.';
-    return 'That did not work. Please try again.';
+    if (s === 400 || s === 422) return 'Please check the details and try again.';
+    if (s === 401) return 'Your session has expired. Please sign in again.';
+    if (s === 403) return 'You do not have access to this.';
+    if (s === 404) return 'This could not be found.';
+    if (s === 409) return 'This has changed. Refresh and try again.';
+    if (s === 413) return 'This file is too large.';
+    if (s === 429) return 'Too many attempts. Please wait a moment.';
+    if (s >= 500) return 'Something went wrong. Please try again shortly.';
+    return 'Something went wrong. Please try again.';
   }
+
+  /* ── WHAT WENT WRONG, IN ONE WORD: the app's ErrorKind table (src/errors.ts)
+     on the web. A failure says what it is, shortly: "You're offline", not a
+     paragraph covering every possibility. `networkError` decides it where the
+     request failed; `failureCopy` turns an error or its sentence into a title
+     and a line for an error state. */
+  var ERROR_COPY = {
+    offline: { title: "You're offline", line: 'Check your connection and try again.' },
+    slow: { title: 'Connection is slow', line: 'Please try again.' },
+    unreachable: { title: "Can't reach EBUTECH", line: 'Please try again in a moment.' },
+    server: { title: 'Something went wrong', line: 'Please try again shortly.' },
+    session: { title: 'Session expired', line: 'Please sign in again.' },
+    busy: { title: 'Too many attempts', line: 'Please wait a moment.' },
+    other: { title: 'Something went wrong', line: 'Please try again.' },
+  };
+  var NETWORK_LINES = {
+    "You're offline. Check your connection.": 'offline',
+    'Connection is slow. Please try again.': 'slow',
+    "Can't reach EBUTECH. Please try again.": 'unreachable',
+    'Something went wrong. Please try again shortly.': 'server',
+    'Your session has expired. Please sign in again.': 'session',
+    'Too many attempts. Please wait a moment.': 'busy',
+  };
+  /** The Error to throw when a request never got an answer. */
+  function networkError(timedOut) {
+    var kind = timedOut ? 'slow' : (navigator.onLine === false ? 'offline' : 'unreachable');
+    var e = new Error(kind === 'offline' ? "You're offline. Check your connection."
+      : kind === 'slow' ? 'Connection is slow. Please try again.'
+        : "Can't reach EBUTECH. Please try again.");
+    e.status = 0;
+    e.kind = kind;
+    return e;
+  }
+  function failureCopy(x) {
+    var kind = (x && typeof x === 'object' && x.kind && ERROR_COPY[x.kind]) ? x.kind
+      : NETWORK_LINES[String((x && x.message) || x || '').trim()] || null;
+    return kind ? ERROR_COPY[kind] : null;
+  }
+
 
   /**
    * The message for a failed response: the server's own words when it has any,
@@ -1525,6 +1566,9 @@
     rail: rail,
     statusMessage: statusMessage,
     failureMessage: failureMessage,
+    networkError: networkError,
+    failureCopy: failureCopy,
+    ERROR_COPY: ERROR_COPY,
     notifRoute: notifRoute,
     NOTIF_DESTINATIONS: NOTIF_DESTINATIONS,
     initChatGrip: initChatGrip,

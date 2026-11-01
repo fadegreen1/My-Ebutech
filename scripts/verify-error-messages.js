@@ -80,14 +80,14 @@ const FAULTS = [
   {
     what: 'the two surfaces drifting apart on one status',
     rel: 'app:src/errors.ts',
-    from: "  if (status === 404) return 'We could not find that.';",
+    from: "  if (status === 404) return 'This could not be found.';",
     to: "  if (status === 404) return 'Not found.';",
   },
   {
     what: 'a sentence that names its own status code',
     rel: 'public/portal-chrome.js',
-    from: "    if (s === 429) return 'Too many attempts. Please wait a minute and try again.';",
-    to: "    if (s === 429) return 'Too many attempts (429). Please wait a minute.';",
+    from: "    if (s === 429) return 'Too many attempts. Please wait a moment.';",
+    to: "    if (s === 429) return 'Too many attempts (429). Please wait a moment.';",
   },
 
   /* ── A JavaScript fault is not a message ─────────────────────────────── */

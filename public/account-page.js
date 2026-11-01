@@ -366,12 +366,11 @@
       clearTimeout(timer);
       // An abort we caused, and a genuine network failure, both need to say
       // something a person can act on rather than "Failed to fetch".
-      if (timedOut) {
-        throw new Error('That took too long. Check your connection and try again.');
-      }
-      if (err && (err.name === 'AbortError' || err.name === 'TypeError')) {
-        throw new Error('No connection. Check your network and try again.');
-      }
+      /* WHICH NETWORK FAILURE, in a few words (P.networkError): out of time
+         is "slow", no connection is "offline", anything else is EBUTECH not
+         answering. Never a paragraph, never "Failed to fetch". */
+      if (timedOut) throw P.networkError(true);
+      if (err && (err.name === 'AbortError' || err.name === 'TypeError')) throw P.networkError(false);
       throw err;
     });
   }
@@ -1315,10 +1314,11 @@
   /** What is happening now: the most urgent job in full, the next few as rows. */
   function homeLive(hero, rest) {
     if (state.bookingsError && !state.bookings) {
+      /* The short title and line for the real cause, as the app (src/errors.ts). */
+      var hc = P.failureCopy(state.bookingsError) || P.ERROR_COPY.other;
       return '<div class="empty">' +
-        '<div class="empty-title">Could not load your bookings</div>' +
-        '<p class="empty-text">You are offline, or we could not reach EBUTECH. ' +
-          'Anything running is still running.</p>' +
+        '<div class="empty-title">' + esc(hc.title) + '</div>' +
+        '<p class="empty-text">' + esc(hc.line) + '</p>' +
         '<button class="btn btn-quiet btn-auto" data-retry-bookings>Try again</button>' +
       '</div><div class="rule is-strong"></div>';
     }
@@ -4330,9 +4330,13 @@
   }
 
   function errorBlock(msg, retryAttr) {
+    /* The short title and line for the real cause when it is one of ours
+       ("You're offline"), the server's own sentence under a plain title when
+       it is about the thing itself. */
+    var copy = P.failureCopy(msg);
     return '<div class="empty">' +
-      '<div class="empty-title">Could not load this</div>' +
-      '<p class="empty-text">' + esc(msg) + '</p>' +
+      '<div class="empty-title">' + esc(copy ? copy.title : 'Could not load this') + '</div>' +
+      '<p class="empty-text">' + esc(copy ? copy.line : msg) + '</p>' +
       '<button class="btn btn-quiet btn-sm" style="margin-top:16px" ' + retryAttr + '>Try again</button>' +
     '</div>';
   }
@@ -8723,7 +8727,7 @@
     if (!t) {
       if (state.transferError || state.transferOffline) {
         return h + errorBlock(state.transferOffline
-          ? 'You seem to be offline. Your payment is not affected; try again when you are connected.'
+          ? "You're offline. Check your connection."
           : state.transferError, 'data-tr-retry');
       }
       return h + '<div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div>';
@@ -8731,7 +8735,7 @@
     if (state.transferOffline) {
       h += '<div class="tr-offline" role="status">' + icon('i-flag') +
         (isManual ? '<span>You\'re offline. Your payment is safe.</span></div>'
-          : '<span>You are offline. This page updates when you are back; your payment is not affected.</span></div>');
+          : '<span>You\'re offline. Your payment is safe.</span></div>');
     }
     var what = t.purpose === 'order' ? 'Order ' + t.target : t.purpose === 'job' ? 'Booking ' + t.target
       : t.purpose === 'wallet' ? 'Add money to EBUPAY' : 'A payment to EBUTECH';

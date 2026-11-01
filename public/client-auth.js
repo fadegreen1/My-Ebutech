@@ -77,9 +77,12 @@
     var msg = res && res.data && res.data.message;
     if (msg && !/^request failed/i.test(msg)) return msg;
     var s = res && res.status;
-    if (s === 0 || s == null) return 'No connection. Check your internet and try again.';
-    if (s === 429) return 'Too many attempts. Please wait a moment and try again.';
-    if (s >= 500) return 'Something went wrong on our end. Please try again shortly.';
+    // Short, the app's words (src/errors.ts): offline, not answering, busy, fault.
+    if (s === 0 || s == null) {
+      return navigator.onLine === false ? "You're offline. Check your connection." : "Can't reach EBUTECH. Please try again.";
+    }
+    if (s === 429) return 'Too many attempts. Please wait a moment.';
+    if (s >= 500) return 'Something went wrong. Please try again shortly.';
     return fallback || 'Something went wrong. Please try again.';
   }
 

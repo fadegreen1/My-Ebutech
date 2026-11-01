@@ -324,8 +324,8 @@
       });
     }, function (netErr) {
       // fetch itself rejected: no connection, DNS, or the request was cut off.
-      var err = new Error('We could not reach EBUTECH. Check your connection and try again.');
-      err.status = 0;
+      // In a few words, the app's table (P.networkError): offline or not answering.
+      var err = P.networkError(false);
       err.cause = netErr && netErr.message;
       throw err;
     });
@@ -624,10 +624,10 @@
     h += '<div class="rule is-strong"></div>';
 
     if (state.jobsError) {
+      var jc = P.failureCopy(state.jobsError) || P.ERROR_COPY.other;
       h += '<div class="empty">' +
-        '<div class="empty-title">Could not load your jobs</div>' +
-        '<p class="empty-text">You are offline, or we could not reach EBUTECH. ' +
-          'Anything assigned to you is still assigned.</p>' +
+        '<div class="empty-title">' + esc(jc.title) + '</div>' +
+        '<p class="empty-text">' + esc(jc.line) + '</p>' +
         '<button class="btn btn-quiet btn-auto" data-action="reload">Try again</button>' +
       '</div><div class="rule is-strong"></div>';
     }
