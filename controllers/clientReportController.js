@@ -169,7 +169,7 @@ exports.getReportKinds = async (req, res, next) => {
            getting silence is a client who telephones five times. */
         refundsAreManual: true,
         refundNote: 'A person at EBUTECH reviews every report about money. Where a refund is owed '
-          + 'we send it to the account you paid from — we will never ask you for your bank '
+          + 'we send it to the account you paid from. We will never ask you for your bank '
           + 'details.',
       },
     });
@@ -220,7 +220,7 @@ exports.raiseReport = async (req, res, next) => {
     if (spec.afterPaymentOnly && !paidAnything) {
       return next(new AppError(
         'Nothing has been paid on this booking yet. If you have been asked for an amount you did '
-        + 'not agree to, do not pay it — tell us instead and we will take it up.',
+        + 'not agree to, do not pay it, tell us instead and we will take it up.',
         409, 'nothing_paid',
       ));
     }
@@ -232,7 +232,7 @@ exports.raiseReport = async (req, res, next) => {
     const note = String((req.body && req.body.note) || '').trim().slice(0, 1500);
     if (note.length < 10) {
       return next(new AppError(
-        'Please tell us what happened — a sentence or two is enough. This goes to a person at '
+        'Please tell us what happened. A sentence or two is enough. This goes to a person at '
         + 'EBUTECH along with your booking.',
         400, 'note_required',
       ));
@@ -259,17 +259,17 @@ exports.raiseReport = async (req, res, next) => {
        logs should stop at. `asked_for_cash` especially — that is the behaviour
        the whole payment-request flow exists to remove. */
     logger.warn(
-      `Job ${job.trackingCode}: CLIENT REPORT "${kind}"${amount ? ` (${naira(amount)})` : ''} — `
+      `Job ${job.trackingCode}: CLIENT REPORT "${kind}"${amount ? ` (${naira(amount)})` : ''}, `
       + `${note.slice(0, 160)}`,
     );
 
     res.status(201).json({
       status: 'success',
       message: spec.money
-        ? 'Thank you — this is with EBUTECH now. A person will look at your job and what was '
+        ? 'Thank you. This is with EBUTECH now. A person will look at your job and what was '
           + 'charged on it, and we will email you what we find. Where a refund is owed we send it '
           + 'to the account you paid from.'
-        : 'Thank you — this is with EBUTECH now. A person will look at it and come back to you.',
+        : 'Thank you. This is with EBUTECH now. A person will look at it and come back to you.',
       data: reportView(raised),
     });
   } catch (err) {
@@ -314,7 +314,7 @@ exports.decideReport = async (req, res, next) => {
     const note = String((req.body && req.body.note) || '').trim().slice(0, 1500);
     if (note.length < 5) {
       return next(new AppError(
-        'Say what you found. The client reads this — a decision with no explanation is worse than '
+        'Say what you found. The client reads this. A decision with no explanation is worse than '
         + 'no answer.',
         400, 'note_required',
       ));
@@ -378,7 +378,7 @@ exports.decideReport = async (req, res, next) => {
       data: reportView(report),
       message: outcome === 'refund'
         ? `Recorded, and the client has been told. ${naira(refundAmount)} still has to be sent by `
-          + 'hand from the Paystack dashboard — nothing here moves money.'
+          + 'hand from the Paystack dashboard. Nothing here moves money.'
         : 'Recorded, and the client has been told.',
     });
   } catch (err) {

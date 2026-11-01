@@ -74,7 +74,7 @@ async function repairClientIndexes() {
       if (idx && needsRepair(idx, field)) {
         logger.warn(
           `Repairing clients.${idx.name}: unique without sparse/partial, so only one ` +
-          `document could omit "${field}" — this blocks new sign-ups. Dropping it.`
+          `document could omit "${field}". This blocks new sign-ups. Dropping it.`
         );
         try {
           await collection.dropIndex(idx.name);

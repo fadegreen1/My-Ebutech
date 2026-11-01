@@ -127,16 +127,16 @@ const startServer = async () => {
   if (emailEnabled()) {
     verifyEmailTransport()
       .then((r) => {
-        if (r.ok) logger.info(`Email transport OK — ${r.detail}`);
+        if (r.ok) logger.info(`Email transport OK, ${r.detail}`);
         else logger.warn(
-          `Email transport UNREACHABLE — ${r.detail}. Emails may not send. ` +
+          `Email transport UNREACHABLE, ${r.detail}. Emails may not send. ` +
           `If on SMTP and blocked, set EMAIL_PROVIDER=brevo + BREVO_API_KEY (sends over HTTPS).`
         );
       })
       .catch(() => {});
   } else {
     logger.warn(
-      'Email is not configured — notifications are disabled. Set EMAIL_PROVIDER=brevo + BREVO_API_KEY, ' +
+      'Email is not configured, notifications are disabled. Set EMAIL_PROVIDER=brevo + BREVO_API_KEY, ' +
       'or SMTP EMAIL_HOST + EMAIL_USER.'
     );
   }

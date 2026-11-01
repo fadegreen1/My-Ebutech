@@ -229,7 +229,7 @@
           if (!opt.value) return; // the "State" placeholder
           if (!activeSet[opt.value.toLowerCase()]) {
             opt.disabled = true;
-            opt.textContent = opt.value + ' — not available yet';
+            opt.textContent = opt.value + '. Not available yet';
             anyOff = true;
           }
         });
@@ -242,7 +242,7 @@
           var note = document.createElement('p');
           note.id = 'regionNote';
           note.className = 'form-region-note full-span';
-          note.textContent = 'Greyed-out states are not available in your region yet. EBUTECH is expanding fast — check back soon.';
+          note.textContent = 'Greyed-out states are not available in your region yet. EBUTECH is expanding fast. Check back soon.';
           stateSelect.parentNode.insertBefore(note, stateSelect.nextSibling);
         }
       })
@@ -295,7 +295,7 @@
       // ?category=<name> (the "Request Service" / "Talk to an Expert" buttons).
       preselectCategoryFromURL();
     } catch (err) {
-      categorySelect.innerHTML = '<option value="" disabled selected>Unable to load services — refresh the page</option>';
+      categorySelect.innerHTML = '<option value="" disabled selected>Unable to load services, refresh the page</option>';
     }
   }
 
@@ -652,7 +652,7 @@
       addresses.forEach((a, i) => {
         const o = document.createElement('option');
         o.value = String(i);
-        o.textContent = ((a.label ? a.label + ' — ' : '') + (a.address || '')).slice(0, 90);
+        o.textContent = ((a.label ? a.label + ', ' : '') + (a.address || '')).slice(0, 90);
         if (a === def) o.selected = true;
         sel.appendChild(o);
       });
@@ -928,7 +928,7 @@
           <p>"${t.testimonial}"</p>
           <div class="testimonial-footer">
             <div class="client-info">
-              <strong>— ${t.clientName}</strong>
+              <strong>${t.clientName}</strong>
               <span>${t.company || t.industry}</span>
             </div>
             <div class="quote-icon">"</div>

@@ -55,10 +55,10 @@ const fmt = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', mo
 
 const PAYOUT_STATUS = {
   not_started: 'No account set up',
-  pending_review: 'Awaiting review — the name did not match',
+  pending_review: 'Awaiting review. The name did not match',
   verified: 'Verified',
   on_hold: 'On hold',
-  rejected: 'Rejected — no payout may go here',
+  rejected: 'Rejected. No payout may go here',
 };
 
 const STAGE_WORDS = {
@@ -141,7 +141,7 @@ exports.getWorkerRecord = async (req, res, next) => {
     const kv = (rows) => rows
       .filter(([, v]) => v !== null && v !== undefined && v !== '')
       .map(([k, v, isHtml]) => `<tr><td class="k">${escHtml(k)}</td><td class="v">${isHtml ? v : escHtml(v)}</td></tr>`)
-      .join('') || '<tr><td class="k">—</td><td class="v">Nothing recorded</td></tr>';
+      .join('') || '<tr><td class="k">-</td><td class="v">Nothing recorded</td></tr>';
 
     const flags = worker.flags || {};
     const flagLines = [];
@@ -160,7 +160,7 @@ exports.getWorkerRecord = async (req, res, next) => {
         state: j.state,
         service: (j.specificService && j.specificService.name)
           || (j.serviceCategory && j.serviceCategory.name) || 'Service',
-        stage: STAGE_WORDS[j.stage] || j.stage || '—',
+        stage: STAGE_WORDS[j.stage] || j.stage || '-',
         stars: r.stars || null,
         paymentDiversion: !!r.paymentDiversion,
         impolite: !!r.impolite,
@@ -197,7 +197,7 @@ exports.getWorkerRecord = async (req, res, next) => {
       fmtDay,
       flagCount: (wk, key) => ((wk.flags && wk.flags[key]) ? wk.flags[key] : 0),
       fullName,
-      initials: fullName.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase() || '—',
+      initials: fullName.split(/\s+/).slice(0, 2).map((s) => s[0]).join('').toUpperCase() || '-',
       // The worker's own profile photo is already a public URL (clients see it
       // before opening the door), so it needs no signing or embedding.
       photo: worker.photoUrl || null,

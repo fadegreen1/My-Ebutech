@@ -97,20 +97,20 @@ function resolveFailureError(e, workerNumber, ip) {
   // Ours: the key is rejected, or the business is not allowed to do this.
   if (status === 401 || status === 403) {
     logger.error(
-      `PAYSTACK CANNOT RESOLVE ACCOUNTS — ${status}: "${psMsg}". `
+      `PAYSTACK CANNOT RESOLVE ACCOUNTS, ${status}: "${psMsg}". `
       + 'The bank list works on any key but /bank/resolve needs an ACTIVATED live '
       + 'business. No worker can add a payout account until this is fixed. '
       + 'Run: node scripts/check-payout-paystack.js'
     );
     return new AppError(
-      'We cannot check bank accounts at the moment — this is a problem on our side, '
+      'We cannot check bank accounts at the moment. This is a problem on our side, '
       + 'not with your account number. Our team has been alerted. Please try again later.', 503
     );
   }
 
   // Ours: we are calling Paystack too fast, or they are rate-limiting us.
   if (status === 429) {
-    logger.error(`Paystack rate-limited account resolution — ${tag}: "${psMsg}"`);
+    logger.error(`Paystack rate-limited account resolution, ${tag}: "${psMsg}"`);
     return new AppError(
       'Too many account checks right now. Please wait a minute and try again.', 429
     );
@@ -118,7 +118,7 @@ function resolveFailureError(e, workerNumber, ip) {
 
   // Theirs, or transient: Paystack is down, or the request timed out.
   if (!status || status >= 500 || /abort|timeout|fetch failed|network/i.test(psMsg)) {
-    logger.error(`Paystack unreachable during account resolve — ${tag}: "${psMsg}"`);
+    logger.error(`Paystack unreachable during account resolve, ${tag}: "${psMsg}"`);
     return new AppError(
       'We could not reach the bank checking service. Please try again in a moment.', 503
     );
@@ -126,7 +126,7 @@ function resolveFailureError(e, workerNumber, ip) {
 
   // The worker's to fix: wrong number, wrong bank, or a genuinely unknown
   // account. This is the ONLY case where it is right to point at their input.
-  logger.warn(`Account resolve rejected — ${tag}: ${status} "${psMsg}"`);
+  logger.warn(`Account resolve rejected, ${tag}: ${status} "${psMsg}"`);
   return new AppError(
     'We could not find that account. Check the number and that you picked the right bank.', 422
   );
@@ -339,13 +339,13 @@ exports.setPayoutAccount = async (req, res, next) => {
       bankName,
       accountLast4: accountNumber.slice(-4),
       ip: req.ip,
-      note: matches ? 'Bank name matched the worker' : 'Bank name did NOT match the worker — needs review',
+      note: matches ? 'Bank name matched the worker' : 'Bank name did NOT match the worker, needs review',
     });
 
     await worker.save({ validateBeforeSave: false });
 
     logger.info(
-      `Payout account ${isChange ? 'CHANGED' : 'set'} for ${worker.workerNumber} — `
+      `Payout account ${isChange ? 'CHANGED' : 'set'} for ${worker.workerNumber}, `
       + `${bankName} ****${accountNumber.slice(-4)}, ${matches ? 'name matched' : 'NAME MISMATCH'} [${req.ip}]`
     );
 

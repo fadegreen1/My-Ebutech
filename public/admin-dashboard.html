@@ -588,7 +588,7 @@
           </div>
           <p style="font-size:13px;color:var(--gray-light);padding:0 22px 14px;">
             What a worker does. One list, read by the <strong>worker application form</strong>,
-            the assign picker and the app &mdash; add one here and it appears in all of them
+            the assign picker and the app, add one here and it appears in all of them
             straight away, with no new release.
             The categories you tick are what let a client see the profession that
             matches <em>the job they booked</em>: a worker who covers electrical and
@@ -662,7 +662,7 @@
             <p class="pg-lead">
               What EBUTECH expects a job to cost, per kind of building. Clients see the band on
               the booking form and on their tracker, and it is the figure a worker's on-site
-              request is measured against — so a band here is a commercial commitment, not a note.
+              request is measured against. So a band here is a commercial commitment, not a note.
             </p>
             <div id="priceCoverage" class="pg-cover"></div>
             <div id="priceGrid" class="pg-wrap"></div>
@@ -674,7 +674,7 @@
           <div class="panel-card-body">
             <p class="pg-lead">
               The buildings the grid is keyed on. Clients pick one when they book, and the
-              booking form reads this list — adding one here puts it on every booking surface
+              booking form reads this list, adding one here puts it on every booking surface
               with no release. A type with prices against it is hidden rather than deleted,
               because bookings already taken refer to it by name.
             </p>
@@ -743,10 +743,10 @@
             <h2>Session Info</h2>
             <p>Details about your current admin session.</p>
             <div class="session-info-grid">
-              <div class="session-row"><span class="session-label">Name</span><span class="session-val" id="settingsName">—</span></div>
-              <div class="session-row"><span class="session-label">Role</span><span class="session-val" id="settingsRole">—</span></div>
-              <div class="session-row"><span class="session-label">Email</span><span class="session-val" id="settingsEmail">—</span></div>
-              <div class="session-row"><span class="session-label">Session started</span><span class="session-val" id="settingsLoginTime">—</span></div>
+              <div class="session-row"><span class="session-label">Name</span><span class="session-val" id="settingsName">-</span></div>
+              <div class="session-row"><span class="session-label">Role</span><span class="session-val" id="settingsRole">-</span></div>
+              <div class="session-row"><span class="session-label">Email</span><span class="session-val" id="settingsEmail">-</span></div>
+              <div class="session-row"><span class="session-label">Session started</span><span class="session-val" id="settingsLoginTime">-</span></div>
             </div>
           </div>
 
@@ -1064,8 +1064,8 @@
       <div class="form-group">
         <label>How is this delivered?</label>
         <select id="catDelivery">
-          <option value="onsite">On site — someone travels</option>
-          <option value="remote">Remote — delivered online</option>
+          <option value="onsite">On site, someone travels</option>
+          <option value="remote">Remote, delivered online</option>
         </select>
         <small class="form-hint">
           Remote jobs skip "On my way" and "I've arrived". The worker accepts, the
@@ -1084,7 +1084,7 @@
           <input type="text" id="catProfInput" placeholder="Type a profession and press Enter…" />
         </div>
         <small class="form-hint">
-          Professions that cover this category — e.g. Frontend Developer, Backend
+          Professions that cover this category, e.g. Frontend Developer, Backend
           Developer. Anything new is created and added to the worker application
           form. This is also what lets a client see the right profession for the
           job they booked.
@@ -1128,8 +1128,8 @@
         <label>How is this delivered?</label>
         <select id="svcDelivery">
           <option value="inherit">Same as category</option>
-          <option value="onsite">On site — someone travels</option>
-          <option value="remote">Remote — delivered online</option>
+          <option value="onsite">On site, someone travels</option>
+          <option value="remote">Remote, delivered online</option>
         </select>
         <small class="form-hint" id="svcDeliveryHint">Follows the parent category.</small>
       </div>
@@ -1271,7 +1271,7 @@
         <small style="color:var(--gray-light);font-size:12px;">
           Tick every category this profession can do the work for. A worker holding it
           will be shown to the client under this name when they are assigned a job in
-          one of these. Leave all unticked and it never wins that match &mdash; the
+          one of these. Leave all unticked and it never wins that match. The
           worker's main profession is shown instead.
         </small>
       </div>
@@ -1285,7 +1285,7 @@
           <span>Active</span>
         </label>
         <small style="color:var(--gray-light);font-size:12px;">
-          Turning a profession off leaves every worker who holds it alone &mdash; it
+          Turning a profession off leaves every worker who holds it alone. It
           only stops it being offered to new applicants and in the pickers.
         </small>
       </div>

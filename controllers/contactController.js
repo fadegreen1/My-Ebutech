@@ -227,7 +227,7 @@ exports.submitContactForm = async (req, res, next) => {
     // Yobe" is the wrong question to refuse a website build over.
     if (!remote && !(await isStateActive(state))) {
       return next(new AppError(
-        `EBUTECH isn't available in ${String(state).trim()} yet. We're expanding fast — please check back soon.`,
+        `EBUTECH isn't available in ${String(state).trim()} yet. We're expanding fast. Please check back soon.`,
         400,
       ));
     }
@@ -1059,7 +1059,7 @@ exports.cancelBooking = async (req, res, next) => {
         .catch(() => {});
     }
 
-    logger.info(`Job ${inquiry.trackingCode} CANCELLED by client${reason ? ` — ${reason}` : ''}`);
+    logger.info(`Job ${inquiry.trackingCode} CANCELLED by client${reason ? `, ${reason}` : ''}`);
     res.status(200).json({ status: 'success', message: 'Your booking has been cancelled.' });
   } catch (err) {
     next(err);
@@ -1107,7 +1107,7 @@ exports.addService = async (req, res, next) => {
 
     if (inquiry.assignedWorker && inquiry.assignedWorker.id) {
       return next(new AppError(
-        'Somebody is already assigned to this booking, so we cannot add to it — the scope they '
+        'Somebody is already assigned to this booking, so we cannot add to it. The scope they '
         + 'accepted is what they are coming for. Message them about anything else you need and '
         + 'they will sort it out with you on site.',
         409, 'already_assigned',
@@ -1533,7 +1533,7 @@ function announceAssignment(inquiry, worker, assignedAt) {
     /* "+2 more" rather than naming only the first: a worker deciding whether
        to accept from a lock screen is deciding about the whole job. Still no
        client name, phone or address (rule 5). */
-    body: `New job in ${inquiry.state || 'your area'} — ${serviceSummary(inquiry)}`,
+    body: `New job in ${inquiry.state || 'your area'}, ${serviceSummary(inquiry)}`,
     data: { type: 'job_assigned', jobId: String(inquiry._id) },
   }).catch(() => {});
 }

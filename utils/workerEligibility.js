@@ -104,7 +104,7 @@ function unverifiedReason(worker, gaps) {
     : `${gaps.slice(0, -1).join(', ')} and ${gaps[gaps.length - 1]}`;
   return `${who} cannot be sent to a client: ${list}. `
     + 'EBUTECH\'s promise is that the person who arrives was checked, so this one is not '
-    + 'overridable — finish provisioning the worker first (Workers → open the record → Send login).';
+    + 'overridable, finish provisioning the worker first (Workers → open the record → Send login).';
 }
 
 /**

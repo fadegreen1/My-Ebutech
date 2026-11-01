@@ -74,7 +74,7 @@ async function driveMinutes(from, to) {
       // ZERO_RESULTS is ordinary — an island, a bad fix, a road it does not
       // know. REQUEST_DENIED means the key is wrong and someone should look.
       const level = body.status === 'REQUEST_DENIED' ? 'error' : 'debug';
-      logger[level](`Routing: ${body.status}${body.error_message ? ' — ' + body.error_message : ''}`);
+      logger[level](`Routing: ${body.status}${body.error_message ? ', ' + body.error_message : ''}`);
       return null;
     }
     const leg = body.routes[0].legs && body.routes[0].legs[0];

@@ -353,7 +353,7 @@ const sendContactFormEmail = async ({
     infoRow('Booked From', SEGMENT_LABEL[segment] || 'General'),
     infoRow('Phone Number', `<a href="tel:${phone}" style="color:${COLOR.gold};text-decoration:none;">${phone}</a>`),
     infoRow('Email', `<a href="mailto:${email}" style="color:${COLOR.gold};text-decoration:none;">${email}</a>`),
-    infoRow('Address', address || 'Remote — delivered online'),
+    infoRow('Address', address || 'Remote, delivered online'),
     infoRow('State', state),
     infoRow('Service Category', serviceCategoryName || serviceLabel),
     /* One row when there is one service, a numbered list when there are
@@ -362,7 +362,7 @@ const sendContactFormEmail = async ({
     multi
       ? scopeRow('Services Booked', allServices)
       : infoRow('Selected Service', allServices[0] || serviceLabel),
-    infoRow('Property Type', propertyType || '—'),
+    infoRow('Property Type', propertyType || '-'),
     /* WHAT THE CLIENT WAS SHOWN. Not a nicety: the dispatcher assigning this
        needs to know what figure the client already has in their head, because
        it is the number the worker will be held to on the doorstep. Absent on a
@@ -377,7 +377,7 @@ const sendContactFormEmail = async ({
         + `${estimate.basis === 'partial' ? ', part priced on site' : ''}`
         + `${estimate.excludesMaterials ? ', excludes materials' : ''})</span>`)]
       : []),
-    infoRow('Preferred Date', preferredDate ? new Date(preferredDate).toDateString() : '—'),
+    infoRow('Preferred Date', preferredDate ? new Date(preferredDate).toDateString() : '-'),
     infoRow('Submission Time', (submittedAt || new Date()).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
   ].join('');
 
@@ -405,8 +405,8 @@ const sendContactFormEmail = async ({
 
   const html = emailShell({
     preheader: multi
-      ? `New ${allServices.length}-service request from ${name} — ${serviceCategoryName || serviceLabel}`
-      : `New service request from ${name} — ${serviceLabel}`,
+      ? `New ${allServices.length}-service request from ${name}, ${serviceCategoryName || serviceLabel}`
+      : `New service request from ${name}, ${serviceLabel}`,
     bodyHtml,
   });
 
@@ -418,10 +418,10 @@ const sendContactFormEmail = async ({
        an inbox on a phone decides what to open from the subject alone, and a
        five-service job is a different decision from a one-service job. */
     subject: multi
-      ? `New Service Request (${allServices.length} services) — ${serviceCategoryName || serviceLabel} — ${name}`
-      : `New Service Request — ${serviceLabel} — ${name}`,
+      ? `New Service Request (${allServices.length} services): ${serviceCategoryName || serviceLabel}, ${name}`
+      : `New Service Request: ${serviceLabel}, ${name}`,
     html,
-    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address || 'Remote — delivered online'}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\n${multi ? `Services Booked (${allServices.length}):\n${allServices.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Selected Service: ${allServices[0] || serviceLabel}\n`}Property Type: ${propertyType || '—'}\n${estimate && estimate.typical ? `Client was quoted: \u20a6${Number(estimate.typical).toLocaleString('en-NG')} (\u20a6${Number(estimate.min || 0).toLocaleString('en-NG')}-\u20a6${Number(estimate.max || 0).toLocaleString('en-NG')})\n` : ''}Preferred Date: ${preferredDate || '—'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
+    text: `New service request\n\nClient Name: ${name}\nBooked From: ${SEGMENT_LABEL[segment] || 'General'}\nPhone: ${phone}\nEmail: ${email}\nAddress: ${address || 'Remote, delivered online'}\nState: ${state}\nService Category: ${serviceCategoryName || serviceLabel}\n${multi ? `Services Booked (${allServices.length}):\n${allServices.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Selected Service: ${allServices[0] || serviceLabel}\n`}Property Type: ${propertyType || '-'}\n${estimate && estimate.typical ? `Client was quoted: \u20a6${Number(estimate.typical).toLocaleString('en-NG')} (\u20a6${Number(estimate.min || 0).toLocaleString('en-NG')}-\u20a6${Number(estimate.max || 0).toLocaleString('en-NG')})\n` : ''}Preferred Date: ${preferredDate || '-'}\nJob Description: ${message}\n\nOpen Admin Portal: ${portalUrl}`,
   });
   logger.info(`Admin notification email sent for ${name} (${email})`);
 };
@@ -509,7 +509,7 @@ const sendClientAutoReply = async ({
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: `We've received your request — EBUTECH`,
+    subject: `We've received your request | EBUTECH`,
     html,
     text: `Hello, ${name}\n\nThank you for reaching out to EBUTECH. We've successfully received your enquiry for:\n${category} -> ${specific}\n\nOur team is currently reviewing your request and will assign the most suitable professional shortly.\n${trackingCode ? `\nYour booking reference: ${trackingCode}\n${trackUrl ? `Track your booking: ${trackUrl}\n` : ''}` : ''}\nNeed immediate assistance?\nPhone: ${SUPPORT_PHONE}\nEmail: ${SUPPORT_EMAIL}\n\nThank you for choosing EBUTECH.\n\nRegards,\nThe EBUTECH Team`,
   });
@@ -565,7 +565,7 @@ const sendClientAssignmentEmail = async ({ name, email, worker }) => {
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: `A professional has been assigned to your request — EBUTECH`,
+    subject: `A professional has been assigned to your request | EBUTECH`,
     html,
     text: `Hello, ${name}\n\nYour request has been reviewed and one of our professionals has been assigned to assist you.\n\nAssigned Professional\nName: ${worker.name}\nPhone: ${worker.phone}\nProfession: ${worker.profession}\nVerification Code: ${worker.verificationCode}\n\nPlease verify this code with the technician when they arrive, before allowing work to begin.\n\nThank you for choosing EBUTECH.\n\nRegards,\nThe EBUTECH Team`,
   });
@@ -582,7 +582,7 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
     infoRow('Client Phone', `<a href="tel:${job.clientPhone}" style="color:${COLOR.gold};text-decoration:none;">${job.clientPhone}</a>`),
     infoRow('Client Address', job.address),
     infoRow('State', job.state),
-    infoRow('Property Type', job.propertyType || '—'),
+    infoRow('Property Type', job.propertyType || '-'),
     infoRow('Service Category', job.serviceCategoryName),
     /* THE WHOLE SCOPE, NUMBERED, and this is the most important instance of it
        in the product. A worker who arrives expecting to change a switch and is
@@ -611,7 +611,7 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
     ${infoCard(rows)}
 
     <p style="margin:24px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Please represent EBUTECH professionally on-site. Your verification code is <strong style="color:${COLOR.text};">${worker.verificationCode}</strong> — the client may ask for it before work begins.
+      Please represent EBUTECH professionally on-site. Your verification code is <strong style="color:${COLOR.text};">${worker.verificationCode}</strong>. The client may ask for it before work begins.
     </p>`;
 
   const html = emailShell({
@@ -624,9 +624,9 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
   await deliver({
     from: process.env.EMAIL_FROM,
     to: worker.email,
-    subject: `New Job Assignment — EBUTECH`,
+    subject: `New Job Assignment | EBUTECH`,
     html,
-    text: `New Job Assignment\n\nClient Name: ${job.clientName}\nClient Phone: ${job.clientPhone}\nAddress: ${job.address}\nState: ${job.state}\nProperty Type: ${job.propertyType || '—'}\nService Category: ${job.serviceCategoryName}\n${(Array.isArray(job.serviceNames) && job.serviceNames.length > 1) ? `Services To Do (${job.serviceNames.length}):\n${job.serviceNames.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Service Requested: ${job.specificServiceName}\n`}Scheduled Date: ${job.preferredDate || 'To be confirmed with client'}\n\nJob Description:\n${job.message}\n\nYour Verification Code: ${worker.verificationCode}\n\nPlease contact the client before arrival.`,
+    text: `New Job Assignment\n\nClient Name: ${job.clientName}\nClient Phone: ${job.clientPhone}\nAddress: ${job.address}\nState: ${job.state}\nProperty Type: ${job.propertyType || '-'}\nService Category: ${job.serviceCategoryName}\n${(Array.isArray(job.serviceNames) && job.serviceNames.length > 1) ? `Services To Do (${job.serviceNames.length}):\n${job.serviceNames.map((n, i) => `  ${i + 1}. ${n}`).join('\n')}\n` : `Service Requested: ${job.specificServiceName}\n`}Scheduled Date: ${job.preferredDate || 'To be confirmed with client'}\n\nJob Description:\n${job.message}\n\nYour Verification Code: ${worker.verificationCode}\n\nPlease contact the client before arrival.`,
   });
   logger.info(`Worker assignment email sent to ${worker.email} (${worker.name})`);
 };
@@ -650,7 +650,7 @@ const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
       ${emailButton({ href: resetURL, label: 'Reset My Password' })}
     </div>
     <p style="margin:26px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.6;font-family:${FONT_STACK};">
-      If you did not request this, you can safely ignore this email — your password will not change.
+      If you did not request this, you can safely ignore this email. Your password will not change.
     </p>
     <p style="margin:14px 0 0;font-size:12px;color:${COLOR.textSoft};word-break:break-all;font-family:${FONT_STACK};">
       Or copy this link: ${resetURL}
@@ -665,7 +665,7 @@ const sendPasswordResetEmail = async ({ name, email, resetURL }) => {
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: 'EBUTECH Admin — Password Reset Link',
+    subject: 'EBUTECH Admin: Password Reset Link',
     html,
     text: `Hello ${name},\n\nClick this link to reset your password (valid for 1 hour):\n${resetURL}\n\nIf you did not request this, ignore this email.`,
   });
@@ -702,8 +702,8 @@ const sendApplicationReceivedEmail = async ({ name, email, profession, reference
     from: process.env.EMAIL_FROM,
     to: email,
     subject: reference
-      ? `We received your application (${reference}) — EBUTECH`
-      : 'We received your application — EBUTECH',
+      ? `We received your application (${reference}) | EBUTECH`
+      : 'We received your application | EBUTECH',
     html: emailShell({ preheader: 'Your EBUTECH professional application has been received', bodyHtml }),
     text: `Hello ${name},\n\nThank you for applying to join the EBUTECH professional network${profession ? ` as a ${profession}` : ''}. We've received your application and will begin reviewing it shortly.\n${reference ? `\nYour reference: ${reference}\nQuote this if you contact us about your application.\n` : ''}\nWe'll keep you updated by email.\n\nRegards,\nThe EBUTECH Recruitment Team`,
   });
@@ -717,8 +717,8 @@ const sendApplicationAdminEmail = async ({ name, profession, years, email, phone
   const rows = [
     reference ? infoRow('Reference', reference) : '',
     infoRow('Applicant', name),
-    infoRow('Profession', profession || '—'),
-    infoRow('Experience', years !== undefined && years !== null ? `${years} year(s)` : '—'),
+    infoRow('Profession', profession || '-'),
+    infoRow('Experience', years !== undefined && years !== null ? `${years} year(s)` : '-'),
     infoRow('Email', `<a href="mailto:${email}" style="color:${COLOR.gold};text-decoration:none;">${email}</a>`),
     infoRow('Phone', `<a href="tel:${phone}" style="color:${COLOR.gold};text-decoration:none;">${phone}</a>`),
   ].join('');
@@ -732,9 +732,9 @@ const sendApplicationAdminEmail = async ({ name, profession, years, email, phone
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     replyTo: email,
-    subject: `New Professional Application — ${profession || 'Applicant'} — ${name}`,
-    html: emailShell({ preheader: `New application from ${name} — ${profession || ''}`, bodyHtml }),
-    text: `New Professional Application\n\n${reference ? `Reference: ${reference}\n` : ''}Applicant: ${name}\nProfession: ${profession || '—'}\nExperience: ${years ?? '—'} year(s)\nEmail: ${email}\nPhone: ${phone}\n\nOpen Admin Portal: ${portalUrl}`,
+    subject: `New Professional Application: ${profession || 'Applicant'}, ${name}`,
+    html: emailShell({ preheader: `New application from ${name}, ${profession || ''}`, bodyHtml }),
+    text: `New Professional Application\n\n${reference ? `Reference: ${reference}\n` : ''}Applicant: ${name}\nProfession: ${profession || '-'}\nExperience: ${years ?? '-'} year(s)\nEmail: ${email}\nPhone: ${phone}\n\nOpen Admin Portal: ${portalUrl}`,
   });
   logger.info(`Application admin notification sent for ${name} (${email})`);
 };
@@ -744,12 +744,12 @@ const sendApplicationAdminEmail = async ({ name, profession, years, email, phone
    ══════════════════════════════════════════════════════════════════════ */
 const sendApplicationStatusEmail = async ({ name, email, kind, note }) => {
   const M = {
-    screening:  { subject: 'Your application is under review — EBUTECH', eyebrow: 'Screening started', title: `Hi ${name}, your application is under review`, body: 'Our team has started screening your application and verifying your details. We\'ll be in touch with the outcome or any next steps shortly.' },
-    interview:  { subject: 'Interview invitation — EBUTECH', eyebrow: 'Next step', title: `Hi ${name}, we'd like to speak with you`, body: 'Your application has progressed to the interview stage. A member of our team will reach out to arrange a convenient time.' },
-    approved:   { subject: 'Your application has been approved — EBUTECH', eyebrow: 'Approved', title: `Congratulations, ${name}`, body: 'Your application has been approved. We\'ll follow up shortly with the next steps to complete your onboarding as a verified EBUTECH professional.' },
-    rejected:   { subject: 'Update on your application — EBUTECH', eyebrow: 'Application update', title: `Hi ${name}, thank you for applying`, body: 'After careful review, we\'re unable to move forward with your application at this time. We genuinely appreciate your interest and encourage you to apply again in the future.' },
+    screening:  { subject: 'Your application is under review | EBUTECH', eyebrow: 'Screening started', title: `Hi ${name}, your application is under review`, body: 'Our team has started screening your application and verifying your details. We\'ll be in touch with the outcome or any next steps shortly.' },
+    interview:  { subject: 'Interview invitation | EBUTECH', eyebrow: 'Next step', title: `Hi ${name}, we'd like to speak with you`, body: 'Your application has progressed to the interview stage. A member of our team will reach out to arrange a convenient time.' },
+    approved:   { subject: 'Your application has been approved | EBUTECH', eyebrow: 'Approved', title: `Congratulations, ${name}`, body: 'Your application has been approved. We\'ll follow up shortly with the next steps to complete your onboarding as a verified EBUTECH professional.' },
+    rejected:   { subject: 'Update on your application | EBUTECH', eyebrow: 'Application update', title: `Hi ${name}, thank you for applying`, body: 'After careful review, we\'re unable to move forward with your application at this time. We genuinely appreciate your interest and encourage you to apply again in the future.' },
     hired:      { subject: 'Welcome to EBUTECH', eyebrow: 'Welcome aboard', title: `Welcome to the team, ${name}`, body: 'You are now part of the EBUTECH professional network. Our team will share your onboarding details and how job assignments will reach you. We\'re glad to have you on board.' },
-    'info-required': { subject: 'Additional documents required — EBUTECH', eyebrow: 'Action needed', title: `Hi ${name}, we need a little more`, body: 'To continue reviewing your application, we need some additional information or documents:' },
+    'info-required': { subject: 'Additional documents required | EBUTECH', eyebrow: 'Action needed', title: `Hi ${name}, we need a little more`, body: 'To continue reviewing your application, we need some additional information or documents:' },
   };
   const m = M[kind] || M.screening;
   const noteBlock = (kind === 'info-required' && note)
@@ -788,7 +788,7 @@ const sendTestEmail = async ({ to }) => {
   await deliver({
     from: process.env.EMAIL_FROM,
     to,
-    subject: 'EBUTECH — Test email',
+    subject: 'EBUTECH: Test email',
     html: emailShell({ preheader: 'EBUTECH email delivery test', bodyHtml, footerNote: 'Test message from the EBUTECH admin dashboard.' }),
     text: `Email delivery is working.\n\nThis is a test message from the EBUTECH admin dashboard (transport: ${provider}).`,
   });
@@ -805,14 +805,14 @@ const sendNewDeviceLoginEmail = async ({ to, name, device, location, ip, time, e
     infoRow('Account', name || 'EBUTECH Admin'),
     infoRow('Device', device || 'Unknown device'),
     infoRow('Location', location || 'Unknown location'),
-    infoRow('IP address', ip || '—'),
+    infoRow('IP address', ip || '-'),
     infoRow('Signed in', time || new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })),
   ].join('');
   const bodyHtml = `
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Security alert</p>
     <h1 style="margin:0 0 14px;font-size:22px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">New sign-in to your admin account</h1>
     <p style="margin:0 0 4px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Your EBUTECH admin account was just accessed from a new device.${evicted ? ' For your security, any other signed-in device has been signed out — only this new device is now active.' : ''}
+      Your EBUTECH admin account was just accessed from a new device.${evicted ? ' For your security, any other signed-in device has been signed out. Only this new device is now active.' : ''}
     </p>
     ${infoCard(rows)}
     <p style="margin:20px 0 0;font-size:14px;color:${COLOR.textSoft};line-height:1.65;font-family:${FONT_STACK};">
@@ -823,7 +823,7 @@ const sendNewDeviceLoginEmail = async ({ to, name, device, location, ip, time, e
     to,
     subject: 'Security alert: new sign-in to your EBUTECH admin account',
     html: emailShell({ preheader: `New admin sign-in from ${location || 'a new device'}`, bodyHtml, footerNote: 'EBUTECH Admin Security' }),
-    text: `New sign-in to your EBUTECH admin account.\n\nAccount: ${name || 'EBUTECH Admin'}\nDevice: ${device || 'Unknown'}\nLocation: ${location || 'Unknown'}\nIP: ${ip || '—'}\nSigned in: ${time || new Date().toISOString()}\n${evicted ? '\nAny other signed-in device has been signed out.\n' : ''}\nIf this wasn't you, change your password immediately.`,
+    text: `New sign-in to your EBUTECH admin account.\n\nAccount: ${name || 'EBUTECH Admin'}\nDevice: ${device || 'Unknown'}\nLocation: ${location || 'Unknown'}\nIP: ${ip || '-'}\nSigned in: ${time || new Date().toISOString()}\n${evicted ? '\nAny other signed-in device has been signed out.\n' : ''}\nIf this wasn't you, change your password immediately.`,
   });
   logger.info(`New-device login alert sent to ${to}`);
 };
@@ -848,8 +848,8 @@ const sendWorkerLoginSetupEmail = async ({ name, email, workerNumber, setupUrl }
     </p>
     <p style="margin:12px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       By setting up your profile and accepting jobs, you agree to the
-      <a href="${siteConfig.url(siteConfig.LINKS.workerAgreement)}" style="color:${COLOR.gold};text-decoration:none;font-weight:600;">Worker Agreement</a>
-      — please read it. It explains the codes you'll use, how you're paid, and the conduct expected of every EBUTECH professional.
+      <a href="${siteConfig.url(siteConfig.LINKS.workerAgreement)}" style="color:${COLOR.gold};text-decoration:none;font-weight:600;">Worker Agreement</a>.
+      Please read it. It explains the codes you'll use, how you're paid, and the conduct expected of every EBUTECH professional.
     </p>`;
   const agreementUrl = siteConfig.url(siteConfig.LINKS.workerAgreement);
   await deliver({
@@ -876,7 +876,7 @@ const sendClientWorkerEnRouteEmail = async ({ name, email, worker, travel }) => 
     infoRow('Trade', worker.profession),
     line ? infoRow('Distance', line) : '',
     worker.phone ? infoRow('Phone', `<a href="tel:${worker.phone}" style="color:${COLOR.gold};text-decoration:none;">${worker.phone}</a>`) : '',
-    infoRow('Worker ID', worker.verificationCode || '—'),
+    infoRow('Worker ID', worker.verificationCode || '-'),
   ].join('');
   const bodyHtml = `
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">On the way</p>
@@ -889,8 +889,8 @@ const sendClientWorkerEnRouteEmail = async ({ name, email, worker, travel }) => 
     from: process.env.EMAIL_FROM,
     to: email,
     subject: 'Your EBUTECH professional is on the way',
-    html: emailShell({ preheader: line ? `${worker.name} — ${line}` : `${worker.name} is on the way`, bodyHtml }),
-    text: `Hello ${name},\n\nYour verified professional is on the way:\nProfessional: ${worker.name}\nTrade: ${worker.profession}\n${line ? `Distance: ${line}\n` : ''}${worker.phone ? `Phone: ${worker.phone}\n` : ''}Worker ID: ${worker.verificationCode || '—'}\n\nWhen they arrive they'll show an arrival code to confirm it's really them.`,
+    html: emailShell({ preheader: line ? `${worker.name}, ${line}` : `${worker.name} is on the way`, bodyHtml }),
+    text: `Hello ${name},\n\nYour verified professional is on the way:\nProfessional: ${worker.name}\nTrade: ${worker.profession}\n${line ? `Distance: ${line}\n` : ''}${worker.phone ? `Phone: ${worker.phone}\n` : ''}Worker ID: ${worker.verificationCode || '-'}\n\nWhen they arrive they'll show an arrival code to confirm it's really them.`,
   });
   logger.info(`En-route email sent to ${email}`);
 };
@@ -912,7 +912,7 @@ const sendClientArrivalCodeEmail = async ({ name, email, code, qrUrl, worker, re
     <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">${remote ? 'Your professional is ready to start' : 'Confirm your professional has arrived'}</h1>
     <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       ${remote
-    ? `Hello ${name}, ${who} has accepted your job and is ready to begin. Give them this code when you are happy for work to start — it is what starts the job on your booking. Only share it with them.`
+    ? `Hello ${name}, ${who} has accepted your job and is ready to begin. Give them this code when you are happy for work to start. It is what starts the job on your booking. Only share it with them.`
     : `Hello ${name}, ${who} has arrived. Give them this code (or let them scan the QR) to confirm they are the real EBUTECH professional. Only share it with the person at your location.`}
     </p>
     <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
@@ -936,8 +936,8 @@ const sendClientArrivalCodeEmail = async ({ name, email, code, qrUrl, worker, re
         : 'Only share this code with the professional at your location.',
     }),
     text: remote
-      ? `Hello ${name},\n\nYour professional has accepted your job and is ready to begin. Give them this start code when you are happy for work to start:\n\nStart code: ${code}\n\nOnly share it with your assigned professional. Never pay anyone directly — EBUTECH will send an official payment link when the job is done.`
-      : `Hello ${name},\n\nYour professional has arrived. Give them this arrival code to confirm they are the real EBUTECH professional:\n\nArrival code: ${code}\n\nOnly share it with the person at your location. Never pay anyone directly — EBUTECH will send an official payment link when the job is done.`,
+      ? `Hello ${name},\n\nYour professional has accepted your job and is ready to begin. Give them this start code when you are happy for work to start:\n\nStart code: ${code}\n\nOnly share it with your assigned professional. Never pay anyone directly. EBUTECH will send an official payment link when the job is done.`
+      : `Hello ${name},\n\nYour professional has arrived. Give them this arrival code to confirm they are the real EBUTECH professional:\n\nArrival code: ${code}\n\nOnly share it with the person at your location. Never pay anyone directly. EBUTECH will send an official payment link when the job is done.`,
   });
   logger.info(`${remote ? 'Start' : 'Arrival'}-code email sent to ${email}`);
 };
@@ -950,7 +950,7 @@ const sendClientRatingRequest = async ({ name, email, workerName, rateUrl }) => 
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Job completed</p>
     <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">How did it go, ${name}?</h1>
     <p style="margin:0 0 8px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Thank you for choosing EBUTECH${workerName ? `. We hope <strong>${workerName}</strong> did a great job` : ''}. Please take a moment to rate your professional — it helps us keep quality high and reward our best workers.
+      Thank you for choosing EBUTECH${workerName ? `. We hope <strong>${workerName}</strong> did a great job` : ''}. Please take a moment to rate your professional. It helps us keep quality high and reward our best workers.
     </p>
     ${emailButton({ href: rateUrl, label: 'Rate your professional' })}
     <p style="margin:18px 0 0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
@@ -990,7 +990,7 @@ const sendClientPaymentRequestEmail = async ({ name, email, amount, account, nar
     <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 16px;">
       <p style="margin:0 0 8px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay by bank transfer to</p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:${FONT_STACK};">
-        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Bank</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${esc(account.bank || '—')}</td></tr>
+        <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Bank</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${esc(account.bank || '-')}</td></tr>
         <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Number</td><td style="padding:3px 0;font-size:16px;font-weight:800;letter-spacing:1px;color:${COLOR.text};text-align:right;">${esc(account.accountNumber)}</td></tr>
         <tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Account Name</td><td style="padding:3px 0;font-size:14px;font-weight:600;color:${COLOR.text};text-align:right;">${esc(account.accountName || 'EBUTECH')}</td></tr>
         ${narration ? `<tr><td style="padding:3px 0;font-size:13px;color:${COLOR.textSoft};">Write this as the description</td><td style="padding:3px 0;font-size:16px;font-weight:800;letter-spacing:1px;color:${COLOR.text};text-align:right;">${esc(narration)}</td></tr>` : ''}
@@ -1010,16 +1010,16 @@ const sendClientPaymentRequestEmail = async ({ name, email, amount, account, nar
     <div style="background:#fff6f6;border:1px solid #f2caca;border-radius:10px;padding:14px 16px;margin:18px 0 0;">
       <p style="margin:0;font-size:13px;color:#9a2b2b;line-height:1.6;font-family:${FONT_STACK};">
         <strong>Important:</strong> Pay only the amount above, and only to the EBUTECH account shown here or through the EBUTECH app.<br /><br />
-        <strong>EBUTECH will never email you a payment link.</strong> If you get an email or SMS with a link asking you to pay, it is not from us — open the EBUTECH app instead. Never pay a worker or a personal account directly.
+        <strong>EBUTECH will never email you a payment link.</strong> If you get an email or SMS with a link asking you to pay, it is not from us. Open the EBUTECH app instead. Never pay a worker or a personal account directly.
       </p>
     </div>
-    ${code ? `<p style="margin:16px 0 0;font-size:13px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Your booking reference is <strong style="color:${COLOR.text};">${code}</strong> — you can open it in the EBUTECH app at any time.</p>` : ''}`;
+    ${code ? `<p style="margin:16px 0 0;font-size:13px;color:${COLOR.textSoft};font-family:${FONT_STACK};">Your booking reference is <strong style="color:${COLOR.text};">${code}</strong>. You can open it in the EBUTECH app at any time.</p>` : ''}`;
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: `Payment for your EBUTECH job — ${naira}`,
+    subject: `Payment for your EBUTECH job: ${naira}`,
     html: emailShell({ preheader: `Amount to pay: ${naira}`, bodyHtml, footerNote: 'Pay only via the official EBUTECH account or link. Never pay a worker directly.' }),
-    text: `Your job is complete, ${name}.\n\nAmount to pay: ${naira}\n${account && account.accountNumber ? `\nPay by transfer to:\nBank: ${account.bank || '—'}\nAccount Number: ${account.accountNumber}\nAccount Name: ${account.accountName || 'EBUTECH'}\n${narration ? `Write ${narration} as the transfer description.\n` : ''}${payerName ? `Send exactly ${naira}, in one transfer, from a bank account in your own name (${payerName}). Staff confirm it only when the amount and the name match.\n` : ''}` : ''}\nOr pay in the EBUTECH app${code ? ` — booking ${code}` : ''}.\n\nIMPORTANT: Pay only this amount, only to the EBUTECH account above or in the app. EBUTECH will NEVER email or text you a payment link — if you receive one, it is not from us. Never pay a worker or a personal account directly.\n${trackUrl ? `\nYour booking: ${trackUrl}` : ''}`,
+    text: `Your job is complete, ${name}.\n\nAmount to pay: ${naira}\n${account && account.accountNumber ? `\nPay by transfer to:\nBank: ${account.bank || '-'}\nAccount Number: ${account.accountNumber}\nAccount Name: ${account.accountName || 'EBUTECH'}\n${narration ? `Write ${narration} as the transfer description.\n` : ''}${payerName ? `Send exactly ${naira}, in one transfer, from a bank account in your own name (${payerName}). Staff confirm it only when the amount and the name match.\n` : ''}` : ''}\nOr pay in the EBUTECH app${code ? `, booking ${code}` : ''}.\n\nIMPORTANT: Pay only this amount, only to the EBUTECH account above or in the app. EBUTECH will NEVER email or text you a payment link. If you receive one, it is not from us. Never pay a worker or a personal account directly.\n${trackUrl ? `\nYour booking: ${trackUrl}` : ''}`,
   });
   logger.info(`Payment request email sent to ${email}`);
 };
@@ -1130,7 +1130,7 @@ const sendClientWorkPaymentRequestEmail = async ({
     </h1>
     <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       ${esc(first)} has asked EBUTECH to collect <strong style="color:${COLOR.text};">${naira}</strong>
-      on your job${purposeHint ? ` — ${esc(purposeHint).toLowerCase()}` : ''}
+      on your job${purposeHint ? `, ${esc(purposeHint).toLowerCase()}` : ''}
       ${blocksWork ? '<strong style="color:' + COLOR.text + '"> Work can start as soon as this is paid.</strong>' : ''}
     </p>
 
@@ -1162,7 +1162,7 @@ const sendClientWorkPaymentRequestEmail = async ({
       <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay EBUTECH, never a worker</p>
       <p style="margin:0;font-size:13.5px;color:${COLOR.textSoft};line-height:1.65;font-family:${FONT_STACK};">
         This amount is collected by EBUTECH. If anyone asks you to transfer money to them
-        directly, or to hand over cash, that is not us — please report it.
+        directly, or to hand over cash, that is not us. Please report it.
       </p>
     </div>
 
@@ -1173,7 +1173,7 @@ const sendClientWorkPaymentRequestEmail = async ({
     </p>`;
 
   const html = emailShell({
-    preheader: `${label} on booking ${code} — ${naira}`,
+    preheader: `${label} on booking ${code}: ${naira}`,
     bodyHtml,
   });
 
@@ -1187,7 +1187,7 @@ const sendClientWorkPaymentRequestEmail = async ({
       + `What for: ${label}\nAmount: ${naira}\n`
       + ((items || []).length
         ? `\n${(items || []).map((i) => `  - ${i.qty > 1 ? `${i.qty} x ` : ''}${i.name}`
-          + `${i.amount ? ` — ₦${Number(i.amount).toLocaleString('en-NG')}` : ''}`).join('\n')}\n`
+          + `${i.amount ? `: ₦${Number(i.amount).toLocaleString('en-NG')}` : ''}`).join('\n')}\n`
         : '')
       + `${reason ? `\nWhy: ${reason}\n` : ''}`
       + `${blocksWork ? '\nWork can start as soon as this is paid.\n' : ''}`
@@ -1231,7 +1231,7 @@ const sendClientPriceAdjustmentEmail = async ({
     <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       They would like to add <strong style="color:${COLOR.text};">${naira}</strong> to this job.
       <strong style="color:${COLOR.text};">Nobody is travelling until you answer</strong>, and you
-      can say no — the original price stands if you do.
+      can say no. The original price stands if you do.
     </p>
 
     <div style="background:${COLOR.goldBg};border-radius:12px;padding:18px 20px;margin:0 0 22px;">
@@ -1274,7 +1274,7 @@ const sendClientPriceAdjustmentEmail = async ({
     </p>`;
 
   const html = emailShell({
-    preheader: `${first} has asked to add ${naira} to booking ${code} — your answer is needed`,
+    preheader: `${first} has asked to add ${naira} to booking ${code}. Your answer is needed`,
     bodyHtml,
   });
 
@@ -1287,7 +1287,7 @@ const sendClientPriceAdjustmentEmail = async ({
       + `${workerName || 'Your professional'} would like to add ${naira} to booking ${code}.\n\n`
       + `Their reason: ${reason}\n\n`
       + `${newTotal ? `Expected total if you accept: ${newTotal}\n\n` : ''}`
-      + `Nobody is travelling until you answer, and you can say no — the original price stands.\n\n`
+      + `Nobody is travelling until you answer, and you can say no. The original price stands.\n\n`
       + `${ceiling} is the most a professional can ever add, they can only ask once, and they cannot `
       + `set off until you agree.\n\n`
       + `${trackUrl ? `Accept or decline: ${trackUrl}\n\n` : ''}`
@@ -1324,7 +1324,7 @@ const sendClientRefundDecisionEmail = async ({
       ${esc(headline)}
     </h1>
     <p style="margin:0 0 20px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Thank you for telling us${kindLabel ? ` — you reported: <strong style="color:${COLOR.text};">${esc(kindLabel)}</strong>` : ''}.
+      Thank you for telling us${kindLabel ? `. You reported: <strong style="color:${COLOR.text};">${esc(kindLabel)}</strong>` : ''}.
       A person at EBUTECH has looked at your job and what was charged on it.
     </p>
 
@@ -1340,7 +1340,7 @@ const sendClientRefundDecisionEmail = async ({
       <p style="margin:0;font-size:14.5px;color:${COLOR.text};line-height:1.7;font-family:${FONT_STACK};">
         <strong>${naira}</strong> is being returned to the account you paid from. Bank transfers
         usually land within 3–5 working days. We will not ask you for your bank details to do
-        this — if anyone does, that is not us.
+        this. If anyone does, that is not us.
       </p>
     </div>` : ''}
 
@@ -1350,7 +1350,7 @@ const sendClientRefundDecisionEmail = async ({
       ${trackUrl ? `You can also <a href="${esc(trackUrl)}" style="color:${COLOR.gold};text-decoration:none;">open your booking</a>.` : ''}
     </p>`;
 
-  const html = emailShell({ preheader: `${headline} — booking ${code}`, bodyHtml });
+  const html = emailShell({ preheader: `${headline}, booking ${code}`, bodyHtml });
 
   await deliver({
     from: process.env.EMAIL_FROM,
@@ -1404,7 +1404,7 @@ const sendClientAdditionalChargeEmail = async ({
     </div>
 
     <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Your original payment and receipt are unchanged — this is a separate amount for the extra work only.
+      Your original payment and receipt are unchanged. This is a separate amount for the extra work only.
     </p>
 
     ${checkoutUrl ? `
@@ -1419,7 +1419,7 @@ const sendClientAdditionalChargeEmail = async ({
       <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Pay EBUTECH, never a worker</p>
       <p style="margin:0;font-size:13.5px;color:${COLOR.textSoft};line-height:1.65;font-family:${FONT_STACK};">
         This amount is collected by EBUTECH. If anyone asks you to transfer money to them directly,
-        that is not us — please report it.
+        that is not us. Please report it.
       </p>
     </div>
 
@@ -1430,7 +1430,7 @@ const sendClientAdditionalChargeEmail = async ({
     </p>`;
 
   const html = emailShell({
-    preheader: `Extra work on booking ${code} — ${naira}`,
+    preheader: `Extra work on booking ${code}: ${naira}`,
     bodyHtml,
   });
 
@@ -1444,7 +1444,7 @@ const sendClientAdditionalChargeEmail = async ({
       + `the original booking. EBUTECH has reviewed and approved it.\n\n`
       + `Extra work: ${serviceName || 'Additional work'}\nAmount: ${naira}\n`
       + `${note ? `Note: ${note}\n` : ''}`
-      + `\nYour original payment and receipt are unchanged — this is a separate amount for the extra work only.\n`
+      + `\nYour original payment and receipt are unchanged. This is a separate amount for the extra work only.\n`
       + `${checkoutUrl ? `\nPay here: ${checkoutUrl}\n` : ''}${manualPayText(manual)}`
       + `\nPAY EBUTECH, NEVER A WORKER. If anyone asks you to transfer money to them directly, that is not us.\n`
       + `\nDoes this not look right? Reply to this email or call ${SUPPORT_PHONE}.`,
@@ -1464,7 +1464,7 @@ const sendClientPaymentReceiptEmail = async ({ name, email, amount, trackUrl }) 
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: 'Payment received — thank you for choosing EBUTECH',
+    subject: 'Payment received, thank you for choosing EBUTECH',
     html: emailShell({ preheader: `Payment received: ${naira}`, bodyHtml }),
     text: `Thank you for choosing EBUTECH, ${name}.\n\nWe've received your payment of ${naira} and your job is complete.\n${trackUrl ? `\nRate your professional: ${trackUrl}` : ''}`,
   });
@@ -1692,7 +1692,7 @@ const sendWorkerPayoutEmail = async ({ name, email, amountUsd, status, portalUrl
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: isPaid ? `Payout sent: ${usd} — EBUTECH` : `Payout processing: ${usd} — EBUTECH`,
+    subject: isPaid ? `Payout sent: ${usd} | EBUTECH` : `Payout processing: ${usd} | EBUTECH`,
     html: emailShell({ preheader: `${eyebrow}: ${usd}`, bodyHtml }),
     text: `${headline}\n\nHello ${name || 'there'}, ${isPaid ? `we've sent ${usd} to your account.` : `a payout of ${usd} is being processed and will arrive within 2 business days.`}\n${portalUrl ? `\nView your earnings: ${portalUrl}` : ''}`,
   });
@@ -1725,7 +1725,7 @@ const sendPayoutAccountChangedEmail = async ({ name, email, bankName, last4, isC
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
-    subject: `Security: your payout account was ${verb} — EBUTECH`,
+    subject: `Security: your payout account was ${verb} | EBUTECH`,
     html: emailShell({ preheader: `Your EBUTECH payout account was ${verb}`, bodyHtml }),
     text: `Your payout account was ${verb}.\n\nHello ${name || 'there'}, the bank account EBUTECH sends your payouts to was just ${verb}: ${bankName || 'Bank'} ****${last4 || ''}.\n${when ? `\nFor your protection, payouts are paused until ${when} while this change settles.\n` : ''}\nIF THIS WAS NOT YOU, CONTACT EBUTECH IMMEDIATELY.\n\nEBUTECH will never ask you for your PIN.`,
   });
@@ -1767,7 +1767,7 @@ const sendClientBookingsList = async ({ email, bookings = [], trackUrl }) => {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
     ${trackUrl ? emailButton({ href: trackUrl, label: 'Track a booking' }) : ''}
     <p style="margin:18px 0 0;font-size:12.5px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      If you didn't request this, you can ignore this email — nothing has changed on your bookings.
+      If you didn't request this, you can ignore this email. Nothing has changed on your bookings.
     </p>`;
 
   await deliver({
@@ -1775,7 +1775,7 @@ const sendClientBookingsList = async ({ email, bookings = [], trackUrl }) => {
     to: email,
     subject: 'Your EBUTECH booking codes',
     html: emailShell({ preheader: `${bookings.length} booking${bookings.length === 1 ? '' : 's'} found`, bodyHtml }),
-    text: `Your EBUTECH bookings:\n\n${bookings.map((b) => `${b.code} — ${b.service || 'Service'} (${STAGE_WORDS[b.stage] || b.stage})`).join('\n')}\n\nTrack a booking: ${trackUrl || ''}\n\nIf you didn't request this, ignore this email.`,
+    text: `Your EBUTECH bookings:\n\n${bookings.map((b) => `${b.code}, ${b.service || 'Service'} (${STAGE_WORDS[b.stage] || b.stage})`).join('\n')}\n\nTrack a booking: ${trackUrl || ''}\n\nIf you didn't request this, ignore this email.`,
   });
   logger.info(`Bookings-list email sent to ${email} (${bookings.length} bookings)`);
 };
@@ -1798,7 +1798,7 @@ const sendWorkerEmailVerification = async ({ name, email, code, minutes = 15 }) 
       This code only unlocks the professional section of the app. You'll still sign in with your Worker Number and PIN.
     </p>
     <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Never share this code, your Worker Number, or your PIN with anyone — including anyone claiming to be from EBUTECH. If you didn't request this, ignore this email and tell us.
+      Never share this code, your Worker Number, or your PIN with anyone, including anyone claiming to be from EBUTECH. If you didn't request this, ignore this email and tell us.
     </p>`;
 
   await deliver({
@@ -1806,7 +1806,7 @@ const sendWorkerEmailVerification = async ({ name, email, code, minutes = 15 }) 
     to: email,
     subject: `${code} is your EBUTECH verification code`,
     html: emailShell({ preheader: `Your code is ${code}`, bodyHtml }),
-    text: `Hello ${name || 'there'},\n\nYour EBUTECH verification code is ${code}. It expires in ${minutes} minutes.\n\nThis code only unlocks the professional section of the app — you still sign in with your Worker Number and PIN.\n\nNever share this code, your Worker Number, or your PIN with anyone.`,
+    text: `Hello ${name || 'there'},\n\nYour EBUTECH verification code is ${code}. It expires in ${minutes} minutes.\n\nThis code only unlocks the professional section of the app. You still sign in with your Worker Number and PIN.\n\nNever share this code, your Worker Number, or your PIN with anyone.`,
   });
   logger.info(`Worker email verification sent to ${email}`);
 };
@@ -1826,7 +1826,7 @@ const sendClientPasswordResetCode = async ({ name, email, code, minutes = 15 }) 
       <p style="margin:0;font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
     </div>
     <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      If you didn't request this, you can safely ignore this email — your password will not change. Never share this code with anyone, including anyone claiming to be from EBUTECH.
+      If you didn't request this, you can safely ignore this email. Your password will not change. Never share this code with anyone, including anyone claiming to be from EBUTECH.
     </p>`;
 
   await deliver({
@@ -1834,7 +1834,7 @@ const sendClientPasswordResetCode = async ({ name, email, code, minutes = 15 }) 
     to: email,
     subject: `${code} is your EBUTECH password reset code`,
     html: emailShell({ preheader: `Your reset code is ${code}`, bodyHtml }),
-    text: `Hello ${name || 'there'},\n\nYour EBUTECH password reset code is ${code}. It expires in ${minutes} minutes.\n\nIf you didn't request this, ignore this email — your password will not change. Never share this code with anyone.`,
+    text: `Hello ${name || 'there'},\n\nYour EBUTECH password reset code is ${code}. It expires in ${minutes} minutes.\n\nIf you didn't request this, ignore this email. Your password will not change. Never share this code with anyone.`,
   });
   logger.info(`Client password-reset code sent to ${email}`);
 };
@@ -1869,7 +1869,7 @@ const sendClientWalletPinResetEmail = async ({ name, email, resetUrl, minutes = 
     to: email,
     subject: 'Change your EBUPAY payment PIN',
     html: emailShell({ preheader: 'Set a new EBUPAY PIN', bodyHtml }),
-    text: `Hello ${name || 'there'},\n\nSet a new EBUPAY payment PIN here:\n${resetUrl}\n\nThe link expires in ${minutes} minutes and works once. If you didn't ask for this, ignore this email — your current PIN keeps working. EBUTECH will never ask you for your PIN.`,
+    text: `Hello ${name || 'there'},\n\nSet a new EBUPAY payment PIN here:\n${resetUrl}\n\nThe link expires in ${minutes} minutes and works once. If you didn't ask for this, ignore this email. Your current PIN keeps working. EBUTECH will never ask you for your PIN.`,
   });
   logger.info(`EBUPAY PIN reset link sent to ${email}`);
 };
@@ -1882,7 +1882,7 @@ const sendClientWelcomeEmail = async ({ name, email }) => {
     <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Welcome</p>
     <h1 style="margin:0 0 16px;font-size:24px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Welcome to EBUTECH${name ? `, ${name}` : ''}</h1>
     <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
-      Your account is ready. You can now book verified electricians, plumbers, cleaners and other professionals — and track each one to your door.
+      Your account is ready. You can now book verified electricians, plumbers, cleaners and other professionals, and track each one to your door.
     </p>
     <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
       If you didn't create this account, please ignore this email or contact us.
@@ -1920,7 +1920,7 @@ const sendClientEmailVerification = async ({ name, email, code, link, minutes = 
     from: process.env.EMAIL_FROM,
     to: email,
     subject: `${code} is your EBUTECH verification code`,
-    html: emailShell({ preheader: `Confirm your email — your code is ${code}`, bodyHtml }),
+    html: emailShell({ preheader: `Confirm your email. Your code is ${code}`, bodyHtml }),
     text: `Hello ${name || 'there'},\n\nConfirm your EBUTECH email to start booking.\n\nYour verification code is ${code} (expires in ${minutes} minutes).${link ? `\n\nOr verify with this link:\n${link}` : ''}\n\nIf you didn't create an account, ignore this email. Never share this code.`,
   });
   logger.info(`Client email verification sent to ${email}`);

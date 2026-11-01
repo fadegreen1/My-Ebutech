@@ -56,7 +56,7 @@ async function verifyIdentity(args) {
     //     matchScore: result.ConfidenceValue,
     //   };
     // ─────────────────────────────────────────────────────────────────────
-    logger.warn(`Identity provider "${provider}" configured but verifyIdentity() call not yet implemented — marking pending_review.`);
+    logger.warn(`Identity provider "${provider}" configured but verifyIdentity() call not yet implemented, marking pending_review.`);
     return { status: 'pending_review', provider };
   } catch (err) {
     logger.error(`Identity verification (${provider}) failed: ${err.message}`);

@@ -311,7 +311,7 @@ exports.raiseRequest = async (req, res, next) => {
     if (!spec.stages.includes(stage)) {
       return next(new AppError(
         purpose === 'materials'
-          ? 'You can ask for materials once you have arrived and seen the place — that is the '
+          ? 'You can ask for materials once you have arrived and seen the place. That is the '
             + 'whole point of asking then rather than guessing beforehand.'
           : 'That kind of payment does not apply at this stage of the job.',
         409, 'wrong_stage',
@@ -323,7 +323,7 @@ exports.raiseRequest = async (req, res, next) => {
        they are double-billing. */
     if (openOfPurpose(job, purpose)) {
       return next(new AppError(
-        'You already have a request waiting on this job for that. The client has it — give them a '
+        'You already have a request waiting on this job for that. The client has it. Give them a '
         + 'moment, or cancel it and send a new one.',
         409, 'already_open',
       ));
@@ -345,7 +345,7 @@ exports.raiseRequest = async (req, res, next) => {
     const items = cleanItems(req.body && req.body.items);
     if (spec.needsItems && items.length === 0) {
       return next(new AppError(
-        'List what you need to buy — the client sees this list and it is what tells them what '
+        'List what you need to buy. The client sees this list and it is what tells them what '
         + 'they are paying for.',
         400, 'items_required',
       ));
@@ -443,7 +443,7 @@ exports.raiseRequest = async (req, res, next) => {
             + 'We will let you know.'
           : `That is more than EBUTECH's estimate for this job, so we will check it before asking `
             + 'the client. We will come back to you quickly.')
-        : 'Sent to the client. They pay EBUTECH directly — never collect cash or a transfer '
+        : 'Sent to the client. They pay EBUTECH directly. Never collect cash or a transfer '
           + 'yourself.',
       data: {
         ...requestView(saved),
@@ -575,7 +575,7 @@ exports.decideRequest = async (req, res, next) => {
     if (!approve) {
       request.status = 'rejected';
       await job.save();
-      logger.info(`Job ${job.trackingCode}: payment request ${request._id} REJECTED by ${req.admin.email}${note ? ` — ${note}` : ''}`);
+      logger.info(`Job ${job.trackingCode}: payment request ${request._id} REJECTED by ${req.admin.email}${note ? `, ${note}` : ''}`);
       /* The worker is told, always. A request that vanishes silently sends
          somebody back to ringing the client directly, which is the behaviour
          this whole flow exists to replace. */
@@ -721,7 +721,7 @@ async function settleRequest(reference, { channel, gatewayReference } = {}) {
      standing in a building unable to start until the money lands, so the push
      that says it has is the difference between waiting and working. */
   notifyWorker(request.raisedBy && request.raisedBy.id, {
-    title: request.blocksWork ? 'Materials paid — you can start' : 'Payment received',
+    title: request.blocksWork ? 'Materials paid. You can start' : 'Payment received',
     body: 'Open EBUTECH to see the job.',
     data: { type: 'payment_request_paid', jobId: String(job._id) },
   }).catch(() => {});

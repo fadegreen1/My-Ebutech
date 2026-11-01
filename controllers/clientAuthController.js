@@ -62,7 +62,7 @@ function issueEmailVerification(client, req) {
     notifyClientEvent('email_verification', { clientEmail: client.email, mail: { name: client.fullName, email: client.email, code, link, minutes: EMAIL_VERIFY_TTL_MIN } })
       .catch((e) => logger.warn(`Verification email failed: ${e.message}`));
   } else {
-    logger.warn(`Email not configured — verification code for ${client.email} is ${code} (dev only)`);
+    logger.warn(`Email not configured, verification code for ${client.email} is ${code} (dev only)`);
   }
 }
 
@@ -286,7 +286,7 @@ exports.requestOtp = async (req, res, next) => {
     // Without an SMS provider configured there is no way to receive the code,
     // so surface it in the server log for development only. Never in the body.
     if (!smsEnabled()) {
-      logger.warn(`SMS not configured — OTP for ${phone} is ${code} (dev only)`);
+      logger.warn(`SMS not configured. OTP for ${phone} is ${code} (dev only)`);
     }
 
     logger.info(`Client OTP requested for ${phone.slice(0, 6)}****`);
@@ -547,7 +547,7 @@ exports.forgotPassword = async (req, res, next) => {
           notifyClientEvent('password_reset', { clientEmail: email, mail: { name: client.fullName, email, code, minutes: PWD_RESET_TTL_MIN } })
             .catch((e) => logger.warn(`Reset email failed: ${e.message}`));
         } else {
-          logger.warn(`Email not configured — reset code for ${email} is ${code} (dev only)`);
+          logger.warn(`Email not configured, reset code for ${email} is ${code} (dev only)`);
         }
       }
     }
@@ -685,7 +685,7 @@ function verifyResultPage({ ok, title, message }) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>${title} — EBUTECH</title></head>
+<title>${title} | EBUTECH</title></head>
 <body style="margin:0;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   <div style="max-width:460px;margin:12vh auto;padding:0 20px;">
     <div style="background:#fff;border-radius:16px;padding:40px 32px;text-align:center;">

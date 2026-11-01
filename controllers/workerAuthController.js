@@ -191,7 +191,7 @@ exports.requestEmailVerification = async (req, res, next) => {
         name: worker.fullName, email: worker.email, code, minutes: EMAIL_OTP_TTL_MIN,
       }).catch((e) => logger.error(`Worker email verification send failed: ${e.message}`));
     } else {
-      logger.warn(`Email not configured — worker verification code for ${email} is ${code} (dev only)`);
+      logger.warn(`Email not configured, worker verification code for ${email} is ${code} (dev only)`);
     }
 
     logger.info(`Worker email verification code sent to ${worker.workerNumber || worker.fullName}`);
@@ -285,7 +285,7 @@ exports.setupPin = async (req, res, next) => {
          its own sends them looking for a fault that is not there. */
       return next(new AppError(
         'This setup link is no longer valid. If you asked for more than one, only the newest '
-        + 'email works — open that one. Otherwise request a new link.', 400,
+        + 'email works. Open that one. Otherwise request a new link.', 400,
       ));
     }
     if (!worker.isActive) {
@@ -374,7 +374,7 @@ exports.requestSetup = async (req, res, next) => {
       ));
     } else {
       logger.warn(
-        `Email is not configured — no setup link can reach ${worker.workerNumber}. `
+        `Email is not configured. No setup link can reach ${worker.workerNumber}. `
         + 'Set BREVO_API_KEY (or the SMTP vars) or no worker can ever set a PIN.',
       );
     }

@@ -274,7 +274,7 @@ async function debitLegacy({
 
     logger.info(
       `EBUPAY debit REFUSED (${reason}) ₦${koboToNaira(amountKobo)} `
-      + `wallet ${walletId} [${reference}] — reference released for a retry`,
+      + `wallet ${walletId} [${reference}], reference released for a retry`,
     );
     return { ok: false, entry, wallet: current, duplicate: false, reason };
   }
@@ -343,7 +343,7 @@ function assertSameMovement(existing, { walletId, clientId, amountKobo, kind, si
 async function duplicateCredit({ walletId, clientId, amountKobo, reference, kind }) {
   const existing = await WalletEntry.findOne({ reference });
   assertSameMovement(existing, { walletId, clientId, amountKobo, kind, sign: 1, reference });
-  logger.info(`Wallet: credit ${reference} already applied — ignoring replay`);
+  logger.info(`Wallet: credit ${reference} already applied, ignoring replay`);
   return { entry: existing, wallet: await Wallet.findById(walletId), duplicate: true };
 }
 
@@ -354,7 +354,7 @@ async function duplicateCredit({ walletId, clientId, amountKobo, reference, kind
 async function duplicateDebit({ walletId, clientId, amountKobo, reference, kind }) {
   const existing = await WalletEntry.findOne({ reference });
   assertSameMovement(existing, { walletId, clientId, amountKobo, kind, sign: -1, reference });
-  logger.info(`Wallet: debit ${reference} already attempted — not repeating`);
+  logger.info(`Wallet: debit ${reference} already attempted. Not repeating`);
   return {
     ok: Boolean(existing && existing.status === 'posted'),
     entry: existing,
@@ -514,7 +514,7 @@ async function reverse({ walletId, clientId, originalReference, note }) {
   if (original.status !== 'posted') {
     // Never moved, so there is nothing to give back. Saying so is the whole
     // point — silently "reversing" it would create money out of a failure.
-    logger.warn(`EBUPAY: refusing to reverse ${originalReference} — it never posted`);
+    logger.warn(`EBUPAY: refusing to reverse ${originalReference}. It never posted`);
     return { entry: original, wallet: await Wallet.findById(walletId), duplicate: false, skipped: true };
   }
   return credit({
@@ -527,7 +527,7 @@ async function reverse({ walletId, clientId, originalReference, note }) {
     source: 'reversal',
     jobCode: original.jobCode,
     channel: original.channel,
-    note: note || 'Payment could not be completed — returned to your balance',
+    note: note || 'Payment could not be completed, returned to your balance',
   });
 }
 
@@ -620,7 +620,7 @@ async function refund({
 
   logger.info(
     `EBUPAY refund ₦${koboToNaira(give)} against ${originalReference} `
-    + `by admin ${adminId}${result.duplicate ? ' (already refunded — ignored)' : ''}`,
+    + `by admin ${adminId}${result.duplicate ? ' (already refunded, ignored)' : ''}`,
   );
 
   return {

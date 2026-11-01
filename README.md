@@ -10,6 +10,10 @@ skilled services". A client books, a verified professional is assigned, the
 professional drives a job lifecycle to the client's door, the client pays
 EBUTECH, and the professional is paid out afterwards.
 
+**No em dashes in anything a person reads** (NEW-65): pages, admin, worker
+portal, emails, SMS, push and API messages. `scripts/check-no-em-dash.js`
+fails on one; comments are exempt.
+
 **Who owns a booking is one rule** (`utils/bookingScope.js`, NEW-64): the
 booking's `clientAccount`, or the account's verified email or verified phone,
 never an unverified one. The arrival code and cancel take the owning session or

@@ -124,7 +124,7 @@ async function sweepForWorker(worker, why = 'became available') {
     }
     if (open.length === SWEEP_LIMIT) {
       logger.warn(
-        `Candidate sweep hit its ${SWEEP_LIMIT}-booking limit — there are more open bookings `
+        `Candidate sweep hit its ${SWEEP_LIMIT}-booking limit. There are more open bookings `
         + 'than one sweep covers, and the oldest of them were not re-searched.',
       );
     }

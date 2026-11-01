@@ -47,7 +47,7 @@ function resolveKey() {
   }
   if (!process.env.APP_ENCRYPTION_KEY) {
     logger.warn(
-      'APP_ENCRYPTION_KEY not set — deriving the field-encryption key from JWT_SECRET. ' +
+      'APP_ENCRYPTION_KEY not set, deriving the field-encryption key from JWT_SECRET. ' +
       'Set a dedicated 64-hex-char APP_ENCRYPTION_KEY in production.'
     );
   }

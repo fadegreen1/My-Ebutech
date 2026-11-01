@@ -31,7 +31,7 @@ async function generateUniqueVerificationCode() {
     const existing = await Worker.findOne({ verificationCode: code }).select('_id');
     if (!existing) return code;
   }
-  throw new Error('Could not generate a unique verification code — please try again.');
+  throw new Error('Could not generate a unique verification code. Please try again.');
 }
 
 module.exports = { generateUniqueVerificationCode };

@@ -2922,7 +2922,7 @@
       out += '<div class="pay-acct">' +
         '<div class="group-title" style="margin:0 0 8px 0">Bank transfer to</div>' +
         '<div class="job-row"><span class="lbl">Bank</span>' +
-          '<span class="val">' + esc(v.bank || '—') + '</span></div>' +
+          '<span class="val">' + esc(v.bank || '-') + '</span></div>' +
         '<div class="job-row"><span class="lbl">Account</span>' +
           '<span class="val"><strong>' + esc(v.accountNumber) + '</strong>' +
           // Reading a ten-digit number off a screen into a banking app is how
@@ -6426,7 +6426,7 @@
        line is how the wrong transaction gets looked at. */
     h += '<div class="wal-rec-refs">' +
       '<span class="eyebrow is-sm">EBUTECH reference</span>' +
-      '<div class="wal-rec-ref">' + esc(e.reference || '—') +
+      '<div class="wal-rec-ref">' + esc(e.reference || '-') +
         (e.reference ? copyBtn(e.reference) : '') + '</div>';
     if (e.gatewayReference) {
       h += '<span class="eyebrow is-sm" style="display:block;margin-top:18px">Bank reference</span>' +

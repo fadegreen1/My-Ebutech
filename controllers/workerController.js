@@ -214,7 +214,7 @@ exports.sendWorkerLogin = async (req, res, next) => {
       status: 'success',
       message: emailEnabled()
         ? `Login link emailed to ${worker.email}.`
-        : 'Login provisioned. Email is not configured — copy the setup link below to the worker.',
+        : 'Login provisioned. Email is not configured, copy the setup link below to the worker.',
       data: payload,
     });
   } catch (err) {

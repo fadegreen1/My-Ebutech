@@ -40,7 +40,7 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 /** A wallet as the desk lists it: enough to recognise the person and the money. */
 const rowView = (client, w) => ({
   clientId: String(client._id),
-  name: client.fullName || client.name || '—',
+  name: client.fullName || client.name || '-',
   email: client.email || null,
   phone: client.phone || null,
   balance: wallet.koboToNaira((w && w.balanceKobo) || 0),

@@ -257,7 +257,7 @@ exports.resolveSelection = async ({ categoryId, serviceId, serviceIds }) => {
   if (wanted.length > cap) {
     throw new AppError(
       cap === 1
-        ? `${category.name} is booked one service at a time — each one is its own piece of work, `
+        ? `${category.name} is booked one service at a time, each one is its own piece of work, `
           + 'and a professional who does one of them often does not do the others. '
           + 'Please book them separately.'
         : `You can book up to ${cap} ${category.name} services in one request. `

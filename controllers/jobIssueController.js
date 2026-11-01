@@ -203,7 +203,7 @@ exports.raiseIssue = async (req, res, next) => {
     if (spec.stages && !spec.stages.includes(stage)) {
       return next(new AppError(
         kind === 'missed_service'
-          ? 'You can only report missed work once the job is finished — before that, put it in the '
+          ? 'You can only report missed work once the job is finished, before that, put it in the '
             + 'amount you enter at completion.'
           : 'That report does not apply at this stage of the job.',
         409, 'wrong_stage',
@@ -230,7 +230,7 @@ exports.raiseIssue = async (req, res, next) => {
       if (ageDays > MISSED_SERVICE_WINDOW_DAYS) {
         return next(new AppError(
           `This job finished more than ${MISSED_SERVICE_WINDOW_DAYS} days ago. Please contact `
-          + 'EBUTECH support — a client should not get a payment request for a job they consider '
+          + 'EBUTECH support. A client should not get a payment request for a job they consider '
           + 'long closed, so this one needs a person to look at it.',
           409, 'window_closed',
         ));
@@ -293,16 +293,16 @@ exports.raiseIssue = async (req, res, next) => {
        exists to prevent. The admin sees it on the booking. */
     logger.warn(
       `Job ${job.trackingCode}: ISSUE "${kind}" raised by ${req.worker.workerNumber}`
-      + (spec.money ? ` — ${raised.service.name}, ₦${raised.amount}, awaiting admin review` : '')
-      + (note ? ` — ${note.slice(0, 120)}` : ''),
+      + (spec.money ? `, ${raised.service.name}, ₦${raised.amount}, awaiting admin review` : '')
+      + (note ? `, ${note.slice(0, 120)}` : ''),
     );
 
     res.status(201).json({
       status: 'success',
       message: spec.money
-        ? 'Thanks — sent to EBUTECH for review. The client is not charged anything until we '
+        ? 'Thanks, sent to EBUTECH for review. The client is not charged anything until we '
           + 'approve it, and we will let you know either way.'
-        : 'Thanks — reported to EBUTECH. Somebody will look at this.',
+        : 'Thanks, reported to EBUTECH. Somebody will look at this.',
       data: issueView(raised),
     });
   } catch (err) {
@@ -344,7 +344,7 @@ exports.decideIssue = async (req, res, next) => {
       await job.save();
       logger.info(
         `Job ${job.trackingCode}: issue ${issue._id} (${issue.kind}) REJECTED by ${req.admin.email}`
-        + (note ? ` — ${note}` : ''),
+        + (note ? `, ${note}` : ''),
       );
       /* The WORKER is told, always, and with the reason if one was given. A
          request that vanishes silently is worse than one that is refused:
@@ -422,7 +422,7 @@ exports.decideIssue = async (req, res, next) => {
     await job.save();
 
     logger.info(
-      `Job ${job.trackingCode}: ADDITIONAL CHARGE approved by ${req.admin.email} — `
+      `Job ${job.trackingCode}: ADDITIONAL CHARGE approved by ${req.admin.email}, `
       + `${issue.service && issue.service.name}, ₦${issue.amount}, ref ${reference}`,
     );
 
@@ -511,7 +511,7 @@ async function settleAdditionalCharge(reference, { channel, gatewayReference } =
 
   notifyWorker(issue.raisedBy && issue.raisedBy.id, {
     title: 'Extra work paid',
-    body: 'Open EBUTECH — the client has paid the extra charge on a job.',
+    body: 'Open EBUTECH. The client has paid the extra charge on a job.',
     data: { type: 'issue_decided', jobId: String(job._id) },
   }).catch(() => {});
 

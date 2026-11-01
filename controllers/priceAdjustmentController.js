@@ -101,7 +101,7 @@ exports.propose = async (req, res, next) => {
       return next(new AppError(
         job.stage === 'requested'
           ? 'Accept the job first.'
-          : 'You have already set off on this job — the price agreed before you left stands. If '
+          : 'You have already set off on this job. The price agreed before you left stands. If '
             + 'the work turns out to be bigger than it looked, ask for the difference once you '
             + 'are there and can say what it is for.',
         409, 'wrong_stage',
@@ -126,7 +126,7 @@ exports.propose = async (req, res, next) => {
     if (amount > ADJUSTMENT_CAP_NGN) {
       return next(new AppError(
         `The most you can add is ${naira(ADJUSTMENT_CAP_NGN)}. If this job needs more than that, `
-        + 'it is a different job from the one EBUTECH priced — decline it and tell us why, and we '
+        + 'it is a different job from the one EBUTECH priced, decline it and tell us why, and we '
         + 'will reprice it properly.',
         400, 'over_cap',
       ));
@@ -153,7 +153,7 @@ exports.propose = async (req, res, next) => {
     await job.save();
 
     logger.info(
-      `Job ${job.trackingCode}: ${req.worker.workerNumber} proposed +${naira(amount)} — ${reason.slice(0, 100)}`,
+      `Job ${job.trackingCode}: ${req.worker.workerNumber} proposed +${naira(amount)}, ${reason.slice(0, 100)}`,
     );
 
     notifyClientEventInBackground('price_adjustment', {
@@ -180,7 +180,7 @@ exports.propose = async (req, res, next) => {
 
     res.status(201).json({
       status: 'success',
-      message: 'Sent to the client. Wait for them to accept before you set off — they are '
+      message: 'Sent to the client. Wait for them to accept before you set off. They are '
         + 'deciding on your reason, so nothing happens until they answer.',
       data: adjustmentView(job.priceAdjustment),
     });
@@ -233,7 +233,7 @@ exports.decide = async (req, res, next) => {
     notifyWorker(live.by && live.by.id, {
       title: accept ? 'Price agreed' : 'The client said no',
       body: accept
-        ? 'Open EBUTECH — you can set off.'
+        ? 'Open EBUTECH. You can set off.'
         : 'Open EBUTECH to see the job.',
       data: { type: 'price_adjustment_decided', jobId: String(job._id) },
     }).catch(() => {});
@@ -241,7 +241,7 @@ exports.decide = async (req, res, next) => {
     res.status(200).json({
       status: 'success',
       message: accept
-        ? 'Thank you — your professional can now set off.'
+        ? 'Thank you. Your professional can now set off.'
         : 'No problem. The original price stands, and your professional will let us know whether '
           + 'they can still take the job.',
       data: adjustmentView(job.priceAdjustment),
@@ -264,7 +264,7 @@ exports.decide = async (req, res, next) => {
 function blockedFromTravelling(job) {
   if (!pendingAdjustment(job)) return null;
   return new AppError(
-    'You asked the client about the price and they have not answered yet. Give them a moment — '
+    'You asked the client about the price and they have not answered yet. Give them a moment, '
     + 'they can see it on their booking, and we have sent it to them.',
     409, 'adjustment_pending',
   );

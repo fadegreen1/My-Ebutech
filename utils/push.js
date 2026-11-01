@@ -57,7 +57,7 @@ async function sendPush(tokens, { title, body, data } = {}) {
   const unique = [...new Set(list)];
 
   if (!pushEnabled()) {
-    logger.warn('Push disabled (PUSH_ENABLED=false) — skipping notification.');
+    logger.warn('Push disabled (PUSH_ENABLED=false), skipping notification.');
     return { sent: 0, invalid: [] };
   }
   if (unique.length === 0) return { sent: 0, invalid: [] };

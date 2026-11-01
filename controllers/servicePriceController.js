@@ -162,7 +162,7 @@ exports.deletePropertyType = async (req, res, next) => {
         status: 'success',
         data: { id: String(t._id), isActive: false, deactivated: true, pricedCells: used },
         message: `"${t.name}" has ${used} price${used === 1 ? '' : 's'} against it, so it has been `
-          + 'hidden from clients rather than deleted — bookings already taken refer to it.',
+          + 'hidden from clients rather than deleted, bookings already taken refer to it.',
       });
     }
     const t = await PropertyType.findByIdAndDelete(req.params.id);
@@ -311,7 +311,7 @@ async function writeCell({ serviceId, propertyTypeId, body, by }) {
   }
   if (!remote && !propertyTypeId) {
     throw new AppError(
-      `"${service.name}" happens in a building, so it needs a property type — "full building `
+      `"${service.name}" happens in a building, so it needs a property type, "full building `
       + 'wiring" in a home is not the same job as in a school.',
       422,
     );

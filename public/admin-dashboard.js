@@ -66,8 +66,8 @@ function applyRoleRestrictions() {
 // ═══════════════════════════════════════════════════════════════
 // UTILITY
 // ═══════════════════════════════════════════════════════════════
-const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-NG', { day:'numeric', month:'short', year:'numeric' }) : '—';
-const fmtTime = (d) => d ? new Date(d).toLocaleString('en-NG', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-NG', { day:'numeric', month:'short', year:'numeric' }) : '-';
+const fmtTime = (d) => d ? new Date(d).toLocaleString('en-NG', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '-';
 // Escape for safe interpolation into HTML — including quotes, so values placed
 // inside attributes (href, value, title) can't break out. For inline on* handlers
 // pass user/admin data as esc(JSON.stringify(value)) (see copyText / delete calls).
@@ -669,8 +669,8 @@ window.openRequestModal = async (id) => {
           ${bookedServices(r).length > 1 ? `
           <div class="detail-value" style="margin-bottom:6px;">${esc(r.serviceCategory?.name)}</div>
           <ol class="svc-scope">${bookedServices(r).map(n => `<li>${esc(n)}</li>`).join('')}</ol>
-          <div class="svc-scope-note">All ${bookedServices(r).length} are one visit by one professional — quote for the whole job.</div>`
-          : `<div class="detail-value">${esc(r.serviceCategory?.name)} › <strong>${esc(bookedServices(r)[0] || '—')}</strong></div>`}
+          <div class="svc-scope-note">All ${bookedServices(r).length} are one visit by one professional, quote for the whole job.</div>`
+          : `<div class="detail-value">${esc(r.serviceCategory?.name)} › <strong>${esc(bookedServices(r)[0] || '-')}</strong></div>`}
         </div>
         <div class="detail-item"><div class="detail-label">Email</div>
           <div class="detail-value" style="display:flex;align-items:center;gap:6px;">
@@ -690,18 +690,18 @@ window.openRequestModal = async (id) => {
         </div>
         <div class="detail-item"><div class="detail-label">State</div><div class="detail-value">${esc(r.state)}</div></div>
         <div class="detail-item"><div class="detail-label">Booked From</div><div class="detail-value">${segmentBadge(r.segment)}</div></div>
-        <div class="detail-item"><div class="detail-label">Property Type</div><div class="detail-value">${esc(r.propertyType || '—')}</div></div>
+        <div class="detail-item"><div class="detail-label">Property Type</div><div class="detail-value">${esc(r.propertyType || '-')}</div></div>
         ${r.estimate && r.estimate.typical ? `
         <div class="detail-item"><div class="detail-label">EBUTECH estimate</div>
-          <div class="detail-value" title="What the client was shown when they booked. Snapshotted — not today's price grid.">
+          <div class="detail-value" title="What the client was shown when they booked. Snapshotted. Not today's price grid.">
             <strong>${fmtNaira(r.estimate.typical)}</strong>
             <span style="color:var(--gray-light);font-size:12px;"> (${fmtNaira(r.estimate.min)}–${fmtNaira(r.estimate.max)})</span>
             ${r.estimate.basis === 'partial' ? '<span style="color:#92400e;font-size:12px;display:block;">part of this booking is priced on site</span>' : ''}
             ${r.estimate.excludesMaterials ? '<span style="color:#92400e;font-size:12px;display:block;">excludes materials</span>' : ''}
           </div>
         </div>` : ''}
-        <div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(r.address || (r.isRemote ? 'Remote — delivered online' : '—'))}</div></div>
-        <div class="detail-item"><div class="detail-label">Preferred Date</div><div class="detail-value">${r.preferredDate ? fmtDate(r.preferredDate) : '—'}</div></div>
+        <div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(r.address || (r.isRemote ? 'Remote, delivered online' : '-'))}</div></div>
+        <div class="detail-item"><div class="detail-label">Preferred Date</div><div class="detail-value">${r.preferredDate ? fmtDate(r.preferredDate) : '-'}</div></div>
         <div class="detail-item"><div class="detail-label">Submitted</div><div class="detail-value">${fmtTime(r.createdAt)}</div></div>
         <div class="detail-item"><div class="detail-label">Current Status</div><div class="detail-value">${badgeHtml(r.status)}</div></div>
         ${r.assignedWorker && r.assignedWorker.name
@@ -709,9 +709,9 @@ window.openRequestModal = async (id) => {
           : (r.technician ? `<div class="detail-item"><div class="detail-label">Assigned Technician (legacy)</div><div class="detail-value">${icon('hard-hat', 16)} ${esc(r.technician)}</div></div>` : '')}
         ${r.preferredWorker && r.preferredWorker.name
           ? `<div class="detail-item full"><div class="detail-label">Client requested</div><div class="detail-value" style="font-weight:700;color:#92400e;">${icon('star', 16)} ${esc(r.preferredWorker.name)}${r.preferredWorker.fromCode ? ` <span class="worker-code-pill">worked together on ${esc(r.preferredWorker.fromCode)}</span>` : ''}${
-              r.preferredWorker.honoured === true ? ' <span style="color:#166534;font-weight:700;">— assigned</span>'
-              : r.preferredWorker.honoured === false ? ' <span style="color:#9a3412;font-weight:700;">— someone else was assigned</span>'
-              : ' <span style="color:#6b7280;">— assign them if they are free</span>'
+              r.preferredWorker.honoured === true ? ' <span style="color:#166534;font-weight:700;">assigned</span>'
+              : r.preferredWorker.honoured === false ? ' <span style="color:#9a3412;font-weight:700;">someone else was assigned</span>'
+              : ' <span style="color:#6b7280;">assign them if they are free</span>'
             }</div></div>`
           : ''}
         ${r.jobPrice != null ? `<div class="detail-item"><div class="detail-label">Job Price</div><div class="detail-value" style="font-weight:700;color:#166534;">${fmtNaira(r.jobPrice)}</div></div>` : ''}
@@ -1058,7 +1058,7 @@ function payoutPill(w) {
     return `<span class="badge badge-published">Ready</span>`
       + `<div class="td-sub">${esc(p.bankName || '')} ••${esc(p.accountLast4)}</div>`;
   }
-  return '<span class="badge badge-draft">—</span>';
+  return '<span class="badge badge-draft">-</span>';
 }
 
 function renderWorkersTable() {
@@ -1070,7 +1070,7 @@ function renderWorkersTable() {
   const rows = state.workers.map(w => `
     <tr>
       <td><div class="td-name">${esc(w.fullName)}</div><div class="td-sub">${esc(w.email)}</div></td>
-      <td><span class="worker-loc-pill">${esc(w.state) || '—'}</span></td>
+      <td><span class="worker-loc-pill">${esc(w.state) || '-'}</span></td>
       <td>${esc(w.phone)}</td>
       <td>${esc(w.profession)}${(w.professions || []).length
         ? `<span class="prof-extra" title="Also: ${esc((w.professions || []).join(', '))}">+${(w.professions || []).length}</span>`
@@ -1205,7 +1205,7 @@ document.getElementById('saveWorkerBtn').addEventListener('click', async () => {
       toast('Worker updated', 'success');
     } else {
       const res = await api('POST', '/admin/workers', payload);
-      toast(`Worker added — code ${res.data.verificationCode}`, 'success', 5000);
+      toast(`Worker added, code ${res.data.verificationCode}`, 'success', 5000);
     }
     closeModal('workerModal');
     loadWorkers();
@@ -1232,7 +1232,7 @@ closeModalOn('workerModal', ['closeWorkerModal', 'closeWorkerModalFooter']);
 document.getElementById('printWorkersBtn').addEventListener('click', () => {
   const list = state.workers;
   const printArea = document.getElementById('workerPrintArea');
-  if (!list.length) { toast('No workers to print — adjust your filters.', 'error'); return; }
+  if (!list.length) { toast('No workers to print, adjust your filters.', 'error'); return; }
 
   const rows = list.map(w => `
     <tr>
@@ -1249,7 +1249,7 @@ document.getElementById('printWorkersBtn').addEventListener('click', () => {
 
   printArea.innerHTML = `
     <div style="padding:32px;font-family:Inter,Arial,sans-serif;">
-      <h1 style="font-size:20px;margin-bottom:4px;">EBUTECH — Worker Records</h1>
+      <h1 style="font-size:20px;margin-bottom:4px;">EBUTECH: Worker Records</h1>
       <p style="font-size:12px;color:#666;margin-bottom:20px;">Printed ${new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })} · ${list.length} worker(s)</p>
       <table style="width:100%;border-collapse:collapse;font-size:12px;">
         <thead>
@@ -1392,18 +1392,18 @@ async function initAssignWorkerPicker(r) {
             ? [w.profession].concat(w.professions || []).filter(Boolean)[shown]
             : w.profession;
           const mark = canDoIt(w) ? '✓ ' : '';
-          const extra = shown > 0 ? ` — client sees "${label}"` : '';
+          const extra = shown > 0 ? `, client sees "${label}"` : '';
           // Said in the option itself, because a <select> shows one line and an
           // admin picking from it cannot see a badge in a table behind it.
           const duty = w.isAvailable === false
             ? ` · OFF DUTY${w.availabilityChangedAt ? ' ' + sinceLabel(w.availabilityChangedAt) : ''}`
             : '';
-          const busy = onAJob(w) ? ' · ON A JOB — not yet arrived' : '';
+          const busy = onAJob(w) ? ' · ON A JOB. Not yet arrived' : '';
           // Says WHICH of the four is missing. "Not verified" on its own sends
           // an admin hunting through a record for the field, and they guess.
-          const gaps = unverified(w) ? ` · NOT SET UP — ${(w.verificationGaps || []).join('; ')}` : '';
+          const gaps = unverified(w) ? ` · NOT SET UP, ${(w.verificationGaps || []).join('; ')}` : '';
           const blocked = onAJob(w) || unverified(w);
-          return `<option value="${w._id}"${blocked ? ' disabled' : ''}>${mark}${esc(w.fullName)} — ${esc(w.profession)} (${esc(w.state)})${esc(extra)}${esc(duty)}${esc(busy)}${esc(gaps)}</option>`;
+          return `<option value="${w._id}"${blocked ? ' disabled' : ''}>${mark}${esc(w.fullName)}, ${esc(w.profession)} (${esc(w.state)})${esc(extra)}${esc(duty)}${esc(busy)}${esc(gaps)}</option>`;
         }).join('');
     } catch (err) {
       workerSelect.innerHTML = '<option value="">Failed to load workers</option>';
@@ -1422,7 +1422,7 @@ async function initAssignWorkerPicker(r) {
     if (spinner) spinner.style.display = 'inline-block';
     try {
       await api('POST', `/admin/inquiries/${r._id}/assign`, { workerId });
-      toast('Worker assigned — client and worker notified by email', 'success', 5000);
+      toast('Worker assigned, client and worker notified by email', 'success', 5000);
       openRequestModal(r._id); // re-render modal with the new assignment
       loadOverview();
       if (state.activeTab === 'requests') loadRequests();
@@ -1456,7 +1456,7 @@ function bookedServices(r) {
    glance; the full list is one click away in the modal. */
 function serviceCell(r) {
   const names = bookedServices(r);
-  if (!names.length) return '—';
+  if (!names.length) return '-';
   const first = esc(names[0]);
   if (names.length === 1) return first;
   return first + ' <span class="svc-more" title="' + esc(names.join(' · ')) + '">+'
@@ -1903,7 +1903,7 @@ function updateSvcDeliveryHint() {
     return;
   }
   if (sel.value === 'onsite') {
-    hint.textContent = 'On site: the full journey — On my way, I have arrived, then the arrival code.';
+    hint.textContent = 'On site: the full journey, On my way, I have arrived, then the arrival code.';
     return;
   }
   const cat = state.catalogue.find(c => c._id === document.getElementById('svcCategory').value);
@@ -2086,9 +2086,9 @@ async function generateReport() {
           <td>${esc(j.name)}</td>
           <td>${esc(j.phone)}</td>
           <td>${serviceCell(j)}</td>
-          <td>${esc(j.assignedWorker?.name || j.technician || '—')}</td>
+          <td>${esc(j.assignedWorker?.name || j.technician || '-')}</td>
           <td>${j.appointmentDate ? fmtDate(j.appointmentDate) : fmtDate(j.updatedAt)}</td>
-          <td style="font-weight:700;color:#16a34a;">${j.jobPrice != null ? fmtNaira(j.jobPrice) : '—'}</td>
+          <td style="font-weight:700;color:#16a34a;">${j.jobPrice != null ? fmtNaira(j.jobPrice) : '-'}</td>
         </tr>`).join('');
 
     const allRows = jobs.map((j, i) => `
@@ -2097,10 +2097,10 @@ async function generateReport() {
         <td>${esc(j.name)}</td>
         <td>${esc(j.phone)}</td>
         <td>${serviceCell(j)}</td>
-        <td>${esc(j.assignedWorker?.name || j.technician || '—')}</td>
+        <td>${esc(j.assignedWorker?.name || j.technician || '-')}</td>
         <td>${badgeHtml(j.status)}</td>
-        <td>${j.appointmentDate ? fmtDate(j.appointmentDate) : '—'}</td>
-        <td style="font-weight:600;">${j.jobPrice != null ? fmtNaira(j.jobPrice) : '—'}</td>
+        <td>${j.appointmentDate ? fmtDate(j.appointmentDate) : '-'}</td>
+        <td style="font-weight:600;">${j.jobPrice != null ? fmtNaira(j.jobPrice) : '-'}</td>
       </tr>`).join('');
 
     out.innerHTML = `
@@ -2109,7 +2109,7 @@ async function generateReport() {
         <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:24px;">
           <div>
             <h2 style="font-size:22px;font-weight:800;margin:0 0 4px;">EBUTECH Global Hub Innovation</h2>
-            <p style="color:var(--gray);font-size:13px;margin:0;">Monthly Service Report — <strong>${esc(period.label)}</strong></p>
+            <p style="color:var(--gray);font-size:13px;margin:0;">Monthly Service Report: <strong>${esc(period.label)}</strong></p>
             <p style="color:var(--gray);font-size:12px;margin:4px 0 0;">Generated: ${fmtTime(new Date())}</p>
           </div>
           <div style="text-align:right;">
@@ -2150,7 +2150,7 @@ async function generateReport() {
         ${completedRows ? `
         <!-- Completed Jobs (Revenue Table) -->
         <h3 style="font-size:15px;font-weight:700;margin:0 0 12px;padding-bottom:8px;border-bottom:2px solid var(--gold);display:flex;align-items:center;gap:8px;">
-          ${icon('circle-check', 18)} Completed Jobs — Proof of Work
+          ${icon('circle-check', 18)} Completed Jobs: Proof of Work
         </h3>
         <div style="overflow-x:auto;margin-bottom:28px;">
           <table class="data-table" style="min-width:640px;">
@@ -2223,7 +2223,7 @@ document.addEventListener('keydown', (e) => {
 // ═══════════════════════════════════════════════════════════════
 function populateSettings() {
   if (!state.admin) return;
-  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || '—'; };
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || '-'; };
   set('settingsName',  state.admin.name);
   set('settingsRole',  ROLE_LABEL[state.admin.role] || state.admin.role);
   set('settingsEmail', state.admin.email);
@@ -2467,7 +2467,7 @@ function renderProfessions() {
         <td><strong>${esc(p.name)}</strong></td>
         <td>${covers.length
           ? covers.map(n => `<span class="pf-chip">${esc(n)}</span>`).join(' ')
-          : '<span style="color:var(--gray-light);font-size:12.5px;">No category — never matched to a job</span>'}</td>
+          : '<span style="color:var(--gray-light);font-size:12.5px;">No category. Never matched to a job</span>'}</td>
         <td>${p.showOnApplication !== false
           ? '<span class="badge badge-success">Offered</span>'
           : '<span class="badge badge-muted">Hidden</span>'}</td>
@@ -2544,7 +2544,7 @@ async function deleteProfession(id) {
   openConfirm(
     'Delete this profession?',
     `“${p.name}” will stop being offered on the application form and in the pickers. `
-    + 'Workers who already hold it keep it — this does not change anyone\'s record. '
+    + 'Workers who already hold it keep it. This does not change anyone\'s record. '
     + 'If you only want to stop offering it, Edit and turn it off instead.',
     async () => {
       try {
@@ -2685,9 +2685,9 @@ function renderApplicationsTable() {
     return `
     <tr onclick="window.openApplicationModal('${a._id}')">
       <td><div class="td-name">${esc(name)}${repeat}</div><div class="td-sub">${esc(a.email)}</div></td>
-      <td><span class="app-ref">${esc(a.applicationRef || '—')}</span></td>
-      <td>${esc(prof || '—')}</td>
-      <td>${a.yearsOfExperience != null ? esc(a.yearsOfExperience) + ' yr' : '—'}</td>
+      <td><span class="app-ref">${esc(a.applicationRef || '-')}</span></td>
+      <td>${esc(prof || '-')}</td>
+      <td>${a.yearsOfExperience != null ? esc(a.yearsOfExperience) + ' yr' : '-'}</td>
       <td>${appBadge(a.status)}</td>
       <td>${fmtDate(a.createdAt)}</td>
     </tr>`;
@@ -2731,7 +2731,7 @@ window.openApplicationModal = async (id) => {
 };
 
 function di(label, value) {
-  return `<div class="detail-item"><div class="detail-label">${esc(label)}</div><div class="detail-value">${value == null || value === '' ? '—' : esc(String(value))}</div></div>`;
+  return `<div class="detail-item"><div class="detail-label">${esc(label)}</div><div class="detail-value">${value == null || value === '' ? '-' : esc(String(value))}</div></div>`;
 }
 function appDocLink(id, doc) {
   const base = `/api/admin/applications/${id}/documents/${doc._id}`;
@@ -2771,21 +2771,21 @@ function renderApplicationDetail(a) {
       <span class="detail-label" style="margin-left:auto;">Applied ${fmtTime(a.createdAt)}</span>
     </div>
 
-    ${a.priorApplications ? `<p class="app-flag">This email has ${a.priorApplications} earlier application${a.priorApplications === 1 ? '' : 's'} on file — likely the same person following up.</p>` : ''}
+    ${a.priorApplications ? `<p class="app-flag">This email has ${a.priorApplications} earlier application${a.priorApplications === 1 ? '' : 's'} on file, likely the same person following up.</p>` : ''}
 
     ${sect('Personal', grid([
-      di('Full name', name), di('Date of birth', a.dateOfBirth ? fmtDate(a.dateOfBirth) : '—'),
+      di('Full name', name), di('Date of birth', a.dateOfBirth ? fmtDate(a.dateOfBirth) : '-'),
       di('Gender', a.gender), di('Nationality', a.nationality),
       di('State of origin', a.stateOfOrigin), di('State of residence', a.stateOfResidence), di('LGA', a.lga),
       di('Phone', a.phone), di('Alt. phone', a.altPhone),
       di('Email', a.email), di('Expected income', a.expectedMonthlyIncome),
-      `<div class="detail-item full">${'' }<div class="detail-label">Residential address</div><div class="detail-value">${esc(a.residentialAddress || '—')}</div></div>`,
+      `<div class="detail-item full">${'' }<div class="detail-label">Residential address</div><div class="detail-value">${esc(a.residentialAddress || '-')}</div></div>`,
     ]))}
 
     ${sect('Professional', grid([
       di('Major profession', prof),
       di('Also does', (a.subProfessions || []).join(', ')),
-      di('Experience', a.yearsOfExperience != null ? a.yearsOfExperience + ' years' : '—'),
+      di('Experience', a.yearsOfExperience != null ? a.yearsOfExperience + ' years' : '-'),
       di('Employment status', a.employmentStatus), di('Availability', a.availability),
       di('Works weekends', a.canWorkWeekends), di('Owns tools', a.ownsTools),
       di('Worked with customers', a.workedWithCustomers), di('Willing to travel', a.willingToTravel),
@@ -2810,7 +2810,7 @@ function renderApplicationDetail(a) {
       + ((a.identity && a.identity.idNumberMasked)
         ? `<p class="app-note">The ID number is stored encrypted and is masked here by design.${
             a.identity.canReveal
-              ? ` <a href="/api/admin/applications/${a._id}/record?reveal=1" target="_blank" rel="noopener">Reveal it on the record</a> — every reveal is logged against this application.`
+              ? ` <a href="/api/admin/applications/${a._id}/record?reveal=1" target="_blank" rel="noopener">Reveal it on the record</a>, every reveal is logged against this application.`
               : ' A main administrator can reveal it on the record.'}</p>`
         : '')
       + (selfie ? `<div style="margin-top:12px;"><div class="detail-label" style="margin-bottom:6px;">Photograph</div><img class="app-selfie" src="/api/admin/applications/${a._id}/documents/${selfie._id}" alt="Photograph of the applicant"/></div>` : ''))}
@@ -2829,7 +2829,7 @@ function renderApplicationDetail(a) {
     ${(a.guarantor && (a.guarantor.fullName || a.guarantor.phone)) ? sect('Guarantor', grid([
       di('Name', a.guarantor.fullName), di('Relationship', a.guarantor.relationship),
       di('Phone', a.guarantor.phone), di('Occupation', a.guarantor.occupation),
-      `<div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(a.guarantor.residentialAddress || '—')}</div></div>`,
+      `<div class="detail-item full"><div class="detail-label">Address</div><div class="detail-value">${esc(a.guarantor.residentialAddress || '-')}</div></div>`,
     ])) : ''}
 
     ${(a.emergencyContact && a.emergencyContact.name) ? sect('Emergency contact', grid([
@@ -2872,7 +2872,7 @@ window.appSaveStatus = async () => {
   const status = document.getElementById('appStatusSelect').value;
   try {
     await api('PATCH', `/admin/applications/${currentAppId}/status`, { status });
-    toast('Status updated — applicant notified by email.', 'success');
+    toast('Status updated, applicant notified by email.', 'success');
     document.getElementById('applicationModal').classList.remove('open');
     loadApplications(); loadApplicationBadge();
   } catch (err) { toast(err.message, 'error'); }
@@ -2928,7 +2928,7 @@ window.appDelete = (id) => {
       toast('Test email sent.', 'success');
     } catch (err) {
       showAlert(alertEl, err.message, 'error');
-      toast('Test email failed — see details.', 'error');
+      toast('Test email failed. See details.', 'error');
     } finally {
       btn.disabled = false;
       txt.textContent = orig;
@@ -2989,7 +2989,7 @@ async function loadWallets() {
       <tbody>${rows.map((r) => `
         <tr>
           <td><strong>${esc(r.name)}</strong></td>
-          <td>${esc(r.email || '—')}</td>
+          <td>${esc(r.email || '-')}</td>
           <td><strong>${esc(money(r.balance))}</strong></td>
           <td>${esc(money(r.lifetimeFunded))}</td>
           <td>${esc(money(r.lifetimeSpent))}</td>
@@ -3643,7 +3643,7 @@ window.openWallet = async (clientId) => {
     const res = await api('GET', '/admin/wallets/' + encodeURIComponent(clientId));
     const { client, entries, reconciliation } = res.data;
     state.walletOpen = { clientId, client };
-    name.textContent = client.name + ' — EBUPAY';
+    name.textContent = client.name + ' · EBUPAY';
 
     /* THE RECONCILIATION LINE IS FIRST, and it is loud when it is wrong.
        Everything below it is only meaningful if the balance and the ledger
@@ -3651,7 +3651,7 @@ window.openWallet = async (clientId) => {
     const rec = reconciliation
       ? (reconciliation.agrees
         ? `<p style="font-size:12.5px;color:var(--gray-light);margin:0 0 14px;">
-             Balance ${esc(money(reconciliation.cached))} — the ledger agrees.
+             Balance ${esc(money(reconciliation.cached))}. The ledger agrees.
            </p>`
         : `<p style="font-size:13px;color:#EF4444;font-weight:700;margin:0 0 14px;">
              The balance says ${esc(money(reconciliation.cached))} and the ledger says
@@ -3677,7 +3677,7 @@ window.openWallet = async (clientId) => {
             <td>${esc(when(e.at))}</td>
             <td>${esc(KIND_LABEL_ADMIN[e.kind] || e.kind)}${e.jobCode ? '<br><span style="font-size:11px;color:var(--gray-light)">' + esc(e.jobCode) + '</span>' : ''}</td>
             <td><strong>${esc((e.amount < 0 ? '−' : '+') + money(Math.abs(e.amount)))}</strong></td>
-            <td>${e.balanceAfter == null ? '—' : esc(money(e.balanceAfter))}</td>
+            <td>${e.balanceAfter == null ? '-' : esc(money(e.balanceAfter))}</td>
             <td>${esc(e.status)}${e.failureReason ? '<br><span style="font-size:11px;color:var(--gray-light)">' + esc(e.failureReason) + '</span>' : ''}</td>
             <td style="font-size:11px;">${esc(e.reference)}${e.gatewayReference ? '<br><span style="color:var(--gray-light)">' + esc(e.gatewayReference) + '</span>' : ''}${e.reason ? '<br><span style="color:var(--gray-light)">' + esc(e.reason) + '</span>' : ''}${e.actorAdmin ? '<br><span style="color:var(--gray-light)">by ' + esc(e.actorAdmin) + '</span>' : ''}</td>
             <td>${refundable
@@ -4897,7 +4897,7 @@ document.addEventListener('keydown', (e) => {
 const pgState = { categories: [], categoryId: null, grid: null, loading: false, types: [] };
 
 function pgNaira(n) {
-  return n || n === 0 ? '₦' + Number(n).toLocaleString('en-NG') : '—';
+  return n || n === 0 ? '₦' + Number(n).toLocaleString('en-NG') : '-';
 }
 
 async function initPrices() {
@@ -4984,12 +4984,12 @@ function pgRenderGrid() {
     <div class="pg-meta">
       <strong>${esc(g.category.name)}</strong>
       <span>${g.coverage.priced} of ${g.coverage.total} cells priced</span>
-      ${g.category.remote ? '<span class="pg-rem">Remote — no building, one price each</span>' : ''}
+      ${g.category.remote ? '<span class="pg-rem">Remote. No building, one price each</span>' : ''}
     </div>
     <div class="table-scroll"><table class="data-table pg-table">
       <thead>${header}</thead><tbody>${rows}</tbody>
     </table></div>
-    <p class="pg-lead">Type a low and a high figure and tab out — it saves on its own.
+    <p class="pg-lead">Type a low and a high figure and tab out. It saves on its own.
       Empty both to clear a cell. The typical price is the midpoint unless you set one.</p>`;
 
   host.querySelectorAll('[data-cell]').forEach((el) => {
@@ -5121,7 +5121,7 @@ async function pgLoadTypes() {
 async function pgImport() {
   if (!isMainAdmin()) { toast('Only a main admin can change prices', 'error'); return; }
   const text = window.prompt(
-    'Paste rows — one per line, tab or comma separated:\n\n'
+    'Paste rows, one per line, tab or comma separated:\n\n'
     + 'Service, Property type, low, high, typical (optional), note (optional)\n\n'
     + 'Changing sockets, Home / House, 8000, 15000\n'
     + 'Full building wiring, School, 600000, 1200000, 850000\n\n'
@@ -5243,12 +5243,12 @@ function moneyOnJobHtml(r) {
       </div>
       <div class="amr-meta">
         ${adj.status === 'proposed' ? reqPill('awaiting_payment') : reqPill(adj.status === 'accepted' ? 'paid' : 'rejected')}
-        <span>${adj.status === 'proposed' ? 'the client has not answered — nobody is travelling'
+        <span>${adj.status === 'proposed' ? 'the client has not answered, nobody is travelling'
           : adj.status === 'accepted' ? 'the client agreed' : 'the client said no'}</span>
       </div>
       ${adj.reason ? `<p class="amr-why"><strong>Why:</strong> ${esc(adj.reason)}</p>` : ''}
       <p class="amr-hint">Capped at ${fmtNaira(adj.cap || 10000)}, once per job. There is nothing
-        for you to do here — the client decides.</p>
+        for you to do here. The client decides.</p>
     </div>` : '';
 
   return `
@@ -5286,7 +5286,7 @@ function clientReportsHtml(r) {
       ${c.decision && c.decision.note
         ? `<p class="amr-why"><strong>Answered:</strong> ${esc(c.decision.note)}</p>` : ''}
       ${c.decision && c.decision.outcome === 'refund' ? `
-        <p class="amr-why"><strong>Refund agreed:</strong> ${fmtNaira(c.decision.refundAmount)} —
+        <p class="amr-why"><strong>Refund agreed:</strong> ${fmtNaira(c.decision.refundAmount)}, 
           ${c.decision.refundSent
             ? `sent ${c.decision.refundSentAt ? fmtTime(c.decision.refundSentAt) : ''}`
             : '<span style="color:#9a3412;font-weight:700;">NOT SENT YET</span>'}</p>
@@ -5297,23 +5297,23 @@ function clientReportsHtml(r) {
           <button class="btn btn-primary btn-sm" onclick="markRefundSent('${esc(r._id)}','${esc(c.id)}')">
             I have sent it</button>
         </div>
-        <p class="amr-hint">Make the transfer in Paystack first. Nothing here moves money —
+        <p class="amr-hint">Make the transfer in Paystack first. Nothing here moves money, 
           this only records that it has gone.</p>` : ''}` : ''}
       ${c.status === 'open' ? `
         <div class="amr-act">
           <select class="form-input amr-out" id="repOut-${esc(c.id)}" aria-label="Outcome">
-            <option value="upheld">They were right — sorted out</option>
-            <option value="refund">They were right — refund owed</option>
+            <option value="upheld">They were right, sorted out</option>
+            <option value="refund">They were right, refund owed</option>
             <option value="declined">No change needed</option>
           </select>
           <input class="form-input amr-amt-in" id="repRefund-${esc(c.id)}" inputmode="numeric"
                  value="${c.amount || ''}" placeholder="Refund ₦" aria-label="Refund amount" />
           <input class="form-input amr-note-in" id="repNote-${esc(c.id)}"
-                 placeholder="What you found — the client reads this" aria-label="Your answer" />
+                 placeholder="What you found. The client reads this" aria-label="Your answer" />
           <button class="btn btn-primary btn-sm" onclick="decideReport('${esc(r._id)}','${esc(c.id)}')">Answer</button>
         </div>
         <p class="amr-hint">The client is emailed your note, so write it for them. A decision with
-          no explanation is worse than no answer. Refunds are never automatic — choosing "refund
+          no explanation is worse than no answer. Refunds are never automatic, choosing "refund
           owed" records it and tells them; you still make the transfer by hand.</p>` : ''}
     </div>`).join('');
 
@@ -5330,7 +5330,7 @@ async function decideRequest(inquiryId, requestId, approve) {
     await api('POST', `/admin/inquiries/${inquiryId}/payment-requests/${requestId}/decide`, {
       approve, amount: approve ? amt.replace(/[^\d]/g, '') : undefined, note,
     });
-    toast(approve ? 'Approved — the client has been asked' : 'Refused — the worker has been told');
+    toast(approve ? 'Approved. The client has been asked' : 'Refused. The worker has been told');
     openRequestModal(inquiryId);
   } catch (err) {
     toast(err.message || 'Could not record that', 'error');
@@ -5343,7 +5343,7 @@ async function decideReport(inquiryId, reportId) {
   const note = (document.getElementById('repNote-' + reportId) || {}).value || '';
   const refund = (document.getElementById('repRefund-' + reportId) || {}).value || '';
   if (note.trim().length < 5) {
-    toast('Say what you found — the client reads this', 'error');
+    toast('Say what you found. The client reads this', 'error');
     return;
   }
   try {

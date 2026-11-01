@@ -113,7 +113,7 @@ const POLICY = Object.freeze({
     push: 'payment_confirmed',
     pref: 'payments',
     once: true,
-    why: 'Proof of payment. `once` because a payment is confirmed once — and '
+    why: 'Proof of payment. `once` because a payment is confirmed once, and '
        + 'because Paystack redelivers webhooks, which is a real way to send a '
        + 'second receipt for one payment.',
   },
@@ -156,7 +156,7 @@ const POLICY = Object.freeze({
     why: 'Money owed on a job in progress, raised by the worker standing in the '
        + "building. Under `payments` rather than `jobUpdates` because somebody "
        + 'who muted job updates has not agreed to stop being told what they '
-       + 'owe. The email has to carry the ITEMISED list — that list is what '
+       + 'owe. The email has to carry the ITEMISED list. That list is what '
        + 'makes an honest request obviously honest, and it is the difference '
        + 'between this and the phone call asking for a transfer that rule 3 '
        + 'exists to stamp out.',
@@ -171,7 +171,7 @@ const POLICY = Object.freeze({
        + 'for work not done, or similar. Always emailed: this is a money '
        + 'decision somebody may need to forward or keep, and a push that '
        + 'disappears off a lock screen is not a record. Refunds themselves are '
-       + 'MANUAL — this message says what was decided, never that money has '
+       + 'MANUAL. This message says what was decided, never that money has '
        + 'moved on its own.',
   },
   rating_request: {
@@ -294,7 +294,7 @@ async function notifyClientEvent(event, opts = {}) {
       /* THE TABLE IS THE GATE, so an event missing from it sends nothing — and
          says so loudly, because the alternative (sending anyway) is how the
          table stops being the gate one commit at a time. */
-      logger.error(`clientNotify: no policy for event "${event}" — nothing sent. Add it to POLICY.`);
+      logger.error(`clientNotify: no policy for event "${event}". Nothing sent. Add it to POLICY.`);
       out.reason = 'unknown_event';
       return out;
     }
@@ -340,7 +340,7 @@ async function notifyClientEvent(event, opts = {}) {
     if (!policy.exempt) {
       const prefs = await prefsFor({ clientEmail, clientPhone });
       if (mutedBy(prefs, policy.pref)) {
-        logger.info(`clientNotify: "${event}" suppressed — client muted ${policy.pref}.`);
+        logger.info(`clientNotify: "${event}" suppressed, client muted ${policy.pref}.`);
         out.reason = 'muted';
         return out;
       }
@@ -376,7 +376,7 @@ async function notifyClientEvent(event, opts = {}) {
         if (count >= MAX_EMAILS_PER_BOOKING) {
           logger.warn(
             `EMAIL CEILING HIT on ${booking.trackingCode}: ${count} already sent, refusing `
-            + `"${event}". This is a backstop — a booking should send five. Something upstream `
+            + `"${event}". This is a backstop. A booking should send five. Something upstream `
             + 'is retrying.',
           );
           out.reason = 'cap_reached';

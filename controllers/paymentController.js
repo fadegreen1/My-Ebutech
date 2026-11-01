@@ -234,7 +234,7 @@ exports.getReceipt = async (req, res, next) => {
 
     const p = job.payment || {};
     if (p.status !== 'paid') {
-      return next(new AppError('No receipt yet — this job has not been paid.', 409));
+      return next(new AppError('No receipt yet. This job has not been paid.', 409));
     }
 
     res.status(200).json({
@@ -532,7 +532,7 @@ async function routeChargeSuccess(data, { req = null } = {}) {
   // being wrong costs EBUTECH real money. Only a shortfall is refused.
   if (due > 0 && amountKobo < due) {
     logger.error(
-      `Webhook: UNDERPAYMENT on ${job.trackingCode} — invoiced ₦${due / 100}, `
+      `Webhook: UNDERPAYMENT on ${job.trackingCode}, invoiced ₦${due / 100}, `
       + `received ₦${Math.round(amountKobo / 100)} (ref ${reference}). Left unpaid; held for review.`,
     );
     await holdForReview(data, { ...forJob, code: 'UNDERPAID', reason: `Short payment for ${job.trackingCode}` });
@@ -703,7 +703,7 @@ async function settleJobAsPaid(job, { channel, gatewayReference, req } = {}) {
   }
   notifyBooking(job, {
     title: 'EBUTECH',
-    body: 'Payment confirmed — thank you. Tap to rate your professional.',
+    body: 'Payment confirmed, thank you. Tap to rate your professional.',
     data: { type: 'payment_confirmed', code: job.trackingCode },
   }).catch(() => {});
 

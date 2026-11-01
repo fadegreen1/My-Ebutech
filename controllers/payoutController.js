@@ -145,7 +145,7 @@ exports.runPayouts = async (req, res, next) => {
        * this check and the worker's own screen can never disagree. */
       const blocked = payoutBlockReason(r.worker);
       if (blocked) {
-        logger.warn(`Payout run: skipping ${r.worker.workerNumber} — ${blocked}. `
+        logger.warn(`Payout run: skipping ${r.worker.workerNumber}, ${blocked}. `
           + 'Their jobs stay unsettled and will be picked up by the next run.');
         skipped.push({ workerNumber: r.worker.workerNumber, name: r.worker.fullName, reason: blocked });
         continue;
@@ -190,7 +190,7 @@ exports.runPayouts = async (req, res, next) => {
       const claimed = await ContactInquiry.find({ 'earnings.settledPayoutId': payoutId });
       if (!claimed.length) {
         logger.warn(`Payout run: every job for ${r.worker.workerNumber} was already `
-          + 'claimed by a concurrent run — skipping, nothing paid twice.');
+          + 'claimed by a concurrent run, skipping, nothing paid twice.');
         continue;
       }
       if (claimed.length !== wanted.length) {
@@ -231,7 +231,7 @@ exports.runPayouts = async (req, res, next) => {
           { 'earnings.settledPayoutId': payoutId },
           { $set: { 'earnings.settledPayoutId': null, 'earnings.settledAt': null } },
         ).catch((e) => logger.error(
-          `PAYOUT STRANDED: could not release jobs claimed by ${payoutId} — ${e.message}. `
+          `PAYOUT STRANDED: could not release jobs claimed by ${payoutId}, ${e.message}. `
           + 'These jobs need manual reconciliation.'));
         throw err;
       }
@@ -265,7 +265,7 @@ exports.runPayouts = async (req, res, next) => {
     res.status(201).json({
       status: 'success',
       message: `Created ${created.length} payout(s).`
-        + (skipped.length ? ` ${skipped.length} worker(s) skipped — see below.` : ''),
+        + (skipped.length ? ` ${skipped.length} worker(s) skipped. See below.` : ''),
       data: {
         count: created.length,
         payoutUsdTotal: Math.round(created.reduce((s, p) => s + p.payoutUsd, 0) * 100) / 100,

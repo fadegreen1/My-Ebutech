@@ -372,7 +372,7 @@ exports.submitApplication = async (req, res, next) => {
     const professionLabel = application.otherProfession && application.profession === 'Other'
       ? application.otherProfession : application.profession;
 
-    logger.info(`New professional application #${application._id} — ${application.fullName} (${application.email}) — ${professionLabel}`);
+    logger.info(`New professional application #${application._id}, ${application.fullName} (${application.email}), ${professionLabel}`);
 
     // Fire-and-forget emails
     if (emailEnabled()) {
@@ -819,7 +819,7 @@ exports.getApplicationRecord = async (req, res, next) => {
     const docs = (a.documents || []);
     const photo = await photoDataUri(docs.find((d) => d.category === 'selfie'));
     const fullName = [a.firstName, a.middleName, a.lastName].filter(Boolean).join(' ') || 'Applicant';
-    const profession = (a.profession === 'Other' && a.otherProfession) ? a.otherProfession : (a.profession || '—');
+    const profession = (a.profession === 'Other' && a.otherProfession) ? a.otherProfession : (a.profession || '-');
 
     /* Rows render only when they hold something. A printed record padded with
        twenty em-dashes reads as a form someone failed to fill in; leaving the
@@ -827,13 +827,13 @@ exports.getApplicationRecord = async (req, res, next) => {
     const kv = (rows) => rows
       .filter(([, v]) => v !== null && v !== undefined && v !== '')
       .map(([k, v, isHtml]) => `<tr><td class="k">${escHtml(k)}</td><td class="v">${isHtml ? v : escHtml(v)}</td></tr>`)
-      .join('') || '<tr><td class="k">—</td><td class="v">Not provided</td></tr>';
+      .join('') || '<tr><td class="k">-</td><td class="v">Not provided</td></tr>';
 
     const refs = (a.references || []).flatMap((r, i) => [
-      [`Reference ${i + 1} — name`, r.name],
-      [`Reference ${i + 1} — phone`, r.phone],
-      [`Reference ${i + 1} — relationship`, r.relationship],
-      [`Reference ${i + 1} — occupation`, r.occupation],
+      [`Reference ${i + 1}: name`, r.name],
+      [`Reference ${i + 1}: phone`, r.phone],
+      [`Reference ${i + 1}: relationship`, r.relationship],
+      [`Reference ${i + 1}: occupation`, r.occupation],
     ]).filter(([, v]) => v);
 
     const g = a.guarantor || {};
@@ -871,7 +871,7 @@ exports.getApplicationRecord = async (req, res, next) => {
       kv,
       fullName,
       profession,
-      initials: [a.firstName, a.lastName].filter(Boolean).map((s) => s[0]).join('').toUpperCase() || '—',
+      initials: [a.firstName, a.lastName].filter(Boolean).map((s) => s[0]).join('').toUpperCase() || '-',
       photo,
       dob: fmtDate(a.dateOfBirth),
       age: ageFrom(a.dateOfBirth),
@@ -890,7 +890,7 @@ exports.getApplicationRecord = async (req, res, next) => {
       history,
       docs: docs.map((d) => ({
         label: DOC_LABELS[d.category] || d.category,
-        name: d.originalName || '—',
+        name: d.originalName || '-',
         at: fmtDate(d.uploadedAt),
       })),
       recordUrl: `/api/admin/applications/${a._id}/record`,

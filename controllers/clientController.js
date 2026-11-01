@@ -95,7 +95,7 @@ exports.myBookings = async (req, res, next) => {
           .select('photoUrl rating jobsCompleted').lean();
         rows.forEach((w) => faces.set(String(w._id), w));
       } catch (err) {
-        logger.warn(`Booking list: worker faces unavailable — ${err.message}`);
+        logger.warn(`Booking list: worker faces unavailable, ${err.message}`);
       }
     }
 

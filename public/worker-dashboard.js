@@ -2218,7 +2218,7 @@
       '</div>';
       h += '<button class="btn btn-primary btn-block" data-payout-open>Add your bank account</button>';
       h += '<p class="hint" style="text-align:center;margin-top:14px">' +
-        'You can keep working before this is set up &mdash; your earnings are already counting. ' +
+        'You can keep working before this is set up. Your earnings are already counting. ' +
         'They just cannot be sent until we know where to send them.</p>';
       return h;
     }
@@ -2247,7 +2247,7 @@
         '<span class="notice-icon">' + icon('i-shield') + '</span>' +
         '<span class="notice-text">Payouts are paused until <strong>' + esc(fmtDateTime(p.holdUntil)) + '</strong> ' +
           'because these details changed recently. This protects you if someone else ever gets into your account. ' +
-          'Nothing is lost &mdash; your earnings are still counting.</span>' +
+          'Nothing is lost. Your earnings are still counting.</span>' +
       '</div>';
     }
     if (p.status === 'pending_review') {
@@ -2535,7 +2535,7 @@
             return '<div class="payf-item">' +
               '<span class="payf-item-q">' + esc(String(i.qty || 1)) + '×</span>' +
               '<span class="payf-item-n">' + esc(i.name) + '</span>' +
-              '<span class="payf-item-a">' + (Number(i.amount) > 0 ? naira(i.amount) : '—') + '</span>' +
+              '<span class="payf-item-a">' + (Number(i.amount) > 0 ? naira(i.amount) : '-') + '</span>' +
               '<button class="payf-item-x" data-pay-item-del="' + n + '" ' +
                 'aria-label="Remove ' + esc(i.name) + '">' + icon('i-close') + '</button>' +
             '</div>';

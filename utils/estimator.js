@@ -198,7 +198,7 @@ function estimateSentence(est) {
     ? ' Some of what you selected is priced on site.'
     : '';
   const materials = est.excludesMaterials
-    ? ' Materials and equipment are not included — the professional will confirm those once they have seen the place.'
+    ? ' Materials and equipment are not included. The professional will confirm those once they have seen the place.'
     : '';
   return `${head}${where}. This is EBUTECH's estimate, not a final bill: the exact figure is `
     + `agreed with you in person before work starts.${partial}${materials}`;

@@ -126,7 +126,7 @@ exports.uploadApplicationFiles = (req, res, next) => {
     if (err) {
       if (err instanceof multer.MulterError) {
         const messages = {
-          LIMIT_FILE_SIZE: 'Each file must be smaller than 6MB. Photos are compressed automatically — a PDF this large usually needs re-saving.',
+          LIMIT_FILE_SIZE: 'Each file must be smaller than 6MB. Photos are compressed automatically. A PDF this large usually needs re-saving.',
           LIMIT_FILE_COUNT: 'Too many files uploaded.',
           LIMIT_UNEXPECTED_FILE: 'Unexpected file field in the upload.',
         };

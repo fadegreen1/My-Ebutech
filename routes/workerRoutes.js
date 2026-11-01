@@ -176,7 +176,7 @@ const paymentRequestLimiter = rateLimit({
   max: 10,
   message: {
     status: 'fail',
-    message: 'Too many payment requests. Please contact EBUTECH support — we will sort this out '
+    message: 'Too many payment requests. Please contact EBUTECH support. We will sort this out '
       + 'with you rather than over the client.',
   },
   standardHeaders: true,

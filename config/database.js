@@ -54,7 +54,7 @@ function validateMongoUri(uri, label) {
   if (!uri) return { ok: false };
 
   if (!/^mongodb(\+srv)?:\/\//.test(uri)) {
-    logger.error(`${label} does not start with mongodb:// or mongodb+srv:// — check for typos or stray whitespace.`);
+    logger.error(`${label} does not start with mongodb:// or mongodb+srv://. Check for typos or stray whitespace.`);
     return { ok: false };
   }
 
@@ -138,7 +138,7 @@ function isSrvDnsFailure(err) {
  */
 const connectDB = async () => {
   if (isConnecting || mongoose.connection.readyState === 1) {
-    logger.warn('connectDB() called while a connection was already active or in progress — ignoring duplicate call.');
+    logger.warn('connectDB() called while a connection was already active or in progress, ignoring duplicate call.');
     return mongoose; // same shape as the success path below (caller can do result.connection.host)
   }
 
@@ -172,7 +172,7 @@ const connectDB = async () => {
     if (isSrvDnsFailure(err)) {
       logger.error(
         'This matches the carrier-DNS failure mode (SRV lookups blocked on the current network). ' +
-        'Set MONGO_URI_STANDARD in .env to a non-SRV Atlas connection string as a fallback — ' +
+        'Set MONGO_URI_STANDARD in .env to a non-SRV Atlas connection string as a fallback, ' +
         'get it from Atlas → Connect → Drivers → "Standard connection string".'
       );
     }

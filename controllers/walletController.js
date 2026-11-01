@@ -467,7 +467,7 @@ exports.createFundingAccount = async (req, res, next) => {
     if (!email) {
       return res.status(400).json({
         status: 'fail',
-        message: 'Add an email to your account first — your funding account is created against it.',
+        message: 'Add an email to your account first. Your funding account is created against it.',
       });
     }
     const [local, domain] = email.split('@');
@@ -514,7 +514,7 @@ exports.createFundingAccount = async (req, res, next) => {
         'payment.bankAccount.accountNumber': accountNumber,
       }).select('_id');
       if (clash) {
-        throw new Error(`account ${accountNumber} already belongs to a job — transfers would be ambiguous`);
+        throw new Error(`account ${accountNumber} already belongs to a job, transfers would be ambiguous`);
       }
 
       await Wallet.updateOne({ _id: w._id }, {
@@ -534,7 +534,7 @@ exports.createFundingAccount = async (req, res, next) => {
          business is not enabled for dedicated accounts" is EBUTECH's to fix
          with Paystack, and "customer not found" is a bug in this code. */
       logger.warn(
-        `EBUPAY: no dedicated account for client ${req.client._id} — `
+        `EBUPAY: no dedicated account for client ${req.client._id}, `
         + `${e.paystackMessage || e.message}${e.status ? ` (HTTP ${e.status})` : ''}. `
         + 'Card top-up still works.',
       );
@@ -585,7 +585,7 @@ exports.startTopUp = async (req, res, next) => {
     if (!email) {
       return res.status(400).json({
         status: 'fail',
-        message: 'Add an email to your account first — your receipt is sent to it.',
+        message: 'Add an email to your account first. Your receipt is sent to it.',
       });
     }
 
@@ -704,7 +704,7 @@ exports.forgotPin = async (req, res, next) => {
         mail: { name: req.client.fullName, email, resetUrl, minutes: expiresInMinutes },
       });
     } else {
-      logger.warn('Email is not configured — no EBUPAY PIN reset link can be sent.');
+      logger.warn('Email is not configured. No EBUPAY PIN reset link can be sent.');
     }
 
     logger.info(`EBUPAY PIN reset requested for client ${req.client._id}`);
@@ -794,7 +794,7 @@ exports.payJob = async (req, res, next) => {
     if (!w.pinSetAt) {
       return res.status(428).json({
         status: 'fail', code: 'PIN_REQUIRED',
-        message: 'Create a payment PIN first — Account, then Settings, then Payment settings.',
+        message: 'Create a payment PIN first. Account, then Settings, then Payment settings.',
       });
     }
     /* 403 FOR A WRONG PIN, NEVER 401, and this is not pedantry about status
@@ -874,12 +874,12 @@ exports.payJob = async (req, res, next) => {
       /* 7. THE MONEY MOVED AND THE JOB DID NOT (failsafe 4). Give it straight
             back. The client is whole, the job stays unpaid and payable, and the
             error is loud because this should never happen. */
-      logger.error(`EBUPAY: job ${code} failed to settle after debit — reversing. ${err.message}`);
+      logger.error(`EBUPAY: job ${code} failed to settle after debit, reversing. ${err.message}`);
       await wallet.reverse({
         walletId: w._id,
         clientId: req.client._id,
         originalReference: reference,
-        note: 'Payment could not be completed — returned to your balance',
+        note: 'Payment could not be completed, returned to your balance',
       }).catch((e2) => logger.error(`EBUPAY: REVERSAL FAILED for ${code}: ${e2.message}`));
 
       return res.status(500).json({
@@ -894,7 +894,7 @@ exports.payJob = async (req, res, next) => {
        of THIS payment (same reference) is not that case, it is our own. */
     if (settled && settled.settledNow === false
         && !(settled.payment && settled.payment.gatewayReference === reference)) {
-      logger.warn(`EBUPAY: job ${code} was paid another way while the balance was being debited — reversing`);
+      logger.warn(`EBUPAY: job ${code} was paid another way while the balance was being debited, reversing`);
       await wallet.reverse({
         walletId: w._id,
         clientId: req.client._id,

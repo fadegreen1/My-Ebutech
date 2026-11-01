@@ -513,7 +513,7 @@ async function offerNext(inquiry, category, specialty, neighbours, { excludeIds,
        src/pushRoutes.ts — it is the only app change round two asks for. */
     notifyWorker(chosen._id, {
       title: 'A job is being offered to you',
-      body: `${neighbour} work in ${inquiry.state || 'your area'} — open EBUTECH to accept or pass.`,
+      body: `${neighbour} work in ${inquiry.state || 'your area'}. Open EBUTECH to accept or pass.`,
       data: { type: 'job_offered', jobId: String(inquiry._id) },
     }).catch(() => {});
 

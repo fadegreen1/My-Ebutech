@@ -60,7 +60,7 @@ function validateEnv() {
       );
     } else if (jwtSecret.length < MIN_SECRET_LENGTH) {
       const msg =
-        `JWT_SECRET is only ${jwtSecret.length} characters — it should be at least ` +
+        `JWT_SECRET is only ${jwtSecret.length} characters. It should be at least ` +
         `${MIN_SECRET_LENGTH}. Generate one with:  openssl rand -hex 48`;
       // Short-but-real secrets are a hard stop in production, a nudge in dev.
       (isProd ? errors : warnings).push(msg);
@@ -73,7 +73,7 @@ function validateEnv() {
   const appKey = String(process.env.APP_ENCRYPTION_KEY || '').trim();
   if (!appKey) {
     warnings.push(
-      'APP_ENCRYPTION_KEY is not set — the field-encryption key is being derived from ' +
+      'APP_ENCRYPTION_KEY is not set. The field-encryption key is being derived from ' +
       'JWT_SECRET. Set a dedicated key so rotating JWT_SECRET cannot orphan encrypted ' +
       'ID numbers:  node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"'
     );

@@ -273,7 +273,7 @@ app.patch('/api/worker/jobs/:id/accept', (q, r) => {
 });
 app.patch('/api/worker/jobs/:id/on-my-way', (q, r) => {
   const j = JOBS.find(x => x.id === q.params.id);
-  if (j.isRemote) return r.status(409).json({ message: 'This job is done remotely — there is nowhere to travel to.' });
+  if (j.isRemote) return r.status(409).json({ message: 'This job is done remotely. There is nowhere to travel to.' });
   j.stage = 'en_route';
   // Records WHETHER coordinates arrived, never the coordinates themselves —
   // the check reads this to prove the portal actually sent a position, without
@@ -478,7 +478,7 @@ app.post('/api/worker/jobs/:id/payment-requests', (q, r) => {
   if (!(Number(b.amount) > 0)) return r.status(400).json({ status: 'fail', message: 'How much is this payment for?' });
   if (b.purpose === 'materials' && !(b.items || []).length) {
     return r.status(400).json({ status: 'fail', code: 'items_required',
-      message: 'List what you need to buy — the client sees this list.' });
+      message: 'List what you need to buy. The client sees this list.' });
   }
   const over = Number(b.amount) > 180000;
   const LABEL = { materials: 'Materials and equipment', labour: 'Workmanship',
@@ -498,7 +498,7 @@ app.post('/api/worker/jobs/:id/payment-requests', (q, r) => {
     message: over
       ? "That is more than EBUTECH's estimate for this job, so we will check it before asking the "
         + 'client. We will come back to you quickly.'
-      : 'Sent to the client. They pay EBUTECH directly — never collect cash or a transfer '
+      : 'Sent to the client. They pay EBUTECH directly. Never collect cash or a transfer '
         + 'yourself.',
     data: Object.assign({}, made, { needsAdmin: over, sentToClient: !over }) });
 });

@@ -62,7 +62,7 @@
                   <div class="form-field"><label>Last Name <span class="req-star">*</span></label><input class="form-input" name="lastName" autocomplete="family-name" required maxlength="80" /></div>
                   <div class="form-field"><label>Middle Name</label><input class="form-input" name="middleName" autocomplete="additional-name" maxlength="80" /></div>
                   <div class="form-field"><label>Date of Birth <span class="req-star">*</span></label><input class="form-input" type="date" name="dateOfBirth" id="jwDob" autocomplete="bday" required /></div>
-                  <div class="form-field"><label>Age</label><input class="form-input" id="jwAge" readonly placeholder="&mdash;" /></div>
+                  <div class="form-field"><label>Age</label><input class="form-input" id="jwAge" readonly placeholder="-" /></div>
                   <div class="form-field"><label>Gender <span class="req-star">*</span></label>
                     <select class="form-input" name="gender" required>
                       <option value="" disabled selected>Select</option>
@@ -143,7 +143,7 @@
                        ──────────────────────────────────────────────────── -->
                   <div class="form-field jw-span-2" id="jwSubProfsWrap" hidden>
                     <label>What else can you do?</label>
-                    <p class="jw-hint">Optional. Tick any other trade you are competent in — we will only send you these jobs when no specialist is free.</p>
+                    <p class="jw-hint">Optional. Tick any other trade you are competent in. We will only send you these jobs when no specialist is free.</p>
                     <div class="jw-subprofs" id="jwSubProfs"></div>
                     <input type="hidden" name="subProfessions" id="jwSubProfsValue" />
                   </div>
@@ -291,7 +291,7 @@
             <div class="wizard-step" data-step="Your documents">
               <fieldset class="jw-section">
                 <legend>Your documents</legend>
-                <p class="jw-note">PDF, DOC, DOCX, JPG or PNG. Up to 6MB each &mdash; photos are compressed automatically, so a picture off your phone is fine.</p>
+                <p class="jw-note">PDF, DOC, DOCX, JPG or PNG. Up to 6MB each, photos are compressed automatically, so a picture off your phone is fine.</p>
                 <p class="jw-note jw-hidden" id="jwDocsNone">Nothing here is required for this profession. Anything you do have is worth adding, and you can send more later.</p>
                 <div class="jw-grid">
                   <div class="form-field jw-span-2" data-need="cv">
@@ -392,7 +392,7 @@
                 <legend>People who can vouch for you</legend>
 
                 <div class="jw-subhead">Guarantor <span class="req-star">*</span></div>
-                <p class="jw-note">Your guarantor stands behind you when we send you into a client's home or business. Someone established who has known you a while &mdash; not a parent or sibling.</p>
+                <p class="jw-note">Your guarantor stands behind you when we send you into a client's home or business. Someone established who has known you a while. Not a parent or sibling.</p>
                 <div class="jw-grid">
                   <div class="form-field"><label>Full Name <span class="req-star">*</span></label><input class="form-input" name="guarantorName" required maxlength="120" /></div>
                   <div class="form-field"><label>Phone Number <span class="req-star">*</span></label><input class="form-input" type="tel" inputmode="tel" name="guarantorPhone" required maxlength="30" /></div>
@@ -443,7 +443,7 @@
                   <input type="checkbox" id="jwConsent" name="consentNDPA" />
                   <span>I consent to EBUTECH securely processing my personal information solely for recruitment, identity verification, and employment purposes in accordance with the Nigeria Data Protection Act (NDPA).</span>
                 </label>
-                <p class="jw-note">Before you apply, please read the <a href="/worker-agreement" target="_blank" rel="noopener">Worker Agreement</a> — it explains how the worker system works and what's expected of every EBUTECH professional. When you submit, we'll review your application and contact you by email at every stage.</p>
+                <p class="jw-note">Before you apply, please read the <a href="/worker-agreement" target="_blank" rel="noopener">Worker Agreement</a>. It explains how the worker system works and what's expected of every EBUTECH professional. When you submit, we'll review your application and contact you by email at every stage.</p>
               </fieldset>
             </div>
 

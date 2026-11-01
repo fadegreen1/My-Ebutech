@@ -58,7 +58,7 @@ exports.protect = async (req, res, next) => {
     const sessions = Array.isArray(currentAdmin.sessions) ? currentAdmin.sessions : [];
     const activeSession = sid ? sessions.find((s) => s.sid === sid) : null;
     if (!activeSession) {
-      return next(new AppError('Your session has ended — you may have signed in on another device. Please log in again.', 401));
+      return next(new AppError('Your session has ended. You may have signed in on another device. Please log in again.', 401));
     }
 
     // Touch lastSeen (best-effort; don't block the request on it)

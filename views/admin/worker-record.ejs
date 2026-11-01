@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-round.png" />
-<title><%= w.workerNumber || 'Worker' %> — <%= fullName %> — EBUTECH</title>
+<title><%= w.workerNumber || 'Worker' %>, <%= fullName %> | EBUTECH</title>
 <style>
   /* Everything inline: a personnel file that only renders while logged into
      the admin panel is not a file. Same rules as the application record. */
@@ -121,7 +121,7 @@
   <% if (canReveal && !revealed) { %>
     <a class="ghost" href="<%= recordUrl %>?reveal=1">Reveal bank account</a>
   <% } else if (revealed) { %>
-    <span class="warn">Bank account revealed — this access is logged</span>
+    <span class="warn">Bank account revealed. This access is logged</span>
   <% } %>
 </div>
 
@@ -173,7 +173,7 @@
       ['Email', w.email],
       ['Email verified', w.emailVerifiedAt ? 'Yes, ' + fmt(w.emailVerifiedAt) : 'No'],
       ['Client-facing code', w.verificationCode],
-      ['Portal access', w.hasPin ? 'PIN set' : 'No PIN set — cannot sign in'],
+      ['Portal access', w.hasPin ? 'PIN set' : 'No PIN set, cannot sign in'],
       ['On duty', w.isAvailable === undefined ? null : (w.isAvailable ? 'Yes' : 'Off duty')],
     ]) %>
   </table>
@@ -196,7 +196,7 @@
       ['Bank', payout.bankName],
       ['Account number', accountHtml, true],
       ['Account holder (per the bank)', payout.accountName],
-      ['Name matches this worker', payout.nameMatchesWorker === undefined ? null : (payout.nameMatchesWorker ? 'Yes' : 'NO — reviewed manually')],
+      ['Name matches this worker', payout.nameMatchesWorker === undefined ? null : (payout.nameMatchesWorker ? 'Yes' : 'NO, reviewed manually')],
       ['Set up / last changed', payout.updatedAtByWorker ? fmt(payout.updatedAtByWorker) : null],
       ['Verified', payout.verifiedAt ? fmt(payout.verifiedAt) : null],
       ['Payouts held until', payout.holdUntil ? fmt(payout.holdUntil) : null],
@@ -241,7 +241,7 @@
             <td><%= p.jobsCount || 0 %></td>
             <td>$<%= Number(p.payoutUsd || 0).toFixed(2) %></td>
             <td><%= p.status %></td>
-            <td><%= p.paidAt ? fmtDay(p.paidAt) : '—' %></td>
+            <td><%= p.paidAt ? fmtDay(p.paidAt) : '-' %></td>
           </tr>
         <% }); %>
       </tbody>
@@ -260,7 +260,7 @@
             <td><%= j.service %><%= j.state ? ' · ' + j.state : '' %></td>
             <td><%= j.stage %></td>
             <td>
-              <% if (j.stars) { %><span class="stars"><%= '★'.repeat(j.stars) %></span><% } else { %>—<% } %>
+              <% if (j.stars) { %><span class="stars"><%= '★'.repeat(j.stars) %></span><% } else { %>-<% } %>
               <% if (j.paymentDiversion) { %><br /><span class="neg">Asked to be paid directly</span><% } %>
               <% if (j.impolite) { %><br /><span class="neg">Conduct complaint</span><% } %>
             </td>
@@ -293,7 +293,7 @@
   <% } %>
 
   <div class="confidential">
-    <b>CONFIDENTIAL — <%= company %>.</b>
+    <b>CONFIDENTIAL, <%= company %>.</b>
     This record contains personal data held for employment and identity
     verification, processed under the Nigeria Data Protection Act. It is for
     authorised EBUTECH staff only. Do not copy, forward or leave it unattended.

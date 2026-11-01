@@ -297,11 +297,11 @@ exports.accept = async (req, res, next) => {
         data: { type: 'job_accepted', code: job.trackingCode },
       }).catch(() => {});
 
-    logger.info(`Job ${job.trackingCode}: ACCEPTED by ${req.worker.workerNumber}${code ? ' (remote — start code sent)' : ''}`);
+    logger.info(`Job ${job.trackingCode}: ACCEPTED by ${req.worker.workerNumber}${code ? ' (remote, start code sent)' : ''}`);
     res.status(200).json({
       status: 'success',
       message: job.isRemote
-        ? 'Job accepted. The client has been sent a start code — ask them for it when you are ready to begin.'
+        ? 'Job accepted. The client has been sent a start code. Ask them for it when you are ready to begin.'
         : 'Job accepted.',
       data: jobView(job),
     });
@@ -377,7 +377,7 @@ exports.decline = async (req, res, next) => {
       data: { type: 'search_resumed', code: job.trackingCode },
     }).catch(() => {});
 
-    logger.warn(`Job ${job.trackingCode}: DECLINED by ${req.worker.workerNumber}${reason ? ` — ${reason}` : ''}; returned to pool`);
+    logger.warn(`Job ${job.trackingCode}: DECLINED by ${req.worker.workerNumber}${reason ? `, ${reason}` : ''}; returned to pool`);
     res.status(200).json({ status: 'success', message: 'Job declined. It has been returned to EBUTECH for reassignment.' });
   } catch (err) {
     next(err);
@@ -450,7 +450,7 @@ exports.onMyWay = async (req, res, next) => {
     // shows the travel buttons must not be able to push a remote job into a
     // stage its client is never shown a tracker for.
     if (job.isRemote) {
-      return next(new AppError('This job is done remotely — there is nowhere to travel to.', 409));
+      return next(new AppError('This job is done remotely. There is nowhere to travel to.', 409));
     }
     if (job.stage !== 'assigned') {
       return next(new AppError('You can only start heading out for a newly assigned job.', 409));
@@ -535,7 +535,7 @@ exports.arrived = async (req, res, next) => {
   try {
     const job = await loadOwnedJob(req);
     if (job.isRemote) {
-      return next(new AppError('This job is done remotely — there is nowhere to arrive at. Ask the client for their start code instead.', 409));
+      return next(new AppError('This job is done remotely. There is nowhere to arrive at. Ask the client for their start code instead.', 409));
     }
     if (!['en_route', 'assigned'].includes(job.stage)) {
       return next(new AppError('You can only mark arrival for a job you are heading to.', 409));
@@ -598,7 +598,7 @@ exports.validateArrival = async (req, res, next) => {
     if (!validStage) {
       return next(new AppError(
         job.isRemote
-          ? 'Accept the job first — the client is sent their start code when you do.'
+          ? 'Accept the job first. The client is sent their start code when you do.'
           : 'You can only validate right after marking that you have arrived.',
         409,
       ));
@@ -745,7 +745,7 @@ exports.complete = async (req, res, next) => {
       + (pricing
         ? `service ₦${pricing.serviceFee} + materials ₦${pricing.materials} `
           + `+ platform ₦${pricing.platformFee} = ₦${total}`
-        : `amount ₦${total} (no breakdown — older client)`));
+        : `amount ₦${total} (no breakdown, older client)`));
 
     let message = 'Job marked complete.';
     /* Paystack, or with it switched off, EBUTECH's company account
@@ -760,7 +760,7 @@ exports.complete = async (req, res, next) => {
         message = "Job complete. We've sent the client the payment details.";
       } catch (e) {
         logger.error(`Payment initiation failed for ${job.trackingCode}: ${e.message}`);
-        message = 'Job complete. Payment could not be requested automatically — an admin will follow up.';
+        message = 'Job complete. Payment could not be requested automatically. An admin will follow up.';
       }
     }
     /* NO RATING-REQUEST EMAIL HERE ANY MORE, and none in paymentController
@@ -869,7 +869,7 @@ async function loadOwnOffer(req) {
   }
   if (offer.expiresAt && new Date(offer.expiresAt).getTime() <= Date.now()) {
     throw new AppError(
-      'This offer has expired and has gone to somebody else. Nothing you did wrong — '
+      'This offer has expired and has gone to somebody else. Nothing you did wrong, '
       + 'they are time-limited because a client is waiting while we ask.',
       409, 'offer_expired',
     );
@@ -903,11 +903,11 @@ exports.acceptOffer = async (req, res, next) => {
       return next(new AppError('This offer has already closed.', 409, 'offer_closed'));
     }
 
-    logger.info(`Job ${job.trackingCode}: offer ACCEPTED by ${req.worker.workerNumber} — now a candidate.`);
+    logger.info(`Job ${job.trackingCode}: offer ACCEPTED by ${req.worker.workerNumber}. Now a candidate.`);
     res.status(200).json({
       status: 'success',
       // Says plainly what did and did not just happen.
-      message: 'Thanks — you are now being shown to the client for this job. '
+      message: 'Thanks. You are now being shown to the client for this job. '
         + 'They choose from a shortlist, so this is not confirmed yet. '
         + 'We will notify you if they pick you.',
       data: offerView(job),
@@ -947,11 +947,11 @@ exports.declineOffer = async (req, res, next) => {
        about what they can do. */
     logger.info(
       `Job ${job.trackingCode}: offer DECLINED by ${req.worker.workerNumber}`
-      + `${reason ? ` — ${reason}` : ''}; asking the next one.`,
+      + `${reason ? `, ${reason}` : ''}; asking the next one.`,
     );
     res.status(200).json({
       status: 'success',
-      message: 'No problem — we will ask somebody else. This does not affect your standing.',
+      message: 'No problem. We will ask somebody else. This does not affect your standing.',
     });
   } catch (err) {
     next(err);

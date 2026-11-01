@@ -336,12 +336,12 @@ const PAGES = {
   about: {
     view: 'pages/about',
     title: 'About Us | EBUTECH Global Hub Innovation',
-    desc: 'EBUTECH Global Hub Innovation is a Nigerian services company where homes and businesses book and hire verified professionals — electricians, plumbers, technicians, cleaners and artisans. Learn about our mission, vision and values.',
+    desc: 'EBUTECH Global Hub Innovation is a Nigerian services company where homes and businesses book and hire verified professionals, electricians, plumbers, technicians, cleaners and artisans. Learn about our mission, vision and values.',
   },
   workforce: {
     view: 'pages/workforce',
     title: 'Hire Professionals | EBUTECH Global Hub Innovation',
-    desc: 'Hire verified engineers, technicians, artisans, and skilled professionals on demand — available across Nigeria with rapid response.',
+    desc: 'Hire verified engineers, technicians, artisans, and skilled professionals on demand, available across Nigeria with rapid response.',
   },
   'join-workforce': {
     view: 'pages/join-workforce',
@@ -351,7 +351,7 @@ const PAGES = {
   apply: {
     view: 'pages/apply',
     title: 'Apply | Become an EBUTECH Professional',
-    desc: 'Complete your application to join EBUTECH\'s verified workforce — step by step.',
+    desc: 'Complete your application to join EBUTECH\'s verified workforce, step by step.',
   },
   services: {
     view: 'pages/services',
@@ -361,22 +361,22 @@ const PAGES = {
   industries: {
     view: 'pages/industries',
     title: 'Industries We Serve | EBUTECH Global Hub Innovation',
-    desc: 'Healthcare, commercial, residential, industrial, hospitality, government, and more — EBUTECH serves every sector across Nigeria.',
+    desc: 'Healthcare, commercial, residential, industrial, hospitality, government, and more. EBUTECH serves every sector across Nigeria.',
   },
   'why-us': {
     view: 'pages/why-us',
     title: 'Why EBUTECH | EBUTECH Global Hub Innovation',
-    desc: 'Why thousands trust EBUTECH — verified professionals, fast response, transparent pricing, and corporate-quality service delivery.',
+    desc: 'Why thousands trust EBUTECH, verified professionals, fast response, transparent pricing, and corporate-quality service delivery.',
   },
   contact: {
     view: 'pages/contact',
     title: 'Contact Us | EBUTECH Global Hub Innovation',
-    desc: 'Get in touch with EBUTECH Global Hub Innovation — call, WhatsApp, or email our customer care team.',
+    desc: 'Get in touch with EBUTECH Global Hub Innovation. Call, WhatsApp, or email our customer care team.',
   },
   'book-a-service': {
     view: 'pages/book-a-service',
     title: 'Book a Verified Professional Near You | EBUTECH Nigeria',
-    desc: 'Tell us what you need — electrical, plumbing, solar, CCTV, AC or cleaning — and we match you with a verified professional near you, usually within 24 hours. Track them to your door and pay securely.',
+    desc: 'Tell us what you need, electrical, plumbing, solar, CCTV, AC or cleaning, and we match you with a verified professional near you, usually within 24 hours. Track them to your door and pay securely.',
   },
   'our-professionals': {
     view: 'pages/our-professionals',
@@ -386,22 +386,22 @@ const PAGES = {
   residential: {
     view: 'pages/residential',
     title: 'Hire Home Service Professionals in Nigeria | EBUTECH',
-    desc: 'Hire verified professionals for your home in Nigeria — electricians, plumbers, AC and solar technicians, cleaners, security, and household staff like personal chefs and drivers.',
+    desc: 'Hire verified professionals for your home in Nigeria, electricians, plumbers, AC and solar technicians, cleaners, security, and household staff like personal chefs and drivers.',
   },
   commercial: {
     view: 'pages/commercial',
     title: 'Commercial Services | EBUTECH Global Hub Innovation',
-    desc: 'Services for shops, offices, hotels, and restaurants — fit-out, cleaning, security, maintenance, and hospitality staff.',
+    desc: 'Services for shops, offices, hotels, and restaurants, fit-out, cleaning, security, maintenance, and hospitality staff.',
   },
   institutions: {
     view: 'pages/institutions',
     title: 'Services for Institutions | EBUTECH Global Hub Innovation',
-    desc: 'Reliable service for schools, churches, hospitals, and estates — power, security, water systems, cleaning, and maintenance.',
+    desc: 'Reliable service for schools, churches, hospitals, and estates, power, security, water systems, cleaning, and maintenance.',
   },
   business: {
     view: 'pages/business',
     title: 'EBUTECH for Business | Work With Us',
-    desc: 'Work with EBUTECH — become a verified worker, register your service business, or partner with us on projects and contracts.',
+    desc: 'Work with EBUTECH, become a verified worker, register your service business, or partner with us on projects and contracts.',
     mode: 'business',
   },
   'business-register': {

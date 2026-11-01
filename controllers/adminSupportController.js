@@ -328,7 +328,7 @@ function readArticle(body, partial) {
     .map((k) => str(k, 40)).filter(Boolean).slice(0, 20);
   if (b.published !== undefined) out.published = !!b.published;
   if (b.order !== undefined) out.order = Math.max(0, Math.min(999, Number(b.order) || 0));
-  if (/—/.test(`${out.question || ''} ${out.answer || ''}`)) throw new AppError('Use a full stop or a comma instead of an em dash.', 400);
+  if (/, /.test(`${out.question || ''} ${out.answer || ''}`)) throw new AppError('Use a full stop or a comma instead of an em dash.', 400);
   return out;
 }
 

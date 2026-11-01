@@ -473,7 +473,7 @@
         startBtn.classList.add('jw-hidden');
         captureBtn.classList.remove('jw-hidden');
         retakeBtn.classList.add('jw-hidden');
-        setSelfieStatus('Camera ready — position your face and capture.');
+        setSelfieStatus('Camera ready, position your face and capture.');
         updateHeight();
       })
       .catch(function () {
@@ -619,7 +619,7 @@
       if (bad) fail('Please specify your profession.');
     }
     // Selfie step
-    if (stepEl.querySelector('#jwSelfie') && !capturedSelfie) fail('Add a photo of yourself — take one with your camera, or upload one.');
+    if (stepEl.querySelector('#jwSelfie') && !capturedSelfie) fail('Add a photo of yourself, take one with your camera, or upload one.');
     // Declarations step
     if (stepEl.querySelector('#jwCertify')) {
       var c1 = document.getElementById('jwCertify'), c2 = document.getElementById('jwConsent');
@@ -779,7 +779,7 @@
 
     if (draftBox && draftText) {
       draftText.textContent = 'We brought back what you had already filled in. '
-        + 'Your files are the one thing we could not keep — please attach them again.';
+        + 'Your files are the one thing we could not keep. Please attach them again.';
       draftBox.hidden = false;
     }
     // Back to the step they were on, but never onto a step whose files are
@@ -868,7 +868,7 @@
         var ref = data && data.data && data.data.reference;
         showMsg(
           "Application received. We'll review it and be in touch by email."
-          + (ref ? '\n\nYour reference: ' + ref + '\nWrite it down — quote it if you contact us.' : ''),
+          + (ref ? '\n\nYour reference: ' + ref + '\nWrite it down, quote it if you contact us.' : ''),
           'success'
         );
         return;
@@ -884,7 +884,7 @@
     // spinning, because a form that looks stuck is a form people abandon.
     xhr.onerror = function () {
       showMsg(
-        'We could not reach EBUTECH. Check your connection and press Submit again — '
+        'We could not reach EBUTECH. Check your connection and press Submit again, '
         + 'nothing you typed has been lost.',
         'error'
       );
@@ -892,7 +892,7 @@
     };
     xhr.ontimeout = function () {
       showMsg(
-        'That took too long, usually a slow connection. Press Submit again — '
+        'That took too long, usually a slow connection. Press Submit again, '
         + 'nothing you typed has been lost.',
         'error'
       );

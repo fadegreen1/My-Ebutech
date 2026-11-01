@@ -4817,6 +4817,24 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-65 — No em dashes anywhere a person reads ✅ BUILT (website + server copy; no API shape change)
+
+The owner finds the em dash generic. 380 of them were left in text people see
+outside the client account: the marketing pages, the admin dashboard, the
+worker portal, the tracker, emails (subjects now end `| EBUTECH`), SMS, push
+titles and the `message` of API responses. Every one became a full stop, a
+comma or a colon; a lone dash that stood for "no value" is now a hyphen.
+Comments keep theirs.
+
+**What the app can see:** only the WORDING of some server `message` strings
+changed (e.g. "This job is done remotely. There is nowhere to travel to.").
+No status code, field or error `code` changed, so nothing that branches on
+them is affected. Never match on a message's text; match on its status or code.
+
+`scripts/check-no-em-dash.js` reads the whole site (comments exempt; scripts,
+docs and design are not shown to anybody) and fails on any em dash, `&mdash;`
+or `\u2014`. It fails on the tree before this change with all 380.
+
 ## NEW-64 — Security audit: who owns a booking, the arrival code, sessions ✅ BUILT (backend + website + a one-line app change)
 
 A full pass over login, sign-up, admin auth, payments and the booking routes.

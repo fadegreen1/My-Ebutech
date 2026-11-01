@@ -36,7 +36,7 @@
         sub: (data.travel && data.travel.line) || '',
         since: data.travel && data.travel.startedAt,
       };
-      case 'arrived': return { index: 2, live: 'Arrived — confirming with your code' };
+      case 'arrived': return { index: 2, live: 'Arrived, confirming with your code' };
       case 'in_progress':
       case 'in-progress': return { index: 2, live: 'Work in progress' };
       case 'completed':
@@ -347,7 +347,7 @@
           : 'Your professional')) +
         ' has asked to add ' + naira(a.amount) + '</h4>' +
       '<p class="track-adj-why">' + esc(a.reason || '') + '</p>' +
-      '<p class="track-adj-note">Nobody is travelling until you answer, and you can say no — ' +
+      '<p class="track-adj-note">Nobody is travelling until you answer, and you can say no, ' +
         'the original price stands if you do. ' + naira(a.cap || 10000) + ' is the most a ' +
         'professional can ever add, and they can only ask once.</p>' +
       '<label class="track-adj-mail" for="adjEmail">Confirm the email on this booking</label>' +
@@ -465,7 +465,7 @@
             'autocomplete="email" placeholder="you@example.com" />' +
           '<button class="btn btn-primary" id="repSend">Send to EBUTECH</button>' +
           '<p class="trep-note">A person reads every one of these. Where money is involved we ' +
-            'look at the job and what was charged on it, and we email you what we find — ' +
+            'look at the job and what was charged on it, and we email you what we find, ' +
             'refunds are never automatic.</p>' +
           '<p class="trep-msg" id="repMsg" role="status"></p>' +
         '</div>' +
@@ -567,7 +567,7 @@
       var amt = (document.getElementById('repAmt') || {}).value || '';
       if (!kind) { msg.textContent = 'Please choose what happened.'; msg.className = 'trep-msg is-bad'; return; }
       if (note.trim().length < 10) {
-        msg.textContent = 'Please tell us a little more — a sentence or two.';
+        msg.textContent = 'Please tell us a little more. A sentence or two.';
         msg.className = 'trep-msg is-bad';
         return;
       }
@@ -606,7 +606,7 @@
     if (!p) return '';
     if (p.status === 'paid') {
       return '<div class="track-card track-paid"><span class="track-paid-check">✓</span>' +
-             '<div><strong>Payment received</strong><p>' + naira(p.amount) + ' — thank you for choosing EBUTECH.</p>' +
+             '<div><strong>Payment received</strong><p>' + naira(p.amount) + ', thank you for choosing EBUTECH.</p>' +
              '<a class="track-receipt-link" href="/receipt?code=' + encodeURIComponent(data.code) + '">View receipt</a>' +
              '</div></div>';
     }
@@ -632,7 +632,7 @@
       acct =
         '<div class="pay-acct">' +
           '<div class="pay-acct-label">Bank transfer to</div>' +
-          '<div class="pay-acct-row"><span>Bank</span><strong>' + esc(v.bank || '—') + '</strong></div>' +
+          '<div class="pay-acct-row"><span>Bank</span><strong>' + esc(v.bank || '-') + '</strong></div>' +
           '<div class="pay-acct-row"><span>Account number</span><strong class="pay-acct-num">' + esc(v.accountNumber) + '</strong></div>' +
           '<div class="pay-acct-row"><span>Account name</span><strong>' + esc(v.accountName || 'EBUTECH') + '</strong></div>' +
         '</div>';
@@ -645,7 +645,7 @@ availableAmount(p) +
       // page, and a client who sees one surface today and the other tomorrow
       // should not have to work out whether they are the same thing.
       (p.checkoutUrl ? '<a class="btn btn-primary pay-btn" href="' + esc(p.checkoutUrl) + '">Make payment</a>' +
-        '<p class="pay-note">Card, transfer, USSD or bank — choose on the next screen.</p>' : '') +
+        '<p class="pay-note">Card, transfer, USSD or bank, choose on the next screen.</p>' : '') +
       '<p class="pay-warn">Pay only this amount, only to the EBUTECH account or secure link above. Never pay a worker or a personal account directly.</p>' +
     '</div>';
   }

@@ -37,12 +37,12 @@ function normalizeNgPhone(raw) {
  */
 async function sendSms(to, message) {
   if (!smsEnabled()) {
-    logger.warn('SMS not configured — skipping message (set TERMII_API_KEY to enable).');
+    logger.warn('SMS not configured, skipping message (set TERMII_API_KEY to enable).');
     return { sent: false, reason: 'disabled' };
   }
   const phone = normalizeNgPhone(to);
   if (!phone) {
-    logger.warn(`SMS skipped — unrecognised phone number: ${to}`);
+    logger.warn(`SMS skipped, unrecognised phone number: ${to}`);
     return { sent: false, reason: 'bad_number' };
   }
 
