@@ -1838,7 +1838,7 @@
         // threw you out of your account and onto the website, losing the SPA,
         // the sign-in context and any back stack you had.
         '<button class="btn" style="margin-top:18px;display:inline-flex;width:auto" data-go="book">' +
-          'Book a service ' + icon('i-arrow') + '</button>' +
+          'Book a service</button>' +
       '</div>';
       return h;
     }
@@ -2964,28 +2964,28 @@
     var owes = !cancelled && p.status && p.status !== 'paid' && p.status !== 'none' && p.amount;
     if (owes && state.client && manualLive(p.manualPayment)) {
       out += '<button type="button" class="btn bk-pay" data-go-transfer="' + esc(p.manualPayment.reference) + '">' +
-        '<span>See your payment</span>' + icon('i-arrow') + '</button>';
+        '<span>See your payment</span></button>';
     } else if (owes && state.client && p.method === 'manual') {
       /* Paystack off: a bank transfer to EBUTECH, on its own page. */
       out += '<button type="button" class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" ' +
           'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
         '<span>' + esc(state.transferStarting ? 'Opening your payment' : 'Pay ' + naira(p.amount) + ' by bank transfer') + '</span>' +
-        icon('i-arrow') + '</button>';
+        '</button>';
     } else if (owes && state.client && payAccess().payByTransfer && !state.transferOff[code]) {
       out += '<button type="button" class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" ' +
           'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
         '<span>' + esc(state.transferStarting ? 'Getting your account number' : 'Pay ' + naira(p.amount) + ' by transfer') + '</span>' +
-        icon('i-arrow') + '</button>';
+        '</button>';
     } else if (payNow) {
       /* Paystack's own hosted page: card, transfer, USSD or bank, so the
          button names none of them. */
       out += '<a class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" target="_blank" ' +
         'rel="noopener noreferrer" href="' + esc(String(p.checkoutUrl).trim()) + '">' +
-        '<span>Pay ' + esc(naira(p.amount)) + '</span>' + icon('i-arrow') + '</a>';
+        '<span>Pay ' + esc(naira(p.amount)) + '</span></a>';
     }
     if (finished && w && w.name) {
       out += '<button class="btn bk-pay" data-rebook="' + esc(code) + '" data-rebook-name="' + esc(w.name) + '">' +
-        '<span>Book ' + esc(w.name.split(' ')[0]) + ' again</span>' + icon('i-arrow') + '</button>';
+        '<span>Book ' + esc(w.name.split(' ')[0]) + ' again</span></button>';
     }
     if (finished) {
       out += '<a class="bk-sub" target="_blank" rel="noopener noreferrer" ' +
@@ -3520,7 +3520,7 @@
         '<div class="pr-status">' + esc(clientPayStatus(r.status)) + '</div>' +
         (r.status === 'awaiting_payment' && r.checkoutUrl
           ? '<a class="btn" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
-            'href="' + esc(r.checkoutUrl) + '">Pay this ' + icon('i-arrow') + '</a>'
+            'href="' + esc(r.checkoutUrl) + '">Pay this</a>'
           : '') +
         /* Paystack off: paid to EBUTECH's company account under the
            request's own reference, and confirmed by staff. */
@@ -4963,7 +4963,7 @@
             'aria-label="' + esc('Continue with ' + n + ' service' + (n === 1 ? '' : 's') + ': ' + names) + '">' +
           '<span>Continue</span>' +
           '<span class="bsk-badge' + (bump ? ' is-bump' : '') + '">' + n + '</span>' +
-          icon('i-arrow') +
+          ''+
         '</button>' +
       '</div>' +
     '</div>';
@@ -8410,7 +8410,7 @@
               (off >= 5 ? '<s class="of-was">' + esc(naira(p.compareAtNaira)) + '</s>'
                 : low ? '<span class="of-low">' + esc(low) + '</span>' : '') +
             '</div>' +
-            '<button type="button" class="of-go" data-promo="open">View' + icon('i-arrow') + '</button>' +
+            '<button type="button" class="of-go" data-promo="open">View</button>' +
           '</div>' +
           '<div class="of-outs">' +
             '<button type="button" class="of-out" data-promo="later">Not now</button>' +
@@ -8489,7 +8489,7 @@
           (o.started.status === 'processing' ? '<span class="status-spin"></span>' : icon('i-flag')) +
           '<span>' + esc(word) + '</span></div>' +
         '<button type="button" class="btn btn-quiet" style="margin-top:12px" data-go-transfer="' + esc(o.started.reference) + '">' +
-          'See payment ' + icon('i-arrow') + '</button></div>';
+          'See payment</button></div>';
     }
     if (o.signedIn) {
       /* On a booking the sticky bar already carries the button. */
@@ -8856,7 +8856,7 @@
           'placeholder="Okafor Chief" value="' + esc(value) + '">' +
         (pn.error ? '<p class="hint is-bad" style="margin-top:8px" role="alert">' + esc(pn.error) + '</p>' : '') +
         '<button type="submit" class="btn bk-pay" style="margin-top:18px"' + (pn.busy ? ' disabled' : '') + '>' +
-          '<span>' + (pn.busy ? 'Saving' : 'Continue') + '</span>' + icon('i-arrow') + '</button>' +
+          '<span>' + (pn.busy ? 'Saving' : 'Continue') + '</span></button>' +
       '</form>';
   }
   function savePayName(form) {

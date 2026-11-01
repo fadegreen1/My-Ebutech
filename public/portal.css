@@ -8738,3 +8738,21 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    against a badge, small enough to stay on one line on a phone. */
 [data-portal] .bk-pro .verify-code { font-size: clamp(20px, 6vw, 26px); letter-spacing: .12em; white-space: nowrap; }
 [data-portal] .bk-body > .card.bk-payways { background: none; box-shadow: none; padding: 0; }
+
+/* ═══ THE GOLD BUTTON, FINER (the owner's ask) ═════════════════════════════
+   One shape for every gold button: a capsule with the label centred and no
+   trailing arrow, set at Apple's button weight rather than a heavy black.
+   The app draws the same with borderCurve: 'continuous' (iOS's squircle); on
+   a capsule the curve is the round end, which the browser draws natively. A
+   meaningful leading glyph (a card, a key) stays; an arrow never. */
+[data-portal] .btn,
+[data-portal] .bk-pay,
+[data-portal] .lv-go,
+[data-portal] .bsk-go,
+[data-portal] .of-go {
+  border-radius: var(--radius-pill);
+  font-weight: 700; letter-spacing: -.012em;
+}
+[data-portal] .btn { font-size: 16px; min-height: 52px; }
+[data-portal] .bk-pay { justify-content: center; }
+[data-portal] .lv-go, [data-portal] .of-go { justify-content: center; }
