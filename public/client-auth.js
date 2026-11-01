@@ -71,7 +71,7 @@
   }
 
   // Prefer the server's own sentence when it sent one — they're already written
-  // for humans ("Email or password is incorrect…"). Fall back to a status map so
+  // for humans ("Incorrect email or password."). Fall back to a status map so
   // a bare 500 or a network drop never surfaces a raw code to the user.
   function friendlyError(res, fallback) {
     var msg = res && res.data && res.data.message;
@@ -187,7 +187,7 @@
       busy(btn, true, 'Signing in…');
       post('/login', { email: email, password: password })
         .then(function (res) {
-          if (!res.ok) { showAlert(friendlyError(res, 'Email or password is incorrect.')); busy(btn, false); return; }
+          if (!res.ok) { showAlert(friendlyError(res, 'Incorrect email or password.')); busy(btn, false); return; }
           goNext(ACCOUNT);
         })
         .catch(function () { showAlert(friendlyError({ status: 0 })); busy(btn, false); });

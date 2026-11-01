@@ -497,11 +497,15 @@ exports.login = async (req, res, next) => {
       // Deliberately identical whether the email is unknown, the password is
       // wrong, or the account has no password because it was created through
       // Google — branching here would turn this into an account-existence
-      // oracle. The hint covers the Google case without confirming anything.
-      return next(new AppError(
-        'Email or password is incorrect. If you signed up with Google, use the Google button below.',
-        401,
-      ));
+      // oracle (rule 7).
+      //
+      // ONE SHORT SENTENCE (the owner's ask). It used to add "If you signed up
+      // with Google, use the Google button below", which read as a hint about
+      // THIS account and was a paragraph where a line does. The two ways back
+      // are already on the screen under it: Continue with Google, and Forgot
+      // password, which emails a code to any account and so also SETS a first
+      // password on one made with Google.
+      return next(new AppError('Incorrect email or password.', 401));
     }
 
     client.lastLogin = new Date();

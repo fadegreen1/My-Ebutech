@@ -1677,7 +1677,7 @@ app.post('/api/client/auth/logout', (q, r) => r.json({ status: 'success' }));
    onboarding (scripts/check-auth-web.js). Password "wrong" is refused as the
    real API refuses it; a new account starts unverified; code 123456 verifies. */
 app.post('/api/client/auth/login', (q, r) => {
-  if ((q.body || {}).password === 'wrong') return r.status(401).json({ status: 'fail', message: 'Email or password is incorrect.' });
+  if ((q.body || {}).password === 'wrong') return r.status(401).json({ status: 'fail', message: 'Incorrect email or password.' });
   UNVERIFIED = false;
   r.json({ status: 'success', data: { client: CLIENT } });
 });
