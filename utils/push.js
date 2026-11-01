@@ -291,7 +291,7 @@ async function notifyBooking(job, message) {
          to fail on its own. Degrading to "no booking-scoped devices" still
          reaches the account, and still writes the row. */
       try {
-        doc = await ContactInquiry.findById(id).select('+pushTokens phone email').lean();
+        doc = await ContactInquiry.findById(id).select('+pushTokens phone email clientAccount').lean();
         tokens = (doc && doc.pushTokens || []).map((t) => t.token);
       } catch (e) {
         logger.warn(`Could not read booking devices for ${id}: ${e.message}`);
@@ -310,6 +310,8 @@ async function notifyBooking(job, message) {
     record({
       audience: 'client',
       booking: id,
+      // The booking's own account (NEW-64), so the feed finds it by session.
+      client: job.clientAccount || (doc && doc.clientAccount) || null,
       email: email ? String(email).trim().toLowerCase() : null,
       phone10: String(phone || '').replace(/\D/g, '').slice(-10) || null,
     }, message);
@@ -420,6 +422,7 @@ async function notifyClient(clientId, message) {
        not have and the feed would never read. */
     record({
       audience: 'client',
+      client: c._id,
       email: c.email ? String(c.email).trim().toLowerCase() : null,
       phone10: String(c.phone || '').replace(/\D/g, '').slice(-10) || null,
     }, message);

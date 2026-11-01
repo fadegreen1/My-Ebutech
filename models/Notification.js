@@ -59,6 +59,12 @@ const notificationSchema = new mongoose.Schema(
     // Last 10 digits only — the same normalisation the bookings query uses, so
     // 08012345678 and +2348012345678 are one person.
     phone10: { type: String, trim: true, default: null },
+    /* THE ACCOUNT IT WAS FOR, when there is one. The feed matches a VERIFIED
+       email or phone only (NEW-64), so a client who had not verified yet was
+       sent a push about their paid order and found nothing behind the bell.
+       The account id is proof by session, the same rule bookings follow
+       (utils/bookingScope.js). */
+    client: { type: mongoose.Schema.Types.ObjectId, ref: 'Client', default: null, index: true },
 
     // What it was about. Null for anything not tied to one job.
     booking: {

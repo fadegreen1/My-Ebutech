@@ -999,6 +999,25 @@ exports.adminUpdateOrder = async (req, res, next) => {
         });
       } catch (e) { logger.warn(`Shop push failed for ${moved.number}: ${e.message}`); }
     }
+
+    /* CANCELLED BY EBUTECH, THE CLIENT IS TOLD (NEW-68). It used to happen in
+       silence: an order paid for and then cancelled by staff looked, to the
+       person who paid, exactly like an order still being processed. A paid
+       one says a person will be in touch about the money, because refunds are
+       manual by policy and saying "refunded" before it has moved is the one
+       thing that cannot be walked back. No amount, no name: rule 5. */
+    if (to === 'cancelled') {
+      try {
+        const { notifyClient } = require('../utils/push');
+        await notifyClient(moved.client, {
+          title: 'EBUTECH',
+          body: before.payment && before.payment.status === 'paid'
+            ? 'Your EBUTECH order was cancelled. We will contact you about your refund.'
+            : 'Your EBUTECH order was cancelled.',
+          data: { type: 'shop_order', number: moved.number },
+        });
+      } catch (e) { logger.warn(`Shop push failed for ${moved.number}: ${e.message}`); }
+    }
     res.json({ status: 'success', data: orderView(moved, req) });
   } catch (e) { next(e); }
 };

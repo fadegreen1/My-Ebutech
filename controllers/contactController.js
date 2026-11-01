@@ -1313,6 +1313,19 @@ exports.updateInquiry = async (req, res, next) => {
 
     if (!inquiry) return next(new AppError('Service request not found', 404));
 
+    /* AN APPOINTMENT SET BY EBUTECH IS NEWS TO THE CLIENT (NEW-68). Staff
+       scheduling a visit used to change the booking in silence; the client
+       learnt the day only by opening it. The push says it happened, the day
+       is behind it on the booking (rule 5: nothing personal on a lock screen).
+       Best-effort: a failed push never undoes the update (rule 6). */
+    if (appointmentDate) {
+      require('../utils/push').notifyBooking(inquiry, {
+        title: 'EBUTECH',
+        body: 'Your appointment has been scheduled. Open EBUTECH to see the day.',
+        data: { type: 'appointment_set', code: inquiry.trackingCode },
+      }).catch(() => {});
+    }
+
     logger.info(`Request #${inquiry._id} updated – status: "${status}" – by admin ${req.admin.email}`);
     res.status(200).json({ status: 'success', data: inquiry });
   } catch (err) {

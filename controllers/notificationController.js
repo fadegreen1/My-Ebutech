@@ -42,6 +42,8 @@ const view = (n) => ({
  */
 function clientFilter(client) {
   const or = [];
+  // The account itself: proof by session (NEW-68, utils/bookingScope.js).
+  if (client && client._id) or.push({ client: client._id });
   // A VERIFIED email only (NEW-64): an unproved address is anybody's.
   if (client.email && client.emailVerifiedAt) or.push({ email: String(client.email).trim().toLowerCase() });
   if (client.phoneVerifiedAt) {

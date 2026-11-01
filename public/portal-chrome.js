@@ -1451,6 +1451,7 @@
     worker_arrived: { client: 'booking' },
     job_started: { client: 'booking' },
     payment_requested: { client: 'booking' },
+    appointment_set: { client: 'booking' },
     ebupay_topup: { fixed: 'ebupay' },
   };
 

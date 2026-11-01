@@ -164,6 +164,18 @@ const MSG = (type) => ({
   });
 
   // NEW-64: signing up with somebody else's address must not hand over their feed.
+  // NEW-68: a client who has not verified yet still sees what was sent to THEIR
+  // account (a paid order, an appointment), by session, and nothing else.
+  await ok('the account itself matches its own notifications', async () => {
+    seed();
+    ROWS.push({ _id: 'n4', audience: 'client', client: 'acc-ada', email: 'ada@example.com', phone10: null,
+      title: 'Order paid', body: '', data: {}, readAt: null, createdAt: new Date() });
+    const { out } = await call(notifications.clientList,
+      { client: { _id: 'acc-ada', email: 'ada@example.com', phone: '08012345678' } });   // nothing verified
+    const titles = out.data.map((d) => d.title);
+    assert.deepStrictEqual(titles, ['Order paid'], 'got: ' + JSON.stringify(titles));
+  });
+
   await ok('an UNVERIFIED email matches nothing on its own', async () => {
     seed();
     const { out } = await call(notifications.clientList,

@@ -4817,6 +4817,31 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-68 — Notifications audit: what reaches the client ✅ BUILT (backend + one push type in both clients)
+
+**Already right, checked end to end.** A service payment, by card, EBUPAY,
+in-app transfer or a transfer confirmed by staff, settles through ONE function
+(`settleJobAsPaid`), which sends the receipt email, the client's push and feed
+row (`payment_confirmed`) and the worker's. A store order settles through
+`markOrderPaid` on every rail: push "Your EBUTECH order has been paid" plus the
+order-paid email; shipped and delivered push too. EBUPAY top-ups, transfers
+arriving (or held), refunds processed and refund decisions all notify. Every
+push writes the in-app feed first, before the push gate.
+
+**Fixed:**
+- **Store order cancelled by EBUTECH** told nobody. It now pushes "Your
+  EBUTECH order was cancelled." and, when it was paid, "We will contact you
+  about your refund." (refunds are manual; it never says refunded).
+- **An appointment set by staff** (`PATCH /api/admin/inquiries/:id` with
+  `appointmentDate`) changed the booking in silence. It pushes
+  `{ type: 'appointment_set', code }`, routed to the booking in the app
+  (`src/pushRoutes.ts`) and on the web (portal-chrome.js).
+- **The bell missed notifications for unverified accounts.** Feed rows were
+  addressed by email and phone, and the feed matches a VERIFIED email or phone
+  only (NEW-64), so a client who had not verified got the push and an empty
+  bell. `Notification.client` (new, indexed) carries the account; the feed
+  matches it by session. check-notifications proves it (and fails without it).
+
 ## NEW-67 — Failures say what they are, in a few words ✅ BUILT (app + website; no API change)
 
 The owner's standard: "You're offline", not "You are offline, or we could not
