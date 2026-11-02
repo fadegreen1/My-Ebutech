@@ -1215,12 +1215,10 @@
   var HOME_PREF_KEY = 'ebutech_home_prefs_v2';
   var HOME_PREF_DEFAULTS = { owed: true, again: true, live: true };
   var HOME_PREF_LABELS = [
-    { key: 'live', ic: 'i-bolt', label: 'Live bookings',
-      hint: 'A job that is happening right now' },
-    { key: 'owed', ic: 'i-receipt', label: 'Payment due',
-      hint: 'Bookings you still owe for' },
-    { key: 'again', ic: 'i-repeat', label: 'Book again',
-      hint: 'Professionals you have used before' },
+    // Titles only: the owner asked for the line under each to go.
+    { key: 'live', ic: 'i-bolt', label: 'Live bookings' },
+    { key: 'owed', ic: 'i-receipt', label: 'Payment due' },
+    { key: 'again', ic: 'i-repeat', label: 'Book again' },
   ];
 
   /**
@@ -5707,8 +5705,7 @@
       HOME_PREF_LABELS.map(function (p) {
         return '<label class="row" style="cursor:pointer">' +
           '<span class="row-icon">' + icon(p.ic) + '</span>' +
-          '<span class="row-body"><span class="row-label">' + esc(p.label) + '</span>' +
-          '<span class="row-hint" style="white-space:normal">' + esc(p.hint) + '</span></span>' +
+          '<span class="row-body"><span class="row-label">' + esc(p.label) + '</span></span>' +
           '<span class="switch">' +
             '<input type="checkbox" data-home-pref="' + esc(p.key) + '"' +
               (hp[p.key] ? ' checked' : '') + ' />' +
