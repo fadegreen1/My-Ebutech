@@ -8991,3 +8991,87 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .sp-bar .sp-inbasket-l { color: var(--gold); font-weight: 500; }
 [data-portal] .sp-bar .sp-add svg { display: none; }
 [data-portal] .sp-bar .sp-add.is-done svg { display: inline; }
+
+/* ── PERSONAL DETAILS (viewProfile), the app's details.tsx ────────────────── */
+[data-portal] .pf { padding-bottom: 120px; }
+[data-portal] .pf-hero, [data-portal] .pf-sec {
+  animation: pf-rise var(--motion-screen) cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+@keyframes pf-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+[data-portal] .pf-hero { text-align: center; padding: 10px var(--sp-wrap-x) 26px; }
+[data-portal] .pf-name {
+  margin-top: 16px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text);
+  overflow-wrap: anywhere;
+}
+[data-portal] .pf-since { margin-top: 4px; font-size: 13px; color: var(--n300); }
+[data-portal] .pf-title {
+  font-size: 13px; font-weight: 700; color: var(--n300); letter-spacing: .01em;
+  margin: 8px calc(var(--sp-wrap-x) + 6px) 8px;
+}
+[data-portal] .pf-sec + .pf-sec { margin-top: 26px; }
+[data-portal] .pf-card {
+  margin: 0 var(--sp-wrap-x); border-radius: var(--radius-xl); overflow: hidden;
+  background: var(--s-raised); border: 1px solid var(--hair);
+}
+[data-portal] .pf-row {
+  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px;
+  cursor: text; transition: background-color var(--motion-control) ease;
+}
+[data-portal] .pf-row:focus-within { background: var(--hair); }
+[data-portal] .pf-well {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  border-radius: var(--radius-sm); background: var(--hair); color: var(--n400);
+  transition: background-color var(--motion-control) ease, color var(--motion-control) ease;
+}
+[data-portal] .pf-well svg { width: 18px; height: 18px; }
+[data-portal] .pf-row:focus-within .pf-well { background: var(--gold-fill); color: var(--on-gold); }
+[data-portal] .pf-row-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+[data-portal] .pf-row-l { font-size: 12px; font-weight: 600; color: var(--n300); transition: color var(--motion-control) ease; }
+[data-portal] .pf-row:focus-within .pf-row-l { color: var(--gold); }
+[data-portal] .pf-in {
+  width: 100%; margin-top: 1px; padding: 2px 0; border: 0; outline: 0; background: none;
+  font: inherit; font-size: 16px; color: var(--text); min-width: 0;
+}
+[data-portal] .pf-in::placeholder { color: var(--n100); }
+[data-portal] .pf-seal {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; white-space: nowrap;
+  border-radius: var(--radius-pill); background: var(--gold-soft); color: var(--gold);
+  font-size: 11.5px; font-weight: 700;
+}
+[data-portal] .pf-seal svg { width: 12px; height: 12px; stroke-width: 2.4; }
+[data-portal] .pf-seal.is-off { background: var(--hair); color: var(--n300); }
+[data-portal] .pf-trail-under { display: none; margin-top: 6px; }
+@media (max-width: 360px) {
+  [data-portal] .pf-trail { display: none; }
+  [data-portal] .pf-trail-under { display: flex; }
+}
+[data-portal] .pf-foot { margin: 8px calc(var(--sp-wrap-x) + 6px) 0; font-size: 12px; line-height: 1.42; color: var(--n200); }
+[data-portal] .pf-place {
+  display: flex; align-items: center; gap: 12px; width: calc(100% - 2 * var(--sp-wrap-x));
+  min-height: 64px; padding: 12px 14px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+[data-portal] .pf-place-t { font-size: 15px; font-weight: 700; color: var(--text); }
+[data-portal] .pf-place-l {
+  margin-top: 2px; font-size: 12.5px; color: var(--n300);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal] .pf-count {
+  height: 22px; padding: 0 8px; display: grid; place-items: center; flex: none;
+  border-radius: var(--radius-pill); background: var(--hair); font-size: 11.5px; font-weight: 700; color: var(--n400);
+}
+[data-portal] .pf-chev { width: 16px; height: 16px; color: var(--n100); flex: none; }
+/* Save, only when there is something to save: the band slides up. */
+[data-portal] .pf-hero .ph-face-wrap { margin-top: 0; }
+/* Fixed to the foot of the screen, the width of the column, so it does not
+   ride up under a short form the way a sticky band does. */
+[data-portal] .pf-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 720px; z-index: 20;
+  transform: translateY(110%); opacity: 0; pointer-events: none;
+  transition: transform var(--motion-surface) cubic-bezier(.2, 1.1, .3, 1), opacity var(--motion-surface) ease;
+}
+[data-portal] .pf-form.is-dirty .pf-bar { transform: none; opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .pf-hero, [data-portal] .pf-sec { animation: none; }
+  [data-portal] .pf-bar { transition: none; }
+}

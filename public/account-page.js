@@ -5420,16 +5420,33 @@
     return h;
   }
 
+  /* ── #/profile: Personal details ─────────────────────────────────────────
+     The app's app/(client)/details.tsx: the face, the name as it is typed and
+     one quiet line; the three details as rows in one card, each with an icon
+     well that lights while it has the cursor; the email's seal on its own row;
+     Saved addresses as a card of its own; and Save on a band at the foot that
+     slides up only once something has changed. The sections rise in turn. */
   function viewProfile() {
     var c = state.client || {};
-    return subHead('Personal details', 'What we call you, and how we reach you') +
-      // The SAME wrap the Account screen uses. Without it this button got no
-      // gradient ring and no tucked badge, so the client's face was a plain
-      // circle with a bright yellow disc hanging off it here and a ringed
-      // squircle with a dark chip one screen away — the same photo, styled two
-      // different ways, two taps apart. The wrap is what the gloss hangs on.
-      '<div class="ident" style="text-align:center;padding:4px 0 20px">' +
-        // The same face as the account's profile: tap to see it whole.
+    var addrs = c.addresses || [];
+    var def = addrs.filter(function (a) { return a.isDefault; })[0] || addrs[0];
+    var seal = !c.email ? ''
+      : c.emailVerified
+        ? '<span class="pf-seal">' + icon('i-tick') + 'Verified</span>'
+        : '<span class="pf-seal is-off">Not verified</span>';
+    function row(ic, id, label, attrs, value, trail) {
+      return '<label class="pf-row" for="' + id + '">' +
+        '<span class="pf-well">' + icon(ic) + '</span>' +
+        '<span class="pf-row-b"><span class="pf-row-l">' + esc(label) + '</span>' +
+          '<input class="pf-in" id="' + id + '" ' + attrs + ' value="' + esc(value || '') + '" />' +
+          (trail ? '<span class="pf-trail-under">' + trail + '</span>' : '') +
+        '</span>' +
+        (trail ? '<span class="pf-trail">' + trail + '</span>' : '') +
+      '</label>';
+    }
+    return subHead('Personal details') +
+      '<div class="pf">' +
+      '<div class="pf-hero" style="--i:0">' +
         P.profileFace({
           name: c.fullName || c.email || '',
           thumb: c.avatarThumbUrl || c.avatarUrl || null,
@@ -5439,28 +5456,37 @@
           verified: !!c.emailVerified, verifiedLabel: 'Email verified',
           editable: true,
         }) +
-        '<p class="hint" style="margin-top:10px">Your professional sees this when they arrive.</p>' +
+        '<div class="pf-name" id="pfHeroName">' + esc(c.fullName || 'Your name') + '</div>' +
+        (c.createdAt ? '<div class="pf-since">Member since ' + esc(fmtMonthYear(c.createdAt)) + '</div>' : '') +
       '</div>' +
-      '<form class="card" id="profileForm">' +
-        '<label class="field-label" for="pName">Full name</label>' +
-        '<input class="field" id="pName" maxlength="120" autocomplete="name" ' +
-          'value="' + esc(c.fullName || '') + '" placeholder="Add your name" aria-describedby="pNameHint" />' +
-        '<p class="hint" id="pNameHint" style="margin-top:6px">Use your real name.</p>' +
-        '<label class="field-label" for="pPhone" style="margin-top:14px">Phone number</label>' +
-        '<input class="field" id="pPhone" maxlength="20" inputmode="tel" autocomplete="tel" ' +
-          'value="' + esc(c.phone || '') + '" placeholder="080..." />' +
-        '<label class="field-label" for="pEmail" style="margin-top:14px">Email</label>' +
-        '<input class="field" id="pEmail" type="email" maxlength="200" autocomplete="email" ' +
-          'value="' + esc(c.email || '') + '" />' +
-        (c.emailVerified === false
-          ? '<p class="hint" style="margin-top:8px;color:var(--gold-deep)">This address is not verified yet.</p>'
-          : '') +
-        '<button class="btn" style="margin-top:18px" type="submit">Save changes</button>' +
+      '<form id="profileForm" class="pf-form" novalidate>' +
+        '<div class="pf-sec" style="--i:1">' +
+          '<div class="pf-title">Your details</div>' +
+          '<div class="pf-card">' +
+            row('i-person', 'pName', 'Full name',
+              'maxlength="120" autocomplete="name" placeholder="e.g. Ada Okafor"', c.fullName) +
+            row('i-phone', 'pPhone', 'Phone',
+              'maxlength="20" inputmode="tel" autocomplete="tel" placeholder="0810 000 0000"', localPhone(c.phone) || c.phone) +
+            row('i-mail', 'pEmail', 'Email',
+              'type="email" maxlength="200" autocomplete="email" placeholder="you@example.com"', c.email, seal) +
+          '</div>' +
+          '<p class="pf-foot">Your professional sees your photo and calls this number.</p>' +
+        '</div>' +
+        '<div class="pf-sec" style="--i:2">' +
+          '<div class="pf-title">Places</div>' +
+          '<button type="button" class="pf-card pf-place" data-go="addresses">' +
+            '<span class="pf-well">' + icon('i-pin') + '</span>' +
+            '<span class="pf-row-b"><span class="pf-place-t">Saved addresses</span>' +
+              '<span class="pf-place-l">' + esc(def
+                ? (def.label ? def.label + ' · ' : '') + def.address
+                : 'Add a place to book faster') + '</span></span>' +
+            (addrs.length > 1 ? '<span class="pf-count">+' + (addrs.length - 1) + '</span>' : '') +
+            icon('i-chev', 'pf-chev') +
+          '</button>' +
+        '</div>' +
+        '<div class="bk-bar pf-bar"><button class="btn" type="submit">Save changes</button></div>' +
       '</form>' +
-      (c.createdAt
-        ? '<p class="hint" style="text-align:center">EBUTECH member since ' +
-          esc(fmtMonthYear(c.createdAt)) + '</p>'
-        : '');
+      '</div>';
   }
 
   // ── Addresses ────────────────────────────────────────────────────────────
@@ -6176,6 +6202,21 @@
       var f = document.getElementById('supForm');
       if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
     }
+  });
+  /* Personal details: the hero name follows the field, and the Save band
+     slides up only while the form differs from the account. */
+  viewEl.addEventListener('input', function (e) {
+    var f = e.target && e.target.closest && e.target.closest('#profileForm');
+    if (!f) return;
+    var c = state.client || {};
+    var v = function (id) { return (f.querySelector(id).value || '').trim(); };
+    var digits = function (x) { return String(x || '').replace(/\D/g, '').slice(-10); };
+    var dirty = v('#pName') !== (c.fullName || '').trim()
+      || digits(v('#pPhone')) !== digits(c.phone)
+      || v('#pEmail').toLowerCase() !== String(c.email || '').toLowerCase();
+    f.classList.toggle('is-dirty', dirty);
+    var hn = document.getElementById('pfHeroName');
+    if (hn && e.target.id === 'pName') hn.textContent = v('#pName') || c.fullName || 'Your name';
   });
   viewEl.addEventListener('input', function (e) {
     if (e.target.id === 'supQ') { state.support.q = e.target.value; paintSupportResults(); }

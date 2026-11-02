@@ -216,6 +216,12 @@ for (const [name, file, src, least] of [
     if (!save) {
       bad('the profile form has no submit button to drive, so the refusal was not proven');
     } else {
+      /* Save only shows once something differs (the Personal details band
+         slides up on an edit), so make one first, as a person would. */
+      if (await page.$('#pName')) {
+        await page.fill('#pName', 'Ada Refused');
+        await page.waitForTimeout(400);
+      }
       await save.click();
       await page.waitForTimeout(700);
       const seen = await page.evaluate(() => {
