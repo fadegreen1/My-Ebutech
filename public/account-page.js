@@ -7756,7 +7756,9 @@
       '</div>' +
       '<div class="sp-avail-row">' + shopAvail(p.availability) + '</div>' +
       (!s.open ? '<p class="sp-soon">Ordering opens soon. Add it to your basket now and check out when it opens.</p>' : '') +
-      '<div class="sp-promises">' +
+      /* The promises in one card, the highlights and the spec sheet in
+         theirs: the app's product page, row for row. */
+      '<div class="sp-promises sp-card">' +
         '<div class="sp-promise">' + icon('i-box') + '<div><div class="sp-promise-h">' +
           esc(p.deliveryFeeNaira ? 'Delivery ' + naira(p.deliveryFeeNaira) : 'Free delivery') + '</div>' +
           (p.deliveryNote ? '<div class="sp-promise-l">' + esc(p.deliveryNote) + '</div>' : '') + '</div></div>' +
@@ -7766,23 +7768,28 @@
           '<div class="sp-promise-l">' + esc(payWaysLine()) + '</div></div></div>' +
       '</div>' +
       (p.highlights && p.highlights.length ? '<div class="sp-sec"><div class="eyebrow">Highlights</div>' +
-        p.highlights.map(function (x) {
-          return '<div class="sp-hl">' + icon('i-check') + '<span>' + esc(x) + '</span></div>';
-        }).join('') + '</div>' : '') +
+        '<div class="sp-card sp-hls">' + p.highlights.map(function (x) {
+          return '<div class="sp-hl"><i class="sp-hl-mark">' + icon('i-tick') + '</i><span>' + esc(x) + '</span></div>';
+        }).join('') + '</div></div>' : '') +
       (p.description ? '<div class="sp-sec"><div class="eyebrow">About it</div>' +
         '<p class="sp-desc">' + esc(p.description) + '</p></div>' : '') +
       (p.specs && p.specs.length ? '<div class="sp-sec"><div class="eyebrow">Specifications</div>' +
-        '<div class="sp-specs">' + p.specs.map(function (x) {
+        '<div class="sp-specs sp-card">' + p.specs.map(function (x) {
           return '<div class="sp-spec"><span class="sp-spec-l">' + esc(x.label) + '</span>' +
             '<span class="sp-spec-v">' + esc(x.value) + '</span></div>';
         }).join('') + '</div></div>' : '') +
     '</div>';
 
     var added = s.added === p.id;
+    /* The bar: what it would cost, a quiet "in basket" chip (no arrow), then
+       the quantity and the one button. The app's product bar. */
     h += '<div class="bk-bar sp-bar">' +
-      (inBasket ? '<button type="button" class="sp-inbasket" data-go="cart">' +
-        '<span>' + esc(inBasket + ' in your basket') + '</span><span class="sp-inbasket-l">View basket</span>' +
-        icon('i-arrow') + '</button>' : '') +
+      '<div class="sp-bar-top">' +
+        '<span class="sp-bar-total">' + esc(naira(soldOut || maxNow <= 0 ? p.priceNaira : p.priceNaira * qty)) + '</span>' +
+        (inBasket ? '<button type="button" class="sp-inbasket" data-go="cart" aria-label="' +
+          esc(inBasket + ' in your basket. View basket') + '">' + icon('i-bag') +
+          '<span>' + esc(inBasket + ' in basket') + '</span><span class="sp-inbasket-l">View</span></button>' : '') +
+      '</div>' +
       '<div class="sp-bar-row">' +
         (!soldOut && maxNow > 0 ? shopStepper(p.id, qty, maxNow) : '') +
         '<button class="btn sp-add' + (added ? ' is-done' : '') + '" data-sp-add="' + esc(p.slug) + '"' +
@@ -7790,7 +7797,7 @@
           (added ? icon('i-check') + '<span>Added</span>'
             : soldOut ? '<span>Out of stock</span>'
             : maxNow <= 0 ? '<span>Most you can order</span>'
-            : icon('i-bag') + '<span>Add to basket</span>') +
+            : '<span>Add to basket</span>') +
         '</button>' +
       '</div>' +
     '</div>';

@@ -146,6 +146,22 @@
    src/theme.ts fonts), SemiBold for a product's name and Bold for its price.
    Only the store loads it. It has no ₦, so the sign falls through to the
    page's own font, which is the one drawing every other figure anyway. */
+/* The reading weights, for the product page's spec sheet and descriptions
+   (the app's fonts.text / fonts.textMedium). */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/manrope-400regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/manrope-500medium.woff2') format('woff2');
+}
 @font-face {
   font-family: 'Manrope';
   font-style: normal;
@@ -8914,3 +8930,64 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   [data-portal] .lq-vessel i { top: 32px; }
   [data-portal] .lq-pour { animation: none; -webkit-mask-image: none; mask-image: none; }
 }
+
+/* ── THE PRODUCT PAGE, SMALLER AND SET LIKE A SPEC SHEET ───────────────────
+   The owner's pass: smaller type with a ceiling, Manrope's reading weights
+   for everything that describes the product, the promises, highlights and
+   specifications each in one card, and a quieter bar with no arrow. The
+   app's app/(client)/shop/[slug].tsx, size for size. */
+[data-portal] .sp-body { font-family: 'Manrope', var(--font, inherit); }
+[data-portal] .sp-name { font-size: clamp(20px, 5.6vw, 22px); line-height: 1.27; letter-spacing: -.02em; margin-top: 6px; }
+[data-portal] .sp-tagline { font-size: 13.5px; font-weight: 400; line-height: 1.48; color: var(--n400); margin-top: 4px; }
+[data-portal] .sp-price-row.is-big { margin-top: 14px; gap: 8px; }
+[data-portal] .sp-price-row.is-big .sp-price { font-size: clamp(22px, 6.2vw, 24px); letter-spacing: -.02em; }
+[data-portal] .sp-price-row.is-big .sp-was { font-size: 13.5px; font-weight: 400; }
+[data-portal] .sp-card {
+  margin-top: 10px; padding: 6px 14px; border-radius: var(--radius-lg);
+  background: var(--s-raised); border: 1px solid var(--hair);
+}
+[data-portal] .sp-promises.sp-card { margin-top: 20px; display: block; }
+[data-portal] .sp-promises.sp-card .sp-promise { display: flex; align-items: center; gap: 12px; padding: 9px 0; margin: 0; }
+[data-portal] .sp-promises.sp-card .sp-promise > svg {
+  width: 30px; height: 30px; padding: 7px; flex: none; box-sizing: border-box;
+  border-radius: var(--radius-sm); background: var(--hair); color: var(--n400);
+}
+[data-portal] .sp-promise-h { font-size: 13px; font-weight: 500; color: var(--text); }
+[data-portal] .sp-promise-l { font-size: 12px; font-weight: 400; line-height: 1.42; color: var(--n300); margin-top: 1px; }
+[data-portal] .sp-sec { margin-top: 26px; }
+[data-portal] .sp-hls .sp-hl { display: flex; align-items: center; gap: 10px; padding: 8px 0; margin: 0; }
+[data-portal] .sp-hl-mark {
+  width: 18px; height: 18px; flex: none; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--gold-fill); color: var(--on-gold);
+}
+[data-portal] .sp-hl-mark svg { width: 11px; height: 11px; stroke-width: 2.6; }
+[data-portal] .sp-hls .sp-hl span { font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--text); }
+[data-portal] .sp-desc { font-size: 13.5px; font-weight: 400; line-height: 1.56; color: var(--n400); margin-top: 10px; }
+[data-portal] .sp-specs.sp-card { overflow: visible; }
+[data-portal] .sp-specs.sp-card .sp-spec {
+  display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; background: none;
+}
+[data-portal] .sp-specs.sp-card .sp-spec-l { flex: 1; font-size: 12.5px; font-weight: 400; line-height: 1.36; color: var(--n300); }
+[data-portal] .sp-specs.sp-card .sp-spec-v {
+  flex: 0 1 auto; max-width: 58%; text-align: right;
+  font-size: 12.5px; font-weight: 500; line-height: 1.36; letter-spacing: .01em; color: var(--text);
+}
+@media (max-width: 340px) {
+  [data-portal] .sp-specs.sp-card .sp-spec { flex-direction: column; gap: 2px; }
+  [data-portal] .sp-specs.sp-card .sp-spec-v { max-width: none; text-align: left; }
+}
+[data-portal] .sp-bar-top { display: flex; align-items: center; gap: 12px; min-height: 28px; padding-bottom: 10px; }
+[data-portal] .sp-bar-total {
+  flex: 1; font-family: 'Manrope', inherit; font-size: 17px; font-weight: 700; color: var(--text);
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal] .sp-bar .sp-inbasket {
+  width: auto; flex: none; justify-content: flex-start;
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin: 0;
+  border: 0; border-radius: var(--radius-pill); background: var(--hair); cursor: pointer;
+  font: inherit; font-family: 'Manrope', inherit; font-size: 12px; font-weight: 500; color: var(--n400);
+}
+[data-portal] .sp-bar .sp-inbasket svg { width: 14px; height: 14px; stroke-width: 1.8; }
+[data-portal] .sp-bar .sp-inbasket-l { color: var(--gold); font-weight: 500; }
+[data-portal] .sp-bar .sp-add svg { display: none; }
+[data-portal] .sp-bar .sp-add.is-done svg { display: inline; }
