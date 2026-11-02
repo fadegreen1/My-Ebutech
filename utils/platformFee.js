@@ -19,82 +19,110 @@
  * Do not move any part of the payout engine in here, and do not move this out.
  * ─────────────────────────────────────────────────────────────────────────────
  *
- * THE BANDS. The rate is a function of the SERVICE FEE alone — the worker's
- * labour — and never of materials. Materials are parts bought on the client's
- * behalf and passed through; charging a percentage on them would mean EBUTECH
- * earning more the more expensive a tap somebody needed, which is not a service
- * being provided.
+ * THE RULE (the owner's, November 2026): ONE PER CENT OF EVERYTHING THE
+ * CLIENT IS BILLED FOR, CAPPED AT ₦1,000.
  *
- *   under ₦100,000        1%      a small callout
- *   ₦100,000 – ₦499,999   2%      the ordinary job
- *   ₦500,000 and up       1.2%    a large contract
+ *   base   = service fee + materials + equipment
+ *   fee    = 1% of base, never more than ₦1,000
  *
- * THE TOP BAND IS A DISCOUNT, AND THE STEPS ARE CLIFFS. Both are deliberate and
- * both are worth stating plainly, because the arithmetic looks like a bug when
- * you meet it in a log:
+ * It replaced stepped bands on the service fee alone (1% / 2% / 1.2%). The
+ * cap is what makes it fair on a big job: a ₦450,000 solar install pays the
+ * same ₦1,000 as a ₦100,000 one, so EBUTECH never earns more because the
+ * client needed an expensive panel.
  *
- *   ₦99,999  → ₦1,000      ₦100,000 → ₦2,000     the fee doubles for ₦1 more
- *   ₦499,999 → ₦10,000     ₦500,000 → ₦6,000     the fee falls by ₦4,000
- *
- * Nobody's total goes down as their job gets bigger — the service fee itself
- * rises far faster than the step — but EBUTECH's cut of a ₦500,000 job is
- * smaller than its cut of a ₦499,999 one. That is a volume discount on large
- * contracts, chosen rather than derived, and it is recorded here so a future
- * session reads it as the decision it is and not as an off-by-one to fix.
- *
- * If the bands ever need to be smooth instead of stepped, change RATES and the
- * whole product follows; nothing else has an opinion.
+ * INTEGER KOBO. The arithmetic runs in kobo so no float ever touches money:
+ * 1% of N naira is exactly N kobo, the cap is 100,000 kobo, and the result is
+ * rounded half up to the whole naira the rest of the bill is kept in.
  */
 
 /** The ceiling on any single money field, in naira. A fat finger on the keypad
  *  is otherwise a real Paystack charge. */
 const MAX_NAIRA = 100000000; // ₦100,000,000
 
-/** Ordered high to low, so the first band whose floor is met wins. */
-const RATES = [
-  { from: 500000, rate: 0.012 },
-  { from: 100000, rate: 0.02 },
-  { from: 0, rate: 0.01 },
-];
+/** The rate, in basis points (100 = 1%), and the cap, in kobo. */
+const RATE_BPS = 100;
+const CAP_KOBO = 100000; // ₦1,000
 
-/** The rate that applies to a service fee, as a fraction. */
-function platformRate(serviceFeeNaira) {
-  const n = Number(serviceFeeNaira);
-  if (!Number.isFinite(n) || n < 0) return RATES[RATES.length - 1].rate;
-  return (RATES.find((b) => n >= b.from) || RATES[RATES.length - 1]).rate;
-}
+/** For the app-config `platformFee` block and the stored `platformRate`. */
+const RATE = RATE_BPS / 10000;
+const CAP_NAIRA = CAP_KOBO / 100;
+
+/* KEPT FOR APP BUILDS ALREADY ON PHONES. Older builds preview the fee from
+   `pricing.platformRates` bands on the service fee alone. One flat 1% band
+   keeps their preview close (it cannot know the cap or the parts); the server
+   computes the real fee either way, so the client is billed correctly. */
+const RATES = [{ from: 0, rate: RATE }];
+
+/** The rate as a fraction. Kept for callers that store it on the receipt. */
+function platformRate() { return RATE; }
 
 /**
- * EBUTECH's fee on a service fee, in whole naira.
- *
- * ROUNDED, not floored or ceiled. Everything else in this system that renders
- * money rounds (`naira()` on both clients, `quotedAmount`), and a fee computed
- * one way and displayed another is how a client ends up looking at a total that
- * is one naira off its own parts.
+ * EBUTECH's fee on a bill, in whole naira, from the subtotal in whole naira
+ * (service fee + materials + equipment).
  */
-function platformFee(serviceFeeNaira) {
-  const n = Number(serviceFeeNaira);
+function platformFee(subtotalNaira) {
+  const n = Number(subtotalNaira);
   if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.round(n * platformRate(n));
+  const subtotalKobo = Math.round(n) * 100;
+  // 1% in kobo, rounded half up, then the cap.
+  const feeKobo = Math.min(Math.floor((subtotalKobo * RATE_BPS + 5000) / 10000), CAP_KOBO);
+  return Math.floor((feeKobo + 50) / 100);
+}
+
+/** How many items a list may hold, and how long one name may be. */
+const MAX_ITEMS = 30;
+const MAX_ITEM_LEN = 60;
+
+/**
+ * A list of names from whatever a client sent: an array of strings, or (from
+ * an older build) one comma-separated sentence. Empty entries and duplicates
+ * go; each name is trimmed and cut to a sane length.
+ */
+function itemsOf(raw) {
+  let list = [];
+  if (Array.isArray(raw)) list = raw;
+  else if (typeof raw === 'string') list = raw.split(/[,\n;]+/);
+  const seen = new Set();
+  const out = [];
+  for (const v of list) {
+    if (typeof v !== 'string') continue;
+    const name = v.replace(/\s+/g, ' ').trim().slice(0, MAX_ITEM_LEN);
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+    if (out.length >= MAX_ITEMS) break;
+  }
+  return out;
+}
+
+function amountOf(v) {
+  return v === '' || v == null ? 0 : Number(v);
 }
 
 /**
- * The whole price, from the two figures a worker actually types.
+ * The whole price, from what a worker actually types:
+ *
+ *   serviceFee                    their fee, agreed with the client
+ *   materials + materialItems     small parts: hinges, bolts, washers
+ *   equipment + equipmentItems    big items: a solar panel, a tank, a generator
+ *
+ * `materialsNote` is what an older build sends for the material names; it is
+ * read as the material list when `materialItems` is absent.
  *
  * THE ONLY WAY A `pricing` OBJECT SHOULD EVER BE BUILT. Neither the platform
  * fee nor the total is ever read from a request body: a worker who can set the
  * platform fee can set it to zero, and a total that arrives pre-added is a
- * total nobody has checked against its parts — and it is the figure a client is
- * charged.
+ * total nobody has checked against its parts, and it is the figure a client
+ * is charged.
  *
  * Returns `{ ok: false, message }` rather than throwing, so a controller can
  * hand the message straight back as a 400 in the worker's own words.
  */
-function priceBreakdown({ serviceFee, materials, materialsNote } = {}) {
-  const fee = Number(serviceFee);
-  // Materials are optional — most callouts need none — so an absent value is
-  // zero rather than an error. An absent SERVICE fee is not: it is the job.
-  const mat = materials === '' || materials == null ? 0 : Number(materials);
+function priceBreakdown(body = {}) {
+  const fee = Number(body.serviceFee);
+  const mat = amountOf(body.materials);
+  const eq = amountOf(body.equipment);
 
   if (!Number.isFinite(fee) || fee <= 0) {
     return { ok: false, message: 'Enter your service fee for this job (in Naira).' };
@@ -102,25 +130,44 @@ function priceBreakdown({ serviceFee, materials, materialsNote } = {}) {
   if (!Number.isFinite(mat) || mat < 0) {
     return { ok: false, message: 'Enter the cost of materials, or leave it empty.' };
   }
-  if (fee > MAX_NAIRA || mat > MAX_NAIRA) {
+  if (!Number.isFinite(eq) || eq < 0) {
+    return { ok: false, message: 'Enter the cost of equipment, or leave it empty.' };
+  }
+  if (fee > MAX_NAIRA || mat > MAX_NAIRA || eq > MAX_NAIRA) {
     return { ok: false, message: 'That amount looks wrong. Please check it.' };
   }
 
+  const materialItems = itemsOf(body.materialItems != null ? body.materialItems : body.materialsNote);
+  const equipmentItems = itemsOf(body.equipmentItems);
+  /* A list with no cost is a list the client is not paying for, so it does
+     not belong on the bill. A cost with no list is allowed: an older build
+     never asked for names. */
+  if (materialItems.length && Math.round(mat) <= 0) {
+    return { ok: false, message: 'Enter what the materials cost.' };
+  }
+  if (equipmentItems.length && Math.round(eq) <= 0) {
+    return { ok: false, message: 'Enter what the equipment cost.' };
+  }
+
   const service = Math.round(fee);
-  const parts = Math.round(mat);
-  const platform = platformFee(service);
+  const materials = Math.round(mat);
+  const equipment = Math.round(eq);
+  const platform = platformFee(service + materials + equipment);
 
   return {
     ok: true,
     pricing: {
       serviceFee: service,
-      materials: parts,
-      materialsNote: typeof materialsNote === 'string' && materialsNote.trim()
-        ? materialsNote.trim().slice(0, 200)
-        : null,
+      materials,
+      materialItems,
+      equipment,
+      equipmentItems,
+      // What an older client reads for the names under "Materials".
+      materialsNote: materialItems.length ? materialItems.join(', ').slice(0, 200) : null,
       platformFee: platform,
+      platformRate: RATE,
       // Never from the body. The sum, computed here, is what is charged.
-      total: service + parts + platform,
+      total: service + materials + equipment + platform,
       currency: 'NGN',
     },
   };
@@ -129,32 +176,52 @@ function priceBreakdown({ serviceFee, materials, materialsNote } = {}) {
 /**
  * The breakdown as it goes on the wire, or `null`.
  *
- * ONE SERIALISER, called by every surface that carries a price — the worker's
- * job view, the public tracker, the client's bookings list, the account. Three
- * hand-rolled copies of this object is how one of them ends up with a total
- * that does not match its own parts.
+ * ONE SERIALISER, called by every surface that carries a price: the worker's
+ * job view, the public tracker, the client's bookings list, the account.
  *
- * `null` rather than an object of nulls when a booking has no breakdown — one
- * completed before this existed, or one not completed at all. Both clients
- * check for the object's presence and fall back to the single total, so a
- * half-populated object would render three empty money rows.
+ * `null` rather than an object of nulls when a booking has no breakdown, so
+ * both clients fall back to the single total.
+ *
+ * TWO SHAPES IN ONE OBJECT, for builds already on phones:
+ *   `materials` and `materialsNote` are the PARTS TOTAL (materials plus
+ *   equipment) and every name, so an older client's three rows still add up
+ *   to the total it shows.
+ *   `parts` is the new shape: each group with its own amount and names, and
+ *   the label a client puts on the one row ("Material used", "Equipment used"
+ *   or "Materials & equipment used").
  *
  * `platformRate` is deliberately NOT sent. The client is shown what they are
- * charged, in naira; the percentage that produced it is a pricing decision
- * EBUTECH can change, and publishing it invites the argument rather than
- * answering the question, which is "what am I paying for?".
+ * charged, in naira.
  */
 function pricingView(job) {
   const p = job && job.pricing;
   if (!p || p.total == null || p.serviceFee == null) return null;
+  const materials = p.materials || 0;
+  const equipment = p.equipment || 0;
+  const materialItems = (p.materialItems && p.materialItems.length)
+    ? Array.from(p.materialItems)
+    : itemsOf(p.materialsNote || '');
+  const equipmentItems = p.equipmentItems ? Array.from(p.equipmentItems) : [];
+  const hasM = materials > 0 || materialItems.length > 0;
+  const hasE = equipment > 0 || equipmentItems.length > 0;
+  const allNames = materialItems.concat(equipmentItems);
   return {
     serviceFee: p.serviceFee,
-    materials: p.materials || 0,
-    materialsNote: p.materialsNote || null,
+    materials: materials + equipment,
+    materialsNote: allNames.length ? allNames.join(', ').slice(0, 200) : (p.materialsNote || null),
     platformFee: p.platformFee || 0,
     total: p.total,
     currency: p.currency || 'NGN',
+    parts: (hasM || hasE) ? {
+      label: hasM && hasE ? 'Materials & equipment used' : hasE ? 'Equipment used' : 'Material used',
+      amount: materials + equipment,
+      materials: hasM ? { amount: materials, items: materialItems } : null,
+      equipment: hasE ? { amount: equipment, items: equipmentItems } : null,
+    } : null,
   };
 }
 
-module.exports = { platformFee, platformRate, priceBreakdown, pricingView, RATES, MAX_NAIRA };
+module.exports = {
+  platformFee, platformRate, priceBreakdown, pricingView, itemsOf,
+  RATES, RATE, CAP_NAIRA, MAX_NAIRA,
+};

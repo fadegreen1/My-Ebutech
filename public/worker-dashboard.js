@@ -532,33 +532,69 @@
      AND THIS IS ONLY EVER A PREVIEW. The server recomputes the fee and the
      total from the two figures actually submitted and stores its own answer,
      so a stale config shows a stale preview and still bills correctly. */
-  function platformRateFor(serviceFee) {
-    var bands = (state.config && state.config.pricing && state.config.pricing.platformRates) || [];
-    var n = Number(serviceFee);
-    if (!bands.length || !isFinite(n) || n <= 0) return null;
-    for (var i = 0; i < bands.length; i++) {
-      if (n >= bands[i].from) return bands[i].rate;
+  /* The fee on a subtotal, in whole naira: the config's `platformFee` rule
+     (1% of service fee + materials + equipment, capped), in integer kobo as
+     the server does it. A config from before the rule falls back to the old
+     bands on the service fee, which is still only a preview. */
+  function platformFeeFor(service, subtotal) {
+    var cfg = state.config && state.config.pricing;
+    var rule = cfg && cfg.platformFee;
+    if (rule && rule.rate != null) {
+      var bps = Math.round(rule.rate * 10000);
+      var capKobo = rule.capNaira != null ? Math.round(rule.capNaira * 100) : Infinity;
+      var feeKobo = Math.min(Math.floor((subtotal * 100 * bps + 5000) / 10000), capKobo);
+      return Math.floor((feeKobo + 50) / 100);
     }
-    return bands[bands.length - 1].rate;
+    var bands = (cfg && cfg.platformRates) || [];
+    if (!bands.length) return null;
+    var rate = bands[bands.length - 1].rate;
+    for (var i = 0; i < bands.length; i++) {
+      if (service >= bands[i].from) { rate = bands[i].rate; break; }
+    }
+    return Math.round(service * rate);
   }
 
-  /** `{ service, materials, platform, total }` in whole naira, or null while
-   *  the service fee is empty or nonsense — there is nothing to preview yet. */
-  function previewPrice(serviceRaw, materialsRaw) {
+  function moneyOf(raw) {
+    var t = String(raw == null ? '' : raw).trim();
+    return t === '' ? 0 : Number(t);
+  }
+
+  /** "Hinges, bolts" → ["Hinges", "bolts"]; the server tidies the rest. */
+  function listOf(raw) {
+    return String(raw || '').split(/[,\n;]+/)
+      .map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+
+  /** `{ service, materials, equipment, platform, total }` in whole naira, or
+   *  null while the service fee is empty or nonsense. */
+  function previewPrice(serviceRaw, materialsRaw, equipmentRaw) {
     var service = Number(String(serviceRaw == null ? '' : serviceRaw).trim());
-    var matsTxt = String(materialsRaw == null ? '' : materialsRaw).trim();
-    var materials = matsTxt === '' ? 0 : Number(matsTxt);
+    var materials = moneyOf(materialsRaw);
+    var equipment = moneyOf(equipmentRaw);
     if (!isFinite(service) || service <= 0) return null;
     if (!isFinite(materials) || materials < 0) return null;
-    var rate = platformRateFor(service);
-    if (rate == null) return null;
+    if (!isFinite(equipment) || equipment < 0) return null;
     service = Math.round(service);
     materials = Math.round(materials);
-    var platform = Math.round(service * rate);
+    equipment = Math.round(equipment);
+    var platform = platformFeeFor(service, service + materials + equipment);
+    if (platform == null) return null;
     return {
-      service: service, materials: materials, platform: platform,
-      total: service + materials + platform,
+      service: service, materials: materials, equipment: equipment, platform: platform,
+      total: service + materials + equipment + platform,
     };
+  }
+
+  /** The live "What the client pays" block, one source for first paint and typing. */
+  function priceSumHtml(p) {
+    return '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
+      moneyRow('Service fee', p ? naira(p.service) : naira(0)) +
+      moneyRow('Material used', p ? naira(p.materials) : naira(0)) +
+      moneyRow('Equipment used', p ? naira(p.equipment) : naira(0)) +
+      moneyRow('Platform', p ? naira(p.platform) : naira(0),
+               '1% of the bill, never more than ₦1,000') +
+      '<div class="rule"></div>' +
+      moneyRow('Total', p ? naira(p.total) : naira(0), null, true);
   }
 
   // ── Derived ──────────────────────────────────────────────────────────────
@@ -1485,7 +1521,7 @@
      THE PLATFORM LINE IS NOT AN INPUT and is drawn as a fact, not a field. */
   function priceForm(j, id) {
     var draft = state.priceDraft[j.id] || {};
-    var p = previewPrice(draft.service, draft.materials);
+    var p = previewPrice(draft.service, draft.materials, draft.equipment);
 
     return '<div class="price-form">' +
       '<label class="field-label" for="svc-' + id + '">Service fee (your labour)</label>' +
@@ -1505,24 +1541,32 @@
         'value="' + esc(draft.materials || '') + '" />' +
 
       '<label class="field-label" for="note-' + id + '" style="margin-top:14px">' +
-        'What were the materials? <span class="faint">(optional)</span></label>' +
-      '<input class="field" type="text" maxlength="200" ' +
+        'What were the materials? <span class="faint">(separate with commas)</span></label>' +
+      '<input class="field" type="text" maxlength="600" ' +
         'id="note-' + id + '" data-materials-note="' + id + '" ' +
-        'placeholder="Tap, washers, 2m of pipe" aria-label="What the materials were" ' +
+        'placeholder="Hinges, bolts, washers" aria-label="What the materials were" ' +
         'value="' + esc(draft.note || '') + '" />' +
+
+      /* EQUIPMENT IS ITS OWN LINE. A solar panel, a tank or a generator is
+         not a washer, and the client should see it named as what it is. */
+      '<label class="field-label" for="eq-' + id + '" style="margin-top:14px">' +
+        'Equipment used <span class="faint">(leave empty if none)</span></label>' +
+      '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' +
+        'id="eq-' + id + '" data-equipment="' + id + '" ' +
+        'placeholder="0" aria-label="Cost of equipment in naira" ' +
+        'value="' + esc(draft.equipment || '') + '" />' +
+
+      '<label class="field-label" for="eqn-' + id + '" style="margin-top:14px">' +
+        'What equipment? <span class="faint">(separate with commas)</span></label>' +
+      '<input class="field" type="text" maxlength="600" ' +
+        'id="eqn-' + id + '" data-equipment-note="' + id + '" ' +
+        'placeholder="200W solar panel, 500L tank" aria-label="What the equipment was" ' +
+        'value="' + esc(draft.eqNote || '') + '" />' +
 
       /* The sum, live. Rendered even before anything is typed, so the shape of
          what the client will see is visible from the start rather than
          appearing only once it is too late to reconsider. */
-      '<div class="price-sum" aria-live="polite">' +
-        '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
-        moneyRow('Service fee', p ? naira(p.service) : naira(0)) +
-        moneyRow('Material used', p ? naira(p.materials) : naira(0)) +
-        moneyRow('Platform', p ? naira(p.platform) : naira(0),
-                 "EBUTECH's fee for running the job") +
-        '<div class="rule"></div>' +
-        moneyRow('Total', p ? naira(p.total) : naira(0), null, true) +
-      '</div>' +
+      '<div class="price-sum" aria-live="polite">' + priceSumHtml(p) + '</div>' +
 
       '<button class="btn" style="margin-top:16px" data-action="complete" data-id="' + id + '"' +
         (p ? '' : ' disabled') + '>Job done</button>' +
@@ -3324,13 +3368,15 @@
      tab-return, and being sent back to the start of a half-typed figure is
      how a transposed digit gets billed. */
   var KEEP_INPUTS = '#chatQ, input[data-code], input[data-service], input[data-materials], '
-    + 'input[data-materials-note], input[data-payout-acct], input[data-payout-pin], #chatBox';
+    + 'input[data-materials-note], input[data-equipment], input[data-equipment-note], input[data-payout-acct], input[data-payout-pin], #chatBox';
   function inputKey(el) {
     if (el.hasAttribute('data-code')) return 'c:' + el.getAttribute('data-code');
     if (el.id === 'chatQ') return 'chatq';
     if (el.hasAttribute('data-service')) return 's:' + el.getAttribute('data-service');
     if (el.hasAttribute('data-materials')) return 'm:' + el.getAttribute('data-materials');
     if (el.hasAttribute('data-materials-note')) return 'n:' + el.getAttribute('data-materials-note');
+    if (el.hasAttribute('data-equipment')) return 'e:' + el.getAttribute('data-equipment');
+    if (el.hasAttribute('data-equipment-note')) return 'en:' + el.getAttribute('data-equipment-note');
     // The payout form. The background refresh fires on a timer, and a
     // half-typed account number or PIN is squarely in the path of it.
     if (el.hasAttribute('data-payout-acct')) return 'py-acct';
@@ -3965,28 +4011,23 @@
       return;
     }
     if (!el || !el.dataset) return;
-    var id = el.dataset.service || el.dataset.materials || el.dataset.materialsNote;
+    var id = el.dataset.service || el.dataset.materials || el.dataset.materialsNote
+      || el.dataset.equipment || el.dataset.equipmentNote;
     if (!id) return;
 
     var d = state.priceDraft[id] || (state.priceDraft[id] = {});
     if (el.dataset.service != null) d.service = el.value;
     if (el.dataset.materials != null) d.materials = el.value;
     if (el.dataset.materialsNote != null) d.note = el.value;
+    if (el.dataset.equipment != null) d.equipment = el.value;
+    if (el.dataset.equipmentNote != null) d.eqNote = el.value;
 
     var form = el.closest('.price-form');
     if (!form) return;
     var sum = form.querySelector('.price-sum');
     var done = form.querySelector('[data-action="complete"]');
-    var p = previewPrice(d.service, d.materials);
-    if (sum) {
-      sum.innerHTML = '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
-        moneyRow('Service fee', p ? naira(p.service) : naira(0)) +
-        moneyRow('Material used', p ? naira(p.materials) : naira(0)) +
-        moneyRow('Platform', p ? naira(p.platform) : naira(0),
-                 "EBUTECH's fee for running the job") +
-        '<div class="rule"></div>' +
-        moneyRow('Total', p ? naira(p.total) : naira(0), null, true);
-    }
+    var p = previewPrice(d.service, d.materials, d.equipment);
+    if (sum) sum.innerHTML = priceSumHtml(p);
     // Nothing to bill until there is a service fee, so the button says so.
     if (done) done.disabled = !p;
   });
@@ -4305,13 +4346,13 @@
 
     if (action === 'complete') {
       var d = state.priceDraft[id] || {};
-      var p = previewPrice(d.service, d.materials);
+      var p = previewPrice(d.service, d.materials, d.equipment);
       /* An empty box is Number('') === 0, so "greater than zero" is the check
          that matters: without it a mis-tap completes the job at zero naira and
          the client is billed nothing. previewPrice() returns null for that and
          for anything else that is not money. */
       if (!p) { setJobMsg(id, 'Enter your service fee for this job.', 'error'); return; }
-      if (p.service > 100000000 || p.materials > 100000000) {
+      if (p.service > 100000000 || p.materials > 100000000 || p.equipment > 100000000) {
         setJobMsg(id, 'That amount looks too large. Please check it.', 'error');
         return;
       }
@@ -4323,6 +4364,7 @@
         text: 'The client will be asked to pay ' + naira(p.total) + ': '
           + naira(p.service) + ' service'
           + (p.materials ? ' + ' + naira(p.materials) + ' materials' : '')
+          + (p.equipment ? ' + ' + naira(p.equipment) + ' equipment' : '')
           + ' + ' + naira(p.platform) + ' platform. This cannot be undone.',
         confirm: 'Yes, job done',
       }).then(function (ok) {
@@ -4333,7 +4375,9 @@
         run(btn, id, api('/api/worker/jobs/' + encodeURIComponent(id) + '/complete', 'POST', {
           serviceFee: p.service,
           materials: p.materials,
-          materialsNote: (d.note || '').trim() || undefined,
+          materialItems: listOf(d.note),
+          equipment: p.equipment,
+          equipmentItems: listOf(d.eqNote),
         }).then(function (r) { delete state.priceDraft[id]; return r; }));
       });
       return;

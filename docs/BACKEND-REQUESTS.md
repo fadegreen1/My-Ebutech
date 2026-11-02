@@ -2634,6 +2634,9 @@ a client is charged.
 
 #### The platform fee
 
+> **Superseded by NEW-69:** the fee is now 1% of service fee + materials +
+> equipment, capped at ₦1,000. The bands below are history.
+
 Banded on the **service fee alone**, never on materials — charging a percentage
 on parts would mean EBUTECH earning more the more expensive a tap somebody
 needed, which is not a service being provided.
@@ -3301,8 +3304,7 @@ the same nineteen answers, and they describe what this backend actually does:
 - **the arrival code is the client's, never the worker's** (rule 4) — and it
   says so to clients in as many words, including "give it only to the person
   actually standing at your door";
-- **the platform fee is worked out from the service fee only, never from
-  materials**;
+- **the platform fee is 1% of the bill, never more than ₦1,000** (NEW-69);
 - **EBUTECH collects every payment and pays the professional afterwards**
   (rule 3) — and that anyone asking for money to a personal account is
   breaking our rules;
@@ -4816,6 +4818,85 @@ No API change. What changed around the store's photos:
   self-hosted at `/fonts/manrope-600semibold.woff2` and `manrope-700bold.woff2`
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
+
+## NEW-69 — Platform fee is 1% capped at ₦1,000; equipment on the bill; paying by transfer gets a loader and a pour ✅ BUILT (backend + app + website)
+
+**THE FEE RULE CHANGED (the owner's, November 2026).** The platform fee is now
+**1% of the whole subtotal — service fee + materials + equipment — never more
+than ₦1,000.** It replaces the stepped bands on the service fee alone
+(1% / 2% / 1.2%), which are gone. Integer kobo inside `utils/platformFee.js`:
+1% of N naira is N kobo, the cap is 100,000 kobo, rounded half up to the
+naira. ₦5,050 → ₦51; ₦99,950 → ₦1,000; ₦173,000 → ₦1,000. Only bills completed
+from now on use it; a stored `pricing` keeps the fee it was charged.
+
+**Equipment is its own line.** A worker bills materials (hinges, bolts,
+washers), equipment (a solar panel, a tank, a generator), or both.
+
+`POST /api/worker/jobs/:id/complete` now takes:
+
+```js
+{
+  serviceFee: 15000,
+  materials: 2752,  materialItems: ['Panel hinges', 'Bolts', 'Washers'],
+  equipment: 7000,  equipmentItems: ['200W solar panel'],
+}
+```
+
+`materialItems` / `equipmentItems` are arrays of names (or one comma-separated
+string); the server trims, de-duplicates and caps them (30 names, 60
+characters each). A list with no cost is refused ("Enter what the equipment
+cost."); a cost with no list is allowed. **The older shapes still work:**
+`{ serviceFee, materials, materialsNote }` (the note is read as the material
+list) and `{ amount }` (charged exactly, no breakdown). `platformFee` and
+`total` are still never read from the body.
+
+**On the wire, `pricing` gains `parts`** (every surface that already carried
+`pricing`: tracker, client bookings, worker jobs):
+
+```js
+pricing: {
+  serviceFee, platformFee, total, currency,
+  materials,       // NOW THE PARTS TOTAL (materials + equipment), so an older
+  materialsNote,   // client's three rows still add up; note = every name
+  parts: {         // null when nothing was supplied
+    label: 'Material used' | 'Equipment used' | 'Materials & equipment used',
+    amount,                                   // materials + equipment
+    materials: { amount, items: [String] } | null,
+    equipment: { amount, items: [String] } | null,
+  },
+}
+```
+
+Stored on the booking as `pricing.materials`, `pricing.materialItems`,
+`pricing.equipment`, `pricing.equipmentItems` (the stored `materials` is
+materials alone; only the serialiser adds them up).
+
+**`GET /api/app-config` → `pricing.platformFee`**: `{ rate: 0.01, capNaira:
+1000, base: 'subtotal' }`, the rule the worker's live preview uses (app and
+worker website, same integer-kobo arithmetic). `pricing.platformRates` stays,
+now one flat band `[{ from: 0, rate: 0.01 }]`, so builds already on phones
+preview close; they cannot know the cap, and the server bills correctly
+either way.
+
+**The clients (app and website).**
+- The bill's parts row is named by `parts.label`, the names on one line that
+  ends in an ellipsis wherever the width and text size cut it, and a small
+  arrow tilted 60° to the right. A tap opens the whole list (grouped,
+  priced) over a blurred page; the names pour in from the top
+  (`src/components/PartsRow.tsx`; website `partsRowHtml` / `openParts`).
+- Pay by transfer: the button shows three dots in a wave while the request
+  runs, then the payment page says **"Loading payment details"** for
+  **2 s (EBUTECH's bank account) or 3.1 s (Paystack)**, then the details pour
+  down the page (`src/components/LiquidLoad.tsx`, route param `intro`;
+  website `state.trIntro`, `.lq-pour`). Only when opened from a booking's pay
+  button; reopening a payment shows it at once. Reduced motion: no pour.
+- The worker's bill form (app and worker website) has Material used + names,
+  Equipment used + names, and the five-row live preview.
+- The FAQ says the fee is "1% of your bill, never more than ₦1,000".
+
+**Verified:** `scripts/check-price-breakdown.js` (rewritten for the rule, the
+parts and the older shapes); app typecheck and design checks; rendered app and
+website in both themes and at 320px.
 
 ## NEW-68 — Notifications audit: what reaches the client ✅ BUILT (backend + one push type in both clients)
 

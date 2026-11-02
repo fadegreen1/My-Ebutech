@@ -151,15 +151,18 @@
   | | |
   |---|---|
   | Service fee | the professional's labour and their travel |
-  | Materials | parts they supplied, with a note saying what |
+  | Materials | small parts they supplied, with their names |
+  | Equipment | big items (a panel, a tank, a generator), with their names |
   | Platform | what EBUTECH charges for running the job |
 
   The worker types the first two when they finish. **Everything else is worked
-  out server-side** in `utils/platformFee.js`, banded on the service fee alone:
-  1% under ₦100,000, 2% to ₦499,999, 1.2% from ₦500,000 up — a volume discount
-  on large contracts, with deliberate steps rather than a smooth curve.
-  Materials are never taxed: a percentage on parts would mean EBUTECH earning
-  more the more expensive a tap somebody needed.
+  out server-side** in `utils/platformFee.js`: **1% of service fee + materials
+  + equipment, never more than ₦1,000** (the owner's rule, November 2026; it
+  replaced stepped bands on the service fee alone). Equipment (a solar panel,
+  a tank, a generator) is its own line beside materials (hinges, bolts), each
+  with its names; the client sees one row named for what is there ("Material
+  used", "Equipment used", "Materials & equipment used") that opens the full
+  list.
 
   **`platformFee` and `total` are never read from a request body.** A worker
   who can set the platform fee can set it to zero, and a total that arrives
@@ -1019,7 +1022,7 @@ needs to follow somebody between the two; the contract for that is drafted in
 
 **The FAQ states this document's rules to clients in writing** — the four-hour
 chat window (§8b), that the arrival code is the client's and never the worker's
-(§4), that the platform fee comes off the service fee and never off materials
+(§4), that the platform fee is 1% of the bill and never more than ₦1,000
 (§5), that EBUTECH collects every payment and pays the professional afterwards
 (§5, §7). Those answers are duplicated in two client files by necessity. **A
 change to any of those rules is a change to this spec, to both client files,

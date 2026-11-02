@@ -171,7 +171,7 @@
     bookingSection: {},
     /* In-app transfers, by reference (#/transfer/<ref>), and where a refusal
        of the transfer rail sends a booking: its own account and the card. */
-    transfers: {}, transferError: null, transferStarting: false, transferChecking: false,
+    transfers: {}, transferError: null, transferStarting: false, transferChecking: false, trIntro: null,
     transferOff: {},
     /* Why a bank transfer to EBUTECH could not be started on a bill (Paystack
        off), by booking code or order number: { message }. A missing name is
@@ -2932,13 +2932,15 @@
     } else if (owes && state.client && p.method === 'manual') {
       /* Paystack off: a bank transfer to EBUTECH, on its own page. */
       out += '<button type="button" class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" ' +
-          'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
-        '<span>' + esc(state.transferStarting ? 'Opening your payment' : 'Pay ' + naira(p.amount) + ' by bank transfer') + '</span>' +
+          'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled aria-busy="true"' : '') +
+          ' aria-label="' + esc('Pay ' + naira(p.amount) + ' by bank transfer') + '">' +
+        (state.transferStarting ? DOTS : '<span>' + esc('Pay ' + naira(p.amount) + ' by bank transfer') + '</span>') +
         '</button>';
     } else if (owes && state.client && payAccess().payByTransfer && !state.transferOff[code]) {
       out += '<button type="button" class="btn bk-pay' + (ebupayCovers(p) ? ' btn-quiet' : '') + '" ' +
-          'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
-        '<span>' + esc(state.transferStarting ? 'Getting your account number' : 'Pay ' + naira(p.amount) + ' by transfer') + '</span>' +
+          'data-pay-transfer="' + esc(code) + '"' + (state.transferStarting ? ' disabled aria-busy="true"' : '') +
+          ' aria-label="' + esc('Pay ' + naira(p.amount) + ' by transfer') + '">' +
+        (state.transferStarting ? DOTS : '<span>' + esc('Pay ' + naira(p.amount) + ' by transfer') + '</span>') +
         '</button>';
     } else if (payNow) {
       /* Paystack's own hosted page: card, transfer, USSD or bank, so the
@@ -3373,13 +3375,91 @@
            figure people are checking — and it pushed the line that DOES carry
            information, the note saying what the materials were, further down. */
         moneyRow('Service fee', naira(p.serviceFee)) +
-        moneyRow('Material used', naira(p.materials || 0), p.materialsNote || null) +
-        moneyRow('Platform', naira(p.platformFee || 0),
-                 'What EBUTECH charges for running the job') +
+        partsRowHtml(p) +
+        moneyRow('Platform', naira(p.platformFee || 0)) +
         '<div class="rule"></div>' +
         moneyRow('Total', naira(p.total), null, true) +
       '</div>';
   }
+
+  /* ── WHAT WAS SUPPLIED, ON THE BILL ────────────────────────────────────
+     The app's PartsRow (src/components/PartsRow.tsx). One row named for what
+     is there ("Material used", "Equipment used", "Materials & equipment
+     used"), the names on one line that ends in an ellipsis wherever the
+     width cuts it, and a small arrow tilted 60 degrees to the right. A tap
+     opens the whole list over a blurred page. */
+  function partsOf(p) {
+    if (!p) return null;
+    if (p.parts) return p.parts;
+    var items = String(p.materialsNote || '').split(/[,\n;]+/)
+      .map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!(p.materials > 0) && !items.length) return null;
+    return { label: 'Material used', amount: p.materials || 0,
+      materials: { amount: p.materials || 0, items: items }, equipment: null };
+  }
+  function partNames(parts) {
+    if (!parts) return [];
+    return (parts.materials ? parts.materials.items : []).concat(parts.equipment ? parts.equipment.items : []);
+  }
+  function partsRowHtml(p) {
+    var parts = partsOf(p);
+    if (!parts) return '';
+    var names = partNames(parts);
+    var top = '<span class="pr-top"><span class="pr-label">' + esc(parts.label) + '</span>' +
+      '<span class="pr-value">' + esc(naira(parts.amount)) + '</span></span>';
+    if (!names.length) return '<div class="pr-row">' + top + '</div>';
+    return '<button type="button" class="pr-row is-open" data-parts-open ' +
+        'aria-label="' + esc(parts.label + ', ' + naira(parts.amount) + ': ' + names.join(', ') + '. See the full list') + '">' +
+      top +
+      '<span class="pr-names"><span class="pr-names-t">' + esc(names.join(', ')) + '</span>' +
+        '<span class="pr-arrow" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M12 19V5M5 12l7-7 7 7"/></svg></span></span>' +
+    '</button>';
+  }
+  /** The full list, over a blurred page; the names pour in from the top. */
+  function openParts(parts) {
+    if (!parts || document.querySelector('.pr-back')) return;
+    var n = 0;
+    function group(title, g) {
+      if (!g) return '';
+      return '<div class="pr-group"><div class="pr-ghead"><span>' + esc(title) + '</span>' +
+          '<span>' + esc(naira(g.amount)) + '</span></div>' +
+        (g.items.length
+          ? g.items.map(function (name) {
+              return '<div class="pr-item" style="--i:' + (n++) + '"><i></i><span>' + esc(name) + '</span></div>';
+            }).join('')
+          : '<p class="pr-none">No names given</p>') +
+      '</div>';
+    }
+    var back = document.createElement('div');
+    back.className = 'pr-back';
+    back.innerHTML = '<div class="pr-card" role="dialog" aria-modal="true" aria-label="' + esc(parts.label) + '">' +
+      '<div class="pr-chead"><span class="pr-title">' + esc(parts.label) + '</span>' +
+        '<span class="pr-total">' + esc(naira(parts.amount)) + '</span></div>' +
+      '<div class="pr-scroll">' + group('Materials', parts.materials) + group('Equipment', parts.equipment) + '</div>' +
+      '<button type="button" class="pr-done" data-parts-done>Done</button>' +
+    '</div>';
+    document.body.appendChild(back);
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(function () { back.classList.add('is-in'); });
+    function close() {
+      back.classList.remove('is-in');
+      back.classList.add('is-out');
+      document.removeEventListener('keydown', onKey);
+      setTimeout(function () { back.remove(); document.body.style.overflow = ''; }, 220);
+    }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    back.addEventListener('click', function (e) {
+      if (e.target === back || e.target.closest('[data-parts-done]')) close();
+    });
+    var done = back.querySelector('[data-parts-done]');
+    if (done) setTimeout(function () { done.focus(); }, 60);
+  }
+
+  /* Three dots rising in a wave: a pay button whose request is running. */
+  var DOTS = '<span class="ld-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
 
   /** One line of the breakdown. `total` makes it the last one: heavier, larger,
    *  and the only figure anyone is actually asked to pay. */
@@ -8663,6 +8743,13 @@
     return api('POST', CLIENT + '/transfers', body).then(function (d) {
       state.transferStarting = false;
       state.transfers[d.data.reference] = d.data;
+      /* A booking's bill opens on "Loading payment details": 2 s for
+         EBUTECH's bank account, 3.1 s for a Paystack account, then the
+         details pour down the page (the app's LiquidLoad.tsx). */
+      if (body && body.purpose === 'job') {
+        state.trIntro = { ref: d.data.reference, at: Date.now(),
+          hold: d.data.method === 'manual' ? 2000 : 3100, pourAt: 0 };
+      }
       go('transfer', d.data.reference);
     }).catch(function (e) {
       state.transferStarting = false;
@@ -8680,14 +8767,47 @@
     review_required: 'i-flag', rejected: 'i-close', expired: 'i-clock',
     refund_pending: 'i-repeat', refunded: 'i-repeat',
   };
-  function viewTransfer() {
-    var ref = state.param;
-    var t = state.transfers[ref];
-    var isManual = !!(t && t.method === 'manual');
-    var h = '<div class="detail-head is-nav">' +
+  function trHead(isManual) {
+    return '<div class="detail-head is-nav">' +
       '<button class="icon-btn" data-tr-back aria-label="Back">' + icon('i-back') + '</button>' +
       '<div class="h1 detail-title">' + (isManual ? 'Bank transfer' : 'Pay by transfer') + '</div>' +
     '</div>';
+  }
+  var POUR_MS = 1120; // the app: three and a half screen steps (320ms)
+  function viewTransfer() {
+    var ref = state.param;
+    var it = state.trIntro;
+    if (!it || it.ref !== ref) return viewTransferInner();
+    var t = state.transfers[ref];
+    var left = it.at + it.hold - Date.now();
+    /* Hold on the loader until the details are here AND the time has run. */
+    if (left > 0 || !t) {
+      if (!it.timer) {
+        it.timer = setTimeout(function () {
+          it.timer = null;
+          if (state.view === 'transfer' && state.param === ref) render();
+        }, Math.max(60, left));
+      }
+      return trHead(t ? t.method === 'manual' : false) +
+        '<div class="lq-load" role="status">' +
+          '<span class="lq-vessel" aria-hidden="true"><i></i></span>' +
+          '<p>Loading payment details</p>' +
+        '</div>';
+    }
+    if (!it.pourAt) it.pourAt = Date.now();
+    var since = Date.now() - it.pourAt;
+    var full = viewTransferInner();
+    if (since > POUR_MS) { state.trIntro = null; return full; }
+    var head = trHead(t.method === 'manual');
+    /* A render in the middle of the pour carries on from where it was. */
+    return head + '<div class="lq-pour" style="animation-delay:-' + since + 'ms">' +
+      full.slice(head.length) + '</div>';
+  }
+  function viewTransferInner() {
+    var ref = state.param;
+    var t = state.transfers[ref];
+    var isManual = !!(t && t.method === 'manual');
+    var h = trHead(isManual);
     if (!t) {
       if (state.transferError || state.transferOffline) {
         return h + errorBlock(state.transferOffline
@@ -9873,6 +9993,11 @@
         }
         state.shop.notice[spTrN] = { ok: false, message: e.message };
       });
+      return;
+    }
+    if (t.closest('[data-parts-open]')) {
+      var prD = state.detail && state.detail[state.param];
+      openParts(partsOf(prD && prD.pricing));
       return;
     }
     var goTr = t.closest('[data-go-transfer]');

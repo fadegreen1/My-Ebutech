@@ -44,7 +44,7 @@ const arrivalQr = require('../utils/arrivalQr');
 const { unreadByBooking, threadOpen, threadClosesAt } = require('./jobMessageController');
 const { readPoint } = require('../utils/geo');
 const { estimate, travelView } = require('../utils/travelEstimate');
-const { priceBreakdown, platformRate, pricingView, MAX_NAIRA } = require('../utils/platformFee');
+const { priceBreakdown, pricingView, MAX_NAIRA } = require('../utils/platformFee');
 const { serviceNames, serviceCount, serviceSummary } = require('../utils/serviceScope');
 const { __issueView: issueView } = require('./jobIssueController');
 const {
@@ -652,7 +652,9 @@ exports.validateArrival = async (req, res, next) => {
  *
  * Body, in the order of preference the worker's client will actually send:
  *
- *   { serviceFee, materials, materialsNote }   the itemised price
+ *   { serviceFee, materials, materialItems,      the itemised price
+ *     equipment, equipmentItems }
+ *   { serviceFee, materials, materialsNote }    the same, from an older build
  *   { amount }                                 the old single figure
  *
  * BOTH ARE ACCEPTED, and that is not indecision. A mobile app is only updated
@@ -713,12 +715,13 @@ exports.complete = async (req, res, next) => {
       const priced = priceBreakdown({
         serviceFee: body.serviceFee,
         materials: body.materials,
+        materialItems: body.materialItems,
         materialsNote: body.materialsNote,
+        equipment: body.equipment,
+        equipmentItems: body.equipmentItems,
       });
       if (!priced.ok) return next(new AppError(priced.message, 400));
-      pricing = Object.assign({}, priced.pricing, {
-        platformRate: platformRate(priced.pricing.serviceFee),
-      });
+      pricing = priced.pricing;
       total = priced.pricing.total;
     }
 
@@ -744,7 +747,7 @@ exports.complete = async (req, res, next) => {
     logger.info(`Job ${job.trackingCode}: COMPLETED by ${req.worker.workerNumber}, `
       + (pricing
         ? `service ₦${pricing.serviceFee} + materials ₦${pricing.materials} `
-          + `+ platform ₦${pricing.platformFee} = ₦${total}`
+          + `+ equipment ₦${pricing.equipment} + platform ₦${pricing.platformFee} = ₦${total}`
         : `amount ₦${total} (no breakdown, older client)`));
 
     let message = 'Job marked complete.';

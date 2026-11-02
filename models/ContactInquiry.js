@@ -683,11 +683,18 @@ const contactInquirySchema = new mongoose.Schema(
     // `pricing: null` and both clients fall back to the single total.
     pricing: {
       serviceFee: { type: Number, min: 0, default: null },   // labour + travel
-      materials: { type: Number, min: 0, default: 0 },       // parts supplied
+      materials: { type: Number, min: 0, default: 0 },       // small parts: hinges, bolts
+      materialItems: { type: [String], default: undefined },  // their names
+      // Big items the client keeps: a solar panel, a tank, a generator. Its own
+      // line so the client sees "Equipment used" rather than a ₦200,000 panel
+      // filed under washers. Both feed the platform fee (utils/platformFee.js).
+      equipment: { type: Number, min: 0, default: 0 },
+      equipmentItems: { type: [String], default: undefined },
+      // The material names as one sentence, for clients older than the lists.
       materialsNote: { type: String, trim: true, maxlength: 200, default: null },
       platformFee: { type: Number, min: 0, default: null },  // EBUTECH's fee
       // The rate that produced platformFee, stored rather than re-derived: the
-      // bands can change, and a receipt has to keep saying what was actually
+      // rule can change, and a receipt has to keep saying what was actually
       // charged on the day.
       platformRate: { type: Number, min: 0, default: null },
       total: { type: Number, min: 0, default: null },        // == the sum

@@ -1449,9 +1449,19 @@ app.get('/api/contact/track/:code', (q, r) => {
        and deliberately NOT on EBU-PAST01, which stands in for a booking
        completed before the breakdown existed and must still render from the
        single amount alone. */
+    /* Through the REAL serialiser, with materials AND equipment and a long
+       material list, so the parts row is labelled "Materials & equipment
+       used", ends in an ellipsis and opens its list. 15,000 + 2,752 + 7,000
+       is 24,752; 1% of that is 248; the total stays the 25,000 every other
+       check in this fixture pays. */
     pricing: (c === 'EBU-BILL01' || c === 'EBU-RATE01')
-      ? { serviceFee: 20000, materials: 4800, materialsNote: 'Tap, washers and 2m of pipe',
-          platformFee: 200, total: 25000, currency: 'NGN' }
+      ? require('../utils/platformFee').pricingView({ pricing: {
+          serviceFee: 15000,
+          materials: 2752,
+          materialItems: ['Panel hinges', 'Bolts', 'Washers', 'Screws', 'Cable ties', '2m of pipe', 'Tap'],
+          equipment: 7000,
+          equipmentItems: ['200W solar panel', 'Charge controller'],
+          platformFee: 248, total: 25000, currency: 'NGN' } })
       : null,
     /* PAID IS A STATE THIS FIXTURE CAN REACH NOW, not only one it can be born
        in. Paying EBU-BILL01 from the wallet has to turn its detail screen into

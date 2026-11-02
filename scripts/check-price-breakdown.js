@@ -13,16 +13,15 @@
  *
  * So this asserts the properties that have to hold, rather than the code:
  *
- *   1. THE BANDS ARE THE BANDS. The worked examples from the brief, the
- *      boundaries either side of every step, and the fact that the fee is
- *      always a whole naira.
+ *   1. THE RULE IS THE RULE. 1% of service fee + materials + equipment,
+ *      never more than ₦1,000 (the owner's, November 2026), in whole naira.
  *   2. THE SERVER OWNS THE ARITHMETIC. A body that carries `platformFee` or
  *      `total` has them ignored. A worker who can set the platform fee can set
  *      it to zero; a total that arrives pre-added is a total nobody checked
  *      against its parts, and it is the figure a client is charged.
- *   3. MATERIALS ARE NOT TAXED. The fee is a function of the service fee
- *      alone — otherwise EBUTECH earns more the more expensive a tap somebody
- *      needed, which is not a service being provided.
+ *   3. MATERIALS AND EQUIPMENT ARE ON THE BILL. Both count toward the fee,
+ *      each keeps its own names, and an older client still sees rows that add
+ *      up to the total it shows.
  *   4. NOTHING BILLS AT ZERO. An empty box is `Number('') === 0`, and that
  *      used to complete a job and email a client a request to pay ₦0.
  *   5. THE TWO CLIENTS AGREE WITH THE SERVER. Both compute a live preview from
@@ -46,35 +45,33 @@ const problems = [];
 const bad = (m) => problems.push(m);
 const naira = (n) => '₦' + Number(n).toLocaleString('en-NG');
 
-/* ── 1. The bands ─────────────────────────────────────────────────────────
-   Two worked examples straight from the brief, then the boundary either side
-   of each step. The steps are cliffs on purpose (see utils/platformFee.js), so
-   the pairs below are asserted rather than smoothed. */
-const BANDS = [
-  // service fee, expected fee, why this case is here
+/* ── 1. The rule ──────────────────────────────────────────────────────────
+   1% of the subtotal, capped at ₦1,000, rounded half up to the naira. */
+const CASES_FEE = [
+  // subtotal, expected fee, why this case is here
   [1000, 10, 'a small callout, 1%'],
-  [50000, 500, 'mid first band'],
-  [99999, 1000, 'last naira before the first step'],
-  [100000, 2000, 'the brief: 100,000 x 2% = 2,000'],
-  [100001, 2000, 'first naira inside the second band'],
-  [350000, 7000, 'the brief: 350,000 x 2% = 7,000'],
-  [499999, 10000, 'last naira before the second step'],
-  [500000, 6000, 'the volume discount starts, 1.2%'],
-  [750000, 9000, 'inside the top band'],
-  [1000000, 12000, 'well inside the top band'],
+  [5050, 51, 'half a naira rounds up'],
+  [5049, 50, 'just under the half rounds down'],
+  [50000, 500, 'mid range'],
+  [99949, 999, 'last subtotal under the cap'],
+  [99950, 1000, 'rounds up onto the cap'],
+  [100000, 1000, 'exactly the cap'],
+  [173000, 1000, 'the screenshot bill: capped'],
+  [1000000, 1000, 'a big job pays the same cap'],
 ];
 
-console.log('\n1. The bands');
-BANDS.forEach(([fee, want, why]) => {
-  const got = platformFee(fee);
-  if (got !== want) bad(`platformFee(${fee}) = ${got}, expected ${want} — ${why}`);
+console.log('\n1. The rule');
+CASES_FEE.forEach(([sub, want, why]) => {
+  const got = platformFee(sub);
+  if (got !== want) bad(`platformFee(${sub}) = ${got}, expected ${want} (${why})`);
 });
-if (!problems.length) console.log(`   ok    ${BANDS.length} cases, including both worked examples`);
+if (!problems.length) console.log(`   ok    ${CASES_FEE.length} cases, 1% capped at ₦1,000`);
 
 // Whole naira, always. A fee with kobo in it is a total that does not add up.
 for (let n = 1; n <= 2000; n += 7) {
   const f = platformFee(n * 313);
   if (!Number.isInteger(f)) bad(`platformFee(${n * 313}) = ${f} is not a whole naira`);
+  if (f > 1000) bad(`platformFee(${n * 313}) = ${f} is over the ₦1,000 cap`);
 }
 
 /* ── 2 & 3. What the server computes, and from what ─────────────────────── */
@@ -82,45 +79,63 @@ console.log('\n2. The server owns the arithmetic');
 {
   // A body that tries to set the fee and the total.
   const hostile = priceBreakdown({
-    serviceFee: 100000,
+    serviceFee: 40000,
     materials: 5000,
-    platformFee: 0,          // ignored — not a parameter
-    total: 1,                // ignored — not a parameter
+    platformFee: 0,          // ignored, not a parameter
+    total: 1,                // ignored, not a parameter
   });
   if (!hostile.ok) bad('a valid body with extra fields was rejected');
-  else if (hostile.pricing.platformFee !== 2000) {
-    bad(`platformFee came back as ${hostile.pricing.platformFee}, not the computed 2000 — `
-      + 'a submitted fee was honoured');
-  } else if (hostile.pricing.total !== 107000) {
-    bad(`total came back as ${hostile.pricing.total}, not 100000 + 5000 + 2000`);
+  else if (hostile.pricing.platformFee !== 450) {
+    bad(`platformFee came back as ${hostile.pricing.platformFee}, not the computed 450, `
+      + 'so a submitted fee was honoured');
+  } else if (hostile.pricing.total !== 45450) {
+    bad(`total came back as ${hostile.pricing.total}, not 40000 + 5000 + 450`);
   } else {
     console.log('   ok    submitted platformFee and total are ignored');
   }
 
   // The sum is the sum, across a spread of inputs.
-  [[1, 0], [999, 1], [48000, 5000], [100000, 0], [500000, 250000]].forEach(([svc, mat]) => {
-    const r = priceBreakdown({ serviceFee: svc, materials: mat });
-    if (!r.ok) return bad(`priceBreakdown(${svc}, ${mat}) was rejected: ${r.message}`);
-    const p = r.pricing;
-    if (p.total !== p.serviceFee + p.materials + p.platformFee) {
-      bad(`total ${p.total} != ${p.serviceFee} + ${p.materials} + ${p.platformFee}`);
-    }
-  });
+  [[1, 0, 0], [999, 1, 0], [48000, 5000, 0], [100000, 0, 200000], [500000, 250000, 90000]]
+    .forEach(([svc, mat, eq]) => {
+      const r = priceBreakdown({ serviceFee: svc, materials: mat, equipment: eq });
+      if (!r.ok) return bad(`priceBreakdown(${svc}, ${mat}, ${eq}) was rejected: ${r.message}`);
+      const p = r.pricing;
+      if (p.total !== p.serviceFee + p.materials + p.equipment + p.platformFee) {
+        bad(`total ${p.total} != ${p.serviceFee} + ${p.materials} + ${p.equipment} + ${p.platformFee}`);
+      }
+      if (p.platformFee !== platformFee(svc + mat + eq)) {
+        bad(`the fee on ${svc} + ${mat} + ${eq} was not taken on the whole subtotal`);
+      }
+    });
 }
 
-console.log('\n3. Materials are not taxed');
+console.log('\n3. Materials and equipment are on the bill');
 {
-  const withMats = priceBreakdown({ serviceFee: 100000, materials: 900000 });
-  const without = priceBreakdown({ serviceFee: 100000, materials: 0 });
-  if (withMats.pricing.platformFee !== without.pricing.platformFee) {
-    bad('materials changed the platform fee — the rate must depend on the service fee alone');
-  } else if (withMats.pricing.platformFee !== 2000) {
-    bad(`platform fee on a 100,000 service fee is ${withMats.pricing.platformFee}, not 2000`);
-  } else {
-    console.log('   ok    ₦900,000 of materials does not move the fee');
+  const both = priceBreakdown({
+    serviceFee: 20000, materials: 3000, materialItems: ['Hinges', 'bolts', 'Bolts', ' '],
+    equipment: 30000, equipmentItems: '200W solar panel, Tank',
+  });
+  if (!both.ok) bad(`a bill with both was rejected: ${both.message}`);
+  else {
+    const p = both.pricing;
+    if (p.platformFee !== 530) bad(`fee on 20,000 + 3,000 + 30,000 is ${p.platformFee}, not 530`);
+    if (p.materialItems.join('|') !== 'Hinges|bolts') bad(`material names came back as ${JSON.stringify(p.materialItems)}`);
+    if (p.equipmentItems.join('|') !== '200W solar panel|Tank') bad(`equipment names came back as ${JSON.stringify(p.equipmentItems)}`);
+    const v = pricingView({ pricing: p });
+    if (v.parts.label !== 'Materials & equipment used') bad(`label for both is "${v.parts.label}"`);
+    if (v.materials !== 33000) bad('older clients are not sent the parts total under `materials`');
+    if (v.serviceFee + v.materials + v.platformFee !== v.total) bad('an older client\'s three rows do not add up to the total');
   }
-  // And the rate itself must never be chosen from the total.
-  if (platformRate(400000) !== 0.02) bad('a 400,000 service fee is not in the 2% band');
+  const eqOnly = pricingView({ pricing: priceBreakdown({ serviceFee: 9000, equipment: 1000, equipmentItems: ['Generator'] }).pricing });
+  if (eqOnly.parts.label !== 'Equipment used' || eqOnly.parts.materials !== null) bad('equipment alone is not labelled "Equipment used"');
+  const matOnly = pricingView({ pricing: priceBreakdown({ serviceFee: 9000, materials: 1000, materialsNote: 'Tap, washers' }).pricing });
+  if (matOnly.parts.label !== 'Material used' || matOnly.parts.materials.items.join('|') !== 'Tap|washers') {
+    bad('an older build\'s materialsNote is not read as the material list');
+  }
+  const none = pricingView({ pricing: priceBreakdown({ serviceFee: 9000 }).pricing });
+  if (none.parts !== null) bad('a bill with no parts still sends a parts row');
+  if (priceBreakdown({ serviceFee: 9000, equipmentItems: ['Panel'] }).ok) bad('equipment names with no cost were accepted');
+  if (!problems.length) console.log('   ok    both count toward the fee, each keeps its names and its label');
 }
 
 /* ── 4. Nothing bills at zero ────────────────────────────────────────────── */
@@ -223,7 +238,7 @@ console.log('\n5. What goes on the wire');
         els.map((el) => el.querySelector('.money-value').textContent.trim()));
 
       const server = priceBreakdown({ serviceFee: svc, materials: mat }).pricing;
-      const want = [naira(server.serviceFee), naira(server.materials),
+      const want = [naira(server.serviceFee), naira(server.materials), naira(server.equipment),
         naira(server.platformFee), naira(server.total)];
       if (rows.join(' / ') !== want.join(' / ')) {
         bad(`preview for ${svc} + ${mat} showed [${rows.join(', ')}], `
@@ -291,7 +306,7 @@ console.log('\n5. What goes on the wire');
     console.log('');
     process.exit(1);
   }
-  console.log('\nNO ISSUES — the bands are right, the server owns the arithmetic,\n'
-    + 'materials are untaxed, nothing bills at zero, the website preview matches\n'
+  console.log('\nNO ISSUES: 1% capped at ₦1,000, the server owns the arithmetic,\n'
+    + 'materials and equipment are on the bill, nothing bills at zero, the website preview matches\n'
     + 'the server to the naira, and an older app build can still bill a job.\n');
 })().catch((e) => { console.error(e); process.exit(1); });

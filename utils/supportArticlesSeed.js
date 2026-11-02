@@ -48,7 +48,7 @@ module.exports = [
     keywords: ['cash', 'personal account', 'worker account', 'directly'] },
   { slug: 'pay-cost', category: 'payments', audience: C, order: 3,
     question: 'How much will a job cost?',
-    answer: 'You pay when the work is done. You see the service fee, any materials and the EBUTECH platform fee, and the total, on your booking before you pay anything.',
+    answer: 'You pay when the work is done. You see the service fee, any materials or equipment, the EBUTECH platform fee (1% of the bill, never more than ₦1,000) and the total on your booking before you pay anything.',
     keywords: ['price', 'charge', 'fee', 'estimate', 'quote', 'platform fee'] },
   { slug: 'pay-receipt', category: 'payments', audience: C, order: 4,
     question: 'Where is my receipt?',

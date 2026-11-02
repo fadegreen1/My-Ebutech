@@ -8791,3 +8791,126 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .btn { font-size: 16px; min-height: 52px; }
 [data-portal] .bk-pay { justify-content: center; }
 [data-portal] .lv-go, [data-portal] .of-go { justify-content: center; }
+
+/* ── WHAT WAS SUPPLIED, ON THE BILL (partsRowHtml / openParts) ─────────────
+   The app's PartsRow: one row named for what is there, the names on one line
+   ending in an ellipsis, a small arrow tilted 60 degrees to the right, and a
+   tap opening the whole list over a blurred page. */
+[data-portal] .pr-row {
+  display: block; width: 100%; padding: 13px 0; text-align: left;
+  background: none; border: 0; color: inherit; font: inherit; font-weight: 400; cursor: default;
+}
+[data-portal] .pr-row.is-open { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+[data-portal] .pr-top { display: flex; align-items: flex-start; gap: 16px; }
+[data-portal] .pr-label { flex: 1; min-width: 0; font-size: 14px; font-weight: 400; color: var(--n400); }
+[data-portal] .pr-value { flex: none; font-size: 14px; font-weight: 600; color: var(--text); }
+[data-portal] .pr-names { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+[data-portal] .pr-names-t {
+  flex: 1; min-width: 0; font-size: 12.5px; color: var(--n300);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal] .pr-arrow {
+  flex: none; width: 22px; height: 22px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--hair); color: var(--n400);
+  transition: transform var(--motion-control) ease;
+}
+[data-portal] .pr-arrow svg { width: 12px; height: 12px; transform: rotate(60deg); }
+[data-portal] .pr-row.is-open:active .pr-arrow { transform: scale(.9); }
+
+[data-portal] .pr-back {
+  position: fixed; inset: 0; z-index: 80;
+  display: grid; place-items: center; padding: 24px 22px;
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(var(--blur-overlay)); backdrop-filter: blur(var(--blur-overlay));
+  opacity: 0; transition: opacity var(--motion-surface) ease;
+}
+[data-portal] .pr-back.is-in { opacity: 1; }
+[data-portal] .pr-back.is-out { opacity: 0; transition-duration: var(--motion-control-out); }
+[data-portal] .pr-card {
+  width: 100%; max-width: 420px; max-height: 78vh; display: flex; flex-direction: column;
+  padding: 20px 20px 14px; border-radius: var(--radius-xl);
+  background: var(--bg); color: var(--text); border: 1px solid var(--hair);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .45);
+  transform: translateY(-28px) scale(.94, 1.06); transform-origin: 50% 0;
+  transition: transform var(--motion-screen) cubic-bezier(.2, 1.25, .35, 1);
+}
+[data-portal] .pr-back.is-in .pr-card { transform: none; }
+[data-portal] .pr-chead { display: flex; align-items: baseline; gap: 12px; }
+[data-portal] .pr-title { flex: 1; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+[data-portal] .pr-total { font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+[data-portal] .pr-scroll { margin-top: 8px; overflow-y: auto; }
+[data-portal] .pr-group { margin-top: 16px; }
+[data-portal] .pr-ghead {
+  display: flex; justify-content: space-between; margin-bottom: 6px;
+  font-size: 12.5px; font-weight: 700; color: var(--n300); letter-spacing: .01em;
+}
+[data-portal] .pr-ghead span:last-child { font-size: 13px; font-weight: 600; color: var(--n400); letter-spacing: 0; }
+[data-portal] .pr-item {
+  display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: 15.5px;
+  opacity: 0; transform: translateY(-10px);
+}
+[data-portal] .pr-back.is-in .pr-item {
+  animation: pr-pour 300ms cubic-bezier(.2, .8, .2, 1) forwards;
+  animation-delay: calc(140ms + var(--i) * 55ms);
+}
+@keyframes pr-pour { to { opacity: 1; transform: none; } }
+[data-portal] .pr-item span { flex: 1; min-width: 0; text-align: left; color: var(--text); }
+[data-portal] .pr-item i { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--n200); flex: none; }
+[data-portal] .pr-none { margin: 0; padding: 6px 0; font-size: 14px; color: var(--n300); }
+[data-portal] .pr-done {
+  margin-top: 14px; height: 48px; border: 0; border-radius: var(--radius-pill);
+  background: var(--hair); color: var(--text); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .pr-card { transition: none; transform: none; }
+  [data-portal] .pr-item { opacity: 1; transform: none; animation: none !important; }
+}
+
+/* ── THE PAY BUTTON WHILE ITS REQUEST RUNS: three dots in a wave ────────── */
+[data-portal] .ld-dots { display: inline-flex; align-items: center; gap: 6px; height: 22px; }
+[data-portal] .ld-dots i {
+  width: 7px; height: 7px; border-radius: var(--radius-pill); background: currentColor; opacity: .45;
+  animation: ld-wave 1.05s ease-in-out infinite;
+}
+[data-portal] .ld-dots i:nth-child(2) { animation-delay: .175s; }
+[data-portal] .ld-dots i:nth-child(3) { animation-delay: .35s; }
+@keyframes ld-wave {
+  0%, 60%, 100% { transform: none; opacity: .45; }
+  30% { transform: translateY(-6px); opacity: 1; }
+}
+[data-portal] .btn[aria-busy="true"] { justify-content: center; opacity: 1; }
+
+/* ── "LOADING PAYMENT DETAILS", then the details pour down ──────────────── */
+[data-portal] .lq-load {
+  min-height: 62vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 24px;
+}
+[data-portal] .lq-load p { margin: 20px 0 0; font-size: 16px; font-weight: 700; color: var(--text); letter-spacing: -.01em; }
+[data-portal] .lq-vessel {
+  position: relative; width: 64px; height: 64px; border-radius: var(--radius-pill); overflow: hidden;
+  background: var(--hair); border: 1px solid var(--hair);
+}
+[data-portal] .lq-vessel i {
+  position: absolute; left: -32px; top: 0; width: 128px; height: 128px; background: var(--gold-fill);
+  animation: lq-fill 2.4s cubic-bezier(.65, 0, .35, 1) infinite, lq-slosh 1.4s ease-in-out infinite;
+}
+@keyframes lq-fill { 0%, 100% { top: 60px; } 55% { top: 19px; } }
+@keyframes lq-slosh { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+/* The pour: a mask with a curved front, drawn from the top of the page down. */
+[data-portal] .lq-pour {
+  -webkit-mask-image: radial-gradient(ellipse 120% 100% at 50% 0, #000 70%, transparent 72%);
+  mask-image: radial-gradient(ellipse 120% 100% at 50% 0, #000 70%, transparent 72%);
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-position: 50% 0; mask-position: 50% 0;
+  animation: lq-pour 1120ms cubic-bezier(.45, .05, .25, 1) both;
+}
+@keyframes lq-pour {
+  from { -webkit-mask-size: 160% 0%; mask-size: 160% 0%; transform: translateY(-14px); opacity: .2; }
+  30% { opacity: 1; }
+  to { -webkit-mask-size: 160% 300%; mask-size: 160% 300%; transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .ld-dots i, [data-portal] .lq-vessel i { animation: none; }
+  [data-portal] .lq-vessel i { top: 32px; }
+  [data-portal] .lq-pour { animation: none; -webkit-mask-image: none; mask-image: none; }
+}

@@ -871,25 +871,26 @@ A completed booking carries a `pricing` breakdown as well as its total:
 | | |
 |---|---|
 | Service fee | the professional's labour and travel — **typed by the worker** |
-| Materials | parts they supplied — **typed by the worker**, 0 if none |
+| Materials | small parts (hinges, bolts) and their names — **typed by the worker**, 0 if none |
+| Equipment | big items (a solar panel, a tank) and their names — **typed by the worker**, 0 if none |
 | Platform | EBUTECH's fee — **computed, never submitted** |
 | Total | the sum — **computed, never submitted** |
 
-**`utils/platformFee.js` is the only place the percentages exist.** Banded on
-the service fee alone (materials are passed through untaxed): 1% under
-₦100,000, 2% to ₦499,999, 1.2% from ₦500,000 up. The top band is a volume
-discount and the steps are cliffs — ₦499,999 pays ₦10,000 and ₦500,000 pays
-₦6,000 — both deliberate, both written down in that file so a future session
-reads them as decisions rather than as an off-by-one.
+**`utils/platformFee.js` is the only place the fee rule exists: 1% of service
+fee + materials + equipment, never more than ₦1,000** (the owner's, November
+2026; it replaced stepped bands on the service fee alone). Integer kobo inside,
+rounded half up to the naira. See NEW-69 in `docs/BACKEND-REQUESTS.md`.
 
-The bands are served on `GET /api/app-config` as `pricing.platformRates`, so
-the worker portal and the app both show the total adding up as a worker types.
+The rule is served on `GET /api/app-config` as `pricing.platformFee` (with a
+flat `pricing.platformRates` band kept for older builds), so the worker portal
+and the app both show the total adding up as a worker types.
 **That preview is never the charge**: the server recomputes from the two
 submitted figures and stores its own answer, so a client on a stale config
 previews wrong and still bills right.
 
 `POST /api/worker/jobs/:id/complete` takes `{ serviceFee, materials,
-materialsNote }`. It still accepts the old `{ amount }` — a build already on a
+materialItems, equipment, equipmentItems }` (and the older `{ serviceFee,
+materials, materialsNote }`). It still accepts the old `{ amount }` — a build already on a
 phone sends that, and refusing it would leave a worker standing in a client's
 house unable to bill until they found a store update.
 
@@ -1057,8 +1058,8 @@ to this page it becomes an account field and one endpoint — written up in
 
 **The FAQ answers the product's real behaviour**, not reassurance: the
 four-hour chat window, why the arrival code is given to the client and never to
-the worker (rule 4), that the platform fee comes off the service fee and never
-off materials, that EBUTECH collects every payment and pays the professional
+the worker (rule 4), that the platform fee is 1% of the bill and never more than
+₦1,000, that EBUTECH collects every payment and pays the professional
 afterwards (rule 3). The same nineteen answers are in the app. **If one of
 those rules changes on the server, two files are wrong** — say so in
 `docs/BACKEND-REQUESTS.md` when you move one.

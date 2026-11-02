@@ -764,6 +764,10 @@ app.get('/api/app-config', (req, res) => {
         currency: 'NGN',
         // Highest floor first, the same order the server evaluates them in.
         platformRates: platformRates.map((b) => ({ from: b.from, rate: b.rate })),
+        /* THE CURRENT RULE, for builds that know it: `rate` of the whole
+           subtotal (service fee + materials + equipment), never more than
+           `capNaira`. `platformRates` above stays for older builds. */
+        platformFee: { rate: platformRate(), capNaira: PLATFORM_CAP_NAIRA, base: 'subtotal' },
       },
 
       legal: siteConfig.LEGAL_DOCS.map((d) => ({
@@ -944,7 +948,7 @@ app.get('/api/ping', (req, res) => {
 
 // ── Arrival QR image (signed; only the client's emailed link works) ──────────
 const arrivalQr = require('./utils/arrivalQr');
-const { RATES: platformRates } = require('./utils/platformFee');
+const { RATES: platformRates, platformRate, CAP_NAIRA: PLATFORM_CAP_NAIRA } = require('./utils/platformFee');
 app.get('/api/qr/arrival/:id', async (req, res) => {
   try {
     if (!/^[a-f\d]{24}$/i.test(req.params.id) || !arrivalQr.verify(req.params.id, req.query.t)) {
