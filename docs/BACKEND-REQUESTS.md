@@ -4819,6 +4819,18 @@ No API change. What changed around the store's photos:
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
 
+## NEW-70 — The bookings list only carries records with a tracking code ✅ BUILT (backend + app)
+
+`GET /api/client/bookings` and the booking count on `GET /api/client/me/summary`
+now return only the client's records that HAVE a `trackingCode`. Every booking
+made through the booking flow gets one; a record without one is an older plain
+enquiry. It reached both apps as a row with no `code`: an undefined React key
+(the "Each child in a list should have a unique key" error on Home) and a tap
+that opened `/booking/undefined`. The ownership rule (`utils/bookingScope.js`)
+is unchanged; the list adds `trackingCode: { $type: 'string', $gt: '' }` on top
+of it. The app also keys booking rows through `src/listKey.ts`, so a codeless
+row from an older server still renders without the warning.
+
 ## NEW-69 — Platform fee is 1% capped at ₦1,000; equipment on the bill; paying by transfer gets a loader and a pour ✅ BUILT (backend + app + website)
 
 **THE FEE RULE CHANGED (the owner's, November 2026).** The platform fee is now

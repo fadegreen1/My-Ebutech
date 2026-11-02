@@ -57,7 +57,7 @@ exports.mySummary = async (req, res, next) => {
   try {
     const ShopOrder = require('../models/ShopOrder');
     const [bookings, orders] = await Promise.all([
-      ContactInquiry.countDocuments(bookingQuery(req.client)),
+      ContactInquiry.countDocuments(listedBookings(req.client)),
       ShopOrder.countDocuments({ client: req.client._id }).catch(() => 0),
     ]);
     res.status(200).json({ status: 'success', data: { bookings, orders } });
@@ -66,9 +66,20 @@ exports.mySummary = async (req, res, next) => {
   }
 };
 
+/* WHAT GOES ON THE BOOKINGS LIST: the client's own records (bookingQuery,
+   the one ownership rule, untouched) that HAVE a tracking code. Every booking
+   made through the booking flow gets one; a record without one is an older
+   plain enquiry, which no screen can open (every booking route looks up by
+   code) and which arrived in both apps as a row with no `code`, an undefined
+   React key and a tap that went nowhere. The list and the profile count use
+   the same filter, so the figure and the list agree. */
+function listedBookings(client) {
+  return { $and: [bookingQuery(client), { trackingCode: { $type: 'string', $gt: '' } }] };
+}
+
 exports.myBookings = async (req, res, next) => {
   try {
-    const bookings = await ContactInquiry.find(bookingQuery(req.client))
+    const bookings = await ContactInquiry.find(listedBookings(req.client))
       .sort({ createdAt: -1 })
       .limit(100)
       // `travel` is selected, `travel.from` is NOT — the coordinate half of it
