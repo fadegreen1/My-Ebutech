@@ -5782,6 +5782,24 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .we-foot .more.we-ask svg { width: 14px; height: 14px; }
 [data-portal="worker"] .we > :last-child { margin-bottom: 120px; }
 
+/* Jobs, the app's: the client's Bookings list (.gseg, .bkc, .bkp, .bkl are
+   shared, above) seen from the worker's end. Only what is the worker's is
+   here: the gutter under the masthead, the unread count beside the chip, the
+   gold "Payment due" word, and the empty state. */
+[data-portal="worker"] .wj-seg { margin: 0 var(--sp-wrap-x); }
+[data-portal="worker"] .wj .bkl { padding-top: 16px; }
+[data-portal="worker"] .wj-chips { display: inline-flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+[data-portal="worker"] .wj-unread {
+  display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: var(--radius-pill);
+  background: var(--gold-soft); color: var(--gold); font-size: 11.5px; font-weight: 800;
+}
+[data-portal="worker"] .wj-unread svg { width: 12px; height: 12px; }
+[data-portal="worker"] .bkp-w.wj-due { color: var(--gold); font-weight: 700; }
+[data-portal="worker"] .wj-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 36px 24px 0; }
+[data-portal="worker"] .wj-empty .bead { width: 64px; height: 64px; margin-bottom: 18px; }
+[data-portal="worker"] .wj-empty .btn { margin-top: 18px; }
+[data-portal="worker"] .wj > :last-child { margin-bottom: 120px; }
+
 /* Home's owed figure, on the same principle as the app's: the number IS the
    design, so it is set large on the page rather than boxed. */
 [data-portal="worker"] .wowed-amt {
@@ -5821,81 +5839,6 @@ button.pill:hover { border-color: var(--gold-line); }
  * A list is for CHOOSING, so a row carries only what you choose on. The job
  * itself is one tap away.
  */
-
-/* ── A row in the list ──────────────────────────────────────────────────── */
-[data-portal="worker"] .jrow {
-  display: flex; align-items: center; gap: 12px;
-  width: 100%; padding: 16px var(--sp-wrap-x);
-  background: none; border: 0;
-  text-align: left; cursor: pointer; color: inherit;
-  /* The press, not a hover: this is a phone first. Backgrounds only — a
-     transform on a full-width row makes the whole list feel loose. */
-  transition: background-color var(--motion-control) ease;
-}
-[data-portal="worker"] .jrow:hover { background: var(--fill-1); }
-[data-portal="worker"] .jrow:active { background: var(--fill-3); }
-/* The job waiting on an answer is marked by its PILL, not by a ground behind
-   the whole row. A wash reads well on one row in a list of eight and floods
-   the screen when two of three jobs are new, which is the ordinary case on a
-   busy morning — and an accent covering half a list marks nothing. */
-[data-portal="worker"] .pill-stage.is-waiting {
-  background: var(--gold-fill); color: var(--on-gold); font-weight: 800;
-}
-
-/* THE ROW IS ARRANGED AGAINST TWO EDGES.
-   `align-items: flex-start` here meant every line shrank to its own content
-   and started at the left, so the stage pill sat wherever the category ended
-   — a different x on every row, which is what read as scattered. `stretch`
-   gives all three lines the full width, and the right-hand items then have an
-   edge of their own to sit against. */
-[data-portal="worker"] .jrow-b {
-  flex: 1; min-width: 0;
-  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
-}
-/* NOWRAP, deliberately. Wrapping dropped the pill onto its own line under a
-   left-aligned category the moment a name got long ("Air Conditioning
-   Services" plus "Needs an answer" plus a badge overflows 360px), and a pill
-   hanging under an eyebrow is the scattering at its worst. The category
-   truncates instead; the pill never moves. */
-[data-portal="worker"] .jrow-top {
-  display: flex; align-items: center; gap: 9px; flex-wrap: nowrap;
-}
-[data-portal="worker"] .jrow-cat {
-  flex: 0 1 auto; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-[data-portal="worker"] .jrow-state {
-  flex: 0 0 auto; margin-left: auto;
-  display: flex; align-items: center; gap: 8px;
-}
-/* One line, and an ellipsis rather than a wrap, on all three: a list reads
-   down the left edge, and a row that grows to five lines stops the eye doing
-   that. Uniform row heights are most of what "arranged" means here. */
-[data-portal="worker"] .jrow-service {
-  font-size: 16px; font-weight: 700; letter-spacing: -.014em; color: var(--text);
-  line-height: 1.25;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-/* The address line and the money share a line, because they are the two halves
-   of the same question: who and where, and what it is worth. The amount used
-   to be a fourth item stranded under the address on the left edge. */
-[data-portal="worker"] .jrow-foot {
-  display: flex; align-items: baseline; gap: 12px;
-}
-[data-portal="worker"] .jrow-sub {
-  flex: 1 1 auto; min-width: 0;
-  font-size: 12.5px; color: var(--n300); line-height: 1.35;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-[data-portal="worker"] .jrow-amt {
-  flex: 0 0 auto;
-  font-size: 13px; font-weight: 700; color: var(--n400);
-  font-variant-numeric: tabular-nums;
-}
-[data-portal="worker"] .jrow-go {
-  flex: 0 0 auto; width: 16px; height: 16px; color: var(--n200);
-}
-[data-portal="worker"] .jrow svg { width: 100%; height: 100%; }
 
 /* ── The job screen ─────────────────────────────────────────────────────── */
 /* The back control on a screen that carries its own. Used by one job and by
@@ -6073,8 +6016,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal="worker"] .jdet-title { font-weight: 740; letter-spacing: -.03em; }
 [data-portal="worker"] .wowed-amt { font-weight: 720; letter-spacing: -.036em; }
-[data-portal="worker"] .jrow-service { font-weight: 660; letter-spacing: -.012em; }
-[data-portal="worker"] .jrow-amt { font-weight: 640; }
 [data-portal="worker"] .jpay-t { font-weight: 720; letter-spacing: -.012em; }
 [data-portal="worker"] .jpay-amt { font-weight: 720; letter-spacing: -.03em; }
 [data-portal="worker"] .wd-name,
@@ -8670,8 +8611,10 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
    (rule 6). Cards sit in the gutter with the large curve. */
 
 /* The glass segmented control: one capsule, a gold lens sliding to --i. */
+/* 48 tall so each button inside the 4px padding is a 40px target (check-type-
+   floors): at 46 they were 38, on Bookings and on the worker's Jobs. */
 [data-portal] .gseg {
-  position: relative; display: flex; align-items: stretch; height: 46px; padding: 4px;
+  position: relative; display: flex; align-items: stretch; height: 48px; padding: 4px;
   margin: 16px var(--sp-wrap-x) 0;
   background: var(--s-floating); border-radius: var(--radius-pill);
   box-shadow: inset 0 0 0 1px var(--hair), var(--lift-raised);

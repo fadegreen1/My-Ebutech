@@ -4907,6 +4907,14 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The worker Jobs, redesigned (app + worker web).** The client's Bookings
+  list from the worker's end, on the same shared parts (`.gseg`, `.bkc`,
+  `.bkp`, `.bkl` on the web; GlassSegmented, StatusChip, Thread, LiquidIcon in
+  the app): Active or History with a dot while a client waits on an answer,
+  active jobs as cards (the trade's bead, service, client and place, status
+  chip, unread count, agreed price, the thread), history by month as two-line
+  rows. The web's EBUCHAT row above the list is gone, as in the app (EBUCHAT
+  is a tab). Every row opens the job. No API change.
 - **The worker Earnings, redesigned (app + worker web).** Home's owed card
   (dollars large, cents small, an On its way chip while a payout moves), the
   four figures in one card (paid to you so far, paid jobs, jobs done, rating),

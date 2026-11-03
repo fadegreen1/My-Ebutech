@@ -1109,84 +1109,170 @@
       });
   }
 
+  /* ── JOBS, the app's (app/(worker)/(tabs)/jobs.tsx) ──────────────────────
+     The client's Bookings list seen from the other end of the same job, made
+     of the same parts as account-page.js draws it (.gseg, .bkc, .bkp, .bkl):
+     the glass segmented control, Active or History, a dot on Active while a
+     client waits on an answer; an active job as a card with the trade's bead,
+     the service and the client it is for, a status chip that blinks while
+     something moves or waits on them, the agreed price and the thread; and
+     the history by month, two-line rows, a status word, the amount. Every row
+     opens the job; the lifecycle stays on the job screen. */
+  var WJ_PAST = { completed: 'Completed', awaiting_payment: 'Payment due', paid: 'Paid', closed: 'Closed', cancelled: 'Cancelled' };
+
+  function wjStamp(j) {
+    var t = j.times || {};
+    var last = Object.keys(t).map(function (k) { return t[k]; }).filter(Boolean).sort().pop();
+    return last || j.createdAt || '';
+  }
+  function wjMonth(iso) {
+    var d = new Date(iso || '');
+    if (isNaN(d.getTime())) return 'Earlier';
+    try {
+      return d.toLocaleDateString('en-NG', d.getFullYear() === new Date().getFullYear()
+        ? { month: 'long' } : { month: 'long', year: 'numeric' });
+    } catch (e) { return 'Earlier'; }
+  }
+
+  /** The glass segmented control (account-page.js gseg): the lens is drawn
+      where it was last and slideSegs moves it, so a redraw can animate. */
+  function gseg(key, opts, at, cls) {
+    state.gsegAt = state.gsegAt || {};
+    var from = typeof state.gsegAt[key] === 'number' ? state.gsegAt[key] : at;
+    state.gsegAt[key] = at;
+    return '<div class="gseg' + (cls ? ' ' + cls : '') + '" role="tablist" ' +
+        'style="--n:' + opts.length + ';--i:' + from + '" data-gseg-to="' + at + '">' +
+      '<span class="gseg-lens" aria-hidden="true"></span>' +
+      opts.map(function (o, i) {
+        var on = i === at;
+        return '<button type="button" class="gseg-btn' + (on ? ' is-on' : '') + '" ' +
+            'role="tab" aria-selected="' + (on ? 'true' : 'false') + '" ' + (o.attrs || '') + '>' +
+          esc(o.label) +
+          (typeof o.count === 'number' ? '<span class="gseg-count">' + o.count + '</span>' : '') +
+          (o.dot ? '<span class="gseg-dot" aria-label="a client is waiting"></span>' : '') +
+        '</button>';
+      }).join('') +
+    '</div>';
+  }
+  function slideSegs() {
+    var segs = viewEl.querySelectorAll('.gseg[data-gseg-to]');
+    if (!segs.length) return;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        Array.prototype.forEach.call(segs, function (el) {
+          el.style.setProperty('--i', el.getAttribute('data-gseg-to'));
+        });
+      });
+    });
+  }
+
+  function wjCard(j) {
+    var moving = ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
+    var waitingOn = j.stage === 'assigned' && !j.accepted;
+    var live = moving || waitingOn;
+    var cat = (j.service && j.service.category) || whService(j);
+    var where = j.isRemote ? 'Online' : (j.address || j.state || '');
+    var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
+    var stops = j.isRemote ? WH_REMOTE : WH_ONSITE;
+    var at = Math.max(0, stops.indexOf(j.stage));
+    var pct = Math.round(at / (stops.length - 1) * 100);
+    var nodes = stops.map(function (_, i) {
+      return '<span class="tk' + (i < at ? ' on' : i === at ? ' now' : '') + '"></span>';
+    }).join('');
+    return '<button type="button" class="bkc' + (live ? '' : ' is-still') + '" data-job-open="' + esc(j.id) + '" ' +
+        'aria-label="' + esc(whService(j) + ' for ' + whFirst(j.client && j.client.name) + ', ' + whChip(j) +
+          (unread ? ', ' + unread + ' unread' : '')) + '">' +
+      '<span class="bkc-top">' + beadHtml(glyphKind(cat), 'i-jobs') +
+        '<span class="bkc-b"><span class="bkc-t">' + esc(whService(j)) + '</span>' +
+          '<span class="bkc-s">' + esc([whFirst(j.client && j.client.name), where].filter(Boolean).join(' · ')) + '</span></span>' +
+        '<span class="bkc-chev">' + icon('i-arrow') + '</span></span>' +
+      '<span class="bkc-mid"><span class="wj-chips"><span class="lv-chip' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(whChip(j)) + '</span>' +
+          (unread ? '<span class="wj-unread">' + icon('i-chat') + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
+        '</span>' +
+        (j.quotedAmount ? '<span class="bkc-money">' + esc(naira(j.quotedAmount)) + '</span>' : '') +
+      '</span>' +
+      '<span class="lv-thread is-compact' + (live ? '' : ' is-still') + '" aria-hidden="true">' +
+        '<span class="lv-track"><span class="lv-fill" style="width:' + pct + '%"></span></span>' +
+        '<span class="lv-stops">' + nodes + '</span></span>' +
+    '</button>';
+  }
+
+  function wjPast(j) {
+    var gone = j.stage === 'cancelled';
+    var due = j.stage === 'awaiting_payment' || j.stage === 'completed';
+    var word = WJ_PAST[j.stage] || j.stage;
+    var cat = (j.service && j.service.category) || whService(j);
+    var when = weDay(wjStamp(j));
+    return '<button type="button" class="bkp" data-job-open="' + esc(j.id) + '" ' +
+        'aria-label="' + esc(whService(j) + ', ' + word + (j.quotedAmount ? ', ' + naira(j.quotedAmount) : '') + ', ' + when) + '">' +
+      '<span class="bkp-bead">' + beadHtml(glyphKind(cat), 'i-jobs') + '</span>' +
+      '<span class="bkp-l"><span class="bkp-t">' + esc(whService(j)) + '</span>' +
+        '<span class="bkp-w' + (gone ? ' is-gone' : '') + (due ? ' wj-due' : '') + '">' +
+          esc(word + ' · ' + whFirst(j.client && j.client.name)) + '</span></span>' +
+      '<span class="bkp-r">' +
+        (j.quotedAmount && !gone ? '<span class="bkp-a">' + esc(naira(j.quotedAmount)) + '</span>' : '') +
+        '<span class="bkp-d">' + esc(when) + '</span></span>' +
+    '</button>';
+  }
+
   function viewJobs() {
     var d = derived();
+    var tab = state.jobsTab === 'history' ? 'history' : 'active';
+    var active = d.active.slice().sort(function (a, b) { return wjStamp(b).localeCompare(wjStamp(a)); });
+    var history = d.all.filter(function (j) { return ACTIVE_STAGES.indexOf(j.stage) === -1; })
+      .sort(function (a, b) { return wjStamp(b).localeCompare(wjStamp(a)); });
     var live = d.active.filter(function (j) {
       return ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
     }).length;
+    var waiting = d.all.filter(function (j) { return j.stage === 'assigned' && !j.accepted; }).length;
+    // No counts we do not have: a failed load is not "0 active".
+    var unknown = !!state.jobsError && !d.all.length;
+    var w = state.worker || {};
 
-    /* THE LINE UNDER THE TITLE IS ABOUT THE JOBS, not about the worker. It
-       read "1 live now · Software Developer · Imo · EBW-0012" — a trade, a
-       state and a worker number, four unrelated items on the one screen where
-       none of them is the question being asked. Who you are lives behind your
-       portrait and on your ID card. This screen answers "what is on my plate".
-
-       Waiting outranks live, because a client is sitting there un-answered.
-       Only one of the two gets the dot and the colour, so the line has one
-       thing to read rather than three competing. */
-    var waiting = d.all.filter(function (j) {
-      return j.stage === 'assigned' && !j.accepted;
-    }).length;
-    var lead = waiting
-      ? waiting + (waiting === 1 ? ' needs an answer' : ' need an answer')
-      : (live ? live + ' live now' : '');
-    var meta = (lead
-      ? '<span class="mast-live"><span class="dot"></span>' + esc(lead) + '</span>'
-      : '') +
-      (d.all.length
-        ? (lead ? ' · ' : '') + esc(d.all.length + (d.all.length === 1 ? ' job' : ' jobs'))
-        : '');
-
-    /* THE SAME MASTHEAD THE ACCOUNT USES — a 40px title and one line under it,
-       and NO brand eyebrow: the sticky top bar above already carries EBUTECH,
-       and printing it twice on one screen reads as a bug rather than as a
-       system. `live` counts only what is genuinely MOVING — travelling, at
-       the door, or being worked on. A job sitting in "payment due" is active
-       but nothing is happening on it, and calling that live would make the
-       number mean nothing within a week. */
+    /* The masthead the app's has: the title, who you are as one quiet line,
+       and what is moving, beside the segmented control rather than in it. */
     var h = '<div class="wmast">' +
       '<h1 class="wmast-title">Jobs</h1>' +
-      (meta ? '<p class="wmast-meta">' + meta + '</p>' : '') +
+      '<p class="wmast-meta">' +
+        (live ? '<span class="mast-live"><span class="dot"></span>' + esc(live + ' live now') + '</span> · ' : '') +
+        '<span class="nobreak">' + esc([w.workerNumber, w.profession].filter(Boolean).join(' · ')) + '</span></p>' +
     '</div>';
-    h += '<div class="rule is-strong"></div>';
+    h += gseg('wjobs', [
+      { label: 'Active', count: unknown ? undefined : active.length, dot: waiting > 0, attrs: 'data-wseg="active"' },
+      { label: 'History', count: unknown ? undefined : history.length, attrs: 'data-wseg="history"' },
+    ], tab === 'history' ? 1 : 0, 'bk-seg wj-seg');
 
-    if (state.jobsError) {
-      h += '<div class="empty">' +
-        '<div class="empty-title">Could not load your jobs</div>' +
-        '<p class="empty-text">' + esc(state.jobsError) + ' Nothing has been lost. ' +
-          'anything assigned to you is still assigned.</p>' +
-        '<button class="btn btn-quiet btn-auto" data-action="reload">Try again</button>' +
+    var list = tab === 'active' ? active : history;
+    var body;
+    if (!list.length) {
+      var jc = state.jobsError ? (P.failureCopy(state.jobsError) || P.ERROR_COPY.other) : null;
+      body = '<div class="wj-empty">' +
+        beadHtml(null, jc ? 'i-close' : tab === 'active' ? 'i-jobs' : 'i-clock') +
+        '<div class="empty-title">' + esc(jc ? jc.title : tab === 'active' ? 'No active jobs' : 'Nothing finished yet') + '</div>' +
+        '<p class="empty-text">' + esc(jc ? jc.line : tab === 'active'
+          ? 'New assignments appear here the moment EBUTECH gives you one, and you are told about it.'
+          : 'Completed jobs are kept here for your records.') + '</p>' +
+        (jc ? '<button class="btn btn-auto" data-action="reload">Try again</button>' : '') +
       '</div>';
-      if (!d.all.length) return h;
+    } else if (tab === 'active') {
+      body = '<div class="bkl">' + list.map(wjCard).join('') + '</div>';
+    } else {
+      var groups = [];
+      list.forEach(function (j) {
+        var g = wjMonth(wjStamp(j));
+        var last = groups[groups.length - 1];
+        if (last && last.t === g) last.rows.push(j); else groups.push({ t: g, rows: [j] });
+      });
+      body = '<div class="bkl">' + groups.map(function (g) {
+        return '<div class="bkl-month">' + esc(g.t) + '</div>' +
+          '<div class="bkl-group">' + g.rows.map(wjPast).join('') + '</div>';
+      }).join('') + '</div>';
     }
 
-    // EBUCHAT sits with the jobs it is about, above the list, where an unread
-    // count is visible without opening anything. A ROW, not a full-width
-    // button: it is a destination, and a gold-outlined block at the top of a
-    // list competes with the job underneath it.
-    if ((state.conversations || []).length) {
-      var unread = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
-      h += '<button class="row" data-action="chats">' +
-        '<span class="row-icon row-icon-gold">' + icon('i-chat') + '</span>' +
-        '<span class="row-body">' +
-          '<span class="row-label">EBUCHAT</span>' +
-          '<span class="row-hint">' + esc(chatRowHint()) + '</span>' +
-        '</span>' +
-        (unread ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>';
-    }
-
-    if (!d.all.length) {
-      return h + '<div class="empty">' +
-        '<div class="empty-title">No jobs yet</div>' +
-        '<p class="empty-text">Jobs assigned to you appear here the moment EBUTECH ' +
-          'gives you one, and you are told about it. Keep your phone nearby so you ' +
-          'can accept quickly.</p>' +
-      '</div>';
-    }
-
-    return h + d.all.map(jobCard).join('');
+    /* THE ARRIVAL, ONCE per visit: a poll redraws in place. */
+    var settle = state.jobs && !state.jobsSettled;
+    if (settle) state.jobsSettled = true;
+    return h + '<div class="wj' + (settle ? ' lq-pour' : '') + '">' + body + '</div>';
   }
 
   /* ── HAS THE CLIENT PAID? ─────────────────────────────────────────────────
@@ -1475,75 +1561,6 @@
    * The whole row is the target, not a chevron: a 44px-wide hit area on a card
    * this size is a smaller thing to aim at than the card itself.
    */
-  function jobCard(j) {
-    /* THE GOLD GROUND GOES TO THE JOB THAT IS WAITING ON AN ANSWER, and to
-       nothing else on this screen. A client is waiting on that one; the rest
-       are a record. Accepting is a timestamp rather than a stage, so it is
-       `accepted` that decides, not the stage name. */
-    var waiting = j.stage === 'assigned' && !j.accepted;
-    var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
-    var where = placeLine(j);
-
-    /* THE MARK IS THE PILL, NOT A GROUND.
-       A gold wash behind the whole row was the first version of this, and with
-       two new jobs in a list of three it painted most of the screen: an accent
-       that covers half a list has stopped marking anything. The accent is ink
-       here, as everywhere else on this panel — the one pill goes solid gold
-       and the row stays black. */
-    var pill = waiting
-      ? '<span class="pill pill-stage is-waiting">Needs an answer</span>'
-      : stagePill(j.stage);
-
-    /* ── THE ROW HAS TWO EDGES, NOT ONE ───────────────────────────────────
-     *
-     * Everything used to hang off the left edge in one column, and the top
-     * line ran the category, the stage and the unread badge together in that
-     * order. So the pill started wherever the category happened to end: at
-     * 147px on the web job, 166px on the electrical one, 90px on plumbing.
-     * Three rows, three positions, nothing lining up down the screen — which
-     * is exactly what "the text is scattered" describes. The amount had the
-     * same problem one line lower, a fourth item stranded under the address.
-     *
-     * So the row is arranged against BOTH edges now. What the job IS reads
-     * down the left; what STATE it is in and what it is WORTH sit against the
-     * right, in a column of their own. Neither line wraps, every row is the
-     * same height, and the list reads as a list.
-     */
-    return '<button class="jrow" data-job-open="' + esc(j.id) + '">' +
-      '<span class="jrow-b">' +
-        '<span class="jrow-top">' +
-          /* Grey, not gold. The category is on every row, so a gold one was
-             marking the finished plumbing job as loudly as the two a client
-             is waiting on. One accent per row, and it is the pill. */
-          (j.service && j.service.category
-            ? '<span class="eyebrow is-sm jrow-cat">' + esc(j.service.category) + '</span>'
-            : '') +
-          /* The right-hand cluster. The badge goes INSIDE the pill's left so
-             the pill's right edge is the hard edge on every row, whether or
-             not there are unread messages. */
-          '<span class="jrow-state">' +
-            (unread
-              ? '<span class="chat-badge">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>'
-              : '') +
-            pill +
-          '</span>' +
-        '</span>' +
-        '<span class="jrow-service">' +
-          esc((j.service && (j.service.specific || j.service.category)) || 'Service') +
-        '</span>' +
-        '<span class="jrow-foot">' +
-          '<span class="jrow-sub">' +
-            esc([(j.client && j.client.name), where].filter(Boolean).join(' · ')) +
-          '</span>' +
-          (j.quotedAmount
-            ? '<span class="jrow-amt">' + esc(naira(j.quotedAmount)) + '</span>'
-            : '') +
-        '</span>' +
-      '</span>' +
-      '<span class="jrow-go">' + icon('i-chev') + '</span>' +
-    '</button>';
-  }
-
   // ── EBUCHAT link ─────────────────────────────────────────────────────────
   // A link into the conversation rather than the conversation itself. On a job
   // card the thread competed with the stage actions, which are what a worker
@@ -2036,12 +2053,6 @@
     var settle = !state.earningsSettled;
     state.earningsSettled = true;
     return h + '<div class="wc we' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
-  }
-
-  /** "3 unread messages", or what EBUCHAT is for when there is nothing waiting. */
-  function chatRowHint() {
-    var n = (state.conversations || []).reduce(function (t, c) { return t + (c.unread || 0); }, 0);
-    return n ? n + ' unread message' + (n === 1 ? '' : 's') : 'Message your clients';
   }
 
   /* ── THE PROFILE: the record, and nothing else ──────────────────────────
@@ -3601,6 +3612,7 @@
     var saved = captureInputs();
     viewEl.innerHTML = fn();
     restoreInputs(saved);
+    slideSegs();
 
     // THE RULE, which is what every app with a tab bar does: a tab lights only
     // when the screen is INSIDE that tab's stack. The ID card is reached from
@@ -3748,6 +3760,7 @@
     if (view !== 'home') state.homeSettled = false;
     if (view !== 'settings') state.settingsSettled = false;
     if (view !== 'earnings') state.earningsSettled = false;
+    if (view !== 'jobs') state.jobsSettled = false;
     // Arriving at EBUTECH Support from elsewhere: the loader covers the page.
     if (view === 'support' && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;
@@ -4456,6 +4469,9 @@
 
     var reqCancel = e.target.closest('[data-req-cancel]');
     if (reqCancel) { cancelPaymentRequest(reqCancel.dataset.reqCancel, reqCancel.dataset.jobId); return; }
+
+    var wseg = e.target.closest('[data-wseg]');
+    if (wseg) { state.jobsTab = wseg.getAttribute('data-wseg'); render(); return; }
 
     var jobOpen = e.target.closest('[data-job-open]');
     if (jobOpen) { go('job', jobOpen.dataset.jobOpen); return; }
