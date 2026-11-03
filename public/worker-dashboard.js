@@ -2094,39 +2094,45 @@
       ],
     });
 
+    /* THE OWNER'S REDESIGN, last of the five, as the app's profile.tsx:
+       below the hero the record is made of the panel's cards. A missing
+       photo is Home's nudge card (it opens the picker here); the details are
+       facts in one card; the ID and Settings are rows in another. The id
+       stays photoPrompt, which the picker is wired to. */
+    var blocks = [];
     if (!w.photoUrl && !state.photoPreview) {
-      h += '<button class="prompt" id="photoPrompt">' +
+      blocks.push('<button class="wh-card wh-nudge wp-nudge" id="photoPrompt">' +
         '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
         '<span class="prompt-b">' +
           '<span class="prompt-t">Add your profile photo</span>' +
           '<span class="prompt-s">Clients see it before they open the door.</span>' +
         '</span>' +
         '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>';
+      '</button>');
     }
 
     /* NO SECOND STAT STRIP. Rating and jobs-completed are in the band above,
-       and the same number twice on one screen reads as two facts — a reader
-       who notices they match has learnt nothing for the effort of checking. */
+       and the same number twice on one screen reads as two facts.
 
-    // Details. Read-only, because these are EBUTECH's record of this worker
-    // and are changed by EBUTECH. A row that looks tappable and is not is a
-    // worse answer than a row that plainly states a fact.
-    h += group('Your details', [
-      rowStatic('i-id', 'Worker Number', w.workerNumber || ''),
-      // The email's own status: the worker proved this inbox to open the
-      // worker side of the app, and the record says so.
-      w.email ? rowStatic('i-mail', 'Email', w.email, w.emailVerified ? 'Verified' : '') : '',
-      w.phone ? rowStatic('i-phone', 'Phone', w.phone) : '',
-      w.state ? rowStatic('i-pin', 'Area', w.state) : '',
-    ]);
-    h += '<p class="hint" style="padding:0 var(--sp-wrap-x)">' +
-      'EBUTECH keeps these. Message support if any of them is wrong.</p>';
+       Read-only, because these are EBUTECH's record of this worker and are
+       changed by EBUTECH. A row that looks tappable and is not is a worse
+       answer than a row that plainly states a fact. The email's own status:
+       the worker proved this inbox to open the worker side. */
+    blocks.push(wcSection('Your details', wcCard([
+      wcFact('i-id', 'Worker Number', w.workerNumber || ''),
+      w.email ? wcFact('i-mail', 'Email', w.email, w.emailVerified ? 'Verified' : '') : '',
+      w.phone ? wcFact('i-phone', 'Phone', w.phone) : '',
+      w.state ? wcFact('i-pin', 'Area', w.state) : '',
+    ]) + '<p class="wp-note">EBUTECH keeps these. Message support if any of them is wrong.</p>'));
 
-    h += group('', [
-      rowBtn('i-qr', 'My EBUTECH ID', 'The code your client checks at the door', 'data-go="id"'),
-      rowBtn('i-gear', 'Settings', 'Availability, payouts, alerts', 'data-go="settings"'),
-    ]);
+    blocks.push(wcSection('More', wcCard([
+      wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', hint: 'The code your client checks at the door', tone: 'accent', attrs: 'data-go="id"' }),
+      wcRow({ ic: 'i-gear', label: 'Settings', hint: 'Availability, payouts, alerts', attrs: 'data-go="settings"' }),
+    ])));
+
+    var settle = !state.profileSettled;
+    state.profileSettled = true;
+    h += '<div class="wc wp' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
 
     return h;
   }
@@ -2296,11 +2302,16 @@
 
   /** A fact on the record: the label small above, the value as the line. */
   function wcFact(ic, label, value, mark) {
+    /* The mark is drawn in both places and CSS shows one: beside the value,
+       or under it on a narrow phone, where beside it broke an email address
+       mid-word to make room for "Verified". */
+    var m = mark ? icon('i-tick') + esc(mark) : '';
     return '<div class="wc-row is-static">' +
       '<span class="wc-well">' + icon(ic) + '</span>' +
       '<span class="wc-b"><span class="wc-fl">' + esc(label) + '</span>' +
-        '<span class="wc-fv">' + esc(value) + '</span></span>' +
-      (mark ? '<span class="wc-mark">' + icon('i-check') + esc(mark) + '</span>' : '') +
+        '<span class="wc-fv">' + esc(value) + '</span>' +
+        (m ? '<span class="wc-mark is-under" aria-hidden="true">' + m + '</span>' : '') + '</span>' +
+      (m ? '<span class="wc-mark is-side">' + m + '</span>' : '') +
     '</div>';
   }
 
@@ -2318,16 +2329,6 @@
       (hint ? '<span class="row-hint">' + esc(hint) + '</span>' : '') + '</span>' +
       '<span class="row-chev">' + icon('i-chev') + '</span>' +
     '</button>';
-  }
-
-  function rowStatic(ic, label, value, mark) {
-    return '<div class="row row-static">' +
-      '<span class="row-icon">' + icon(ic) + '</span>' +
-      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
-        (mark ? '<span class="row-mark">' + icon('i-check') + esc(mark) + '</span>' : '') +
-      '</span>' +
-      '<span class="row-value">' + esc(value) + '</span>' +
-    '</div>';
   }
 
   /* ══════════════════════════════════════════════════════════════════════
@@ -3761,6 +3762,7 @@
     if (view !== 'settings') state.settingsSettled = false;
     if (view !== 'earnings') state.earningsSettled = false;
     if (view !== 'jobs') state.jobsSettled = false;
+    if (view !== 'profile' && view !== 'account') state.profileSettled = false;
     // Arriving at EBUTECH Support from elsewhere: the loader covers the page.
     if (view === 'support' && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;

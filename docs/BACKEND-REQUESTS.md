@@ -4907,6 +4907,12 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The worker profile, redesigned (app + worker web).** The hero is
+  unchanged (ProfileHero / `P.profileHero`). Below it: a missing photo is
+  Home's nudge card (on the web it keeps `id="photoPrompt"`, which the picker
+  is wired to), the record is facts in one card (Worker Number, email with its
+  Verified mark, phone, area), and My EBUTECH ID and Settings are rows in
+  another. The app now shows the area too, as the web did. No API change.
 - **The worker Jobs, redesigned (app + worker web).** The client's Bookings
   list from the worker's end, on the same shared parts (`.gseg`, `.bkc`,
   `.bkp`, `.bkl` on the web; GlassSegmented, StatusChip, Thread, LiquidIcon in

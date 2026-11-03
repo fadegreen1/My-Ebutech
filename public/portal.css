@@ -5703,7 +5703,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal="worker"] .wc-row .switch { flex: 0 0 auto; }
 [data-portal="worker"] .wc-fl { font-size: 12px; font-weight: 600; color: var(--n300); }
-[data-portal="worker"] .wc-fv { margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+[data-portal="worker"] .wc-fv { margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--text); overflow-wrap: break-word; }
 [data-portal="worker"] .wc-mark {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
   padding: 4px 8px; border-radius: var(--radius-pill); background: var(--gold-soft);
@@ -5799,6 +5799,19 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wj-empty .bead { width: 64px; height: 64px; margin-bottom: 18px; }
 [data-portal="worker"] .wj-empty .btn { margin-top: 18px; }
 [data-portal="worker"] .wj > :last-child { margin-bottom: 120px; }
+
+/* The profile, the app's: below the hero, Home's nudge card and the record
+   in .wc cards. On a narrow phone a fact's mark goes under the value, so an
+   email address is never broken mid-word to make room for "Verified". */
+[data-portal="worker"] .wp-nudge { margin-top: 8px; }
+[data-portal="worker"] .wp-note { margin: 10px 0 0; padding: 0 calc(var(--sp-wrap-x) + 4px); font-size: 11.5px; line-height: 1.4; color: var(--n200); }
+[data-portal="worker"] .wc-mark.is-under { display: none; }
+@media (max-width: 360px) {
+  [data-portal="worker"] .wc-mark.is-side { display: none; }
+  [data-portal="worker"] .wc-mark.is-under { display: inline-flex; align-self: flex-start; margin-top: 6px; }
+}
+[data-portal="worker"] .wp-nudge .prompt-ic { border-radius: var(--radius-pill); }
+[data-portal="worker"] .wp > :last-child { margin-bottom: 60px; }
 
 /* Home's owed figure, on the same principle as the app's: the number IS the
    design, so it is set large on the page rather than boxed. */
