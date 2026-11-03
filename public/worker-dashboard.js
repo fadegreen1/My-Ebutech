@@ -3231,7 +3231,7 @@
     h += '<form class="spt-compose" id="supForm">' +
       (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Ask a team member</button>' : '') +
       '<div class="spt-compose-row"><textarea id="supBox" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message"></textarea>' +
-      '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button></div>' +
+      '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-send') + '</button></div>' +
     '</form></div>';
     return h;
   }

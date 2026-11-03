@@ -557,7 +557,15 @@
   function loadDetail(code) {
     state.detailError = null;
     return api('GET', '/api/contact/track/' + encodeURIComponent(code))
-      .then(function (d) { state.detail[code] = (d && d.data) || null; })
+      .then(function (d) {
+        var prev = state.detail[code];
+        var was = prev && prev.payment && prev.payment.status;
+        state.detail[code] = (d && d.data) || null;
+        var now = state.detail[code];
+        if (now && now.payment && now.payment.method !== 'manual' && state.view === 'booking' && state.param === code) {
+          payConfirmWatch('bk:' + code, was, now.payment.status, {});
+        }
+      })
       .catch(function (err) { state.detailError = err.message; });
   }
 
@@ -5238,7 +5246,7 @@
   /** A fact read off the address: a tag, gold while it still needs an answer. */
   function bookFact(iconId, label, missing, sheet) {
     return '<button type="button" class="bf-fact' + (missing ? ' is-missing' : '') + '" data-bk-sheet="' + sheet + '">' +
-      icon(iconId) + '<span>' + esc(label) + '</span>' + icon('i-chev', 'bf-fact-chev') + '</button>';
+      icon(iconId) + '<span>' + esc(label) + '</span>' + icon('i-down', 'bf-fact-chev') + '</button>';
   }
 
   /** The progress ring: fills toward the ten characters, then a tick. */
@@ -6112,7 +6120,7 @@
     h += '<form class="spt-compose" id="supForm">' +
       (canHuman ? '<button type="button" class="spt-human" data-sup-human="1">Ask a team member</button>' : '') +
       '<div class="spt-compose-row"><textarea id="supBox" rows="1" maxlength="2000" placeholder="Write a message" aria-label="Message"></textarea>' +
-      '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-arrow') + '</button></div>' +
+      '<button type="submit" class="spt-send" aria-label="Send"' + (s.sending ? ' disabled' : '') + '>' + icon('i-send') + '</button></div>' +
     '</form></div>';
     return h;
   }
@@ -7604,8 +7612,17 @@
   }
   function loadOrder(n) {
     return api('GET', SHOP + '/orders/' + encodeURIComponent(n)).then(function (d) {
+      var prevO = state.shop.order[n];
+      var wasO = prevO && prevO.payment && prevO.payment.status;
       if (d && d.data) state.shop.order[n] = d.data;
       delete state.shop.orderError[n];
+      /* The money landing while the order is open: "Verifying payment",
+         then the tick. Paystack's rails only (a transfer to EBUTECH's own
+         account is confirmed by a person, later). */
+      var nowO = d && d.data;
+      if (nowO && nowO.payment && nowO.payment.method !== 'manual' && state.view === 'order' && state.param === n) {
+        payConfirmWatch('or:' + n, wasO, nowO.payment.status, {});
+      }
     }).catch(function (e) { state.shop.orderError[n] = e.message; });
   }
 
@@ -8032,9 +8049,15 @@
 
     var blocked = !q || !q.ok || !s.open || (s.method === 'ebupay' && !!w && !covers);
     h += '<div class="bk-bar sp-bar"><button class="btn bk-pay" data-sp-place' + (blocked || s.placing ? ' disabled' : '') + '>' +
-      (s.placing ? '<span>Placing your order</span><span class="status-spin"></span>'
+      (s.placing || state.transferStarting ? '<span>Placing your order</span>' + DOTS
         : '<span>' + esc(!s.open ? 'Ordering opens soon' : q ? 'Place order · ' + naira(q.totalNaira) : 'Place order') + '</span>' + icon('i-lock')) +
     '</button></div>';
+    /* Placing the order: the EBUTECH loader over the page until the order
+       exists and the next page opens (the app's LoaderCover). */
+    if (s.placing || state.transferStarting) {
+      h += '<div class="ld-cover" role="status" aria-live="polite">' + ebuLoader(80) +
+        '<div class="pc-title">Placing your order<span class="pc-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div></div>';
+    }
     return '<div class="bk">' + h + '</div>';
   }
   function shopField(label, input, error, hint) {
@@ -8251,7 +8274,7 @@
            card for everybody, and it leads when it is the only way. */
         (acc.payByTransfer && !oManual
           ? '<button class="btn bk-pay" data-sp-paytransfer="' + esc(n) + '"' + (state.transferStarting ? ' disabled' : '') + '>' +
-            (state.transferStarting ? '<span>Getting your account number</span><span class="status-spin"></span>'
+            (state.transferStarting ? DOTS
               : '<span>Pay ' + esc(naira(o.totalNaira)) + ' by transfer</span>' + icon('i-building')) + '</button>'
           : '') +
         /* Not while staff are checking a transfer for it: that would be
@@ -8260,7 +8283,7 @@
           ? '<button class="btn btn-quiet" data-sp-paywallet="' + esc(n) + '">' + icon('i-wallet', 'inline-ic') + ' Pay from EBUPAY</button>'
           : '') +
         (oManual ? '' : '<button class="btn' + (acc.payByTransfer || acc.ebupay ? ' btn-quiet' : ' bk-pay') + '" data-sp-paycard="' + esc(n) + '"' + (s.paying === n ? ' disabled' : '') + '>' +
-          (s.paying === n ? '<span>Opening the card page</span><span class="status-spin"></span>'
+          (s.paying === n ? DOTS
             : acc.payByTransfer || acc.ebupay ? icon('i-card', 'inline-ic') + ' Pay by card'
               : '<span>Pay ' + esc(naira(o.totalNaira)) + ' by card</span>' + icon('i-card')) + '</button>') +
         '<button type="button" class="bk-sub" data-sp-cancel="' + esc(n) + '"' + (s.cancelling ? ' disabled' : '') + '>' +
@@ -8286,7 +8309,7 @@
             ' data-oj="' + esc(e.key) + '" aria-expanded="' + open + '">' +
           '<span class="oj-spine"><span class="oj-mark">' + icon('i-tick') + '</span></span>' +
           '<span class="oj-body"><span class="oj-title-row"><span class="oj-title">' + esc(e.title) + '</span>' +
-            icon('i-chev', 'oj-chev') + '</span>' +
+            icon('i-down', 'oj-chev') + '</span>' +
             (e.at ? '<span class="oj-time">' + esc(ojWhen(e.at)) + '</span>' : '') +
             (open ? e.lines.map(function (l) { return '<span class="oj-line">' + esc(l) + '</span>'; }).join('') : '') +
           '</span></button>';
@@ -8736,10 +8759,85 @@
     if (trTick) { clearInterval(trTick); trTick = null; }
   }
   function trEvery(t) { return !t ? 0 : t.live ? TRANSFER_LIVE_MS : t.watch ? TRANSFER_WATCH_MS : 0; }
+  /* ── "VERIFYING PAYMENT…", THEN "PAYMENT SUCCESSFUL" ────────────────────
+     The app's components/PaymentConfirm.tsx. When a Paystack payment is
+     seen to arrive while its page is open (a transfer going from pending to
+     processing or paid, a booking's bill turning paid), the EBUTECH loader
+     covers the page with "Verifying payment" and dots that build up one at
+     a time, for at least 7 s; once the server says paid, a gold disc springs
+     up, a tick draws across it, EBUTECH's own chime plays and "Payment
+     successful" sits under it. It only ever shows what the server said. */
+  var VERIFY_HOLD_MS = 7000;
+  var payConfirm = null; // { key, seenAt, paid, el, done, timer, onDone }
+  function payConfirmWatch(key, before, after, opts) {
+    if (!after) return;
+    var waiting = before != null && (opts.from ? opts.from.indexOf(before) !== -1 : (before !== 'processing' && before !== 'paid'));
+    if (!payConfirm && before !== after && waiting && (after === 'processing' || after === 'paid')) {
+      payConfirm = { key: key, seenAt: Date.now(), paid: after === 'paid', onDone: opts.onDone };
+      payConfirmDraw();
+    } else if (payConfirm && payConfirm.key === key) {
+      if (after === 'paid') payConfirm.paid = true;
+      else if (after !== 'processing') { payConfirmClose(); return; }
+    }
+    payConfirmTick();
+  }
+  function payConfirmTick() {
+    if (!payConfirm || payConfirm.done || !payConfirm.paid || payConfirm.timer) return;
+    payConfirm.timer = setTimeout(payConfirmSuccess,
+      Math.max(0, VERIFY_HOLD_MS - (Date.now() - payConfirm.seenAt)));
+  }
+  function payConfirmDraw() {
+    var el = document.createElement('div');
+    el.className = 'pc';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = '<div class="pc-c">' + ebuLoader(96) +
+      '<div class="pc-title">Verifying payment<span class="pc-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div>' +
+      '<p class="pc-sub">This takes a few seconds.</p></div>';
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('is-in'); });
+    payConfirm.el = el;
+  }
+  function payConfirmSuccess() {
+    if (!payConfirm || !payConfirm.el) return;
+    payConfirm.done = true;
+    var el = payConfirm.el;
+    el.innerHTML = '<div class="pc-c is-done">' +
+      '<svg class="pc-tick" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="46"/>' +
+        '<path d="M30 49 L43 62 L67 36"/></svg>' +
+      '<div class="pc-title">Payment successful</div>' +
+      '<button type="button" class="btn pc-done">Done</button></div>';
+    try { var a = new Audio('/sounds/payment-success.wav'); a.volume = 0.7; a.play().catch(function () {}); } catch (e) { /* no sound */ }
+    try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) { /* fine */ }
+    var done = el.querySelector('.pc-done');
+    if (done) {
+      setTimeout(function () { done.focus(); }, 400);
+      done.addEventListener('click', function () {
+        var after = payConfirm && payConfirm.onDone;
+        payConfirmClose();
+        if (after) after();
+      });
+    }
+  }
+  function payConfirmClose() {
+    if (!payConfirm) return;
+    clearTimeout(payConfirm.timer);
+    var el = payConfirm.el;
+    payConfirm = null;
+    if (el) { el.classList.remove('is-in'); setTimeout(function () { el.remove(); }, 260); }
+  }
+
   function loadTransfer(ref, check) {
     return api('GET', CLIENT + '/transfers/' + encodeURIComponent(ref) + (check ? '?check=1' : ''))
       .then(function (d) {
+        var was = state.transfers[ref] && state.transfers[ref].status;
         state.transfers[ref] = d.data;
+        if (d.data && d.data.method !== 'manual') {
+          payConfirmWatch('tr:' + ref, was, d.data.status, {
+            from: ['pending', 'initiating'],
+            onDone: function () { var hm = trHome(d.data); go(hm[0], hm[1]); },
+          });
+        }
         state.transferError = null;
         state.transferOffline = false;
         // Money may have moved: what EBUPAY and the orders said is stale.
@@ -8812,10 +8910,10 @@
     return api('POST', CLIENT + '/transfers', body).then(function (d) {
       state.transferStarting = false;
       state.transfers[d.data.reference] = d.data;
-      /* A booking's bill opens on "Loading payment details": 2 s for
-         EBUTECH's bank account, 3.1 s for a Paystack account, then the
-         details pour down the page (the app's LiquidLoad.tsx). */
-      if (body && body.purpose === 'job') {
+      /* A booking's bill or a store order opens on "Loading payment
+         details": 2 s for EBUTECH's bank account, 3.1 s for a Paystack
+         account, then the details settle in (the app's LiquidLoad.tsx). */
+      if (body && (body.purpose === 'job' || body.purpose === 'order')) {
         state.trIntro = { ref: d.data.reference, at: Date.now(),
           hold: d.data.method === 'manual' ? 2000 : 3100, pourAt: 0 };
       }

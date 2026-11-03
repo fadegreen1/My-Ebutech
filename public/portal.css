@@ -3709,7 +3709,7 @@ button.pill:hover { border-color: var(--gold-line); }
   transition: transform var(--motion-control) ease, color var(--motion-control) ease;
 }
 [data-portal] .faq-chev svg { width: 15px; height: 15px; }
-[data-portal] .faq[open] > .faq-q .faq-chev { transform: rotate(90deg); color: var(--gold); }
+[data-portal] .faq[open] > .faq-q .faq-chev { transform: rotate(150deg); color: var(--gold); }
 @media (prefers-reduced-motion: reduce) {
   [data-portal] .faq-chev { transition: none; }
 }
@@ -7161,8 +7161,8 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .oj-row .oj-body { padding: 22px 0 6px; }
 [data-portal] .oj-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 [data-portal] .oj-title { font-size: 15.5px; font-weight: 700; }
-[data-portal] .oj-chev { width: 17px; height: 17px; color: var(--n200); transform: rotate(90deg); transition: transform var(--motion-control) ease; }
-[data-portal] .oj-row.is-open .oj-chev { transform: rotate(-90deg); }
+[data-portal] .oj-chev { width: 17px; height: 17px; color: var(--n200); transition: transform var(--motion-control) ease; }
+[data-portal] .oj-row.is-open .oj-chev { transform: rotate(180deg); }
 
 
 /* ── The catalogue ──────────────────────────────────────────────────────── */
@@ -7875,7 +7875,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .bf-fact:active { transform: scale(.95); }
 [data-portal] .bf-fact > svg { width: 15px; height: 15px; color: var(--gold); flex: 0 0 auto; }
 [data-portal] .bf-fact > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-portal] .bf-fact .bf-fact-chev { width: 13px; height: 13px; color: var(--n200); transform: rotate(90deg); }
+[data-portal] .bf-fact .bf-fact-chev { width: 13px; height: 13px; color: var(--n200); }
 [data-portal] .bf-fact.is-missing { background: var(--gold-fill); color: var(--on-gold); }
 [data-portal] .bf-fact.is-missing > svg { color: var(--on-gold); }
 [data-portal] .bf-here-now {
@@ -8284,7 +8284,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 }
 [data-portal] .spt-card summary::-webkit-details-marker { display: none; }
 [data-portal] .spt-card summary .spt-chev { margin-left: auto; transition: transform var(--motion-control) ease; }
-[data-portal] .spt-card[open] summary .spt-chev { transform: rotate(90deg); color: var(--gold); }
+[data-portal] .spt-card[open] summary .spt-chev { transform: rotate(150deg); color: var(--gold); }
 [data-portal] .spt-card p { margin: 0; padding: 0 12px 12px; font-size: 13.5px; line-height: 1.55; color: var(--n400); }
 [data-portal] .spt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 [data-portal] .spt-chip {
@@ -8830,7 +8830,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   display: grid; place-items: center; background: var(--hair); color: var(--n400);
   transition: transform var(--motion-control) ease;
 }
-[data-portal] .pr-arrow svg { width: 12px; height: 12px; transform: rotate(60deg); }
+[data-portal] .pr-arrow svg { width: 12px; height: 12px; transform: rotate(30deg); }
 [data-portal] .pr-row.is-open:active .pr-arrow { transform: scale(.9); }
 
 [data-portal] .pr-back {
@@ -9123,3 +9123,44 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .ebu-open-mark { font-size: 22px; font-weight: 800; letter-spacing: .28em; color: var(--gold); padding-left: .28em; }
 [data-portal] .ebu-open-sub { margin-top: 6px; font-size: 9.5px; font-weight: 600; letter-spacing: .3em; color: var(--n300); padding-left: .3em; }
 [data-portal] .ebu-open .ebu-loader { margin-top: 36px; }
+
+/* ── A full-page wait with words: "Placing your order" ───────────────────── */
+[data-portal] .ld-cover {
+  position: fixed; inset: 0; z-index: 1050; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 32px; background: var(--bg);
+  animation: pc-in var(--motion-surface) ease both;
+}
+[data-portal] .ld-cover .pc-title { margin-top: 24px; font-size: 18px; }
+@keyframes pc-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── "VERIFYING PAYMENT…" / "PAYMENT SUCCESSFUL" (payConfirm) ─────────────── */
+[data-portal] .pc {
+  position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 32px;
+  background: var(--bg); opacity: 0; transition: opacity var(--motion-surface) ease;
+}
+[data-portal] .pc.is-in { opacity: 1; }
+[data-portal] .pc-c { display: flex; flex-direction: column; align-items: center; text-align: center; }
+[data-portal] .pc-title { margin-top: 28px; font-size: 20px; font-weight: 800; letter-spacing: -.015em; color: var(--text); }
+[data-portal] .pc-sub { margin: 8px 0 0; font-size: 13.5px; color: var(--n300); }
+/* The dots build up one at a time and start over: .  ..  ... */
+[data-portal] .pc-dots i { font-style: normal; animation: pc-dot 1.26s steps(1, end) infinite; }
+[data-portal] .pc-dots i:nth-child(1) { animation-name: pc-dot1; }
+[data-portal] .pc-dots i:nth-child(2) { animation-name: pc-dot2; }
+[data-portal] .pc-dots i:nth-child(3) { animation-name: pc-dot3; }
+@keyframes pc-dot1 { 0%, 100% { opacity: 1; } }
+@keyframes pc-dot2 { 0% { opacity: 0; } 33.33% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes pc-dot3 { 0% { opacity: 0; } 66.66% { opacity: 1; } 100% { opacity: 1; } }
+[data-portal] .pc-tick { width: 96px; height: 96px; animation: pc-pop 420ms cubic-bezier(.2, 1.5, .4, 1) both; }
+[data-portal] .pc-tick circle { fill: var(--gold-fill); }
+[data-portal] .pc-tick path {
+  fill: none; stroke: var(--on-gold); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 48; stroke-dashoffset: 48; animation: pc-draw var(--motion-screen) ease-out 300ms forwards;
+}
+@keyframes pc-pop { from { transform: scale(.4); opacity: 0; } 30% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes pc-draw { to { stroke-dashoffset: 0; } }
+[data-portal] .pc-c.is-done .pc-title, [data-portal] .pc-done { animation: pf-rise var(--motion-screen) ease-out 380ms both; }
+[data-portal] .pc-done { margin-top: 28px; min-width: 220px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .pc-dots i, [data-portal] .ld-cover { animation: none; opacity: 1; }
+  [data-portal] .pc-tick, [data-portal] .pc-tick path, [data-portal] .pc-c.is-done .pc-title, [data-portal] .pc-done { animation: none; stroke-dashoffset: 0; }
+}

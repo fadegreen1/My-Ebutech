@@ -4900,8 +4900,29 @@ either way.
   runs, then the payment page says **"Loading payment details"** for
   **2 s (EBUTECH's bank account) or 3.1 s (Paystack)**, then the details pour
   down the page (`src/components/LiquidLoad.tsx`, route param `intro`;
-  website `state.trIntro`, `.lq-pour`). Only when opened from a booking's pay
-  button; reopening a payment shows it at once. Reduced motion: no pour.
+  website `state.trIntro`, `.lq-pour`). Only when opened from a booking's or
+  a store order's pay button (and from Place order by transfer); reopening a
+  payment shows it at once. Reduced motion: no pour. The pour is now a
+  staggered settle, block by block.
+- **Placing a store order** covers the page with the EBUTECH loader and
+  "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
+  working pay button shows the three dots, not a spinner.
+- **"Verifying payment…", then "Payment successful"** (app
+  `src/components/PaymentConfirm.tsx`, website `payConfirm` in
+  account-page.js). When a Paystack payment is SEEN to arrive while its page
+  is open (a transfer moving from `pending`/`initiating` to `processing` or
+  `paid`, a booking's or a store order's `payment.status` turning `paid`),
+  the loader covers the page with "Verifying payment" and dots that build up
+  one at a time, for at least 7 s; once the server says `paid`, a gold disc,
+  a drawn tick, EBUTECH's own two-note chime (`/sounds/payment-success.wav`,
+  the app's `assets/sounds/`; not Apple's sound) and "Payment successful".
+  Not for a transfer to EBUTECH's own account (staff confirm those later).
+  It only follows the server's status. It never decides that money arrived,
+  and no backend change was needed for it.
+- **Every forward `>` and arrow** in the app and both web portals is the
+  arrow beside "Upload" (60° up and to the right): `Arrow60` in the app's
+  swiss.tsx, the `i-chev` / `i-arrow` sprite symbols on the web. Back arrows
+  are unchanged; dropdowns use `i-down`, chat send `i-send`.
 - The worker's bill form (app and worker website) has Material used + names,
   Equipment used + names, and the five-row live preview.
 - The FAQ says the fee is "1% of your bill, never more than ₦1,000".
