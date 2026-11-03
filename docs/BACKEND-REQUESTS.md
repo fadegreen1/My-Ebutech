@@ -4907,6 +4907,16 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The worker Home, redesigned (app + worker web).** Built from the client
+  Home's parts: the duty capsule (a card with the switch), the job that needs
+  the worker most as a live card (`.lv`: status chip, gold thread, one gold
+  button that OPENS the job, chat with an unread dot), up to three more as
+  rows (`.lrow` with a liquid bead), the payout estimate as its own card (USD
+  only), the four figures in one card, and liquid-bead shortcuts to ID, payout,
+  Support and Settings. Ordering: waiting on an answer, at the door, on the
+  way, working, accepted. No API change: it reads `GET /api/worker/jobs`,
+  `/earnings` and `/auth/me` exactly as before, and every action stays on the
+  job screen. The blocks settle in once on arrival (`.lq-pour`).
 - **Entering EBUTECH Support** covers the Help Center with the EBUTECH loader
   and "Opening EBUTECH Support" with the building dots, for
   `SUPPORT_HOLD_MS` = 2 s and until the answers have loaded (app

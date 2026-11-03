@@ -5684,56 +5684,78 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal="worker"] .wmast-meta { font-size: 13px; color: var(--n300); margin-top: 7px; }
 
-/* ── 5. Home's live-work row ─────────────────────────────────────────────
- *
- * What replaced the bracketed hero, the second job row and the "see all"
- * link. The figure changes COLOUR rather than the row changing SHAPE when
- * something needs an answer: a second layout for the urgent case would mean
- * the screen rearranges itself under somebody's hand as jobs land.
- */
-[data-portal="worker"] .wlive {
-  display: flex; align-items: center; gap: 14px;
-  width: 100%; padding: 18px var(--sp-wrap-x);
-  background: none; border: 0; text-align: left; cursor: pointer;
-  color: inherit;
+/* ── 5. Home, the app's (the owner's redesign) ───────────────────────────
+ * Built from the client Home's pieces: .lv (the live card), .lrow, .bead and
+ * .cats are above and shared. What is only the worker's is here: the duty
+ * capsule, the cards for what is owed and where you stand, the empty state,
+ * and the shortcut row. Every block is an inset card in the gutter, none
+ * spans the screen. */
+[data-portal="worker"] .wh-sec { display: flex; align-items: center; gap: 8px; }
+[data-portal="worker"] .duty.wh-duty {
+  width: calc(100% - var(--sp-wrap-x) * 2); margin: 4px var(--sp-wrap-x) 0;
+  padding: 14px 16px 14px 14px; gap: 14px;
+  background: var(--s-raised); border: 1px solid var(--e-line);
+  border-radius: var(--radius-xl); box-shadow: var(--lift-raised);
 }
-[data-portal="worker"] .wlive:hover { background: var(--fill-1); }
-/* A COLUMN, NOT A LINE OF INLINE SPANS.
- *
- * Everything inside is a `<span>`, and a span is inline. The live-jobs block
- * got away with it because both of its children are `display: flex` and so
- * establish their own line; the OWED block's three children were bare spans,
- * so its eyebrow, its 34px figure and its sub-line all flowed into one
- * paragraph and wrapped through each other — "NEXT PAYOUT · ESTIMATED $0.00
- * Complete a job to start earning", with the figure sitting on top of the
- * label it belongs under. `margin-top` on an inline element does nothing
- * either, which is why the spacing looked absent as well as the order wrong.
- *
- * A flex column here rather than `display: block` on each child: it fixes the
- * whole block at once, it survives a fourth line being added, and it says what
- * the block IS — a stack — instead of patching each thing that is not one. */
-[data-portal="worker"] .wlive-b {
-  flex: 1; min-width: 0;
+[data-portal="worker"] .duty.wh-duty:hover { background: var(--s-floating); }
+[data-portal="worker"] .wh-orb {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--hair); color: var(--n300);
+}
+[data-portal="worker"] .duty.is-on .wh-orb { background: var(--gold-soft); }
+[data-portal="worker"] .wh-orb svg { width: 17px; height: 17px; }
+[data-portal="worker"] .wh-orb .dot { width: 9px; height: 9px; }
+[data-portal="worker"] .wh-lv { margin-top: 0; margin-bottom: 0; }
+[data-portal="worker"] .wh-place { display: flex; align-items: center; gap: 8px; color: var(--n300); }
+[data-portal="worker"] .wh-place svg { width: 16px; height: 16px; flex: 0 0 auto; }
+[data-portal="worker"] .wh-place span {
+  min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--n400);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-portal="worker"] .wh-acts { gap: 10px; align-items: center; }
+[data-portal="worker"] .wh-chat { width: 52px; height: 52px; }
+[data-portal="worker"] .wh-chat .dot { top: 12px; right: 13px; }
+[data-portal="worker"] .lrow .bead { width: 42px; height: 42px; flex: 0 0 auto; }
+[data-portal="worker"] .lrow .bead-glyph { width: 22px; height: 22px; }
+[data-portal="worker"] .lrow .bead-glyph.is-icon svg { width: 19px; height: 19px; }
+[data-portal="worker"] .lrow .row-body { flex: 1; min-width: 0; }
+[data-portal="worker"] .lv-chip.is-still i { animation: none; }
+[data-portal="worker"] .wh-card {
   display: flex; flex-direction: column; align-items: flex-start;
+  width: calc(100% - var(--sp-wrap-x) * 2); margin: 0 var(--sp-wrap-x);
+  padding: 18px 18px 16px; text-align: left;
+  background: var(--s-raised); border: 1px solid var(--e-line);
+  border-radius: var(--radius-xl); box-shadow: var(--lift-raised);
+  font-family: inherit; color: var(--text); cursor: pointer;
+  transition: transform var(--motion-control) var(--ease);
 }
-[data-portal="worker"] .wlive-top { display: flex; align-items: center; gap: 8px; }
-[data-portal="worker"] .wlive-fig {
-  display: flex; align-items: baseline; gap: 9px; margin-top: 8px;
+[data-portal="worker"] button.wh-card:hover { background: var(--s-floating); }
+[data-portal="worker"] button.wh-card:active { transform: scale(.985); }
+[data-portal="worker"] .wh-empty { align-items: center; text-align: center; gap: 6px; padding: 26px 18px; }
+[data-portal="worker"] .wh-empty .bead { margin-bottom: 4px; }
+[data-portal="worker"] .wh-owed-top { display: flex; align-items: center; justify-content: space-between; width: 100%; color: var(--n200); }
+[data-portal="worker"] .wh-owed-top svg { width: 17px; height: 17px; }
+[data-portal="worker"] .wh-owed .lv-small { margin-top: 6px; }
+[data-portal="worker"] .wh-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; cursor: default; }
+[data-portal="worker"] .wh-stat { display: flex; flex-direction: column; padding: 12px 10px; min-width: 0; }
+[data-portal="worker"] .wh-stat-ic {
+  width: 28px; height: 28px; margin-bottom: 10px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--gold-soft); color: var(--gold);
 }
-[data-portal="worker"] .wlive-n {
-  font-size: 34px; font-weight: 800; letter-spacing: -.032em; line-height: 1;
-  color: var(--text); font-variant-numeric: tabular-nums;
-}
-[data-portal="worker"] .wlive-n.is-lit { color: var(--gold); }
-[data-portal="worker"] .wlive-w { font-size: 14.5px; font-weight: 700; color: var(--n400); }
-[data-portal="worker"] .wlive-s { font-size: 12.5px; color: var(--n300); margin-top: 6px; line-height: 1.4; }
-[data-portal="worker"] .wlive-go { flex: 0 0 auto; width: 18px; height: 18px; color: var(--n200); }
-[data-portal="worker"] .wlive-go.is-lit { color: var(--gold); }
+[data-portal="worker"] .wh-stat-ic svg { width: 15px; height: 15px; }
+[data-portal="worker"] .wh-stat-v { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+[data-portal="worker"] .wh-stat-l { margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--n300); }
+[data-portal="worker"] .wh-cats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 340px) { [data-portal="worker"] .wh-cats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+[data-portal="worker"] .wh-cats .bead { width: 56px; height: 56px; }
+[data-portal="worker"] .wh-nudge { flex-direction: row; align-items: center; gap: 14px; margin-top: 26px; padding: 14px 16px; }
+[data-portal="worker"] .wh-nudge .prompt-b { flex: 1; min-width: 0; }
+[data-portal="worker"] .wh > :last-child { margin-bottom: 120px; }
 
 /* Home's owed figure, on the same principle as the app's: the number IS the
    design, so it is set large on the page rather than boxed. */
 [data-portal="worker"] .wowed-amt {
-  font-size: 34px; font-weight: 800; letter-spacing: -.032em; line-height: 1;
+  font-size: 44px; font-weight: 800; letter-spacing: -.032em; line-height: 1.1;
   color: var(--gold); margin-top: 8px; font-variant-numeric: tabular-nums;
 }
 
@@ -6020,9 +6042,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   font-weight: 740; letter-spacing: -.034em;
 }
 [data-portal="worker"] .jdet-title { font-weight: 740; letter-spacing: -.03em; }
-[data-portal="worker"] .wlive-n,
 [data-portal="worker"] .wowed-amt { font-weight: 720; letter-spacing: -.036em; }
-[data-portal="worker"] .wlive-w { font-weight: 640; }
 [data-portal="worker"] .jrow-service { font-weight: 660; letter-spacing: -.012em; }
 [data-portal="worker"] .jrow-amt { font-weight: 640; }
 [data-portal="worker"] .jpay-t { font-weight: 720; letter-spacing: -.012em; }

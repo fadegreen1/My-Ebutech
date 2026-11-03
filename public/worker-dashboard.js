@@ -632,148 +632,257 @@
   }
 
   // ── Views ────────────────────────────────────────────────────────────────
+  /* ── HOME: THE APP'S, PART FOR PART ─────────────────────────────────────
+     The owner's redesign (the app's app/(worker)/(tabs)/index.tsx), built
+     from the client Home's own pieces, which portal.css already draws: the
+     live card (.lv, its chip, its thread, one gold capsule), the job rows
+     (.lrow), the liquid beads (.bead) and their grid (.cats). Under it:
+
+       the duty capsule, a card with the switch in it;
+       the job that needs the worker most, then up to three more as rows;
+       the payout estimate as its own card (USD only, as everywhere here);
+       where you stand, four figures in ONE card;
+       shortcuts to what is not in the tab bar: ID, payout, Support, Settings.
+
+     Every button opens something; the lifecycle stays on the job screen.
+     The blocks settle in once on arrival (.lq-pour), not on every poll. */
+  /* THE LIQUID BEAD, the account page's (account-page.js beadHtml, the app's
+     LiquidIcon), so the worker's Home draws the same bead the client's does.
+     Same list and order as the app's `glyphKind`. */
+  function glyphKind(name) {
+    var n = String(name || '').toLowerCase();
+    if (/cctv|camera|surveillan/.test(n)) return 'cctv';
+    if (/security|guard|alarm|access control/.test(n)) return 'security';
+    if (/solar|photovolt/.test(n)) return 'solar';
+    if (/automation|instrumentation|plc|control system/.test(n)) return null;
+    if (/furnitur|carpent|joiner|uphols/.test(n)) return null;
+    if (/electric|wiring|invert/.test(n)) return 'electrical';
+    if (/plumb|water|borehole|drain|sanitary/.test(n)) return 'plumbing';
+    if (/air cond|hvac|refrigerat|cooling|\bac\b/.test(n)) return 'ac';
+    if (/clean|fumig|laundry|janitor/.test(n)) return 'cleaning';
+    if (/interior|paint|finish|decor|pop\b/.test(n)) return 'interior';
+    return null;
+  }
+  var BEAD_GLYPHS = {
+    electrical: '<path class="b-glow" d="M13 2 4.5 13.5h6.5l-1 8.5 8.5-11.5H12z"/><path d="M13 2 4.5 13.5h6.5l-1 8.5 8.5-11.5H12z"/>',
+    plumbing: '<path class="b-duo" d="M2.5 6.5h8.5a5 5 0 0 1 5 5v1.5h-4v-1.5a1 1 0 0 0-1-1H2.5z"/><path d="M6.5 3.5h4M8.5 3.5v3"/>' +
+      '<path class="b-drip b-solid" d="M14 15.2c.9 1.2 1.6 2.1 1.6 2.9a1.6 1.6 0 0 1-3.2 0c0-.8.7-1.7 1.6-2.9z"/><ellipse class="b-ripple" cx="14" cy="21.6" rx="3.6" ry="1"/>',
+    ac: '<g class="b-flake"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6"/><path d="M9.5 3.9 12 5.8l2.5-1.9M9.5 20.1 12 18.2l2.5 1.9M3.6 10.4l2.8-.6-.6-2.8M20.4 13.6l-2.8.6.6 2.8M5.8 16.8l.6-2.8-2.8-.6M18.2 7.2l-.6 2.8 2.8.6"/></g>',
+    cleaning: '<path class="b-spark b-duo" d="M10 3.5 11.6 9 17 10.5 11.6 12 10 17.5 8.4 12 3 10.5 8.4 9z"/><path class="b-spark b-s2" d="M18 14.5l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8z"/><path class="b-spark b-s3" d="M18.5 3l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z"/>',
+    cctv: '<path d="M3 15v6M3 18h4.5v-4"/><g class="b-cam"><rect class="b-duo" x="4" y="6" width="14" height="7" rx="2"/><path d="M18 8l3-1.5v6L18 11"/><circle class="b-rec b-solid" cx="7" cy="9.5" r="1"/></g>',
+    solar: '<g class="b-rays"><path d="M12 2.2v1.6M12 16.2v1.6M4.2 10H5.8M18.2 10h1.6M6.5 4.5l1.1 1.1M16.4 14.4l1.1 1.1M6.5 15.5l1.1-1.1M16.4 5.6l1.1-1.1"/></g><circle class="b-duo" cx="12" cy="10" r="3.6"/><path d="M5 22l2-4h10l2 4z"/>',
+    interior: '<path class="b-paint" d="M5 11v10"/><g class="b-roller"><rect class="b-duo" x="3" y="3" width="14" height="5" rx="1.6"/><path d="M17 5.5h2.5v4H11v3M11 12.5v3"/></g>',
+    security: '<path class="b-pulse" d="M12 2.8 19.5 6v5.4c0 4.6-3.2 8.4-7.5 9.8-4.3-1.4-7.5-5.2-7.5-9.8V6z"/><path class="b-duo" d="M12 2.8 19.5 6v5.4c0 4.6-3.2 8.4-7.5 9.8-4.3-1.4-7.5-5.2-7.5-9.8V6z"/><path class="b-tick" d="m8.6 12 2.4 2.4 4.6-4.8"/>',
+    more: '<rect x="4" y="4" width="6" height="6" rx="1.8"/><rect x="14" y="4" width="6" height="6" rx="1.8"/><rect x="4" y="14" width="6" height="6" rx="1.8"/><rect x="14" y="14" width="6" height="6" rx="1.8"/>'
+  };
+  function beadHtml(kind, fallbackIcon) {
+    var wave = function (cls, d) {
+      return '<svg class="bead-wave ' + cls + '" viewBox="0 0 120 60" preserveAspectRatio="none"><path d="' + d + '"/></svg>';
+    };
+    return '<span class="bead' + (kind ? ' is-' + kind : '') + '" aria-hidden="true">' +
+      '<span class="bead-liquid">' +
+        wave('is-back', 'M0 6 Q15 0 30 6 T60 6 T90 6 T120 6 V60 H0Z') +
+        wave('is-front', 'M0 6 Q15 12 30 6 T60 6 T90 6 T120 6 V60 H0Z') +
+      '</span>' +
+      (kind
+        ? '<svg class="bead-glyph" viewBox="0 0 24 24">' + BEAD_GLYPHS[kind] + '</svg>'
+        : '<span class="bead-glyph is-icon">' + icon(fallbackIcon) + '</span>') +
+    '</span>';
+  }
+
+  var WH_REST = 3;
+  function whUrgency(j) {
+    if (j.stage === 'assigned' && !j.accepted) return 0;
+    return ({ arrived: 1, en_route: 2, in_progress: 3, assigned: 4 })[j.stage] || 9;
+  }
+  function whChip(j) {
+    if (j.stage === 'assigned') return j.accepted ? 'Accepted' : 'New job';
+    return ({ en_route: 'On the way', arrived: 'At the door', in_progress: 'Working' })[j.stage] || 'Live';
+  }
+  function whService(j) { return (j.service && (j.service.specific || j.service.category)) || 'Job'; }
+  function whFirst(n) { return String(n || '').trim().split(/\s+/)[0] || 'the client'; }
+  function whWorked(iso) {
+    if (!iso) return null;
+    var mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    if (!isFinite(mins)) return null;
+    var h = Math.floor(mins / 60);
+    return h ? h + 'h ' + (mins % 60) + 'm' : mins + 'm';
+  }
+  var WH_ONSITE = ['requested', 'assigned', 'en_route', 'arrived', 'in_progress', 'awaiting_payment'];
+  var WH_REMOTE = ['requested', 'assigned', 'in_progress', 'awaiting_payment'];
+
+  function whCard(j) {
+    var who = whFirst(j.client && j.client.name);
+    var place = j.isRemote ? 'Online job' : (j.address || j.state || '');
+    var waiting = j.stage === 'assigned' && !j.accepted;
+    var big = '', small = '', fig = null;
+    if (j.stage === 'assigned') {
+      if (waiting) { big = 'Waiting on your answer'; small = who + ' booked you. Accept or decline it.'; }
+      else if (j.isRemote) { big = 'Ready to start'; small = 'Send ' + who + ' the start code when you begin.'; }
+      else { big = 'Set off when you are ready'; small = 'Tap On my way as you leave for ' + who + '.'; }
+    } else if (j.stage === 'en_route') {
+      big = 'Heading to ' + who; small = place || 'Travelling to the client';
+    } else if (j.stage === 'arrived') {
+      big = 'Ask ' + who + ' for the code'; small = 'Scan or enter it to start the work.';
+    } else {
+      fig = whWorked((j.times && j.times.startedAt) || (j.stageTimes && j.stageTimes.startedAt));
+      big = 'Working'; small = 'On ' + who + "'s job. Finish it when you are done.";
+    }
+    var stops = j.isRemote ? WH_REMOTE : WH_ONSITE;
+    var at = Math.max(0, stops.indexOf(j.stage));
+    var pct = Math.round(at / (stops.length - 1) * 100);
+    var nodes = stops.map(function (_, i) {
+      return '<span class="tk' + (i < at ? ' on' : i === at ? ' now' : '') + '"></span>';
+    }).join('');
+    var unread = j.unreadMessages || 0;
+    return '<div class="lv wh-lv" data-stage="' + esc(j.stage) + '">' +
+      '<div class="lv-top"><span class="lv-svc">' + esc(whService(j)) + '</span>' +
+        '<span class="lv-chip"><i></i>' + esc(whChip(j)) + '</span></div>' +
+      '<div class="lv-thread" aria-hidden="true"><div class="lv-track"><div class="lv-fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="lv-stops">' + nodes + '</div></div>' +
+      '<div class="lv-hero">' +
+        '<div>' + (fig
+          ? '<div class="lv-timer">' + esc(fig) + '</div>'
+          : '<div class="lv-big">' + esc(big) + '</div>') +
+          '<div class="lv-small">' + esc(small) + '</div></div>' +
+        (place && j.stage !== 'en_route'
+          ? '<div class="wh-place">' + icon(j.isRemote ? 'i-globe' : 'i-pin') + '<span>' + esc(place) + '</span></div>'
+          : '') +
+        '<div class="lv-acts wh-acts">' +
+          '<button class="lv-go" data-job-open="' + esc(j.id) + '"><span>' +
+            (waiting ? 'Review the job' : 'Open the job') + '</span></button>' +
+          '<button class="lv-chat wh-chat" data-chat="' + esc(j.id) + '" aria-label="' +
+            esc('Message ' + who + (unread ? ', ' + unread + ' unread' : '')) + '">' + icon('i-chat') +
+            (unread ? '<span class="dot"></span>' : '') + '</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function whRow(j) {
+    var cat = j.service && j.service.category;
+    return '<button class="lrow" data-job-open="' + esc(j.id) + '">' +
+      beadHtml(glyphKind(cat), 'i-jobs') +
+      '<span class="row-body">' +
+        '<span class="lrow-n">' + esc(whService(j)) + '</span>' +
+        '<span class="lrow-m">' + esc(whFirst(j.client && j.client.name) +
+          (j.isRemote ? ' · Online' : j.address ? ' · ' + j.address : '')) + '</span>' +
+      '</span>' +
+      '<span class="lv-chip is-still"><i></i>' + esc(whChip(j)) + '</span>' +
+    '</button>';
+  }
+
   function viewHome() {
     var d = derived();
     var w = state.worker || {};
     var e = state.earnings || {};
+    var on = w.isAvailable !== false;
     var hasRating = !!(w.rating && w.rating.count);
-    var h = '';
+    var live = d.active.slice().sort(function (a, b) { return whUrgency(a) - whUrgency(b); });
+    var waiting = live.filter(function (j) { return j.stage === 'assigned' && !j.accepted; }).length;
+    var moving = live.filter(function (j) { return ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1; }).length;
+    var blocks = [];
 
-    /* THE MASTHEAD. The portrait that opens the account lives in the top bar
-       above this, on every screen, so the name here is the anchor and the
-       greeting is context under it. 34px rather than the 40px display: the
-       face is the first control on this screen and a title that outweighs it
-       is the wrong way round. */
-    h += '<div class="wmast">' +
+    /* THE GREETING, AND NOTHING ELSE. The portrait and the bell are in the
+       top bar above this, on every screen. */
+    var mast = '<div class="wmast">' +
       '<h1 class="wmast-title">' + esc(firstName(w.fullName)) + '</h1>' +
-      /* THE GREETING, AND NOTHING ELSE. The trade was appended here ("Good
-         morning · Electrician"), which told the worker their own profession,
-         on their own home screen, next to their own photograph. It is on the
-         profile, where a fact about somebody belongs. */
-      '<div class="wmast-meta">' +
-        esc(greeting()) +
-      '</div>' +
+      '<div class="wmast-meta">' + esc(greeting()) + '</div>' +
     '</div>';
-    h += '<div class="rule is-strong"></div>';
 
-    h += dutyToggle();
-    h += '<div class="rule is-strong"></div>';
+    blocks.push(dutyToggle(true));
 
     if (state.jobsError) {
       var jc = P.failureCopy(state.jobsError) || P.ERROR_COPY.other;
-      h += '<div class="empty">' +
+      blocks.push('<div class="empty">' +
         '<div class="empty-title">' + esc(jc.title) + '</div>' +
         '<p class="empty-text">' + esc(jc.line) + '</p>' +
         '<button class="btn btn-quiet btn-auto" data-action="reload">Try again</button>' +
-      '</div><div class="rule is-strong"></div>';
-    }
-
-    /* ── WHAT IS LIVE, IN ONE ROW ─────────────────────────────────────
-       This screen used to reproduce the job in full: a bracketed hero with
-       the service, the client, the address, the next action and two buttons,
-       then a second row for the other live job, then a link to the rest.
-       Three answers to one question, each of them a worse version of the Jobs
-       screen one click away.
-
-       What Home owes a worker is the COUNT and whether anything is waiting on
-       them. The row changes weight, not shape, when something is: a second
-       layout for the urgent case would rearrange the screen under somebody's
-       hand as jobs land. */
-    if (!state.jobsError) {
-      var waiting = d.active.filter(function (j) {
-        return j.stage === 'assigned' && !j.accepted;
-      }).length;
-      var movingNow = d.active.filter(function (j) {
-        return ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
-      }).length;
-      var n = d.active.length;
-      var sub = n === 0
-        ? 'New work in ' + esc(w.state || 'your area') + ' lands here'
-          + (w.isAvailable === false ? ', though you are off duty' : '') + '.'
-        : waiting
-          ? waiting + ' of them ' + (waiting === 1 ? 'is' : 'are')
-            + ' waiting on you to accept or decline.'
-          : movingNow
-            ? movingNow + ' on the move. Open Jobs to carry on.'
-            : 'Open Jobs to carry on.';
-
-      h += '<button class="wlive" data-go="jobs">' +
-        '<span class="wlive-b">' +
-          '<span class="wlive-top">' +
-            (movingNow ? '<span class="dot"></span>' : '') +
-            '<span class="eyebrow' + (waiting ? ' is-accent' : '') + ' is-sm">' +
-              (waiting ? 'Needs your answer' : 'Live now') +
-            '</span>' +
-          '</span>' +
-          '<span class="wlive-fig">' +
-            '<span class="wlive-n' + (waiting ? ' is-lit' : '') + '">' + n + '</span>' +
-            '<span class="wlive-w">' + (n === 1 ? 'active job' : 'active jobs') + '</span>' +
-          '</span>' +
-          '<span class="wlive-s">' + sub + '</span>' +
-        '</span>' +
-        '<span class="wlive-go' + (waiting ? ' is-lit' : '') + '">' + icon('i-arrow') + '</span>' +
-      '</button>';
-      h += '<div class="rule is-strong"></div>';
-    }
-
-    /* ── WHAT IS OWED ─────────────────────────────────────────────────
-       THE FIGURE IS THE DESIGN. No box, no gold ground, no bracket: a gold
-       eyebrow, a large gold number, a line of plain type. A number set this
-       size on this much black is already the loudest thing in view, and
-       drawing a box round it is what made this panel look like every other
-       dark dashboard. */
-    h += '<button class="wlive" data-go="earnings">' +
-      '<span class="wlive-b">' +
-        '<span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
-        /* Never "$0.00" when we do not know. A real zero and a failed request
-           are different facts, and printing money we are not sure about is how
-           a worker concludes they have not been paid. */
-        '<span class="wowed-amt">' +
-          (state.earnings ? usd(e.estimatedNextPayoutUsd) : 'Not loaded') +
-        '</span>' +
-        '<span class="wlive-s">' +
-          (e.estimatedFromJobs
-            ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'
-            : 'Complete a job to start earning') +
-        '</span>' +
-      '</span>' +
-      '<span class="wlive-go">' + icon('i-arrow') + '</span>' +
-    '</button>';
-
-    h += '<div class="rule is-strong"></div>';
-
-    h += '<div class="sec"><span class="eyebrow">Where you stand</span></div>';
-    h += '<div class="tiles">' +
-      tile(String(d.todayCount), 'Booked today') +
-      tile(String(d.active.length), 'Active now') +
-    '</div>';
-    h += '<div class="tiles" style="margin-top:10px">' +
-      tile(hasRating ? w.rating.avg.toFixed(1) : 'New',
-           hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews yet') +
-      tile(String(w.jobsCompleted || 0), 'Jobs completed') +
-    '</div>';
-
-    // A missing photo is a trust gap at the client's door, so it is nudged
-    // here rather than left buried in the account tab.
-    if (!w.photoUrl) {
-      h += '<div class="rule is-strong" style="margin-top:22px"></div>' +
-        '<button class="prompt" data-go="profile">' +
-          '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
-          '<span class="prompt-b">' +
-            '<span class="prompt-t">Add your profile photo</span>' +
-            '<span class="prompt-s">Clients see it before they open the door.</span>' +
-          '</span>' +
-          '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</div>');
+    } else {
+      var head = waiting
+        ? (waiting === 1 ? 'Needs your answer' : waiting + ' need your answer')
+        : live.length > 1 ? live.length + ' live jobs' : 'Live now';
+      var l = '<div class="sec wh-sec">' + (moving ? '<span class="dot"></span>' : '') +
+        '<span class="eyebrow' + (live.length ? ' is-accent' : '') + '">' + esc(head) + '</span></div>';
+      if (live.length) {
+        l += whCard(live[0]);
+        l += live.slice(1, 1 + WH_REST).map(whRow).join('');
+        if (live.length > 1) {
+          l += '<button class="more" data-go="jobs"><span>See all ' + live.length + ' in Jobs</span>' + icon('i-arrow') + '</button>';
+        }
+      } else {
+        /* NOTHING LIVE is a state, not a blank. */
+        l += '<button class="wh-card wh-empty" data-go="jobs">' +
+          beadHtml(null, on ? 'i-jobs' : 'i-moon') +
+          '<span class="lv-big">' + (on ? 'No live jobs right now' : 'You are off duty') + '</span>' +
+          '<span class="lv-small">' + esc(on
+            ? 'New work in ' + (w.state || 'your area') + ' lands here.'
+            : 'Switch on above to be first in line again.') + '</span>' +
         '</button>';
+      }
+      blocks.push('<div>' + l + '</div>');
     }
 
-    return h;
+    /* WHAT IS OWED: the figure is the design. Never "$0.00" when we do not
+       know: a real zero and a failed request are different facts. */
+    blocks.push('<div><div class="sec"><span class="eyebrow">Earnings</span></div>' +
+      '<button class="wh-card wh-owed" data-go="earnings">' +
+        '<span class="wh-owed-top"><span class="eyebrow is-accent is-sm">Next payout · estimated</span>' + icon('i-arrow') + '</span>' +
+        '<span class="wowed-amt">' + (state.earnings ? usd(e.estimatedNextPayoutUsd) : 'Not loaded') + '</span>' +
+        '<span class="lv-small">' + (e.estimatedFromJobs
+          ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'
+          : 'Complete a job to start earning') + '</span>' +
+      '</button></div>');
+
+    var stat = function (ic, v, label) {
+      return '<span class="wh-stat"><span class="wh-stat-ic">' + icon(ic) + '</span>' +
+        '<span class="wh-stat-v">' + esc(v) + '</span><span class="wh-stat-l">' + esc(label) + '</span></span>';
+    };
+    blocks.push('<div><div class="sec"><span class="eyebrow">Where you stand</span></div>' +
+      '<div class="wh-card wh-stats">' +
+        stat('i-calendar', String(d.todayCount), 'Booked today') +
+        stat('i-spark', String(live.length), 'Active now') +
+        // "New", not a dash: a professional with no reviews yet is new.
+        stat('i-star', hasRating ? w.rating.avg.toFixed(1) : 'New',
+          hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews yet') +
+        stat('i-check', String(w.jobsCompleted || 0), 'Jobs completed') +
+      '</div></div>');
+
+    /* SHORTCUTS: the client's Browse beads, for what is NOT in the tab bar. */
+    var sc = function (go, ic, label) {
+      return '<button class="cat" data-go="' + go + '" aria-label="' + esc(label) + '">' +
+        beadHtml(null, ic) + '<span class="cat-t">' + esc(label) + '</span></button>';
+    };
+    blocks.push('<div><div class="sec"><span class="eyebrow">Shortcuts</span></div>' +
+      '<div class="cats wh-cats">' +
+        sc('id', 'i-id', 'My ID') + sc('payout', 'i-card', 'Payout') +
+        sc('support', 'i-help', 'Support') + sc('settings', 'i-gear', 'Settings') +
+      '</div></div>');
+
+    // A missing photo is a trust gap at the client's door.
+    if (!w.photoUrl) {
+      blocks.push('<button class="wh-card wh-nudge" data-go="profile">' +
+        '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
+        '<span class="prompt-b">' +
+          '<span class="prompt-t">Add your profile photo</span>' +
+          '<span class="prompt-s">Clients see it before they open the door.</span>' +
+        '</span>' +
+        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '</button>');
+    }
+
+    /* THE ARRIVAL, ONCE: the first paint with jobs in it settles; every
+       re-render after that (a poll, the earnings landing) is in place. */
+    var settle = state.jobs && !state.homeSettled;
+    if (settle) state.homeSettled = true;
+    return mast + '<div class="wh' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
   }
 
   /* `homeLead` and `homeSecond` lived here and are gone. Home no longer
      reproduces the live job: it reports how many there are and whether any is
      waiting on an answer, and Jobs does the rest. See the note above the
-     `.wlive` row in viewHome. */
+     live card in viewHome. */
 
   /* A figure and what it counts. NO ICON: a gold glyph above every figure is
      four accents on one screen (rule 4), and it says nothing the label
@@ -789,15 +898,18 @@
   // The worker's own answer, distinct from the admin's roster flag. It informs
   // assignment rather than blocking it, so the copy says what it actually does:
   // EBUTECH can still ring you, they will just look elsewhere first.
-  function dutyToggle() {
+  /* `card`: Home's capsule, an orb in place of the lamp (the app's duty card). */
+  function dutyToggle(card) {
     var w = state.worker || {};
     var on = w.isAvailable !== false;
     var since = w.availabilityChangedAt ? sinceLabel(w.availabilityChangedAt) : '';
 
-    return '<button class="duty' + (on ? ' is-on' : '') + '" data-action="duty" ' +
+    return '<button class="duty' + (on ? ' is-on' : '') + (card ? ' wh-duty' : '') + '" data-action="duty" ' +
       'role="switch" aria-checked="' + (on ? 'true' : 'false') + '"' +
       (state.dutySaving ? ' disabled' : '') + '>' +
-      '<span class="duty-dot"></span>' +
+      (card
+        ? '<span class="wh-orb">' + (on ? '<span class="dot"></span>' : icon('i-moon')) + '</span>'
+        : '<span class="duty-dot"></span>') +
       '<span class="duty-body">' +
         '<span class="duty-label">' + (on ? 'Available for work' : 'Off duty') + '</span>' +
         '<span class="duty-hint">' +
@@ -3581,6 +3693,8 @@
   });
 
   function go(view, param, opts) {
+    // Home settles in again the next time it is arrived at.
+    if (view !== 'home') state.homeSettled = false;
     // Arriving at EBUTECH Support from elsewhere: the loader covers the page.
     if (view === 'support' && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;
@@ -4322,6 +4436,17 @@
     var btn = e.target.closest('button[data-action]');
     if (!btn) return;
     handleAction(btn);
+  });
+
+  /* A press on a bead makes its liquid surge (.play, portal.css), as on the
+     client's Home: on pointerdown, so it is the press being felt. */
+  document.addEventListener('pointerdown', function (e) {
+    var t = e.target.closest && e.target.closest('.wh .cat, .wh .lrow');
+    var bead = t && t.querySelector('.bead');
+    if (!bead) return;
+    bead.classList.remove('play'); void bead.offsetWidth; bead.classList.add('play');
+    clearTimeout(bead._play);
+    bead._play = setTimeout(function () { bead.classList.remove('play'); }, 1100);
   });
 
   function handleAction(btn) {
