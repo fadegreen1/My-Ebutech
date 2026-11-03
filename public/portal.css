@@ -890,19 +890,6 @@ button.pill:hover { border-color: var(--gold-line); }
   background: color-mix(in srgb, var(--stage-c, var(--text-dim)) 14%, transparent);
 }
 
-/* ── Tiles / stats ────────────────────────────────────────────────────────── */
-.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
-.tile {
-  background: var(--bg-elevated); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 16px 12px;
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  text-align: center;
-}
-.tile-icon { color: var(--gold); }
-.tile-icon svg { width: 17px; height: 17px; }
-.tile-value { font-size: var(--fs-h2); font-weight: var(--fw-medium); letter-spacing: -.3px; }
-.tile-label { font-size: var(--fs-small); color: var(--text-faint); }
-
 /* ── Job card ─────────────────────────────────────────────────────────────── */
 .job-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
 .job-service { font-size: var(--fs-h2); font-weight: var(--fw-heading); letter-spacing: -.2px; }
@@ -1088,33 +1075,11 @@ button.pill:hover { border-color: var(--gold-line); }
   margin-top: 10px; font-size: var(--fs-meta); color: var(--danger, #c62828); line-height: 1.5;
 }
 
-/* ── Earnings ─────────────────────────────────────────────────────────────── */
-.earn-hero {
-  background:
-    radial-gradient(circle at 12% 12%, var(--gold-soft) 0%, transparent 55%),
-    var(--bg-elevated);
-  border: 1px solid var(--gold-line); border-radius: var(--radius-lg);
-  padding: 22px; margin-bottom: 14px;
-}
 /* The estimated next payout on the worker's home screen. */
 .payout-figure {
   display: block; margin-top: 2px;
   font-size: var(--fs-figure-lg); font-weight: var(--fw-figure); color: var(--gold-deep);
 }
-.earn-amount { font-size: var(--fs-figure-xl); font-weight: var(--fw-figure); letter-spacing: -1px; margin: 4px 0 2px; }
-.earn-sub { font-size: var(--fs-meta); color: var(--text-dim); }
-.earn-processing {
-  display: inline-block; margin-top: 12px; padding: 6px 13px;
-  border-radius: var(--radius-pill); background: var(--gold-fill, var(--gold)); color: var(--on-gold);
-  font-size: var(--fs-small); font-weight: var(--fw-medium);
-}
-.payout-row {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding: 12px 0; border-top: 1px solid var(--border); font-size: var(--fs-sub);
-}
-.payout-row:first-child { border-top: none; }
-.payout-amt { font-weight: var(--fw-medium); }
-
 /* ── Scanner overlay ──────────────────────────────────────────────────────── */
 .scan-overlay {
   position: fixed; inset: 0; z-index: 90; background: #000;
@@ -5117,31 +5082,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .duty.is-on .duty-switch { background: var(--gold-fill); border-color: var(--gold); }
 [data-portal] .duty-knob { width: 20px; height: 20px; }
 
-/* ── Figures ───────────────────────────────────────────────────────────────
-   The worker's tiles are the account's stat tiles with a different name, so
-   they are given the same rule rather than a second look. NO ICON: a gold
-   glyph above every figure is four accents on one screen, and it says nothing
-   the label underneath does not. */
-[data-portal] .tiles { display: flex; gap: 10px; padding: 0 var(--sp-wrap-x); }
-[data-portal] .tiles + .tiles { margin-top: 10px; }
-[data-portal] .tile {
-  flex: 1 1 0; min-width: 0; padding: 13px 14px;
-  display: block; text-align: left;
-  background: none; border: 1px solid var(--hair); border-radius: var(--radius-md);
-}
-[data-portal] .tile-icon { display: none; }
-[data-portal] .tile-value {
-  display: block;
-  font-size: 20px; font-weight: 800; letter-spacing: -.02em; color: var(--text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-[data-portal] .tile-label {
-  display: block; margin-top: 5px;
-  font-size: 11.5px; font-weight: 600; color: var(--n300);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-
 /* ── One job ───────────────────────────────────────────────────────────────
    A block on the ground, ruled off from the next. The service names it, the
    facts sit under it in a two-column record, the actions close it. */
@@ -5198,44 +5138,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal] .notice-icon svg { width: 19px; height: 19px; }
 [data-portal] .notice-text { flex: 1; font-size: 13px; line-height: 1.45; color: var(--n400); }
 
-/* ── Earnings ──────────────────────────────────────────────────────────────
-   ONE gold figure on the screen — what is owed. Everything else here is a
-   count, and a count is not money. */
-[data-portal] .earn-hero {
-  padding: 20px var(--sp-wrap-x);
-  background: var(--gold-soft);
-  border-top: 0; border-bottom: 0;
-  /* The shared layer rounds this; the portal does not, because it runs edge
-     to edge. Explicit rather than inherited: that is how it kept its curve. */
-  border-radius: 0;
-}
-[data-portal] .earn-amount {
-  display: block; margin-top: 12px;
-  font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1;
-  color: var(--gold); font-variant-numeric: tabular-nums;
-}
-[data-portal] .earn-sub { display: block; margin-top: 8px; font-size: 12.5px; color: var(--n300); line-height: 1.45; }
-[data-portal] .earn-processing {
-  display: flex; align-items: center; gap: 11px; flex-wrap: wrap;
-  margin-top: 16px; padding-top: 14px;
-  border-top: 0;
-  font-size: 12.5px; color: var(--n400);
-}
-
-/* The payout record. A numbered ledger, the same construction as the booking
-   timeline: an index column, a fixed date column, figures that line up — which
-   is also what makes it checkable against a bank statement. */
-[data-portal] .payout-row {
-  display: flex; align-items: center; gap: 14px;
-  padding: 14px var(--sp-wrap-x);
-  border-top: 0;
-}
-[data-portal] .payout-amt {
-  font-size: 15px; font-weight: 800; letter-spacing: -.01em;
-  color: var(--gold-hi); font-variant-numeric: tabular-nums;
-}
-/* Settled. Still on the record, no longer owed — so it loses the accent. */
-[data-portal] .payout-row.is-done .payout-amt { color: var(--text); }
 [data-portal] .payout-figure {
   display: block; margin-top: 2px;
   font-size: 20px; font-weight: 800; letter-spacing: -.02em;
@@ -5517,7 +5419,6 @@ button.pill:hover { border-color: var(--gold-line); }
  * marks a block now is the size of what is in it and the air around it, which
  * is what the app's worker screens do (see the note in its earnings screen).
  */
-[data-portal="worker"] .earn-hero,
 [data-portal="worker"] .idcard,
 [data-portal="worker"] .job-msg,
 [data-portal="worker"] .py-confirm,
@@ -5535,9 +5436,6 @@ button.pill:hover { border-color: var(--gold-line); }
      lines like any other. */
   border-top: 0; border-bottom: 0; border-radius: var(--radius-md);
 }
-/* The hero gives up its bars and takes the air instead: the figure inside it
-   is 46px and does not need a box to be found. */
-[data-portal="worker"] .earn-hero { padding-top: 26px; padding-bottom: 28px; }
 [data-portal="worker"] .idcard { padding-top: 26px; padding-bottom: 26px; }
 
 /* ── 2. THE PORTRAIT, top left of every screen ────────────────────────────
@@ -5842,6 +5740,47 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wc-foot-h { margin: 12px 0 0; font-size: 12px; color: var(--n200); }
 [data-portal="worker"] .wc-safety { margin: 14px 8px 0; font-size: 11.5px; line-height: 1.5; color: var(--n200); }
 [data-portal="worker"] .wc > :last-child { margin-bottom: 60px; }
+
+/* Earnings, the app's: what is owed as Home's card with the figure as the
+   design, then the record by month in .wc cards. Gold only on money moving. */
+[data-portal="worker"] .we-hero { margin-top: 4px; cursor: default; }
+[data-portal="worker"] .we-fig {
+  margin-top: 12px; font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1;
+  color: var(--gold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+[data-portal="worker"] .we-fig small { font-size: 22px; letter-spacing: -.02em; }
+[data-portal="worker"] .we-hero .lv-small { margin-top: 6px; }
+[data-portal="worker"] .we-proc {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px;
+  font-size: 13px; color: var(--n400);
+}
+[data-portal="worker"] .we-stale {
+  margin-top: 16px; padding: 10px 12px; border-radius: var(--radius-md);
+  background: var(--hair); font-size: 12.5px; color: var(--n300);
+}
+[data-portal="worker"] .wh-stat-v.is-long { font-size: 22px; }
+@media (max-width: 360px) { [data-portal="worker"] .wh-stat-v.is-long { font-size: 19px; } }
+[data-portal="worker"] .we-empty { align-items: center; }
+[data-portal="worker"] .we-empty-ic {
+  width: 48px; height: 48px; margin-bottom: 6px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--hair); color: var(--n300);
+}
+[data-portal="worker"] .we-empty-ic svg { width: 22px; height: 22px; }
+[data-portal="worker"] .we-right { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+[data-portal="worker"] .we-amt { font-size: 15.5px; font-weight: 800; letter-spacing: -.01em; color: var(--text); font-variant-numeric: tabular-nums; }
+[data-portal="worker"] .we-amt.is-live { color: var(--gold); }
+[data-portal="worker"] .we-right .lv-chip { align-self: flex-end; }
+/* On a narrow phone the chip goes under the date, as the app's does. */
+[data-portal="worker"] .we-chip-under { display: none; }
+@media (max-width: 360px) {
+  [data-portal="worker"] .we-chip { display: none; }
+  [data-portal="worker"] .we-chip-under { display: inline-flex; align-self: flex-start; margin-top: 8px; }
+}
+[data-portal="worker"] .we-foot { padding: 26px var(--sp-wrap-x) 0; }
+[data-portal="worker"] .we-foot p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--n200); }
+[data-portal="worker"] .we-foot .more.we-ask { min-height: 44px; padding: 6px 0 0; justify-content: flex-start; gap: 6px; }
+[data-portal="worker"] .we-foot .more.we-ask svg { width: 14px; height: 14px; }
+[data-portal="worker"] .we > :last-child { margin-bottom: 120px; }
 
 /* Home's owed figure, on the same principle as the app's: the number IS the
    design, so it is set large on the page rather than boxed. */

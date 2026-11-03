@@ -43,11 +43,15 @@ function checkPasses() {
 
 const FAULTS = [
   {
+    /* The earnings hero is Home's inset card now (the owner's redesign), so
+       the old fault, deleting its de-banding override, put nothing back: the
+       card has no gold edge to restore. This plants the bracket itself, a
+       2px gold rule above and below the figure, which is the construction
+       the rule exists to refuse. */
     what: 'the gold bracket back on the earnings hero',
     rel: 'public/portal.css',
-    from: `[data-portal="worker"] .earn-hero,
-[data-portal="worker"] .idcard,`,
-    to: `[data-portal="worker"] .idcard,`,
+    from: `[data-portal="worker"] .we-hero { margin-top: 4px; cursor: default; }`,
+    to: `[data-portal="worker"] .we-hero { margin-top: 4px; cursor: default; border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold); }`,
   },
   /* THE ONE THE CHECK USED TO BE BLIND TO. The status ledger's lit row is a
      gold band between two 2px gold rules for a client, and the worker portal

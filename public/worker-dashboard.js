@@ -884,16 +884,6 @@
      waiting on an answer, and Jobs does the rest. See the note above the
      live card in viewHome. */
 
-  /* A figure and what it counts. NO ICON: a gold glyph above every figure is
-     four accents on one screen (rule 4), and it says nothing the label
-     underneath does not already say. */
-  function tile(value, label) {
-    return '<div class="tile">' +
-      '<span class="tile-value">' + esc(value) + '</span>' +
-      '<span class="tile-label">' + esc(label) + '</span>' +
-    '</div>';
-  }
-
   // ── Am I free today? ──────────────────────────────────────────────────────
   // The worker's own answer, distinct from the admin's roster flag. It informs
   // assignment rather than blocking it, so the copy says what it actually does:
@@ -1907,6 +1897,25 @@
     return h + '</section>';
   }
 
+  /* ── EARNINGS, the app's (app/(worker)/(tabs)/earnings.tsx) ────────────
+     USD only: the payout engine's naira internals are company-confidential.
+     The same blocks as the app: what is owed as Home's card with the figure
+     as the design; where you stand as four figures in one card; where the
+     money lands as a row naming the bank; and the payout history BY MONTH,
+     a month then its payouts in one card, each with its amount and a chip.
+     Gold only on money still moving. */
+  var WE_STATUS = { processing: 'On its way', pending: 'Scheduled', paid: 'Paid', cancelled: 'Cancelled', failed: 'Not sent' };
+  var WE_MONTHS = 12;
+
+  function weMonth(iso) {
+    if (!iso) return 'Scheduled';
+    try { return new Date(iso).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }); } catch (e) { return 'Scheduled'; }
+  }
+  function weDay(iso) {
+    if (!iso) return '';
+    try { return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
+  }
+
   function viewEarnings() {
     var e = state.earnings;
     var h = '<div class="wmast">' +
@@ -1927,88 +1936,106 @@
     }
 
     var payouts = e.payouts || [];
-    var processing = payouts.filter(function (p) { return p.status === 'processing' || p.status === 'pending'; });
+    var moving = function (p) { return p.status === 'processing' || p.status === 'pending'; };
+    var processing = payouts.filter(moving);
     var procTotal = processing.reduce(function (s, p) { return s + (p.amountUsd || 0); }, 0);
+    var paidTotal = payouts.filter(function (p) { return p.status === 'paid'; })
+      .reduce(function (s, p) { return s + (p.amountUsd || 0); }, 0);
     var hasRating = !!(e.rating && e.rating.count);
+    var parts = usd(e.estimatedNextPayoutUsd).split('.');
+    var blocks = [];
 
-    h += '<div class="earn-hero">' +
+    /* WHAT IS OWED, Home's card. Stale, not broken: when a refresh fails the
+       last figures stay and the card says so. */
+    blocks.push('<div class="wh-card we-hero">' +
       '<span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
-      '<span class="earn-amount">' + usd(e.estimatedNextPayoutUsd) + '</span>' +
-      '<span class="earn-sub">From ' + (e.estimatedFromJobs || 0) + ' completed and paid job' +
-        (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout.</span>' +
+      '<span class="we-fig">' + esc(parts[0]) + '<small>.' + esc(parts[1] || '00') + '</small></span>' +
+      '<span class="lv-small">' + (e.estimatedFromJobs
+        ? 'From ' + e.estimatedFromJobs + ' completed and paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'
+        : 'Complete a job to start earning') + '</span>' +
       (procTotal > 0
-        ? '<div class="earn-processing">' +
-            '<span class="tag is-accent"><span class="dot"></span>On its way</span>' +
-            '<span>' + usd(procTotal) + ' across ' + processing.length + ' payout' +
-              (processing.length === 1 ? '' : 's') + ' being processed</span>' +
-          '</div>'
+        ? '<span class="we-proc"><span class="lv-chip"><i></i>On its way</span>' +
+            '<span>' + usd(procTotal) + ' across ' + processing.length + ' payout' + (processing.length === 1 ? '' : 's') + '</span></span>'
         : '') +
-    '</div>';
+      (state.earningsError
+        ? '<span class="we-stale">Showing the last figures we loaded. Try again in a moment.</span>'
+        : '') +
+    '</div>');
 
-    /* Three counts, on one row. The third used to sit alone underneath with a
-       `grid-template-columns` override on a flex container, which does
-       nothing — so it stretched the full width and left a hole beside it. */
-    h += '<div class="sec"><span class="eyebrow">Where you stand</span></div>';
-    h += '<div class="tiles">' +
-      tile(String(e.jobsCompleted || 0), 'Jobs done') +
-      tile(hasRating ? e.rating.avg.toFixed(1) : 'New',
-           hasRating ? e.rating.count + ' review' + (e.rating.count === 1 ? '' : 's') : 'No reviews yet') +
-      tile(String(e.lifetimeJobsPaid || 0), 'Paid jobs') +
-    '</div>';
+    var stat = function (ic, v, label) {
+      return '<span class="wh-stat"><span class="wh-stat-ic">' + icon(ic) + '</span>' +
+        '<span class="wh-stat-v' + (String(v).length > 6 ? ' is-long' : '') + '">' + esc(v) + '</span>' +
+        '<span class="wh-stat-l">' + esc(label) + '</span></span>';
+    };
+    blocks.push(wcSection('Where you stand', '<div class="wh-card wh-stats">' +
+      stat('i-wallet', usd(paidTotal), 'Paid to you so far') +
+      stat('i-check', String(e.lifetimeJobsPaid || 0), 'Paid jobs') +
+      stat('i-jobs', String(e.jobsCompleted || 0), 'Jobs done') +
+      // "New", not a dash: a professional with no reviews yet is new.
+      stat('i-star', hasRating ? e.rating.avg.toFixed(1) : 'New',
+        hasRating ? e.rating.count + ' review' + (e.rating.count === 1 ? '' : 's') : 'No reviews yet') +
+    '</div>'));
 
-    /* A RECORD, drawn the way the booking timeline is: an index column, a
-       fixed date column, figures that line up. That is also what makes it
-       checkable line by line against a bank statement, which is the only
-       reason a worker opens it. */
-    if (payouts.length) {
-      h += '<div class="rule is-strong" style="margin-top:22px"></div>';
-      h += '<div class="sec" style="display:flex;align-items:baseline;justify-content:space-between">' +
-        '<span class="eyebrow">Payout history</span>' +
-        (payouts.length > 12 ? '<span class="small faint">Last 12 of ' + payouts.length + '</span>' : '') +
-      '</div>';
-      h += payouts.slice(0, 12).map(function (p, i) {
-        var done = p.status === 'paid';
-        var moving = p.status === 'processing';
-        return '<div class="payout-row' + (done ? ' is-done' : '') + '">' +
-          '<span class="tl-index">' + (i + 1 < 10 ? '0' : '') + (i + 1) + '</span>' +
-          '<span class="row-body">' +
-            '<span class="row-label">' + (esc(fmtDate(p.paidAt || p.createdAt)) || 'Scheduled') + '</span>' +
-            '<span class="row-hint">' + (p.jobs || 0) + ' job' + (p.jobs === 1 ? '' : 's') + '</span>' +
-          '</span>' +
-          '<span style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:6px">' +
-            '<span class="payout-amt">' + usd(p.amountUsd) + '</span>' +
-            '<span class="tag' + (done ? '' : ' is-accent') + '">' +
-              (moving ? '<span class="dot"></span>' : '') + esc(p.status) +
-            '</span>' +
-          '</span>' +
-        '</div>';
-      }).join('');
-    }
-
-    /* Where the money goes. Prompted, not buried, when it is not set up:
-       earnings that cannot be sent anywhere are the one thing on this screen
-       a worker needs to act on, and it is worth more than a settings row. */
+    /* Where the money goes. When it is not set up it is the one thing here a
+       worker has to act on, so the row says so and wears the accent. */
     var py = state.payout;
-    if (py && !py.isSetUp) {
-      h += '<button class="row row-prompt" data-go="payout">' +
-        '<span class="row-icon">' + icon('i-wallet') + '</span>' +
-        '<span class="row-body"><span class="row-label">Set up where you get paid</span>' +
-        '<span class="row-hint">We cannot send your earnings until we know where to send them.</span></span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>';
+    blocks.push(wcSection('Payout account', wcCard([
+      wcRow({
+        ic: 'i-card',
+        label: !py ? 'Payout account' : py.isSetUp ? 'Paid into' : 'Add your bank account',
+        hint: py && py.isSetUp ? '' : 'Where EBUTECH sends your money',
+        value: py && py.isSetUp && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : '',
+        tone: py && !py.isSetUp ? 'accent' : '',
+        attrs: 'data-go="payout"',
+      }),
+    ])));
+
+    // THE RECORD, BY MONTH, newest first as the server gives it.
+    var months = [];
+    payouts.slice(0, 40).forEach(function (p) {
+      var key = weMonth(p.paidAt || p.createdAt);
+      var last = months[months.length - 1];
+      if (last && last.key === key) last.items.push(p);
+      else months.push({ key: key, items: [p] });
+    });
+    months = months.slice(0, WE_MONTHS);
+
+    if (!months.length) {
+      blocks.push(wcSection('Payout history', '<div class="wh-card wh-empty we-empty">' +
+        '<span class="we-empty-ic">' + icon('i-clock') + '</span>' +
+        '<span class="lv-big">No payouts yet</span>' +
+        '<span class="lv-small">Once a job you have completed is paid for, it joins your next payout and appears here.</span>' +
+      '</div>'));
     } else {
-      h += group('Payouts', [
-        rowBtn('i-wallet', 'Payout account',
-          py && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : 'Where your money goes',
-          'data-go="payout"'),
-      ]);
+      blocks.push('<div>' + months.map(function (m, gi) {
+        return wcSection(gi === 0 ? 'Payout history · ' + m.key : m.key, '<div class="wc-card">' +
+          m.items.map(function (p) {
+            var live = moving(p);
+            var label = WE_STATUS[p.status] || p.status || '';
+            return '<div class="wc-row is-static we-row">' +
+              '<span class="wc-well' + (live ? ' is-accent' : '') + '">' +
+                icon(p.status === 'paid' ? 'i-tick' : live ? 'i-in' : 'i-close') + '</span>' +
+              '<span class="wc-b"><span class="wc-l">' + (esc(weDay(p.paidAt || p.createdAt)) || 'Scheduled') + '</span>' +
+                '<span class="wc-h">' + (p.jobs || 0) + ' job' + (p.jobs === 1 ? '' : 's') + '</span>' +
+                '<span class="lv-chip we-chip-under' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span>' +
+              '</span>' +
+              '<span class="we-right"><span class="we-amt' + (live ? ' is-live' : '') + '">' + usd(p.amountUsd) + '</span>' +
+                '<span class="lv-chip we-chip' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span></span>' +
+            '</div>';
+          }).join('') + '</div>');
+      }).join('') + '</div>');
     }
 
-    h += '<p class="hint" style="padding:0 var(--sp-wrap-x);margin-top:26px">' +
-      'Payouts reach your account within two business days. Never take payment ' +
-      'from a client directly. Every job is paid to EBUTECH, and your earnings ' +
-      'come to you separately.</p>';
-    return h;
+    blocks.push('<div class="we-foot">' +
+      '<p>Payouts reach your account within two business days. Never take payment ' +
+        'from a client directly. Every job is paid to EBUTECH, and your earnings ' +
+        'come to you separately.</p>' +
+      '<button class="more we-ask" data-go="support"><span>A question about a payout?</span>' + icon('i-arrow') + '</button>' +
+    '</div>');
+
+    var settle = !state.earningsSettled;
+    state.earningsSettled = true;
+    return h + '<div class="wc we' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
   }
 
   /** "3 unread messages", or what EBUCHAT is for when there is nothing waiting. */
@@ -3720,6 +3747,7 @@
     // Home settles in again the next time it is arrived at.
     if (view !== 'home') state.homeSettled = false;
     if (view !== 'settings') state.settingsSettled = false;
+    if (view !== 'earnings') state.earningsSettled = false;
     // Arriving at EBUTECH Support from elsewhere: the loader covers the page.
     if (view === 'support' && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;
@@ -3782,7 +3810,7 @@
       if (!state.adj || state.adj.jobId !== param) adjReset(param);
     }
     // Settings names the bank the payout lands in, as the app does.
-    if (view === 'settings') loadPayout().then(render);
+    if (view === 'settings' || view === 'earnings') loadPayout().then(render);
     if (view === 'payout') {
       loadPayout().then(render);
       // The bank list is only needed if they open the form, but fetching it

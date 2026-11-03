@@ -4907,6 +4907,13 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The worker Earnings, redesigned (app + worker web).** Home's owed card
+  (dollars large, cents small, an On its way chip while a payout moves), the
+  four figures in one card (paid to you so far, paid jobs, jobs done, rating),
+  the payout account row naming the bank (`GET /api/worker/payout`, now also
+  loaded on arrival at Earnings on the web), and the payout history BY MONTH,
+  one card a month, a status chip per payout (gold only on money moving). USD
+  only, from `GET /api/worker/earnings` as before. No API change.
 - **The worker Settings, redesigned (app + worker web).** The same blocks in
   the same order on both: a card for who you are (opens the profile), the
   Home's duty capsule, Appearance in a card, Money (the payout row names the

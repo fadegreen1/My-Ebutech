@@ -589,11 +589,8 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .inline-form .btn', 'the code and amount boxes, at arrived / in progress'],
   ['[data-portal] .btn-block', 'the payout form, which needs the form open'],
 
-  // Money the fixture has none of.
-  ['[data-portal] .earn-processing', 'needs a payout in flight'],
-  ['[data-portal] .payout-row', 'needs at least one payout'],
-  ['[data-portal] .payout-amt', 'needs at least one payout'],
-  ['[data-portal] .payout-row.is-done .payout-amt', 'needs a payout already paid'],
+  // Money the fixture has none of (the payout history's rows are .wc-row,
+  // the same rows Settings draws, so they are not listed here).
   ['[data-portal] .payout-figure', 'the old home payout figure; kept as a cached-script guard'],
   ['[data-portal] .row-prompt', 'only when the payout account is NOT set up'],
 
