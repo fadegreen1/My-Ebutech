@@ -1,0 +1,11 @@
+<%# THE OPENING COVER: the mark and the EBUTECH loader (the app's
+    OpeningCover in BrandTransition.tsx). Shown while the account page opens
+    (account-page.js takes it down after 3.5 s) and after a sign-in
+    (client-auth.js raises it). `hidden` decides which. %>
+<div class="ebu-open" id="ebuOpen" role="progressbar" aria-label="Opening EBUTECH"<%= locals.hidden ? ' hidden' : '' %>>
+  <div class="ebu-open-c">
+    <div class="ebu-open-mark">EBUTECH</div>
+    <div class="ebu-open-sub">GLOBAL HUB INNOVATION</div>
+    <span class="ebu-loader" style="--s:56px"><span class="ebu-lv"><svg class="ebu-w is-back" viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8 C10 2 20 2 30 8 S50 14 60 8 S80 2 90 8 S110 14 120 8 V60 H0 Z"/></svg><svg class="ebu-w is-front" viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8 C10 2 20 2 30 8 S50 14 60 8 S80 2 90 8 S110 14 120 8 V60 H0 Z"/></svg></span></span>
+  </div>
+</div>

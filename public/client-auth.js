@@ -195,10 +195,17 @@
 
       var btn = qs('loginSubmit');
       busy(btn, true, 'Signing in…');
+      var startedAt = Date.now();
       post('/login', { email: email, password: password })
         .then(function (res) {
           if (!res.ok) { showAlert(friendlyError(res, 'Incorrect email or password.')); busy(btn, false); return; }
-          goNext(ACCOUNT);
+          /* THE SIGN-IN COVER (partials/ebu-open.ejs): the mark and the
+             EBUTECH loader for at least 3.5 s from the tap, the app's hold;
+             the account page then opens without a second one. */
+          var cover = document.getElementById('ebuOpen');
+          if (cover) cover.hidden = false;
+          try { sessionStorage.setItem('ebu_open_at', String(Date.now())); } catch (e) { /* fine */ }
+          setTimeout(function () { goNext(ACCOUNT); }, Math.max(0, 3500 - (Date.now() - startedAt)));
         })
         .catch(function () { showAlert(friendlyError({ status: 0 })); busy(btn, false); });
     });

@@ -22,6 +22,30 @@
  *  • Views are addressable (#/bookings, #/booking/EBU-XXXXXX) so the back
  *    button and a refresh both land where the customer was.
  */
+/* THE OPENING COVER, taken down. It is in the page from the first byte
+   (partials/ebu-open.ejs) and stays for at least 3.5 s from the start of
+   the page load, the app's opening hold. Not again straight after a sign-in
+   (client-auth.js already held for 3.5 s, and says so in sessionStorage),
+   and not for an automated browser unless ?opening=1 asks for it, so the
+   check scripts are not slowed down by a cover a person needs to see. */
+(function () {
+  var el = document.getElementById('ebuOpen');
+  if (!el) return;
+  var skip = false;
+  try {
+    var at = Number(sessionStorage.getItem('ebu_open_at')) || 0;
+    if (at && Date.now() - at < 20000) skip = true;
+    sessionStorage.removeItem('ebu_open_at');
+  } catch (e) { /* storage blocked: show it */ }
+  if (navigator.webdriver && !/[?&]opening=1/.test(location.search)) skip = true;
+  if (skip) { el.remove(); return; }
+  var left = 3500 - (window.performance && performance.now ? performance.now() : 0);
+  setTimeout(function () {
+    el.classList.add('is-gone');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 400);
+  }, Math.max(0, left));
+})();
+
 (function () {
   'use strict';
 
@@ -8831,7 +8855,7 @@
     return '<span class="ebu-loader" role="progressbar" aria-label="Loading" style="--s:' + (size || 64) + 'px">' +
       '<span class="ebu-lv">' + w('is-back') + w('is-front') + '</span></span>';
   }
-  var POUR_MS = 1120; // the app: three and a half screen steps (320ms)
+  var POUR_MS = 1000; // long enough for the last block's settle to finish
   function viewTransfer() {
     var ref = state.param;
     var it = state.trIntro;
@@ -8857,9 +8881,7 @@
     var full = viewTransferInner();
     if (since > POUR_MS) { state.trIntro = null; return full; }
     var head = trHead(t.method === 'manual');
-    /* A render in the middle of the pour carries on from where it was. */
-    return head + '<div class="lq-pour" style="animation-delay:-' + since + 'ms">' +
-      full.slice(head.length) + '</div>';
+    return head + '<div class="lq-pour">' + full.slice(head.length) + '</div>';
   }
   function viewTransferInner() {
     var ref = state.param;

@@ -8902,21 +8902,31 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   padding: 24px;
 }
 [data-portal] .lq-load p { margin: 20px 0 0; font-size: 16px; font-weight: 700; color: var(--text); letter-spacing: -.01em; }
-/* The pour: a mask with a curved front, drawn from the top of the page down. */
-[data-portal] .lq-pour {
-  -webkit-mask-image: radial-gradient(ellipse 120% 100% at 50% 0, #000 70%, transparent 72%);
-  mask-image: radial-gradient(ellipse 120% 100% at 50% 0, #000 70%, transparent 72%);
-  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-  -webkit-mask-position: 50% 0; mask-position: 50% 0;
-  animation: lq-pour 1120ms cubic-bezier(.45, .05, .25, 1) both;
+/* The details settle in (the app's LiquidReveal): each block arrives on its
+   own, a few points low and a touch small, fading up and springing into
+   place a beat after the one above it. It replaced a curtain wiping down the
+   page, which the owner said read like a slide presentation. */
+[data-portal] .lq-pour > * {
+  animation: lq-settle var(--motion-screen) cubic-bezier(.2, 1.2, .35, 1) both;
 }
-@keyframes lq-pour {
-  from { -webkit-mask-size: 160% 0%; mask-size: 160% 0%; transform: translateY(-14px); opacity: .2; }
-  30% { opacity: 1; }
-  to { -webkit-mask-size: 160% 300%; mask-size: 160% 300%; transform: none; opacity: 1; }
+[data-portal] .lq-pour > *:nth-child(2) { animation-delay: 60ms; }
+[data-portal] .lq-pour > *:nth-child(3) { animation-delay: 120ms; }
+[data-portal] .lq-pour > *:nth-child(4) { animation-delay: 180ms; }
+[data-portal] .lq-pour > *:nth-child(5) { animation-delay: 240ms; }
+[data-portal] .lq-pour > *:nth-child(6) { animation-delay: 300ms; }
+[data-portal] .lq-pour > *:nth-child(7) { animation-delay: 360ms; }
+[data-portal] .lq-pour > *:nth-child(8) { animation-delay: 420ms; }
+[data-portal] .lq-pour > *:nth-child(9) { animation-delay: 480ms; }
+[data-portal] .lq-pour > *:nth-child(10) { animation-delay: 540ms; }
+[data-portal] .lq-pour > *:nth-child(11) { animation-delay: 600ms; }
+[data-portal] .lq-pour > *:nth-child(12) { animation-delay: 660ms; }
+@keyframes lq-settle {
+  from { opacity: 0; transform: translateY(14px) scale(.98); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-portal] .ld-dots i,     [data-portal] .lq-pour { animation: none; -webkit-mask-image: none; mask-image: none; }
+  [data-portal] .ld-dots i,     [data-portal] .lq-pour > * { animation: none; }
 }
 
 /* ── THE PRODUCT PAGE, SMALLER AND SET LIKE A SPEC SHEET ───────────────────
@@ -9101,3 +9111,15 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   [data-portal] .ebu-lv, [data-portal] .ebu-w { animation: none; }
   [data-portal] .ebu-lv { transform: translateY(47%); }
 }
+
+/* ── THE OPENING COVER (partials/ebu-open.ejs) ───────────────────────────── */
+[data-portal] .ebu-open {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  background: var(--bg); transition: opacity var(--motion-surface) ease;
+}
+[data-portal] .ebu-open[hidden] { display: none; }
+[data-portal] .ebu-open.is-gone { opacity: 0; pointer-events: none; }
+[data-portal] .ebu-open-c { display: flex; flex-direction: column; align-items: center; }
+[data-portal] .ebu-open-mark { font-size: 22px; font-weight: 800; letter-spacing: .28em; color: var(--gold); padding-left: .28em; }
+[data-portal] .ebu-open-sub { margin-top: 6px; font-size: 9.5px; font-weight: 600; letter-spacing: .3em; color: var(--n300); padding-left: .3em; }
+[data-portal] .ebu-open .ebu-loader { margin-top: 36px; }
