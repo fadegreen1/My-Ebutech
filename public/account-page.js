@@ -8818,6 +8818,19 @@
       '<div class="h1 detail-title">' + (isManual ? 'Bank transfer' : 'Pay by transfer') + '</div>' +
     '</div>';
   }
+  /* ── THE EBUTECH LOADER ───────────────────────────────────────────────
+     The app's components/EbuLoader.tsx: a glass of gold liquid, two waves
+     drifting at different speeds, the level breathing and now and then
+     surging to the rim. All in CSS (portal.css, .ebu-loader). */
+  var EBU_WAVE = 'M0 8 C10 2 20 2 30 8 S50 14 60 8 S80 2 90 8 S110 14 120 8 V60 H0 Z';
+  function ebuLoader(size) {
+    var w = function (cls) {
+      return '<svg class="ebu-w ' + cls + '" viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true">' +
+        '<path d="' + EBU_WAVE + '"/></svg>';
+    };
+    return '<span class="ebu-loader" role="progressbar" aria-label="Loading" style="--s:' + (size || 64) + 'px">' +
+      '<span class="ebu-lv">' + w('is-back') + w('is-front') + '</span></span>';
+  }
   var POUR_MS = 1120; // the app: three and a half screen steps (320ms)
   function viewTransfer() {
     var ref = state.param;
@@ -8835,7 +8848,7 @@
       }
       return trHead(t ? t.method === 'manual' : false) +
         '<div class="lq-load" role="status">' +
-          '<span class="lq-vessel" aria-hidden="true"><i></i></span>' +
+          ebuLoader(64) +
           '<p>Loading payment details</p>' +
         '</div>';
     }

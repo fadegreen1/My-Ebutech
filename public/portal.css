@@ -8902,16 +8902,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   padding: 24px;
 }
 [data-portal] .lq-load p { margin: 20px 0 0; font-size: 16px; font-weight: 700; color: var(--text); letter-spacing: -.01em; }
-[data-portal] .lq-vessel {
-  position: relative; width: 64px; height: 64px; border-radius: var(--radius-pill); overflow: hidden;
-  background: var(--hair); border: 1px solid var(--hair);
-}
-[data-portal] .lq-vessel i {
-  position: absolute; left: -32px; top: 0; width: 128px; height: 128px; background: var(--gold-fill);
-  animation: lq-fill 2.4s cubic-bezier(.65, 0, .35, 1) infinite, lq-slosh 1.4s ease-in-out infinite;
-}
-@keyframes lq-fill { 0%, 100% { top: 60px; } 55% { top: 19px; } }
-@keyframes lq-slosh { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
 /* The pour: a mask with a curved front, drawn from the top of the page down. */
 [data-portal] .lq-pour {
   -webkit-mask-image: radial-gradient(ellipse 120% 100% at 50% 0, #000 70%, transparent 72%);
@@ -8926,9 +8916,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   to { -webkit-mask-size: 160% 300%; mask-size: 160% 300%; transform: none; opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-portal] .ld-dots i, [data-portal] .lq-vessel i { animation: none; }
-  [data-portal] .lq-vessel i { top: 32px; }
-  [data-portal] .lq-pour { animation: none; -webkit-mask-image: none; mask-image: none; }
+  [data-portal] .ld-dots i,     [data-portal] .lq-pour { animation: none; -webkit-mask-image: none; mask-image: none; }
 }
 
 /* ── THE PRODUCT PAGE, SMALLER AND SET LIKE A SPEC SHEET ───────────────────
@@ -9074,4 +9062,42 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 @media (prefers-reduced-motion: reduce) {
   [data-portal] .pf-hero, [data-portal] .pf-sec { animation: none; }
   [data-portal] .pf-bar { transition: none; }
+}
+
+/* ── THE EBUTECH LOADER (ebuLoader), the app's components/EbuLoader.tsx ───── */
+[data-portal] .ebu-loader {
+  position: relative; display: inline-block; flex: none; overflow: hidden;
+  width: var(--s, 64px); height: var(--s, 64px); border-radius: var(--radius-pill);
+  background: var(--s-raised); border: 1px solid var(--hair);
+}
+/* Light on glass, top left. */
+[data-portal] .ebu-loader::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(60% 40% at 30% 10%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0));
+}
+[data-portal] .ebu-lv {
+  position: absolute; inset: 0;
+  animation: ebu-level 6.9s infinite;
+}
+[data-portal] .ebu-w { position: absolute; left: 0; top: 0; width: 200%; height: 100%; }
+[data-portal] .ebu-w path { fill: var(--gold-fill); }
+[data-portal] .ebu-w.is-back { opacity: .45; animation: ebu-drift-back 3.1s linear infinite; }
+[data-portal] .ebu-w.is-front { top: 4%; animation: ebu-drift 1.9s linear infinite; }
+@keyframes ebu-drift { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes ebu-drift-back { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+/* Breathe twice, surge to the rim, settle with an overshoot (the app's sequence). */
+@keyframes ebu-level {
+  0%   { transform: translateY(47%); animation-timing-function: ease-in-out; }
+  16%  { transform: translateY(36%); animation-timing-function: ease-in-out; }
+  32%  { transform: translateY(54%); animation-timing-function: ease-in-out; }
+  48%  { transform: translateY(38%); animation-timing-function: ease-in-out; }
+  64%  { transform: translateY(51%); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
+  72%  { transform: translateY(10%); animation-timing-function: ease-out; }
+  80%  { transform: translateY(52%); animation-timing-function: ease-in-out; }
+  88%  { transform: translateY(42%); animation-timing-function: ease-in-out; }
+  100% { transform: translateY(47%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-portal] .ebu-lv, [data-portal] .ebu-w { animation: none; }
+  [data-portal] .ebu-lv { transform: translateY(47%); }
 }
