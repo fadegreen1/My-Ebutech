@@ -90,7 +90,7 @@
   var state = {
     view: 'home',
     // EBUTECH Support: Help Center articles, conversations, the open chat.
-    support: { meta: null, articles: null, convs: null, unread: 0, chat: null, q: '', timer: null },
+    support: { meta: null, articles: null, convs: null, unread: 0, chat: null, q: '', timer: null, entering: 0 },
     param: null,          // booking code, when the view is a detail
     client: null,
     bookings: null,       // null = not loaded, [] = loaded and empty
@@ -5895,6 +5895,13 @@
     return out.sort(function (x, y) { return y.score - x.score; }).slice(0, 6).map(function (r) { return r.a; });
   }
 
+  /* Entering EBUTECH Support: the EBUTECH loader over the page, "Opening
+     EBUTECH Support" with the building dots, for SUPPORT_HOLD_MS (the app's
+     SupportHome does the same). Moving between the Help Center, a topic and a
+     chat does not show it again; only arriving from elsewhere does. */
+  var SUPPORT_HOLD_MS = 2000;
+  function supportEntering() { state.support.entering = Date.now(); }
+
   function loadSupportMeta() {
     return api('GET', '/api/support/meta').then(function (d) { state.support.meta = (d && d.data) || null; }).catch(function () {});
   }
@@ -5971,6 +5978,10 @@
     var latest = (s.convs || [])[0] || null;
     var ctx = supContextCandidate();
     var h = subHead('EBUTECH Support', '', 'account');
+    if (s.entering) {
+      h += '<div class="ld-cover" role="status" aria-live="polite">' + ebuLoader(80) +
+        '<div class="pc-title">Opening EBUTECH Support<span class="pc-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div></div>';
+    }
 
     h += '<div class="spt-hero">' +
       '<h2 class="spt-hi">' + esc(first ? 'Hi ' + first + ', how can we help?' : 'How can we help?') + '</h2>' +
@@ -9500,6 +9511,8 @@
     }
     // Arriving at the booking flow from elsewhere: a fresh trail of steps.
     if (view === 'book' && state.view !== 'book') { state.bookTrail = []; state.bookShown = null; }
+    // Arriving at EBUTECH Support from elsewhere: the loader covers the page.
+    if ((view === 'support' || view === 'care') && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;
     state.param = param || null;
     if (!(opts && opts.fromHash)) writeHash(!!(opts && opts.replace));
@@ -9527,7 +9540,17 @@
       var need = [loadSupportMeta(), loadSupportArticles(), loadSupportConvs()];
       if (!state.shop.orders) need.push(loadOrders());
       if (!state.bookings) need.push(loadBookings());
-      Promise.all(need).then(render);
+      var entry = state.support.entering;
+      Promise.all(need).then(function () {
+        if (!entry || state.support.entering !== entry) { render(); return; }
+        // The cover holds for SUPPORT_HOLD_MS from arrival, and until the
+        // answers are in: whichever is later.
+        setTimeout(function () {
+          if (state.support.entering !== entry) return;
+          state.support.entering = 0;
+          render();
+        }, Math.max(0, SUPPORT_HOLD_MS - (Date.now() - entry)));
+      });
     }
     if (view === 'support-topic') loadSupportArticles().then(render);
     if (view === 'support-chat') {
@@ -11359,6 +11382,7 @@
   }
   loadClient()
     .then(function () {
+      if (start.view === 'support') supportEntering();
       state.view = start.view;
       state.param = start.param;
       render();

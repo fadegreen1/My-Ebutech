@@ -4907,6 +4907,12 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **Entering EBUTECH Support** covers the Help Center with the EBUTECH loader
+  and "Opening EBUTECH Support" with the building dots, for
+  `SUPPORT_HOLD_MS` = 2 s and until the answers have loaded (app
+  `SupportHome` in `src/components/Support.tsx`; website `supportEntering()`
+  in account-page.js and worker-dashboard.js, `.ld-cover`). Only on arriving
+  from elsewhere or a refresh: a topic or a chat and back does not show it again.
 - **"Verifying payment…", then "Payment successful"** (app
   `src/components/PaymentConfirm.tsx`, website `payConfirm` in
   account-page.js). When a Paystack payment is SEEN to arrive while its page

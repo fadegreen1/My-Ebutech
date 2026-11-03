@@ -43,7 +43,7 @@
   // ── State ────────────────────────────────────────────────────────────────
   var state = {
     // EBUTECH Support: Help Center articles, conversations, the open chat.
-    support: { meta: null, articles: null, convs: null, unread: 0, chat: null, q: '', timer: null },
+    support: { meta: null, articles: null, convs: null, unread: 0, chat: null, q: '', timer: null, entering: 0 },
     /* WHAT THE WORKER HAS TYPED INTO A PRICE FORM, keyed by job id. In state
        rather than read off the DOM at submit time, because #view is replaced
        wholesale on every render — including the background refresh that fires
@@ -3018,6 +3018,23 @@
     return out.sort(function (x, y) { return y.score - x.score; }).slice(0, 6).map(function (r) { return r.a; });
   }
 
+  /* Entering EBUTECH Support: the EBUTECH loader over the page, "Opening
+     EBUTECH Support" with the building dots, for SUPPORT_HOLD_MS (the app's
+     SupportHome and the account page do the same). Moving between the Help
+     Center, a topic and a chat does not show it again. */
+  var SUPPORT_HOLD_MS = 2000;
+  function supportEntering() { state.support.entering = Date.now(); }
+  /* The EBUTECH loader, the account page's ebuLoader() (portal.css .ebu-loader). */
+  var EBU_WAVE = 'M0 8 C10 2 20 2 30 8 S50 14 60 8 S80 2 90 8 S110 14 120 8 V60 H0 Z';
+  function ebuLoader(size) {
+    var w = function (cls) {
+      return '<svg class="ebu-w ' + cls + '" viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true">' +
+        '<path d="' + EBU_WAVE + '"/></svg>';
+    };
+    return '<span class="ebu-loader" role="progressbar" aria-label="Loading" style="--s:' + (size || 64) + 'px">' +
+      '<span class="ebu-lv">' + w('is-back') + w('is-front') + '</span></span>';
+  }
+
   function loadSupportMeta() {
     return sapi('GET', '/api/support/meta').then(function (d) { state.support.meta = (d && d.data) || null; }).catch(function () {});
   }
@@ -3083,6 +3100,10 @@
     var latest = (s.convs || [])[0] || null;
     var ctx = supContextCandidate();
     var h = subHead('EBUTECH Support', '', 'settings');
+    if (s.entering) {
+      h += '<div class="ld-cover" role="status" aria-live="polite">' + ebuLoader(80) +
+        '<div class="pc-title">Opening EBUTECH Support<span class="pc-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div></div>';
+    }
 
     h += '<div class="spt-hero">' +
       '<h2 class="spt-hi">' + esc(first ? 'Hi ' + first + ', how can we help?' : 'How can we help?') + '</h2>' +
@@ -3560,6 +3581,8 @@
   });
 
   function go(view, param, opts) {
+    // Arriving at EBUTECH Support from elsewhere: the loader covers the page.
+    if (view === 'support' && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;
     state.param = param || null;
     if (!(opts && opts.fromHash)) writeHash(view, param);
@@ -3588,7 +3611,19 @@
   function enterView(view, param) {
     stopThreadPoll();
     stopSupportPoll();
-    if (view === 'support') Promise.all([loadSupportMeta(), loadSupportArticles(), loadSupportConvs()]).then(render);
+    if (view === 'support') {
+      var entry = state.support.entering;
+      Promise.all([loadSupportMeta(), loadSupportArticles(), loadSupportConvs()]).then(function () {
+        if (!entry || state.support.entering !== entry) { render(); return; }
+        // The cover holds for SUPPORT_HOLD_MS from arrival, and until the
+        // answers are in: whichever is later.
+        setTimeout(function () {
+          if (state.support.entering !== entry) return;
+          state.support.entering = 0;
+          render();
+        }, Math.max(0, SUPPORT_HOLD_MS - (Date.now() - entry)));
+      });
+    }
     if (view === 'support-topic') loadSupportArticles().then(render);
     if (view === 'support-chat') {
       if (!state.support.meta) loadSupportMeta().then(render);
@@ -4616,6 +4651,7 @@
   var start = readHash();
   loadWorker()
     .then(function () {
+      if (start.view === 'support') supportEntering();
       state.view = start.view;
       state.param = start.param;
       render();                               // paint as soon as we know who they are
