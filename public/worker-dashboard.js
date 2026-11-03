@@ -2106,6 +2106,7 @@
     var cfg = state.config || {};
     var support = cfg.support || {};
     var legal = cfg.legal || [];
+    var feats = cfg.features || {};
     var pick = function (key) {
       return legal.filter(function (d) { return d.key === key; })[0];
     };
@@ -2113,133 +2114,156 @@
     var terms = pick('terms');
     var privacy = pick('privacy');
     var py = state.payout;
+    var prefs = w.notificationPrefs || {};
 
     /* THE ONLY WAY OUT, and it has to be here because the shell is gone: the
        body carries `bare` on this screen, so there is no top bar and no tab
        bar (see render, and portal.css). A screen that hides the navigation and
        does not replace it is a trap. */
-    var h = '<div class="jdet-top">' +
+    var h = '<div class="jdet-top wc-top">' +
       '<button class="icon-btn" data-action="back" data-fallback="home" aria-label="Back">' +
         icon('i-back') + '</button>' +
+      '<h1 class="wc-title">Settings</h1>' +
     '</div>';
 
-    h += '<div class="wmast">' +
-      '<h1 class="wmast-title">Settings</h1>' +
-      /* A CREDENTIAL DOES NOT BREAK. "EBW-56TA6NXZ" wrapped at its hyphen into
-         "EBW-" and "56TA6NXZ" on a narrow phone, which reads as two pieces of
-         a broken string rather than as one number. */
-      '<div class="wmast-meta"><span class="nobreak">' +
-        esc(w.workerNumber || 'Your account') + '</span></div>' +
-    '</div>';
-    h += '<div class="rule is-strong"></div>';
+    var blocks = [];
 
-    /* THE SAME CONTROL AS HOME, on purpose. Availability is the one setting a
-       worker changes daily, so it is on the screen they open first; it is also
-       unambiguously a setting, so leaving it out of settings would send anyone
-       looking for it on a hunt. Both write through the same endpoint and both
-       read `worker.isAvailable`, so they cannot disagree. */
-    h += dutyToggle();
-    h += '<div class="rule is-strong"></div>';
+    /* WHO YOU ARE, the way every phone's settings begin: the face and the
+       name, and a tap opens the record. A credential does not break, so the
+       Worker Number is one unwrappable run. */
+    blocks.push('<button class="wc-me" data-go="profile" aria-label="' + esc((w.fullName || 'Your profile') + '. Open your profile') + '">' +
+      '<span class="wc-face">' + avatarHtml(w.photoThumbUrl || w.photoUrl, w.fullName, 'wc-av') + '</span>' +
+      '<span class="wc-me-b">' +
+        '<span class="wc-me-n"><span>' + esc(w.fullName || 'Your profile') + '</span>' + P.tick() + '</span>' +
+        '<span class="wc-me-m">' + esc(w.profession || '') + (w.profession && w.workerNumber ? ' · ' : '') +
+          '<span class="nobreak">' + esc(w.workerNumber || '') + '</span></span>' +
+      '</span>' +
+      '<span class="wc-go">' + icon('i-arrow') + '</span>' +
+    '</button>');
 
-    /* Appearance, the app's control: the worker's Settings in the app carries
-       it too (app/(worker)/settings.tsx). */
-    h += window.EbuPortal.themePicker();
+    /* THE SAME CONTROL AS HOME, on purpose: the one setting a worker changes
+       daily. Both write through the same endpoint and read the same field. */
+    blocks.push(wcSection('Work', dutyToggle(true)));
 
-    h += group('Money', [
-      rowBtn('i-card', 'Payout account',
-        py && py.bankName
-          ? py.bankName + ' •••• ' + (py.accountLast4 || '')
-          : 'The bank account EBUTECH pays into',
-        'data-go="payout"'),
-      rowBtn('i-wallet', 'Earnings and payouts',
-        'What you have earned and been paid', 'data-go="earnings"'),
-    ]);
+    // Appearance, the app's control, in a card of its own.
+    blocks.push(wcSection('Appearance', '<div class="wc-card wc-pad">' + window.EbuPortal.themePicker() + '</div>'));
 
-    // The notification switches are enforced server-side at send time, so
-    // turning one off really does stop the push. Same control the app offers.
-    var prefs = w.notificationPrefs || {};
-    h += group('Alerts', [
-      prefRow('newJobs', 'New job assignments',
-              'When EBUTECH assigns you a job', prefs.newJobs !== false),
-      prefRow('payouts', 'Payouts',
-              'When a payout is processing and when it is paid', prefs.payouts !== false),
-      prefRow('messages', 'Messages',
-              'When a client writes to you about a job', prefs.messages !== false),
-    ]);
+    blocks.push(wcSection('Money', wcCard([
+      wcRow({ ic: 'i-card', label: 'Payout account',
+        hint: py ? '' : 'The bank account EBUTECH pays into',
+        value: py ? (py.isSetUp && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : 'Not set up') : '',
+        attrs: 'data-go="payout"' }),
+      wcRow({ ic: 'i-trend', label: 'Earnings and payouts',
+        hint: 'What you have earned and been paid', attrs: 'data-go="earnings"' }),
+    ])));
+
+    /* The switches are enforced server-side at send time, so turning one off
+       really does stop the push. Same three the app shows. */
+    blocks.push(wcSection('Notifications', wcCard([
+      wcSwitch('newJobs', 'i-jobs', 'New job assignments', 'When EBUTECH assigns you a job', prefs.newJobs !== false),
+      wcSwitch('payouts', 'i-wallet', 'Payouts', 'When a payout is processing and when it is paid', prefs.payouts !== false),
+      wcSwitch('messages', 'i-chat', 'Messages', 'When a client writes to you about a job', prefs.messages !== false),
+    ])));
 
     /* THE PIN CANNOT BE CHANGED HERE, and saying so is the point of this row.
        A worker's PIN is set from a one-time link EBUTECH sends and there is no
-       change-PIN endpoint. Leaving the subject off this screen entirely would
-       send somebody hunting for it; a row that opens a support conversation is
-       a shorter route to the answer than a search of the whole portal. */
-    var security = [
-      rowBtn('i-qr', 'My EBUTECH ID', 'The code your client checks at the door', 'data-go="id"'),
-    ];
-    if (support.whatsapp) {
-      security.unshift('<a class="row" href="' + esc(support.whatsapp) + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="row-icon">' + icon('i-shield') + '</span>' +
-        '<span class="row-body"><span class="row-label">Your PIN</span>' +
-        '<span class="row-hint">Changed by EBUTECH. Message support to reset it</span></span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span></a>');
-    }
-    h += group('Security', security);
+       change-PIN endpoint, so the row opens the shortest route to a person. */
+    blocks.push(wcSection('Security', wcCard([
+      support.whatsapp
+        ? wcRow({ ic: 'i-lock', label: 'Your PIN', hint: 'Changed by EBUTECH. Message support to reset it', href: support.whatsapp })
+        : wcRow({ ic: 'i-lock', label: 'Your PIN', hint: 'Changed by EBUTECH. Message support to reset it', attrs: 'data-go="support"' }),
+      wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', hint: 'The code your client checks at the door', attrs: 'data-go="id"' }),
+    ])));
 
-    /* EBUTECH Support in the portal, with WhatsApp kept beside it for
-       anything urgent (and for when the chat is switched off). */
     var help = [];
-    var feats = (state.config && state.config.features) || {};
     if (feats.support !== false) {
-      help.push(rowBtn('i-chat', 'EBUTECH Support', 'Answers, and a chat with our team', 'data-go="support"'));
+      help.push(wcRow({ ic: 'i-help', label: 'EBUTECH Support', hint: 'Answers, and a chat with the team', attrs: 'data-go="support"' }));
     }
     if (support.whatsapp) {
-      help.push('<a class="row" href="' + esc(support.whatsapp) + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="row-icon">' + icon('i-phone') + '</span>' +
-        '<span class="row-body"><span class="row-label">WhatsApp EBUTECH</span>' +
-        '<span class="row-hint">' + esc(support.phone || '') + '</span></span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span></a>');
+      help.push(wcRow({ ic: 'i-phone', label: feats.support !== false ? 'WhatsApp EBUTECH' : 'Chat with EBUTECH',
+        hint: support.phone || '', href: support.whatsapp }));
     }
-    [[agreement, 'Worker Agreement', 'The terms you work under'],
-     [terms, 'Terms of service', ''],
-     [privacy, 'Privacy policy', '']].forEach(function (d) {
-      if (!d[0]) return;
-      help.push('<a class="row" href="' + esc(d[0].url) + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="row-icon">' + icon('i-doc') + '</span>' +
-        '<span class="row-body"><span class="row-label">' + esc(d[1]) + '</span>' +
-        (d[2] ? '<span class="row-hint">' + esc(d[2]) + '</span>' : '') + '</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span></a>');
+    [[agreement, 'Worker Agreement', 'The terms you work under', 'i-doc'],
+     [terms, 'Terms of service', '', 'i-doc'],
+     [privacy, 'Privacy policy', '', 'i-shield']].forEach(function (d) {
+      if (d[0]) help.push(wcRow({ ic: d[3], label: d[1], hint: d[2], href: d[0].url }));
     });
-    if (help.length) h += group('Help and legal', help);
+    if (help.length) blocks.push(wcSection('Help and legal', wcCard(help)));
 
-    h += '<div class="group"><div class="group-body">' +
-      '<button class="row row-danger" data-signout>' +
-        '<span class="row-icon" style="color:var(--danger)">' + icon('i-logout') + '</span>' +
-        '<span class="row-body"><span class="row-label">Sign out</span>' +
-        '<span class="row-hint">You will need your Worker Number and PIN</span></span>' +
-      '</button>' +
-    '</div></div>';
+    /* LEAVING is a button, not a row: the one thing here that ends something,
+       and the client's account ends the same way. */
+    blocks.push('<div class="wc-foot">' +
+      '<button class="btn btn-danger" data-signout>' + icon('i-logout') + '<span>Sign out</span></button>' +
+      '<p class="wc-foot-h">You will need your Worker Number and PIN to sign back in.</p>' +
+      '<p class="wc-safety">Never take payment from a client directly. Every job is paid to EBUTECH ' +
+        'and your earnings come to you separately. EBUTECH will never ask for your PIN.</p>' +
+    '</div>');
 
-    h += '<p class="hint" style="padding:0 var(--sp-wrap-x)">' +
-      'Never take payment from a client directly. Every job is paid to EBUTECH ' +
-      'and your earnings come to you separately. EBUTECH will never ask you ' +
-      'for your PIN.</p>';
-
-    return h;
+    /* THE ARRIVAL, ONCE per visit: a pref saved or the payout landing
+       re-renders in place. */
+    var settle = !state.settingsSettled;
+    state.settingsSettled = true;
+    return h + '<div class="wc' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
   }
 
-  /**
-   * A notification switch. Rendered as a real checkbox so it is keyboard
-   * reachable and announced correctly, with the visual switch drawn in CSS.
-   */
-  function prefRow(key, label, hint, on) {
-    return '<label class="row" style="cursor:pointer">' +
-      '<span class="row-icon">' + icon('i-bell') + '</span>' +
-      '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
-      '<span class="row-hint">' + esc(hint) + '</span></span>' +
+  /* ── The worker panel's cards (the app's src/components/CardList.tsx) ────
+     A section is an eyebrow over a block with air above it, never a line. A
+     card is inset, the xl curve, raised. A row sits inside it: a round
+     neutral well, the label, a hint, a value, the 60-degree arrow. Rows are
+     separated by space; a press lights a rounded patch inside the card. */
+  function wcSection(title, inner) {
+    return '<div>' + (title ? '<div class="sec"><span class="eyebrow">' + esc(title) + '</span></div>' : '') + inner + '</div>';
+  }
+
+  function wcCard(rows) {
+    var body = (rows || []).filter(Boolean).join('');
+    return body ? '<div class="wc-card">' + body + '</div>' : '';
+  }
+
+  /** o: { ic, label, hint, value, attrs, href, tone, badge }. A long value
+      ("Guaranty Trust Bank •••• 4821") goes under the label, as on a phone. */
+  function wcRow(o) {
+    var under = o.value && String(o.value).length > 16;
+    var inner =
+      '<span class="wc-well' + (o.tone ? ' is-' + o.tone : '') + '">' + icon(o.ic) + '</span>' +
+      '<span class="wc-b"><span class="wc-l">' + esc(o.label) + '</span>' +
+        (o.hint ? '<span class="wc-h">' + esc(o.hint) + '</span>' : '') +
+        (o.value && under ? '<span class="wc-vu">' + esc(o.value) + '</span>' : '') +
+      '</span>' +
+      (o.badge ? '<span class="wc-badge">' + (o.badge > 9 ? '9+' : o.badge) + '</span>'
+        : o.value && !under ? '<span class="wc-v">' + esc(o.value) + '</span>' : '');
+    if (o.href) {
+      return '<a class="wc-row" href="' + esc(o.href) + '" target="_blank" rel="noopener noreferrer">' +
+        inner + '<span class="wc-go">' + icon('i-arrow') + '</span></a>';
+    }
+    if (o.attrs) {
+      return '<button class="wc-row" ' + o.attrs + '>' + inner + '<span class="wc-go">' + icon('i-arrow') + '</span></button>';
+    }
+    return '<div class="wc-row is-static">' + inner + '</div>';
+  }
+
+  /** A row that IS a setting. A real checkbox, so it is keyboard reachable
+      and announced correctly; the [data-pref] handler saves it. */
+  function wcSwitch(key, ic, label, hint, on) {
+    return '<label class="wc-row">' +
+      '<span class="wc-well">' + icon(ic) + '</span>' +
+      '<span class="wc-b"><span class="wc-l">' + esc(label) + '</span>' +
+        (hint ? '<span class="wc-h">' + esc(hint) + '</span>' : '') + '</span>' +
       '<span class="switch">' +
-        '<input type="checkbox" data-pref="' + esc(key) + '"' + (on ? ' checked' : '') + ' />' +
+        '<input type="checkbox" data-pref="' + esc(key) + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(label) + '" />' +
         '<span class="switch-track"><span class="switch-thumb"></span></span>' +
       '</span>' +
     '</label>';
+  }
+
+  /** A fact on the record: the label small above, the value as the line. */
+  function wcFact(ic, label, value, mark) {
+    return '<div class="wc-row is-static">' +
+      '<span class="wc-well">' + icon(ic) + '</span>' +
+      '<span class="wc-b"><span class="wc-fl">' + esc(label) + '</span>' +
+        '<span class="wc-fv">' + esc(value) + '</span></span>' +
+      (mark ? '<span class="wc-mark">' + icon('i-check') + esc(mark) + '</span>' : '') +
+    '</div>';
   }
 
   function group(title, rows) {
@@ -3695,6 +3719,7 @@
   function go(view, param, opts) {
     // Home settles in again the next time it is arrived at.
     if (view !== 'home') state.homeSettled = false;
+    if (view !== 'settings') state.settingsSettled = false;
     // Arriving at EBUTECH Support from elsewhere: the loader covers the page.
     if (view === 'support' && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;
@@ -3756,6 +3781,8 @@
     if (view === 'adjust') {
       if (!state.adj || state.adj.jobId !== param) adjReset(param);
     }
+    // Settings names the bank the payout lands in, as the app does.
+    if (view === 'settings') loadPayout().then(render);
     if (view === 'payout') {
       loadPayout().then(render);
       // The bank list is only needed if they open the form, but fetching it

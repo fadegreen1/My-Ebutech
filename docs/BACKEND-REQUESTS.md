@@ -4907,6 +4907,16 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The worker Settings, redesigned (app + worker web).** The same blocks in
+  the same order on both: a card for who you are (opens the profile), the
+  Home's duty capsule, Appearance in a card, Money (the payout row names the
+  bank and last four, from `GET /api/worker/payout`), the three notification
+  switches inline (`PATCH /api/worker/me/notifications`, as before), Security,
+  Help and legal, then a Sign out button and the safety line. Built from the
+  worker panel's card parts: `src/components/CardList.tsx` in the app and the
+  `.wc-*` classes / `wcSection`, `wcCard`, `wcRow`, `wcSwitch`, `wcFact` in
+  worker-dashboard.js, which Earnings, Jobs and the profile will use next. No
+  API change.
 - **The worker Home, redesigned (app + worker web).** Built from the client
   Home's parts: the duty capsule (a card with the switch), the job that needs
   the worker most as a live card (`.lv`: status chip, gold thread, one gold
