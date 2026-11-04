@@ -989,7 +989,7 @@
     return '<section class="ph">' +
       '<div class="ph-cover" aria-hidden="true"></div>' +
       profileFace(o) +
-      '<div class="ph-name"><span>' + esc(o.name || '') + '</span>' + seal + '</div>' +
+      '<div class="ph-name' + (String(o.name || '').length > 20 ? ' is-long' : '') + '"><span>' + esc(o.name || '') + '</span>' + seal + '</div>' +
       (o.sub ? '<div class="ph-sub">' + esc(o.sub) + '</div>' : '') +
       (o.credential ? '<div class="ph-cred">' + esc(o.credential) + '</div>' : '') +
       (o.extra || '') +

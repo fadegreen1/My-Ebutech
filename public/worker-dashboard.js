@@ -4269,52 +4269,29 @@
     var face = w.photoUrl
       ? '<span class="wd-face" style="background-image:url(' + esc(w.photoThumbUrl || w.photoUrl) + ')"></span>'
       : '<span class="wd-face">' + esc(initials(w.fullName)) + '</span>';
+    var name = w.fullName || 'Professional';
 
-    var h = '<div class="wd-ident">' +
-      '<button class="wd-idbtn" data-go="profile">' +
+    /* THE OWNER'S SECOND PASS, as the app's src/components/WorkerDrawer.tsx:
+       fewer words. One card for who you are (the face, the name on up to two
+       lines, a step smaller when it is long, and the credential), then the
+       two places, with no hints. The trade is on the profile, the safety line
+       on PIN and security. The blocks settle in after the panel (.wd-in). */
+    var h = '<button class="wd-idbtn wd-in" data-go="profile" aria-label="' + esc(name + '. Open your profile') + '">' +
         face +
         '<span class="wd-idbody">' +
-          '<span class="wd-name">' + esc(w.fullName || 'Professional') +
-            icon('i-check') + '</span>' +
-          '<span class="wd-view">View profile</span>' +
+          '<span class="wd-name' + (name.length > 26 ? ' is-longer' : name.length > 20 ? ' is-long' : '') + '"><span>' + esc(name) + '</span>' + P.tick() + '</span>' +
+          (w.workerNumber ? '<span class="wd-cred">' + esc(w.workerNumber) + '</span>' : '') +
         '</span>' +
-      '</button>' +
-      /* THE CREDENTIAL, not a caption: it is what a client is read at the door
-         and what signs this worker in. */
-      (w.workerNumber ? '<div class="wd-cred">' + esc(w.workerNumber) + '</div>' : '') +
-      '<div class="wd-trade">' +
-        esc([w.profession, w.state].filter(Boolean).join(' · ') || 'Verified professional') +
-      '</div>' +
-    '</div>';
+        '<span class="wc-go">' + icon('i-arrow') + '</span>' +
+      '</button>';
 
-    /* TWO ROWS, AND THAT IS THE WHOLE LIST.
-       This panel had eight, and six of them were somewhere else already:
-
-         Payout account      → Settings, under Money
-         Notifications       → the bell in the top bar
-         EBUCHAT             → a tab, in the bar, with its own badge
-         Chat with EBUTECH   → Settings, under Help and legal
-         Worker Agreement    → Settings, with the other legal pages
-         Sign out            → Settings, at the bottom where it lives
-
-       A drawer that repeats the bar is not a shortcut, it is a second place to
-       keep the same answers up to date. The ID stays because it is the one
-       thing here a worker opens while somebody is watching them do it;
-       Settings stays because it is everything they can change.
-
-       Same two rows as the app's src/components/WorkerDrawer.tsx. */
-    h += group('', [
-      rowBtn('i-qr', 'My EBUTECH ID', 'The code your client checks at the door', 'data-go="id"'),
-      rowBtn('i-gear', 'Settings', 'Availability, payouts, alerts, sign out', 'data-go="settings"'),
-    ]);
-
-    /* The one line in this panel that is not navigation. It is here rather
-       than buried in settings because the fraud it prevents happens at a
-       client's door, and this is the panel a worker has open when they are
-       standing at one. */
-    h += '<p class="wd-safety">Never take payment from a client directly. ' +
-      'Every job is paid to EBUTECH and your earnings come to you separately. ' +
-      'EBUTECH will never ask you for your PIN.</p>';
+    /* TWO PLACES, AND THAT IS THE WHOLE LIST. Everything else is in the bar,
+       on Home or in Settings; a drawer that repeats them is a second place to
+       keep the same answers up to date. */
+    h += '<div class="wd-in wd-rows">' + wcCard([
+      wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', tone: 'accent', attrs: 'data-go="id"' }),
+      wcRow({ ic: 'i-gear', label: 'Settings', attrs: 'data-go="settings"' }),
+    ]) + '</div>';
     return h;
   }
 

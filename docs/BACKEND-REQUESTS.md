@@ -4907,6 +4907,21 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **EBUTECH's own tab icons, a quieter drawer, names that fit (app + both
+  web portals).** No API change.
+  - The bottom bars (worker and client, app and web) draw EBUTECH's own
+    glyphs with a label under each: a toolbox for Jobs, a calendar with a tick
+    for Bookings, a wallet with the 60-degree arrow for Earnings, the E's three
+    bars inside the chat bubble. Chosen, a glyph fills softly in its ink and
+    gains the gold dot. App `src/components/EbuIcons.tsx`; web inline SVGs in
+    `worker-dashboard.html` and `views/pages/account.ejs` (`.tg`, `.tg-body`,
+    `.tg-dot` in portal.css). The same paths on both.
+  - The worker drawer is one face card (portrait, name on up to two lines,
+    Worker Number) and two rows without hints; the trade line, the safety
+    paragraph and the version are gone from it. Its open edge is rounded, it
+    arrives on a spring and the contents settle in after it.
+  - The profile name (both portals, app and web) steps down a size when long,
+    wraps to two centred lines and carries the seal inline after the last word.
 - **Worker Settings rearranged, the PIN changed in the panel, and the
   EBUTECH loader on the pages that matter (app + worker web + backend).**
   The owner's second pass on the worker side:

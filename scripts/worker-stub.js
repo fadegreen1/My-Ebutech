@@ -5,7 +5,7 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(ROOT, 'public')));
 
-const WORKER = { id: 'w1', fullName: 'Chidi Obi', workerNumber: 'EBW-0012', profession: 'Software Developer',
+const WORKER = { id: 'w1', fullName: process.env.STUB_NAME || 'Chidi Obi', workerNumber: 'EBW-0012', profession: 'Software Developer',
   verificationCode: 'EBU-VC-4471', photoUrl: null, rating: { avg: 4.9, count: 37 }, jobsCompleted: 41,
   email: 'chidi@example.com', emailVerified: true,
   notificationPrefs: { newJobs: true, payouts: true, messages: true }, createdAt: '2026-01-01T00:00:00Z' };

@@ -152,9 +152,9 @@ const FAULTS = [
   {
     what: 'a duplicate row put back in the drawer',
     rel: 'public/worker-dashboard.js',
-    from: `      rowBtn('i-gear', 'Settings', 'Availability, payouts, alerts, sign out', 'data-go="settings"'),`,
-    to: `      rowBtn('i-gear', 'Settings', 'Availability, payouts, alerts, sign out', 'data-go="settings"'),\n`
-      + `      rowBtn('i-card', 'Payout account', 'Where your money goes', 'data-go="payout"'),`,
+    from: `      wcRow({ ic: 'i-gear', label: 'Settings', attrs: 'data-go="settings"' }),`,
+    to: `      wcRow({ ic: 'i-gear', label: 'Settings', attrs: 'data-go="settings"' }),\n`
+      + `      wcRow({ ic: 'i-card', label: 'Payout account', attrs: 'data-go="payout"' }),`,
   },
 
   /* ── A notification lands on the thing it is about ───────────────────── */

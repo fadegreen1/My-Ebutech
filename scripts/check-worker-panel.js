@@ -183,7 +183,7 @@ const settle = (hash) => (hash.indexOf('#/job/') === 0 ? 1750 : 550);
           open: !!host && !host.hidden && host.classList.contains('is-open'),
           x: r ? Math.round(r.x) : null,
           w: r ? Math.round(r.width) : null,
-          rows: panel ? panel.querySelectorAll('.row, .wd-idbtn').length : 0,
+          rows: panel ? panel.querySelectorAll('.wc-row, .wd-idbtn').length : 0,
         };
       });
       check(state.open, 'it opens', 'clicking the portrait did not open the drawer');
