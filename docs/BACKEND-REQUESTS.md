@@ -4907,6 +4907,33 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **Worker panel security audit (backend; the app and worker web need no
+  change).** What a client of the worker API can now see:
+  - `POST /api/worker/auth/logout` **revokes the session**. Worker tokens carry
+    a `jti`; signing out stores it in `RevokedToken` (removed by a TTL index
+    when the token would have expired anyway), and `protectWorker` answers that
+    token with 401 "You signed out. Please sign in again." Before, a copied
+    token kept working for the rest of its week. Tokens issued before this
+    have no `jti` and simply run out.
+  - Worker tokens are verified as **HS256 only**.
+  - `pin` on login and set-PIN, and `token` on set-PIN, must be **strings**;
+    anything else is 400 before it is compared.
+  - The **payout form's PIN shares the sign-in lockout.** Five wrong PINs on
+    `PUT /api/worker/payout-account` lock the account like five wrong sign-ins;
+    a locked account gets 429 `PIN_LOCKED` there (the app and web already
+    show the server's sentence for it). A right PIN clears the count.
+  - **Arrival-code tries are counted atomically** before the code is checked:
+    simultaneous guesses cannot exceed five. The sixth is 429 as before.
+  - **I've arrived and Job done claim their stage atomically.** A second tap
+    (or the app and the website at once) gets 409 "You have already marked
+    that you arrived." / "This job has already been marked complete." instead
+    of a second arrival code or a second bill. Treat 409 as "already done" and
+    refresh the job.
+  - `scripts/check-worker-security.js` drives the real middleware and
+    controllers (no database needed) and fails 9 ways on the code before this.
+  - Not changed, noted: the site's CSP still allows `'unsafe-inline'`, and a
+    phone's push token re-registered by another worker moves to them (pushes
+    carry no personal detail, rule 5).
 - **The ID in black and gold, and the worker side dark only (app + worker
   web).** The owner found the first card generic; it is redrawn in the brand's
   colours (black card, fine gold frame, centred emblem and wordmark, the photo

@@ -144,13 +144,13 @@ const SCREENS = ['#/home', '#/jobs', '#/earnings', '#/account', '#/id'];
     }
   }
 
-  /* ── The other two answers ───────────────────────────────────────────
-     A phone set to LIGHT with no choice made gets the light portal (that is
-     what Match my phone means), and a worker who chose Dark in Settings keeps
-     it on that same light phone. Both read the one key the app uses. */
+  /* ── The worker side is DARK ONLY (the owner's call) ─────────────────
+     A phone set to light, with no choice made or with Light left in the
+     browser from before the picker was removed, still gets the dark portal.
+     check-web-theme.js holds the markup to the same rule. */
   for (const [label, choice, wantDark] of [
-    ['a phone set to light, no choice made', null, false],
-    ['a phone set to light, Dark chosen in Settings', 'dark', true],
+    ['a phone set to light, no choice made', null, true],
+    ['a phone set to light, a stale Light choice', 'light', true],
   ]) {
     const ctx = await browser.newContext({
       viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,

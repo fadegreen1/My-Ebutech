@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const Worker = require('../models/Worker');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
+const RevokedToken = require('../models/RevokedToken');
 
 exports.protectWorker = async (req, res, next) => {
   try {
@@ -24,12 +25,21 @@ exports.protectWorker = async (req, res, next) => {
 
     let decoded;
     try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
+      // The algorithm is pinned: only the HMAC this server signs with.
+      decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     } catch (err) {
       return next(new AppError('Your session has expired. Please log in again.', 401));
     }
     if (!decoded || decoded.kind !== 'worker') {
       return next(new AppError('Invalid worker session.', 401));
+    }
+
+    /* SIGNED OUT MEANS OVER. A token whose owner pressed Sign out is on the
+       revoked list until it would have expired (models/RevokedToken.js).
+       Tokens minted before sessions carried an id have no `jti`, and run out
+       on their own within the week. */
+    if (decoded.jti && await RevokedToken.exists({ jti: decoded.jti })) {
+      return next(new AppError('You signed out. Please sign in again.', 401));
     }
 
     const worker = await Worker.findById(decoded.id);
@@ -43,6 +53,8 @@ exports.protectWorker = async (req, res, next) => {
     }
 
     req.worker = worker;
+    // The session itself, so Sign out can revoke exactly this one.
+    req.workerSession = { jti: decoded.jti || null, exp: decoded.exp || null };
     next();
   } catch (err) {
     logger.error(`Worker auth error: ${err.message}`);

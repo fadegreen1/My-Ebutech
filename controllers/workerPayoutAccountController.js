@@ -41,6 +41,7 @@ const {
   paystackEnabled, listBanks, resolveAccount, createTransferRecipient,
 } = require('../utils/paystack');
 const { sendPayoutAccountChangedEmail, emailEnabled } = require('../utils/email');
+const { pinGuard } = require('./workerAuthController');
 const { sendSms } = require('../utils/sms');
 
 /* 48 hours. Long enough that a worker who is asleep, on a job, or out of
@@ -244,7 +245,7 @@ exports.setPayoutAccount = async (req, res, next) => {
 
     const accountNumber = String(req.body.accountNumber || '').replace(/\s/g, '');
     const bankCode = String(req.body.bankCode || '').trim();
-    const pin = String(req.body.pin || '');
+    const pin = typeof req.body.pin === 'string' ? req.body.pin : '';
 
     if (!NUBAN_RE.test(accountNumber)) {
       return next(new AppError('A Nigerian account number is 10 digits. Please check and try again.', 422));
@@ -255,9 +256,26 @@ exports.setPayoutAccount = async (req, res, next) => {
     /* The PIN. Changing where money goes is the most valuable thing an
        attacker in a stolen session can do, so a session alone is not enough
        to do it. Loaded explicitly because pinHash is select:false. */
-    const worker = await Worker.findById(req.worker._id).select('+pinHash +payout.accountNumberEncrypted +payout.history');
+    const worker = await Worker.findById(req.worker._id)
+      .select('+pinHash +pinAttempts +pinLockedUntil +payout.accountNumberEncrypted +payout.history');
     if (!worker) return next(new AppError('Your account could not be found.', 404));
+    /* THE SAME LOCKOUT AS SIGNING IN. A wrong PIN here used to cost nothing
+       but the route's per-address limit, so somebody in a stolen session could
+       guess the PIN on this form for as long as they liked. Locked, they are
+       told so without the PIN being checked at all. */
+    const wn = String(worker.workerNumber || '').toUpperCase();
+    const lockedMs = pinGuard.lockedForMs(wn, worker);
+    if (lockedMs > 0) {
+      const mins = Math.max(1, Math.ceil(lockedMs / 60000));
+      return res.status(429).json({
+        status: 'fail',
+        code: 'PIN_LOCKED',
+        message: `Too many wrong PINs. Please try again in ${mins} minute${mins === 1 ? '' : 's'}.`,
+      });
+    }
     if (!(await worker.correctPin(pin))) {
+      pinGuard.noteFailure(wn, worker);
+      await worker.save({ validateBeforeSave: false });
       logger.warn(`Payout account change refused, wrong PIN for ${worker.workerNumber} [${req.ip}]`);
       /* 403 AND A CODE, NEVER A BARE 401. Both clients treat a 401 on an
          authenticated request as "your session is gone" and sign the worker
@@ -273,6 +291,8 @@ exports.setPayoutAccount = async (req, res, next) => {
         message: 'That PIN is not correct.',
       });
     }
+
+    pinGuard.clearFailures(wn, worker);
 
     // Resolve again, server-side. The browser's answer is not evidence.
     let resolved;

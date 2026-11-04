@@ -6,6 +6,7 @@
 
 const jwt = require('jsonwebtoken');
 const Worker = require('../models/Worker');
+const RevokedToken = require('../models/RevokedToken');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const { photoUrls } = require('../utils/cloudinary');
@@ -24,8 +25,11 @@ const EMAIL_OTP_COOLDOWN_MS = 60 * 1000;
 const EMAIL_OTP_MAX_PER_HOUR = 5;
 
 function signToken(id) {
+  // `jwtid` names this one session, so Sign out can revoke it alone.
   return jwt.sign({ id, kind: 'worker' }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    jwtid: crypto.randomBytes(16).toString('hex'),
+    algorithm: 'HS256',
   });
 }
 
@@ -263,9 +267,11 @@ exports.confirmEmailVerification = async (req, res, next) => {
 
 exports.setupPin = async (req, res, next) => {
   try {
-    const { token, pin, confirmPin } = req.body;
-    if (!token) return next(new AppError('This setup link is invalid.', 400));
-    if (!pin || !PIN_RE.test(pin)) {
+    const { token, pin, confirmPin } = req.body || {};
+    // Text only, both: String() of an object is one fixed string, which is not
+    // a guess worth allowing, and the PIN must never be anything but text.
+    if (typeof token !== 'string' || !token) return next(new AppError('This setup link is invalid.', 400));
+    if (typeof pin !== 'string' || !PIN_RE.test(pin)) {
       return next(new AppError('Your PIN must be 4–12 letters or numbers.', 400));
     }
     if (confirmPin !== undefined && pin !== confirmPin) {
@@ -392,8 +398,10 @@ exports.requestSetup = async (req, res, next) => {
  */
 exports.login = async (req, res, next) => {
   try {
-    let { workerNumber, pin } = req.body;
+    let { workerNumber, pin } = req.body || {};
     workerNumber = String(workerNumber || '').trim().toUpperCase();
+    // Text only: an object or an array here reached the bcrypt comparison.
+    if (typeof pin !== 'string') pin = '';
     if (!workerNumber || !pin) {
       return next(new AppError('Enter your Worker Number and PIN.', 400));
     }
@@ -596,7 +604,31 @@ exports.updateAvailability = async (req, res, next) => {
 };
 
 /** POST /api/worker/auth/logout */
-exports.logout = (req, res) => {
-  res.cookie(COOKIE, 'loggedout', { expires: new Date(Date.now() + 5 * 1000), httpOnly: true });
+exports.logout = async (req, res) => {
+  /* REVOKE THIS SESSION, not just the cookie. The app and the website send the
+     token in a header, so clearing the cookie on its own left a copied token
+     working for the rest of its week. Best-effort: a sign-out must never fail
+     in front of the worker, and the app clears its own copy either way. */
+  const s = req.workerSession || {};
+  if (s.jti && s.exp) {
+    try {
+      await RevokedToken.updateOne(
+        { jti: s.jti },
+        { $setOnInsert: { jti: s.jti, kind: 'worker', exp: new Date(s.exp * 1000) } },
+        { upsert: true },
+      );
+    } catch (e) {
+      logger.error(`Worker sign-out could not revoke the session: ${e.message}`);
+    }
+  }
+  res.cookie(COOKIE, 'loggedout', {
+    expires: new Date(Date.now() + 5 * 1000), httpOnly: true,
+    secure: process.env.NODE_ENV === 'production', sameSite: 'strict',
+  });
   res.status(200).json({ status: 'success', message: 'Logged out.' });
 };
+
+/* The PIN guard, shared: the payout account change asks for the PIN too, and
+   a wrong one there has to count against the same lockout as signing in, or a
+   stolen session could guess the PIN on that form without ever being locked. */
+exports.pinGuard = { lockedForMs, noteFailure, clearFailures };

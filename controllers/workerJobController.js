@@ -541,6 +541,17 @@ exports.arrived = async (req, res, next) => {
       return next(new AppError('You can only mark arrival for a job you are heading to.', 409));
     }
 
+    /* ONE ARRIVAL. Two taps of I've arrived both passed the check above and
+       each minted a code, so the client was sent two and only the second one
+       worked. The stage is claimed atomically; the loser is told it is done. */
+    const claimed = await ContactInquiry.updateOne(
+      { _id: job._id, stage: { $in: ['en_route', 'assigned'] }, 'assignedWorker.id': req.worker._id },
+      { $set: { stage: 'arrived', status: statusForStage('arrived') } },
+    );
+    if (!(claimed && (claimed.modifiedCount || claimed.nModified))) {
+      return next(new AppError('You have already marked that you arrived.', 409));
+    }
+
     // One-time 6-digit arrival code. The client receives it; we store only the
     // hash. The worker must enter it to prove they are the dispatched worker.
     const code = String(crypto.randomInt(100000, 1000000));
@@ -607,13 +618,25 @@ exports.validateArrival = async (req, res, next) => {
     if (!/^\d{6}$/.test(code)) {
       return next(new AppError('Enter the 6-digit code the client received.', 400));
     }
-    if ((job.arrival && job.arrival.attempts) >= 5) {
+    /* THE TRY IS TAKEN BEFORE THE CODE IS CHECKED, AND ATOMICALLY. The count
+       used to be read, compared and saved, so fifty guesses sent at once all
+       read "0 attempts" and all got checked: the five-try cap on a six-digit
+       code held only for somebody typing. Now a guess is admitted only by
+       winning one of the five increments, whatever arrives at the same time. */
+    const admitted = await ContactInquiry.updateOne(
+      {
+        _id: job._id,
+        'assignedWorker.id': req.worker._id,
+        $or: [{ 'arrival.attempts': { $lt: 5 } }, { 'arrival.attempts': { $exists: false } }],
+      },
+      { $inc: { 'arrival.attempts': 1 } },
+    );
+    if (!(admitted && (admitted.modifiedCount || admitted.nModified))) {
       return next(new AppError('Too many incorrect attempts. Please contact EBUTECH support.', 429));
     }
-    if (!job.arrival || job.arrival.codeHash !== hashToken(code)) {
-      job.arrival = job.arrival || {};
-      job.arrival.attempts = (job.arrival.attempts || 0) + 1;
-      await job.save();
+    // The count lives in the database now; the loaded copy is left alone so a
+    // later save never writes a stale number back over it.
+    if (!job.arrival || !job.arrival.codeHash || job.arrival.codeHash !== hashToken(code)) {
       return next(new AppError('That code does not match. Please check with the client and try again.', 400));
     }
 
@@ -723,6 +746,18 @@ exports.complete = async (req, res, next) => {
       if (!priced.ok) return next(new AppError(priced.message, 400));
       pricing = priced.pricing;
       total = priced.pricing.total;
+    }
+
+    /* ONE COMPLETION, EVER. Two taps of Job done (or the app and the website
+       at once) both passed the stage check above before either saved, and
+       each went on to bill the client. The stage is claimed atomically first;
+       the request that loses is told it is already done. */
+    const claimed = await ContactInquiry.updateOne(
+      { _id: job._id, stage: 'in_progress', 'assignedWorker.id': req.worker._id },
+      { $set: { stage: 'completed', status: statusForStage('completed') } },
+    );
+    if (!(claimed && (claimed.modifiedCount || claimed.nModified))) {
+      return next(new AppError('This job has already been marked complete.', 409));
     }
 
     job.stage = 'completed';

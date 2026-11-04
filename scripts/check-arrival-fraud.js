@@ -101,7 +101,25 @@ function world(job) {
        the property this file exists for — the code reaches the client and
        nobody else — is now a property of the gate as much as of the controller,
        and a check that bypassed it would stop guarding the real path. */
-    updateOne: async () => ({ modifiedCount: 1 }),
+    /* The controller's conditional writes (the arrival-try counter, the stage
+       claims) are answered the way Mongo would: the filter is checked against
+       the job and the update applied to it. Answering "modified" to everything
+       would let fifty guesses through and call it a cap. */
+    updateOne: async (q = {}, u = {}) => {
+      const a = job.arrival || {};
+      if (q.$or && q.$or.some((c) => 'arrival.attempts' in c)) {
+        if ((a.attempts || 0) >= 5) return { modifiedCount: 0 };
+        job.arrival = { ...a, attempts: (a.attempts || 0) + 1 };
+        return { modifiedCount: 1 };
+      }
+      if (q.stage !== undefined) {
+        const want = q.stage && q.stage.$in ? q.stage.$in : [q.stage];
+        if (!want.includes(job.stage)) return { modifiedCount: 0 };
+        if (u.$set) Object.assign(job, u.$set);
+        return { modifiedCount: 1 };
+      }
+      return { modifiedCount: 1 };
+    },
   });
   /* The gate reads the client's notification preferences before sending. No
      account here, which correctly means "send": most EBUTECH clients have none. */
