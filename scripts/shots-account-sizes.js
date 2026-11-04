@@ -58,7 +58,7 @@ const PORTALS = {
       ['#/jobs', 'jobs'],
       ['#/earnings', 'earnings'],
       ['#/account', 'account'],
-      ['#/id', 'idcard'],
+      ['#/id', 'idc'],
       ['#/chats', 'chats'],
     ],
   },

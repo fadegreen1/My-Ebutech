@@ -967,31 +967,6 @@ button.pill:hover { border-color: var(--gold-line); }
 .sheet-title { font-size: var(--fs-h3); font-weight: 600; letter-spacing: -.25px; }
 .sheet-actions { display: flex; flex-direction: column; gap: 9px; margin-top: 16px; }
 
-/* ── EBUTECH ID card ──────────────────────────────────────────────────────── */
-.idcard {
-  background: var(--gold-soft); border: 1px solid var(--gold-line);
-  border-radius: var(--radius-lg); padding: 26px 22px; text-align: center;
-}
-.idcard-logo {
-  width: 52px; height: 52px; border-radius: var(--radius-md);
-  background: #1E1E22; margin: 0 auto 8px;
-  display: flex; align-items: center; justify-content: center;
-}
-.idcard-logo img { width: 38px; height: 38px; object-fit: contain; }
-.idcard-word { font-size: var(--fs-small); font-weight: var(--fw-figure); letter-spacing: 1.6px; color: var(--gold-deep); }
-.idcard-photo { margin: 16px auto 0; width: 70px; height: 70px; font-size: var(--fs-h1); }
-.idcard-name { font-size: var(--fs-h3); font-weight: 600; margin-top: 12px; }
-.idcard-role { font-size: var(--fs-meta); color: var(--text-dim); margin-top: 2px; }
-.idcard-code-label {
-  font-size: var(--fs-caps); font-weight: var(--fw-caps); letter-spacing: .5px;
-  text-transform: uppercase; color: var(--gold-deep); margin-top: 22px;
-}
-.idcard-code {
-  font-size: var(--fs-figure-xl); font-weight: var(--fw-figure); letter-spacing: 4px;
-  margin-top: 8px; word-break: break-all;
-}
-.idcard-hint { font-size: var(--fs-meta); color: var(--text-dim); margin-top: 16px; line-height: 1.5; }
-
 .notice {
   display: flex; gap: 12px; align-items: flex-start;
   background: var(--surface); border: 1px solid var(--border);
@@ -5144,66 +5119,6 @@ button.pill:hover { border-color: var(--gold-line); }
   color: var(--gold-hi); font-variant-numeric: tabular-nums;
 }
 
-/* ── The credential ────────────────────────────────────────────────────────
-   Read by SOMEBODY ELSE, at arm's length, in a doorway, possibly at night —
-   the only screen in either portal whose audience is not the person holding
-   the device. So the code is the largest thing on it and nothing competes. */
-/* SQUARE, like the earnings hero above it and the app's equivalents: this is
-   a faint gold ground between two gold rules running edge to edge, not a card.
-   A radius on it would curve two corners that sit against the screen's own. */
-[data-portal] .idcard {
-  padding: 22px var(--sp-wrap-x);
-  background: var(--gold-soft);
-  border-top: 0; border-bottom: 0;
-  border-radius: 0; text-align: left;
-}
-[data-portal] .idcard-logo { display: none; }
-[data-portal] .idcard-word {
-  display: block;
-  font-size: var(--fs-caps); font-weight: 800; letter-spacing: .16em;
-  text-transform: uppercase; color: var(--gold);
-}
-[data-portal] .idcard-id { display: flex; gap: 16px; margin-top: 18px; }
-[data-portal] .idcard-b { min-width: 0; flex: 1; }
-/* SQUARE, and this is the exception to rule 1's exception. Everywhere else in
-   EBUTECH a face is a circle; on a credential the photograph is evidence, not
-   a portrait, and every country that issues one crops it square. */
-[data-portal] .idcard-photo {
-  width: 96px; height: 96px; flex: 0 0 auto;
-  border-radius: var(--radius-sm); background: var(--block);
-  font-size: 32px; font-weight: 800; color: var(--gold);
-}
-[data-portal] .idcard-photo img { border-radius: var(--radius-sm); }
-[data-portal] .idcard-name {
-  display: block; margin-top: 7px;
-  font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1;
-}
-[data-portal] .idcard-role { display: block; margin-top: 5px; font-size: 13px; color: var(--n400); }
-[data-portal] .idcard-num {
-  margin-top: 6px; font-size: 12px; letter-spacing: .06em; color: var(--n200);
-  font-variant-numeric: tabular-nums;
-}
-[data-portal] .idcard-code-label {
-  display: block; margin-top: 28px; padding-top: 0;
-  border-top: 0;
-  font-size: var(--fs-caps-sm); font-weight: 600; letter-spacing: .12em;
-  text-transform: uppercase; color: var(--n300);
-}
-/* THE FIGURE THIS SCREEN EXISTS FOR, sized to the widest it can be without
-   leaving the screen. A verification code is not always six digits —
-   "EBU-VC-4471" is eleven characters — so it is set with clamp() against the
-   viewport rather than at a fixed 42px that overflowed a 360px phone. */
-[data-portal] .idcard-code {
-  display: block; margin-top: 8px;
-  font-size: clamp(26px, 9vw, 42px);
-  font-weight: 800; letter-spacing: .08em; line-height: 1.15;
-  color: var(--gold); font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-[data-portal] .idcard-hint {
-  display: block; margin: 0; padding: 18px var(--sp-wrap-x) 0;
-  font-size: 13px; line-height: 1.5; color: var(--n300); max-width: 46ch;
-}
 
 /* ── The payout account ────────────────────────────────────────────────────
    Where the money lands. Confirming a name against a bank's own record is the
@@ -5419,7 +5334,6 @@ button.pill:hover { border-color: var(--gold-line); }
  * marks a block now is the size of what is in it and the air around it, which
  * is what the app's worker screens do (see the note in its earnings screen).
  */
-[data-portal="worker"] .idcard,
 [data-portal="worker"] .job-msg,
 [data-portal="worker"] .py-confirm,
 [data-portal="worker"] .lv-cue,
@@ -5436,7 +5350,6 @@ button.pill:hover { border-color: var(--gold-line); }
      lines like any other. */
   border-top: 0; border-bottom: 0; border-radius: var(--radius-md);
 }
-[data-portal="worker"] .idcard { padding-top: 26px; padding-bottom: 26px; }
 
 /* ── 2. THE PORTRAIT, top left of every screen ────────────────────────────
  *
@@ -5812,6 +5725,109 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 [data-portal="worker"] .wp-nudge .prompt-ic { border-radius: var(--radius-pill); }
 [data-portal="worker"] .wp > :last-child { margin-bottom: 60px; }
+
+/* ── My EBUTECH ID, the app's (src/components/IdCard.tsx) ────────────────
+ * A company ID in the proportions of a real card (CR80, 54 x 85.6 mm, held
+ * portrait). The SAME IN BOTH THEMES, being an object rather than a page, so
+ * its colours are its own and do not follow the palette. Every size is a
+ * multiple of --u, one 320th of the card's width: on screen the card is at
+ * most 330px wide, and in print --u becomes 54mm / 320, so the screen and the
+ * paper are one drawing. */
+[data-portal="worker"] .idc-wrap { display: flex; justify-content: center; padding: 18px var(--sp-wrap-x) 0; }
+[data-portal="worker"] .idc {
+  --u: calc(min(330px, 100vw - 56px) / 320);
+  /* The legibility floor on a screen (check-type-floors); none on paper,
+     where the card is its real size and its type is millimetres. */
+  --idc-floor: 9.5px;
+  --idc-ground: #22242B; --idc-band: #000000; --idc-ink: #FFFFFF; --idc-gold: #F2CB57; --idc-on-gold: #17140C;
+  width: calc(var(--u) * 320); min-height: calc(var(--u) * 320 * 85.6 / 54);
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: var(--radius-lg); background: var(--idc-ground); color: var(--idc-ink);
+  box-shadow: 0 12px 22px rgba(0, 0, 0, .28);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+[data-portal="worker"] .idc-h {
+  display: flex; align-items: center; gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 14) calc(var(--u) * 18); background: var(--idc-band);
+}
+[data-portal="worker"] .idc-h > img { width: calc(var(--u) * 34); height: calc(var(--u) * 34); object-fit: contain; }
+[data-portal="worker"] .idc-w { flex: 1; min-width: 0; overflow: hidden; }
+/* A narrow phone keeps the wordmark and the seal; the tagline would run under it. */
+@media screen and (max-width: 360px) { [data-portal="worker"] .idc-tg { display: none; } }
+[data-portal="worker"] .idc-wd { font-size: calc(var(--u) * 15); font-weight: 900; letter-spacing: calc(var(--u) * 3.2); color: var(--idc-gold); line-height: 1.2; }
+[data-portal="worker"] .idc-tg { font-size: max(calc(var(--u) * 6.5), var(--idc-floor)); font-weight: 600; letter-spacing: calc(var(--u) * 1.6); opacity: .55; margin-top: 1px; white-space: nowrap; }
+[data-portal="worker"] .idc-seal {
+  display: inline-flex; align-items: center; gap: calc(var(--u) * 4);
+  padding: calc(var(--u) * 5) calc(var(--u) * 9); border-radius: var(--radius-pill);
+  background: var(--idc-gold); color: var(--idc-on-gold);
+  font-size: max(calc(var(--u) * 8), var(--idc-floor)); font-weight: 900; letter-spacing: calc(var(--u) * .8);
+}
+[data-portal="worker"] .idc-seal svg { width: calc(var(--u) * 11); height: calc(var(--u) * 11); }
+[data-portal="worker"] .idc-b {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: calc(var(--u) * 22) calc(var(--u) * 20) calc(var(--u) * 18);
+}
+[data-portal="worker"] .idc-fr { padding: calc(var(--u) * 3); border-radius: var(--radius-md); background: var(--idc-gold); }
+[data-portal="worker"] .idc-ph {
+  display: block; width: calc(var(--u) * 118); height: calc(var(--u) * 118);
+  object-fit: cover; border-radius: var(--radius-sm); background: var(--idc-band);
+}
+[data-portal="worker"] .idc-ph.is-ini {
+  display: grid; place-items: center; color: var(--idc-gold);
+  font-size: calc(var(--u) * 38); font-weight: 800; letter-spacing: 1px;
+}
+[data-portal="worker"] .idc-n {
+  margin-top: calc(var(--u) * 16); font-size: calc(var(--u) * 19); line-height: 1.2;
+  font-weight: 900; letter-spacing: .02em; text-align: center; overflow-wrap: break-word;
+}
+[data-portal="worker"] .idc-r {
+  margin-top: calc(var(--u) * 5); font-size: max(calc(var(--u) * 10), var(--idc-floor)); font-weight: 800;
+  letter-spacing: calc(var(--u) * 1.6); color: var(--idc-gold); text-align: center;
+}
+[data-portal="worker"] .idc-g {
+  align-self: stretch; display: grid; grid-template-columns: 1fr 1fr;
+  row-gap: calc(var(--u) * 12); margin-top: calc(var(--u) * 18);
+}
+[data-portal="worker"] .idc-f { min-width: 0; padding-right: 8px; }
+[data-portal="worker"] .idc-f.is-wide { grid-column: 1 / -1; }
+[data-portal="worker"] .idc-l { font-size: max(calc(var(--u) * 8.5), var(--idc-floor)); font-weight: 800; letter-spacing: calc(var(--u) * 1.2); opacity: .5; }
+[data-portal="worker"] .idc-v { margin-top: 2px; font-size: calc(var(--u) * 13); font-weight: 800; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-portal="worker"] .idc-code {
+  align-self: stretch; text-align: center; margin-top: calc(var(--u) * 16);
+  padding: calc(var(--u) * 10) 0; border-radius: var(--radius-md); background: var(--idc-band);
+}
+[data-portal="worker"] .idc-cv {
+  margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 26); font-weight: 900;
+  letter-spacing: calc(var(--u) * 3.5); color: var(--idc-gold); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+[data-portal="worker"] .idc-ft {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: calc(var(--u) * 10) calc(var(--u) * 18); background: var(--idc-band);
+  font-size: max(calc(var(--u) * 8.5), var(--idc-floor)); font-weight: 800; letter-spacing: calc(var(--u) * 1.4);
+}
+[data-portal="worker"] .idc-ft span:first-child { opacity: .55; }
+[data-portal="worker"] .idc-ft span:last-child { color: var(--idc-gold); letter-spacing: calc(var(--u) * .6); }
+[data-portal="worker"] .idc-line { margin: 26px var(--sp-wrap-x) 0; text-align: center; font-size: 14px; color: var(--n300); }
+[data-portal="worker"] .more.idc-print {
+  width: auto; margin: 14px auto 120px; min-height: 44px; padding: 0 14px;
+  justify-content: center; gap: 6px; font-size: 15px; color: var(--gold);
+}
+[data-portal="worker"] .more.idc-print svg { width: 16px; height: 16px; }
+
+/* PRINT: the card alone, at its real size, near the top of the page, in its own
+   colours. Everything else on the page is hidden. */
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body { background: #FFFFFF !important; }
+  body * { visibility: hidden !important; }
+  [data-portal="worker"] .idc, [data-portal="worker"] .idc * { visibility: visible !important; }
+  [data-portal="worker"] .idc {
+    --u: calc(54mm / 320); --idc-floor: 0px;
+    /* Near the top, centred across: the easiest place to cut it from. */
+    position: fixed; left: 50%; top: 24mm; transform: translateX(-50%);
+    height: 85.6mm; min-height: 0; border-radius: 3.2mm; box-shadow: none;
+  }
+}
 
 /* Home's owed figure, on the same principle as the app's: the number IS the
    design, so it is set large on the page rather than boxed. */

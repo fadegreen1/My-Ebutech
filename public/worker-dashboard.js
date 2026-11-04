@@ -79,6 +79,8 @@
     dutySaving: false,
     // How many screens deep inside the portal we are — see goBack().
     depth: 0,
+    // The screens behind this one, as hashes; see NO LOOPS by goBack.
+    stack: [],
     // ── The notification feed ──
     // The record of what EBUTECH told this worker. `notifUnread` is loaded
     // separately from the list, because checking the badge must not clear it.
@@ -1842,7 +1844,7 @@
 
     var h = '<section class="chat-thread">' +
       '<div class="chat-head">' +
-        '<button class="icon-btn chat-back" data-action="chats" aria-label="Back to conversations">' +
+        '<button class="icon-btn chat-back" data-action="back" data-fallback="chats" aria-label="Back to conversations">' +
           icon('i-back') + '</button>' +
         P.avatar(who, photo, { small: true }) +
         '<span class="chat-head-body">' +
@@ -2357,7 +2359,7 @@
        other screen does. It was a bare flex row with no padding, which put the
        title hard against the left edge. */
     var h = '<div class="detail-head">' +
-        '<button class="icon-btn" data-go="earnings" aria-label="Back to earnings">' +
+        '<button class="icon-btn" data-action="back" data-fallback="earnings" aria-label="Back">' +
           icon('i-back') + '</button>' +
         '<h1 class="h1" style="flex:1;min-width:0">Payout account</h1>' +
       '</div>' +
@@ -2484,49 +2486,67 @@
     return h;
   }
 
+  /* ── MY EBUTECH ID, the app's (src/components/IdCard.tsx) ──────────────
+     THE OWNER'S REDESIGN: a professional, standard company ID that prints,
+     and one line of words, not three paragraphs. The card is drawn in the
+     proportions of a real one (CR80, 54 x 85.6 mm, portrait): the emblem and
+     EBUTECH on a black band with the VERIFIED seal; the photograph square in a
+     gold frame (on a credential it is evidence, never the circle a face is
+     elsewhere); the name, the trade; Worker Number, area, issued, status; the
+     verification code as the largest figure, because it is what the client
+     checks at the door; and the black band again with where to check it.
+
+     IT IS THE SAME IN BOTH THEMES, being an object rather than a page, and
+     the print style (portal.css, @media print) prints only this card at its
+     real size. Every size on it is a multiple of --u, one 320th of the card's
+     width, so the screen and the paper are the same drawing. */
+  function idIssued(w) {
+    var d = new Date(w.createdAt || '');
+    if (isNaN(d.getTime())) return '';
+    try { return d.toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }); } catch (e) { return ''; }
+  }
+  function idSite() {
+    var links = (state.config && state.config.links) || {};
+    var u = links.home || (state.config && state.config.origin) || location.origin;
+    return String(u).replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+  }
+  function idCardHtml(w) {
+    var photo = w.photoFullUrl || w.photoUrl || w.photoThumbUrl;
+    var f = function (l, v, wide) {
+      return '<div class="idc-f' + (wide ? ' is-wide' : '') + '"><div class="idc-l">' + l + '</div><div class="idc-v">' + (esc(v) || '&nbsp;') + '</div></div>';
+    };
+    return '<div class="idc" role="img" aria-label="' + esc('EBUTECH ID. ' + (w.fullName || '') + ', ' + (w.profession || '') +
+        '. Worker Number ' + (w.workerNumber || '') + '. Verification code ' + (w.verificationCode || 'not issued')) + '">' +
+      '<div class="idc-h"><img src="/images/logo36.png" alt="">' +
+        '<div class="idc-w"><div class="idc-wd">EBUTECH</div><div class="idc-tg">GLOBAL HUB INNOVATION</div></div>' +
+        '<div class="idc-seal">' + icon('i-shield') + 'VERIFIED</div></div>' +
+      '<div class="idc-b">' +
+        '<div class="idc-fr">' + (photo
+          ? '<img class="idc-ph" src="' + esc(photo) + '" alt="">'
+          : '<div class="idc-ph is-ini">' + esc(initials(w.fullName)) + '</div>') + '</div>' +
+        '<div class="idc-n">' + esc((w.fullName || 'Professional').toUpperCase()) + '</div>' +
+        '<div class="idc-r">' + esc((w.profession || 'Verified professional').toUpperCase()) + '</div>' +
+        '<div class="idc-g">' +
+          (w.state ? f('WORKER NO.', w.workerNumber || '') + f('AREA', w.state) : f('WORKER NO.', w.workerNumber || '', true)) +
+          f('ISSUED', idIssued(w)) + f('STATUS', 'Active') +
+        '</div>' +
+        '<div class="idc-code"><div class="idc-l">VERIFICATION CODE</div>' +
+          '<div class="idc-cv">' + esc(w.verificationCode || 'Not issued') + '</div></div>' +
+      '</div>' +
+      '<div class="idc-ft"><span>PROPERTY OF EBUTECH</span><span>' + esc(idSite()) + '</span></div>' +
+    '</div>';
+  }
+
   function viewId() {
     var w = state.worker || {};
-    /* The shared pushed-screen header, so this owns the same gutter every
-       other screen does. It was a bare flex row with no padding, which put
-       "My EBUTECH ID" hard against the left edge and the Done button hard
-       against the right. */
     return '<div class="detail-head">' +
-        '<button class="icon-btn" data-go="account" aria-label="Back to your account">' +
+        '<button class="icon-btn" data-action="back" data-fallback="home" aria-label="Back">' +
           icon('i-back') + '</button>' +
         '<h1 class="h1" style="flex:1;min-width:0">My EBUTECH ID</h1>' +
       '</div>' +
-      '<div class="rule is-strong"></div>' +
-      '<div class="idcard">' +
-        '<div class="idcard-word">EBUTECH</div>' +
-        '<div class="idcard-id">' +
-          avatarHtml(w.photoThumbUrl || w.photoUrl, w.fullName, 'avatar-lg idcard-photo') +
-          '<div class="idcard-b">' +
-            '<span class="eyebrow is-accent is-sm">Verified professional</span>' +
-            '<div class="idcard-name">' + esc(w.fullName || 'Professional') + '</div>' +
-            '<div class="idcard-role">' +
-              esc([w.profession || 'Professional', w.state].filter(Boolean).join(' · ')) + '</div>' +
-            '<div class="idcard-num">' + esc(w.workerNumber || '') + '</div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="idcard-code-label">Verification code</div>' +
-        '<div class="idcard-code">' + esc(w.verificationCode || 'Not issued') + '</div>' +
-      '</div>' +
-      '<p class="idcard-hint">Show this to your client. It matches the code EBUTECH ' +
-        'emailed them when you set off, and proves you are the professional they ' +
-        'are expecting.</p>' +
-      '<div class="rule is-strong" style="margin-top:24px"></div>' +
-      /* A PLAIN ROW, not a second gold block. One gold construction per
-         screen, and on this one the gold belongs to the code. */
-      '<div class="row row-static" style="align-items:flex-start">' +
-        '<span class="row-icon">' + icon('i-shield') + '</span>' +
-        '<span class="row-body">' +
-          '<span class="row-label">Their code, then yours</span>' +
-          '<span class="row-hint" style="white-space:normal">Your client gives you a ' +
-            '6-digit arrival code to enter on the job. Never ask them to pay you ' +
-            'directly. Never share your PIN, not even with someone claiming to be ' +
-            'from EBUTECH.</span>' +
-        '</span>' +
-      '</div>';
+      '<div class="idc-wrap">' + idCardHtml(w) + '</div>' +
+      '<p class="idc-line">Show this card at the client’s door.</p>' +
+      '<button class="more idc-print" data-action="print-id"><span>Print ID</span>' + icon('i-arrow') + '</button>';
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -3157,7 +3177,7 @@
   /** `badge`: markup after the title (the gold tick on a Support chat). */
   function subHead(title, sub, back, badge) {
     return '<div class="detail-head">' +
-      '<button class="icon-btn" data-go="' + esc(back || 'settings') + '" aria-label="Back">' + icon('i-back') + '</button>' +
+      '<button class="icon-btn" data-action="back" data-fallback="' + esc(back || 'settings') + '" aria-label="Back">' + icon('i-back') + '</button>' +
       '<div style="flex:1;min-width:0"><h1 class="h1' + (badge ? ' h1-badged' : '') + '">' + esc(title) + (badge || '') + '</h1>' +
       (sub ? '<div class="small faint">' + esc(sub) + '</div>' : '') + '</div></div>';
   }
@@ -3714,7 +3734,29 @@
    */
   function goBack(fallback) {
     if (state.depth > 0) { history.back(); return; }
-    go(fallback || 'home');
+    /* Nowhere inside the portal to go back to (a cold open, a link): the
+       parent REPLACES this screen rather than being pushed on top of it, or
+       the browser's own back would bring the worker straight back here. */
+    go(fallback || 'home', null, { replace: true });
+  }
+
+  /* ── NO LOOPS ──────────────────────────────────────────────────────────
+     The owner reported the worker panel "takes me in a loop based on how I
+     reached the page". Two causes, both fixed here:
+
+       * back buttons that went FORWARD to a fixed screen (Settings,
+         Account, Earnings) instead of back, which pushed another entry on
+         every tap, so the browser's back and the screen's back took turns;
+       * screens that point at each other (Settings opens the profile, the
+         profile opens Settings) stacking a fresh copy each time.
+
+     So the portal keeps the list of screens in its own history (`stack`,
+     index in `history.state.i`). Every back button goes back. Opening a
+     screen that is already behind you goes BACK to it (history.go) instead of
+     adding a copy, which is what the app's `openOnce` (router.dismissTo)
+     does. */
+  function hashOf(view, param) {
+    return '#/' + view + (param ? '/' + encodeURIComponent(param) : '');
   }
 
   /* ── Routing ───────────────────────────────────────────────────────────────
@@ -3729,11 +3771,18 @@
      The customer account already did this; the worker portal is the half that
      never got it. Same shape, so there is one pattern to learn. */
 
-  function writeHash(view, param) {
-    var h = '#/' + view + (param ? '/' + encodeURIComponent(param) : '');
+  function writeHash(view, param, replace) {
+    var h = hashOf(view, param);
+    if (replace) {
+      history.replaceState({ i: state.depth }, '', h);
+      state.stack[state.depth] = h;
+      return;
+    }
     if (location.hash !== h) {
-      history.pushState(null, '', h);
       state.depth += 1;
+      state.stack.length = state.depth;
+      state.stack.push(h);
+      history.pushState({ i: state.depth }, '', h);
     }
   }
 
@@ -3750,13 +3799,25 @@
     return { view: v, param: p };
   }
 
-  window.addEventListener('popstate', function () {
-    state.depth = Math.max(0, state.depth - 1);
+  window.addEventListener('popstate', function (e) {
+    /* The entry's own index, so a jump of several screens (history.go(-3))
+       lands on the right depth, and forward works too. An entry from before
+       this page loaded has none: that is the bottom of the portal. */
+    var i = e.state && typeof e.state.i === 'number' ? e.state.i : 0;
+    state.depth = Math.max(0, i);
+    state.stack[state.depth] = location.hash || hashOf('home');
     var r = readHash();
     go(r.view, r.param, { fromHash: true });
   });
 
   function go(view, param, opts) {
+    /* Already behind us? Go back to it rather than stack another copy. Only
+       for a real navigation (not one the browser's own back is replaying). */
+    if (!(opts && (opts.fromHash || opts.replace))) {
+      var target = hashOf(view, param);
+      var at = state.stack.lastIndexOf(target, state.depth - 1);
+      if (at >= 0 && at < state.depth) { history.go(at - state.depth); return; }
+    }
     // Home settles in again the next time it is arrived at.
     if (view !== 'home') state.homeSettled = false;
     if (view !== 'settings') state.settingsSettled = false;
@@ -3767,7 +3828,7 @@
     if (view === 'support' && !/^support/.test(String(state.view || ''))) supportEntering();
     state.view = view;
     state.param = param || null;
-    if (!(opts && opts.fromHash)) writeHash(view, param);
+    if (!(opts && opts.fromHash)) writeHash(view, param, opts && opts.replace);
     /* ARRIVING IS ANIMATED; REFRESHING IS NOT.
        #view is replaced wholesale on every render, so a CSS animation on it
        would restart on every background poll — a screen that twitches every
@@ -4535,6 +4596,8 @@
     }
     if (action === 'duty') { toggleDuty(); return; }
     if (action === 'back') { goBack(btn.dataset.fallback); return; }
+    // The print style shows only the ID card, at its real size (portal.css).
+    if (action === 'print-id') { window.print(); return; }
     if (action === 'retry-notifs') {
       state.notifError = null; render();
       loadNotifications().then(render);
@@ -4847,6 +4910,9 @@
   P.initChatGrip();
 
   var start = readHash();
+  // The bottom of the portal's own history, so back from here leaves nothing behind.
+  state.stack = [hashOf(start.view, start.param)];
+  history.replaceState({ i: 0 }, '', location.hash || hashOf(start.view, start.param));
   loadWorker()
     .then(function () {
       if (start.view === 'support') supportEntering();

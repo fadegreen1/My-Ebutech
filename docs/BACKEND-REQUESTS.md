@@ -4907,6 +4907,24 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **My EBUTECH ID, redesigned as a printable company ID (app + worker web).**
+  A card in the proportions of a real one (CR80, 54 x 85.6 mm, portrait), the
+  same in both themes: the emblem, EBUTECH and a VERIFIED seal on a black band;
+  the photo square in a gold frame; name, trade; Worker Number, area, issued
+  (the month `createdAt`), status; the verification code as the largest figure;
+  PROPERTY OF EBUTECH and the site host (`links.home` from app-config) on the
+  footer band. One line under it and "Print ID" with the 60-degree arrow. The
+  web prints only the card at its real size (`@media print`, `window.print()`);
+  the app prints the same card through expo-print (new dependency). No QR: there
+  is no public page that verifies a worker, so a code would check nothing. If
+  one is ever added, put it in `siteConfig.LINKS` and the card can carry it.
+  No API change.
+- **Back never loops in the worker portal (app + worker web).** Every in-screen
+  back button goes back (`data-action="back"` with a fallback that REPLACES the
+  screen on a cold open), and opening a screen that is already behind you goes
+  back to it (`go()` checks the portal's own `state.stack`, held in
+  `history.state.i`). The app does the same with `openOnce` (router.dismissTo).
+  Held by `scripts/check-worker-back.js` in both repos. No API change.
 - **The worker profile, redesigned (app + worker web).** The hero is
   unchanged (ProfileHero / `P.profileHero`). Below it: a missing photo is
   Home's nudge card (on the web it keeps `id="photoPrompt"`, which the picker

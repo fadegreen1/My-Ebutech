@@ -575,7 +575,6 @@ const EXPECTED_UNMATCHED = new Map([
   // Guards against a cached old script, exactly as the account has: a stale
   // bundle must not paint half the deleted design over the new one.
   ['[data-portal] .tile-icon', 'guard against a cached old script'],
-  ['[data-portal] .idcard-logo', 'guard against a cached old script'],
 
   // Later in the lifecycle than the fixture goes. Every job in the stub is
   // `assigned`, so nothing is travelling, at a door, being worked on, or
@@ -603,7 +602,6 @@ const EXPECTED_UNMATCHED = new Map([
   ['[data-portal] .sheet-actions', 'only while a confirm sheet is open'],
   ['[data-portal] .sheet-actions .btn', 'only while a confirm sheet is open'],
   ['[data-portal] .notif.is-unread', 'the feed is marked read by the request that lists it'],
-  ['[data-portal] .idcard-photo img', 'only once the worker has uploaded a photo'],
   ['[data-portal] .py-confirm', 'only after a resolve returns a name to confirm'],
   ['[data-portal] .py-confirm-label', 'only after a resolve returns a name to confirm'],
   ['[data-portal] .py-confirm-name', 'only after a resolve returns a name to confirm'],
