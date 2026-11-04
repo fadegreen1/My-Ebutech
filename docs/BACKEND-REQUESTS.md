@@ -4907,6 +4907,16 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The worker's job page is the client's booking page from the other end
+  (app + worker web; no API change).** Masthead with the category bead,
+  status chip, price and code; the client's Now card with the thread, which
+  opens a worker Status page (app `app/(worker)/status/[id].tsx`, web
+  `#/jobstatus/<id>`) drawing every step with the time from the job's
+  `times` (`assignedAt`, `enRouteAt`, `arrivedAt`, `startedAt`,
+  `completedAt`, `paidAt`, `acceptedAt` for remote). Steps live in the app's
+  `src/bookingSteps.ts` (`workerJourneyOf`) and the web's `workerJourney`;
+  the old seven-row ledger on the job page is gone. If those `times` keys
+  are ever renamed, both break silently: say so here.
 - **Naira is the main earnings currency; the dollar is the conversion
   (backend + app + worker web). SUPERSEDES the four-currency entry below.**
   - `utils/fxRates.js` offers **NGN then USD only** (euro and pound are gone

@@ -124,6 +124,7 @@
       /* Home, Jobs, Earnings and EBUCHAT are the four tabs. Everything below
          is pushed in the app. */
       job: 'off',
+      jobstatus: 'off',
       notifications: 'off',
       profile: 'off',
       /* THE OLD PATH, kept alive because links to it are loose in the world

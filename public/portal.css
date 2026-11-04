@@ -6056,16 +6056,7 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 body.chrome-off [data-portal="worker"] .jdet-top,
 body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); }
-/* 34px, not the 40px masthead display size: a service name is prose and runs
-   to three or four words, where a screen title is one. */
-[data-portal="worker"] .jdet-title { font-size: 30px; line-height: 1.1; }
-[data-portal="worker"] .jdet-meta {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px;
-}
-[data-portal="worker"] .jdet-rows { padding: 0 var(--sp-wrap-x) 4px; }
 [data-portal="worker"] .jdet-act { padding: 16px var(--sp-wrap-x) 4px; }
-[data-portal="worker"] .jdet-chat { padding: 4px var(--sp-wrap-x) 8px; }
-[data-portal="worker"] .jdet-tl { padding-bottom: 8px; }
 /* Roughly the height the screen will occupy, so nothing jumps when it lands. */
 [data-portal="worker"] .jdet-wait {
   display: flex; align-items: center; justify-content: center; padding: 96px 0;
@@ -6219,7 +6210,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .wmast-title {
   font-weight: 740; letter-spacing: -.034em;
 }
-[data-portal="worker"] .jdet-title { font-weight: 740; letter-spacing: -.03em; }
 [data-portal="worker"] .wowed-amt { font-weight: 720; letter-spacing: -.036em; }
 [data-portal="worker"] .jpay-t { font-weight: 720; letter-spacing: -.012em; }
 [data-portal="worker"] .jpay-amt { font-weight: 720; letter-spacing: -.03em; }
@@ -6556,7 +6546,7 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 
 /* Why nothing is happening, as the headline it is. */
 [data-portal="worker"] .jdet-block {
-  margin: 0; padding: 14px var(--sp-wrap-x);
+  margin: 16px var(--sp-wrap-x) 0; padding: 14px 16px; border-radius: var(--radius-lg);
   background: rgba(197, 160, 71, .1);
   border-bottom: 0;
   font-size: 14.5px; line-height: 1.6; color: var(--text);
@@ -9369,3 +9359,48 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   [data-portal] .pc-dots i, [data-portal] .ld-cover { animation: none; opacity: 1; }
   [data-portal] .pc-tick, [data-portal] .pc-tick path, [data-portal] .pc-c.is-done .pc-title, [data-portal] .pc-done { animation: none; stroke-dashoffset: 0; }
 }
+
+/* ── One job: the client's booking page from the other end (job/[id].tsx) ──
+   The client's masthead (the bead, the service, the chip, the price, the
+   code), the client's Now card, then the action, the client with three
+   round actions, what they asked for. Nothing boxed but the Now card. */
+[data-portal="worker"] .jd-head { padding: 14px var(--sp-wrap-x) 0; }
+[data-portal="worker"] .jd-cat { display: block; font-size: 12.5px; font-weight: 700; color: var(--n300); letter-spacing: .01em; }
+[data-portal="worker"] .jd-title { margin: 2px 0 0; font-size: 28px; line-height: 1.12; font-weight: 800; letter-spacing: -.03em; overflow-wrap: anywhere; }
+[data-portal="worker"] .jd-also { margin: 12px 0 0; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--n300); }
+[data-portal="worker"] .jd-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+[data-portal="worker"] .jd-amt { font-size: 13.5px; font-weight: 800; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
+[data-portal="worker"] .jd-status .code-copy.jd-code { margin-left: auto; }
+[data-portal="worker"] .jd-nowwrap { margin-top: 6px; }
+[data-portal="worker"] .jd-ask { margin: 4px calc(-1 * var(--sp-wrap-x)) 0; }
+[data-portal="worker"] .jd-who { display: flex; align-items: flex-start; gap: 14px; padding: 0 var(--sp-wrap-x); }
+[data-portal="worker"] .jd-face {
+  display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: var(--radius-pill);
+  background: var(--hair); font-size: 16px; font-weight: 800; letter-spacing: .02em; color: var(--n500);
+}
+[data-portal="worker"] .jd-whob { display: grid; gap: 4px; min-width: 0; }
+[data-portal="worker"] .jd-name { font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+[data-portal="worker"] .jd-where { font-size: 13.5px; line-height: 1.4; color: var(--n400); }
+[data-portal="worker"] .jd-prop { font-size: 12px; color: var(--n200); }
+[data-portal="worker"] .jd-actions { display: flex; gap: 8px; padding: 20px var(--sp-wrap-x) 0; }
+[data-portal="worker"] .jd-round {
+  flex: 1; display: grid; justify-items: center; gap: 8px; padding: 4px 0; border: 0; background: none;
+  font: inherit; color: var(--n400); text-decoration: none; cursor: pointer; border-radius: var(--radius-md);
+  transition: transform .18s ease;
+}
+[data-portal="worker"] .jd-round:active { transform: scale(.92); }
+[data-portal="worker"] .jd-well {
+  position: relative; display: grid; place-items: center; width: 52px; height: 52px;
+  border-radius: var(--radius-pill); background: var(--hair); color: var(--text);
+}
+[data-portal="worker"] .jd-well svg { width: 20px; height: 20px; }
+[data-portal="worker"] .jd-badge {
+  position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px;
+  display: grid; place-items: center; border-radius: var(--radius-pill);
+  background: var(--gold-fill); color: var(--on-gold); font-size: 10.5px; font-weight: 800;
+}
+[data-portal="worker"] .jd-rl { font-size: 12.5px; font-weight: 700; }
+[data-portal="worker"] .jd-note { margin: 16px var(--sp-wrap-x) 0; font-size: 12px; line-height: 1.45; color: var(--n200); }
+[data-portal="worker"] .jd-brief { margin: 0 var(--sp-wrap-x); font-size: 14px; line-height: 1.5; color: var(--n400); }
+[data-portal="worker"] .jd-foot { margin: 26px var(--sp-wrap-x) 8px; font-size: 11.5px; line-height: 1.5; color: var(--n200); }
+[data-portal="worker"] .jd-bar { margin-left: 12px; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }

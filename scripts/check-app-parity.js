@@ -103,6 +103,7 @@ const NAMES = {
   worker: {
     home: 'index',
     job: 'job/[id]',
+    jobstatus: 'status/[id]',
     chat: 'chat/[id]',
     notifications: 'alerts/index',
     id: 'id-card',

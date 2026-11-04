@@ -1511,149 +1511,253 @@
     }
 
     var live = ACTIVE_STAGES.indexOf(j.stage) !== -1;
+    var cat = (j.service && j.service.category) || '';
+    var title = (j.service && (j.service.specific || j.service.category)) || 'Service';
+    var moving = ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
+    var due = j.stage === 'completed' || j.stage === 'awaiting_payment';
+    var done = j.stage === 'paid' || j.stage === 'closed';
+    var cancelled = j.stage === 'cancelled';
+    var also = ((j.service && j.service.all) || []).slice(1);
 
-    h += '<div class="wmast">' +
-      (j.service && j.service.category
-        ? '<span class="eyebrow is-accent is-sm">' + esc(j.service.category) + '</span>'
-        : '') +
-      '<h1 class="wmast-title jdet-title">' +
-        esc((j.service && (j.service.specific || j.service.category)) || 'Service') +
-      '</h1>' +
-      '<div class="jdet-meta">' +
-        stagePill(j.stage) +
+    /* THE OWNER'S REDESIGN: THE CLIENT'S BOOKING PAGE, FROM THE OTHER END
+       (the app's job/[id].tsx). The masthead is the client's (the bead, the
+       service, the chip, the agreed price, the code), and the status is the
+       client's Now card with the thread; a tap opens every step on its own
+       page (#/jobstatus/<id>, viewJobStatus), both read workerJourney. Then
+       what to do, the way to ask for money, the client with three round
+       actions, what they asked for. Nothing boxed but the Now card. */
+    h += '<div class="jd-head">' +
+      '<div class="bk-headrow' + (moving ? '' : ' is-still') + '">' + beadHtml(glyphKind(cat || title), 'i-jobs') +
+        '<div class="bk-headtext">' +
+          (cat ? '<span class="jd-cat">' + esc(cat) + '</span>' : '') +
+          '<h1 class="jd-title">' + esc(title) + '</h1>' +
+        '</div>' +
+      '</div>' +
+      (also.length ? '<p class="jd-also">and ' + esc(also.join(', ')) + '. ' + esc(String(j.service.count || also.length + 1)) + ' in one visit.</p>' : '') +
+      '<div class="jd-status">' +
+        '<span class="lv-chip' + ((moving || due) ? '' : ' is-quiet') + '"><i></i>' + esc(JD_TAG[j.stage] || STAGE_LABEL[j.stage] || j.stage) + '</span>' +
+        (j.quotedAmount ? '<span class="jd-amt">' + esc(naira(j.quotedAmount)) + '</span>' : '') +
         (j.trackingCode
-          ? '<button class="code-copy is-inline" data-copy="' + esc(j.trackingCode) + '" ' +
+          ? '<button class="code-copy is-inline jd-code" data-copy="' + esc(j.trackingCode) + '" ' +
               'aria-label="Copy booking code ' + esc(j.trackingCode) + '">' +
-              '<span class="code-copy-t">' + esc(j.trackingCode) + '</span>' +
-              icon('i-copy') +
+              '<span class="code-copy-t">' + esc(j.trackingCode) + '</span>' + icon('i-copy') +
             '</button>'
           : '') +
       '</div>' +
     '</div>';
-    h += '<div class="rule is-strong"></div>';
 
-    /* What to do now, or what happened. See the note above the function. */
-    /* `job-actions` AS WELL AS the screen's own padding class. The button
-       spacing between two stacked actions is styled on `.job-actions`, and
-       inventing a second wrapper for the same job left that rule matching
-       nothing — which check-dead-css reported, correctly, as dead CSS. */
+    if (!cancelled) {
+      var jy = workerJourney(j);
+      h += '<div class="jd-nowwrap"><button type="button" class="bk-journey bk-now" data-job-status="' + esc(j.id) + '" ' +
+          'aria-label="Now: ' + esc(jy.current) + ', step ' + (jy.at + 1) + ' of ' + jy.total + '. Open every step.">' +
+        '<span class="bk-now-top"><span class="bk-now-l">' + (done ? 'Done' : 'Now') + '</span>' +
+          '<span class="bk-now-more">Every step ' + icon('i-arrow') + '</span></span>' +
+        '<span class="bk-journey-now">' + esc(jy.current) + '</span>' +
+        '<span class="bk-journey-step">' + esc(done ? 'All steps complete'
+          : (j.stage === 'en_route' && j.travel && j.travel.line) ? 'Your client sees: ' + j.travel.line
+          : 'Step ' + (jy.at + 1) + ' of ' + jy.total) + '</span>' +
+        jdThread(j.stage, !!j.isRemote, done) +
+      '</button></div>';
+    }
+
+    /* WAITING ON MATERIALS IS THE HEADLINE, not a footnote: the most common
+       reason a worker is standing in a compound doing nothing. */
+    if (j.awaitingMaterials) {
+      h += '<div class="jdet-block">Waiting for the client to pay for materials. ' +
+        'You can start as soon as they do. We will let you know.</div>';
+    }
+
+    /* `job-actions` AS WELL AS the screen's own padding class: the spacing
+       between two stacked actions is styled on `.job-actions`. */
     var actions = '<div class="job-actions jdet-act">' + jobActions(j) +
       '<p class="job-msg" data-msg="' + esc(j.id) + '"></p></div>';
 
+    /* Live: what to do first. Finished: whether the money arrived first. */
     if (live) h += actions;
     else h += paymentBlock(j);
-
-    /* The facts. A ruled list rather than a card: the same construction as the
-       client's booking, and it is a record. */
-    h += '<div class="sec"><span class="eyebrow">The job</span></div>';
-    h += '<div class="job-rows jdet-rows">' + jobFacts(j) + '</div>';
-
-    h += '<div class="sec"><span class="eyebrow">Status</span></div>';
-    h += jobLedger(j);
-
-    if (live) h += paymentBlock(j);
-    else h += '<div class="sec"><span class="eyebrow">This job</span></div>' + actions;
-
-    /* WAITING ON MATERIALS IS THE HEADLINE, not a footnote. It is the most
-       common reason a worker is standing in a compound doing nothing, and the
-       job screen has to say so rather than leaving them to work it out. */
-    if (j.awaitingMaterials) {
-      h = h.replace('<div class="rule is-strong"></div>',
-        '<div class="rule is-strong"></div>' +
-        '<div class="jdet-block">Waiting for the client to pay for materials. ' +
-        'You can start as soon as they do. We will let you know.</div>');
-    }
 
     h += moneyActions(j);
     h += moneyAsked(j);
 
-    h += '<div class="jdet-chat">' + chatLink(j) + '</div>';
+    h += jdClient(j);
+    if (j.message) {
+      h += '<div class="sec"><span class="eyebrow">What they asked for</span></div>' +
+        '<p class="jd-brief">' + esc(j.message) + '</p>';
+    }
+
+    if (live) h += paymentBlock(j);
+    else h += '<div class="sec"><span class="eyebrow">This job</span></div>' + actions;
+
+    h += '<p class="jd-foot">Never accept cash or a transfer into your own account. Every EBUTECH job is paid to the company, and your earnings are paid out to you separately.</p>';
     return h;
   }
 
-  /** The labelled rows, shared by the list's summary and the detail screen. */
-  function jobFacts(j) {
-    function row(label, value, href) {
-      if (!value) return '';
-      var inner = href
-        ? '<a href="' + esc(href) + '">' + esc(value) + '</a>'
-        : esc(value);
-      return '<div class="job-row"><span class="lbl">' + esc(label) + '</span>' +
-        '<span class="val">' + inner + '</span></div>';
+  /* The chip's words: the app's TAG_LABEL (job/[id].tsx). */
+  var JD_TAG = {
+    assigned: 'New', en_route: 'On the way', arrived: 'Arrived', in_progress: 'Working',
+    completed: 'Completed', awaiting_payment: 'Payment due', paid: 'Paid', closed: 'Closed',
+    cancelled: 'Cancelled',
+  };
+
+  /* ── THE SAME JOURNEY, FROM THE WORKER'S END ─────────────────────────────
+     The app's workerJourneyOf (src/bookingSteps.ts), step for step: keyed by
+     stage for the icon, with the time the server stamped on each transition,
+     and the note on the current step saying what is now the worker's to do. */
+  var WJ_STEPS = [
+    ['assigned', 'Assigned to you', 'assignedAt', ['assigned']],
+    ['en_route', 'On your way', 'enRouteAt', ['en_route']],
+    ['arrived', 'Arrived on site', 'arrivedAt', ['arrived']],
+    ['in_progress', 'Work started', 'startedAt', ['in_progress']],
+    ['completed', 'Job completed', 'completedAt', ['completed', 'awaiting_payment']],
+    ['paid', 'Client paid', 'paidAt', ['paid', 'closed']],
+  ];
+  var WJ_STEPS_REMOTE = [
+    ['assigned', 'Assigned to you', 'assignedAt', ['assigned']],
+    ['accepted', 'You accepted', 'acceptedAt', []],
+    ['in_progress', 'Work started', 'startedAt', ['in_progress']],
+    ['completed', 'Job completed', 'completedAt', ['completed', 'awaiting_payment']],
+    ['paid', 'Client paid', 'paidAt', ['paid', 'closed']],
+  ];
+  var WJ_NOTE = {
+    en_route: 'Tap arrived when you get there. The client is sent a code to check you with.',
+    arrived: 'Ask the client for their 6-digit code, or scan the QR in their message.',
+    in_progress: 'When the work is finished, enter your service fee and any materials.',
+    completed: 'EBUTECH has sent the client the payment details. Nothing more to do here.',
+    awaiting_payment: 'EBUTECH has sent the client the payment details. Nothing more to do here.',
+    paid: 'Settled. It counts toward your next payout.',
+    closed: 'Settled. It counts toward your next payout.',
+  };
+  var WJ_ICON = {
+    assigned: 'i-person', accepted: 'i-check', en_route: 'i-truck', arrived: 'i-home',
+    in_progress: 'i-hammer', completed: 'i-check', paid: 'i-card',
+  };
+  function workerNote(j) {
+    if (j.stage === 'assigned') {
+      if (!j.accepted) return 'Accept it so the client knows you are coming.';
+      return j.isRemote ? 'Ask the client for their start code, then enter it to begin.'
+        : "Tap I'm on my way when you set off.";
     }
-    var out = '';
-    out += row('Client', j.client && j.client.name);
-    out += row('Phone', j.client && j.client.phone, j.client && j.client.phone ? 'tel:' + j.client.phone : null);
-    if (j.isRemote) {
-      // Said, not left blank. A missing address row reads as data that failed
-      // to load; this reads as the fact it is.
-      out += row('Where', placeLine(j));
-    } else {
-      out += row('Address', placeLine(j));
-      out += row('Property', j.propertyType);
-    }
-    out += row('Scheduled', j.preferredDate ? fmtDate(j.preferredDate) : '');
-    out += row('Details', j.message);
-    return out;
+    return WJ_NOTE[j.stage] || '';
+  }
+  function workerJourney(j) {
+    var remote = !!j.isRemote;
+    var defs = remote ? WJ_STEPS_REMOTE : WJ_STEPS;
+    var t = j.times || {};
+    var at = -1;
+    if (remote && j.stage === 'assigned' && j.accepted) at = 1;
+    if (at < 0) defs.forEach(function (d, i) { if (at < 0 && d[3].indexOf(j.stage) !== -1) at = i; });
+    if (at < 0) { at = 0; defs.forEach(function (d, i) { if (t[d[2]]) at = i; }); }
+    var note = j.stage === 'en_route' && j.travel && j.travel.line ? 'Your client sees: ' + j.travel.line : workerNote(j);
+    return { defs: defs, at: at, current: defs[at][1], total: defs.length, note: note, times: t };
+  }
+  /* The live card's thread (the app's LiveCard Thread / threadOf). */
+  function jdThread(stage, remote, settled) {
+    var stops = remote ? WH_REMOTE : WH_ONSITE;
+    var at = Math.max(0, stops.indexOf(stage === 'completed' ? 'awaiting_payment' : stage));
+    if (settled) at = stops.length - 1;
+    var pct = stops.length > 1 ? Math.round(at / (stops.length - 1) * 100) : 0;
+    var nodes = stops.map(function (_, i) {
+      return '<span class="tk' + (i < at ? ' on' : i === at ? ' now' : '') + '"></span>';
+    }).join('');
+    var still = ['en_route', 'arrived', 'in_progress'].indexOf(stage) < 0;
+    return '<span class="lv-thread' + (settled ? ' is-settled' : '') + (still ? ' is-still' : '') + '" aria-hidden="true">' +
+      '<span class="lv-track"><span class="lv-fill" style="width:' + pct + '%"></span></span>' +
+      '<span class="lv-stops">' + nodes + '</span></span>';
   }
 
-  /* The lifecycle as a RECORD: an index column, a hairline between entries,
-     times right-aligned. The same component the client's booking uses, from
-     the same stylesheet, so one job reads the same from both ends. */
-  function jobLedger(j) {
-    var steps = j.isRemote
-      ? [
-        ['assignedAt', 'Assigned to you', ['assigned']],
-        ['acceptedAt', 'You accepted', []],
-        ['startedAt', 'Start code validated', ['in_progress']],
-        ['completedAt', 'Job completed', ['completed', 'awaiting_payment']],
-        ['paidAt', 'Client paid', ['paid']],
-        ['closedAt', 'Closed', ['closed']],
-      ]
-      : [
-        ['assignedAt', 'Assigned to you', ['assigned']],
-        ['enRouteAt', 'You set off', ['en_route']],
-        ['arrivedAt', 'Arrived on site', ['arrived']],
-        ['startedAt', 'Arrival validated', ['in_progress']],
-        ['completedAt', 'Job completed', ['completed', 'awaiting_payment']],
-        ['paidAt', 'Client paid', ['paid']],
-        ['closedAt', 'Closed', ['closed']],
-      ];
-
-    var t = j.times || {};
-    /* The lit row is driven by the STAGE, not by counting timestamps: a job
-       that skipped a stamp must still light the row it is really on. */
-    var now = -1;
-    steps.forEach(function (st, i) { if (st[2].indexOf(j.stage) !== -1) now = i; });
-
-    /* THE CLIENT'S COMPONENT, unchanged: the same spine, the same three states,
-       the same stylesheet. One job seen from its two ends should not be two
-       different-looking records, and a second copy of a rail is a second thing
-       to keep in step. */
-    return '<div class="tl jdet-tl">' + steps.map(function (st, i) {
-      var at = t[st[0]];
-      var done = !!at || (now > -1 && i < now);
-      var isNow = i === now;
-      /* A finished job has nothing live on it, so its last row fills in the
-         neutral ramp rather than lighting gold — the accent is for what is
-         LIVE and what is OWED. */
-      var settled = isNow && (j.stage === 'paid' || j.stage === 'closed');
-
-      return '<div class="tl-row' + (done || settled ? ' is-done' : '') +
-          (isNow && !settled ? ' is-now' : '') + '">' +
-        '<span class="tl-spine">' +
-          '<span class="tl-stem' + (i === 0 ? ' is-hidden' : '') +
-            ((done || isNow) ? ' is-on' : '') + '"></span>' +
-          '<span class="tl-mark"></span>' +
-          '<span class="tl-stem' + (i === steps.length - 1 ? ' is-hidden' : '') +
-            (done ? ' is-on' : '') + '"></span>' +
+  /* The client: who and where, then three round actions the way a phone's
+     contact card has them (call, message, map). The thread is the record. */
+  function jdClient(j) {
+    var name = (j.client && j.client.name) || 'Client';
+    var first = String(name).split(' ')[0];
+    var phone = j.client && j.client.phone;
+    var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
+    var canSend = !j.chat || j.chat.canSend !== false;
+    var when = j.preferredDate ? 'Scheduled ' + fmtDate(j.preferredDate) : '';
+    var round = function (tag, attrs, ic, label, badge) {
+      return '<' + tag + ' class="jd-round" ' + attrs + '>' +
+        '<span class="jd-well">' + icon(ic) + (badge ? '<b class="jd-badge">' + esc(String(badge > 9 ? '9+' : badge)) + '</b>' : '') + '</span>' +
+        '<span class="jd-rl">' + esc(label) + '</span></' + tag + '>';
+    };
+    return '<div class="sec"><span class="eyebrow">The client</span></div>' +
+      '<div class="jd-who">' +
+        '<span class="jd-face">' + esc(initialsOf(name)) + '</span>' +
+        '<span class="jd-whob"><span class="jd-name">' + esc(name) + '</span>' +
+          '<span class="jd-where">' + esc(placeLine(j) || 'Address not given') + '</span>' +
+          ((j.propertyType && !j.isRemote) || when
+            ? '<span class="jd-prop">' + esc([!j.isRemote ? j.propertyType : '', when].filter(Boolean).join(' · ')) + '</span>' : '') +
         '</span>' +
-        '<span class="tl-body">' +
-          '<span class="tl-labelrow"><span class="tl-label">' + esc(st[1]) + '</span></span>' +
-        '</span>' +
-        '<span class="tl-time">' + (at ? esc(fmtDate(at)) : '') + '</span>' +
-      '</div>';
-    }).join('') + '</div>';
+      '</div>' +
+      '<div class="jd-actions">' +
+        (phone ? round('a', 'href="tel:' + esc(phone) + '" aria-label="Call ' + esc(first) + '"', 'i-phone', 'Call') : '') +
+        round('button', 'type="button" data-action="chat" data-id="' + esc(j.id) + '" aria-label="' +
+          esc(unread ? 'Message ' + first + ', ' + unread + ' unread' : canSend ? 'Message ' + first : 'Messages with ' + first) + '"',
+          'i-chat', canSend ? 'Message' : 'Messages', unread) +
+        (!j.isRemote && j.address
+          ? round('a', 'href="https://maps.google.com/?q=' + encodeURIComponent((j.address || '') + ' ' + (j.state || '')) + '" target="_blank" rel="noopener" aria-label="Open in maps"', 'i-pin', 'Map')
+          : '') +
+      '</div>' +
+      '<p class="jd-note">Agree the details in writing. The conversation is the record for this job.</p>';
+  }
+  function initialsOf(n) {
+    return String(n || '').trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0); }).join('').toUpperCase() || 'C';
+  }
+
+  /* ── #/jobstatus/<id>: where one job has got to, from the worker's end ──
+     The client's Status page (account-page.js viewStatus, the app's
+     status/[id].tsx): the bead beside what the job is and where it stands,
+     what is now the worker's to do, a chip, then every step in a card with
+     the time each happened. */
+  function viewJobStatus(id) {
+    var j = state.job[id]
+      || (state.jobs || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    var h = '<div class="jdet-top">' +
+      '<button class="icon-btn" data-job-open="' + esc(id) + '" aria-label="Back to the job">' + icon('i-back') + '</button>' +
+      '<span class="jd-bar">Status</span>' +
+    '</div>';
+    if (!j) {
+      return h + (state.jobError
+        ? '<div class="empty"><div class="empty-title">The status did not load</div><p class="empty-text">' + esc(state.jobError) + '</p></div>'
+        : '<div class="jdet-wait"><span class="status-spin"></span></div>');
+    }
+    var cancelled = j.stage === 'cancelled';
+    var finished = j.stage === 'paid' || j.stage === 'closed';
+    var owed = j.stage === 'completed' || j.stage === 'awaiting_payment';
+    var moving = ['en_route', 'arrived', 'in_progress'].indexOf(j.stage) !== -1;
+    var cat = (j.service && j.service.category) || '';
+    var what = (j.service && (j.service.specific || j.service.category)) || 'This job';
+    var jy = workerJourney(j);
+    h += '<div class="js-head">' +
+      '<div class="bk-headrow' + (moving ? '' : ' is-still') + '">' + beadHtml(glyphKind(cat || what), 'i-jobs') +
+        '<div class="bk-headtext">' +
+          '<div class="js-what">' + esc(what) + '</div>' +
+          '<div class="js-now">' + esc(cancelled ? 'Cancelled' : jy.current) + '</div>' +
+        '</div>' +
+      '</div>' +
+      (!cancelled && jy.note ? '<p class="js-note">' + esc(jy.note) + '</p>' : '') +
+      (!cancelled && (owed || moving || finished)
+        ? '<span class="lv-chip bk-chip js-chip' + (finished ? ' is-quiet' : '') + '"><i></i>' +
+            esc(owed ? 'Payment due' : moving ? 'Live' : 'Complete') + '</span>'
+        : '') +
+    '</div>';
+    var live = moving || owed;
+    h += '<div class="js-body"><div class="js-card">' + (cancelled
+      ? '<p class="hint">This job was cancelled. Nothing further will happen on it.</p>'
+      : '<div class="tl jy">' + jy.defs.map(function (d, i) {
+          var done = i < jy.at || (finished && i === jy.at);
+          var now = i === jy.at && !finished;
+          var last = i === jy.defs.length - 1;
+          var when = i <= jy.at && jy.times[d[2]] ? fmtDate(jy.times[d[2]]) : '';
+          return '<div class="jy-row' + (done ? ' is-done' : '') + (now ? ' is-now' : '') + '">' +
+            '<span class="jy-rail"><span class="jy-mark' + (now && live ? ' is-live' : '') + '">' +
+              icon(done ? 'i-tick' : (WJ_ICON[d[0]] || 'i-check')) + '</span>' +
+              (last ? '' : '<span class="jy-stem"></span>') + '</span>' +
+            '<span class="jy-body"><span class="jy-label">' + esc(d[1]) + '</span>' +
+              (now ? '<span class="jy-now">Now</span>' : when ? '<span class="jy-time">' + esc(when) + '</span>' : '') +
+            '</span></div>';
+        }).join('') + '</div>') +
+    '</div></div>';
+    return h;
   }
 
   /* ── A JOB IN THE LIST IS A SUMMARY ───────────────────────────────────────
@@ -1669,20 +1773,6 @@
    * The whole row is the target, not a chevron: a 44px-wide hit area on a card
    * this size is a smaller thing to aim at than the card itself.
    */
-  // ── EBUCHAT link ─────────────────────────────────────────────────────────
-  // A link into the conversation rather than the conversation itself. On a job
-  // card the thread competed with the stage actions, which are what a worker
-  // opens this screen for, and a long one pushed them off the bottom.
-  function chatLink(j) {
-    var id = esc(j.id);
-    var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
-    return '<button class="btn btn-quiet btn-sm btn-auto" data-action="chat" data-id="' + id + '" ' +
-      'style="margin-top:14px">' + icon('i-chat') + ' Message ' +
-      esc(String((j.client && j.client.name) || 'the client').split(' ')[0]) +
-      (unread ? ' <span class="seg-count">' + esc(String(unread > 9 ? '9+' : unread)) + '</span>' : '') +
-    '</button>';
-  }
-
   function jobActions(j) {
     var id = esc(j.id);
 
@@ -3453,8 +3543,7 @@
        what applies, and the flow's first screen asks it. Offering the button
        on a job nobody has reached yet would open a flow with nothing in it. */
     if (['arrived', 'in_progress', 'completed', 'paid'].indexOf(j.stage) !== -1) {
-      out += '<button class="btn btn-quiet" data-pay-start="' + esc(j.id) + '">' +
-        'Request a payment</button>';
+      out += '<div class="wc-plain jd-ask">' + wcRow({ ic: 'i-card', label: 'Request a payment', attrs: 'data-pay-start="' + esc(j.id) + '"' }) + '</div>';
     }
     return out ? '<div class="job-actions jdet-act">' + out + '</div>' : '';
   }
@@ -3942,6 +4031,8 @@
     support: viewSupport, 'support-topic': viewSupportTopic, 'support-chat': viewSupportChat,
     /* One job on its own screen. Jobs is the list; this is the job. */
     job: function () { return viewJob(state.param); },
+    /* Every step of one job, the client's Status page from the other end. */
+    jobstatus: function () { return viewJobStatus(state.param); },
     /* Asking the client for money, and asking about the price. Both are flows
        rather than screens — see the note above viewPayRequest. */
     payreq: viewPayRequest,
@@ -4053,7 +4144,7 @@
       // view keeps its parent lit; that is the whole rule.
       /* The money flows belong to a job, so Jobs stays lit — a detail view
          keeps its parent lit, which is the rule written above. */
-      : (state.view === 'job' || state.view === 'payreq' || state.view === 'adjust' ? 'jobs'
+      : (state.view === 'job' || state.view === 'jobstatus' || state.view === 'payreq' || state.view === 'adjust' ? 'jobs'
       : (state.view === 'chat' ? 'chats' : state.view)));
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(!!navView && t.dataset.view === navView));
@@ -4337,7 +4428,7 @@
       focusJobCard(param);
       if (!state.jobs) loadJobs().then(function () { render(); focusJobCard(param); });
     }
-    if (view === 'job' && param) openJob(param);
+    if ((view === 'job' || view === 'jobstatus') && param) openJob(param);
   }
 
   /* ── Opening one job ──────────────────────────────────────────────────────
@@ -4381,7 +4472,7 @@
         // Only if they are still on this job — a worker who tapped back before
         // it landed must not have the screen change under whatever they opened
         // next.
-        if (state.view !== 'job' || String(state.param) !== String(id)) return;
+        if ((state.view !== 'job' && state.view !== 'jobstatus') || String(state.param) !== String(id)) return;
         state.jobBusy[id] = false;
         render();
       }, left);
@@ -4935,6 +5026,8 @@
 
     var jobOpen = e.target.closest('[data-job-open]');
     if (jobOpen) { go('job', jobOpen.dataset.jobOpen); return; }
+    var jobStatus = e.target.closest('[data-job-status]');
+    if (jobStatus) { go('jobstatus', jobStatus.dataset.jobStatus); return; }
 
     var chatFilter = e.target.closest('[data-chat-filter]');
     if (chatFilter) { state.chatFilter = chatFilter.dataset.chatFilter; paintChatList(); return; }
