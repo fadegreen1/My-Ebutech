@@ -394,6 +394,27 @@ const supportStub = require('./support-stub');
 supportStub.mountPublic(app);
 supportStub.mountCustomer(app, '/api/worker/me/support', 'worker');
 
+/* Change PIN (workerAuthController.pinOptions / sendPinCode / changePin /
+   forgotPin). The fixture's current PIN is 1234 and its email code 424242. */
+app.get('/api/worker/me/pin', (q, r) => r.json({ status: 'success', data: { email: 'a••••••@example.com', canUseEmail: true } }));
+app.post('/api/worker/me/pin/code', (q, r) => r.status(202).json({
+  status: 'success', message: 'We sent a code to your email.', data: { email: 'a••••••@example.com', expiresInMinutes: 10 } }));
+app.post('/api/worker/me/pin', (q, r) => {
+  const b = q.body || {};
+  if (typeof b.newPin !== 'string' || !/^[A-Za-z0-9]{4,12}$/.test(b.newPin)) {
+    return r.status(400).json({ status: 'fail', message: 'Your new PIN must be 4 to 12 letters or numbers.' });
+  }
+  if (b.method === 'email' ? b.code !== '424242' : b.currentPin !== '1234') {
+    return b.method === 'email'
+      ? r.status(400).json({ status: 'fail', message: 'That code is not right. Check the email and try again.' })
+      : r.status(403).json({ status: 'fail', code: 'PIN_WRONG', message: 'That is not your current PIN.' });
+  }
+  r.json({ status: 'success', token: 'stub-token', data: { worker: WORKER } });
+});
+app.post('/api/worker/me/pin/forgot', (q, r) => r.status(201).json({ status: 'success', data: { conversation: {
+  id: 'pinreset1', topic: 'account', context: null, status: 'open', with: 'waiting', unread: 1,
+  lastPreview: 'A person at EBUTECH will check it is you.', lastMessageAt: new Date().toISOString() } } }));
+
 app.all('/__reset', (q, r) => {
   AVAILABLE = true; AVAIL_AT = null;
   SENT_POSITION = false;

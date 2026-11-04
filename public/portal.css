@@ -5647,11 +5647,58 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wc-me-m { margin-top: 3px; font-size: 13px; color: var(--n300); }
 
 [data-portal="worker"] .wc .duty.wh-duty { margin-top: 0; }
-[data-portal="worker"] .wc-foot { padding: 30px var(--sp-wrap-x) 0; text-align: center; }
-[data-portal="worker"] .wc-foot .btn-danger { border-radius: var(--radius-pill); min-height: 52px; }
-[data-portal="worker"] .wc-foot .btn-danger svg { width: 18px; height: 18px; }
-[data-portal="worker"] .wc-foot-h { margin: 12px 0 0; font-size: 12px; color: var(--n200); }
-[data-portal="worker"] .wc-safety { margin: 14px 8px 0; font-size: 11.5px; line-height: 1.5; color: var(--n200); }
+[data-portal="worker"] .wc-air { height: 18px; }
+
+/* Sign out: a red row on its own at the foot, the way every phone's settings
+   end (the app's settings.tsx `out`). */
+[data-portal="worker"] .wc-out-wrap { padding: 30px var(--sp-wrap-x) 0; }
+[data-portal="worker"] .wc-out {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px;
+  font: inherit; font-size: 16px; font-weight: 700; color: var(--danger); cursor: pointer;
+  background: var(--s-raised); border: 1px solid var(--e-line);
+  border-radius: var(--radius-xl); box-shadow: var(--lift-raised);
+}
+[data-portal="worker"] .wc-out:active { transform: scale(0.98); }
+
+/* The profile's back and gear, floating over the cover (the app's GlassIcon). */
+[data-portal="worker"] .wp-top {
+  /* Sticky with no height: it stays in the page's own column and stays put
+     while the record scrolls under it, the way the app's floating icons do. */
+  position: sticky; z-index: 3; height: 0; overflow: visible;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  display: flex; align-items: flex-start; justify-content: space-between; padding: 0 14px; pointer-events: none;
+}
+[data-portal="worker"] .wp-glass { pointer-events: auto; background: var(--s-floating, var(--surface)); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+[data-portal="worker"] .wp-fix {
+  display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 0 calc(var(--sp-wrap-x) - 6px); padding: 0 10px;
+  font: inherit; font-size: 12.5px; color: var(--n200); text-decoration: none;
+  background: none; border: 0; border-radius: var(--radius-pill); cursor: pointer;
+}
+[data-portal="worker"] .wp-fix b { color: var(--gold); font-weight: 700; }
+
+/* Change PIN (#/change-pin), the app's change-pin.tsx. */
+[data-portal="worker"] .cp-seg { padding: 6px var(--sp-wrap-x) 0; }
+[data-portal="worker"] .cp-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+[data-portal="worker"] .cp-in { width: 100%; min-height: 50px; font-size: 16px; }
+[data-portal="worker"] .cp-code:not(:placeholder-shown) { letter-spacing: 6px; font-size: 18px; font-weight: 700; }
+[data-portal="worker"] .cp-lead { margin: 0; font-size: 14px; color: var(--n500); line-height: 1.45; }
+[data-portal="worker"] .cp-send { align-self: stretch; }
+[data-portal="worker"] .cp-actions { padding: 26px var(--sp-wrap-x) 0; display: flex; flex-direction: column; gap: 12px; }
+[data-portal="worker"] .cp-actions .btn { width: 100%; min-height: 52px; border-radius: var(--radius-pill); }
+[data-portal="worker"] .cp-err { margin: 0; text-align: center; font-size: 13px; color: var(--danger); }
+[data-portal="worker"] .cp-forgot {
+  align-self: center; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 700;
+  color: var(--gold); background: none; border: 0; border-radius: var(--radius-pill); cursor: pointer;
+}
+[data-portal="worker"] .cp-done { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18vh 28px 0; }
+[data-portal="worker"] .cp-disc {
+  display: inline-flex; align-items: center; justify-content: center; width: 76px; height: 76px;
+  border-radius: var(--radius-pill); background: var(--gold-fill); color: var(--on-gold);
+}
+[data-portal="worker"] .cp-disc svg { width: 34px; height: 34px; }
+[data-portal="worker"] .cp-done-t { margin: 18px 0 0; font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+[data-portal="worker"] .cp-done-s { margin: 6px 0 26px; font-size: 14px; color: var(--n300); }
+[data-portal="worker"] .cp-done .btn { width: 100%; max-width: 420px; min-height: 52px; border-radius: var(--radius-pill); }
 [data-portal="worker"] .wc > :last-child { margin-bottom: 60px; }
 
 /* Earnings, the app's: what is owed as Home's card with the figure as the

@@ -2391,6 +2391,16 @@ on the POST, because a worker addresses a booking by job id and a client by
 tracking code. Full contract in `docs/BACKEND-REQUESTS.md` NEW-33, including why
 an empty body is a 400 rather than "mark everything".
 
+**A worker changes their own PIN in the panel** (`/api/worker/me/pin*`, all
+behind the session): `GET /me/pin` says how they can prove it is them
+(`{ email: masked, canUseEmail }`); `POST /me/pin/code` emails a 6-digit code
+(10 minutes, 5 tries, a minute between codes, 5 an hour); `POST /me/pin` with
+`{ method: 'pin'|'email', currentPin | code, newPin, confirmPin }` changes it
+(the current PIN shares the sign-in lockout; every other device is signed out
+and the answer carries the new session); `POST /me/pin/forgot` opens a Support
+conversation already handed to a person (reason `pin_reset`), who checks it is
+them and uses **Send login** in the admin. Contract in `docs/BACKEND-REQUESTS.md`.
+
 
 #### EBUPAY
 

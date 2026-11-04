@@ -103,6 +103,21 @@ router.post('/me/photo', protectWorker, uploadWorkerAvatar, authController.updat
 router.patch('/me/notifications', protectWorker, authController.updateNotificationPrefs);
 // The worker's own "can I take a job today". Only the worker sets it.
 router.patch('/me/availability', protectWorker, authController.updateAvailability);
+// Change the PIN from inside the panel (current PIN or an email code), or ask
+// a person at EBUTECH to reset a forgotten one. See workerAuthController.
+const pinChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  // Behind protectWorker, so the signed-in worker is the key.
+  keyGenerator: (req) => (req.worker ? `w:${req.worker._id}` : `ip:${req.ip}`),
+  message: { status: 'fail', message: 'Too many attempts. Please try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+router.get('/me/pin', protectWorker, authController.pinOptions);
+router.post('/me/pin/code', protectWorker, pinChangeLimiter, authController.sendPinCode);
+router.post('/me/pin', protectWorker, pinChangeLimiter, authController.changePin);
+router.post('/me/pin/forgot', protectWorker, pinChangeLimiter, authController.forgotPin);
 router.post('/auth/logout', protectWorker, authController.logout);
 
 // ── Jobs (assigned to the logged-in worker) ──────────────────────────────────

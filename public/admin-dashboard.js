@@ -4431,6 +4431,7 @@ const SUP_VIEWS = [
 const SUP_REASON = {
   safety: 'Safety', fraud: 'Possible fraud', refund: 'Refund', payment_problem: 'Payment problem',
   complaint: 'Complaint', account_access: 'Account access', asked_for_person: 'Asked for a person',
+  pin_reset: 'Forgotten PIN: check it is them, then Send login',
   no_answer: 'No answer found', long_conversation: 'Long conversation', needs_check: 'Needs a check', other: 'Needs a person',
 };
 const SUP_TOPIC = { booking: 'Booking', payment: 'Payment', shop: 'Shop order', account: 'Account', safety: 'Safety', jobs: 'Jobs', earnings: 'Earnings', other: 'General' };

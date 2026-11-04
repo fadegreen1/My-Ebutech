@@ -1812,6 +1812,54 @@ const sendWorkerEmailVerification = async ({ name, email, code, minutes = 15 }) 
 };
 
 /* ══════════════════════════════════════════════════════════════════════
+   WORKER: change PIN. The code that proves the mailbox, and the notice
+   afterwards, so a change the worker did not make is seen at once.
+   ══════════════════════════════════════════════════════════════════════ */
+const sendWorkerPinChangeCode = async ({ name, email, code, minutes = 10 }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Security</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Your code to change your PIN</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name || 'there'}, enter this code in EBUTECH to set a new PIN. It expires in ${minutes} minutes.
+    </p>
+    <div style="background:${COLOR.goldBg};border-radius:12px;padding:22px 20px;margin:0 0 18px;text-align:center;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:700;color:${COLOR.textSoft};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Code</p>
+      <p style="margin:0;font-size:34px;font-weight:800;color:${COLOR.text};letter-spacing:8px;font-family:${FONT_STACK};">${code}</p>
+    </div>
+    <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      If you did not ask to change your PIN, ignore this email and tell EBUTECH Support. Never share this code with anyone, including anyone claiming to be from EBUTECH.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: `${code} is your code to change your EBUTECH PIN`,
+    html: emailShell({ preheader: `Your code is ${code}`, bodyHtml }),
+    text: `Hello ${name || 'there'},\n\nYour code to change your EBUTECH PIN is ${code}. It expires in ${minutes} minutes.\n\nIf you did not ask for this, ignore this email and tell EBUTECH Support. Never share this code with anyone.`,
+  });
+  logger.info('Worker PIN change code sent');
+};
+
+const sendWorkerPinChangedNotice = async ({ name, email }) => {
+  const bodyHtml = `
+    <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:${COLOR.gold};text-transform:uppercase;letter-spacing:0.6px;font-family:${FONT_STACK};">Security</p>
+    <h1 style="margin:0 0 16px;font-size:23px;font-weight:700;color:${COLOR.text};letter-spacing:-0.3px;font-family:${FONT_STACK};">Your PIN was changed</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      Hello ${name || 'there'}, the PIN on your EBUTECH professional account was just changed. Every other device was signed out.
+    </p>
+    <p style="margin:0;font-size:13px;color:${COLOR.textSoft};line-height:1.7;font-family:${FONT_STACK};">
+      If this was not you, contact EBUTECH Support straight away so we can lock your account.
+    </p>`;
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: email,
+    subject: 'Your EBUTECH PIN was changed',
+    html: emailShell({ preheader: 'Your PIN was just changed', bodyHtml }),
+    text: `Hello ${name || 'there'},\n\nThe PIN on your EBUTECH professional account was just changed, and every other device was signed out.\n\nIf this was not you, contact EBUTECH Support straight away.`,
+  });
+  logger.info('Worker PIN changed notice sent');
+};
+
+/* ══════════════════════════════════════════════════════════════════════
    CLIENT — password reset code (email sign-in)
    ══════════════════════════════════════════════════════════════════════ */
 const sendClientPasswordResetCode = async ({ name, email, code, minutes = 15 }) => {
@@ -1928,6 +1976,8 @@ const sendClientEmailVerification = async ({ name, email, code, link, minutes = 
 
 module.exports = {
   sendWorkerEmailVerification,
+  sendWorkerPinChangeCode,
+  sendWorkerPinChangedNotice,
   sendClientEmailVerification,
   sendClientPasswordResetCode,
   sendClientWalletPinResetEmail,

@@ -173,6 +173,15 @@ const workerSchema = new mongoose.Schema(
     emailOtpSentAt: { type: Date, select: false },
     emailOtpSendCount: { type: Number, default: 0, select: false },
 
+    /* Changing the PIN from inside the panel, proved by a code sent to the
+       email on file. Kept apart from the email-gate code above: that one only
+       unlocks a section of the app, and must never be accepted as this. */
+    pinOtpHash: { type: String, select: false },
+    pinOtpExpires: { type: Date, select: false },
+    pinOtpAttempts: { type: Number, default: 0, select: false },
+    pinOtpSentAt: { type: Date, select: false },
+    pinOtpSendCount: { type: Number, default: 0, select: false },
+
     // ── Reputation (drives smart ranking + payout later) ────────────────────
     rating: {
       avg: { type: Number, default: 0, min: 0, max: 5 },

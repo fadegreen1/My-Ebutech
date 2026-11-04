@@ -29,7 +29,7 @@ const expect = (got, want, what) => {
 
   await p.click('[data-go="settings"]'); await at();
   await p.click('.wc-me'); await at();
-  await p.click('.wp [data-go="settings"]');
+  await p.click('.wp-top [data-go="settings"]');  // the gear, top right
   expect(await at(), '#/settings', 'Settings, profile, then Settings again returns to the Settings behind');
   await p.click('[data-action="back"]');
   expect(await at(), '#/home', 'and back from it is Home, not the profile');

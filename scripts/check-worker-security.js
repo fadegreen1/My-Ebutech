@@ -186,6 +186,73 @@ const errStatus = (r) => (r.err ? (r.err.statusCode || 500) : r.res.statusCode);
     check(wins === 1, 'I have arrived sent twice at once mints one code', `two simultaneous arrivals: ${wins} succeeded`);
   }
 
+  // 9. Change PIN with the current PIN: shares the lockout, rotates the session
+  {
+    let pinSet = null;
+    const w = {
+      _id: WID, workerNumber: 'EBW-DDDD4444', fullName: 'Pin Worker', email: null, pinAttempts: 0, pinLockedUntil: null,
+      correctPin: async (p) => p === 'old123', setPin: async (p) => { pinSet = p; }, save: async () => {},
+    };
+    Worker.findById = () => ({ select: async () => w });
+    const req = (body) => ({ body, worker: { _id: WID }, headers: {} });
+    const obj = await run(auth.changePin, req({ method: 'pin', currentPin: 'old123', newPin: { $ne: '' } }));
+    check(errStatus(obj) === 400 && pinSet === null, 'a new PIN that is not text is refused', `an object new PIN got ${errStatus(obj)}`);
+    for (let i = 0; i < 5; i += 1) await run(auth.changePin, req({ method: 'pin', currentPin: 'nope', newPin: 'new4567' }));
+    check(w.pinAttempts === 5, 'five wrong current PINs count against the sign-in lockout', `change PIN counted ${w.pinAttempts} of 5`);
+    const locked = await run(auth.changePin, req({ method: 'pin', currentPin: 'old123', newPin: 'new4567' }));
+    check(locked.res.statusCode === 429 && locked.res.body.code === 'PIN_LOCKED' && pinSet === null,
+      'and a locked account cannot change its PIN, even with the right one', `locked change answered ${locked.res.statusCode}`);
+    w.pinAttempts = 0; w.pinLockedUntil = null; auth.pinGuard.clearFailures('EBW-DDDD4444', w);
+    const good = await run(auth.changePin, req({ method: 'pin', currentPin: 'old123', newPin: 'new4567', confirmPin: 'new4567' }));
+    const tok = good.res.body && good.res.body.token;
+    check(good.res.statusCode === 200 && pinSet === 'new4567' && !!(tok && jwt.decode(tok).jti),
+      'the right current PIN changes it and hands back a new session', `a good change answered ${good.res.statusCode}, pin ${pinSet}`);
+    Worker.findById = async () => liveWorker;
+  }
+
+  // 10. Change PIN by email code: fifty at once get five looks
+  {
+    const { hashToken } = require('../utils/workerCredentials');
+    let attempts = 0;
+    let pinSet = null;
+    const w = {
+      _id: WID, workerNumber: 'EBW-EEEE5555', fullName: 'Code Worker', email: 'w@example.com',
+      pinOtpHash: hashToken('424242'), pinOtpExpires: new Date(Date.now() + 600000), pinOtpAttempts: 0,
+      setPin: async (p) => { pinSet = p; }, save: async () => {}, correctPin: async () => false,
+    };
+    Worker.findById = () => ({ select: async () => w });
+    Worker.updateOne = async (q) => {
+      if (q.$or) { if (attempts < 5) { attempts += 1; return { modifiedCount: 1 }; } return { modifiedCount: 0 }; }
+      return { modifiedCount: 0 };
+    };
+    const out = await Promise.all(Array.from({ length: 50 }, (_, i) => run(auth.changePin, {
+      body: { method: 'email', code: String(100000 + i), newPin: 'abc1234' }, worker: { _id: WID }, headers: {},
+    })));
+    const looked = out.filter((r) => errStatus(r) === 400).length;
+    check(looked <= 5 && pinSet === null, `fifty email codes at once: ${looked} looked at, none changed the PIN`,
+      `fifty simultaneous codes got ${looked} looks`);
+    Worker.findById = async () => liveWorker;
+  }
+
+  // 11. Forgotten PIN goes to a person, once
+  {
+    const SupportConversation = require('../models/SupportConversation');
+    const svc = require('../utils/supportService');
+    const made = [];
+    let handed = null;
+    SupportConversation.findOne = () => ({ lean: async () => (made.length ? { ...made[0], status: 'open' } : null) });
+    SupportConversation.create = async (d) => { const c = { _id: 'c1', ...d }; made.push(c); return { toObject: () => c }; };
+    svc.audit = () => {};
+    svc.addCustomerMessage = async () => ({ message: {}, conversation: made[0] });
+    svc.handToPerson = async (id, o) => { handed = o; return { ...made[0], handler: 'queue' }; };
+    const req = () => ({ body: {}, worker: { _id: WID, fullName: 'F W', workerNumber: 'EBW-X' }, headers: {} });
+    const a = await run(auth.forgotPin, req());
+    const b = await run(auth.forgotPin, req());
+    check(a.res.statusCode === 201 && handed && handed.reason === 'pin_reset' && a.res.body.data.conversation.with === 'waiting',
+      'Forgot PIN hands the request to a person', `forgot answered ${a.res.statusCode}, handoff ${JSON.stringify(handed)}`);
+    check(made.length === 1 && b.res.statusCode === 201, 'and asking twice opens the same request', `asking twice made ${made.length} requests`);
+  }
+
   console.log(failures ? `\n${failures} loophole(s) open.` : '\nEvery loophole the audit found stays closed.');
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

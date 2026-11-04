@@ -133,6 +133,11 @@
       account: 'off',
       chat: 'off',
       settings: 'off',
+      // Settings' own pages, one tap in (the owner's second pass).
+      'notification-settings': 'off',
+      security: 'off',
+      'change-pin': 'off',
+      legal: 'off',
       payout: 'off',
       id: 'off',
       // Asking the client for money, and adjusting the price: pushed in the app.

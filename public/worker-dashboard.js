@@ -337,6 +337,89 @@
      "ask, clear the session, send them to the login page" is how one of them
      ends up forgetting the last step, and the last step is the one that
      matters. */
+  /* ── Change PIN: the requests (views are viewChangePin / viewSecurity) ── */
+  function loadPinOpts() {
+    return api('/api/worker/me/pin').then(function (d) {
+      state.pinOpts = (d && d.data) || { email: null, canUseEmail: false };
+    }, function () { state.pinOpts = { email: null, canUseEmail: false }; });
+  }
+  var pinTimer = null;
+  function sendPinCode() {
+    var f = pinState();
+    if (f.sending || f.wait > 0) return;
+    f.sending = true; f.error = null; render();
+    api('/api/worker/me/pin/code', 'POST').then(function (d) {
+      f.sending = false;
+      f.sentTo = (d && d.data && d.data.email) || (state.pinOpts && state.pinOpts.email) || 'your email';
+      f.wait = 60;
+      clearInterval(pinTimer);
+      /* The countdown updates the button in place, not by re-rendering the
+         page every second under somebody typing a code. */
+      pinTimer = setInterval(function () {
+        f.wait = Math.max(0, f.wait - 1);
+        var b = viewEl.querySelector('[data-pin-send]');
+        if (b) { b.textContent = f.wait ? 'Send again in ' + f.wait + 's' : 'Send again'; b.disabled = f.wait > 0; }
+        if (!f.wait) clearInterval(pinTimer);
+      }, 1000);
+      render();
+    }, function (err) {
+      f.sending = false; f.error = err.message || 'Could not send a code. Try again.'; render();
+    });
+  }
+  function pinErr(m) { pinState().error = m; render(); }
+  function submitPinChange(btn) {
+    var f = pinState();
+    var val = function (n) {
+      var el = viewEl.querySelector('[data-pinf="' + n + '"]');
+      return el ? String(el.value || '').trim() : '';
+    };
+    var next = val('next');
+    var again = val('confirm');
+    var body = { method: f.method, newPin: next, confirmPin: again };
+    if (f.method === 'pin') {
+      body.currentPin = val('current');
+      if (!body.currentPin) return pinErr('Enter your current PIN.');
+    } else {
+      body.code = val('code');
+      if (!/^\d{6}$/.test(body.code)) return pinErr(f.sentTo ? 'Enter the 6-digit code we emailed you.' : 'Send yourself a code first.');
+    }
+    if (!PIN_RE_WEB.test(next)) return pinErr('Your new PIN must be 4 to 12 numbers.');
+    if (next !== again) return pinErr('The two new PINs do not match.');
+    f.error = null;
+    P.btnState(btn, 'working');
+    api('/api/worker/me/pin', 'POST', body).then(function (d) {
+      /* THE NEW SESSION. Every older token, this browser's included, is now
+         refused; without storing this one the next request signs them out. */
+      if (d && d.token) {
+        token = d.token;
+        try { localStorage.setItem(TOKEN_KEY, d.token); } catch (e) { /* private mode */ }
+      }
+      clearInterval(pinTimer);
+      f.done = true;
+      render();
+      loadWorker().then(render, function () {});
+    }, function (err) {
+      P.btnState(btn, 'idle');
+      pinErr(err.message || 'Could not change your PIN. Try again.');
+    });
+  }
+  /* FORGOT: no WhatsApp. The request goes to a PERSON at EBUTECH through
+     Support (the server opens it already handed to the team, reason
+     pin_reset), and the worker lands in that conversation. */
+  function askPinReset() {
+    sheet({
+      title: 'Forgot your PIN?',
+      text: 'A person at EBUTECH will check it is you, then send a link to set a new PIN to your email.',
+      confirm: 'Ask EBUTECH',
+    }).then(function (ok) {
+      if (ok === null) return;
+      api('/api/worker/me/pin/forgot', 'POST').then(function (d) {
+        var c = d && d.data && d.data.conversation;
+        if (c && c.id) go('support-chat', String(c.id));
+      }, function (err) { toast(err.message || 'Could not send that. Try again.', 'error'); });
+    });
+  }
+
   function confirmSignOut() {
     return sheet({
       title: 'Sign out?',
@@ -2076,7 +2159,15 @@
        the figures. The seal here is EBUTECH's vetting, the whole proposition,
        and tapping it says so. The worker's ID CARD photo stays square: there
        it is the photograph on a credential rather than a portrait of you. */
-    var h = P.profileHero({
+    /* The way out and the way to Settings, floating over the cover the way
+       the app draws them: back on the left, the gear on the right. The shell
+       has no top bar here (portal-chrome.js marks profile `off`), so without
+       these the page was a dead end. */
+    var h = '<div class="wp-top">' +
+      '<button class="icon-btn wp-glass" data-action="back" data-fallback="home" aria-label="Back">' + icon('i-back') + '</button>' +
+      '<button class="icon-btn wp-glass" data-go="settings" aria-label="Settings">' + icon('i-gear') + '</button>' +
+    '</div>';
+    h += P.profileHero({
       name: w.fullName || 'Professional',
       sub: [w.profession || 'Professional', w.state].filter(Boolean).join(' \u00b7 '),
       credential: w.workerNumber || '',
@@ -2120,17 +2211,24 @@
        changed by EBUTECH. A row that looks tappable and is not is a worse
        answer than a row that plainly states a fact. The email's own status:
        the worker proved this inbox to open the worker side. */
-    blocks.push(wcSection('Your details', wcCard([
-      wcFact('i-id', 'Worker Number', w.workerNumber || ''),
+    /* THE OWNER'S SECOND PASS, as the app's profile.tsx: the record and
+       nothing else. Settings is the GEAR at the top right (above), not a row
+       here; the ID a worker opens at a client's door comes first; the Worker
+       Number is not repeated (it is under the name, in gold). */
+    blocks.push(wcSection('', wcCard([
+      wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', tone: 'accent', attrs: 'data-go="id"' }),
+    ])));
+
+    var cfg = state.config || {};
+    var wa = (cfg.support || {}).whatsapp;
+    var ask = (cfg.features || {}).support === false && wa
+      ? '<a class="wp-fix" href="' + esc(wa) + '" target="_blank" rel="noopener noreferrer">'
+      : '<button class="wp-fix" data-go="support">';
+    blocks.push(wcSection('Details', wcCard([
       w.email ? wcFact('i-mail', 'Email', w.email, w.emailVerified ? 'Verified' : '') : '',
       w.phone ? wcFact('i-phone', 'Phone', w.phone) : '',
       w.state ? wcFact('i-pin', 'Area', w.state) : '',
-    ]) + '<p class="wp-note">EBUTECH keeps these. Message support if any of them is wrong.</p>'));
-
-    blocks.push(wcSection('More', wcCard([
-      wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', hint: 'The code your client checks at the door', tone: 'accent', attrs: 'data-go="id"' }),
-      wcRow({ ic: 'i-gear', label: 'Settings', hint: 'Availability, payouts, alerts', attrs: 'data-go="settings"' }),
-    ])));
+    ]) + ask + 'Something wrong? <b>Ask EBUTECH Support</b>' + (ask.charAt(1) === 'a' ? '</a>' : '</button>')));
 
     var settle = !state.profileSettled;
     state.profileSettled = true;
@@ -2139,44 +2237,61 @@
     return h;
   }
 
-  /* ── SETTINGS: the part that changes things ────────────────────────────
-     The worker never had one. The account view carried five headings of which
-     exactly one row was a setting. This is only what a worker genuinely
-     controls: whether they can be given work today, where their money lands,
-     what EBUTECH may interrupt them about, and the terms they work under.
+  /* ── SETTINGS: a short list of places ──────────────────────────────────
+     THE OWNER'S SECOND PASS, as the app's settings.tsx: "arrange it the way
+     modern apps do". The top level is a short list of PLACES, the way Apple's
+     Settings and X's "Settings and privacy" are, and the detail lives one tap
+     in:
 
-     WHAT IS DELIBERATELY NOT HERE: name, trade, state, phone, email. EBUTECH
-     holds those and changes them, so they are facts on the profile. */
+       the face        opens the profile (the record)
+       Account         Payout account, My EBUTECH ID
+       Preferences     Notifications (#/notification-settings), PIN and security (#/security)
+       Help            EBUTECH Support, Terms and policies (#/legal)
+       Sign out        a red row at the foot
+
+     WHAT LEFT: Available to work (Home's control), Earnings (a tab), the
+     three switches (Notifications), WhatsApp (a PIN is changed here now, and
+     help is EBUTECH Support), and the paragraph at the foot. A row says its
+     name and, where there is one, its state on the right. */
+  function wcTop(title, fallback) {
+    /* THE ONLY WAY OUT on a screen with no shell (P.chrome marks these `off`,
+       portal-chrome.js). A screen that hides the navigation and does not
+       replace it is a trap. */
+    return '<div class="jdet-top wc-top">' +
+      '<button class="icon-btn" data-action="back" data-fallback="' + esc(fallback) + '" aria-label="Back">' +
+        icon('i-back') + '</button>' +
+      '<h1 class="wc-title">' + esc(title) + '</h1>' +
+    '</div>';
+  }
+
+  /** "All on", "2 of 3 on", "Off": the Notifications row at a glance. */
+  function prefsSummary(prefs) {
+    var keys = ['newJobs', 'payouts', 'messages'];
+    var on = keys.filter(function (k) { return (prefs || {})[k] !== false; }).length;
+    return on === keys.length ? 'All on' : on === 0 ? 'Off' : on + ' of ' + keys.length + ' on';
+  }
+
+  /** Help: EBUTECH Support, or WhatsApp when the server has Support off. */
+  function helpRow(label, ic) {
+    var cfg = state.config || {};
+    var feats = cfg.features || {};
+    var wa = (cfg.support || {}).whatsapp;
+    return feats.support === false && wa
+      ? wcRow({ ic: ic || 'i-help', label: label, href: wa })
+      : wcRow({ ic: ic || 'i-help', label: label, attrs: 'data-go="support"' });
+  }
+
+  function settleOnce(key) {
+    var settle = !state[key];
+    state[key] = true;
+    return settle ? ' lq-pour' : '';
+  }
+
   function viewSettings() {
     var w = state.worker || {};
-    var cfg = state.config || {};
-    var support = cfg.support || {};
-    var legal = cfg.legal || [];
-    var feats = cfg.features || {};
-    var pick = function (key) {
-      return legal.filter(function (d) { return d.key === key; })[0];
-    };
-    var agreement = pick('worker_agreement');
-    var terms = pick('terms');
-    var privacy = pick('privacy');
     var py = state.payout;
-    var prefs = w.notificationPrefs || {};
-
-    /* THE ONLY WAY OUT, and it has to be here because the shell is gone: the
-       body carries `bare` on this screen, so there is no top bar and no tab
-       bar (see render, and portal.css). A screen that hides the navigation and
-       does not replace it is a trap. */
-    var h = '<div class="jdet-top wc-top">' +
-      '<button class="icon-btn" data-action="back" data-fallback="home" aria-label="Back">' +
-        icon('i-back') + '</button>' +
-      '<h1 class="wc-title">Settings</h1>' +
-    '</div>';
-
     var blocks = [];
 
-    /* WHO YOU ARE, the way every phone's settings begin: the face and the
-       name, and a tap opens the record. A credential does not break, so the
-       Worker Number is one unwrappable run. */
     blocks.push('<button class="wc-me" data-go="profile" aria-label="' + esc((w.fullName || 'Your profile') + '. Open your profile') + '">' +
       '<span class="wc-face">' + avatarHtml(w.photoThumbUrl || w.photoUrl, w.fullName, 'wc-av') + '</span>' +
       '<span class="wc-me-b">' +
@@ -2187,68 +2302,138 @@
       '<span class="wc-go">' + icon('i-arrow') + '</span>' +
     '</button>');
 
-    /* THE SAME CONTROL AS HOME, on purpose: the one setting a worker changes
-       daily. Both write through the same endpoint and read the same field. */
-    blocks.push(wcSection('Work', dutyToggle(true)));
-
-    /* NO APPEARANCE: the worker portal is dark only (worker-dashboard.html). */
-
-    blocks.push(wcSection('Money', wcCard([
+    blocks.push(wcSection('Account', wcCard([
       wcRow({ ic: 'i-card', label: 'Payout account',
-        hint: py ? '' : 'The bank account EBUTECH pays into',
         value: py ? (py.isSetUp && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : 'Not set up') : '',
         attrs: 'data-go="payout"' }),
-      wcRow({ ic: 'i-trend', label: 'Earnings and payouts',
-        hint: 'What you have earned and been paid', attrs: 'data-go="earnings"' }),
+      wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', attrs: 'data-go="id"' }),
     ])));
 
-    /* The switches are enforced server-side at send time, so turning one off
-       really does stop the push. Same three the app shows. */
-    blocks.push(wcSection('Notifications', wcCard([
-      wcSwitch('newJobs', 'i-jobs', 'New job assignments', 'When EBUTECH assigns you a job', prefs.newJobs !== false),
-      wcSwitch('payouts', 'i-wallet', 'Payouts', 'When a payout is processing and when it is paid', prefs.payouts !== false),
-      wcSwitch('messages', 'i-chat', 'Messages', 'When a client writes to you about a job', prefs.messages !== false),
+    blocks.push(wcSection('Preferences', wcCard([
+      wcRow({ ic: 'i-bell', label: 'Notifications', value: prefsSummary(w.notificationPrefs), attrs: 'data-go="notification-settings"' }),
+      wcRow({ ic: 'i-lock', label: 'PIN and security', attrs: 'data-go="security"' }),
     ])));
 
-    /* THE PIN CANNOT BE CHANGED HERE, and saying so is the point of this row.
-       A worker's PIN is set from a one-time link EBUTECH sends and there is no
-       change-PIN endpoint, so the row opens the shortest route to a person. */
-    blocks.push(wcSection('Security', wcCard([
-      support.whatsapp
-        ? wcRow({ ic: 'i-lock', label: 'Your PIN', hint: 'Changed by EBUTECH. Message support to reset it', href: support.whatsapp })
-        : wcRow({ ic: 'i-lock', label: 'Your PIN', hint: 'Changed by EBUTECH. Message support to reset it', attrs: 'data-go="support"' }),
-      wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', hint: 'The code your client checks at the door', attrs: 'data-go="id"' }),
+    blocks.push(wcSection('Help', wcCard([
+      helpRow('EBUTECH Support'),
+      wcRow({ ic: 'i-doc', label: 'Terms and policies', attrs: 'data-go="legal"' }),
     ])));
 
-    var help = [];
-    if (feats.support !== false) {
-      help.push(wcRow({ ic: 'i-help', label: 'EBUTECH Support', hint: 'Answers, and a chat with the team', attrs: 'data-go="support"' }));
+    /* LEAVING: a red row on its own, the way every phone's settings end. The
+       question it asks says what signing back in needs. */
+    blocks.push('<div class="wc-out-wrap"><button class="wc-out" data-signout>Sign out</button></div>');
+
+    return wcTop('Settings', 'home') +
+      '<div class="wc' + settleOnce('settingsSettled') + '">' + blocks.join('') + '</div>';
+  }
+
+  /* ── NOTIFICATIONS: the three switches, on their own page ──────────────
+     The switches are enforced server-side at send time, so off really stops
+     the push. The app's notification-settings.tsx. */
+  function viewNotifSettings() {
+    var prefs = (state.worker || {}).notificationPrefs || {};
+    return wcTop('Notifications', 'settings') +
+      '<div class="wc' + settleOnce('notifSettled') + '">' +
+        wcSection('Tell me about', wcCard([
+          wcSwitch('newJobs', 'i-jobs', 'New job assignments', 'When EBUTECH assigns you a job', prefs.newJobs !== false),
+          wcSwitch('payouts', 'i-wallet', 'Payouts', 'When a payout is on its way and when it lands', prefs.payouts !== false),
+          wcSwitch('messages', 'i-chat', 'Messages', 'When a client writes to you', prefs.messages !== false),
+        ])) +
+      '</div>';
+  }
+
+  /* ── PIN AND SECURITY ──────────────────────────────────────────────────
+     A worker changes their own PIN here (#/change-pin), and a forgotten one
+     goes to a person at EBUTECH through Support ([data-pin-forgot]). No
+     WhatsApp. The safety line lives here rather than at the foot of Settings. */
+  function viewSecurity() {
+    return wcTop('PIN and security', 'settings') +
+      '<div class="wc' + settleOnce('securitySettled') + '">' +
+        wcSection('Your PIN', wcCard([
+          wcRow({ ic: 'i-lock', label: 'Change PIN', attrs: 'data-go="change-pin"' }),
+          wcRow({ ic: 'i-help', label: 'Forgot your PIN?', attrs: 'data-pin-forgot' }),
+        ]) + '<p class="wp-note">EBUTECH will never ask for your PIN.</p>') +
+        wcSection('Staying safe', wcCard([
+          wcRow({ ic: 'i-shield', label: 'Every job is paid to EBUTECH', hint: 'Never take money from a client directly' }),
+        ])) +
+      '</div>';
+  }
+
+  /* ── TERMS AND POLICIES ────────────────────────────────────────────────
+     Read once and rarely again, so one tap in, the way a phone keeps Legal
+     under About. */
+  function viewLegal() {
+    var legal = (state.config || {}).legal || [];
+    var pick = function (key) { return legal.filter(function (d) { return d.key === key; })[0]; };
+    var rows = [[pick('worker_agreement'), 'Worker Agreement', 'i-doc'],
+      [pick('terms'), 'Terms of service', 'i-doc'],
+      [pick('privacy'), 'Privacy policy', 'i-shield']]
+      .filter(function (r) { return r[0]; })
+      .map(function (r) { return wcRow({ ic: r[2], label: r[1], href: r[0].url }); });
+    return wcTop('Terms and policies', 'settings') +
+      '<div class="wc' + settleOnce('legalSettled') + '">' + wcSection('', wcCard(rows)) + '</div>';
+  }
+
+  /* ── CHANGE PIN ────────────────────────────────────────────────────────
+     The app's change-pin.tsx. Prove it is you with the PIN you have now, or
+     a code sent to your email; type the new one twice. The server signs every
+     other device out and answers with a NEW session for this one, which is
+     stored here, or the next request would sign this browser out too. */
+  var PIN_RE_WEB = /^[A-Za-z0-9]{4,12}$/;
+  function pinState() {
+    if (!state.pinForm) state.pinForm = { method: 'pin', sentTo: null, wait: 0, sending: false, error: null, done: false };
+    return state.pinForm;
+  }
+  function viewChangePin() {
+    var f = pinState();
+    var opts = state.pinOpts;
+    if (f.done) {
+      return wcTop('Change PIN', 'security') +
+        '<div class="cp-done">' +
+          '<span class="cp-disc">' + icon('i-check') + '</span>' +
+          '<h2 class="cp-done-t">PIN changed</h2>' +
+          '<p class="cp-done-s">Other devices were signed out.</p>' +
+          '<button class="btn" data-action="back" data-fallback="security">Done</button>' +
+        '</div>';
     }
-    if (support.whatsapp) {
-      help.push(wcRow({ ic: 'i-phone', label: feats.support !== false ? 'WhatsApp EBUTECH' : 'Chat with EBUTECH',
-        hint: support.phone || '', href: support.whatsapp }));
+    var canEmail = !!(opts && opts.canUseEmail);
+    var input = function (name, ph, extra) {
+      return '<input class="field cp-in" data-pinf="' + name + '" type="password" inputmode="numeric" ' +
+        'autocomplete="off" maxlength="12" placeholder="' + esc(ph) + '" aria-label="' + esc(ph) + '"' + (extra || '') + ' />';
+    };
+    var proof;
+    if (f.method === 'pin') {
+      proof = input('current', 'Current PIN', ' autocomplete="current-password"');
+    } else {
+      proof = '<p class="cp-lead">' + esc(f.sentTo ? 'Sent to ' + f.sentTo : 'We will send a code to ' + ((opts && opts.email) || 'your email')) + '</p>' +
+        (f.sentTo
+          ? '<input class="field cp-in cp-code" data-pinf="code" type="text" inputmode="numeric" autocomplete="one-time-code" ' +
+            'maxlength="6" placeholder="6-digit code" aria-label="Code from your email" />'
+          : '') +
+        '<button class="btn ' + (f.sentTo ? 'btn-quiet' : 'btn-ghost') + ' cp-send" data-pin-send' +
+          (f.sending || f.wait > 0 ? ' disabled' : '') + '>' +
+          esc(f.sending ? 'Sending' : f.sentTo ? (f.wait ? 'Send again in ' + f.wait + 's' : 'Send again') : 'Send code') +
+        '</button>';
     }
-    [[agreement, 'Worker Agreement', 'The terms you work under', 'i-doc'],
-     [terms, 'Terms of service', '', 'i-doc'],
-     [privacy, 'Privacy policy', '', 'i-shield']].forEach(function (d) {
-      if (d[0]) help.push(wcRow({ ic: d[3], label: d[1], hint: d[2], href: d[0].url }));
-    });
-    if (help.length) blocks.push(wcSection('Help and legal', wcCard(help)));
-
-    /* LEAVING is a button, not a row: the one thing here that ends something,
-       and the client's account ends the same way. */
-    blocks.push('<div class="wc-foot">' +
-      '<button class="btn btn-danger" data-signout>' + icon('i-logout') + '<span>Sign out</span></button>' +
-      '<p class="wc-foot-h">You will need your Worker Number and PIN to sign back in.</p>' +
-      '<p class="wc-safety">Never take payment from a client directly. Every job is paid to EBUTECH ' +
-        'and your earnings come to you separately. EBUTECH will never ask for your PIN.</p>' +
-    '</div>');
-
-    /* THE ARRIVAL, ONCE per visit: a pref saved or the payout landing
-       re-renders in place. */
-    var settle = !state.settingsSettled;
-    state.settingsSettled = true;
-    return h + '<div class="wc' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
+    return wcTop('Change PIN', 'security') +
+      '<div class="wc">' +
+        (canEmail
+          ? '<div class="cp-seg">' + gseg('pinMethod', [
+              { label: 'Current PIN', attrs: 'data-pin-method="pin"' },
+              { label: 'Email code', attrs: 'data-pin-method="email"' },
+            ], f.method === 'pin' ? 0 : 1) + '</div>'
+          : '') +
+        wcSection(f.method === 'pin' ? 'Your current PIN' : 'Code from your email', '<div class="wc-card cp-card">' + proof + '</div>') +
+        wcSection('New PIN', '<div class="wc-card cp-card">' +
+          input('next', 'New PIN', ' autocomplete="new-password"') +
+          input('confirm', 'Type it again', ' autocomplete="new-password"') +
+        '</div><p class="wp-note">4 to 12 numbers. Other devices will be signed out.</p>') +
+        '<div class="cp-actions">' +
+          (f.error ? '<p class="cp-err" role="alert">' + esc(f.error) + '</p>' : '') +
+          '<button class="btn" data-pin-submit>Change PIN</button>' +
+          '<button class="cp-forgot" data-pin-forgot>Forgot your PIN?</button>' +
+        '</div>' +
+      '</div>';
   }
 
   /* ── The worker panel's cards (the app's src/components/CardList.tsx) ────
@@ -2257,7 +2442,8 @@
      neutral well, the label, a hint, a value, the 60-degree arrow. Rows are
      separated by space; a press lights a rounded patch inside the card. */
   function wcSection(title, inner) {
-    return '<div>' + (title ? '<div class="sec"><span class="eyebrow">' + esc(title) + '</span></div>' : '') + inner + '</div>';
+    // No title still means air above, as the app's headless Section has.
+    return '<div>' + (title ? '<div class="sec"><span class="eyebrow">' + esc(title) + '</span></div>' : '<div class="wc-air"></div>') + inner + '</div>';
   }
 
   function wcCard(rows) {
@@ -3222,6 +3408,37 @@
      Center, a topic and a chat does not show it again. */
   var SUPPORT_HOLD_MS = 2000;
   function supportEntering() { state.support.entering = Date.now(); }
+
+  /* THE OWNER'S TWO TIERS, the app's src/components/PageCover.tsx: the
+     EBUTECH loader over a page that matters, held on every arrival.
+       2.6 s  the ID, Earnings, the payout account (who they are, their money)
+       1.2 s  a job, the profile, Change PIN
+     The page renders and loads underneath; a refresh or a poll does not
+     bring the cover back, only arriving does. */
+  var PAGE_HOLD = {
+    id: [2600, 'Opening your EBUTECH ID'],
+    earnings: [2600, 'Loading your earnings'],
+    payout: [2600, 'Opening your payout account'],
+    job: [1200, 'Opening the job'],
+    profile: [1200, 'Opening your profile'],
+    account: [1200, 'Opening your profile'],
+    'change-pin': [1200, 'Opening Change PIN'],
+  };
+  function armCover(view) {
+    var c = PAGE_HOLD[view];
+    if (!c) { state.cover = null; return; }
+    var at = Date.now();
+    state.cover = { view: view, at: at, label: c[1] };
+    setTimeout(function () {
+      if (!state.cover || state.cover.at !== at) return;
+      state.cover = null;
+      render();
+    }, c[0]);
+  }
+  function pageCoverHtml(label) {
+    return '<div class="ld-cover" role="status" aria-live="polite">' + ebuLoader(80) +
+      '<div class="pc-title">' + esc(label) + '<span class="pc-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div></div>';
+  }
   /* The EBUTECH loader, the account page's ebuLoader() (portal.css .ebu-loader). */
   var EBU_WAVE = 'M0 8 C10 2 20 2 30 8 S50 14 60 8 S80 2 90 8 S110 14 120 8 V60 H0 Z';
   function ebuLoader(size) {
@@ -3552,6 +3769,9 @@
        the old one keeps working rather than 404ing into Home. */
     profile: viewProfile, account: viewProfile,
     settings: viewSettings,
+    // Settings' own pages, one tap in (the owner's second pass).
+    'notification-settings': viewNotifSettings, security: viewSecurity,
+    'change-pin': viewChangePin, legal: viewLegal,
     id: viewId, chats: viewChats, chat: viewChat, notifications: viewNotifications,
     payout: viewPayout,
     // EBUTECH Support: the Help Center, one topic, a conversation.
@@ -3587,7 +3807,7 @@
      tab-return, and being sent back to the start of a half-typed figure is
      how a transposed digit gets billed. */
   var KEEP_INPUTS = '#chatQ, input[data-code], input[data-service], input[data-materials], '
-    + 'input[data-materials-note], input[data-equipment], input[data-equipment-note], input[data-payout-acct], input[data-payout-pin], #chatBox';
+    + 'input[data-materials-note], input[data-equipment], input[data-equipment-note], input[data-payout-acct], input[data-payout-pin], input[data-pinf], #chatBox';
   function inputKey(el) {
     if (el.hasAttribute('data-code')) return 'c:' + el.getAttribute('data-code');
     if (el.id === 'chatQ') return 'chatq';
@@ -3600,6 +3820,8 @@
     // half-typed account number or PIN is squarely in the path of it.
     if (el.hasAttribute('data-payout-acct')) return 'py-acct';
     if (el.hasAttribute('data-payout-pin')) return 'py-pin';
+    // Change PIN: the background refresh must not eat a half-typed PIN.
+    if (el.hasAttribute('data-pinf')) return 'pf:' + el.getAttribute('data-pinf');
     // The EBUCHAT composer. There is only ever one on screen, and a half-typed
     // message is exactly what the background refresh would otherwise eat.
     return 'chat';
@@ -3634,7 +3856,8 @@
   function render() {
     var fn = VIEWS[state.view] || viewHome;
     var saved = captureInputs();
-    viewEl.innerHTML = fn();
+    viewEl.innerHTML = fn() +
+      (state.cover && state.cover.view === state.view ? pageCoverHtml(state.cover.label) : '');
     restoreInputs(saved);
     slideSegs();
 
@@ -3655,7 +3878,8 @@
        opened from it is inside no tab's stack; lighting an arbitrary one
        would tell somebody they are somewhere they never went. The notification
        feed has always worked this way, for the same reason. */
-    var navView = ['notifications', 'id', 'profile', 'account', 'settings']
+    var navView = ['notifications', 'id', 'profile', 'account', 'settings',
+      'notification-settings', 'security', 'change-pin', 'legal']
       .indexOf(state.view) !== -1
       ? null
       // The payout account is reached from Earnings and from Settings; from
@@ -3824,6 +4048,9 @@
     // Home settles in again the next time it is arrived at.
     if (view !== 'home') state.homeSettled = false;
     if (view !== 'settings') state.settingsSettled = false;
+    if (view !== 'notification-settings') state.notifSettled = false;
+    if (view !== 'security') state.securitySettled = false;
+    if (view !== 'legal') state.legalSettled = false;
     if (view !== 'earnings') state.earningsSettled = false;
     if (view !== 'jobs') state.jobsSettled = false;
     if (view !== 'profile' && view !== 'account') state.profileSettled = false;
@@ -3837,6 +4064,8 @@
        would restart on every background poll — a screen that twitches every
        few seconds while somebody reads it. The flag is set here, on a real
        navigation, and render() clears it once it has played. */
+    // The EBUTECH loader on arriving at a page that matters (PAGE_HOLD).
+    if (view !== state.view || param !== state.param) armCover(view);
     state.animate = true;
     render();
     // Scroll to the top only when the worker actually moves to another view.
@@ -3871,6 +4100,11 @@
       });
     }
     if (view === 'support-topic') loadSupportArticles().then(render);
+    if (view === 'change-pin') {
+      clearInterval(pinTimer);
+      state.pinForm = null;
+      loadPinOpts().then(render);
+    }
     if (view === 'support-chat') {
       if (!state.support.meta) loadSupportMeta().then(render);
       if (param && param !== 'new') {
@@ -4350,6 +4584,14 @@
     if (e.target.closest('[data-payout-save]')) { savePayoutAccount(); return; }
 
     if (e.target.closest('[data-signout]')) { confirmSignOut(); return; }
+
+    // ── Change PIN (#/change-pin) and Forgot your PIN? ──
+    var pinM = e.target.closest('[data-pin-method]');
+    if (pinM) { pinState().method = pinM.getAttribute('data-pin-method'); pinState().error = null; render(); return; }
+    if (e.target.closest('[data-pin-send]')) { sendPinCode(); return; }
+    var pinS = e.target.closest('[data-pin-submit]');
+    if (pinS) { submitPinChange(pinS); return; }
+    if (e.target.closest('[data-pin-forgot]')) { askPinReset(); return; }
 
     if (e.target.closest('#photoBtn, #photoPrompt')) { photoInput.click(); return; }
 
@@ -4919,6 +5161,7 @@
   loadWorker()
     .then(function () {
       if (start.view === 'support') supportEntering();
+      armCover(start.view);
       state.view = start.view;
       state.param = start.param;
       render();                               // paint as soon as we know who they are

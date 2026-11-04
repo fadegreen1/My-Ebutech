@@ -632,3 +632,194 @@ exports.logout = async (req, res) => {
    a wrong one there has to count against the same lockout as signing in, or a
    stolen session could guess the PIN on that form without ever being locked. */
 exports.pinGuard = { lockedForMs, noteFailure, clearFailures };
+
+/* ══════════════════════════════════════════════════════════════════════
+   CHANGE YOUR PIN, from inside the panel
+   ══════════════════════════════════════════════════════════════════════
+   The owner's call: a worker should not have to message EBUTECH on WhatsApp
+   to change their own PIN. They prove it is them one of two ways:
+
+     * the PIN they have now (it shares the sign-in lockout, so a stolen
+       session cannot guess at it here without being locked), or
+     * a 6-digit code sent to the email EBUTECH holds for them (its own
+       fields, never the email-gate code, five tries, ten minutes).
+
+   And a worker who has forgotten it entirely asks EBUTECH Support, which
+   hands the request straight to a person (POST /me/pin/forgot): only a
+   person can check who is asking and send a new set-PIN link.
+
+   A change signs every other device out (setPin moves pinChangedAt) and
+   this response carries the new session, so the device that made the
+   change stays signed in. An email says it happened. */
+const PIN_OTP_TTL_MIN = 10;
+const PIN_OTP_MAX_ATTEMPTS = 5;
+const PIN_OTP_COOLDOWN_MS = 60 * 1000;
+const PIN_OTP_MAX_PER_HOUR = 5;
+
+/** "f•••••@gmail.com": enough for the worker to know which inbox, no more. */
+function maskEmail(email) {
+  const e = String(email || '');
+  const at = e.indexOf('@');
+  if (at < 1) return null;
+  return `${e[0]}${'•'.repeat(Math.min(6, Math.max(3, at - 1)))}${e.slice(at)}`;
+}
+
+/** GET /api/worker/me/pin  How this worker can prove it is them. */
+exports.pinOptions = async (req, res) => {
+  const email = req.worker && req.worker.email;
+  res.status(200).json({
+    status: 'success',
+    data: { email: email ? maskEmail(email) : null, canUseEmail: !!email && emailEnabled() },
+  });
+};
+
+/** POST /api/worker/me/pin/code  Send the 6-digit code to the email on file. */
+exports.sendPinCode = async (req, res, next) => {
+  try {
+    const worker = await Worker.findById(req.worker._id)
+      .select('+pinOtpHash +pinOtpExpires +pinOtpAttempts +pinOtpSentAt +pinOtpSendCount');
+    if (!worker || !worker.email) {
+      return next(new AppError('There is no email on your account. Use your current PIN, or ask EBUTECH Support.', 409));
+    }
+    if (!emailEnabled()) {
+      return next(new AppError('Email codes are not available right now. Use your current PIN, or ask EBUTECH Support.', 503));
+    }
+    const now = Date.now();
+    const last = worker.pinOtpSentAt ? worker.pinOtpSentAt.getTime() : 0;
+    if (now - last < PIN_OTP_COOLDOWN_MS) {
+      return next(new AppError('Please wait a moment before asking for another code.', 429));
+    }
+    const inHour = now - last < 60 * 60 * 1000;
+    if (inHour && (worker.pinOtpSendCount || 0) >= PIN_OTP_MAX_PER_HOUR) {
+      return next(new AppError('Too many codes asked for. Please try again later.', 429));
+    }
+    const code = String(crypto.randomInt(100000, 1000000));
+    worker.pinOtpHash = hashToken(code);
+    worker.pinOtpExpires = new Date(now + PIN_OTP_TTL_MIN * 60 * 1000);
+    worker.pinOtpAttempts = 0;
+    worker.pinOtpSentAt = new Date(now);
+    worker.pinOtpSendCount = inHour ? (worker.pinOtpSendCount || 0) + 1 : 1;
+    await worker.save({ validateBeforeSave: false });
+
+    require('../utils/email').sendWorkerPinChangeCode({
+      name: worker.fullName, email: worker.email, code, minutes: PIN_OTP_TTL_MIN,
+    }).catch((e) => logger.error(`Worker PIN code email failed: ${e.message}`));
+
+    res.status(202).json({
+      status: 'success',
+      message: 'We sent a code to your email.',
+      data: { email: maskEmail(worker.email), expiresInMinutes: PIN_OTP_TTL_MIN },
+    });
+  } catch (err) { next(err); }
+};
+
+/** POST /api/worker/me/pin  { method: 'pin'|'email', currentPin | code, newPin, confirmPin } */
+exports.changePin = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const method = b.method === 'email' ? 'email' : 'pin';
+    const newPin = b.newPin;
+    if (typeof newPin !== 'string' || !PIN_RE.test(newPin)) {
+      return next(new AppError('Your new PIN must be 4 to 12 letters or numbers.', 400));
+    }
+    if (b.confirmPin !== undefined && b.confirmPin !== newPin) {
+      return next(new AppError('The two new PINs do not match.', 400));
+    }
+
+    const worker = await Worker.findById(req.worker._id)
+      .select('+pinHash +pinAttempts +pinLockedUntil +pinOtpHash +pinOtpExpires +pinOtpAttempts');
+    if (!worker) return next(new AppError('This worker account is no longer active.', 401));
+    const key = String(worker.workerNumber || '').toUpperCase();
+
+    if (method === 'pin') {
+      const current = b.currentPin;
+      if (typeof current !== 'string' || !current) {
+        return next(new AppError('Enter your current PIN.', 400));
+      }
+      const lockedMs = lockedForMs(key, worker);
+      if (lockedMs > 0) {
+        return res.status(429).json({
+          status: 'fail', code: 'PIN_LOCKED',
+          message: `Too many wrong PINs. Try again in ${Math.ceil(lockedMs / 60000)} minute${lockedMs > 60000 ? 's' : ''}, or use an email code.`,
+        });
+      }
+      if (!(await worker.correctPin(current))) {
+        noteFailure(key, worker);
+        await worker.save({ validateBeforeSave: false });
+        logger.warn(`PIN change refused, wrong current PIN for ${worker.workerNumber}`);
+        return res.status(403).json({ status: 'fail', code: 'PIN_WRONG', message: 'That is not your current PIN.' });
+      }
+      if (current === newPin) {
+        return next(new AppError('Choose a PIN different from the one you have now.', 400));
+      }
+    } else {
+      const code = typeof b.code === 'string' ? b.code.trim() : '';
+      if (!/^\d{6}$/.test(code)) return next(new AppError('Enter the 6-digit code we emailed you.', 400));
+      if (!worker.pinOtpHash || !worker.pinOtpExpires) {
+        return next(new AppError('Ask for a code first.', 400));
+      }
+      /* The try is taken before the code is compared, atomically, so codes
+         sent all at once cannot get more than five looks (the arrival-code
+         lesson, applied here from the start). */
+      const admitted = await Worker.updateOne(
+        { _id: worker._id, $or: [{ pinOtpAttempts: { $lt: PIN_OTP_MAX_ATTEMPTS } }, { pinOtpAttempts: { $exists: false } }] },
+        { $inc: { pinOtpAttempts: 1 } },
+      );
+      if (!(admitted && (admitted.modifiedCount || admitted.nModified))) {
+        return next(new AppError('Too many wrong codes. Ask for a new one.', 429));
+      }
+      if (worker.pinOtpExpires.getTime() < Date.now()) {
+        return next(new AppError('That code has expired. Ask for a new one.', 400));
+      }
+      if (worker.pinOtpHash !== hashToken(code)) {
+        return next(new AppError('That code is not right. Check the email and try again.', 400));
+      }
+    }
+
+    await worker.setPin(newPin);
+    clearFailures(key, worker);
+    worker.pinOtpHash = undefined;
+    worker.pinOtpExpires = undefined;
+    worker.pinOtpAttempts = 0;
+    await worker.save({ validateBeforeSave: false });
+    logger.info(`Worker PIN changed in the panel: ${worker.workerNumber} (by ${method})`);
+
+    if (worker.email && emailEnabled()) {
+      require('../utils/email').sendWorkerPinChangedNotice({ name: worker.fullName, email: worker.email })
+        .catch((e) => logger.error(`Worker PIN changed notice failed: ${e.message}`));
+    }
+    // The new session for THIS device; every older one is now refused.
+    sendToken(worker, 200, res);
+  } catch (err) { next(err); }
+};
+
+/** POST /api/worker/me/pin/forgot  Hand a reset request to a person at EBUTECH. */
+exports.forgotPin = async (req, res, next) => {
+  try {
+    const SupportConversation = require('../models/SupportConversation');
+    const svc = require('../utils/supportService');
+    const { hours } = require('../utils/supportKnowledge');
+    const filter = { 'customer.kind': 'worker', 'customer.worker': req.worker._id };
+
+    // Asking twice opens the same request rather than a second one.
+    let conv = await SupportConversation.findOne({
+      ...filter, status: 'open', 'escalation.reason': 'pin_reset',
+    }).lean();
+    if (!conv) {
+      conv = (await SupportConversation.create({
+        customer: { kind: 'worker', worker: req.worker._id, name: req.worker.fullName || null },
+        topic: 'account', context: { kind: null, ref: null }, handler: 'ai',
+      })).toObject();
+      svc.audit(conv._id, { type: 'customer', id: null, name: null }, 'created', 'pin_reset');
+      await svc.addCustomerMessage(conv, 'I have forgotten my PIN. Please help me reset it.', null);
+      conv = await svc.handToPerson(conv._id, {
+        reason: 'pin_reset', priority: 'high',
+        body: 'A person at EBUTECH will check it is you, then send a link to set a new PIN to the email on '
+          + `your account. They will reply here. ${hours().line}`,
+        actor: { type: 'customer', id: null, name: null },
+      });
+      logger.info(`Worker PIN reset asked for, handed to the team: ${req.worker.workerNumber}`);
+    }
+    res.status(201).json({ status: 'success', data: { conversation: svc.customerConversationView(conv) } });
+  } catch (err) { next(err); }
+};

@@ -4907,6 +4907,46 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **Worker Settings rearranged, the PIN changed in the panel, and the
+  EBUTECH loader on the pages that matter (app + worker web + backend).**
+  The owner's second pass on the worker side:
+  - **New endpoints** (all `protectWorker`, rate limited per worker, 20 per
+    15 minutes):
+    - `GET /api/worker/me/pin` → `{ email: "a••••••@example.com" | null, canUseEmail }`.
+    - `POST /api/worker/me/pin/code` → 202 `{ email, expiresInMinutes: 10 }`.
+      409 with no email on file, 503 with email off, 429 inside a minute of
+      the last code or after 5 in an hour. Its own fields on Worker
+      (`pinOtp*`), never the email-gate code.
+    - `POST /api/worker/me/pin` `{ method: 'pin'|'email', currentPin | code,
+      newPin, confirmPin }`. `pin`: wrong is 403 `PIN_WRONG` and counts toward
+      the sign-in lockout, locked is 429 `PIN_LOCKED`. `email`: a try is taken
+      atomically before the code is compared (5 looks, then 429), expired or
+      wrong is 400. Success is the login response shape (`{ token, data:
+      { worker } }`): **adopt the token**, because `setPin` moves
+      `pinChangedAt` and every older session, this one included, is refused
+      after it. An email says the PIN changed.
+    - `POST /api/worker/me/pin/forgot` → 201 `{ data: { conversation } }`: a
+      Support conversation (topic `account`) with the worker's request,
+      already handed to a person, priority high, reason `pin_reset` (the admin
+      inbox reads it as "Forgotten PIN: check it is them, then Send login").
+      Asking again returns the same open request. Open the chat by its id.
+  - **Settings is a short list of places**: Account (Payout account, My
+    EBUTECH ID), Preferences (Notifications, PIN and security), Help (EBUTECH
+    Support, Terms and policies), then Sign out as a red row. Gone from it:
+    Available to work (Home), Earnings (a tab), WhatsApp. New pages: app
+    `notification-settings`, `security`, `change-pin`, `legal`; worker web
+    `#/notification-settings`, `#/security`, `#/change-pin`, `#/legal` (all
+    chrome `off`, each with its own back).
+  - **The profile** has the gear for Settings at the top right and a back on
+    the left (the website's had no way back at all), the ID straight under the
+    hero, the details without the repeated Worker Number, and "Something
+    wrong? Ask EBUTECH Support".
+  - **The loader on arrival**: 2.6 s on My EBUTECH ID, Earnings and the payout
+    account; 1.2 s on a job, the profile and Change PIN (app
+    `src/components/PageCover.tsx`, web `PAGE_HOLD`). The page loads under it.
+  - `scripts/check-worker-security.js` now also covers the PIN change (an
+    object PIN, the shared lockout, fifty codes at once, the new session) and
+    Forgot PIN (to a person, once).
 - **Worker panel security audit (backend; the app and worker web need no
   change).** What a client of the worker API can now see:
   - `POST /api/worker/auth/logout` **revokes the session**. Worker tokens carry
