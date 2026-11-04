@@ -125,6 +125,8 @@
          is pushed in the app. */
       job: 'off',
       jobstatus: 'off',
+      jobclient: 'off',
+      bill: 'off',
       notifications: 'off',
       profile: 'off',
       /* THE OLD PATH, kept alive because links to it are loose in the world

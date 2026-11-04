@@ -104,6 +104,8 @@ const NAMES = {
     home: 'index',
     job: 'job/[id]',
     jobstatus: 'status/[id]',
+    jobclient: 'client/[id]',
+    bill: 'bill/[id]',
     chat: 'chat/[id]',
     notifications: 'alerts/index',
     id: 'id-card',

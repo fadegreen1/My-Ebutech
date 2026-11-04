@@ -4907,6 +4907,13 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The worker's job is a flow, not one page (app + worker web; no API
+  change).** The job page keeps the masthead, the Now card, the one action
+  and three rows; the client is its own page (app `client/[id]`, web
+  `#/jobclient/<id>`) and billing is a step flow (app `bill/[id]`, web
+  `#/bill/<id>`: fee, materials, equipment, the bill). The bill still posts
+  the same `POST /api/worker/jobs/:id/complete` body (`serviceFee`,
+  `materials`, `materialItems`, `equipment`, `equipmentItems`).
 - **The worker's job page is the client's booking page from the other end
   (app + worker web; no API change).** Masthead with the category bead,
   status chip, price and code; the client's Now card with the thread, which

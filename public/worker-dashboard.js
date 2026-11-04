@@ -50,6 +50,7 @@
        on every tab-return — and the field most likely to be half-filled is the
        one that decides what a client is charged. */
     priceDraft: {},
+    billStep: {},
     view: 'home',
     worker: null,
     jobs: null,        // null = not loaded yet, [] = loaded and empty
@@ -1577,18 +1578,13 @@
     else h += paymentBlock(j);
 
     h += moneyActions(j);
+    h += jdPlaces(j);
     h += moneyAsked(j);
 
-    h += jdClient(j);
-    if (j.message) {
-      h += '<div class="sec"><span class="eyebrow">What they asked for</span></div>' +
-        '<p class="jd-brief">' + esc(j.message) + '</p>';
-    }
+    // A live job has nothing to pay yet; the bill is its own flow (#/bill).
+    if (!live) h += '<div class="sec"><span class="eyebrow">This job</span></div>' + actions;
 
-    if (live) h += paymentBlock(j);
-    else h += '<div class="sec"><span class="eyebrow">This job</span></div>' + actions;
-
-    h += '<p class="jd-foot">Never accept cash or a transfer into your own account. Every EBUTECH job is paid to the company, and your earnings are paid out to you separately.</p>';
+    h += '<p class="jd-foot">Never take cash. EBUTECH collects every payment.</p>';
     return h;
   }
 
@@ -1665,39 +1661,60 @@
       '<span class="lv-stops">' + nodes + '</span></span>';
   }
 
-  /* The client: who and where, then three round actions the way a phone's
-     contact card has them (call, message, map). The thread is the record. */
-  function jdClient(j) {
+  /* EVERYTHING ELSE IS A PLACE, ONE TAP IN (the app's job/[id].tsx): the
+     client (who, where, call, map, what they asked for) on a page of its own,
+     the conversation, and asking for money. A row each, no box round them. */
+  function jdPlaces(j) {
+    var id = esc(j.id);
+    var name = (j.client && j.client.name) || 'The client';
+    var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
+    var canSend = !j.chat || j.chat.canSend !== false;
+    var canAsk = ['arrived', 'in_progress', 'completed', 'paid'].indexOf(j.stage) !== -1;
+    return '<div class="wc-plain jd-places">' +
+      wcRow({ ic: 'i-person', label: name, value: j.isRemote ? 'Online job' : (j.address || j.state || ''), attrs: 'data-job-client="' + id + '"' }) +
+      wcRow({ ic: 'i-chat', label: canSend ? 'Message' : 'Messages', badge: unread, attrs: 'data-action="chat" data-id="' + id + '"' }) +
+      (canAsk ? wcRow({ ic: 'i-card', label: 'Request a payment', attrs: 'data-pay-start="' + id + '"' }) : '') +
+    '</div>';
+  }
+
+  /* ── #/jobclient/<id>: who the job is for (the app's client/[id].tsx) ──
+     Who, where, when, the three round actions a phone's contact card has,
+     and what they asked for. */
+  function viewJobClient(id) {
+    var j = state.job[id]
+      || (state.jobs || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    var h = '<div class="jdet-top">' +
+      '<button class="icon-btn" data-job-open="' + esc(id) + '" aria-label="Back to the job">' + icon('i-back') + '</button>' +
+      '<span class="jd-bar">The client</span></div>';
+    if (!j) return h + '<div class="jdet-wait"><span class="status-spin"></span></div>';
     var name = (j.client && j.client.name) || 'Client';
     var first = String(name).split(' ')[0];
     var phone = j.client && j.client.phone;
     var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
     var canSend = !j.chat || j.chat.canSend !== false;
-    var when = j.preferredDate ? 'Scheduled ' + fmtDate(j.preferredDate) : '';
+    var meta = [!j.isRemote ? j.propertyType : '', j.preferredDate ? fmtDate(j.preferredDate) : ''].filter(Boolean).join(' · ');
     var round = function (tag, attrs, ic, label, badge) {
       return '<' + tag + ' class="jd-round" ' + attrs + '>' +
         '<span class="jd-well">' + icon(ic) + (badge ? '<b class="jd-badge">' + esc(String(badge > 9 ? '9+' : badge)) + '</b>' : '') + '</span>' +
         '<span class="jd-rl">' + esc(label) + '</span></' + tag + '>';
     };
-    return '<div class="sec"><span class="eyebrow">The client</span></div>' +
-      '<div class="jd-who">' +
-        '<span class="jd-face">' + esc(initialsOf(name)) + '</span>' +
-        '<span class="jd-whob"><span class="jd-name">' + esc(name) + '</span>' +
-          '<span class="jd-where">' + esc(placeLine(j) || 'Address not given') + '</span>' +
-          ((j.propertyType && !j.isRemote) || when
-            ? '<span class="jd-prop">' + esc([!j.isRemote ? j.propertyType : '', when].filter(Boolean).join(' · ')) + '</span>' : '') +
-        '</span>' +
+    return h + '<div class="jc-head">' +
+        '<span class="jc-face">' + esc(initialsOf(name)) + '</span>' +
+        '<span class="jc-name">' + esc(name) + '</span>' +
+        '<span class="jc-where">' + esc(placeLine(j) || 'Address not given') + '</span>' +
+        (meta ? '<span class="jc-meta">' + esc(meta) + '</span>' : '') +
       '</div>' +
       '<div class="jd-actions">' +
         (phone ? round('a', 'href="tel:' + esc(phone) + '" aria-label="Call ' + esc(first) + '"', 'i-phone', 'Call') : '') +
-        round('button', 'type="button" data-action="chat" data-id="' + esc(j.id) + '" aria-label="' +
-          esc(unread ? 'Message ' + first + ', ' + unread + ' unread' : canSend ? 'Message ' + first : 'Messages with ' + first) + '"',
+        round('button', 'type="button" data-action="chat" data-id="' + esc(j.id) + '" aria-label="Message ' + esc(first) + '"',
           'i-chat', canSend ? 'Message' : 'Messages', unread) +
         (!j.isRemote && j.address
           ? round('a', 'href="https://maps.google.com/?q=' + encodeURIComponent((j.address || '') + ' ' + (j.state || '')) + '" target="_blank" rel="noopener" aria-label="Open in maps"', 'i-pin', 'Map')
           : '') +
       '</div>' +
-      '<p class="jd-note">Agree the details in writing. The conversation is the record for this job.</p>';
+      (j.message
+        ? '<div class="sec"><span class="eyebrow">What they asked for</span></div><p class="jd-brief">' + esc(j.message) + '</p>'
+        : '');
   }
   function initialsOf(n) {
     return String(n || '').trim().split(/\s+/).slice(0, 2).map(function (p) { return p.charAt(0); }).join('').toUpperCase() || 'C';
@@ -1790,7 +1807,7 @@
                '<button class="btn' + (j.accepted ? '' : ' btn-quiet') + '" data-action="on-my-way" data-id="' + id + '">' +
                  "I'm on my way " + icon('i-arrow') + '</button>' +
                '<button class="btn btn-ghost" data-action="decline" data-id="' + id + '">Can\'t take this job</button>' +
-               '<p class="hint">Tap when you set off. Please do this quickly, or the job may be reassigned.</p>';
+               '<p class="hint">The client sees a distance, never your location.</p>';
       case 'en_route':
         // Show the worker the SAME line the client is reading. If the client
         // has been told "about 18 min away", the worker needs to know that is
@@ -1801,7 +1818,7 @@
                  ? '<p class="hint">Your client is seeing: <strong>' + esc(j.travel.line) + '</strong></p>'
                  : '') +
                '<button class="btn" data-action="arrived" data-id="' + id + '">I\'ve arrived at the location</button>' +
-               '<p class="hint">The client will get a 6-digit code to confirm it\'s really you.</p>';
+               '<p class="hint">The client gets a code to check it is you.</p>';
       case 'arrived':
         return (hasScanner
                  ? '<button class="btn btn-quiet" data-action="scan" data-id="' + id + '">' +
@@ -1812,84 +1829,64 @@
                    'placeholder="6-digit code" data-code="' + id + '" aria-label="Client\'s 6-digit arrival code" />' +
                  '<button class="btn" data-action="validate" data-id="' + id + '">Validate</button>' +
                '</div>' +
-               '<p class="hint">Scan the QR in the client\'s message, or ask them for the 6-digit code, then validate before starting.</p>';
+               '<p class="hint">Scan their QR or type their 6-digit code.</p>';
       case 'in_progress':
-        return (j.arrivalValidated ? '<p class="hint hint-ok">✓ Arrival validated, work started</p>' : '') +
-               priceForm(j, id);
+        return billButton(id);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
-                 (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>' +
-               '<p class="hint">Payment is handled by EBUTECH. Your earnings appear under Earnings.</p>';
+                 (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>';
     }
   }
 
-  /* ── What the client is asked to pay ─────────────────────────────────────
-     TWO FIGURES, TYPED, and everything else worked out. A worker knows what
-     their labour was worth and what they spent on parts; they do not know what
-     EBUTECH's fee is on this particular job, and asking them to add three
-     numbers on a phone in somebody's kitchen is how a client gets billed for a
-     transposed digit.
-
-     THE TOTAL ADDS UP AS THEY TYPE, in the client's own format, so the figure
-     they are about to send is on screen before they send it. That is also what
-     catches the transposed digit: ₦480,000 and ₦48,000 read almost the same in
-     a text box and not at all the same on a total line.
-
-     THE PLATFORM LINE IS NOT AN INPUT and is drawn as a fact, not a field. */
-  function priceForm(j, id) {
-    var draft = state.priceDraft[j.id] || {};
-    var p = previewPrice(draft.service, draft.materials, draft.equipment);
-
-    return '<div class="price-form">' +
-      '<label class="field-label" for="svc-' + id + '">Service fee (your labour)</label>' +
-      '<input class="field" type="number" min="1" step="1" inputmode="numeric" ' +
-        'id="svc-' + id + '" data-service="' + id + '" ' +
-        'placeholder="0" aria-label="Your service fee in naira" ' +
-        'value="' + esc(draft.service || '') + '" />' +
-
-      '<label class="field-label" for="mat-' + id + '" style="margin-top:14px">' +
-        // The same words the client is shown on their bill. A worker typing
-        // under "Materials" and a client reading "Material used" is one figure
-        // with two names, which is how a query starts.
-        'Material used <span class="faint">(leave empty if none)</span></label>' +
-      '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' +
-        'id="mat-' + id + '" data-materials="' + id + '" ' +
-        'placeholder="0" aria-label="Cost of materials in naira" ' +
-        'value="' + esc(draft.materials || '') + '" />' +
-
-      '<label class="field-label" for="note-' + id + '" style="margin-top:14px">' +
-        'What were the materials? <span class="faint">(separate with commas)</span></label>' +
-      '<input class="field" type="text" maxlength="600" ' +
-        'id="note-' + id + '" data-materials-note="' + id + '" ' +
-        'placeholder="Hinges, bolts, washers" aria-label="What the materials were" ' +
-        'value="' + esc(draft.note || '') + '" />' +
-
-      /* EQUIPMENT IS ITS OWN LINE. A solar panel, a tank or a generator is
-         not a washer, and the client should see it named as what it is. */
-      '<label class="field-label" for="eq-' + id + '" style="margin-top:14px">' +
-        'Equipment used <span class="faint">(leave empty if none)</span></label>' +
-      '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' +
-        'id="eq-' + id + '" data-equipment="' + id + '" ' +
-        'placeholder="0" aria-label="Cost of equipment in naira" ' +
-        'value="' + esc(draft.equipment || '') + '" />' +
-
-      '<label class="field-label" for="eqn-' + id + '" style="margin-top:14px">' +
-        'What equipment? <span class="faint">(separate with commas)</span></label>' +
-      '<input class="field" type="text" maxlength="600" ' +
-        'id="eqn-' + id + '" data-equipment-note="' + id + '" ' +
-        'placeholder="200W solar panel, 500L tank" aria-label="What the equipment was" ' +
-        'value="' + esc(draft.eqNote || '') + '" />' +
-
-      /* The sum, live. Rendered even before anything is typed, so the shape of
-         what the client will see is visible from the start rather than
-         appearing only once it is too late to reconsider. */
-      '<div class="price-sum" aria-live="polite">' + priceSumHtml(p) + '</div>' +
-
-      '<button class="btn" style="margin-top:16px" data-action="complete" data-id="' + id + '"' +
-        (p ? '' : ' disabled') + '>Job done</button>' +
-      '<p class="hint">EBUTECH collects this from the client and pays you ' +
-        'afterwards. Never take cash or a transfer into your own account.</p>' +
-    '</div>';
+  /* ── FINISH AND BILL, AS A FLOW (#/bill/<id>) ────────────────────────────
+     The owner's call: "from this page to this page, not everything on one
+     page". The app's bill/[id].tsx: one question per step (your fee, any
+     materials, any equipment, the bill), then Job done. The drafts live in
+     state.priceDraft as before, so the input handler and the complete action
+     are unchanged; the platform fee is worked out, never typed. */
+  function billButton(id) {
+    return '<p class="hint">Enter your fee and anything you supplied.</p>' +
+      '<button class="btn" data-bill-open="' + id + '">' + icon('i-card') + ' Enter the bill</button>';
+  }
+  var BILL_ORDER = ['fee', 'materials', 'equipment', 'review'];
+  var BILL_LEDE = { fee: 'Your fee', materials: 'Any materials?', equipment: 'Any equipment?', review: 'Check the bill' };
+  function viewBill(id) {
+    var step = state.billStep[id] || 'fee';
+    var at = BILL_ORDER.indexOf(step);
+    var d = state.priceDraft[id] || {};
+    var p = previewPrice(d.service, d.materials, d.equipment);
+    var eid = esc(id);
+    var h = '<div class="jdet-top">' +
+      '<button class="icon-btn" data-bill-back="' + eid + '" aria-label="Back">' + icon('i-back') + '</button>' +
+      '<span class="jd-bar">Finish and bill</span></div>' +
+      '<div class="bill-dots" aria-hidden="true">' + BILL_ORDER.map(function (s, i) {
+        return '<span class="' + (i <= at ? 'is-on' : '') + '"></span>';
+      }).join('') + '</div>' +
+      '<div class="bill price-form">' +
+      '<h1 class="bill-lede">' + esc(BILL_LEDE[step]) + '</h1>';
+    if (step === 'fee') {
+      h += '<p class="bill-sub">Your labour, in naira.</p>' +
+        '<input class="field bill-big" type="number" min="1" step="1" inputmode="numeric" data-service="' + eid + '" ' +
+          'placeholder="0" aria-label="Your service fee in naira" value="' + esc(d.service || '') + '" autofocus />' +
+        '<button class="btn" data-bill-next="' + eid + '">Next</button>';
+    } else if (step === 'materials' || step === 'equipment') {
+      var mat = step === 'materials';
+      var amt = mat ? d.materials : d.equipment;
+      h += '<p class="bill-sub">' + (mat ? 'Parts you supplied for the job.' : 'Equipment you supplied and installed.') + '</p>' +
+        '<label class="field-label">Cost</label>' +
+        '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' + (mat ? 'data-materials' : 'data-equipment') + '="' + eid + '" ' +
+          'placeholder="0" aria-label="' + (mat ? 'Cost of materials in naira' : 'Cost of equipment in naira') + '" value="' + esc(amt || '') + '" />' +
+        '<label class="field-label" style="margin-top:14px">What was it</label>' +
+        '<input class="field" type="text" maxlength="600" ' + (mat ? 'data-materials-note' : 'data-equipment-note') + '="' + eid + '" ' +
+          'placeholder="' + (mat ? 'Hinges, bolts, washers' : '200W solar panel, 500L tank') + '" ' +
+          'aria-label="' + (mat ? 'What the materials were' : 'What the equipment was') + '" value="' + esc((mat ? d.note : d.eqNote) || '') + '" />' +
+        '<button class="btn" data-bill-next="' + eid + '">' + (Number(amt) > 0 ? 'Next' : 'None, next') + '</button>';
+    } else {
+      h += '<div class="price-sum" aria-live="polite">' + priceSumHtml(p) + '</div>' +
+        '<p class="bill-sub">EBUTECH collects this. Never take cash.</p>' +
+        '<button class="btn" data-action="complete" data-id="' + eid + '"' + (p ? '' : ' disabled') + '>Job done</button>';
+    }
+    return h + '<p class="job-msg" data-msg="' + eid + '"></p></div>';
   }
 
   /** One line of the breakdown. `total` makes it the last one: heavier, larger,
@@ -1912,8 +1909,7 @@
         if (!j.accepted) {
           return '<button class="btn" data-action="accept" data-id="' + id + '">Accept this job</button>' +
                  '<button class="btn btn-ghost" data-action="decline" data-id="' + id + '">Can\'t take this job</button>' +
-                 '<p class="hint">This job is done remotely, so nobody travels. When you accept, ' +
-                 'the client is sent a start code. Ask them for it when you are ready to begin.</p>';
+                 '<p class="hint">Done online. Accepting sends the client a start code.</p>';
         }
         return '<p class="hint hint-ok">✓ You accepted this job.</p>' +
                '<div class="inline-form">' +
@@ -1921,15 +1917,12 @@
                    'placeholder="6-digit code" data-code="' + id + '" aria-label="Client\'s 6-digit start code" />' +
                  '<button class="btn" data-action="validate" data-id="' + id + '">Start work</button>' +
                '</div>' +
-               '<p class="hint">Message or call the client, agree what you are doing, then ask ' +
-               'for their start code. Entering it starts the job.</p>';
+               '<p class="hint">Ask the client for their start code to begin.</p>';
       case 'in_progress':
-        return '<p class="hint hint-ok">✓ Start code validated, work started</p>' +
-               priceForm(j, id);
+        return billButton(id);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
-                 (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>' +
-               '<p class="hint">Payment is handled by EBUTECH. Your earnings appear under Earnings.</p>';
+                 (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>';
     }
   }
 
@@ -3542,9 +3535,6 @@
     /* REQUEST A PAYMENT from `arrived` onward — the server decides exactly
        what applies, and the flow's first screen asks it. Offering the button
        on a job nobody has reached yet would open a flow with nothing in it. */
-    if (['arrived', 'in_progress', 'completed', 'paid'].indexOf(j.stage) !== -1) {
-      out += '<div class="wc-plain jd-ask">' + wcRow({ ic: 'i-card', label: 'Request a payment', attrs: 'data-pay-start="' + esc(j.id) + '"' }) + '</div>';
-    }
     return out ? '<div class="job-actions jdet-act">' + out + '</div>' : '';
   }
 
@@ -4033,6 +4023,8 @@
     job: function () { return viewJob(state.param); },
     /* Every step of one job, the client's Status page from the other end. */
     jobstatus: function () { return viewJobStatus(state.param); },
+    jobclient: function () { return viewJobClient(state.param); },
+    bill: function () { return viewBill(state.param); },
     /* Asking the client for money, and asking about the price. Both are flows
        rather than screens — see the note above viewPayRequest. */
     payreq: viewPayRequest,
@@ -4144,7 +4136,7 @@
       // view keeps its parent lit; that is the whole rule.
       /* The money flows belong to a job, so Jobs stays lit — a detail view
          keeps its parent lit, which is the rule written above. */
-      : (state.view === 'job' || state.view === 'jobstatus' || state.view === 'payreq' || state.view === 'adjust' ? 'jobs'
+      : (state.view === 'job' || state.view === 'jobstatus' || state.view === 'jobclient' || state.view === 'bill' || state.view === 'payreq' || state.view === 'adjust' ? 'jobs'
       : (state.view === 'chat' ? 'chats' : state.view)));
     document.querySelectorAll('.tab').forEach(function (t) {
       t.setAttribute('aria-selected', String(!!navView && t.dataset.view === navView));
@@ -4428,7 +4420,7 @@
       focusJobCard(param);
       if (!state.jobs) loadJobs().then(function () { render(); focusJobCard(param); });
     }
-    if ((view === 'job' || view === 'jobstatus') && param) openJob(param);
+    if ((view === 'job' || view === 'jobstatus' || view === 'jobclient') && param) openJob(param);
   }
 
   /* ── Opening one job ──────────────────────────────────────────────────────
@@ -4472,7 +4464,7 @@
         // Only if they are still on this job — a worker who tapped back before
         // it landed must not have the screen change under whatever they opened
         // next.
-        if ((state.view !== 'job' && state.view !== 'jobstatus') || String(state.param) !== String(id)) return;
+        if (['job', 'jobstatus', 'jobclient'].indexOf(state.view) < 0 || String(state.param) !== String(id)) return;
         state.jobBusy[id] = false;
         render();
       }, left);
@@ -5028,6 +5020,28 @@
     if (jobOpen) { go('job', jobOpen.dataset.jobOpen); return; }
     var jobStatus = e.target.closest('[data-job-status]');
     if (jobStatus) { go('jobstatus', jobStatus.dataset.jobStatus); return; }
+    var jobClient = e.target.closest('[data-job-client]');
+    if (jobClient) { go('jobclient', jobClient.dataset.jobClient); return; }
+    var billOpen = e.target.closest('[data-bill-open]');
+    if (billOpen) { state.billStep[billOpen.dataset.billOpen] = 'fee'; go('bill', billOpen.dataset.billOpen); return; }
+    var billNext = e.target.closest('[data-bill-next]');
+    if (billNext) {
+      var bid = billNext.dataset.billNext;
+      var bstep = state.billStep[bid] || 'fee';
+      var bd = state.priceDraft[bid] || {};
+      if (bstep === 'fee' && !previewPrice(bd.service, bd.materials, bd.equipment)) {
+        setJobMsg(bid, 'Enter your fee first.', 'error'); return;
+      }
+      state.billStep[bid] = BILL_ORDER[BILL_ORDER.indexOf(bstep) + 1] || 'review';
+      render(); return;
+    }
+    var billBack = e.target.closest('[data-bill-back]');
+    if (billBack) {
+      var kid = billBack.dataset.billBack;
+      var ki = BILL_ORDER.indexOf(state.billStep[kid] || 'fee');
+      if (ki > 0) { state.billStep[kid] = BILL_ORDER[ki - 1]; render(); return; }
+      go('job', kid); return;
+    }
 
     var chatFilter = e.target.closest('[data-chat-filter]');
     if (chatFilter) { state.chatFilter = chatFilter.dataset.chatFilter; paintChatList(); return; }
@@ -5164,7 +5178,12 @@
           materialItems: listOf(d.note),
           equipment: p.equipment,
           equipmentItems: listOf(d.eqNote),
-        }).then(function (r) { delete state.priceDraft[id]; return r; }));
+        }).then(function (r) {
+          delete state.priceDraft[id];
+          delete state.billStep[id];
+          if (state.view === 'bill') go('job', id);
+          return r;
+        }));
       });
       return;
     }

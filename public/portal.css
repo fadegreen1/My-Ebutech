@@ -9372,7 +9372,6 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .jd-amt { font-size: 13.5px; font-weight: 800; color: var(--gold-hi); font-variant-numeric: tabular-nums; }
 [data-portal="worker"] .jd-status .code-copy.jd-code { margin-left: auto; }
 [data-portal="worker"] .jd-nowwrap { margin-top: 6px; }
-[data-portal="worker"] .jd-ask { margin: 4px calc(-1 * var(--sp-wrap-x)) 0; }
 [data-portal="worker"] .jd-who { display: flex; align-items: flex-start; gap: 14px; padding: 0 var(--sp-wrap-x); }
 [data-portal="worker"] .jd-face {
   display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: var(--radius-pill);
@@ -9404,3 +9403,30 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .jd-brief { margin: 0 var(--sp-wrap-x); font-size: 14px; line-height: 1.5; color: var(--n400); }
 [data-portal="worker"] .jd-foot { margin: 26px var(--sp-wrap-x) 8px; font-size: 11.5px; line-height: 1.5; color: var(--n200); }
 [data-portal="worker"] .jd-bar { margin-left: 12px; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+
+/* The job's places (client, message, request a payment): rows on the page. */
+[data-portal="worker"] .jd-places { margin-top: 10px; }
+/* #/jobclient: the client's own page, the app's client/[id].tsx. */
+[data-portal="worker"] .jc-head { display: grid; justify-items: center; gap: 6px; padding: 12px 24px 0; text-align: center; }
+[data-portal="worker"] .jc-face {
+  display: grid; place-items: center; width: 76px; height: 76px; border-radius: var(--radius-pill);
+  background: var(--hair); font-size: 24px; font-weight: 800; letter-spacing: .02em; color: var(--n500);
+}
+[data-portal="worker"] .jc-name { margin-top: 8px; font-size: 24px; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+[data-portal="worker"] .jc-where { font-size: 14.5px; line-height: 1.4; color: var(--n400); }
+[data-portal="worker"] .jc-meta { font-size: 12.5px; color: var(--n200); }
+[data-portal="worker"] .jc-head + .jd-actions { padding-top: 26px; }
+/* #/bill: finish and bill, one question per step (the app's bill/[id].tsx).
+   The step rail is full-bleed, so square. */
+[data-portal="worker"] .bill-dots { display: flex; gap: 4px; padding: 14px var(--sp-wrap-x) 18px; }
+[data-portal="worker"] .bill-dots span { flex: 1; height: 3px; background: var(--hair); }
+[data-portal="worker"] .bill-dots span.is-on { background: var(--gold-fill); }
+[data-portal="worker"] .bill { padding: 0 var(--sp-wrap-x) 24px; }
+[data-portal="worker"] .bill-lede { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+[data-portal="worker"] .bill-sub { margin: 6px 0 18px; font-size: 14px; color: var(--n300); }
+[data-portal="worker"] .bill .field.bill-big { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+[data-portal="worker"] .bill .btn { margin-top: 22px; }
+[data-portal="worker"] .bill .price-sum + .bill-sub { margin-top: 14px; font-size: 12.5px; color: var(--n200); }
+[data-portal="worker"] .bill input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+[data-portal="worker"] .bill input[type="number"]::-webkit-inner-spin-button,
+[data-portal="worker"] .bill input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
