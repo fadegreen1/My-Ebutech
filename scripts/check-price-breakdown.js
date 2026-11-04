@@ -211,12 +211,14 @@ console.log('\n5. What goes on the wire');
      reason the reset is here. */
   await page.goto(`${WORKER.replace(/\/worker\/dashboard$/, '')}/__reset`,
     { waitUntil: 'domcontentloaded' }).catch(() => {});
-  await page.goto(`${WORKER}#/jobs`, { waitUntil: 'networkidle' });
+  /* The price form lives on the job's own page since the Jobs redesign (the
+     list is cards that open the job), so the check opens that page. */
+  await page.goto(`${WORKER}#/job/j-billing`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
 
   const form = await page.$('.price-form');
   if (!form) {
-    bad('no price form on the Jobs screen — the fixture has no job at in_progress, '
+    bad('no price form on the job page — the fixture has no job at in_progress, '
       + 'so nothing below this line proves anything');
   } else {
     /* Drive the REAL fields rather than calling the preview function directly:

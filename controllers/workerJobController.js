@@ -751,10 +751,18 @@ exports.complete = async (req, res, next) => {
     /* ONE COMPLETION, EVER. Two taps of Job done (or the app and the website
        at once) both passed the stage check above before either saved, and
        each went on to bill the client. The stage is claimed atomically first;
-       the request that loses is told it is already done. */
+       the request that loses is told it is already done. The bill goes in the
+       same write, so a job can never be left "completed" with no amount. */
+    const doneAt = new Date();
+    const claim = {
+      stage: 'completed', status: statusForStage('completed'),
+      quotedAmount: total, 'stageTimes.completedAt': doneAt,
+    };
+    if (pricing) claim.pricing = pricing;
+    if (!job.completedAt) claim.completedAt = doneAt;
     const claimed = await ContactInquiry.updateOne(
       { _id: job._id, stage: 'in_progress', 'assignedWorker.id': req.worker._id },
-      { $set: { stage: 'completed', status: statusForStage('completed') } },
+      { $set: claim },
     );
     if (!(claimed && (claimed.modifiedCount || claimed.nModified))) {
       return next(new AppError('This job has already been marked complete.', 409));
@@ -768,7 +776,7 @@ exports.complete = async (req, res, next) => {
     // alongside rather than replacing this is why none of them had to change.
     job.quotedAmount = total;
     job.stageTimes = job.stageTimes || {};
-    job.stageTimes.completedAt = new Date();
+    job.stageTimes.completedAt = doneAt;
     if (!job.completedAt) job.completedAt = job.stageTimes.completedAt; // legacy field
     await job.save();
 

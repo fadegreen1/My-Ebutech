@@ -262,6 +262,9 @@ app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: {
       { from: 100000, rate: 0.02 },
       { from: 0, rate: 0.01 },
     ],
+    // The rule the server bills by (1% of the bill, capped), as app.js serves it.
+    platformFee: { rate: require('../utils/platformFee').platformRate(),
+      capNaira: require('../utils/platformFee').CAP_NAIRA, base: 'subtotal' },
   },
 } }));
 
@@ -312,19 +315,13 @@ app.get('/__sent-position', (q, r) => r.json({ sent: SENT_POSITION }));
 app.post('/api/worker/jobs/:id/complete', (q, r) => {
   const j = JOBS.find((x) => x.id === q.params.id);
   if (!j) return r.status(404).json({ status: 'fail', message: 'No such job.' });
-  const service = Math.round(Number(q.body.serviceFee != null ? q.body.serviceFee : q.body.amount));
-  const materials = Math.round(Number(q.body.materials || 0));
-  if (!Number.isFinite(service) || service <= 0) {
-    return r.status(400).json({ status: 'fail', message: 'Enter your service fee for this job (in Naira).' });
-  }
-  const rate = service >= 500000 ? 0.012 : (service >= 100000 ? 0.02 : 0.01);
-  const platform = Math.round(service * rate);
+  // Billed by the server's own rule (utils/platformFee.js), so a preview that
+  // drifts from the server shows up here rather than on a client's bill.
+  const body = { ...q.body, serviceFee: q.body.serviceFee != null ? q.body.serviceFee : q.body.amount };
+  const priced = require('../utils/platformFee').priceBreakdown(body);
+  if (!priced.ok) return r.status(400).json({ status: 'fail', message: priced.message });
   j.stage = 'awaiting_payment';
-  j.pricing = {
-    serviceFee: service, materials, platformFee: platform,
-    materialsNote: (q.body.materialsNote || '').trim() || null,
-    total: service + materials + platform, currency: 'NGN',
-  };
+  j.pricing = priced.pricing;
   j.quotedAmount = j.pricing.total;
   r.json({ status: 'success', message: 'Job complete.', data: j });
 });
