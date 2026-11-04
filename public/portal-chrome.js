@@ -138,6 +138,7 @@
       security: 'off',
       'change-pin': 'off',
       legal: 'off',
+      currency: 'off',
       payout: 'off',
       id: 'off',
       // Asking the client for money, and adjusting the price: pushed in the app.

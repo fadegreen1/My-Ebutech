@@ -4907,6 +4907,33 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **Earnings currency, a redesigned Earnings, and fewer cards on the worker
+  side (backend + app + worker web).**
+  - **App config `currencies`** `{ base: 'USD', asOf, options: [{ code,
+    symbol, name, rate }] }`: what a worker's earnings can be SHOWN in, each
+    rate per US dollar. `utils/fxRates.js` refreshes a public market rate
+    every 6 hours in the background (`siteConfig.EXTERNAL.fxRates`, override
+    `FX_RATES_URL`); if it cannot be reached, `FX_RATES` (JSON per dollar, e.g.
+    `{"NGN":1550,"EUR":0.92,"GBP":0.79}`) is used; with neither only USD is
+    offered. **Set `FX_RATES` on Render** as the fallback.
+  - **Rule 3 holds:** earnings are worked out and owed in US dollars. A
+    converted figure is the dollar figure at that public rate, never the
+    payout engine's `PAYOUT_USD_RATE` (dividing by it would reveal the
+    confidential naira figure), so it is close, not exact: the headline wears
+    "≈" and the page says "at today's rate".
+  - **Worker `displayCurrency`** (`USD | NGN | EUR | GBP`, default USD) is on
+    the worker view; `PATCH /api/worker/me/preferences { displayCurrency }`
+    saves it (400 on anything else). A saved currency with no rate today shows
+    as USD.
+  - **Earnings** (app and web): the owed figure as the page's headline with a
+    currency pill, a monthly bar chart (6 months or a year, tap a month) as the
+    one surface, three figures, the bank as one row with the gold arrow disc,
+    the history by month as rows. Settings gains **Earnings currency**
+    (`app/(worker)/currency.tsx`, web `#/currency`).
+  - **Fewer cards** on the worker side: Settings, Home, the drawer and the
+    profile keep a surface only for their main object (Home: the job that
+    needs you; Earnings: the chart); lists sit on the page. App
+    `<Card plain>`, web `.wc-plain` / `.wh-flat`.
 - **EBUTECH's own tab icons, a quieter drawer, names that fit (app + both
   web portals).** No API change.
   - The bottom bars (worker and client, app and web) draw EBUTECH's own

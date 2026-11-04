@@ -770,6 +770,11 @@ app.get('/api/app-config', (req, res) => {
         platformFee: { rate: platformRate(), capNaira: PLATFORM_CAP_NAIRA, base: 'subtotal' },
       },
 
+      /* THE CURRENCIES a worker's earnings can be shown in (utils/fxRates.js):
+         each with its rate per US dollar, at a public market rate. The
+         earnings stay worked out in dollars; a converted figure is "≈". */
+      currencies: require('./utils/fxRates').view(),
+
       legal: siteConfig.LEGAL_DOCS.map((d) => ({
         key: d.key,
         title: d.title,
@@ -949,6 +954,8 @@ app.get('/api/ping', (req, res) => {
 // ── Arrival QR image (signed; only the client's emailed link works) ──────────
 const arrivalQr = require('./utils/arrivalQr');
 const { RATES: platformRates, platformRate, CAP_NAIRA: PLATFORM_CAP_NAIRA } = require('./utils/platformFee');
+// The display exchange rates refresh in the background (never blocks a request).
+require('./utils/fxRates').start();
 app.get('/api/qr/arrival/:id', async (req, res) => {
   try {
     if (!/^[a-f\d]{24}$/i.test(req.params.id) || !arrivalQr.verify(req.params.id, req.query.t)) {

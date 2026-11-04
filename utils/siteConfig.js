@@ -239,7 +239,18 @@ function isInApp(req) {
     || String((req.query && req.query.app) || '') === '1';
 }
 
+/* EXTERNAL SERVICES the server reads from (never a page anyone is sent to).
+   The exchange rates the worker's earnings can be SHOWN in: a public market
+   rate, so a converted figure is close rather than exact, and the payout
+   engine's own rate (utils/payoutEngine.js, confidential) is never used for
+   it. Override with FX_RATES_URL; FX_RATES (JSON, per US dollar) is the
+   fallback when the source cannot be reached. */
+const EXTERNAL = {
+  fxRates: process.env.FX_RATES_URL || 'https://open.er-api.com/v6/latest/USD',
+};
+
 module.exports = {
+  EXTERNAL,
   PRODUCTION_ORIGIN,
   APP_UA,
   isInApp,

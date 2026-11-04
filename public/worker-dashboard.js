@@ -337,6 +337,23 @@
      "ask, clear the session, send them to the login page" is how one of them
      ends up forgetting the last step, and the last step is the one that
      matters. */
+  /* The earnings page's currency: written at once, put back on failure. */
+  function setCurrency(code) {
+    var w = state.worker;
+    if (!w || w.displayCurrency === code) return;
+    var before = w.displayCurrency || 'USD';
+    w.displayCurrency = code;
+    render();
+    api('/api/worker/me/preferences', 'PATCH', { displayCurrency: code }).then(function (d) {
+      if (d && d.data && d.data.worker) state.worker = Object.assign({}, state.worker, d.data.worker);
+      render();
+    }, function (err) {
+      w.displayCurrency = before;
+      render();
+      toast(err.message || 'Could not change that. Try again.', 'error');
+    });
+  }
+
   /* ── Change PIN: the requests (views are viewChangePin / viewSecurity) ── */
   function loadPinOpts() {
     return api('/api/worker/me/pin').then(function (d) {
@@ -898,7 +915,7 @@
         }
       } else {
         /* NOTHING LIVE is a state, not a blank. */
-        l += '<button class="wh-card wh-empty" data-go="jobs">' +
+        l += '<button class="wh-flat wh-empty" data-go="jobs">' +
           beadHtml(null, on ? 'i-jobs' : 'i-moon') +
           '<span class="lv-big">' + (on ? 'No live jobs right now' : 'You are off duty') + '</span>' +
           '<span class="lv-small">' + esc(on
@@ -911,21 +928,26 @@
 
     /* WHAT IS OWED: the figure is the design. Never "$0.00" when we do not
        know: a real zero and a failed request are different facts. */
-    blocks.push('<div><div class="sec"><span class="eyebrow">Earnings</span></div>' +
-      '<button class="wh-card wh-owed" data-go="earnings">' +
-        '<span class="wh-owed-top"><span class="eyebrow is-accent is-sm">Next payout · estimated</span>' + icon('i-arrow') + '</span>' +
-        '<span class="wowed-amt">' + (state.earnings ? usd(e.estimatedNextPayoutUsd) : 'Not loaded') + '</span>' +
-        '<span class="lv-small">' + (e.estimatedFromJobs
-          ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'
-          : 'Complete a job to start earning') + '</span>' +
-      '</button></div>');
+    /* WHAT IS OWED, as a headline on the page with the gold disc (the
+       owner's call on curved boxes: Home keeps ONE card, the job that needs
+       you), in the currency the worker chose. */
+    var owedT = state.earnings ? money(e.estimatedNextPayoutUsd, earnCur(), true) : 'Not loaded';
+    blocks.push('<div class="wh-gap"></div>' +
+      '<button class="wh-flat wh-owed" data-go="earnings" aria-label="' + esc('Next payout, estimated ' + owedT) + '">' +
+        '<span class="wh-owed-b"><span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
+          '<span class="wowed-amt' + figLen(owedT) + '">' + esc(owedT) + '</span>' +
+          '<span class="lv-small">' + (e.estimatedFromJobs
+            ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' waiting for payout'
+            : 'Complete a job to start earning') + '</span></span>' +
+        '<span class="wc-disc is-lg">' + icon('i-arrow') + '</span>' +
+      '</button>');
 
     var stat = function (ic, v, label) {
       return '<span class="wh-stat"><span class="wh-stat-ic">' + icon(ic) + '</span>' +
         '<span class="wh-stat-v">' + esc(v) + '</span><span class="wh-stat-l">' + esc(label) + '</span></span>';
     };
     blocks.push('<div><div class="sec"><span class="eyebrow">Where you stand</span></div>' +
-      '<div class="wh-card wh-stats">' +
+      '<div class="wh-stats is-flat">' +
         stat('i-calendar', String(d.todayCount), 'Booked today') +
         stat('i-spark', String(live.length), 'Active now') +
         // "New", not a dash: a professional with no reviews yet is new.
@@ -947,7 +969,7 @@
 
     // A missing photo is a trust gap at the client's door.
     if (!w.photoUrl) {
-      blocks.push('<button class="wh-card wh-nudge" data-go="profile">' +
+      blocks.push('<button class="wh-flat wh-nudge" data-go="profile">' +
         '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
         '<span class="prompt-b">' +
           '<span class="prompt-t">Add your profile photo</span>' +
@@ -2018,19 +2040,108 @@
     try { return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
   }
 
+  /* ── EARNINGS, IN THE CURRENCY THE WORKER CHOSE ─────────────────────────
+     The app's src/money.ts. Earnings are worked out and owed in US dollars
+     (rule 3); another currency is that figure at the public market rate the
+     server sends (app config `currencies`, utils/fxRates.js), never the payout
+     engine's own rate, so only the headline figure wears "≈" and the page says
+     "at today's rate". */
+  var USD_CUR = { code: 'USD', symbol: '$', name: 'US dollar', rate: 1 };
+  function earnCur() {
+    var opts = (((state.config || {}).currencies) || {}).options || [];
+    var want = (state.worker || {}).displayCurrency || 'USD';
+    return opts.filter(function (c) { return c.code === want; })[0] || USD_CUR;
+  }
+  function money(usdAmt, c, approx) {
+    c = c || USD_CUR;
+    var v = Number(usdAmt || 0) * (c.rate || 1);
+    var dp = c.code === 'NGN' ? 0 : 2;
+    var t = c.symbol + v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    return c.code !== 'USD' && approx ? '≈ ' + t : t;
+  }
+  function currencyWord(c) {
+    return ({ USD: 'US dollars', NGN: 'naira', EUR: 'euros', GBP: 'pounds' })[c.code] || c.name;
+  }
+  /** A long figure steps down a size rather than being cut (".is-l1" to ".is-l3"). */
+  function figLen(t) {
+    var n = String(t).length;
+    return n > 12 ? ' is-l3' : n > 9 ? ' is-l2' : n > 7 ? ' is-l1' : '';
+  }
+
+  /* The chart: the last 6 or 12 months of payouts, as bars to tap. The one
+     surface on the page (the app's src/components/EarningsChart.tsx). */
+  function earnMonths(payouts, n) {
+    var now = new Date();
+    var out = [];
+    for (var i = n - 1; i >= 0; i -= 1) {
+      var d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      out.push({
+        key: d.getFullYear() + '-' + d.getMonth(),
+        short: d.toLocaleDateString('en-NG', { month: 'short' }),
+        long: d.toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }),
+        usd: 0,
+      });
+    }
+    (payouts || []).forEach(function (p) {
+      if (p.status === 'cancelled' || p.status === 'failed') return;
+      var d = new Date(p.paidAt || p.createdAt);
+      if (isNaN(d.getTime())) return;
+      var k = d.getFullYear() + '-' + d.getMonth();
+      out.forEach(function (m) { if (m.key === k) m.usd += Number(p.amountUsd || 0); });
+    });
+    return out;
+  }
+  function earnChartHtml(months, cur, range) {
+    var at = -1;
+    months.forEach(function (m, i) { if (m.key === state.weAt) at = i; });
+    if (at < 0) {
+      // The latest month with money in it: not "$0.00" on the 1st of a month.
+      at = months.length - 1;
+      for (var i = months.length - 1; i >= 0; i -= 1) { if (months[i].usd > 0) { at = i; break; } }
+    }
+    var max = Math.max.apply(null, months.map(function (m) { return m.usd; }).concat([0]));
+    var total = months.reduce(function (s, m) { return s + m.usd; }, 0);
+    var chosen = months[at];
+    var fig = money(chosen.usd, cur);
+    return '<div class="ec">' +
+      '<div class="ec-top">' +
+        '<div class="ec-head"><span class="ec-month">' + esc(chosen.long) + '</span>' +
+          '<span class="ec-fig' + figLen(fig) + '">' + esc(fig) + '</span></div>' +
+        '<div class="ec-pills" role="group" aria-label="Range">' +
+          [6, 12].map(function (r) {
+            return '<button type="button" class="ec-pill' + (range === r ? ' is-on' : '') + '" data-we-range="' + r + '" aria-pressed="' + (range === r) + '">' + (r === 6 ? '6M' : '1Y') + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="ec-bars">' + months.map(function (m, i) {
+        var h = max > 0 ? Math.max(6, Math.round((m.usd / max) * 132)) : 6;
+        return '<button type="button" class="ec-col' + (i === at ? ' is-on' : '') + '" data-we-month="' + esc(m.key) + '" ' +
+            'aria-label="' + esc(m.long + ': ' + money(m.usd, cur)) + '" aria-pressed="' + (i === at) + '">' +
+          '<span class="ec-track"><span class="ec-bar' + (m.usd > 0 ? ' is-full' : '') + '" style="height:' + h + 'px;--i:' + i + '"></span></span>' +
+          '<span class="ec-lab">' + esc(months.length > 6 ? m.short.charAt(0) : m.short) + '</span>' +
+        '</button>';
+      }).join('') + '</div>' +
+      '<p class="ec-foot">' + esc(money(total, cur)) + ' paid to you in the last ' + (range === 6 ? 'six months' : 'twelve months') + '</p>' +
+    '</div>';
+  }
+
+  /* ── EARNINGS: the owner's second pass ("too many curved boxes") ──────────
+     As the app's earnings.tsx: the owed figure as the page's headline with the
+     currency pill, the chart as the ONE surface, three figures with no box,
+     the payout account as one row with the gold arrow disc, and the history
+     by month as rows on the page. */
   function viewEarnings() {
     var e = state.earnings;
+    var cur = earnCur();
     var h = '<div class="wmast">' +
       '<h1 class="wmast-title">Earnings</h1>' +
-      '<div class="wmast-meta">Paid to you in US dollars</div>' +
+      '<div class="wmast-meta">' + esc(cur.code === 'USD' ? 'Worked out in US dollars' : 'Shown in ' + currencyWord(cur) + " at today's rate") + '</div>' +
     '</div>';
     if (!e) {
       if (state.earningsError) {
         return h + '<div class="empty">' +
           '<div class="empty-title">Could not load your earnings</div>' +
-          '<p class="empty-text">' + esc(state.earningsError) + ' Nothing has been ' +
-            'lost. Your payouts are recorded on your account whether or not this ' +
-            'screen can reach them.</p>' +
+          '<p class="empty-text">' + esc(state.earningsError) + '</p>' +
           '<button class="btn btn-quiet btn-auto" data-retry-earnings>Try again</button>' +
         '</div>';
       }
@@ -2044,55 +2155,51 @@
     var paidTotal = payouts.filter(function (p) { return p.status === 'paid'; })
       .reduce(function (s, p) { return s + (p.amountUsd || 0); }, 0);
     var hasRating = !!(e.rating && e.rating.count);
-    var parts = usd(e.estimatedNextPayoutUsd).split('.');
+    var owed = money(e.estimatedNextPayoutUsd, cur, true);
+    var dot = owed.lastIndexOf('.');
+    var whole = dot > 0 ? owed.slice(0, dot) : owed;
+    var cents = dot > 0 ? owed.slice(dot + 1) : '';
+    var range = state.weRange === 12 ? 12 : 6;
     var blocks = [];
 
-    /* WHAT IS OWED, Home's card. Stale, not broken: when a refresh fails the
-       last figures stay and the card says so. */
-    blocks.push('<div class="wh-card we-hero">' +
-      '<span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
-      '<span class="we-fig">' + esc(parts[0]) + '<small>.' + esc(parts[1] || '00') + '</small></span>' +
+    // WHAT IS OWED: the headline, on the page.
+    blocks.push('<div class="we-hero">' +
+      '<div class="we-top"><span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
+        '<button type="button" class="we-cur" data-go="currency" aria-label="' + esc('Shown in ' + cur.name + '. Change the currency') + '">' +
+          esc(cur.code) + icon('i-down') + '</button></div>' +
+      '<span class="we-fig' + figLen(whole) + '">' + esc(whole) + (cents ? '<small>.' + esc(cents) + '</small>' : '') + '</span>' +
       '<span class="lv-small">' + (e.estimatedFromJobs
-        ? 'From ' + e.estimatedFromJobs + ' completed and paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' awaiting payout'
+        ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' waiting for payout'
         : 'Complete a job to start earning') + '</span>' +
       (procTotal > 0
         ? '<span class="we-proc"><span class="lv-chip"><i></i>On its way</span>' +
-            '<span>' + usd(procTotal) + ' across ' + processing.length + ' payout' + (processing.length === 1 ? '' : 's') + '</span></span>'
+            '<span>' + esc(money(procTotal, cur)) + ' in ' + processing.length + ' payout' + (processing.length === 1 ? '' : 's') + '</span></span>'
         : '') +
-      (state.earningsError
-        ? '<span class="we-stale">Showing the last figures we loaded. Try again in a moment.</span>'
-        : '') +
+      (state.earningsError ? '<span class="we-stale">Showing the last figures. Try again in a moment.</span>' : '') +
     '</div>');
 
-    var stat = function (ic, v, label) {
-      return '<span class="wh-stat"><span class="wh-stat-ic">' + icon(ic) + '</span>' +
-        '<span class="wh-stat-v' + (String(v).length > 6 ? ' is-long' : '') + '">' + esc(v) + '</span>' +
-        '<span class="wh-stat-l">' + esc(label) + '</span></span>';
-    };
-    blocks.push(wcSection('Where you stand', '<div class="wh-card wh-stats">' +
-      stat('i-wallet', usd(paidTotal), 'Paid to you so far') +
-      stat('i-check', String(e.lifetimeJobsPaid || 0), 'Paid jobs') +
-      stat('i-jobs', String(e.jobsCompleted || 0), 'Jobs done') +
-      // "New", not a dash: a professional with no reviews yet is new.
-      stat('i-star', hasRating ? e.rating.avg.toFixed(1) : 'New',
-        hasRating ? e.rating.count + ' review' + (e.rating.count === 1 ? '' : 's') : 'No reviews yet') +
-    '</div>'));
+    blocks.push(earnChartHtml(earnMonths(payouts, range), cur, range));
 
-    /* Where the money goes. When it is not set up it is the one thing here a
-       worker has to act on, so the row says so and wears the accent. */
+    // Three figures, no boxes.
+    var paidText = money(paidTotal, cur);
+    blocks.push('<div class="we-figs">' +
+      '<span class="we-f"><b class="' + figLen(paidText).trim() + '">' + esc(paidText) + '</b><span>Paid so far</span></span>' +
+      '<span class="we-f"><b>' + esc(String(e.jobsCompleted || 0)) + '</b><span>Jobs done</span></span>' +
+      '<span class="we-f"><b>' + esc(hasRating ? e.rating.avg.toFixed(1) : 'New') + '</b><span>' + (hasRating ? 'Rating' : 'No reviews yet') + '</span></span>' +
+    '</div>');
+
+    // Where the money lands: one row, the gold disc says "open".
     var py = state.payout;
-    blocks.push(wcSection('Payout account', wcCard([
-      wcRow({
-        ic: 'i-card',
-        label: !py ? 'Payout account' : py.isSetUp ? 'Paid into' : 'Add your bank account',
-        hint: py && py.isSetUp ? '' : 'Where EBUTECH sends your money',
-        value: py && py.isSetUp && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : '',
-        tone: py && !py.isSetUp ? 'accent' : '',
-        attrs: 'data-go="payout"',
-      }),
-    ])));
+    var bank = py && py.isSetUp && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : '';
+    blocks.push(wcSection('Payout account',
+      '<button class="we-bank" data-go="payout">' +
+        '<span class="wc-well' + (bank ? '' : ' is-accent') + '">' + icon('i-card') + '</span>' +
+        '<span class="wc-b"><span class="wc-fl">' + (bank ? 'Paid into' : 'Add your bank account') + '</span>' +
+          '<span class="wc-fv">' + esc(bank || 'Where EBUTECH sends your money') + '</span></span>' +
+        '<span class="wc-disc' + (bank ? ' is-quiet' : '') + '">' + icon('i-arrow') + '</span>' +
+      '</button>'));
 
-    // THE RECORD, BY MONTH, newest first as the server gives it.
+    // THE RECORD, BY MONTH, rows on the page.
     var months = [];
     payouts.slice(0, 40).forEach(function (p) {
       var key = weMonth(p.paidAt || p.createdAt);
@@ -2103,14 +2210,14 @@
     months = months.slice(0, WE_MONTHS);
 
     if (!months.length) {
-      blocks.push(wcSection('Payout history', '<div class="wh-card wh-empty we-empty">' +
+      blocks.push(wcSection('Payout history', '<div class="we-empty">' +
         '<span class="we-empty-ic">' + icon('i-clock') + '</span>' +
         '<span class="lv-big">No payouts yet</span>' +
-        '<span class="lv-small">Once a job you have completed is paid for, it joins your next payout and appears here.</span>' +
+        '<span class="lv-small">A job that is paid for joins your next payout and shows here.</span>' +
       '</div>'));
     } else {
       blocks.push('<div>' + months.map(function (m, gi) {
-        return wcSection(gi === 0 ? 'Payout history · ' + m.key : m.key, '<div class="wc-card">' +
+        return wcSection(gi === 0 ? 'History · ' + m.key : m.key, '<div class="wc-plain">' +
           m.items.map(function (p) {
             var live = moving(p);
             var label = WE_STATUS[p.status] || p.status || '';
@@ -2121,7 +2228,7 @@
                 '<span class="wc-h">' + (p.jobs || 0) + ' job' + (p.jobs === 1 ? '' : 's') + '</span>' +
                 '<span class="lv-chip we-chip-under' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span>' +
               '</span>' +
-              '<span class="we-right"><span class="we-amt' + (live ? ' is-live' : '') + '">' + usd(p.amountUsd) + '</span>' +
+              '<span class="we-right"><span class="we-amt' + (live ? ' is-live' : '') + '">' + esc(money(p.amountUsd, cur)) + '</span>' +
                 '<span class="lv-chip we-chip' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span></span>' +
             '</div>';
           }).join('') + '</div>');
@@ -2129,15 +2236,32 @@
     }
 
     blocks.push('<div class="we-foot">' +
-      '<p>Payouts reach your account within two business days. Never take payment ' +
-        'from a client directly. Every job is paid to EBUTECH, and your earnings ' +
-        'come to you separately.</p>' +
+      '<p>Payouts land within two business days. Every job is paid to EBUTECH, never to you directly.</p>' +
       '<button class="more we-ask" data-go="support"><span>A question about a payout?</span>' + icon('i-arrow') + '</button>' +
     '</div>');
 
     var settle = !state.earningsSettled;
     state.earningsSettled = true;
     return h + '<div class="wc we' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
+  }
+
+  /* ── EARNINGS CURRENCY (#/currency), the app's currency.tsx ──────────── */
+  function viewCurrency() {
+    var cur = earnCur();
+    var opts = (((state.config || {}).currencies) || {}).options || [USD_CUR];
+    return wcTop('Earnings currency', 'settings') +
+      '<div class="wc' + settleOnce('currencySettled') + '">' + wcSection('',
+        '<div class="wc-plain" role="radiogroup" aria-label="Earnings currency">' + opts.map(function (c) {
+          var on = c.code === cur.code;
+          return '<button type="button" class="wc-row cu-row" role="radio" aria-checked="' + on + '" data-currency="' + esc(c.code) + '">' +
+            '<span class="cu-coin' + (on ? ' is-on' : '') + '">' + esc(c.symbol) + '</span>' +
+            '<span class="wc-b"><span class="wc-l">' + esc(c.name) + '</span>' +
+              '<span class="wc-h">' + esc(c.code === 'USD' ? 'What your earnings are worked out in' : '$1 is about ' + money(1, c)) + '</span></span>' +
+            '<span class="cu-mark' + (on ? ' is-on' : '') + '" aria-hidden="true"></span>' +
+          '</button>';
+        }).join('') + '</div>') +
+      '<p class="wp-note">Your earnings are worked out and paid in US dollars. Other currencies are shown at today\'s market rate, so they are close, not exact.</p>' +
+      '</div>';
   }
 
   /* ── THE PROFILE: the record, and nothing else ──────────────────────────
@@ -2215,7 +2339,7 @@
        nothing else. Settings is the GEAR at the top right (above), not a row
        here; the ID a worker opens at a client's door comes first; the Worker
        Number is not repeated (it is under the name, in gold). */
-    blocks.push(wcSection('', wcCard([
+    blocks.push(wcSection('', wcPlain([
       wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', tone: 'accent', attrs: 'data-go="id"' }),
     ])));
 
@@ -2224,7 +2348,7 @@
     var ask = (cfg.features || {}).support === false && wa
       ? '<a class="wp-fix" href="' + esc(wa) + '" target="_blank" rel="noopener noreferrer">'
       : '<button class="wp-fix" data-go="support">';
-    blocks.push(wcSection('Details', wcCard([
+    blocks.push(wcSection('Details', wcPlain([
       w.email ? wcFact('i-mail', 'Email', w.email, w.emailVerified ? 'Verified' : '') : '',
       w.phone ? wcFact('i-phone', 'Phone', w.phone) : '',
       w.state ? wcFact('i-pin', 'Area', w.state) : '',
@@ -2302,26 +2426,29 @@
       '<span class="wc-go">' + icon('i-arrow') + '</span>' +
     '</button>');
 
-    blocks.push(wcSection('Account', wcCard([
+    blocks.push(wcSection('Account', wcPlain([
       wcRow({ ic: 'i-card', label: 'Payout account',
         value: py ? (py.isSetUp && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : 'Not set up') : '',
         attrs: 'data-go="payout"' }),
       wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', attrs: 'data-go="id"' }),
     ])));
 
-    blocks.push(wcSection('Preferences', wcCard([
+    blocks.push(wcSection('Preferences', wcPlain([
       wcRow({ ic: 'i-bell', label: 'Notifications', value: prefsSummary(w.notificationPrefs), attrs: 'data-go="notification-settings"' }),
+      wcRow({ ic: 'i-wallet', label: 'Earnings currency', value: earnCur().code === 'USD' ? 'US dollar' : earnCur().name, attrs: 'data-go="currency"' }),
       wcRow({ ic: 'i-lock', label: 'PIN and security', attrs: 'data-go="security"' }),
     ])));
 
-    blocks.push(wcSection('Help', wcCard([
+    blocks.push(wcSection('Help', wcPlain([
       helpRow('EBUTECH Support'),
       wcRow({ ic: 'i-doc', label: 'Terms and policies', attrs: 'data-go="legal"' }),
     ])));
 
     /* LEAVING: a red row on its own, the way every phone's settings end. The
        question it asks says what signing back in needs. */
-    blocks.push('<div class="wc-out-wrap"><button class="wc-out" data-signout>Sign out</button></div>');
+    blocks.push(wcSection('', '<div class="wc-plain"><button class="wc-row is-danger" data-signout>' +
+      '<span class="wc-well is-danger">' + icon('i-logout') + '</span>' +
+      '<span class="wc-b"><span class="wc-l">Sign out</span></span></button></div>'));
 
     return wcTop('Settings', 'home') +
       '<div class="wc' + settleOnce('settingsSettled') + '">' + blocks.join('') + '</div>';
@@ -2444,6 +2571,14 @@
   function wcSection(title, inner) {
     // No title still means air above, as the app's headless Section has.
     return '<div>' + (title ? '<div class="sec"><span class="eyebrow">' + esc(title) + '</span></div>' : '<div class="wc-air"></div>') + inner + '</div>';
+  }
+
+  /* The same rows with NO container (the app's <Card plain>): the owner's
+     call on the worker side, where every section in a curved card read as a
+     stack of boxes. A screen keeps a surface for its one main object. */
+  function wcPlain(rows) {
+    var body = (rows || []).filter(Boolean).join('');
+    return body ? '<div class="wc-plain">' + body + '</div>' : '';
   }
 
   function wcCard(rows) {
@@ -3772,6 +3907,7 @@
     // Settings' own pages, one tap in (the owner's second pass).
     'notification-settings': viewNotifSettings, security: viewSecurity,
     'change-pin': viewChangePin, legal: viewLegal,
+    currency: viewCurrency,
     id: viewId, chats: viewChats, chat: viewChat, notifications: viewNotifications,
     payout: viewPayout,
     // EBUTECH Support: the Help Center, one topic, a conversation.
@@ -3879,7 +4015,7 @@
        would tell somebody they are somewhere they never went. The notification
        feed has always worked this way, for the same reason. */
     var navView = ['notifications', 'id', 'profile', 'account', 'settings',
-      'notification-settings', 'security', 'change-pin', 'legal']
+      'notification-settings', 'security', 'change-pin', 'legal', 'currency']
       .indexOf(state.view) !== -1
       ? null
       // The payout account is reached from Earnings and from Settings; from
@@ -4051,6 +4187,7 @@
     if (view !== 'notification-settings') state.notifSettled = false;
     if (view !== 'security') state.securitySettled = false;
     if (view !== 'legal') state.legalSettled = false;
+    if (view !== 'currency') state.currencySettled = false;
     if (view !== 'earnings') state.earningsSettled = false;
     if (view !== 'jobs') state.jobsSettled = false;
     if (view !== 'profile' && view !== 'account') state.profileSettled = false;
@@ -4288,7 +4425,7 @@
     /* TWO PLACES, AND THAT IS THE WHOLE LIST. Everything else is in the bar,
        on Home or in Settings; a drawer that repeats them is a second place to
        keep the same answers up to date. */
-    h += '<div class="wd-in wd-rows">' + wcCard([
+    h += '<div class="wd-in wd-rows">' + wcPlain([
       wcRow({ ic: 'i-qr', label: 'My EBUTECH ID', tone: 'accent', attrs: 'data-go="id"' }),
       wcRow({ ic: 'i-gear', label: 'Settings', attrs: 'data-go="settings"' }),
     ]) + '</div>';
@@ -4561,6 +4698,14 @@
     if (e.target.closest('[data-payout-save]')) { savePayoutAccount(); return; }
 
     if (e.target.closest('[data-signout]')) { confirmSignOut(); return; }
+
+    // ── Earnings: the chart's range and month, and the currency ──
+    var weR = e.target.closest('[data-we-range]');
+    if (weR) { state.weRange = Number(weR.getAttribute('data-we-range')); state.weAt = null; render(); return; }
+    var weM = e.target.closest('[data-we-month]');
+    if (weM) { state.weAt = weM.getAttribute('data-we-month'); render(); return; }
+    var cuR = e.target.closest('[data-currency]');
+    if (cuR) { setCurrency(cuR.getAttribute('data-currency')); return; }
 
     // ── Change PIN (#/change-pin) and Forgot your PIN? ──
     var pinM = e.target.closest('[data-pin-method]');

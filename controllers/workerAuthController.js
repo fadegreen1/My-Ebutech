@@ -482,6 +482,8 @@ function workerView(w) {
     availabilityChangedAt: w.availabilityChangedAt || null,
     // Defaults spelled out: a worker created before this field existed has no
     // subdocument, and the app must not read that as "everything is off".
+    // Display only: earnings are owed in US dollars whatever this says.
+    displayCurrency: w.displayCurrency || 'USD',
     notificationPrefs: {
       newJobs: (w.notificationPrefs && w.notificationPrefs.newJobs) !== false,
       payouts: (w.notificationPrefs && w.notificationPrefs.payouts) !== false,
@@ -562,6 +564,25 @@ exports.updateNotificationPrefs = async (req, res, next) => {
       if (typeof body[k] === 'boolean') prefs[k] = body[k];
     });
     req.worker.notificationPrefs = prefs;
+    await req.worker.save();
+    res.status(200).json({ status: 'success', data: { worker: workerView(req.worker) } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * PATCH /api/worker/me/preferences   { displayCurrency }
+ * The currency the earnings page is shown in. Display only.
+ */
+exports.updatePreferences = async (req, res, next) => {
+  try {
+    const cur = req.body && req.body.displayCurrency;
+    const { CODES } = require('../utils/fxRates');
+    if (typeof cur !== 'string' || !CODES.includes(cur)) {
+      return next(new AppError('Choose one of the currencies on the list.', 400));
+    }
+    req.worker.displayCurrency = cur;
     await req.worker.save();
     res.status(200).json({ status: 'success', data: { worker: workerView(req.worker) } });
   } catch (err) {

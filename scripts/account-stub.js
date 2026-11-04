@@ -445,6 +445,13 @@ app.get('/api/app-config', (q, r) => r.json({
   status: 'success',
   data: {
     configVersion: 1,
+    // Fixed rates (utils/fxRates.js serves live ones), so renders repeat.
+    currencies: { base: 'USD', asOf: '2026-11-04T09:00:00Z', options: [
+      { code: 'USD', symbol: '$', name: 'US dollar', rate: 1 },
+      { code: 'NGN', symbol: '₦', name: 'Nigerian naira', rate: 1540 },
+      { code: 'EUR', symbol: '€', name: 'Euro', rate: 0.92 },
+      { code: 'GBP', symbol: '£', name: 'British pound', rate: 0.79 },
+    ] },
     support: {
       email: 'support@example.test',
       phone: '+234 000 000 0000',

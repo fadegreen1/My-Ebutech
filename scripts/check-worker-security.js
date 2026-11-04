@@ -253,6 +253,16 @@ const errStatus = (r) => (r.err ? (r.err.statusCode || 500) : r.res.statusCode);
     check(made.length === 1 && b.res.statusCode === 201, 'and asking twice opens the same request', `asking twice made ${made.length} requests`);
   }
 
+  // 12. The earnings currency takes only a listed code, as text
+  {
+    const w = { displayCurrency: 'USD', save: async () => {}, _id: WID };
+    const bad = await run(auth.updatePreferences, { body: { displayCurrency: { $ne: 'x' } }, worker: w });
+    const odd = await run(auth.updatePreferences, { body: { displayCurrency: 'BTC' }, worker: w });
+    const good = await run(auth.updatePreferences, { body: { displayCurrency: 'NGN' }, worker: w });
+    check(errStatus(bad) === 400 && errStatus(odd) === 400 && w.displayCurrency === 'NGN' && good.res.statusCode === 200,
+      'the earnings currency accepts only a listed code', `preferences answered ${errStatus(bad)}, ${errStatus(odd)}, ${good.res.statusCode}`);
+  }
+
   console.log(failures ? `\n${failures} loophole(s) open.` : '\nEvery loophole the audit found stays closed.');
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

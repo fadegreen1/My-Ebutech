@@ -101,6 +101,8 @@ router.get('/auth/me', protectWorker, authController.getMe);
 // The worker's own profile photo (multipart, field "photo").
 router.post('/me/photo', protectWorker, uploadWorkerAvatar, authController.updatePhoto);
 router.patch('/me/notifications', protectWorker, authController.updateNotificationPrefs);
+// The currency the earnings page is shown in (display only; owed in USD).
+router.patch('/me/preferences', protectWorker, authController.updatePreferences);
 // The worker's own "can I take a job today". Only the worker sets it.
 router.patch('/me/availability', protectWorker, authController.updateAvailability);
 // Change the PIN from inside the panel (current PIN or an email code), or ask

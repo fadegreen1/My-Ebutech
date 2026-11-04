@@ -5463,12 +5463,12 @@ button.pill:hover { border-color: var(--gold-line); }
 }
 
 [data-portal="worker"] .wd-idbtn {
-  display: flex; align-items: center; gap: 12px;
-  width: calc(100% - 28px); margin: 0 14px; padding: 14px 16px 14px 14px;
+  display: flex; align-items: center; gap: 14px;
+  width: calc(100% - 16px); margin: 0 8px; padding: 10px;
   font: inherit; text-align: left; color: inherit; cursor: pointer;
-  background: var(--s-raised); border: 1px solid var(--e-line);
-  border-radius: var(--radius-xl); box-shadow: var(--lift-raised);
+  background: none; border: 0; border-radius: var(--radius-lg);
 }
+[data-portal="worker"] .wd-idbtn:hover { background: var(--s-base); }
 [data-portal="worker"] .wd-idbtn:active { transform: scale(.98); }
 [data-portal="worker"] .wd-face {
   /* A ring as a border rather than a spread shadow: see .wmast-face. */
@@ -5500,8 +5500,7 @@ button.pill:hover { border-color: var(--gold-line); }
   font-size: 12px; font-weight: 800; letter-spacing: .12em;
   color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-[data-portal="worker"] .wd-rows { margin-top: 14px; }
-[data-portal="worker"] .wd-rows .wc-card { width: calc(100% - 28px); margin: 0 14px; }
+[data-portal="worker"] .wd-rows { margin-top: 18px; }
 
 /* ── 4. The masthead a worker screen wears ───────────────────────────────
  *
@@ -5588,6 +5587,131 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wh-nudge .prompt-b { flex: 1; min-width: 0; }
 [data-portal="worker"] .wh > :last-child { margin-bottom: 120px; }
 
+/* ── 5b. Fewer cards (the owner's second pass) ──────────────────────────
+ * Every block in a curved card read as a stack of boxes, so a worker screen
+ * keeps a surface for its ONE main object (on Home, the job that needs you)
+ * and the rest sits on the page, grouped by space. `.wh-flat` is a card's
+ * layout with no card: its content lands on the page gutter, and a press
+ * lights a rounded patch. The app's twins are <Card plain> and friends. */
+[data-portal="worker"] .wh-flat {
+  display: flex; flex-direction: column; align-items: flex-start;
+  width: calc(100% - (var(--sp-wrap-x) - 10px) * 2); margin: 0 calc(var(--sp-wrap-x) - 10px);
+  padding: 10px; text-align: left; background: none; border: 0;
+  border-radius: var(--radius-lg); font-family: inherit; color: var(--text); cursor: pointer;
+  transition: background-color var(--motion-control) ease, transform var(--motion-control) var(--ease);
+}
+[data-portal="worker"] button.wh-flat:hover { background: var(--s-base); }
+[data-portal="worker"] button.wh-flat:active { transform: scale(.985); }
+[data-portal="worker"] .wh-gap { height: 28px; }
+[data-portal="worker"] .wh-flat.wh-nudge { flex-direction: row; align-items: center; gap: 14px; margin-top: 22px; }
+[data-portal="worker"] .wh-flat.wh-nudge .prompt-ic { border-radius: var(--radius-pill); }
+[data-portal="worker"] .wh-owed { flex-direction: row; align-items: center; gap: 14px; }
+[data-portal="worker"] .wh-owed-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+[data-portal="worker"] .wh-stats.is-flat { margin: 0 calc(var(--sp-wrap-x) - 10px); padding: 0; }
+/* The other live jobs: rows on the page under the one card. */
+[data-portal="worker"] .wh .lrow {
+  width: calc(100% - (var(--sp-wrap-x) - 10px) * 2); margin: 6px calc(var(--sp-wrap-x) - 10px) 0; padding: 10px;
+  background: none; border: 0; box-shadow: none; border-radius: var(--radius-md);
+}
+[data-portal="worker"] .wh .lrow:hover { background: var(--s-base); }
+/* The gold round button with the 60-degree arrow: "open this". */
+[data-portal="worker"] .wc-disc {
+  flex: 0 0 auto; width: 36px; height: 36px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--gold-fill); color: var(--on-gold);
+}
+[data-portal="worker"] .wc-disc.is-lg { width: 42px; height: 42px; }
+[data-portal="worker"] .wc-disc.is-quiet { background: var(--hair); color: var(--n500); }
+[data-portal="worker"] .wc-disc svg { width: 16px; height: 16px; }
+/* Rows with no container: 2px + the row's 6 + its 10 is the 18px gutter. */
+[data-portal="worker"] .wc-plain { width: calc(100% - 4px); margin: 0 2px; }
+[data-portal="worker"] .wc-row.is-danger .wc-l { color: var(--danger); }
+[data-portal="worker"] .wc-well.is-danger { background: var(--danger-bg); color: var(--danger); }
+
+/* Earnings, the app's earnings.tsx: the headline on the page, the chart as
+   the one surface, three figures, a bank row, the history as rows. */
+[data-portal="worker"] .we-hero { display: flex; flex-direction: column; padding: 2px var(--sp-wrap-x) 22px; }
+[data-portal="worker"] .we-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+[data-portal="worker"] .we-cur {
+  display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 14px;
+  border: 0; border-radius: var(--radius-pill); background: var(--hair);
+  font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: .03em; color: var(--text); cursor: pointer;
+}
+[data-portal="worker"] .we-cur svg { width: 13px; height: 13px; color: var(--n400); }
+[data-portal="worker"] .we-hero .we-fig { font-size: 56px; margin-top: 10px; }
+[data-portal="worker"] .we-fig.is-l1 { font-size: 48px; }
+[data-portal="worker"] .we-fig.is-l2 { font-size: 41px; }
+[data-portal="worker"] .we-fig.is-l3 { font-size: 35px; }
+[data-portal="worker"] .wowed-amt.is-l1 { font-size: 38px; }
+[data-portal="worker"] .wowed-amt.is-l2 { font-size: 33px; }
+[data-portal="worker"] .wowed-amt.is-l3 { font-size: 28px; }
+[data-portal="worker"] .ec {
+  width: calc(100% - var(--sp-wrap-x) * 2); margin: 0 var(--sp-wrap-x); padding: 18px 18px 16px;
+  background: var(--s-raised); border: 1px solid var(--e-line);
+  border-radius: var(--radius-xl); box-shadow: var(--lift-raised);
+}
+[data-portal="worker"] .ec-top { display: flex; align-items: flex-start; gap: 12px; }
+@media (max-width: 359px) { [data-portal="worker"] .ec-top { flex-direction: column-reverse; align-items: stretch; gap: 14px; } }
+[data-portal="worker"] .ec-head { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+[data-portal="worker"] .ec-month { font-size: 12.5px; font-weight: 700; color: var(--n300); }
+[data-portal="worker"] .ec-fig { margin-top: 4px; font-size: 26px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-portal="worker"] .ec-fig.is-l1 { font-size: 22px; }
+[data-portal="worker"] .ec-fig.is-l2 { font-size: 19px; }
+[data-portal="worker"] .ec-fig.is-l3 { font-size: 16px; }
+[data-portal="worker"] .ec-pills { display: inline-flex; gap: 6px; padding: 3px; border-radius: var(--radius-pill); background: var(--hair); align-self: flex-start; }
+[data-portal="worker"] .ec-pill {
+  min-width: 46px; height: 40px; padding: 0 12px; border: 0; border-radius: var(--radius-pill);
+  background: none; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--n300); cursor: pointer;
+}
+[data-portal="worker"] .ec-pill.is-on { background: var(--gold-fill); color: var(--on-gold); }
+[data-portal="worker"] .ec-bars { display: flex; align-items: flex-end; gap: 6px; margin-top: 22px; }
+[data-portal="worker"] .ec-col {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 0; border: 0; background: none; font: inherit; cursor: pointer;
+}
+[data-portal="worker"] .ec-track { height: 132px; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+[data-portal="worker"] .ec-bar {
+  width: 72%; max-width: 30px; border-radius: var(--radius-sm); background: var(--hair);
+  transform-origin: bottom; animation: ec-grow 520ms cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i) * 40ms);
+}
+[data-portal="worker"] .ec-bar.is-full { background: var(--n100); }
+[data-portal="worker"] .ec-col.is-on .ec-bar { background: var(--gold-fill); }
+[data-portal="worker"] .ec-lab { font-size: 11px; font-weight: 700; color: var(--n200); }
+[data-portal="worker"] .ec-col.is-on .ec-lab { color: var(--gold); }
+[data-portal="worker"] .ec-foot { margin: 16px 0 0; font-size: 12px; color: var(--n300); }
+@keyframes ec-grow { from { transform: scaleY(.05); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { [data-portal="worker"] .ec-bar { animation: none; } }
+[data-portal="worker"] .we-figs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 10px; padding: 24px var(--sp-wrap-x) 0; }
+[data-portal="worker"] .we-f { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+@media (max-width: 359px) { [data-portal="worker"] .we-f { flex: 1 1 45%; } }
+[data-portal="worker"] .we-f b { font-size: 21px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-portal="worker"] .we-f b.is-l1 { font-size: 18px; }
+[data-portal="worker"] .we-f b.is-l2 { font-size: 16px; }
+[data-portal="worker"] .we-f b.is-l3 { font-size: 14px; }
+[data-portal="worker"] .we-f > span { margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--n300); }
+[data-portal="worker"] .we-bank {
+  display: flex; align-items: center; gap: 14px;
+  width: calc(100% - (var(--sp-wrap-x) - 10px) * 2); margin: 0 calc(var(--sp-wrap-x) - 10px); padding: 10px;
+  border: 0; border-radius: var(--radius-md); background: none;
+  font: inherit; text-align: left; color: var(--text); cursor: pointer;
+}
+[data-portal="worker"] .we-bank:hover { background: var(--s-base); }
+[data-portal="worker"] .we-bank .wc-well { width: 44px; height: 44px; }
+[data-portal="worker"] .we-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 8px 30px; }
+
+/* Earnings currency (#/currency): a coin per currency, the house mark. */
+[data-portal="worker"] .cu-row { min-height: 64px; }
+[data-portal="worker"] .cu-coin {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--hair);
+  font-size: 18px; font-weight: 800; color: var(--n500);
+}
+[data-portal="worker"] .cu-coin.is-on { background: var(--gold-fill); color: var(--on-gold); }
+[data-portal="worker"] .cu-mark {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: var(--radius-pill);
+  box-sizing: border-box; border: 1.75px solid var(--n200);
+}
+[data-portal="worker"] .cu-mark.is-on { border-color: var(--gold-fill); background: var(--gold-fill); }
+
 /* ── 6. The worker panel's cards (the app's src/components/CardList.tsx) ──
  * Settings first, then Earnings, Jobs and the profile, all made of these. A
  * card is inset in the gutter with the xl curve; rows inside it are separated
@@ -5651,22 +5775,21 @@ button.pill:hover { border-color: var(--gold-line); }
 
 /* Who you are: the face and the name, and a tap opens the record. */
 [data-portal="worker"] .wc-me {
-  display: flex; align-items: center; gap: 14px;
-  width: calc(100% - var(--sp-wrap-x) * 2); margin: 6px var(--sp-wrap-x) 0; padding: 14px 16px 14px 14px;
-  background: var(--s-raised); border: 1px solid var(--e-line);
-  border-radius: var(--radius-xl); box-shadow: var(--lift-raised);
+  display: flex; align-items: center; gap: 16px;
+  width: calc(100% - (var(--sp-wrap-x) - 10px) * 2); margin: 4px calc(var(--sp-wrap-x) - 10px) 0; padding: 10px;
+  background: none; border: 0; border-radius: var(--radius-lg);
   font-family: inherit; text-align: left; color: var(--text); cursor: pointer;
   transition: transform var(--motion-control) var(--ease);
 }
-[data-portal="worker"] .wc-me:hover { background: var(--s-floating); }
+[data-portal="worker"] .wc-me:hover { background: var(--s-base); }
 [data-portal="worker"] .wc-me:active { transform: scale(.985); }
 [data-portal="worker"] .wc-face { flex: 0 0 auto; padding: 2px; border-radius: var(--radius-pill); background: var(--gold-fill); }
 [data-portal="worker"] .wc-face .avatar.wc-av {
-  width: 52px; height: 52px; border-radius: var(--radius-pill);
+  width: 60px; height: 60px; border-radius: var(--radius-pill);
   font-size: 17px; font-weight: 800; color: var(--gold); background: var(--block);
 }
 [data-portal="worker"] .wc-me-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-[data-portal="worker"] .wc-me-n { display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+[data-portal="worker"] .wc-me-n { display: flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
 [data-portal="worker"] .wc-me-n > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-portal="worker"] .wc-me-n .vtick { width: 15px; height: 15px; }
 [data-portal="worker"] .wc-me-m { margin-top: 3px; font-size: 13px; color: var(--n300); }
@@ -5674,16 +5797,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wc .duty.wh-duty { margin-top: 0; }
 [data-portal="worker"] .wc-air { height: 18px; }
 
-/* Sign out: a red row on its own at the foot, the way every phone's settings
-   end (the app's settings.tsx `out`). */
-[data-portal="worker"] .wc-out-wrap { padding: 30px var(--sp-wrap-x) 0; }
-[data-portal="worker"] .wc-out {
-  display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px;
-  font: inherit; font-size: 16px; font-weight: 700; color: var(--danger); cursor: pointer;
-  background: var(--s-raised); border: 1px solid var(--e-line);
-  border-radius: var(--radius-xl); box-shadow: var(--lift-raised);
-}
-[data-portal="worker"] .wc-out:active { transform: scale(0.98); }
 
 /* The profile's back and gear, floating over the cover (the app's GlassIcon). */
 [data-portal="worker"] .wp-top {
@@ -5728,7 +5841,6 @@ button.pill:hover { border-color: var(--gold-line); }
 
 /* Earnings, the app's: what is owed as Home's card with the figure as the
    design, then the record by month in .wc cards. Gold only on money moving. */
-[data-portal="worker"] .we-hero { margin-top: 4px; cursor: default; }
 [data-portal="worker"] .we-fig {
   margin-top: 12px; font-size: 46px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1;
   color: var(--gold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;

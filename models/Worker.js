@@ -247,6 +247,10 @@ const workerSchema = new mongoose.Schema(
     //
     // `newJobs` is deliberately separate from `payouts`: a worker who silences
     // payout notices at night must not also silence the job that pays them.
+    /* The currency the worker's earnings page is SHOWN in (utils/fxRates.js).
+       Earnings are always worked out and owed in US dollars; this only
+       changes the display, at a public market rate. */
+    displayCurrency: { type: String, enum: ['USD', 'NGN', 'EUR', 'GBP'], default: 'USD' },
     notificationPrefs: {
       newJobs: { type: Boolean, default: true },
       payouts: { type: Boolean, default: true },
