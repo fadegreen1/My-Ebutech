@@ -143,6 +143,7 @@
       legal: 'off',
       currency: 'off',
       payout: 'off',
+      payouts: 'off',
       id: 'off',
       // Asking the client for money, and adjusting the price: pushed in the app.
       payreq: 'off',

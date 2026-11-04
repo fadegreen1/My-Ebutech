@@ -5571,15 +5571,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wh-owed-top { display: flex; align-items: center; justify-content: space-between; width: 100%; color: var(--n200); }
 [data-portal="worker"] .wh-owed-top svg { width: 17px; height: 17px; }
 [data-portal="worker"] .wh-owed .lv-small { margin-top: 6px; }
-[data-portal="worker"] .wh-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; cursor: default; }
-[data-portal="worker"] .wh-stat { display: flex; flex-direction: column; padding: 12px 10px; min-width: 0; }
-[data-portal="worker"] .wh-stat-ic {
-  width: 28px; height: 28px; margin-bottom: 10px; border-radius: var(--radius-pill);
-  display: grid; place-items: center; background: var(--gold-soft); color: var(--gold);
-}
-[data-portal="worker"] .wh-stat-ic svg { width: 15px; height: 15px; }
-[data-portal="worker"] .wh-stat-v { font-size: 26px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-[data-portal="worker"] .wh-stat-l { margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--n300); }
 [data-portal="worker"] .wh-cats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 340px) { [data-portal="worker"] .wh-cats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 [data-portal="worker"] .wh-cats .bead { width: 56px; height: 56px; }
@@ -5607,7 +5598,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wh-flat.wh-nudge .prompt-ic { border-radius: var(--radius-pill); }
 [data-portal="worker"] .wh-owed { flex-direction: row; align-items: center; gap: 14px; }
 [data-portal="worker"] .wh-owed-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-[data-portal="worker"] .wh-stats.is-flat { margin: 0 calc(var(--sp-wrap-x) - 10px); padding: 0; }
 /* The other live jobs: rows on the page under the one card. */
 [data-portal="worker"] .wh .lrow {
   width: calc(100% - (var(--sp-wrap-x) - 10px) * 2); margin: 6px calc(var(--sp-wrap-x) - 10px) 0; padding: 10px;
@@ -5690,14 +5680,6 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .we-f b.is-l2 { font-size: 16px; }
 [data-portal="worker"] .we-f b.is-l3 { font-size: 14px; }
 [data-portal="worker"] .we-f > span { margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--n300); }
-[data-portal="worker"] .we-bank {
-  display: flex; align-items: center; gap: 14px;
-  width: calc(100% - (var(--sp-wrap-x) - 10px) * 2); margin: 0 calc(var(--sp-wrap-x) - 10px); padding: 10px;
-  border: 0; border-radius: var(--radius-md); background: none;
-  font: inherit; text-align: left; color: var(--text); cursor: pointer;
-}
-[data-portal="worker"] .we-bank:hover { background: var(--s-base); }
-[data-portal="worker"] .we-bank .wc-well { width: 44px; height: 44px; }
 [data-portal="worker"] .we-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 8px 30px; }
 
 /* Earnings currency (#/currency): a coin per currency, the house mark. */
@@ -5818,13 +5800,10 @@ button.pill:hover { border-color: var(--gold-line); }
 
 /* Change PIN (#/change-pin), the app's change-pin.tsx. */
 [data-portal="worker"] .cp-seg { padding: 6px var(--sp-wrap-x) 0; }
-[data-portal="worker"] .cp-card { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 [data-portal="worker"] .cp-in { width: 100%; min-height: 50px; font-size: 16px; }
 [data-portal="worker"] .cp-code:not(:placeholder-shown) { letter-spacing: 6px; font-size: 18px; font-weight: 700; }
 [data-portal="worker"] .cp-lead { margin: 0; font-size: 14px; color: var(--n500); line-height: 1.45; }
 [data-portal="worker"] .cp-send { align-self: stretch; }
-[data-portal="worker"] .cp-actions { padding: 26px var(--sp-wrap-x) 0; display: flex; flex-direction: column; gap: 12px; }
-[data-portal="worker"] .cp-actions .btn { width: 100%; min-height: 52px; border-radius: var(--radius-pill); }
 [data-portal="worker"] .cp-err { margin: 0; text-align: center; font-size: 13px; color: var(--danger); }
 [data-portal="worker"] .cp-forgot {
   align-self: center; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 700;
@@ -5857,8 +5836,6 @@ button.pill:hover { border-color: var(--gold-line); }
   margin-top: 16px; padding: 10px 12px; border-radius: var(--radius-md);
   background: var(--hair); font-size: 12.5px; color: var(--n300);
 }
-[data-portal="worker"] .wh-stat-v.is-long { font-size: 22px; }
-@media (max-width: 360px) { [data-portal="worker"] .wh-stat-v.is-long { font-size: 19px; } }
 [data-portal="worker"] .we-empty { align-items: center; }
 [data-portal="worker"] .we-empty-ic {
   width: 48px; height: 48px; margin-bottom: 6px; border-radius: var(--radius-pill);
@@ -9430,3 +9407,8 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .bill input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 [data-portal="worker"] .bill input[type="number"]::-webkit-inner-spin-button,
 [data-portal="worker"] .bill input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+[data-portal="worker"] .bill .cp-in { margin-top: 10px; }
+[data-portal="worker"] .bill .cp-seg { margin-bottom: 14px; }
+[data-portal="worker"] .bill .cp-err { margin: 14px 0 0; }
+[data-portal="worker"] .bill .cp-forgot { display: block; margin: 14px auto 0; }
+[data-portal="worker"] .bill .cp-seg .gseg { width: 100%; }

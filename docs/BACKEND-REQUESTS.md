@@ -4907,6 +4907,13 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The rest of the worker panel as a flow (app + worker web; no API
+  change).** Home loses the four figures and the photo prompt; Earnings keeps
+  the headline, chart and figures and links to the payout account and a new
+  **Payout history** page (app `payouts.tsx`, web `#/payouts`); Change PIN is
+  two steps (prove it is you, then the new PIN) posting the same
+  `POST /api/worker/me/pin` body; Notifications, PIN and security and Terms
+  are plain rows with one-line hints.
 - **The worker's job is a flow, not one page (app + worker web; no API
   change).** The job page keeps the masthead, the Now card, the one action
   and three rows; the client is its own page (app `client/[id]`, web

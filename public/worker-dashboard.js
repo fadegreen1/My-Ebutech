@@ -396,10 +396,10 @@
     var again = val('confirm');
     var body = { method: f.method, newPin: next, confirmPin: again };
     if (f.method === 'pin') {
-      body.currentPin = val('current');
+      body.currentPin = f.current || val('current');
       if (!body.currentPin) return pinErr('Enter your current PIN.');
     } else {
-      body.code = val('code');
+      body.code = f.code || val('code');
       if (!/^\d{6}$/.test(body.code)) return pinErr(f.sentTo ? 'Enter the 6-digit code we emailed you.' : 'Send yourself a code first.');
     }
     if (!PIN_RE_WEB.test(next)) return pinErr('Your new PIN must be 4 to 12 numbers.');
@@ -944,20 +944,9 @@
         '<span class="wc-disc is-lg">' + icon('i-arrow') + '</span>' +
       '</button>');
 
-    var stat = function (ic, v, label) {
-      return '<span class="wh-stat"><span class="wh-stat-ic">' + icon(ic) + '</span>' +
-        '<span class="wh-stat-v">' + esc(v) + '</span><span class="wh-stat-l">' + esc(label) + '</span></span>';
-    };
-    blocks.push('<div><div class="sec"><span class="eyebrow">Where you stand</span></div>' +
-      '<div class="wh-stats is-flat">' +
-        stat('i-calendar', String(d.todayCount), 'Booked today') +
-        stat('i-spark', String(live.length), 'Active now') +
-        // "New", not a dash: a professional with no reviews yet is new.
-        stat('i-star', hasRating ? w.rating.avg.toFixed(1) : 'New',
-          hasRating ? w.rating.count + ' review' + (w.rating.count === 1 ? '' : 's') : 'No reviews yet') +
-        stat('i-check', String(w.jobsCompleted || 0), 'Jobs completed') +
-      '</div></div>');
-
+    /* THE THIRD PASS ("a flow, not everything on one page"): the four
+       figures left (Earnings has jobs done and the rating, Jobs what is
+       active) and so did the photo prompt (the profile carries it). */
     /* SHORTCUTS: the client's Browse beads, for what is NOT in the tab bar. */
     var sc = function (go, ic, label) {
       return '<button class="cat" data-go="' + go + '" aria-label="' + esc(label) + '">' +
@@ -968,18 +957,6 @@
         sc('id', 'i-id', 'My ID') + sc('payout', 'i-card', 'Payout') +
         sc('support', 'i-help', 'Support') + sc('settings', 'i-gear', 'Settings') +
       '</div></div>');
-
-    // A missing photo is a trust gap at the client's door.
-    if (!w.photoUrl) {
-      blocks.push('<button class="wh-flat wh-nudge" data-go="profile">' +
-        '<span class="prompt-ic">' + icon('i-camera') + '</span>' +
-        '<span class="prompt-b">' +
-          '<span class="prompt-t">Add your profile photo</span>' +
-          '<span class="prompt-s">Clients see it before they open the door.</span>' +
-        '</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
-      '</button>');
-    }
 
     /* THE ARRIVAL, ONCE: the first paint with jobs in it settles; every
        re-render after that (a poll, the earnings landing) is in place. */
@@ -2113,7 +2090,6 @@
      a month then its payouts in one card, each with its amount and a chip.
      Gold only on money still moving. */
   var WE_STATUS = { processing: 'On its way', pending: 'Scheduled', paid: 'Paid', cancelled: 'Cancelled', failed: 'Not sent' };
-  var WE_MONTHS = 12;
 
   function weMonth(iso) {
     if (!iso) return 'Scheduled';
@@ -2299,61 +2275,62 @@
       '<span class="we-f"><b>' + esc(hasRating ? e.rating.avg.toFixed(1) : 'New') + '</b><span>' + (hasRating ? 'Rating' : 'No reviews yet') + '</span></span>' +
     '</div>');
 
-    // Where the money lands: one row, the gold disc says "open".
+    /* EVERYTHING ELSE IS A PLACE, ONE TAP IN (the app's earnings.tsx): the
+       payout account, and every payout by month on its own page (#/payouts). */
     var py = state.payout;
     var bank = py && py.isSetUp && py.bankName ? py.bankName + ' •••• ' + (py.accountLast4 || '') : '';
-    blocks.push(wcSection('Payout account',
-      '<button class="we-bank" data-go="payout">' +
-        '<span class="wc-well' + (bank ? '' : ' is-accent') + '">' + icon('i-card') + '</span>' +
-        '<span class="wc-b"><span class="wc-fl">' + (bank ? 'Paid into' : 'Add your bank account') + '</span>' +
-          '<span class="wc-fv">' + esc(bank || 'Where EBUTECH sends your money') + '</span></span>' +
-        '<span class="wc-disc' + (bank ? ' is-quiet' : '') + '">' + icon('i-arrow') + '</span>' +
-      '</button>'));
+    blocks.push(wcSection('', wcPlain([
+      wcRow({ ic: 'i-card', label: 'Payout account', value: bank || 'Add your bank account', tone: bank ? '' : 'accent', attrs: 'data-go="payout"' }),
+      wcRow({ ic: 'i-clock', label: 'Payout history', value: payouts.length ? payouts.length + ' payout' + (payouts.length === 1 ? '' : 's') : 'None yet', attrs: 'data-go="payouts"' }),
+    ])));
 
-    // THE RECORD, BY MONTH, rows on the page.
+    var settle = !state.earningsSettled;
+    state.earningsSettled = true;
+    return h + '<div class="wc we' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
+  }
+
+  /* ── PAYOUT HISTORY (#/payouts), the app's payouts.tsx ──────────────────
+     Every payout by month, a row each with a status chip, gold only while
+     money is moving. It was the bottom half of Earnings. */
+  function viewPayouts() {
+    var e = state.earnings;
+    var cur = earnCur();
+    var h = wcTop('Payout history', 'earnings');
+    if (!e) return h + '<div class="jdet-wait"><span class="status-spin"></span></div>';
+    var payouts = e.payouts || [];
+    var moving = function (p) { return p.status === 'processing' || p.status === 'pending'; };
     var months = [];
-    payouts.slice(0, 40).forEach(function (p) {
+    payouts.forEach(function (p) {
       var key = weMonth(p.paidAt || p.createdAt);
       var last = months[months.length - 1];
       if (last && last.key === key) last.items.push(p);
       else months.push({ key: key, items: [p] });
     });
-    months = months.slice(0, WE_MONTHS);
-
     if (!months.length) {
-      blocks.push(wcSection('Payout history', '<div class="we-empty">' +
+      return h + '<div class="we-empty">' +
         '<span class="we-empty-ic">' + icon('i-clock') + '</span>' +
         '<span class="lv-big">No payouts yet</span>' +
-        '<span class="lv-small">A job that is paid for joins your next payout and shows here.</span>' +
-      '</div>'));
-    } else {
-      blocks.push('<div>' + months.map(function (m, gi) {
-        return wcSection(gi === 0 ? 'History · ' + m.key : m.key, '<div class="wc-plain">' +
-          m.items.map(function (p) {
-            var live = moving(p);
-            var label = WE_STATUS[p.status] || p.status || '';
-            return '<div class="wc-row is-static we-row">' +
-              '<span class="wc-well' + (live ? ' is-accent' : '') + '">' +
-                icon(p.status === 'paid' ? 'i-tick' : live ? 'i-in' : 'i-close') + '</span>' +
-              '<span class="wc-b"><span class="wc-l">' + (esc(weDay(p.paidAt || p.createdAt)) || 'Scheduled') + '</span>' +
-                '<span class="wc-h">' + (p.jobs || 0) + ' job' + (p.jobs === 1 ? '' : 's') + '</span>' +
-                '<span class="lv-chip we-chip-under' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span>' +
-              '</span>' +
-              '<span class="we-right"><span class="we-amt' + (live ? ' is-live' : '') + '">' + esc(money(p.amountUsd, cur)) + '</span>' +
-                '<span class="lv-chip we-chip' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span></span>' +
-            '</div>';
-          }).join('') + '</div>');
-      }).join('') + '</div>');
+        '<span class="lv-small">A paid job joins your next payout.</span></div>';
     }
-
-    blocks.push('<div class="we-foot">' +
-      '<p>Payouts land within two business days. Every job is paid to EBUTECH, never to you directly.</p>' +
-      '<button class="more we-ask" data-go="support"><span>A question about a payout?</span>' + icon('i-arrow') + '</button>' +
-    '</div>');
-
-    var settle = !state.earningsSettled;
-    state.earningsSettled = true;
-    return h + '<div class="wc we' + (settle ? ' lq-pour' : '') + '">' + blocks.join('') + '</div>';
+    return h + '<div class="wc">' + months.map(function (m) {
+      return wcSection(m.key, '<div class="wc-plain">' + m.items.map(function (p) {
+        var live = moving(p);
+        var label = WE_STATUS[p.status] || p.status || '';
+        return '<div class="wc-row is-static we-row">' +
+          '<span class="wc-well' + (live ? ' is-accent' : '') + '">' +
+            icon(p.status === 'paid' ? 'i-tick' : live ? 'i-in' : 'i-close') + '</span>' +
+          '<span class="wc-b"><span class="wc-l">' + (esc(weDay(p.paidAt || p.createdAt)) || 'Scheduled') + '</span>' +
+            '<span class="wc-h">' + (p.jobs || 0) + ' job' + (p.jobs === 1 ? '' : 's') + '</span>' +
+            '<span class="lv-chip we-chip-under' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span>' +
+          '</span>' +
+          '<span class="we-right"><span class="we-amt' + (live ? ' is-live' : '') + '">' + esc(money(p.amountUsd, cur)) + '</span>' +
+            '<span class="lv-chip we-chip' + (live ? '' : ' is-quiet') + '"><i></i>' + esc(label) + '</span></span>' +
+        '</div>';
+      }).join('') + '</div>');
+    }).join('') +
+      '<div class="we-foot"><p>Payouts land within two business days.</p>' +
+      '<button class="more we-ask" data-go="support"><span>A question about a payout?</span>' + icon('i-arrow') + '</button></div>' +
+    '</div>';
   }
 
   /* ── EARNINGS CURRENCY (#/currency), the app's currency.tsx ──────────── */
@@ -2572,10 +2549,10 @@
     var prefs = (state.worker || {}).notificationPrefs || {};
     return wcTop('Notifications', 'settings') +
       '<div class="wc' + settleOnce('notifSettled') + '">' +
-        wcSection('Tell me about', wcCard([
-          wcSwitch('newJobs', 'i-jobs', 'New job assignments', 'When EBUTECH assigns you a job', prefs.newJobs !== false),
-          wcSwitch('payouts', 'i-wallet', 'Payouts', 'When a payout is on its way and when it lands', prefs.payouts !== false),
-          wcSwitch('messages', 'i-chat', 'Messages', 'When a client writes to you', prefs.messages !== false),
+        wcSection('Tell me about', wcPlain([
+          wcSwitch('newJobs', 'i-jobs', 'New job assignments', 'When one is yours', prefs.newJobs !== false),
+          wcSwitch('payouts', 'i-wallet', 'Payouts', 'Sent and landed', prefs.payouts !== false),
+          wcSwitch('messages', 'i-chat', 'Messages', 'From your clients', prefs.messages !== false),
         ])) +
       '</div>';
   }
@@ -2587,13 +2564,10 @@
   function viewSecurity() {
     return wcTop('PIN and security', 'settings') +
       '<div class="wc' + settleOnce('securitySettled') + '">' +
-        wcSection('Your PIN', wcCard([
+        wcSection('Your PIN', wcPlain([
           wcRow({ ic: 'i-lock', label: 'Change PIN', attrs: 'data-go="change-pin"' }),
           wcRow({ ic: 'i-help', label: 'Forgot your PIN?', attrs: 'data-pin-forgot' }),
-        ]) + '<p class="wp-note">EBUTECH will never ask for your PIN.</p>') +
-        wcSection('Staying safe', wcCard([
-          wcRow({ ic: 'i-shield', label: 'Every job is paid to EBUTECH', hint: 'Never take money from a client directly' }),
-        ])) +
+        ]) + '<p class="wp-note">EBUTECH will never ask for your PIN. Never take money from a client.</p>') +
       '</div>';
   }
 
@@ -2609,7 +2583,7 @@
       .filter(function (r) { return r[0]; })
       .map(function (r) { return wcRow({ ic: r[2], label: r[1], href: r[0].url }); });
     return wcTop('Terms and policies', 'settings') +
-      '<div class="wc' + settleOnce('legalSettled') + '">' + wcSection('', wcCard(rows)) + '</div>';
+      '<div class="wc' + settleOnce('legalSettled') + '">' + wcSection('', wcPlain(rows)) + '</div>';
   }
 
   /* ── CHANGE PIN ────────────────────────────────────────────────────────
@@ -2619,7 +2593,7 @@
      stored here, or the next request would sign this browser out too. */
   var PIN_RE_WEB = /^[A-Za-z0-9]{4,12}$/;
   function pinState() {
-    if (!state.pinForm) state.pinForm = { method: 'pin', sentTo: null, wait: 0, sending: false, error: null, done: false };
+    if (!state.pinForm) state.pinForm = { method: 'pin', step: 'prove', current: '', code: '', sentTo: null, wait: 0, sending: false, error: null, done: false };
     return state.pinForm;
   }
   function viewChangePin() {
@@ -2643,7 +2617,7 @@
     if (f.method === 'pin') {
       proof = input('current', 'Current PIN', ' autocomplete="current-password"');
     } else {
-      proof = '<p class="cp-lead">' + esc(f.sentTo ? 'Sent to ' + f.sentTo : 'We will send a code to ' + ((opts && opts.email) || 'your email')) + '</p>' +
+      proof = '<p class="cp-lead">' + esc(f.sentTo ? 'Sent to ' + f.sentTo : 'A code goes to ' + ((opts && opts.email) || 'your email')) + '</p>' +
         (f.sentTo
           ? '<input class="field cp-in cp-code" data-pinf="code" type="text" inputmode="numeric" autocomplete="one-time-code" ' +
             'maxlength="6" placeholder="6-digit code" aria-label="Code from your email" />'
@@ -2653,24 +2627,33 @@
           esc(f.sending ? 'Sending' : f.sentTo ? (f.wait ? 'Send again in ' + f.wait + 's' : 'Send again') : 'Send code') +
         '</button>';
     }
-    return wcTop('Change PIN', 'security') +
-      '<div class="wc">' +
+    /* TWO STEPS (the owner's "a flow, not everything on one page"): is it
+       you, then the new PIN. No boxes round the fields. */
+    var dots = '<div class="bill-dots" aria-hidden="true"><span class="is-on"></span><span class="' + (f.step === 'new' ? 'is-on' : '') + '"></span></div>';
+    var err = f.error ? '<p class="cp-err" role="alert">' + esc(f.error) + '</p>' : '';
+    if (f.step === 'new') {
+      return '<div class="jdet-top"><button class="icon-btn" data-pin-back aria-label="Back">' + icon('i-back') + '</button>' +
+        '<span class="jd-bar">Change PIN</span></div>' + dots +
+        '<div class="bill">' +
+          '<h1 class="bill-lede">Your new PIN</h1>' +
+          '<p class="bill-sub">4 to 12 numbers. Other devices are signed out.</p>' +
+          input('next', 'New PIN', ' autocomplete="new-password"') +
+          input('confirm', 'Type it again', ' autocomplete="new-password"') +
+          err + '<button class="btn" data-pin-submit>Change PIN</button>' +
+        '</div>';
+    }
+    return wcTop('Change PIN', 'security') + dots +
+      '<div class="bill">' +
+        '<h1 class="bill-lede">Is it you?</h1>' +
         (canEmail
           ? '<div class="cp-seg">' + gseg('pinMethod', [
               { label: 'Current PIN', attrs: 'data-pin-method="pin"' },
               { label: 'Email code', attrs: 'data-pin-method="email"' },
             ], f.method === 'pin' ? 0 : 1) + '</div>'
           : '') +
-        wcSection(f.method === 'pin' ? 'Your current PIN' : 'Code from your email', '<div class="wc-card cp-card">' + proof + '</div>') +
-        wcSection('New PIN', '<div class="wc-card cp-card">' +
-          input('next', 'New PIN', ' autocomplete="new-password"') +
-          input('confirm', 'Type it again', ' autocomplete="new-password"') +
-        '</div><p class="wp-note">4 to 12 numbers. Other devices will be signed out.</p>') +
-        '<div class="cp-actions">' +
-          (f.error ? '<p class="cp-err" role="alert">' + esc(f.error) + '</p>' : '') +
-          '<button class="btn" data-pin-submit>Change PIN</button>' +
-          '<button class="cp-forgot" data-pin-forgot>Forgot your PIN?</button>' +
-        '</div>' +
+        proof + err +
+        '<button class="btn" data-pin-next>Next</button>' +
+        '<button class="cp-forgot" data-pin-forgot>Forgot your PIN?</button>' +
       '</div>';
   }
 
@@ -2856,7 +2839,7 @@
       '</div>';
 
       h += '</div></div>';
-      h += '<p class="hint" style="text-align:center">EBUTECH will never ask for your PIN by phone, email or message.</p>';
+      h += '<p class="hint" style="text-align:center">EBUTECH will never ask for your PIN.</p>';
       return h;
     }
 
@@ -4024,6 +4007,7 @@
     /* Every step of one job, the client's Status page from the other end. */
     jobstatus: function () { return viewJobStatus(state.param); },
     jobclient: function () { return viewJobClient(state.param); },
+    payouts: viewPayouts,
     bill: function () { return viewBill(state.param); },
     /* Asking the client for money, and asking about the price. Both are flows
        rather than screens — see the note above viewPayRequest. */
@@ -4131,7 +4115,7 @@
       ? null
       // The payout account is reached from Earnings and from Settings; from
       // Earnings it is a detour, so Earnings stays lit.
-      : (state.view === 'payout' ? 'earnings'
+      : (state.view === 'payout' || state.view === 'payouts' ? 'earnings'
       // One job is inside Jobs, so Jobs stays lit while it is open. A detail
       // view keeps its parent lit; that is the whole rule.
       /* The money flows belong to a job, so Jobs stays lit — a detail view
@@ -4824,6 +4808,19 @@
     var pinM = e.target.closest('[data-pin-method]');
     if (pinM) { pinState().method = pinM.getAttribute('data-pin-method'); pinState().error = null; render(); return; }
     if (e.target.closest('[data-pin-send]')) { sendPinCode(); return; }
+    if (e.target.closest('[data-pin-next]')) {
+      var pf = pinState();
+      var pv = function (n) { var el = viewEl.querySelector('[data-pinf="' + n + '"]'); return el ? String(el.value || '').trim() : ''; };
+      if (pf.method === 'pin') {
+        pf.current = pv('current');
+        if (pf.current.length < 4) return pinErr('Enter your current PIN.');
+      } else {
+        pf.code = pv('code');
+        if (!/^\d{6}$/.test(pf.code)) return pinErr(pf.sentTo ? 'Enter the 6-digit code we emailed you.' : 'Send yourself a code first.');
+      }
+      pf.error = null; pf.step = 'new'; render(); return;
+    }
+    if (e.target.closest('[data-pin-back]')) { pinState().step = 'prove'; pinState().error = null; render(); return; }
     var pinS = e.target.closest('[data-pin-submit]');
     if (pinS) { submitPinChange(pinS); return; }
     if (e.target.closest('[data-pin-forgot]')) { askPinReset(); return; }
