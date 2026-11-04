@@ -250,7 +250,9 @@ const workerSchema = new mongoose.Schema(
     /* The currency the worker's earnings page is SHOWN in (utils/fxRates.js).
        Earnings are always worked out and owed in US dollars; this only
        changes the display, at a public market rate. */
-    displayCurrency: { type: String, enum: ['USD', 'NGN', 'EUR', 'GBP'], default: 'USD' },
+    // Naira by default (the owner's call); EUR/GBP stay in the enum only so a
+    // choice saved while they were offered still validates. utils/fxRates.js.
+    displayCurrency: { type: String, enum: ['NGN', 'USD', 'EUR', 'GBP'], default: 'NGN' },
     notificationPrefs: {
       newJobs: { type: Boolean, default: true },
       payouts: { type: Boolean, default: true },

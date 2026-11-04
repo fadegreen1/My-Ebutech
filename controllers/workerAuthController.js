@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const { hashToken, provisionWorkerLogin } = require('../utils/workerCredentials');
 const { emailEnabled, sendWorkerLoginSetupEmail, sendWorkerEmailVerification } = require('../utils/email');
 const { sweepInBackground } = require('../utils/candidateSweep');
+const fxRates = require('../utils/fxRates');
 
 const COOKIE = 'wjwt'; // separate from the admin 'jwt' cookie
 
@@ -483,7 +484,8 @@ function workerView(w) {
     // Defaults spelled out: a worker created before this field existed has no
     // subdocument, and the app must not read that as "everything is off".
     // Display only: earnings are owed in US dollars whatever this says.
-    displayCurrency: w.displayCurrency || 'USD',
+    // A choice no longer offered (euro, pound) reads as the default, naira.
+    displayCurrency: fxRates.CODES.includes(w.displayCurrency) ? w.displayCurrency : fxRates.DEFAULT_CODE,
     notificationPrefs: {
       newJobs: (w.notificationPrefs && w.notificationPrefs.newJobs) !== false,
       payouts: (w.notificationPrefs && w.notificationPrefs.payouts) !== false,
@@ -578,8 +580,7 @@ exports.updateNotificationPrefs = async (req, res, next) => {
 exports.updatePreferences = async (req, res, next) => {
   try {
     const cur = req.body && req.body.displayCurrency;
-    const { CODES } = require('../utils/fxRates');
-    if (typeof cur !== 'string' || !CODES.includes(cur)) {
+    if (typeof cur !== 'string' || !fxRates.CODES.includes(cur)) {
       return next(new AppError('Choose one of the currencies on the list.', 400));
     }
     req.worker.displayCurrency = cur;

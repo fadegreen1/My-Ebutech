@@ -5,7 +5,7 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(ROOT, 'public')));
 
-const WORKER = { displayCurrency: 'USD', id: 'w1', fullName: process.env.STUB_NAME || 'Chidi Obi', workerNumber: 'EBW-0012', profession: 'Software Developer',
+const WORKER = { displayCurrency: 'NGN', id: 'w1', fullName: process.env.STUB_NAME || 'Chidi Obi', workerNumber: 'EBW-0012', profession: 'Software Developer',
   verificationCode: 'EBU-VC-4471', photoUrl: null, rating: { avg: 4.9, count: 37 }, jobsCompleted: 41,
   email: 'chidi@example.com', emailVerified: true,
   notificationPrefs: { newJobs: true, payouts: true, messages: true }, createdAt: '2026-01-01T00:00:00Z' };
@@ -254,10 +254,8 @@ app.get('/api/app-config', (q, r) => r.json({ status: 'success', data: {
   support: {}, links: {}, features: { support: true },
   // Fixed rates, so a render shows the same converted figures every time.
   currencies: { base: 'USD', asOf: '2026-11-04T09:00:00Z', options: [
-    { code: 'USD', symbol: '$', name: 'US dollar', rate: 1 },
     { code: 'NGN', symbol: '₦', name: 'Nigerian naira', rate: 1540 },
-    { code: 'EUR', symbol: '€', name: 'Euro', rate: 0.92 },
-    { code: 'GBP', symbol: '£', name: 'British pound', rate: 0.79 },
+    { code: 'USD', symbol: '$', name: 'US dollar', rate: 1 },
   ] },
   /* The platform-fee bands, same shape and same values as app.js serves. The
      price form's live total is dead without them, so a fixture missing them
@@ -405,7 +403,7 @@ supportStub.mountCustomer(app, '/api/worker/me/support', 'worker');
    forgotPin). The fixture's current PIN is 1234 and its email code 424242. */
 app.patch('/api/worker/me/preferences', (q, r) => {
   const c = q.body && q.body.displayCurrency;
-  if (!['USD', 'NGN', 'EUR', 'GBP'].includes(c)) return r.status(400).json({ status: 'fail', message: 'Choose one of the currencies on the list.' });
+  if (!['NGN', 'USD'].includes(c)) return r.status(400).json({ status: 'fail', message: 'Choose one of the currencies on the list.' });
   WORKER.displayCurrency = c;
   r.json({ status: 'success', data: { worker: WORKER } });
 });

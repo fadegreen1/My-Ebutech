@@ -341,8 +341,9 @@
   function setCurrency(code) {
     var w = state.worker;
     if (!w || w.displayCurrency === code) return;
-    var before = w.displayCurrency || 'USD';
+    var before = w.displayCurrency || 'NGN';
     w.displayCurrency = code;
+    state.weShow = null; // a saved choice wins over a flip on Earnings
     render();
     api('/api/worker/me/preferences', 'PATCH', { displayCurrency: code }).then(function (d) {
       if (d && d.data && d.data.worker) state.worker = Object.assign({}, state.worker, d.data.worker);
@@ -931,7 +932,7 @@
     /* WHAT IS OWED, as a headline on the page with the gold disc (the
        owner's call on curved boxes: Home keeps ONE card, the job that needs
        you), in the currency the worker chose. */
-    var owedT = state.earnings ? money(e.estimatedNextPayoutUsd, earnCur(), true) : 'Not loaded';
+    var owedT = state.earnings ? money(e.estimatedNextPayoutUsd, savedCur(), true) : 'Not loaded';
     blocks.push('<div class="wh-gap"></div>' +
       '<button class="wh-flat wh-owed" data-go="earnings" aria-label="' + esc('Next payout, estimated ' + owedT) + '">' +
         '<span class="wh-owed-b"><span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
@@ -2040,17 +2041,33 @@
     try { return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
   }
 
-  /* ── EARNINGS, IN THE CURRENCY THE WORKER CHOSE ─────────────────────────
-     The app's src/money.ts. Earnings are worked out and owed in US dollars
-     (rule 3); another currency is that figure at the public market rate the
-     server sends (app config `currencies`, utils/fxRates.js), never the payout
-     engine's own rate, so only the headline figure wears "≈" and the page says
-     "at today's rate". */
+  /* ── EARNINGS IN NAIRA, WITH THE DOLLAR AS A CONVERSION ─────────────────
+     The app's src/money.ts. The owner's second pass: naira is the main
+     currency and the US dollar is there for a worker who wants to see it that
+     way (euro and pound are gone for now). The figures are still worked out
+     and owed in US dollars on the server (rule 3); the naira is that figure at
+     the public market rate the server sends (app config `currencies`,
+     utils/fxRates.js), never the payout engine's own rate, so only the
+     headline wears "≈" and the page says "at today's rate".
+
+     The saved choice (Settings, Earnings currency) is what every page opens
+     in; the ₦ / $ switch on Earnings flips the view for now without saving
+     (state.weShow). With no naira rate today, everything is in dollars. */
   var USD_CUR = { code: 'USD', symbol: '$', name: 'US dollar', rate: 1 };
-  function earnCur() {
+  function curOptions() {
     var opts = (((state.config || {}).currencies) || {}).options || [];
-    var want = (state.worker || {}).displayCurrency || 'USD';
-    return opts.filter(function (c) { return c.code === want; })[0] || USD_CUR;
+    return opts.filter(function (c) { return c.code === 'NGN' || c.code === 'USD'; });
+  }
+  function curByCode(code) {
+    return curOptions().filter(function (c) { return c.code === code; })[0] || null;
+  }
+  /** The saved choice, naira by default; the dollar when naira has no rate. */
+  function savedCur() {
+    return curByCode((state.worker || {}).displayCurrency || 'NGN') || curByCode('NGN') || USD_CUR;
+  }
+  /** What the earnings figures are drawn in right now. */
+  function earnCur() {
+    return (state.weShow && curByCode(state.weShow)) || savedCur();
   }
   function money(usdAmt, c, approx) {
     c = c || USD_CUR;
@@ -2060,7 +2077,7 @@
     return c.code !== 'USD' && approx ? '≈ ' + t : t;
   }
   function currencyWord(c) {
-    return ({ USD: 'US dollars', NGN: 'naira', EUR: 'euros', GBP: 'pounds' })[c.code] || c.name;
+    return ({ USD: 'US dollars', NGN: 'naira' })[c.code] || c.name;
   }
   /** A long figure steps down a size rather than being cut (".is-l1" to ".is-l3"). */
   function figLen(t) {
@@ -2125,6 +2142,18 @@
     '</div>';
   }
 
+  /* The ₦ / $ switch at the top of Earnings: two segments, the one shown
+     raised. Neutral, not gold: gold is for what is live and what is owed. */
+  function curSwitch(cur) {
+    var opts = curOptions();
+    if (opts.length < 2) return '';
+    return '<div class="we-cur" role="group" aria-label="Show earnings in">' + ['NGN', 'USD'].map(function (code) {
+      var c = curByCode(code);
+      var on = cur.code === code;
+      return '<button type="button" class="we-cur-o' + (on ? ' is-on' : '') + '" data-we-show="' + code + '" aria-pressed="' + on + '" aria-label="' + esc(c.name) + '">' + esc(c.symbol) + '</button>';
+    }).join('') + '</div>';
+  }
+
   /* ── EARNINGS: the owner's second pass ("too many curved boxes") ──────────
      As the app's earnings.tsx: the owed figure as the page's headline with the
      currency pill, the chart as the ONE surface, three figures with no box,
@@ -2135,7 +2164,7 @@
     var cur = earnCur();
     var h = '<div class="wmast">' +
       '<h1 class="wmast-title">Earnings</h1>' +
-      '<div class="wmast-meta">' + esc(cur.code === 'USD' ? 'Worked out in US dollars' : 'Shown in ' + currencyWord(cur) + " at today's rate") + '</div>' +
+      '<div class="wmast-meta">' + esc(cur.code === 'USD' ? 'In US dollars' : "In naira at today's rate") + '</div>' +
     '</div>';
     if (!e) {
       if (state.earningsError) {
@@ -2165,8 +2194,7 @@
     // WHAT IS OWED: the headline, on the page.
     blocks.push('<div class="we-hero">' +
       '<div class="we-top"><span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
-        '<button type="button" class="we-cur" data-go="currency" aria-label="' + esc('Shown in ' + cur.name + '. Change the currency') + '">' +
-          esc(cur.code) + icon('i-down') + '</button></div>' +
+        curSwitch(cur) + '</div>' +
       '<span class="we-fig' + figLen(whole) + '">' + esc(whole) + (cents ? '<small>.' + esc(cents) + '</small>' : '') + '</span>' +
       '<span class="lv-small">' + (e.estimatedFromJobs
         ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' waiting for payout'
@@ -2247,8 +2275,8 @@
 
   /* ── EARNINGS CURRENCY (#/currency), the app's currency.tsx ──────────── */
   function viewCurrency() {
-    var cur = earnCur();
-    var opts = (((state.config || {}).currencies) || {}).options || [USD_CUR];
+    var cur = savedCur();
+    var opts = curOptions().length ? curOptions() : [USD_CUR];
     return wcTop('Earnings currency', 'settings') +
       '<div class="wc' + settleOnce('currencySettled') + '">' + wcSection('',
         '<div class="wc-plain" role="radiogroup" aria-label="Earnings currency">' + opts.map(function (c) {
@@ -2256,11 +2284,11 @@
           return '<button type="button" class="wc-row cu-row" role="radio" aria-checked="' + on + '" data-currency="' + esc(c.code) + '">' +
             '<span class="cu-coin' + (on ? ' is-on' : '') + '">' + esc(c.symbol) + '</span>' +
             '<span class="wc-b"><span class="wc-l">' + esc(c.name) + '</span>' +
-              '<span class="wc-h">' + esc(c.code === 'USD' ? 'What your earnings are worked out in' : '$1 is about ' + money(1, c)) + '</span></span>' +
+              '<span class="wc-h">' + esc(c.code === 'NGN' ? 'Your earnings, at today\'s rate' : '$1 is about ' + money(1, curByCode('NGN') || USD_CUR)) + '</span></span>' +
             '<span class="cu-mark' + (on ? ' is-on' : '') + '" aria-hidden="true"></span>' +
           '</button>';
         }).join('') + '</div>') +
-      '<p class="wp-note">Your earnings are worked out and paid in US dollars. Other currencies are shown at today\'s market rate, so they are close, not exact.</p>' +
+      '<p class="wp-note">Earnings open in the currency you choose here. On Earnings, tap ₦ or $ to see the other one. Naira is shown at today\'s market rate, so it is close, not exact.</p>' +
       '</div>';
   }
 
@@ -2435,7 +2463,7 @@
 
     blocks.push(wcSection('Preferences', wcPlain([
       wcRow({ ic: 'i-bell', label: 'Notifications', value: prefsSummary(w.notificationPrefs), attrs: 'data-go="notification-settings"' }),
-      wcRow({ ic: 'i-wallet', label: 'Earnings currency', value: earnCur().code === 'USD' ? 'US dollar' : earnCur().name, attrs: 'data-go="currency"' }),
+      wcRow({ ic: 'i-wallet', label: 'Earnings currency', value: savedCur().code === 'USD' ? 'US dollar' : 'Naira', attrs: 'data-go="currency"' }),
       wcRow({ ic: 'i-lock', label: 'PIN and security', attrs: 'data-go="security"' }),
     ])));
 
@@ -4702,6 +4730,8 @@
     // ── Earnings: the chart's range and month, and the currency ──
     var weR = e.target.closest('[data-we-range]');
     if (weR) { state.weRange = Number(weR.getAttribute('data-we-range')); state.weAt = null; render(); return; }
+    var weS = e.target.closest('[data-we-show]');
+    if (weS) { state.weShow = weS.getAttribute('data-we-show'); render(); return; }
     var weM = e.target.closest('[data-we-month]');
     if (weM) { state.weAt = weM.getAttribute('data-we-month'); render(); return; }
     var cuR = e.target.closest('[data-currency]');

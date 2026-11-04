@@ -1,16 +1,19 @@
 // utils/fxRates.js: the rates a worker's earnings can be SHOWN in.
 //
-// THE OWNER'S CALL: a worker chooses the currency of their earnings page
-// (US dollar, naira, euro, pound). The earnings themselves stay what they
-// are: worked out and owed in US dollars (rule 3). Another currency is that
-// dollar figure at a PUBLIC market rate, so it is close rather than exact,
-// and the clients mark it "≈". The payout engine's own rate is never used
+// THE OWNER'S CALL (second pass): NAIRA IS THE MAIN CURRENCY of a worker's
+// earnings page, and the US dollar is there as a conversion for a worker who
+// wants to see it that way. Euro and pound were offered once and are gone
+// for now. The figures themselves are still worked out and owed in US
+// dollars on the server (rule 3); the naira a worker sees is that dollar
+// figure at a PUBLIC market rate, so it is close rather than exact, and the
+// clients mark the headline "≈". The payout engine's own rate is never used
 // here: dividing by it would hand every worker the confidential naira figure.
 //
 // Integrations degrade, never crash (rule 6): the rates are fetched in the
 // background every few hours and cached in memory. If the source cannot be
 // reached, FX_RATES (JSON, per US dollar, e.g. {"NGN":1550,"EUR":0.92}) is
-// used; with neither, only the US dollar is offered and nothing breaks.
+// used; with neither, only the US dollar is offered (the apps fall back to it
+// on their own) and nothing breaks.
 
 'use strict';
 
@@ -19,11 +22,11 @@ const { EXTERNAL } = require('./siteConfig');
 
 /** The currencies offered, in the order the picker lists them. */
 const CURRENCIES = [
-  { code: 'USD', symbol: '$', name: 'US dollar' },
   { code: 'NGN', symbol: '₦', name: 'Nigerian naira' },
-  { code: 'EUR', symbol: '€', name: 'Euro' },
-  { code: 'GBP', symbol: '£', name: 'British pound' },
+  { code: 'USD', symbol: '$', name: 'US dollar' },
 ];
+/** What a worker sees until they choose: naira, when there is a rate for it. */
+const DEFAULT_CODE = 'NGN';
 const CODES = CURRENCIES.map((c) => c.code);
 const REFRESH_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 5000;
@@ -84,4 +87,4 @@ function view() {
   };
 }
 
-module.exports = { CURRENCIES, CODES, view, start, refresh, __set: (c) => { cache = c; } };
+module.exports = { CURRENCIES, CODES, DEFAULT_CODE, view, start, refresh, __set: (c) => { cache = c; } };

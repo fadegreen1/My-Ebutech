@@ -4907,6 +4907,26 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **Naira is the main earnings currency; the dollar is the conversion
+  (backend + app + worker web). SUPERSEDES the four-currency entry below.**
+  - `utils/fxRates.js` offers **NGN then USD only** (euro and pound are gone
+    for now) and exports `DEFAULT_CODE = 'NGN'`. App config `currencies`
+    still has `base: 'USD'` and per-dollar rates; `options` lists NGN when
+    there is a rate, and USD always.
+  - **Worker `displayCurrency`** is `NGN | USD`, **default NGN** (model
+    default changed; EUR/GBP stay in the enum only so an old saved value
+    still validates). The worker view answers `NGN` for any value no longer
+    offered. `PATCH /api/worker/me/preferences` accepts only NGN or USD.
+  - **Earnings** (app and web) open in the saved choice and carry a **₦ / $
+    switch** at the top that flips the page for now without saving (web
+    `state.weShow`, `data-we-show`). Home and every other page use the saved
+    choice. With no naira rate the clients fall back to dollars.
+  - **Rule 3 is unchanged:** figures are still worked out and owed in US
+    dollars; the naira is the dollar figure at the public market rate, never
+    `PAYOUT_USD_RATE`. So it can differ from the naira that lands in a
+    worker's bank. The headline wears "≈", the page says "In naira at
+    today's rate". **Set `FX_RATES` on Render** (e.g. `{"NGN":1550}`) so
+    naira still shows if the rate source is unreachable.
 - **Earnings currency, a redesigned Earnings, and fewer cards on the worker
   side (backend + app + worker web).**
   - **App config `currencies`** `{ base: 'USD', asOf, options: [{ code,

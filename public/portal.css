@@ -5631,12 +5631,14 @@ button.pill:hover { border-color: var(--gold-line); }
    the one surface, three figures, a bank row, the history as rows. */
 [data-portal="worker"] .we-hero { display: flex; flex-direction: column; padding: 2px var(--sp-wrap-x) 22px; }
 [data-portal="worker"] .we-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-[data-portal="worker"] .we-cur {
-  display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 14px;
-  border: 0; border-radius: var(--radius-pill); background: var(--hair);
-  font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: .03em; color: var(--text); cursor: pointer;
+/* The ₦ / $ switch: neutral segments, the one shown raised (gold is kept
+   for what is live and what is owed). */
+[data-portal="worker"] .we-cur { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--hair); }
+[data-portal="worker"] .we-cur-o {
+  min-width: 44px; height: 40px; padding: 0 12px; border: 0; border-radius: var(--radius-pill);
+  background: none; font: inherit; font-size: 15px; font-weight: 800; color: var(--n300); cursor: pointer;
 }
-[data-portal="worker"] .we-cur svg { width: 13px; height: 13px; color: var(--n400); }
+[data-portal="worker"] .we-cur-o.is-on { background: var(--s-raised); color: var(--text); box-shadow: var(--lift-raised); }
 [data-portal="worker"] .we-hero .we-fig { font-size: 56px; margin-top: 10px; }
 [data-portal="worker"] .we-fig.is-l1 { font-size: 48px; }
 [data-portal="worker"] .we-fig.is-l2 { font-size: 41px; }
