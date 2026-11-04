@@ -5727,86 +5727,76 @@ button.pill:hover { border-color: var(--gold-line); }
 [data-portal="worker"] .wp > :last-child { margin-bottom: 60px; }
 
 /* ── My EBUTECH ID, the app's (src/components/IdCard.tsx) ────────────────
- * A company ID in the proportions of a real card (CR80, 54 x 85.6 mm, held
- * portrait). The SAME IN BOTH THEMES, being an object rather than a page, so
- * its colours are its own and do not follow the palette. Every size is a
- * multiple of --u, one 320th of the card's width: on screen the card is at
- * most 330px wide, and in print --u becomes 54mm / 320, so the screen and the
- * paper are one drawing. */
+ * BLACK AND GOLD, the brand's colours, as a company ID card in the
+ * proportions of a real one (CR80, 54 x 85.6 mm, portrait). The card's colours
+ * are its own (an object, not a page). Every size is a multiple of --u, one
+ * 320th of the card's width: on screen at most 330px wide, in print 54mm, so
+ * the screen and the paper are one drawing. --idc-floor keeps small type
+ * legible on a screen (check-type-floors) and is zero on paper. */
 [data-portal="worker"] .idc-wrap { display: flex; justify-content: center; padding: 18px var(--sp-wrap-x) 0; }
 [data-portal="worker"] .idc {
   --u: calc(min(330px, 100vw - 56px) / 320);
-  /* The legibility floor on a screen (check-type-floors); none on paper,
-     where the card is its real size and its type is millimetres. */
   --idc-floor: 9.5px;
-  --idc-ground: #22242B; --idc-band: #000000; --idc-ink: #FFFFFF; --idc-gold: #F2CB57; --idc-on-gold: #17140C;
-  width: calc(var(--u) * 320); min-height: calc(var(--u) * 320 * 85.6 / 54);
+  --idc-black: #000000; --idc-white: #FFFFFF; --idc-gold: #F2CB57; --idc-on-gold: #17140C;
+  --idc-metal: linear-gradient(135deg, #FFE9A8 0%, #F2CB57 45%, #B8862B 100%);
+  position: relative; width: calc(var(--u) * 320); min-height: calc(var(--u) * 320 * 85.6 / 54);
   display: flex; flex-direction: column; overflow: hidden;
-  border-radius: var(--radius-lg); background: var(--idc-ground); color: var(--idc-ink);
-  box-shadow: 0 12px 22px rgba(0, 0, 0, .28);
+  border-radius: var(--radius-lg); background: var(--idc-black); color: var(--idc-white);
+  box-shadow: var(--lift-raised);
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-[data-portal="worker"] .idc-h {
-  display: flex; align-items: center; gap: calc(var(--u) * 10);
-  padding: calc(var(--u) * 14) calc(var(--u) * 18); background: var(--idc-band);
+[data-portal="worker"] .idc-frame {
+  position: absolute; inset: calc(var(--u) * 7); pointer-events: none;
+  border: 1px solid var(--idc-gold); opacity: .45; border-radius: var(--radius-md);
 }
-[data-portal="worker"] .idc-h > img { width: calc(var(--u) * 34); height: calc(var(--u) * 34); object-fit: contain; }
-[data-portal="worker"] .idc-w { flex: 1; min-width: 0; overflow: hidden; }
-/* A narrow phone keeps the wordmark and the seal; the tagline would run under it. */
-@media screen and (max-width: 360px) { [data-portal="worker"] .idc-tg { display: none; } }
-[data-portal="worker"] .idc-wd { font-size: calc(var(--u) * 15); font-weight: 900; letter-spacing: calc(var(--u) * 3.2); color: var(--idc-gold); line-height: 1.2; }
-[data-portal="worker"] .idc-tg { font-size: max(calc(var(--u) * 6.5), var(--idc-floor)); font-weight: 600; letter-spacing: calc(var(--u) * 1.6); opacity: .55; margin-top: 1px; white-space: nowrap; }
-[data-portal="worker"] .idc-seal {
-  display: inline-flex; align-items: center; gap: calc(var(--u) * 4);
-  padding: calc(var(--u) * 5) calc(var(--u) * 9); border-radius: var(--radius-pill);
-  background: var(--idc-gold); color: var(--idc-on-gold);
-  font-size: max(calc(var(--u) * 8), var(--idc-floor)); font-weight: 900; letter-spacing: calc(var(--u) * .8);
+[data-portal="worker"] .idc-brand { display: flex; flex-direction: column; align-items: center; padding-top: calc(var(--u) * 20); }
+[data-portal="worker"] .idc-brand img { width: calc(var(--u) * 42); height: calc(var(--u) * 42); object-fit: contain; }
+[data-portal="worker"] .idc-wd {
+  margin-top: calc(var(--u) * 6); padding-left: calc(var(--u) * 4.4);
+  font-size: calc(var(--u) * 17); font-weight: 900; letter-spacing: calc(var(--u) * 4.4); color: var(--idc-gold);
 }
-[data-portal="worker"] .idc-seal svg { width: calc(var(--u) * 11); height: calc(var(--u) * 11); }
-[data-portal="worker"] .idc-b {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  padding: calc(var(--u) * 22) calc(var(--u) * 20) calc(var(--u) * 18);
+[data-portal="worker"] .idc-tg {
+  margin-top: calc(var(--u) * 2); padding-left: calc(var(--u) * 2);
+  font-size: max(calc(var(--u) * 6.2), var(--idc-floor)); font-weight: 600; letter-spacing: calc(var(--u) * 2); opacity: .6;
 }
-[data-portal="worker"] .idc-fr { padding: calc(var(--u) * 3); border-radius: var(--radius-md); background: var(--idc-gold); }
+[data-portal="worker"] .idc-p { display: flex; flex-direction: column; align-items: center; margin-top: calc(var(--u) * 16); padding: 0 calc(var(--u) * 18) calc(var(--u) * 16); }
+[data-portal="worker"] .idc-fr { position: relative; padding: calc(var(--u) * 3); border-radius: var(--radius-md); background: var(--idc-metal); }
 [data-portal="worker"] .idc-ph {
-  display: block; width: calc(var(--u) * 118); height: calc(var(--u) * 118);
-  object-fit: cover; border-radius: var(--radius-sm); background: var(--idc-band);
+  display: block; width: calc(var(--u) * 124); height: calc(var(--u) * 124);
+  object-fit: cover; border-radius: var(--radius-sm); background: var(--idc-black);
 }
-[data-portal="worker"] .idc-ph.is-ini {
-  display: grid; place-items: center; color: var(--idc-gold);
-  font-size: calc(var(--u) * 38); font-weight: 800; letter-spacing: 1px;
+[data-portal="worker"] .idc-ph.is-ini { display: grid; place-items: center; color: var(--idc-gold); font-size: calc(var(--u) * 40); font-weight: 800; letter-spacing: 1px; }
+[data-portal="worker"] .idc-tick {
+  position: absolute; right: calc(var(--u) * -9); bottom: calc(var(--u) * -9);
+  width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: var(--radius-pill);
+  display: grid; place-items: center; background: var(--idc-gold); color: var(--idc-on-gold);
+  box-shadow: 0 0 0 2px var(--idc-black);
 }
+[data-portal="worker"] .idc-tick svg { width: calc(var(--u) * 15); height: calc(var(--u) * 15); stroke-width: 2.6; }
 [data-portal="worker"] .idc-n {
-  margin-top: calc(var(--u) * 16); font-size: calc(var(--u) * 19); line-height: 1.2;
-  font-weight: 900; letter-spacing: .02em; text-align: center; overflow-wrap: break-word;
+  margin-top: calc(var(--u) * 16); font-size: calc(var(--u) * 18); line-height: 1.22;
+  font-weight: 900; letter-spacing: .03em; text-align: center; overflow-wrap: break-word;
 }
 [data-portal="worker"] .idc-r {
-  margin-top: calc(var(--u) * 5); font-size: max(calc(var(--u) * 10), var(--idc-floor)); font-weight: 800;
-  letter-spacing: calc(var(--u) * 1.6); color: var(--idc-gold); text-align: center;
+  margin-top: calc(var(--u) * 5); font-size: max(calc(var(--u) * 9.5), var(--idc-floor)); font-weight: 800;
+  letter-spacing: calc(var(--u) * 2); color: var(--idc-gold); text-align: center;
 }
-[data-portal="worker"] .idc-g {
-  align-self: stretch; display: grid; grid-template-columns: 1fr 1fr;
-  row-gap: calc(var(--u) * 12); margin-top: calc(var(--u) * 18);
+[data-portal="worker"] .idc-g { align-self: stretch; display: flex; justify-content: space-between; margin-top: calc(var(--u) * 16); padding: 0 calc(var(--u) * 4); }
+[data-portal="worker"] .idc-f { flex: 1; min-width: 0; text-align: center; }
+[data-portal="worker"] .idc-l { font-size: max(calc(var(--u) * 7.5), var(--idc-floor)); font-weight: 800; letter-spacing: calc(var(--u) * 1.2); color: var(--idc-gold); opacity: .8; }
+[data-portal="worker"] .idc-v { margin-top: 3px; font-size: calc(var(--u) * 12); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The code's panel: metallic gold with a gently curved top, at the foot. */
+[data-portal="worker"] .idc-foot {
+  margin-top: auto; min-height: calc(var(--u) * 104); padding: calc(var(--u) * 22) 0 calc(var(--u) * 12);
+  text-align: center; background: var(--idc-metal); color: var(--idc-on-gold);
+  border-radius: 50% 50% 0 0 / calc(var(--u) * 16) calc(var(--u) * 16) 0 0;
 }
-[data-portal="worker"] .idc-f { min-width: 0; padding-right: 8px; }
-[data-portal="worker"] .idc-f.is-wide { grid-column: 1 / -1; }
-[data-portal="worker"] .idc-l { font-size: max(calc(var(--u) * 8.5), var(--idc-floor)); font-weight: 800; letter-spacing: calc(var(--u) * 1.2); opacity: .5; }
-[data-portal="worker"] .idc-v { margin-top: 2px; font-size: calc(var(--u) * 13); font-weight: 800; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-[data-portal="worker"] .idc-code {
-  align-self: stretch; text-align: center; margin-top: calc(var(--u) * 16);
-  padding: calc(var(--u) * 10) 0; border-radius: var(--radius-md); background: var(--idc-band);
-}
+[data-portal="worker"] .idc-foot .idc-l { color: var(--idc-on-gold); opacity: .7; font-weight: 900; letter-spacing: calc(var(--u) * 2); }
 [data-portal="worker"] .idc-cv {
-  margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 26); font-weight: 900;
-  letter-spacing: calc(var(--u) * 3.5); color: var(--idc-gold); font-variant-numeric: tabular-nums; white-space: nowrap;
+  margin-top: calc(var(--u) * 2); font-size: calc(var(--u) * 25); font-weight: 900;
+  letter-spacing: calc(var(--u) * 3.4); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-[data-portal="worker"] .idc-ft {
-  display: flex; justify-content: space-between; gap: 10px;
-  padding: calc(var(--u) * 10) calc(var(--u) * 18); background: var(--idc-band);
-  font-size: max(calc(var(--u) * 8.5), var(--idc-floor)); font-weight: 800; letter-spacing: calc(var(--u) * 1.4);
-}
-[data-portal="worker"] .idc-ft span:first-child { opacity: .55; }
-[data-portal="worker"] .idc-ft span:last-child { color: var(--idc-gold); letter-spacing: calc(var(--u) * .6); }
+[data-portal="worker"] .idc-site { margin-top: calc(var(--u) * 3); font-size: max(calc(var(--u) * 8), var(--idc-floor)); font-weight: 800; letter-spacing: calc(var(--u) * 1); opacity: .75; }
 [data-portal="worker"] .idc-line { margin: 26px var(--sp-wrap-x) 0; text-align: center; font-size: 14px; color: var(--n300); }
 [data-portal="worker"] .more.idc-print {
   width: auto; margin: 14px auto 120px; min-height: 44px; padding: 0 14px;

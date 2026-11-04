@@ -104,13 +104,22 @@ if (inkFills.length) bad(`filled with the gold INK, which is brown on light: ${i
 else ok('every gold fill is --gold-fill; --gold is type, outlines and the one tab dot');
 
 /* ── 4. The shells read the choice ── */
-['views/partials/account-shell-head.ejs', 'views/partials/auth-shell-head.ejs', 'public/worker-dashboard.html']
+['views/partials/account-shell-head.ejs', 'views/partials/auth-shell-head.ejs']
   .forEach((f) => {
     const s = fs.readFileSync(path.join(ROOT, f), 'utf8');
     if (/setAttribute\('data-theme',\s*'dark'\)/.test(s)) bad(`${f} forces the dark theme`);
     else if (!/ebutech_theme_v1/.test(s)) bad(`${f} does not read ebutech_theme_v1 before first paint`);
     else ok(`${f} reads the stored choice and forces nothing`);
   });
+/* THE WORKER PORTAL IS THE EXCEPTION, ON PURPOSE: dark only, the owner's call
+   (the app's DarkOnly). It must force dark and must not offer the picker. */
+{
+  const w = fs.readFileSync(path.join(ROOT, 'public/worker-dashboard.html'), 'utf8');
+  const js = fs.readFileSync(path.join(ROOT, 'public/worker-dashboard.js'), 'utf8');
+  if (!/setAttribute\('data-theme',\s*'dark'\)/.test(w)) bad('public/worker-dashboard.html no longer forces dark: the worker portal is dark only');
+  else if (/themePicker\(/.test(js)) bad('the worker portal offers the Appearance picker again; it is dark only');
+  else ok('public/worker-dashboard.html is dark only, and the worker portal offers no picker');
+}
 
 /* ── 5. Contrast, both palettes ── */
 const parse = (v) => {

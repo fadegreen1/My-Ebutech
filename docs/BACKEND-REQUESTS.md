@@ -4907,6 +4907,14 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **The ID in black and gold, and the worker side dark only (app + worker
+  web).** The owner found the first card generic; it is redrawn in the brand's
+  colours (black card, fine gold frame, centred emblem and wordmark, the photo
+  in a metallic gold frame with a gold tick, the code in black on a curved gold
+  panel). The worker portal is dark only: `worker-dashboard.html` sets
+  `data-theme="dark"` and no longer reads `ebutech_theme_v1` (the stored choice
+  is left alone for the customer account), and worker Settings has no
+  Appearance picker. `check-web-theme.js` now requires both. No API change.
 - **My EBUTECH ID, redesigned as a printable company ID (app + worker web).**
   A card in the proportions of a real one (CR80, 54 x 85.6 mm, portrait), the
   same in both themes: the emblem, EBUTECH and a VERIFIED seal on a black band;

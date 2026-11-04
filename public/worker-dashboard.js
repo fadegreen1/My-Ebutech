@@ -2191,8 +2191,7 @@
        daily. Both write through the same endpoint and read the same field. */
     blocks.push(wcSection('Work', dutyToggle(true)));
 
-    // Appearance, the app's control, in a card of its own.
-    blocks.push(wcSection('Appearance', '<div class="wc-card wc-pad">' + window.EbuPortal.themePicker() + '</div>'));
+    /* NO APPEARANCE: the worker portal is dark only (worker-dashboard.html). */
 
     blocks.push(wcSection('Money', wcCard([
       wcRow({ ic: 'i-card', label: 'Payout account',
@@ -2511,29 +2510,33 @@
     return String(u).replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
   }
   function idCardHtml(w) {
+    /* BLACK AND GOLD, the brand's colours (the owner's second pass: the
+       first card read generic). A black card with a fine gold frame inset all
+       round; the emblem, EBUTECH and the tagline centred; the photograph in a
+       gold frame with a gold tick; the name and the trade; Worker No., area,
+       issued, three across; and the verification code in black on a curved
+       panel of metallic gold at the foot, with the site to check it. */
     var photo = w.photoFullUrl || w.photoUrl || w.photoThumbUrl;
-    var f = function (l, v, wide) {
-      return '<div class="idc-f' + (wide ? ' is-wide' : '') + '"><div class="idc-l">' + l + '</div><div class="idc-v">' + (esc(v) || '&nbsp;') + '</div></div>';
+    var f = function (l, v) {
+      return '<div class="idc-f"><div class="idc-l">' + l + '</div><div class="idc-v">' + (esc(v) || '&nbsp;') + '</div></div>';
     };
     return '<div class="idc" role="img" aria-label="' + esc('EBUTECH ID. ' + (w.fullName || '') + ', ' + (w.profession || '') +
         '. Worker Number ' + (w.workerNumber || '') + '. Verification code ' + (w.verificationCode || 'not issued')) + '">' +
-      '<div class="idc-h"><img src="/images/logo36.png" alt="">' +
-        '<div class="idc-w"><div class="idc-wd">EBUTECH</div><div class="idc-tg">GLOBAL HUB INNOVATION</div></div>' +
-        '<div class="idc-seal">' + icon('i-shield') + 'VERIFIED</div></div>' +
-      '<div class="idc-b">' +
+      '<div class="idc-frame" aria-hidden="true"></div>' +
+      '<div class="idc-brand"><img src="/images/logo36.png" alt="">' +
+        '<div class="idc-wd">EBUTECH</div><div class="idc-tg">GLOBAL HUB INNOVATION</div></div>' +
+      '<div class="idc-p">' +
         '<div class="idc-fr">' + (photo
           ? '<img class="idc-ph" src="' + esc(photo) + '" alt="">'
-          : '<div class="idc-ph is-ini">' + esc(initials(w.fullName)) + '</div>') + '</div>' +
+          : '<div class="idc-ph is-ini">' + esc(initials(w.fullName)) + '</div>') +
+          '<span class="idc-tick">' + icon('i-tick') + '</span></div>' +
         '<div class="idc-n">' + esc((w.fullName || 'Professional').toUpperCase()) + '</div>' +
         '<div class="idc-r">' + esc((w.profession || 'Verified professional').toUpperCase()) + '</div>' +
-        '<div class="idc-g">' +
-          (w.state ? f('WORKER NO.', w.workerNumber || '') + f('AREA', w.state) : f('WORKER NO.', w.workerNumber || '', true)) +
-          f('ISSUED', idIssued(w)) + f('STATUS', 'Active') +
-        '</div>' +
-        '<div class="idc-code"><div class="idc-l">VERIFICATION CODE</div>' +
-          '<div class="idc-cv">' + esc(w.verificationCode || 'Not issued') + '</div></div>' +
+        '<div class="idc-g">' + f('WORKER NO.', w.workerNumber || '') + (w.state ? f('AREA', w.state) : '') + f('ISSUED', idIssued(w)) + '</div>' +
       '</div>' +
-      '<div class="idc-ft"><span>PROPERTY OF EBUTECH</span><span>' + esc(idSite()) + '</span></div>' +
+      '<div class="idc-foot"><div class="idc-l">VERIFICATION CODE</div>' +
+        '<div class="idc-cv">' + esc(w.verificationCode || 'Not issued') + '</div>' +
+        '<div class="idc-site">' + esc(idSite()) + '</div></div>' +
     '</div>';
   }
 

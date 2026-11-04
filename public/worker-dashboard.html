@@ -29,15 +29,12 @@
        says which portal this is; setting it at all is what turns the design
        on. -->
   <script>
-    /* THE THEME, BEFORE FIRST PAINT: the same three choices and the same key
-       as the app (src/useTheme.tsx, ebutech_theme_v1). Light or dark when
-       somebody chose one; otherwise no attribute, and the device decides. */
-    (function () {
-      var t = 'system';
-      try { t = localStorage.getItem('ebutech_theme_v1') || 'system'; } catch (e) { /* private mode */ }
-      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-      else document.documentElement.removeAttribute('data-theme');
-    })();
+    /* THE WORKER PORTAL IS DARK ONLY (the owner's call, as the app's
+       DarkOnly in src/useTheme.tsx). The light palette is kept, not deleted:
+       the customer account still offers it, and the stored choice under
+       ebutech_theme_v1 is left alone so a client who chose Light keeps it.
+       Here it is simply not read. */
+    document.documentElement.setAttribute('data-theme', 'dark');
     document.documentElement.setAttribute('data-portal', 'worker');
   </script>
 
