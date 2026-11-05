@@ -362,7 +362,7 @@ function everySurfaceShowsIt() {
   /* The admin email's count has to be in the SUBJECT too: somebody triaging an
      inbox on a phone decides what to open from that alone. */
   const email = fs.readFileSync(path.join(ROOT, 'utils', 'email.js'), 'utf8');
-  ok(/New Service Request \(\$\{allServices\.length\} services\)/.test(email),
+  ok(/New booking: \$\{allServices\.length\} services/.test(email),
     "the admin email's subject does not say how many services. A five-service job is a different "
     + 'decision from a one-service job, and the subject is all an admin sees in a list.');
 

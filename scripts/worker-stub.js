@@ -80,6 +80,8 @@ let THREAD = [
   { id: 'm1', from: 'client', body: 'Hello, when can you start? I have the logo ready.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:00:00Z' },
   { id: 'm2', from: 'client', body: 'Also the domain is ebutechglobal.com.', authorName: 'Ada Okafor', createdAt: '2026-08-20T09:05:00Z' },
   { id: 'm3', from: 'client', body: '', image: chatImage(), authorName: 'Ada Okafor', createdAt: '2026-08-20T09:07:00Z' },
+  { id: 'm4', from: 'worker', body: 'Got it, thanks. I can start this afternoon.', authorName: 'Chidi Obi', createdAt: '2026-08-20T09:12:00Z' },
+  { id: 'm5', from: 'worker', body: 'Send the brand colours when you can.', authorName: 'Chidi Obi', createdAt: '2026-08-20T09:13:00Z' },
 ];
 
 let AVAILABLE = true;
@@ -384,7 +386,9 @@ app.get('/api/worker/jobs/:id/messages', (q, r) => {
     stage: s.stage,
     closesAt: typeof s.closesAt === 'function' ? new Date(s.closesAt()).toISOString() : s.closesAt,
     client: s.canSend
-      ? { name: 'Ada Okafor', phone: '2348012345678', photoUrl: PHOTO }
+      ? { name: 'Ada Okafor', phone: '2348012345678', photoUrl: PHOTO,
+        // The profile, on the first page only (jobMessageController.clientProfile).
+        ...(q.query.after ? {} : { since: '2025-03-14T10:00:00Z', jobsDone: 7, withYou: 2, state: 'Imo', photoLarge: PHOTO }) }
       : { name: 'Uche Nwosu', phone: '2348023456789', photoUrl: BROKEN },
   } });
 });

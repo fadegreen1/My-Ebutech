@@ -73,11 +73,13 @@
     convError: null,
     unreadById: {},        // job id -> unread, for badges outside the inbox
     threads: {},           // id -> { messages: [...] }
+    clientAsked: {},       // id -> true once the client page fetched the thread
     threadError: null,
     sending: false,
     threadTimer: null,
     liveTimer: null,
     dutySaving: false,
+    dutyMenu: false,       // the status menu under the name, open or not
     // How many screens deep inside the portal we are — see goBack().
     depth: 0,
     // The screens behind this one, as hashes; see NO LOOPS by goBack.
@@ -196,12 +198,6 @@
     try { return new Date(iso).toDateString() === new Date().toDateString(); } catch (e) { return false; }
   }
 
-  function greeting() {
-    var h = new Date().getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
-  }
 
   /** "Mar 2026" — how long they have been with EBUTECH, short enough for a
    *  stat tile. Em dash when the server did not send a joining date. */
@@ -891,12 +887,13 @@
 
     /* THE GREETING, AND NOTHING ELSE. The portrait and the bell are in the
        top bar above this, on every screen. */
+    /* THE NAME, AND UNDER IT THE STATUS (the owner's second pass: the
+       sliding duty capsule "looked generic and took up space"). The app's
+       twin is DutyPill in src/components/DutyCard.tsx. */
     var mast = '<div class="wmast">' +
       '<h1 class="wmast-title">' + esc(firstName(w.fullName)) + '</h1>' +
-      '<div class="wmast-meta">' + esc(greeting()) + '</div>' +
+      dutyPill() +
     '</div>';
-
-    blocks.push(dutyToggle(true));
 
     if (state.jobsError) {
       var jc = P.failureCopy(state.jobsError) || P.ERROR_COPY.other;
@@ -924,27 +921,15 @@
           '<span class="lv-big">' + (on ? 'No live jobs right now' : 'You are off duty') + '</span>' +
           '<span class="lv-small">' + esc(on
             ? 'New work in ' + (w.state || 'your area') + ' lands here.'
-            : 'Switch on above to be first in line again.') + '</span>' +
+            : 'Set yourself available above to get jobs.') + '</span>' +
         '</button>';
       }
       blocks.push('<div>' + l + '</div>');
     }
 
-    /* WHAT IS OWED: the figure is the design. Never "$0.00" when we do not
-       know: a real zero and a failed request are different facts. */
-    /* WHAT IS OWED, as a headline on the page with the gold disc (the
-       owner's call on curved boxes: Home keeps ONE card, the job that needs
-       you), in the currency the worker chose. */
-    var owedT = state.earnings ? money(e.estimatedNextPayoutUsd, savedCur(), true) : 'Not loaded';
-    blocks.push('<div class="wh-gap"></div>' +
-      '<button class="wh-flat wh-owed" data-go="earnings" aria-label="' + esc('Next payout, estimated ' + owedT) + '">' +
-        '<span class="wh-owed-b"><span class="eyebrow is-accent is-sm">Next payout · estimated</span>' +
-          '<span class="wowed-amt' + figLen(owedT) + '">' + esc(owedT) + '</span>' +
-          '<span class="lv-small">' + (e.estimatedFromJobs
-            ? 'From ' + e.estimatedFromJobs + ' paid job' + (e.estimatedFromJobs === 1 ? '' : 's') + ' waiting for payout'
-            : 'Complete a job to start earning') + '</span></span>' +
-        '<span class="wc-disc is-lg">' + icon('i-arrow') + '</span>' +
-      '</button>');
+    /* WHAT IS OWED LEFT HOME (the owner: the next payout "should only be on
+       the earnings"). */
+    blocks.push('<div class="wh-gap"></div>');
 
     /* THE THIRD PASS ("a flow, not everything on one page"): the four
        figures left (Earnings has jobs done and the rating, Jobs what is
@@ -972,32 +957,34 @@
      waiting on an answer, and Jobs does the rest. See the note above the
      live card in viewHome. */
 
-  // ── Am I free today? ──────────────────────────────────────────────────────
-  // The worker's own answer, distinct from the admin's roster flag. It informs
-  // assignment rather than blocking it, so the copy says what it actually does:
-  // EBUTECH can still ring you, they will just look elsewhere first.
-  /* `card`: Home's capsule, an orb in place of the lamp (the app's duty card). */
-  function dutyToggle(card) {
+  /* THE STATUS UNDER THE NAME: "● Available" or "Off duty · 3h" with a
+     chevron, and a tap opens a small menu with the two answers. A choice,
+     not a slider. */
+  function dutyPill() {
     var w = state.worker || {};
     var on = w.isAvailable !== false;
-    var since = w.availabilityChangedAt ? sinceLabel(w.availabilityChangedAt) : '';
-
-    return '<button class="duty' + (on ? ' is-on' : '') + (card ? ' wh-duty' : '') + '" data-action="duty" ' +
-      'role="switch" aria-checked="' + (on ? 'true' : 'false') + '"' +
-      (state.dutySaving ? ' disabled' : '') + '>' +
-      (card
-        ? '<span class="wh-orb">' + (on ? '<span class="dot"></span>' : icon('i-moon')) + '</span>'
-        : '<span class="duty-dot"></span>') +
-      '<span class="duty-body">' +
-        '<span class="duty-label">' + (on ? 'Available for work' : 'Off duty') + '</span>' +
-        '<span class="duty-hint">' +
-          (on
-            ? 'You are first in line when a job comes in.'
-            : 'EBUTECH will look elsewhere first' + (since ? ' · off ' + esc(since) : '') + '.') +
-        '</span>' +
-      '</span>' +
-      '<span class="duty-switch"><span class="duty-knob"></span></span>' +
-    '</button>';
+    var since = !on && w.availabilityChangedAt ? sinceLabel(w.availabilityChangedAt) : '';
+    var opt = function (val, label, hint) {
+      var cur = val === on;
+      return '<button type="button" class="duty-opt' + (cur ? ' is-on' : '') + '" role="menuitemradio" aria-checked="' + cur + '" ' +
+        'data-action="duty-set" data-on="' + (val ? '1' : '0') + '">' +
+        '<span class="duty-opt-l">' + esc(label) + '</span><span class="duty-opt-h">' + esc(hint) + '</span></button>';
+    };
+    return '<div class="wduty">' +
+      '<button type="button" class="wduty-pill' + (on ? ' is-on' : '') + '" data-action="duty-menu" ' +
+        'aria-haspopup="menu" aria-expanded="' + (state.dutyMenu ? 'true' : 'false') + '"' +
+        (state.dutySaving ? ' disabled' : '') + ' aria-label="Status: ' + (on ? 'available for work' : 'off duty') + '. Change it">' +
+        (on ? '<span class="dot"></span>' : icon('i-moon')) +
+        '<span class="wduty-t">' + (on ? 'Available' : 'Off duty' + (since ? ' · ' + esc(since) : '')) + '</span>' +
+        '<span class="wduty-chev" aria-hidden="true"></span>' +
+      '</button>' +
+      (state.dutyMenu
+        ? '<div class="wduty-menu" role="menu" aria-label="Your status">' +
+            opt(true, 'Available for work', 'First in line for new jobs') +
+            opt(false, 'Off duty', 'EBUTECH looks elsewhere first') +
+          '</div>'
+        : '') +
+    '</div>';
   }
 
   /** "20m", "3h", "2d" — how long it has been in this state. */
@@ -1011,9 +998,12 @@
     } catch (e) { return ''; }
   }
 
-  function toggleDuty() {
+  function toggleDuty(want) {
     if (state.dutySaving) return;
-    var next = !(state.worker && state.worker.isAvailable !== false);
+    var now = !!(state.worker && state.worker.isAvailable !== false);
+    var next = typeof want === 'boolean' ? want : !now;
+    state.dutyMenu = false;
+    if (next === now) { render(); return; }
     state.dutySaving = true;
     render();
     api('/api/worker/me/availability', 'PATCH', { isAvailable: next })
@@ -1683,6 +1673,19 @@
     if (!j) return h + '<div class="jdet-wait"><span class="status-spin"></span></div>';
     var name = (j.client && j.client.name) || 'Client';
     var first = String(name).split(' ')[0];
+    /* The client's profile rides on the thread's first page (the server's
+       jobMessageController.clientProfile): since when, jobs done, with you,
+       the photo large. Fetched once if this page is opened before the chat. */
+    var t = state.threads[id];
+    if (!t && !state.clientAsked[id]) {
+      state.clientAsked[id] = true;
+      loadThread(id).then(function () { if (state.view === 'jobclient' && state.param === id) render(); });
+    }
+    var who = (t && t.client) || {};
+    var since = who.since ? new Date(who.since) : null;
+    var sinceLine = since && !isNaN(since.getTime())
+      ? 'On EBUTECH since ' + since.toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }) : '';
+    var face = who.photoLarge || who.photoUrl;
     var phone = j.client && j.client.phone;
     var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
     var canSend = !j.chat || j.chat.canSend !== false;
@@ -1694,11 +1697,22 @@
         '<span class="jd-rl">' + esc(label) + '</span></' + tag + '>';
     };
     return h + '<div class="jc-head">' +
-        '<span class="jc-face">' + esc(initialsOf(name)) + '</span>' +
+        /* The initials under the photo: a photo that fails to load is
+           removed (P.bindAvatars) and the initials show, never an empty
+           circle. */
+        '<span class="jc-face' + (face ? ' has-photo' : '') + '">' + esc(initialsOf(name)) +
+          (face ? '<img class="chat-photo" src="' + esc(face) + '" alt="" />' : '') + '</span>' +
         '<span class="jc-name">' + esc(name) + '</span>' +
+        (sinceLine ? '<span class="jc-meta">' + esc(sinceLine) + '</span>' : '') +
         '<span class="jc-where">' + esc(placeLine(j) || 'Address not given') + '</span>' +
         (meta ? '<span class="jc-meta">' + esc(meta) + '</span>' : '') +
       '</div>' +
+      (typeof who.jobsDone === 'number'
+        ? '<div class="jc-stats">' +
+            '<span class="jc-stat"><b>' + esc(String(who.jobsDone)) + '</b><small>Jobs done</small></span>' +
+            '<span class="jc-stat"><b>' + esc(String(who.withYou || 0)) + '</b><small>With you</small></span>' +
+          '</div>'
+        : '') +
       '<div class="jd-actions">' +
         (phone ? round('a', 'href="tel:' + esc(phone) + '" aria-label="Call ' + esc(first) + '"', 'i-phone', 'Call') : '') +
         round('button', 'type="button" data-action="chat" data-id="' + esc(j.id) + '" aria-label="Message ' + esc(first) + '"',
@@ -1796,10 +1810,13 @@
 
     switch (j.stage) {
       case 'assigned':
-        return (j.accepted
-                 ? '<p class="hint hint-ok">✓ You accepted this job.</p>'
-                 : '<button class="btn" data-action="accept" data-id="' + id + '">Accept this job</button>') +
-               '<button class="btn' + (j.accepted ? '' : ' btn-quiet') + '" data-action="on-my-way" data-id="' + id + '">' +
+        /* ONE QUESTION AT A TIME, the app's job page: take it or not first;
+           only once accepted does "I'm on my way" appear. */
+        if (!j.accepted) {
+          return '<button class="btn" data-action="accept" data-id="' + id + '">Accept this job</button>' +
+                 '<button class="btn btn-ghost" data-action="decline" data-id="' + id + '">Can\'t take this job</button>';
+        }
+        return '<button class="btn" data-action="on-my-way" data-id="' + id + '">' +
                  "I'm on my way " + icon('i-arrow') + '</button>' +
                '<button class="btn btn-ghost" data-action="decline" data-id="' + id + '">Can\'t take this job</button>' +
                '<p class="hint">The client sees a distance, never your location.</p>';
@@ -2070,20 +2087,15 @@
       '<div class="chat-head">' +
         '<button class="icon-btn chat-back" data-action="back" data-fallback="chats" aria-label="Back to conversations">' +
           icon('i-back') + '</button>' +
+        /* WHO YOU ARE TALKING TO OPENS THEIR PAGE (WhatsApp's contact info):
+           the client's photo, since when, jobs done, with you. Under the name
+           only the service, nothing else. The app's twin is chat/[id].tsx. */
+        '<button type="button" class="chat-head-who" data-job-client="' + esc(id) + '" aria-label="About ' + esc(who) + '">' +
         P.avatar(who, photo, { small: true }) +
         '<span class="chat-head-body">' +
           '<span class="chat-head-name">' + esc(who) + '</span>' +
-          // NOT .chat-head-role. The client's side puts the worker's PROFESSION
-          // there, and reusing the slot here put the service under the client's
-          // name — so "Backend developer" read as the client's job title.
-          // This is the job the conversation is about, and the icon and the
-          // booking code are what make it read that way.
-          (service
-            ? '<span class="chat-head-job">' + icon('i-jobs') +
-                '<span>' + esc(service) + (code ? ' · ' + esc(code) : '') + '</span>' +
-              '</span>'
-            : '') +
-        '</span>' +
+          (service ? '<span class="chat-head-job"><span>' + esc(service) + '</span></span>' : '') +
+        '</span></button>' +
         (phone ? '<a class="icon-btn" href="tel:' + esc(phone) + '" aria-label="Call ' + esc(who) + '">' +
           icon('i-phone') + '</a>' : '') +
       '</div>';
@@ -2104,10 +2116,8 @@
         '<div class="empty-title">No messages yet</div>' +
         '<p class="empty-text">' +
           (canSend
-            ? 'Anything you agree with ' + esc(String(who).split(' ')[0]) +
-              ' is worth putting in writing. This thread is the record if the ' +
-              'job is ever queried.'
-            : 'No messages were sent on this job.') +
+            ? 'Say hello to ' + esc(String(who).split(' ')[0]) + '.'
+            : 'Nothing was sent on this job.') +
         '</p></div>';
     } else {
       h += P.messages(msgs, 'worker');
@@ -5195,6 +5205,8 @@
       return;
     }
     if (action === 'duty') { toggleDuty(); return; }
+    if (action === 'duty-menu') { state.dutyMenu = !state.dutyMenu; render(); return; }
+    if (action === 'duty-set') { toggleDuty(btn.dataset.on === '1'); return; }
     if (action === 'back') { goBack(btn.dataset.fallback); return; }
     // The print style shows only the ID card, at its real size (portal.css).
     if (action === 'print-id') { window.print(); return; }

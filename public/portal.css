@@ -9421,3 +9421,77 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .bill .cp-err { margin: 14px 0 0; }
 [data-portal="worker"] .bill .cp-forgot { display: block; margin: 14px auto 0; }
 [data-portal="worker"] .bill .cp-seg .gseg { width: 100%; }
+
+/* ── EBUCHAT, WhatsApp's shape (the owner's "renders and performs like
+   messaging apps"). The app's twin is src/components/ChatScreen.tsx and
+   ChatInbox.tsx. Round bubbles, the TAIL (one tight corner) on the first of
+   a run only, the time inside the last line, the day as a small pill, and a
+   two-line inbox row with no service line and no section headings. ── */
+[data-portal] .msg {
+  position: relative; max-width: 82%; padding: 7px 12px;
+  border-radius: var(--radius-md);
+}
+[data-portal] .msg:not(.msg-run):not(.msg-mine) { border-top-left-radius: var(--radius-xs); }
+[data-portal] .msg-mine { border-radius: var(--radius-md); }
+[data-portal] .msg-mine:not(.msg-run) { border-top-right-radius: var(--radius-xs); }
+[data-portal] .msg-stamp-room { display: inline-block; width: 46px; height: 1px; }
+[data-portal] .msg-meta.is-inline { position: absolute; right: 10px; bottom: 6px; margin: 0; }
+[data-portal] .msg-has-photo .msg-meta.is-inline { padding: 0; }
+[data-portal] .msg-failed .msg-meta.is-inline { position: static; text-align: right; }
+[data-portal] .msg-failed .msg-stamp-room { display: none; }
+[data-portal] .chat-day span {
+  background: var(--s-raised); padding: 5px 12px; border-radius: var(--radius-sm);
+  font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-dim);
+}
+[data-portal] .chat-sec,
+[data-portal] .chat-service { display: none; }
+/* The client's page: the photo large, then jobs done and with you. */
+[data-portal="worker"] .jc-face.has-photo { position: relative; overflow: hidden; width: 96px; height: 96px; }
+[data-portal="worker"] .jc-face .chat-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+[data-portal="worker"] .jc-stats {
+  display: flex; justify-content: center; gap: 36px;
+  margin: 20px var(--sp-wrap-x) 0; padding: 14px 0;
+  background: var(--s-raised); border-radius: var(--radius-lg);
+}
+[data-portal="worker"] .jc-stat { display: grid; justify-items: center; gap: 2px; }
+[data-portal="worker"] .jc-stat b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+[data-portal="worker"] .jc-stat small { font-size: 12px; color: var(--n300); }
+[data-portal="worker"] .jc-stats + .jd-actions { padding-top: 22px; }
+/* The chat header's face and name are one button that opens the client. */
+[data-portal] .chat-head-who {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+
+/* ── Worker Home: the status under the name (the app's DutyPill). A small
+   raised pill, "● Available" with a chevron, and a menu of the two answers
+   under it. Replaced the sliding duty capsule. ── */
+[data-portal="worker"] .wduty { position: relative; margin-top: 8px; }
+[data-portal="worker"] .wduty-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 10px 6px 11px; border: 0; border-radius: var(--radius-pill);
+  background: var(--s-raised); color: var(--text); cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700;
+}
+[data-portal="worker"] .wduty-pill:not(.is-on) { color: var(--n300); }
+[data-portal="worker"] .wduty-pill .dot { width: 7px; height: 7px; }
+[data-portal="worker"] .wduty-pill svg { width: 13px; height: 13px; color: var(--n300); }
+[data-portal="worker"] .wduty-chev {
+  width: 6px; height: 6px; margin: -3px 1px 0 1px;
+  border-right: 1.6px solid var(--n300); border-bottom: 1.6px solid var(--n300);
+  transform: rotate(45deg);
+}
+[data-portal="worker"] .wduty-menu {
+  /* In the flow, under the pill: it opens in place and pushes the page
+     down, so nothing on the page can draw over it. */
+  display: grid; gap: 2px; width: min(100%, 300px); margin-top: 8px; padding: 6px;
+  background: var(--s-raised); border-radius: var(--radius-md);
+}
+[data-portal="worker"] .duty-opt {
+  display: grid; gap: 2px; padding: 10px 12px; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text); text-align: left; cursor: pointer; font: inherit;
+}
+[data-portal="worker"] .duty-opt:hover { background: var(--s-raised); }
+[data-portal="worker"] .duty-opt.is-on .duty-opt-l { color: var(--gold); }
+[data-portal="worker"] .duty-opt-l { font-size: 14.5px; font-weight: 700; }
+[data-portal="worker"] .duty-opt-h { font-size: 12px; color: var(--n300); }

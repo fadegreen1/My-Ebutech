@@ -4334,9 +4334,8 @@
         '<div class="empty-title">No messages yet</div>' +
         '<p class="empty-text">' +
           (t.canSend
-            ? 'Anything you agree with ' + esc(String(who).split(' ')[0]) +
-              ' is worth putting in writing. This thread is the record if it is ever queried.'
-            : 'No messages were sent on this job.') +
+            ? 'Say hello to ' + esc(String(who).split(' ')[0]) + '.'
+            : 'Nothing was sent on this job.') +
         '</p></div>';
     } else {
       h += P.messages(msgs, 'client');

@@ -59,54 +59,56 @@ async function clickBell(pg) {
   await pg.goto('http://localhost:4602/worker/dashboard', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1200);
 
-  const duty = await pg.$('.duty');
-  if (!duty) note('no availability toggle on the worker home screen');
+  /* THE STATUS UNDER THE NAME (the owner's second pass replaced the sliding
+     capsule): "● Available" with a chevron, and a tap opens a menu of the
+     two answers. A choice, not a slider: there is no knob to move. */
+  const read = () => pg.evaluate(() => {
+    const d = document.querySelector('.wduty-pill');
+    return d && {
+      on: d.classList.contains('is-on'),
+      label: d.querySelector('.wduty-t').textContent.trim(),
+      aria: d.getAttribute('aria-label') || '',
+      h: Math.round(d.getBoundingClientRect().height),
+    };
+  });
+  const before = await read();
+  if (!before) note('no availability status on the worker home screen');
   else {
-    const before = await pg.evaluate(() => {
-      const d = document.querySelector('.duty');
-      return {
-        on: d.classList.contains('is-on'),
-        checked: d.getAttribute('aria-checked'),
-        label: d.querySelector('.duty-label').textContent.trim(),
-        // The switch must be a real control, not a decorative div.
-        knobX: Math.round(d.querySelector('.duty-knob').getBoundingClientRect().left),
-        h: Math.round(d.getBoundingClientRect().height),
-      };
-    });
     if (!before.on) note('a worker with no stored value starts as OFF DUTY — the default must be available');
-    if (before.checked !== 'true') note(`aria-checked is "${before.checked}" — a screen reader cannot tell the state`);
-    if (before.label !== 'Available for work') note(`the toggle reads "${before.label}"`);
-    if (before.h < 40) note(`the toggle is ${before.h}px tall`);
+    if (!/available for work/i.test(before.aria)) note(`a screen reader hears "${before.aria}"`);
+    if (before.label !== 'Available') note(`the status reads "${before.label}"`);
+    if (await pg.$('.duty-switch, .duty-knob')) note('the sliding switch is back on Home');
+    if (await pg.$('.wh-owed')) note('the next payout is back on Home (it belongs on Earnings only)');
 
-    await pg.click('.duty');
-    await pg.waitForTimeout(700);
-    const after = await pg.evaluate(() => {
-      const d = document.querySelector('.duty');
-      return {
-        on: d.classList.contains('is-on'),
-        checked: d.getAttribute('aria-checked'),
-        label: d.querySelector('.duty-label').textContent.trim(),
-        hint: d.querySelector('.duty-hint').textContent.trim(),
-        knobX: Math.round(d.querySelector('.duty-knob').getBoundingClientRect().left),
-      };
-    });
-    if (after.on) note('going off duty did not change the toggle');
-    if (after.checked !== 'false') note('aria-checked did not follow the state');
-    if (after.label !== 'Off duty') note(`after switching off it reads "${after.label}"`);
-    if (after.knobX >= before.knobX) note('the switch knob did not move — it looks dead');
-    // The copy has to say what it actually does: it informs assignment, it
-    // does not block it. Promising "you will not be assigned" would be a lie.
-    if (!/look elsewhere/i.test(after.hint)) {
-      note(`the off-duty copy does not say what it does: "${after.hint}"`);
+    await pg.click('.wduty-pill');
+    await pg.waitForTimeout(300);
+    const opts = await pg.$$eval('.wduty-menu [data-action="duty-set"]', (els) => els.map((e) => ({
+      on: e.dataset.on, checked: e.getAttribute('aria-checked'), text: e.textContent.trim(),
+    })));
+    if (opts.length !== 2) note(`the status menu offers ${opts.length} answers, expected Available and Off duty`);
+    const off = opts.find((o) => o.on === '0');
+    if (off && !/look(s)? elsewhere/i.test(off.text)) {
+      // It informs assignment, it does not block it.
+      note(`the off-duty choice does not say what it does: "${off.text}"`);
     }
+    if (opts.find((o) => o.on === '1' && o.checked !== 'true')) note('the current answer is not marked in the menu');
+
+    await pg.click('.wduty-menu [data-on="0"]');
+    await pg.waitForTimeout(700);
+    const after = await read();
+    if (after.on) note('choosing Off duty did not change the status');
+    if (!/^Off duty/.test(after.label)) note(`after choosing Off duty it reads "${after.label}"`);
+    if (await pg.$('.wduty-menu')) note('the menu stayed open after a choice');
 
     // And it survives a reload, which is the whole point of storing it.
     await pg.reload({ waitUntil: 'domcontentloaded' });
     await pg.waitForTimeout(1200);
-    const kept = await pg.$eval('.duty', (d) => d.classList.contains('is-on'));
-    if (kept) note('the off-duty state was not remembered across a reload');
+    const kept = await read();
+    if (kept && kept.on) note('the off-duty state was not remembered across a reload');
 
-    await pg.click('.duty');   // back on, so the stub is left as it was
+    await pg.click('.wduty-pill');   // back on, so the stub is left as it was
+    await pg.waitForTimeout(300);
+    await pg.click('.wduty-menu [data-on="1"]');
     await pg.waitForTimeout(600);
   }
 

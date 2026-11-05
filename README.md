@@ -635,6 +635,17 @@ left the server. Rating is **absent until somebody has actually given one**:
 "Not yet rated", never a zero or an empty row of stars, both of which read as a
 bad score rather than as no score.
 
+**And the other way round, for a worker.** The worker's thread header opens
+`#/jobclient/<id>` (the app's `client/[id].tsx`): the client's photo large,
+"On EBUTECH since", Jobs done and With you. They ride on the first page of
+`GET /api/worker/jobs/:id/messages` (`jobMessageController.clientProfile`), are
+counted from paid and closed bookings by the client's email, and carry no
+address or email beyond what the job already gives the worker.
+
+**EBUCHAT reads like WhatsApp.** Two-line inbox rows (All and Unread, no
+headings), round bubbles with the tail on the first of a run, the time inside
+the last line (`.msg-stamp-room`), the day as a pill, and copy in a few words.
+
 The screen shares the account masthead's gold wash. One construction for the
 two screens that are about a person — you, and them — rather than two separate
 exceptions to rule 2; `scripts/check-swiss.js` names it that way.

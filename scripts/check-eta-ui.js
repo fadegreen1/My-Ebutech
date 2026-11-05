@@ -464,7 +464,7 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   });
   pg = await ctx.newPage();
   watch(pg, 'worker'); watchWire(pg, 'worker portal');
-  await pg.goto('http://localhost:4602/worker/dashboard#/jobs', { waitUntil: 'domcontentloaded' });
+  await pg.goto('http://localhost:4602/worker/dashboard#/job/j-onsite', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1400);
 
   // Accept the on-site job, then set off.
@@ -519,7 +519,7 @@ const FORBIDDEN = ['5.4836', '7.0333', '5.5290', '5.529', '7.0180', '7.018'];
   });
   pg = await ctx.newPage();
   watch(pg, 'worker-denied'); watchWire(pg, 'worker portal (no fix)');
-  await pg.goto('http://localhost:4602/worker/dashboard#/jobs', { waitUntil: 'domcontentloaded' });
+  await pg.goto('http://localhost:4602/worker/dashboard#/job/j-onsite', { waitUntil: 'domcontentloaded' });
   await pg.waitForTimeout(1400);
   await pg.click('[data-action="accept"][data-id="j-onsite"]').catch(() => {});
   await pg.waitForTimeout(900);

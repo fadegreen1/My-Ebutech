@@ -301,8 +301,8 @@ function button(href, label, gold) {
 function help(what = 'Need help?') {
   return small(`${what} Call <a href="tel:${SUPPORT_PHONE_TEL}" style="color:${C.ink};font-weight:600;text-decoration:none;">${SUPPORT_PHONE}</a> or open <a href="${supportUrl()}" style="color:${C.ink};font-weight:600;">EBUTECH Support</a>.`);
 }
-const PAY_ONLY = 'This email only ever links to your EBUTECH booking. Pay EBUTECH, never a professional directly, and never in cash.';
-const PAY_ONLY_TEXT = 'This email only ever links to your EBUTECH booking. Pay EBUTECH, never a professional directly, and never in cash.';
+const PAY_ONLY = 'Pay EBUTECH only, never a professional, and never in cash.';
+const PAY_ONLY_TEXT = PAY_ONLY;
 
 function emailShell({ preheader = '', bodyHtml, footerNote = '' }) {
   const link = (key, label) => `<a href="${siteConfig.url(siteConfig.LINKS[key])}" style="color:${C.soft};text-decoration:none;${F}">${label}</a>`;
@@ -355,13 +355,13 @@ function manualFacts(m) {
     ['Account name', safe(m.accountName)],
     m.narration ? ['Description', `<span style="letter-spacing:0.5px;">${safe(m.narration)}</span>`] : null,
     m.payerName ? ['Send it from an account named', safe(m.payerName)] : null,
-  ]) + small('One transfer, the exact amount, from an account in your own name. Then tap <strong>I\'ve sent it</strong> on your booking. We check it by hand and confirm it there.', 0);
+  ]) + small('Send the exact amount from your own account, then tap <strong>I\'ve sent it</strong>.', 0);
 }
 function manualText(m) {
   if (!m || !m.accountNumber) return '';
   return kv([['Bank', m.bankName], ['Account number', m.accountNumber], ['Account name', m.accountName],
     ['Description', m.narration], ['Send it from an account named', m.payerName]])
-    + '\nOne transfer, the exact amount, from an account in your own name. Then tap I\'ve sent it on your booking.';
+    + '\nSend the exact amount from your own account, then tap I\'ve sent it.';
 }
 /* Kept for any caller outside this file. */
 const manualPayBlock = manualFacts;
@@ -404,26 +404,27 @@ const sendContactFormEmail = async ({
     ['Booked from', SEGMENT[segment] || 'General'],
     ['Received', timeLine(submittedAt)],
   ];
+  /* A HEADLINE AND A LINK (the owner: "people can understand from a simple
+     H1"). The detail is in the admin portal; the email says what came in,
+     for whom, and where, and lists the services when there are several. */
+  void rows;
   const bodyHtml = eyebrow(isRemote ? 'New online booking' : 'New booking', 'gold')
     + title(`${safe(multi ? `${allServices.length} services` : (allServices[0] || serviceLabel))} for ${safe(firstOf(name))}`)
-    + lead('Assign a professional from the admin portal, or let the client choose one.')
-    + facts(rows)
-    + facts([['What they said', safe(message)]])
+    + lead(`${safe(name)}, ${safe(where)}.${trackingCode ? ` ${safe(trackingCode)}.` : ''}`)
+    + (multi ? facts([[`Services (${allServices.length})`, list(allServices.map(safe))]]) : '')
     + button(portalUrl, 'Open the admin portal');
   await deliver({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     replyTo: email,
     subject: multi
-      ? `New Service Request (${allServices.length} services): ${plain(category)}, ${plain(name)}`
-      : `New Service Request: ${plain(serviceLabel)}, ${plain(name)}`,
+      ? `New booking: ${allServices.length} services for ${plain(name)}`
+      : `New booking: ${plain(allServices[0] || serviceLabel)} for ${plain(name)}`,
     html: emailShell({ preheader: `${multi ? `${allServices.length} services` : plain(allServices[0] || serviceLabel)} for ${plain(name)}`, bodyHtml }),
     text: txt(`New ${isRemote ? 'online ' : ''}booking${trackingCode ? ` ${trackingCode}` : ''}`,
-      kv([['Client', plain(name)], ['Phone', plain(phone)], ['Email', plain(email)], ['Where', where],
-        !isRemote ? ['Building', plain(propertyType)] : null,
-        [multi ? `Services (${allServices.length})` : 'Service', multi ? allServices.map((n, i) => `${i + 1}. ${plain(n)}`).join(', ') : plain(allServices[0] || serviceLabel)],
-        ['Category', plain(category)], ['Quoted to the client', quoted], [isRemote ? 'Needed by' : 'Preferred date', when]]),
-      `What they said: ${plain(message)}`, portalUrl ? `Open the admin portal: ${portalUrl}` : ''),
+      `${plain(name)}, ${where}.`,
+      multi ? allServices.map((n, i) => `${i + 1}. ${plain(n)}`).join('\n') : plain(allServices[0] || serviceLabel),
+      portalUrl ? `Open the admin portal: ${portalUrl}` : ''),
   });
   logger.info(`Admin notification email sent for ${plain(name)} (${email})`);
 };
@@ -474,14 +475,13 @@ const sendClientAutoReply = async ({
 const sendClientAssignmentEmail = async ({ name, email, worker, trackUrl, code, remote = false }) => {
   const who = firstOf(worker.name) || 'Your professional';
   const line = remote
-    ? 'Work starts when you give them your start code. You get it when they accept.'
-    : 'Before work starts, check that the EBUTECH ID they show you matches this one.';
+    ? 'You get a start code when they accept.'
+    : 'Check their EBUTECH ID before work starts.';
   const bodyHtml = eyebrow('Professional assigned', 'gold')
     + title(`${safe(who)} is your professional`)
     + lead(line)
     + facts([
       ['Name', safe(worker.name)],
-      ['Trade', safe(worker.profession)],
       ['Phone', telLink(worker.phone)],
       ['EBUTECH ID', worker.verificationCode ? `<span style="font-size:18px;letter-spacing:1px;">${safe(worker.verificationCode)}</span>` : null],
     ])
@@ -493,7 +493,7 @@ const sendClientAssignmentEmail = async ({ name, email, worker, trackUrl, code, 
     subject: `Your professional is assigned${code ? `: ${code}` : ''} | EBUTECH`,
     html: emailShell({ preheader: line, bodyHtml }),
     text: txt(`Hello ${firstOf(name)},`, `${plain(worker.name)} is your professional. ${line}`,
-      kv([['Name', plain(worker.name)], ['Trade', plain(worker.profession)], ['Phone', plain(worker.phone)], ['EBUTECH ID', worker.verificationCode]]),
+      kv([['Name', plain(worker.name)], ['Phone', plain(worker.phone)], ['EBUTECH ID', worker.verificationCode]]),
       trackUrl ? `Open your booking: ${trackUrl}` : '', PAY_ONLY_TEXT),
   });
   logger.info(`Client assignment email sent to ${email} (worker: ${plain(worker.name)})`);
@@ -511,37 +511,31 @@ const sendWorkerAssignmentEmail = async ({ worker, job }) => {
   const where = remote ? `Online, client in ${plain(job.state)}` : `${plain(job.address)}, ${plain(job.state)}`;
   const when = job.preferredDate ? dateLine(job.preferredDate) : null;
   const line = remote
-    ? 'Open EBUTECH to accept or decline it. It is done online, so there is no travel.'
-    : `Open EBUTECH to accept or decline it, and call ${safe(client)} before you set off.`;
+    ? 'Accept or decline it in EBUTECH. It is done online.'
+    : `Accept or decline it in EBUTECH, and call ${safe(client)} before you set off.`;
   const bodyHtml = eyebrow(remote ? 'New online job' : 'New job', 'gold')
     + title(`${safe(what)} for ${safe(client)}`)
     + lead(line)
     + facts([
-      [multi ? `Services (${names.length})` : 'Service', multi ? list(names.map(safe)) : safe(names[0])],
-      ['Category', safe(job.serviceCategoryName)],
+      multi ? [`Services (${names.length})`, list(names.map(safe))] : null,
       ['Where', safe(where)],
-      !remote ? ['Building', safe(job.propertyType)] : null,
       [remote ? 'Needed by' : 'Preferred date', when],
-      ['Client', safe(job.clientName)],
       ['Phone', telLink(job.clientPhone)],
     ])
-    + facts([['What they said', safe(job.message)]])
     + button(job.portalUrl, 'Open the job')
-    + small(`${remote ? 'Your EBUTECH ID' : 'The client may ask to see your EBUTECH ID'}: <strong>${safe(worker.verificationCode)}</strong>. EBUTECH collects every payment, so never take cash or a transfer.`);
+    + small('EBUTECH collects every payment. Never take cash or a transfer.');
   await deliver({
     from: process.env.EMAIL_FROM,
     to: worker.email,
     subject: `${remote ? 'New online job' : 'New job'}: ${plain(what)} | EBUTECH`,
     html: emailShell({ preheader: `${plain(what)} for ${client}`, bodyHtml }),
     text: txt(`New ${remote ? 'online ' : ''}job: ${plain(what)} for ${client}`,
-      remote ? 'Open EBUTECH to accept or decline it. It is done online, so there is no travel.'
-        : `Open EBUTECH to accept or decline it, and call ${client} before you set off.`,
+      remote ? 'Accept or decline it in EBUTECH. It is done online.'
+        : `Accept or decline it in EBUTECH, and call ${client} before you set off.`,
       kv([[multi ? 'Services' : 'Service', names.map(plain).join(', ')], ['Where', where],
-        !remote ? ['Building', plain(job.propertyType)] : null, [remote ? 'Needed by' : 'Preferred date', when],
-        ['Client', plain(job.clientName)], ['Phone', plain(job.clientPhone)]]),
-      `What they said: ${plain(job.message)}`,
+        [remote ? 'Needed by' : 'Preferred date', when], ['Phone', plain(job.clientPhone)]]),
       job.portalUrl ? `Open the job: ${job.portalUrl}` : '',
-      `Your EBUTECH ID: ${worker.verificationCode}. EBUTECH collects every payment: never take cash or a transfer.`),
+      'EBUTECH collects every payment. Never take cash or a transfer.'),
   });
   logger.info(`Worker assignment email sent to ${worker.email} (${plain(worker.name)})`);
 };
@@ -574,36 +568,29 @@ const sendApplicationReceivedEmail = async ({ name, email, profession, reference
   const bodyHtml = eyebrow('Application received')
     + title(`Thank you, ${safe(firstOf(name))}`)
     + lead(line)
-    + (reference ? codeBlock('Your reference', reference, 'Quote it if you contact us.') : '')
-    + small('We may ask for documents or a short interview.');
+    + (reference ? codeBlock('Your reference', reference) : '');
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: reference ? `We received your application (${reference}) | EBUTECH` : 'We received your application | EBUTECH',
     html: emailShell({ preheader: 'Your EBUTECH application has been received', bodyHtml }),
-    text: txt(`Thank you, ${firstOf(name)}.`, line.replace(/<[^>]+>/g, ''), reference ? `Your reference: ${reference}` : '', 'We may ask for documents or a short interview.'),
+    text: txt(`Thank you, ${firstOf(name)}.`, line.replace(/<[^>]+>/g, ''), reference ? `Your reference: ${reference}` : ''),
   });
   logger.info(`Application confirmation email sent to ${email}`);
 };
 
 const sendApplicationAdminEmail = async ({ name, profession, years, email, phone, portalUrl, reference }) => {
-  const bodyHtml = eyebrow('New application', 'gold')
-    + title(`${safe(name)}${profession ? `, ${safe(profession)}` : ''}`)
-    + facts([
-      ['Reference', reference ? safe(reference) : null],
-      ['Experience', years !== undefined && years !== null ? `${safe(years)} year${Number(years) === 1 ? '' : 's'}` : null],
-      ['Email', mailLink(email)],
-      ['Phone', telLink(phone)],
-    ])
+  const bodyHtml = eyebrow('Applications', 'gold')
+    + title('A new application')
+    + lead(`${safe(name)}${profession ? `, ${safe(profession)}` : ''}.`)
     + button(portalUrl, 'Open the admin portal');
   await deliver({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     replyTo: email,
-    subject: `New Professional Application: ${plain(profession) || 'Applicant'}, ${plain(name)}`,
+    subject: `New application: ${plain(name)}${profession ? `, ${plain(profession)}` : ''}`,
     html: emailShell({ preheader: `New application from ${plain(name)}`, bodyHtml }),
     text: txt(`New application: ${plain(name)}${profession ? `, ${plain(profession)}` : ''}`,
-      kv([['Reference', reference], ['Experience', years != null ? `${years} years` : null], ['Email', email], ['Phone', plain(phone)]]),
       portalUrl ? `Open the admin portal: ${portalUrl}` : ''),
   });
   logger.info(`Application admin notification sent for ${plain(name)} (${email})`);
@@ -728,14 +715,14 @@ const sendClientArrivalCodeEmail = async ({ name, email, code, qrUrl, worker, re
   const who = safe(firstOf(worker && worker.name) || 'Your professional');
   const id = worker && worker.verificationCode;
   const line = remote
-    ? `Give it to ${who} when you are ready for work to begin. It is what starts the job.`
-    : `${who} is at your door. Check their EBUTECH ID${id ? ` (${safe(id)})` : ''}, then give them this code or let them scan it.`;
+    ? `Give it to ${who} when you are ready to start.`
+    : `Check their EBUTECH ID${id ? ` (${safe(id)})` : ''}, then give them this code.`;
   const bodyHtml = eyebrow(remote ? 'Ready to start' : 'At your door', 'gold')
     + title(remote ? 'Your start code' : `${who} has arrived`)
     + lead(line)
     + codeBlock(remote ? 'Start code' : 'Arrival code', code)
     + (qrUrl && !remote ? `<p style="margin:0 0 6px;text-align:center;"><img src="${safe(qrUrl)}" width="168" height="168" alt="Arrival QR code" style="display:inline-block;border-radius:12px;" /></p>` : '')
-    + small(`${remote ? 'Only give it to your assigned professional.' : 'Only give it to the person at your door.'} Your bill comes on your booking when the job is done: never pay anyone directly.`);
+    + small(remote ? 'Only give it to your assigned professional.' : 'Only give it to the person at your door.');
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
@@ -787,9 +774,9 @@ const sendClientPaymentRequestEmail = async ({ name, email, amount, account, nar
     ? (manual
       ? manualFacts({ bankName: account.bank, accountNumber: account.accountNumber, accountName: account.accountName, narration, payerName })
       : facts([['Bank', safe(account.bank)], ['Account number', `<span style="font-size:18px;letter-spacing:1px;">${safe(account.accountNumber)}</span>`], ['Account name', safe(account.accountName)]])
-        + small('This account is for this job only, so a transfer to it confirms itself.', 0))
+        )
     : '';
-  const line = manual ? 'Pay EBUTECH by bank transfer from your booking.' : 'Pay on your booking, or by transfer to the account below.';
+  const line = manual ? 'Pay by bank transfer.' : 'Pay on your booking or by transfer.';
   const bodyHtml = eyebrow('Your bill', 'gold')
     + title(`Your job is done, ${safe(firstOf(name))}`)
     + figure('To pay', due, true)
@@ -829,12 +816,13 @@ const sendClientWorkPaymentRequestEmail = async ({
   const itemsHtml = (items || []).length
     ? list((items || []).map((i) => `${i.qty > 1 ? `${safe(i.qty)} × ` : ''}${safe(i.name)}${Number(i.amount) > 0 ? ` <span style="color:${C.soft};font-weight:500;">${naira(i.amount)}</span>` : ''}`))
     : null;
-  const hint = purposeHint ? `${safe(purposeHint)}${blocksWork ? ' Work carries on once it is paid.' : ''}` : (blocksWork ? 'Work carries on once it is paid.' : '');
+  /* The eyebrow already says what it is for; one line only when the work
+     waits on it. (purposeHint is the server's longer gloss, left out.) */
+  const hint = blocksWork ? 'Work carries on once it is paid.' : '';
   const bodyHtml = eyebrow(safe(label), 'gold')
     + title(`${safe(who)} asked for ${due}`)
-    + lead(hint)
+    + (hint ? lead(hint) : '')
     + facts([
-      ['What for', safe(label)],
       ['Items', itemsHtml],
       ['Why', reason ? safe(reason) : null],
       ['Amount', `<span style="font-size:18px;">${due}</span>`],
@@ -848,8 +836,8 @@ const sendClientWorkPaymentRequestEmail = async ({
     to: email,
     subject: `${plain(label)}: ${due} on your EBUTECH booking ${code}`,
     html: emailShell({ preheader: `${plain(label)} on booking ${code}: ${due}`, bodyHtml }),
-    text: txt(`Hello ${firstOf(name)},`, `${who} asked for ${due} on booking ${code}. ${plain(purposeHint || '')}`.trim(),
-      kv([['What for', plain(label)], ['Why', plain(reason)], ['Amount', due]]),
+    text: txt(`Hello ${firstOf(name)},`, `${who} asked for ${due} on booking ${code} (${plain(label)}).${hint ? ` ${hint}` : ''}`,
+      kv([['Why', plain(reason)], ['Amount', due]]),
       (items || []).length ? (items || []).map((i, n) => `${n + 1}. ${i.qty > 1 ? `${i.qty} x ` : ''}${plain(i.name)}${Number(i.amount) > 0 ? `, ${naira(i.amount)}` : ''}`).join('\n') : '',
       manualText(manual),
       trackUrl ? `Pay on your booking: ${trackUrl}` : '',
@@ -904,12 +892,12 @@ const sendClientRefundDecisionEmail = async ({
   const headline = outcome === 'refund' ? `A refund of ${back} is on its way` : upheld ? 'We have sorted this out' : 'We have looked into this';
   const bodyHtml = eyebrow('Your report')
     + title(safe(headline))
-    + lead(`${kindLabel ? `You reported: ${safe(kindLabel)}. ` : ''}Someone at EBUTECH looked at your job and what was charged.`)
+    + (kindLabel ? lead(`You reported: ${safe(kindLabel)}.`) : '')
     + facts([
       ['What we found', note ? safe(note) : null],
       outcome === 'refund' ? ['Your refund', `${back}, to the account you paid from`] : null,
     ])
-    + (outcome === 'refund' ? small('Bank transfers usually land within 3 to 5 working days. We will never ask for your bank details to do this.', 0) : '')
+    + (outcome === 'refund' ? small('Usually 3 to 5 working days. We will never ask for your bank details.', 0) : '')
     + button(trackUrl, 'Open your booking')
     + help('Still not right?');
   await deliver({
@@ -946,21 +934,21 @@ const sendClientAdditionalChargeEmail = async ({
   const who = firstOf(workerName) || 'Your professional';
   const bodyHtml = eyebrow('Extra work', 'gold')
     + title(`${due} for extra work`)
-    + lead(`${safe(who)} did work that was not on your booking, and EBUTECH approved it. Your first payment is unchanged.`)
-    + facts([['Work', safe(serviceName || 'Additional work')], ['What it was', note ? safe(note) : null], ['Amount', `<span style="font-size:18px;">${due}</span>`]])
+    + lead(`${safe(who)} did extra work and EBUTECH approved it.`)
+    + facts([['What it was', note ? safe(note) : null], ['Amount', `<span style="font-size:18px;">${due}</span>`]])
     + manualFacts(manual)
     + button(viaPaystack ? checkoutUrl : trackUrl, `Pay ${due}`, true)
     + help('Does this not look right?')
-    + small(`Booking ${safe(code)}. ${viaPaystack ? 'Pay EBUTECH, never a professional directly, and never in cash.' : PAY_ONLY}`, 10);
+    + small(`Booking ${safe(code)}. ${PAY_ONLY}`, 10);
   await deliver({
     from: process.env.EMAIL_FROM,
     to: email,
     subject: `Additional ${due} on your EBUTECH booking ${code}`,
     html: emailShell({ preheader: `Extra work on booking ${code}: ${due}`, bodyHtml }),
-    text: txt(`Hello ${firstOf(name)},`, `${who} did work on booking ${code} that was not on your booking, and EBUTECH approved it. Your first payment is unchanged.`,
+    text: txt(`Hello ${firstOf(name)},`, `${who} did extra work on booking ${code} and EBUTECH approved it.`,
       kv([['Work', plain(serviceName || 'Additional work')], ['What it was', plain(note)], ['Amount', due]]),
       manualText(manual), viaPaystack ? `Pay: ${checkoutUrl}` : (trackUrl ? `Pay on your booking: ${trackUrl}` : ''),
-      `Does this not look right? Call ${SUPPORT_PHONE}.`, viaPaystack ? 'Pay EBUTECH, never a professional directly, and never in cash.' : PAY_ONLY_TEXT),
+      `Does this not look right? Call ${SUPPORT_PHONE}.`, PAY_ONLY_TEXT),
   });
   logger.info(`Additional-charge email sent to ${email} for ${code} (${due})`);
 };
@@ -1026,19 +1014,17 @@ const sendShopOrderAdminEmail = async ({ order, adminUrl }) => {
   if (!process.env.ADMIN_EMAIL) return;
   const d = order.delivery || {};
   const lines = (order.items || []).map((l) => `${safe(l.name)} × ${safe(l.qty)} <span style="color:${C.soft};font-weight:500;">${naira(l.lineNaira)}</span>`);
-  const bodyHtml = eyebrow('New paid order', 'gold')
-    + title(`${safe(order.number)}: ${naira(order.totalNaira)}`)
-    + lead('Paid and ready to pack.')
-    + facts([['Items', list(lines)], ['Deliver to', `${safe(d.name)}, ${telLink(d.phone)}<br/>${safe(d.address)}, ${safe(d.state)}`], ['Note', d.notes ? safe(d.notes) : null]])
+  void lines;
+  const bodyHtml = eyebrow('Store', 'gold')
+    + title('An order was paid')
+    + lead(`${safe(order.number)}, ${naira(order.totalNaira)}. Ready to pack.`)
     + button(adminUrl, 'Open the dashboard');
   await deliver({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     subject: `Store order ${order.number} paid: ${naira(order.totalNaira)}`,
     html: emailShell({ preheader: `${order.number} is paid and needs packing`, bodyHtml }),
-    text: txt(`New paid order ${order.number}: ${naira(order.totalNaira)}`,
-      (order.items || []).map((l) => `${plain(l.name)} x ${l.qty}: ${naira(l.lineNaira)}`).join('\n'),
-      `Deliver to ${plain(d.name)}, ${plain(d.phone)}\n${plain(d.address)}, ${plain(d.state)}${d.notes ? `\n${plain(d.notes)}` : ''}`,
+    text: txt('An order was paid', `${order.number}, ${naira(order.totalNaira)}. Ready to pack.`,
       adminUrl ? `Dashboard: ${adminUrl}` : ''),
   });
   logger.info(`Shop admin alert sent for ${order.number}`);
@@ -1061,15 +1047,14 @@ const sendSupportAlertEmail = async ({ reason, priority, kind, adminUrl }) => {
   const who = kind === 'worker' ? 'A professional' : 'A client';
   const bodyHtml = eyebrow(urgent ? 'Urgent' : 'EBUTECH Support', urgent ? 'gold' : null)
     + title(`${who} needs a person`)
-    + facts([['Why', what]])
-    + lead('Reply from the Support inbox: the conversation and its history are there.')
+    + lead(`${safe(what)}.`)
     + button(adminUrl, 'Open the Support inbox');
   await deliver({
     from: process.env.EMAIL_FROM,
     to,
     subject: `${urgent ? 'URGENT ' : ''}Support: ${what}`,
     html: emailShell({ preheader: `${who} needs a person: ${what}`, bodyHtml }),
-    text: txt(`${who} needs a person: ${what}.`, `Reply from the Support inbox${adminUrl ? `: ${adminUrl}` : '.'}`),
+    text: txt(`${who} needs a person: ${what}.`, adminUrl ? `Support inbox: ${adminUrl}` : ''),
   });
 };
 
@@ -1080,7 +1065,7 @@ const sendPaymentsAlertEmail = async ({ title: heading, lines = [], adminUrl }) 
   if (!process.env.ADMIN_EMAIL) return;
   const bodyHtml = eyebrow('Payments', 'gold')
     + title(safe(heading))
-    + (lines.length ? facts([['What happened', lines.map(safe).join('<br/>')]]) : '')
+    + (lines.length ? lead(lines.map(safe).join('<br/>')) : '')
     + button(adminUrl, 'Open payments review');
   await deliver({
     from: process.env.EMAIL_FROM,
@@ -1120,15 +1105,36 @@ const sendPaymentSettingsNoticeEmail = async ({ title: heading, lines = [], admi
   if (!process.env.ADMIN_EMAIL) return;
   const bodyHtml = eyebrow('Payment settings', 'gold')
     + title(safe(heading))
-    + (lines.length ? facts([['What changed', lines.map(safe).join('<br/>')]]) : '')
+    + (lines.length ? lead(lines.map(safe).join('<br/>')) : '')
     + button(adminUrl, 'Open payment settings')
-    + small('Not you? Sign in, change it back, then change the admin passwords.');
+    + small('Not you? Change it back and change the admin passwords.');
   await deliver({
     from: process.env.EMAIL_FROM,
     to: process.env.ADMIN_EMAIL,
     subject: `Payments: ${plain(heading)}`,
     html: emailShell({ preheader: plain(heading), bodyHtml }),
-    text: txt(plain(heading), lines.map(plain).join('\n'), adminUrl || '', 'If this was not you, sign in and change it back, then change the admin passwords.'),
+    text: txt(plain(heading), lines.map(plain).join('\n'), adminUrl || '', 'Not you? Change it back and change the admin passwords.'),
+  });
+};
+
+/* A CLIENT SAYS THEY PAID BY TRANSFER. The owner's own example of an email
+   that said too much: it was a settings notice with six lines of checking
+   instructions. Now a headline, the amount and what it is for, and the link:
+   the manual queue shows the payer's name and the description to look for,
+   and the rule (exact amount, that name) is on the queue itself. */
+const sendTransferSentEmail = async ({ amount, target, adminUrl }) => {
+  if (!process.env.ADMIN_EMAIL) return;
+  const line = `${plain(amount)}${target ? ` for ${plain(target)}` : ''}.`;
+  const bodyHtml = eyebrow('Payments', 'gold')
+    + title('A client has sent payment')
+    + lead(safe(line))
+    + button(adminUrl, 'Confirm it in the admin panel');
+  await deliver({
+    from: process.env.EMAIL_FROM,
+    to: process.env.ADMIN_EMAIL,
+    subject: `Payment sent: ${plain(amount)}${target ? ` for ${plain(target)}` : ''}`,
+    html: emailShell({ preheader: `A client has sent payment: ${line}`, bodyHtml }),
+    text: txt('A client has sent payment', line, adminUrl ? `Confirm it: ${adminUrl}` : ''),
   });
 };
 
@@ -1369,6 +1375,7 @@ module.exports = {
   sendPaymentsAlertEmail,
   sendPaymentAccountVerifyEmail,
   sendPaymentSettingsNoticeEmail,
+  sendTransferSentEmail,
   sendWorkerPayoutEmail,
   sendPayoutAccountChangedEmail,
   sendClientAdditionalChargeEmail,

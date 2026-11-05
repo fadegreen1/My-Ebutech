@@ -215,12 +215,14 @@ async function payBill(a, bill, req) {
 /* ══ Telling people ═══════════════════════════════════════════════════════ */
 
 /** Staff, by email. Best effort: a failed email never undoes anything. */
-function tellStaff(title, lines) {
+/* A headline, the amount and what it is for, and the link to the queue
+   (sendTransferSentEmail). The queue carries the payer and the description. */
+function tellStaff({ amount, target }) {
   try {
-    const { sendPaymentSettingsNoticeEmail } = require('../email');
+    const { sendTransferSentEmail } = require('../email');
     const { LINKS } = require('../siteConfig');
     const origin = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
-    sendPaymentSettingsNoticeEmail({ title, lines, adminUrl: origin ? origin + LINKS.adminManualPayments : null })
+    sendTransferSentEmail({ amount, target, adminUrl: origin ? origin + LINKS.adminManualPayments : null })
       .catch((e) => logger.warn(`Manual payment notice email failed: ${e.message}`));
   } catch (e) {
     logger.warn(`Manual payment notice could not be sent: ${e.message}`);
@@ -401,14 +403,7 @@ async function markSent(client, reference, { by = 'client' } = {}) {
   }
 
   logger.info(`PAYMENTS: ${moved.reference} marked sent by the client (${a.purpose} ${a.target}, ${naira(moved.expectedKobo)})`);
-  tellStaff('A client says they sent a bank transfer', [
-    `Payment: ${moved.reference}`,
-    `For: ${WHAT[moved.purpose] || moved.purpose} ${moved.target}`,
-    `Amount to look for: exactly ${naira(moved.expectedKobo)}`,
-    `From an account named: ${payerOf(moved)}`,
-    `Description: ${moved.manual && moved.manual.narration}`,
-    'Confirm it only when the exact amount is in the company account from that name. Anything else: hold it for review.',
-  ]);
+  tellStaff({ amount: naira(moved.expectedKobo), target: `${WHAT[moved.purpose] || moved.purpose} ${moved.target}` });
   return { http: 200, attempt: moved };
 }
 

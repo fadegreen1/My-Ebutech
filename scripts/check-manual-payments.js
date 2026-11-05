@@ -360,7 +360,7 @@ const attempt = (ref) => PaymentAttempt.findOne({ reference: ref }).lean();
     eq(a.account.accountNumber, '5012345678', 'where they were told to send it is kept');
     eq(a.receivedKobo, 0, 'no money recorded');
     eq((await job(J1)).payment.status, 'pending', 'the bill is not paid');
-    yes(MAILS.some((m) => m.kind === 'sendPaymentSettingsNoticeEmail' && /sent a bank transfer/.test(m.title)), 'staff told');
+    yes(MAILS.some((m) => m.kind === 'sendTransferSentEmail' && /₦/.test(m.amount) && m.target), 'staff told: a headline, the amount, what for');
   });
   await check('saying it twice is the same as once', async () => {
     const r = await sent(ada, R1);

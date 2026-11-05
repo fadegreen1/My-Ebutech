@@ -596,8 +596,11 @@
             'aria-label="' + (mine ? 'Your photo. Open it' : 'Photo. Open it') + '">' +
             '<img src="' + esc(im.thumb || im.url) + '" alt="" loading="lazy" style="aspect-ratio:' + ratio.toFixed(3) + '" />' +
           '</button>' : '') +
-        (m.body ? '<div class="msg-body">' + esc(m.body) + '</div>' : '') +
-        '<div class="msg-meta">' + esc(clockOf(m.createdAt)) + '</div>' +
+        /* The time sits INSIDE the last line, bottom right (WhatsApp's
+           shape): an empty span ends the text and holds its room, and the
+           stamp is pinned over it. */
+        (m.body ? '<div class="msg-body">' + esc(m.body) + '<span class="msg-stamp-room" aria-hidden="true"></span></div>' : '') +
+        '<div class="msg-meta' + (m.body ? ' is-inline' : '') + '">' + esc(clockOf(m.createdAt)) + '</div>' +
       '</div>';
       lastFrom = m.from;
       return h;
@@ -619,7 +622,7 @@
       '<aside class="chat-side">' +
         '<div class="chat-side-head">' +
           '<div class="chat-side-title">EBUCHAT</div>' +
-          '<div class="chat-side-sub">' + esc(o.sideSub || 'Your conversations, in one place') + '</div>' +
+          (o.sideSub ? '<div class="chat-side-sub">' + esc(o.sideSub) + '</div>' : '') +
         '</div>' +
         o.list +
       '</aside>' +
@@ -696,8 +699,13 @@
     var counts = {
       all: list.length,
       unread: list.filter(function (c) { return c.unread > 0; }).length,
-      open: list.filter(function (c) { return c.canSend; }).length,
     };
+    /* WHATSAPP'S LIST (the owner's "not too much text"): All and Unread, one
+       list newest first with no headings, and TWO LINES a row: the name and
+       the time; the last message and a count. The service and the code are
+       not printed, but a search still finds them. The app's twin is
+       src/components/ChatInbox.tsx. */
+    if (filter === 'open') filter = 'all';
 
     var h = '<div class="chat-list">' +
       '<div class="chat-search">' +
@@ -707,10 +715,10 @@
         (q ? '<button class="chat-search-x" data-chat-clear aria-label="Clear search">' + GLYPH.close + '</button>' : '') +
       '</div>' +
       '<div class="chat-chips" role="group" aria-label="Show">' +
-        ['all', 'unread', 'open'].map(function (k) {
-          var label = k === 'all' ? 'All' : k === 'unread' ? 'Unread' : 'Open';
+        ['all', 'unread'].map(function (k) {
+          var label = k === 'all' ? 'All' : 'Unread';
           return '<button class="chat-chip' + (filter === k ? ' is-on' : '') + '" data-chat-filter="' + k + '" ' +
-            'aria-pressed="' + (filter === k) + '">' + label + ' <b>' + counts[k] + '</b></button>';
+            'aria-pressed="' + (filter === k) + '">' + label + (k === 'unread' && counts.unread ? ' <b>' + counts.unread + '</b>' : '') + '</button>';
         }).join('') +
       '</div>';
 
@@ -734,15 +742,8 @@
 
     var shown = list.filter(function (c) {
       if (q && inboxHaystack(c).indexOf(q) === -1) return false;
-      return filter === 'unread' ? c.unread > 0 : filter === 'open' ? c.canSend : true;
+      return filter === 'unread' ? c.unread > 0 : true;
     });
-    var today = new Date().toDateString();
-    var isToday = function (c) {
-      try { return new Date((c.lastMessage && c.lastMessage.createdAt) || c.updatedAt).toDateString() === today; }
-      catch (e) { return false; }
-    };
-    var now = shown.filter(isToday);
-    var before = shown.filter(function (c) { return !isToday(c); });
 
     var row = function (c) {
       var last = c.lastMessage;
@@ -757,41 +758,30 @@
         '<span class="chat-main">' +
           '<span class="chat-top"><span class="chat-name">' + esc(who) + '</span>' +
             (last ? '<span class="chat-when">' + esc(shortWhen(last.createdAt)) + '</span>' : '') + '</span>' +
-          /* Who they are to you: the professional's profession, or for a
-             worker the service booked. NO booking code (the owner's call); the
-             code is still searched. Gold while the thread is open. */
-          '<span class="chat-service' + (c.canSend ? ' is-live' : '') + '">' +
-            esc((side === 'client' && cp.profession) || c.service || '') + '</span>' +
           '<span class="chat-bottom"><span class="chat-preview">' +
             (last && last.photo ? GLYPH.photo : '') +
             '<span class="chat-preview-t">' + esc((mine ? 'You: ' : '') + said) + '</span></span>' +
-            (!c.canSend ? '<span class="chat-closed">Closed</span>'
-              : unread ? '<span class="chat-badge">' + (c.unread > 9 ? '9+' : c.unread) + '</span>' : '') +
+            (unread ? '<span class="chat-badge">' + (c.unread > 9 ? '9+' : c.unread) + '</span>' : '') +
           '</span>' +
         '</span>' +
       '</button>';
     };
-    if (now.length) h += '<div class="chat-sec">Today</div>' + now.map(row).join('');
-    if (before.length) h += '<div class="chat-sec">' + (now.length ? 'Earlier' : 'Recent') + '</div>' + before.map(row).join('');
+    h += shown.map(row).join('');
 
     if (!shown.length && !list.length && o.errorHtml) return h + o.errorHtml + '</div>';
     if (!shown.length) {
       var title, text;
       if (!list.length) {
-        title = 'No conversations yet';
-        text = side === 'client'
-          ? 'Once a professional is assigned to a booking, you can message them here.'
-          : 'When you are assigned a job, you can message the client here.';
+        title = 'No chats yet';
+        text = side === 'client' ? 'Your professional appears here once assigned.' : 'Your clients appear here.';
       } else if (q) {
         title = 'Nothing matches “' + String(o.query).trim() + '”';
-        text = 'Search by name, service or booking code.';
-      } else if (filter === 'unread') {
-        title = 'All read'; text = 'You are up to date.';
+        text = '';
       } else {
-        title = 'No open conversations'; text = 'A conversation closes four hours after the job is done.';
+        title = 'All read'; text = '';
       }
       h += '<div class="empty chat-empty"><div class="empty-title">' + esc(title) + '</div>' +
-        '<p class="empty-text">' + esc(text) + '</p></div>';
+        (text ? '<p class="empty-text">' + esc(text) + '</p>' : '') + '</div>';
     }
     return h + '</div>';
   }
@@ -1216,19 +1206,17 @@
     if (isNaN(at.getTime())) return '';
     var mins = Math.round((at.getTime() - Date.now()) / 60000);
     if (mins <= 0) return '';
-    if (mins < 60) return 'This conversation closes in ' + mins + ' minute' + (mins === 1 ? '' : 's') + '.';
+    if (mins < 60) return 'Closes in ' + mins + ' min';
     var sameDay = at.toDateString() === new Date().toDateString();
-    return 'This conversation closes ' + (sameDay ? 'at ' : 'tomorrow at ')
-      + clockOf(closesAt) + '.';
+    return 'Closes ' + (sameDay ? 'at ' : 'tomorrow at ') + clockOf(closesAt);
   }
 
   /** Why a thread is read-only. `stage` distinguishes a job that was closed
    *  or cancelled from one that simply finished four hours ago. */
   function closedReason(stage) {
-    if (stage === 'cancelled') return 'This booking was cancelled. The conversation is kept as a record.';
-    if (stage === 'closed') return 'This job is closed. The conversation is kept as a record.';
-    return 'This conversation closed four hours after the job was completed. '
-      + 'It is kept as a record. Contact EBUTECH if you still need something.';
+    if (stage === 'cancelled') return 'Booking cancelled. Chat closed.';
+    if (stage === 'closed') return 'Job closed. Chat closed.';
+    return 'Chat closed 4 hours after the job.';
   }
 
   /* ── The EBUCHAT splitter ─────────────────────────────────────────────────

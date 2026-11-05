@@ -96,6 +96,7 @@ const CASES = [
   ['a05-support-alert', 'sendSupportAlertEmail', { reason: 'payment_problem', priority: 'urgent', kind: 'client', adminUrl: 'https://www.ebutechglobal.com/admin#support' }],
   ['a06-payments-alert', 'sendPaymentsAlertEmail', { title: 'A transfer needs review', lines: ['EBUM-3ABSC7YECKJX: amount does not match (₦46,000 of ₦46,460).'], adminUrl: 'https://www.ebutechglobal.com/admin#payments' }],
   ['a07-payment-account-verify', 'sendPaymentAccountVerifyEmail', { code: '219044', link: 'https://www.ebutechglobal.com/admin/payment-account/verify?t=x', bankName: 'Fidelity Bank', accountNumber: '5601768330', accountName: 'EBUTECH GLOBAL HUB INNOVATIONS', bankVerified: true, requestedBy: 'Main admin', minutes: 30 }],
+  ['a12-transfer-sent', 'sendTransferSentEmail', { amount: '₦46,460', target: 'booking EBU-7KQ2MX', adminUrl: 'https://www.ebutechglobal.com/admin#manual' }],
   ['a08-payment-settings-notice', 'sendPaymentSettingsNoticeEmail', { title: 'Paystack is off', lines: ['Clients now pay EBUTECH\'s company account by bank transfer.', 'Changed by Main admin.'], adminUrl: 'https://www.ebutechglobal.com/admin#payments' }],
   ['a09-new-device-login', 'sendNewDeviceLoginEmail', { to: 'ops@ebutech.example', name: 'Main admin', device: 'Chrome on Windows', location: 'Lagos, NG', ip: '102.89.1.4', time: '5 Nov 2026, 10:12', evicted: false }],
   ['a10-admin-password-reset', 'sendPasswordResetEmail', { name: 'Main admin', email: 'ops@ebutech.example', resetURL: 'https://www.ebutechglobal.com/admin/reset/x' }],

@@ -40,6 +40,7 @@
 | **NEW-41** | **The payments core: `client.features` pilot gate, nine transfer states, money held for review, durable webhook** | ✅ built | ✅ wired |
 | **NEW-42** | **Paystack off/on, the verified company account, bank transfers confirmed by hand: `features.payments`, `payment.manual`, `POST /transfers/:ref/sent`, `GET /transfers`, `timeline`** | ✅ built | ✅ wired |
 | **NEW-43** | **The public shop (`/shop`, `links.shop`), `payments` on the public catalogue, the main site's shop card, real names at sign-up** | ✅ built | ✅ wired |
+| **NEW-71** | **Client profile on the worker's thread (`since`, `jobsDone`, `withYou`, `photoLarge`), `sendTransferSentEmail`, shorter emails, worker Home status** | ✅ built | ✅ wired |
 | **NEW-44** | **EBUTECH Support: `/api/support` (articles, hours), `/api/client/support/*` and `/api/worker/me/support/*` conversations, `features.support`, push type `support_message`** | ✅ built | 🔨 wiring |
 
 Everything built has been consumed by the app, typechecked and bundled clean.
@@ -4818,6 +4819,59 @@ No API change. What changed around the store's photos:
   self-hosted at `/fonts/manrope-600semibold.woff2` and `manrope-700bold.woff2`
   (no ₦ glyph: the sign falls through to the page font). The app bundles the
   same face through `@expo-google-fonts/manrope`. Fraunces is gone from both.
+
+## NEW-71 — EBUCHAT like WhatsApp, the client's profile for a worker, shorter emails, worker Home's status ✅ BUILT (backend + app + website)
+
+- **`GET /api/worker/jobs/:id/messages` → `data.client` gained the client's
+  profile, on the FIRST page only** (no `after`; the poll pages stay small):
+
+  ```jsonc
+  "client": {
+    "name": "Ada Okafor", "phone": "234…", "photoUrl": "…w_96…",
+    "since": "2025-03-14T10:00:00Z", // the client account's createdAt, or null for a guest
+    "jobsDone": 7,                  // paid or closed bookings by this email
+    "withYou": 2,                   // of those, assigned to the asking worker
+    "state": "Imo",
+    "photoLarge": "…w_400…"         // null without a photo
+  }
+  ```
+
+  `jobMessageController.clientProfile()`; `{}` on any error, so the thread
+  never fails over it. No address, no email (rule 4: the worker already has
+  the phone and the job). The app merges it into the counterpart
+  (`useChat`), the worker's client page (`app/(worker)/client/[id].tsx`,
+  opened from the DM header with `from=chat`) shows the photo large, "On
+  EBUTECH since", Jobs done and With you; the website's twin is
+  `viewJobClient`, which fetches the thread once when opened cold.
+- **EBUCHAT copy is shorter on both clients (no API change):** "Closes in
+  40 min", "Booking cancelled. Chat closed.", "Job closed. Chat closed.",
+  "Chat closed 4 hours after the job.", "Say hello to Ada." The inbox is All
+  and Unread only (the Open filter is gone), with two-line rows.
+- **The manual-transfer notice to staff is its own email now:
+  `sendTransferSentEmail({ amount, target, adminUrl })`**, "A client has sent
+  payment", the amount and what it is for, and a button to the manual queue
+  (`LINKS.adminManualPayments`). It used to go through the payment-settings
+  template with six lines of checking instructions; the queue already shows
+  the payer's name and the description.
+- **Every email is shorter.** Admin notices are a headline, one line and a
+  link: a new booking (subject `New booking: Fan repairs for Ada Okafor`, or
+  `New booking: 3 services for …`, still listing the services), a new
+  application, a paid store order, Support needing a person, payments alerts.
+  Client and worker emails lost their explanatory sentences; the anti-fraud
+  lines stay ("Pay EBUTECH only, never a professional, and never in cash.",
+  "Check their EBUTECH ID before work starts.", the ₦10,000 cap, "We will
+  never ask for your bank details"). The worker's new-job email is the
+  service, where, when and the client's phone. `scripts/check-emails.js`
+  renders all of them (a12-transfer-sent is new).
+- **Worker Home (no API change):** the duty capsule with its sliding switch
+  is gone; the status sits under the name ("● Available" / "Off duty · 3h"),
+  and a tap opens a menu with the two answers (the app: the phone's action
+  sheet; the website: an in-place menu, `dutyPill()`, `data-action=
+  "duty-menu"` / `"duty-set"`). Same `PATCH /api/worker/me/availability`.
+  The next payout left Home; it is on Earnings only, and Home no longer calls
+  `GET /api/worker/earnings`.
+- **Worker website job page:** before accepting, only Accept and "Can't take
+  this job"; "I'm on my way" appears once accepted (the app's order).
 
 ## NEW-70 — The bookings list only carries records with a tracking code ✅ BUILT (backend + app)
 

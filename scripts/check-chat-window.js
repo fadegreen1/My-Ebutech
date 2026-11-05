@@ -298,8 +298,9 @@ async function payloads() {
     return out;
   }
 
-  const FOUR_HOUR_LINE = 'This conversation closed four hours after the job was completed.';
-  const CLOSED_LINE = 'This job is closed. The conversation is kept as a record.';
+  /* The owner's "less text" pass shortened all three (app and website alike). */
+  const FOUR_HOUR_LINE = 'Chat closed 4 hours after the job.';
+  const CLOSED_LINE = 'Job closed. Chat closed.';
 
   /* BOTH portals now reach EBUCHAT from a tab of its own. The worker's used to
      be Jobs → a conversations entry on that screen, which is why it had two
@@ -339,7 +340,7 @@ async function payloads() {
     // Row 1 — live, on the clock: composer present AND a countdown above it.
     const live = await inspect(pg, 0);
     if (!live.composer) bad(`${label}: the open conversation has no composer`);
-    if (!/closes in \d+ minutes?\./.test(live.closing)) {
+    if (!/Closes in \d+ min\b/.test(live.closing)) {
       bad(`${label}: an open thread 40 minutes from closing shows no countdown (saw "${live.closing}")`);
     }
 
@@ -377,22 +378,19 @@ async function payloads() {
     // The sentences, not the code: two implementations in two languages that
     // must put identical words in front of the same person.
     const SENTENCES = [
-      'This booking was cancelled. The conversation is kept as a record.',
-      'This job is closed. The conversation is kept as a record.',
-      'This conversation closed four hours after the job was completed. ',
-      'It is kept as a record. Contact EBUTECH if you still need something.',
-      'This conversation closes in ',
-      'This conversation closes ',
+      'Booking cancelled. Chat closed.',
+      'Job closed. Chat closed.',
+      'Chat closed 4 hours after the job.',
+      'Closes in ',
     ];
     SENTENCES.forEach((s) => {
       if (!chromeSrc.includes(s)) bad(`the website no longer says "${s.trim()}"`);
       if (!appSrc.includes(s)) bad(`the app no longer says "${s.trim()}" — the two surfaces have drifted`);
     });
     // The countdown's shape, which is where they would drift first.
-    if (!/minute\$\{mins === 1 \? '' : 's'\}/.test(appSrc)) {
-      bad('the app lost the singular/plural on the countdown minute');
-    }
+    if (!appSrc.includes('`Closes in ${mins} min`')) bad('the app lost the minutes countdown');
     if (!appSrc.includes("'tomorrow at'")) bad('the app lost the tomorrow case on the countdown');
+    if (!chromeSrc.includes("'tomorrow at '")) bad('the website lost the tomorrow case on the countdown');
     console.log(`   ${SENTENCES.length} sentences, identical on both`);
   }
 

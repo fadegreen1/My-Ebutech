@@ -82,10 +82,15 @@ const DESK = { viewport: { width: 1280, height: 860 } };
   if (pin.length !== 1 || !pin[0].tick || !/EBUTECH Assistant/.test(pin[0].text)) {
     note('the EBUTECH Assistant is not pinned at the top of the inbox with the gold tick');
   }
-  await pg.click('[data-chat-filter="open"]');
+  /* WHATSAPP'S LIST (the owner's "not too much text"): All and Unread only,
+     no section headings, and a row is two lines with no service line. */
+  if (await pg.$$eval('[data-chat-filter="open"]', (e) => e.length)) note('the inbox still offers an Open filter');
+  if (await pg.$$eval('.chat-sec, .chat-row .chat-service', (e) => e.length)) note('the inbox still prints section headings or a service line');
+  const unreadAll = await pg.$$eval('.chat-row[data-chat].is-unread', (els) => els.length);
+  await pg.click('[data-chat-filter="unread"]');
   await pg.waitForTimeout(300);
-  const openRows = await pg.$$eval('.chat-row[data-chat]', (els) => els.length);
-  if (openRows !== 1) note(`the Open filter shows ${openRows} conversations, expected the 1 live one`);
+  const unreadRows = await pg.$$eval('.chat-row[data-chat]', (els) => els.length);
+  if (unreadRows !== unreadAll) note(`the Unread filter shows ${unreadRows} conversations, expected the ${unreadAll} with unread messages`);
   await pg.click('[data-chat-filter="all"]');
   await pg.waitForTimeout(300);
 

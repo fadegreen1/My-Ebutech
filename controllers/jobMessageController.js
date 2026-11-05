@@ -273,6 +273,36 @@ async function clientPhotos(emails) {
   }
 }
 
+/**
+ * WHO THE WORKER IS TALKING TO, in full: what a client sees of a worker
+ * (photo, jobs done, rating) from the other end. Since when they have been
+ * with EBUTECH, how many jobs they have had done, how many with THIS worker,
+ * and their state. Counts only, never another booking's detail, and only on a
+ * thread the worker is assigned to (loadOwnedJob). Read on the first page of a
+ * thread, not on every poll.
+ */
+async function clientProfile(job, workerId) {
+  const email = String(job.email || '').toLowerCase();
+  const done = { $in: ['paid', 'closed'] };
+  try {
+    const [acct, jobsDone, withYou] = await Promise.all([
+      email ? Client.findOne({ email }).select('createdAt avatarUrl').lean() : null,
+      email ? ContactInquiry.countDocuments({ email: job.email, stage: done }) : 0,
+      email ? ContactInquiry.countDocuments({ email: job.email, stage: done, 'assignedWorker.id': workerId }) : 0,
+    ]);
+    return {
+      since: (acct && acct.createdAt) || null,
+      jobsDone: jobsDone || 0,
+      withYou: withYou || 0,
+      state: job.state || null,
+      photoLarge: acct && acct.avatarUrl ? avatarUrl(acct.avatarUrl, 400) : null,
+    };
+  } catch (err) {
+    logger.warn(`EBUCHAT: client profile lookup failed: ${err.message}`);
+    return {};
+  }
+}
+
 /** How many messages the given side has not read yet. */
 function unreadFor(bookingId, side) {
   return JobMessage.countDocuments({
@@ -307,6 +337,7 @@ exports.workerList = async (req, res, next) => {
     // conversation opened straight from a job card had a header with no name
     // in it until a second request happened to land.
     const photos = await clientPhotos([job.email]);
+    const profile = req.query.after ? {} : await clientProfile(job, req.worker._id);
     res.status(200).json({
       status: 'success',
       results: messages.length,
@@ -326,6 +357,7 @@ exports.workerList = async (req, res, next) => {
           name: job.name || null,
           phone: job.phone || null,
           photoUrl: photos.get(String(job.email || '').toLowerCase()) || null,
+          ...profile,
         },
       },
     });
