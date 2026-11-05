@@ -2972,6 +2972,18 @@
           ' aria-label="' + esc('Pay ' + naira(p.amount) + ' by transfer') + '">' +
         (state.transferStarting ? DOTS : '<span>' + esc('Pay ' + naira(p.amount) + ' by transfer') + '</span>') +
         '</button>';
+    } else if (!owes && owedRequest(d)) {
+      /* What the professional asked for: one button, and the details on a page of their own. */
+      var oq = owedRequest(d);
+      var oqLive = oq.manualPayment && ['processing', 'review_required', 'refund_pending'].indexOf(oq.manualPayment.status) !== -1;
+      if (oq.method === 'paystack' && /^https:\/\//.test(String(oq.checkoutUrl || '').trim())) {
+        out += '<a class="btn bk-pay" target="_blank" rel="noopener noreferrer" href="' + esc(String(oq.checkoutUrl).trim()) + '">' +
+          '<span>Pay ' + esc(naira(oq.amount)) + '</span></a>';
+      } else {
+        out += '<button type="button" class="btn bk-pay" data-pay-request="' + esc(oq.reference || '') + '" data-pay-request-code="' + esc(code) + '"' +
+            (state.transferStarting ? ' disabled aria-busy="true"' : '') + '>' +
+          (state.transferStarting ? DOTS : '<span>' + esc(oqLive ? 'See your payment' : 'Pay ' + naira(oq.amount)) + '</span>') + '</button>';
+      }
     } else if (payNow) {
       /* Paystack's own hosted page: card, transfer, USSD or bank, so the
          button names none of them. */
@@ -3570,42 +3582,48 @@
    * The checkout link is the CLIENT's and only the client's — the worker's
    * copy of the same request deliberately does not carry one (rule 3).
    */
+  /* THE OWNER'S FLOW (the app's booking/[code].tsx): the card says HOW MUCH,
+     WHAT it is for and WHY; the gold button in the bar under the booking
+     pays it, and the payment details are a page of their own: Paystack's
+     page, or with Paystack off the transfer page (#/transfer) with EBUTECH's
+     account and "I have sent it". Signed out, the account is shown here
+     once the button is pressed. */
   function workRequestsBlock(code, d) {
     var list = (d && d.paymentRequests) || [];
     if (!list.length) return '';
-    var h = '<div class="card">' +
-      '<div class="group-title" style="margin:0 0 4px 0">Asked for during the job</div>';
-    list.forEach(function (r) {
-      h += '<div class="pr-block">' +
-        '<div class="pr-top">' +
-          '<span class="pr-label">' + esc(r.label || r.purpose || 'Request') + '</span>' +
-          '<span class="pr-amount">' + esc(naira(r.amount)) + '</span>' +
-        '</div>' +
+    var h = '<div class="rq-list">';
+    list.forEach(function (r, i) {
+      var owed = r.status === 'awaiting_payment';
+      var started = r.manualPayment && ['processing', 'review_required', 'refund_pending', 'expired'].indexOf(r.manualPayment.status) !== -1
+        ? r.manualPayment : null;
+      h += '<div class="rq-block' + (i ? ' is-next' : '') + '">' +
+        '<span class="rq-eye">' + esc(owed ? 'To pay' : clientPayStatus(r.status)) + '</span>' +
+        '<span class="rq-big' + (owed ? ' is-owed' : '') + '">' + esc(naira(r.amount)) + '</span>' +
+        '<span class="rq-label">' + esc(r.label || r.purpose || 'Request') + '</span>' +
         ((r.items || []).length
-          ? '<div class="pr-items">' + r.items.map(function (it) {
-              return '<div class="pr-item"><span>' +
+          ? '<div class="rq-group"><span class="rq-head">For</span>' + r.items.map(function (it) {
+              return '<div class="rq-item"><span>' +
                 (it.qty ? esc(it.qty) + ' × ' : '') + esc(it.name || '') + '</span>' +
                 (typeof it.amount === 'number'
-                  ? '<span class="pr-item-amt">' + esc(naira(it.amount)) + '</span>' : '') +
+                  ? '<span class="rq-item-amt">' + esc(naira(it.amount)) + '</span>' : '') +
               '</div>';
             }).join('') + '</div>'
           : '') +
-        (r.reason ? '<p class="pr-reason">' + esc(r.reason) + '</p>' : '') +
-        '<div class="pr-status">' + esc(clientPayStatus(r.status)) + '</div>' +
-        (r.status === 'awaiting_payment' && r.checkoutUrl
-          ? '<a class="btn" style="margin-top:12px" target="_blank" rel="noopener noreferrer" ' +
-            'href="' + esc(r.checkoutUrl) + '">Pay this</a>'
-          : '') +
-        /* Paystack off: paid to EBUTECH's company account under the
-           request's own reference, and confirmed by staff. */
-        (r.status === 'awaiting_payment' && r.manual
-          ? manualPayBlock({ amount: r.amount, manual: r.manual, signedIn: false })
-          : '') +
+        (r.reason ? '<div class="rq-group"><span class="rq-head">Why</span><p class="rq-reason">' + esc(r.reason) + '</p></div>' : '') +
+        (r.raisedBy ? '<p class="rq-by">Asked by ' + esc(r.raisedBy) + '</p>' : '') +
+        (started ? manualPayBlock({ amount: r.amount, started: started, signedIn: !!state.client }) : '') +
+        (owed && !state.client && state.reqDetails === (r.id || r.reference) && r.manual
+          ? manualPayBlock({ amount: r.amount, manual: r.manual, signedIn: false }) : '') +
+        (owed && state.reqProblem && state.reqProblem[code] ? '<p class="hint is-bad" style="margin-top:10px">' + esc(state.reqProblem[code]) + '</p>' : '') +
       '</div>';
     });
-    h += '<p class="hint" style="margin-top:12px">EBUTECH collects every one of these. ' +
-      'Never pay a professional directly.</p>';
+    h += '<p class="rq-note">Pay EBUTECH only. Never pay a professional directly.</p>';
     return h + '</div>';
+  }
+
+  /** The one request waiting on the client (the server allows one at a time). */
+  function owedRequest(d) {
+    return ((d && d.paymentRequests) || []).filter(function (r) { return r.status === 'awaiting_payment'; })[0] || null;
   }
 
   /** The client's half of a request's status. Same words as the app's. */
@@ -8924,7 +8942,7 @@
       /* A booking's bill or a store order opens on "Loading payment
          details": 2 s for EBUTECH's bank account, 3.1 s for a Paystack
          account, then the details settle in (the app's LiquidLoad.tsx). */
-      if (body && (body.purpose === 'job' || body.purpose === 'order')) {
+      if (body && (body.purpose === 'job' || body.purpose === 'order' || body.purpose === 'request')) {
         state.trIntro = { ref: d.data.reference, at: Date.now(),
           hold: d.data.method === 'manual' ? 2000 : 3100, pourAt: 0 };
       }
@@ -9109,6 +9127,10 @@
    * booking code (EBU-) or an order number (EBS-). */
   function payNameBill() {
     var bill = String(state.param || '').toUpperCase();
+    if (/^EBU-[A-Z0-9]{6}-P/.test(bill)) {
+      // A payment request's reference starts with its booking's code.
+      return { view: 'booking', bill: bill.split('-').slice(0, 2).join('-'), body: { purpose: 'request', request: bill } };
+    }
     return /^EBS-/.test(bill) ? { view: 'order', bill: bill, body: { purpose: 'order', order: bill } }
       : { view: 'booking', bill: bill, body: { purpose: 'job', code: bill } };
   }
@@ -10205,6 +10227,26 @@
     if (goTr) { go('transfer', goTr.dataset.goTransfer); return; }
     if (t.closest('[data-pay-hist-more]')) { if (!state.paymentsMore) loadPayments(true).then(render); return; }
     if (t.closest('[data-pay-hist-retry]')) { state.payments = null; render(); loadPayments().then(render); return; }
+    var prq = t.closest('[data-pay-request]');
+    if (prq) {
+      var prCode = prq.dataset.payRequestCode;
+      var prD = state.detail && state.detail[prCode];
+      var prR = owedRequest(prD);
+      if (!prR) return;
+      state.reqProblem = state.reqProblem || {};
+      state.reqProblem[prCode] = null;
+      if (prR.manualPayment && ['pending', 'processing', 'expired', 'review_required', 'refund_pending'].indexOf(prR.manualPayment.status) !== -1) {
+        go('transfer', prR.manualPayment.reference); return;
+      }
+      state.bookingSection[prCode] = 'pay';
+      if (!state.client) { state.reqDetails = prR.id || prR.reference; render(); return; }
+      startTransfer({ purpose: 'request', request: prR.reference }, function (e) {
+        if (e.code === 'ALREADY_PAID') { loadDetail(prCode).then(render); return; }
+        if (e.code === 'NAME_REQUIRED') { go('pay-name', prR.reference); return; }
+        state.reqProblem[prCode] = e.message || 'Paying this is not available right now. Please try again.';
+      });
+      return;
+    }
     var bkTr = t.closest('[data-pay-transfer]');
     if (bkTr) {
       var bkTrC = bkTr.dataset.payTransfer;

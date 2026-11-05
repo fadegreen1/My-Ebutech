@@ -175,7 +175,11 @@ function chatFor(j) {
     closesAt: done ? new Date(new Date(done).getTime() + FOUR_HOURS).toISOString() : null,
   };
 }
-const withChat = (j) => Object.assign({}, j, { chat: chatFor(j) });
+const openReqOf = (j) => {
+  const o = (j.paymentRequests || []).filter((x) => x.status === 'pending_admin' || x.status === 'awaiting_payment')[0];
+  return o ? { id: o.id, label: o.label, amount: o.amount, status: o.status } : null;
+};
+const withChat = (j) => Object.assign({}, j, { chat: chatFor(j), openRequest: openReqOf(j) });
 
 app.get('/api/worker/jobs', (q, r) =>
   r.json({ status: 'success', data: JOBS.map(withChat) }));
@@ -470,7 +474,6 @@ app.get('/api/worker/jobs/:id/payment-purposes', (q, r) => {
   const BY_STAGE = {
     arrived: ['materials', 'labour'],
     in_progress: ['materials', 'labour', 'extra_work', 'shortfall'],
-    completed: ['labour', 'extra_work', 'shortfall'],
     paid: ['labour', 'extra_work', 'shortfall'],
   };
   const SPEC = {
@@ -489,13 +492,16 @@ app.get('/api/worker/jobs/:id/payment-purposes', (q, r) => {
     purposes: (BY_STAGE[job.stage] || []).map((k) => {
       const seen = (job.paymentRequests || []).filter((x) => x.purpose === k).length;
       return Object.assign({ purpose: k, timesRaised: seen,
-        blocked: live.some((x) => x.purpose === k),
+        // One open request at a time, of any kind (the server's openRequest).
+        blocked: live.length > 0,
         reasonRequired: seen > 0 || !SPEC[k].needsItems }, SPEC[k]);
     }),
     alreadyRequested: (job.paymentRequests || []).reduce((t, x) => t + (x.amount || 0), 0),
     goesToAdminAbove: 180000,
     estimate: { typical: 90000, min: 60000, max: 120000 },
     blockedOnMaterials: !!job.awaitingMaterials,
+    openRequest: live[0] || null,
+    billOpen: ['completed', 'awaiting_payment'].includes(job.stage),
   } });
 });
 
@@ -505,6 +511,9 @@ app.post('/api/worker/jobs/:id/payment-requests', (q, r) => {
   const b = q.body || {};
   if (!b.purpose) return r.status(400).json({ status: 'fail', message: 'What is this payment for?' });
   if (!(Number(b.amount) > 0)) return r.status(400).json({ status: 'fail', message: 'How much is this payment for?' });
+  if ((job.paymentRequests || []).some((x) => x.status === 'pending_admin' || x.status === 'awaiting_payment')) {
+    return r.status(409).json({ status: 'fail', code: 'request_open', message: 'The client has not paid your last request yet.' });
+  }
   if (b.purpose === 'materials' && !(b.items || []).length) {
     return r.status(400).json({ status: 'fail', code: 'items_required',
       message: 'List what you need to buy. The client sees this list.' });

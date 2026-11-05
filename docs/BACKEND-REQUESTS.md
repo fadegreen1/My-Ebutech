@@ -4907,6 +4907,30 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **Payment requests: one money question at a time, and the client can pay
+  one by bank transfer (backend + app + both webs).**
+  - **One open request, of any kind.** `POST /api/worker/jobs/:id/payment-requests`
+    answers **409 `request_open`** while any request is `pending_admin` or
+    `awaiting_payment`, and **409 `bill_open`** while the job is
+    `completed`/`awaiting_payment` with an unpaid bill.
+    `POST /api/worker/jobs/:id/complete` answers **409 `request_open`** while a
+    request is open. The worker can cancel the open one
+    (`POST …/payment-requests/:requestId/cancel`) to unblock both.
+  - `GET /api/worker/jobs/:id/payment-purposes` adds `openRequest`
+    (the request view, or null) and `billOpen` (bool); every purpose is
+    `blocked` while either is true. The worker job view adds `openRequest`
+    `{ id, label, amount, status } | null`.
+  - **Manual payment for a request:** `POST /api/client/transfers
+    { purpose: 'request', request: '<EBU-XXXXXX-P…>' }` (Paystack off only)
+    starts a transfer to the company account quoting the request's reference;
+    the client must own the booking and the request must be `awaiting_payment`
+    (404 otherwise, 409 `ALREADY_PAID`). "I have sent it" and staff
+    confirmation are the existing manual-payment endpoints and queue.
+  - The tracker's `paymentRequests[]` adds `method` (`paystack|manual|none`)
+    and `manualPayment` `{ reference, status, sentAt } | null`.
+  - Clients: the Payment tab shows HOW MUCH, WHAT FOR and WHY; the bar's gold
+    button pays it (Paystack's checkout, or the transfer page with "I have
+    sent it"). Checked by `scripts/check-payment-requests.js`.
 - **The rest of the worker panel as a flow (app + worker web; no API
   change).** Home loses the four figures and the photo prompt; Earnings keeps
   the headline, chart and figures and links to the payout account and a new

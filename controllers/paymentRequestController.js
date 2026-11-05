@@ -146,10 +146,25 @@ function requestedSoFar(job) {
     .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 }
 
-/** An open request of this purpose, if there is one. */
-function openOfPurpose(job, purpose) {
-  return (job.paymentRequests || [])
-    .find((r) => r.purpose === purpose && OPEN_STATUSES.includes(r.status)) || null;
+/**
+ * THE ONE OPEN REQUEST, if there is one, of ANY purpose.
+ *
+ * The owner's rule: while the client has not paid what was last asked for,
+ * the worker cannot ask for anything else, and cannot send the main bill
+ * either (workerJobController.complete reads this too). One question in front
+ * of the client at a time; a second one arriving before the first is
+ * answered is how a client ends up unsure what they have and have not paid.
+ * The worker can cancel the open one to unblock themselves.
+ */
+function openRequest(job) {
+  return (job.paymentRequests || []).find((r) => OPEN_STATUSES.includes(r.status)) || null;
+}
+
+/** The main bill is out and unpaid: the same rule the other way round. */
+function billOpen(job) {
+  const stage = job.stage || 'requested';
+  const p = job.payment || {};
+  return (stage === 'completed' || stage === 'awaiting_payment') && Number(p.amount) > 0 && p.status !== 'paid';
 }
 
 /** How many of this purpose have ever been raised (open, paid or refused). */
@@ -196,6 +211,8 @@ function requestView(r, { forClient = false } = {}) {
 }
 
 exports.PURPOSES = PURPOSES;
+exports.openRequest = openRequest;
+exports.billOpen = billOpen;
 exports.__requestView = requestView;
 exports.blockedOnMaterials = blockedOnMaterials;
 exports.requestedSoFar = requestedSoFar;
@@ -243,6 +260,7 @@ exports.getPurposes = async (req, res, next) => {
 
     const stage = job.stage || 'requested';
     const already = requestedSoFar(job);
+    const open = openRequest(job);
 
     res.status(200).json({
       status: 'success',
@@ -261,7 +279,7 @@ exports.getPurposes = async (req, res, next) => {
               urgent: !!spec.urgent,
               /* An open one of this purpose blocks another entirely — two live
                  requests for the same thing is a client being asked twice. */
-              blocked: !!openOfPurpose(job, k),
+              blocked: !!open || billOpen(job),
               /* A SECOND one needs a written reason. The first materials
                  request is explained by its own item list; the second needs
                  somebody to say why the first was not enough, and that
@@ -279,6 +297,11 @@ exports.getPurposes = async (req, res, next) => {
           ? { typical: job.estimate.typical, min: job.estimate.min, max: job.estimate.max }
           : null,
         blockedOnMaterials: blockedOnMaterials(job),
+        /* The request still waiting on the client (or on EBUTECH), so the
+           flow can say so and offer to cancel it instead of a form. */
+        openRequest: open ? requestView(open) : null,
+        /* The bill is with the client: nothing more can be asked until it is paid. */
+        billOpen: billOpen(job),
       },
     });
   } catch (err) {
@@ -318,14 +341,21 @@ exports.raiseRequest = async (req, res, next) => {
       ));
     }
 
-    /* One live request per purpose. Two at once is a client being asked twice
-       for the same thing, which is how an honest worker ends up looking like
-       they are double-billing. */
-    if (openOfPurpose(job, purpose)) {
+    if (billOpen(job)) {
       return next(new AppError(
-        'You already have a request waiting on this job for that. The client has it. Give them a '
-        + 'moment, or cancel it and send a new one.',
-        409, 'already_open',
+        'The client has not paid the bill for this job yet. You can ask for more once they do.',
+        409, 'bill_open',
+      ));
+    }
+
+    /* ONE OPEN REQUEST AT A TIME, of any kind (see openRequest). */
+    const open = openRequest(job);
+    if (open) {
+      return next(new AppError(
+        open.status === 'pending_admin'
+          ? 'EBUTECH is still checking your last request. You can ask again once it is answered.'
+          : `The client has not paid your last request (${naira(open.amount)}) yet. You can ask again once they do, or cancel it.`,
+        409, 'request_open',
       ));
     }
 

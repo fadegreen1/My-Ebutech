@@ -160,6 +160,15 @@ app.all('/__features/:state', (q, r) => {
    With `manual`, the booking, the order, checkout, EBUPAY and the transfer
    routes all answer the way the real server does in that mode. */
 let PAY_MODE = 'paystack';
+/* A PAYMENT REQUEST mid-job (EBU-WORK01): what the professional asked for,
+   so the Payment tab's "what, why, how much" and its pay button render. */
+const REQUESTS = [{
+  id: 'req-1', purpose: 'materials', label: 'Materials and equipment', amount: 40000,
+  items: [{ name: '200Ah battery', qty: 1, amount: 28000 }, { name: 'Mounting rails', qty: 4, amount: 3000 }],
+  reason: null, status: 'awaiting_payment', urgent: false, blocksWork: true,
+  raisedAt: '2026-11-05T07:05:00.000Z', raisedBy: 'Chidi Obi', paidAt: null,
+  reference: 'EBU-WORK01-PMW355N9C', checkoutUrl: 'https://checkout.paystack.com/stub-request',
+}];
 const COMPANY = { bankName: 'Moniepoint MFB', accountNumber: '5012345678', accountName: 'EBUTECH GLOBAL HUB LTD' };
 const payNow = () => ({ mode: PAY_MODE, account: PAY_MODE === 'manual' ? COMPANY : null });
 app.all('/__payments/:mode', (q, r) => {
@@ -1113,6 +1122,12 @@ const startManual = (b, r) => {
     const listed = BOOKINGS.filter((x) => x.code === String(b.code || '').toUpperCase())[0];
     if (!listed) return r.status(404).json({ status: 'fail', message: 'We could not find that booking.' });
     target = listed.code; kobo = (Number(listed.amount) || 25000) * 100;
+  } else if (b.purpose === 'request') {
+    // A payment request by its own reference (the real server's resolveRequest).
+    const rq = REQUESTS.filter((x) => x.reference === String(b.request || '').toUpperCase())[0];
+    if (!rq) return r.status(404).json({ status: 'fail', message: 'We could not find that payment request.' });
+    if (rq.status === 'paid') return r.status(409).json({ status: 'fail', code: 'ALREADY_PAID', message: 'This is already paid.' });
+    target = rq.reference; kobo = rq.amount * 100;
   } else {
     return r.status(409).json({ status: 'fail', code: 'PAYSTACK_OFF', message: 'Adding money to EBUPAY is paused for now. You can still pay bookings and orders by bank transfer to EBUTECH.' });
   }
@@ -1459,6 +1474,16 @@ app.get('/api/contact/track/:code', (q, r) => {
        used", ends in an ellipsis and opens its list. 15,000 + 2,752 + 7,000
        is 24,752; 1% of that is 248; the total stays the 25,000 every other
        check in this fixture pays. */
+    paymentRequests: c === 'EBU-WORK01' ? REQUESTS.map((x) => {
+      const ma = TRANSFERS.filter((t) => t.source === 'manual' && t.purpose === 'request' && t.target === x.reference).slice(-1)[0];
+      return Object.assign({}, x, {
+        method: PAY_MODE,
+        checkoutUrl: PAY_MODE === 'paystack' ? x.checkoutUrl : null,
+        manual: PAY_MODE === 'manual' && x.status === 'awaiting_payment'
+          ? { bankName: 'Fidelity Bank', accountNumber: '5601768330', accountName: 'EBUTECH GLOBAL HUB INNOVATIONS', narration: x.reference, payerName: CLIENT.fullName } : null,
+        manualPayment: ma ? { reference: ma.reference, status: ma.status, sentAt: (ma.manual && ma.manual.sentAt) || null } : null,
+      });
+    }) : [],
     pricing: (c === 'EBU-BILL01' || c === 'EBU-RATE01')
       ? require('../utils/platformFee').pricingView({ pricing: {
           serviceFee: 15000,

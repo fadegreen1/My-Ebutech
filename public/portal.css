@@ -6576,40 +6576,28 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
   max-width: 54ch;
 }
 
-/* ── What the professional asked for, mid-job ────────────────────────────── */
-/* Hairline-separated entries in one card: these are one running account of a
-   job, not four unrelated bills. */
-[data-portal] .pr-block {
-  padding: 14px 0 0;
-  border-top: 0;
-  margin-top: 14px;
-}
-[data-portal] .pr-block:first-of-type { border-top: 0; margin-top: 6px; }
-[data-portal] .pr-top {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
-}
-[data-portal] .pr-label { font-size: 14.5px; font-weight: 700; color: var(--text); }
-[data-portal] .pr-amount {
-  flex: 0 0 auto;
-  font-size: 17px; font-weight: 800; color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
+/* ── What the professional asked for, mid-job (the app's booking Payment tab)
+   HOW MUCH first, then WHAT and WHY, on the page; the gold button is the bar
+   under the booking and the details are a page of their own. */
+[data-portal] .rq-list { padding: 18px var(--sp-wrap-x) 6px; }
+[data-portal] .rq-block { display: flex; flex-direction: column; }
+[data-portal] .rq-block.is-next { margin-top: 26px; }
+[data-portal] .rq-eye { font-size: 12.5px; font-weight: 700; color: var(--n300); letter-spacing: .01em; }
+[data-portal] .rq-big { margin-top: 4px; font-size: 30px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--text); }
+[data-portal] .rq-big.is-owed { color: var(--gold); }
+[data-portal] .rq-label { margin-top: 4px; font-size: 15px; font-weight: 700; color: var(--text); }
+[data-portal] .rq-group { margin-top: 14px; }
+[data-portal] .rq-head { display: block; margin-bottom: 6px; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--n200); }
 /* THE ITEMISED LIST IS THE POINT. "₦40,000 for cement" with nothing behind it
    is both the phone call this replaced and what a scam looks like. */
-[data-portal] .pr-items { margin-top: 9px; }
-[data-portal] .pr-item {
+[data-portal] .rq-item {
   display: flex; justify-content: space-between; gap: 14px;
-  padding: 4px 0; font-size: 13.5px; color: var(--text-dim);
+  padding: 3px 0; font-size: 14px; color: var(--text-dim);
 }
-[data-portal] .pr-item-amt { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
-[data-portal] .pr-reason {
-  margin: 9px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--text-dim);
-}
-[data-portal] .pr-status {
-  margin-top: 9px;
-  font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--n300);
-}
+[data-portal] .rq-item-amt { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+[data-portal] .rq-reason { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-dim); }
+[data-portal] .rq-by { margin: 14px 0 0; font-size: 12.5px; color: var(--n300); }
+[data-portal] .rq-note { margin: 22px 0 0; font-size: 12px; color: var(--n200); }
 
 /* ── Something went wrong ────────────────────────────────────────────────── */
 /* ONE QUIET LINE until it is wanted. A complaint form open on a booking

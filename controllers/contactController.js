@@ -474,6 +474,16 @@ async function trackView(inquiry) {
     const manualAttempt = await PaymentAttempt.findOne({
       source: 'manual', purpose: 'job', target: inquiry.trackingCode, status: { $ne: 'rejected' },
     }).sort({ createdAt: -1 }).select('reference status manual.sentAt createdAt').lean().catch(() => null);
+    /* The same for each payment request: the latest bank transfer the client
+       started for it (its target is the request's own reference). */
+    const reqRefs = (inquiry.paymentRequests || []).map((r) => r.charge && r.charge.reference).filter(Boolean);
+    const reqAttempts = {};
+    if (reqRefs.length) {
+      const found = await PaymentAttempt.find({
+        source: 'manual', purpose: 'request', target: { $in: reqRefs }, status: { $ne: 'rejected' },
+      }).sort({ createdAt: 1 }).select('reference target status manual.sentAt').lean().catch(() => []);
+      (found || []).forEach((a) => { reqAttempts[a.target] = a; });
+    }
 
     let worker = null;
     if (inquiry.assignedWorker && inquiry.assignedWorker.id) {
@@ -619,6 +629,12 @@ async function trackView(inquiry) {
           if (pay.mode !== 'paystack') v.checkoutUrl = null;
           v.manual = pay.mode === 'manual' && r.status === 'awaiting_payment'
             ? manualView(pay.account, (r.charge && r.charge.reference) || inquiry.trackingCode, manualPayer) : null;
+          /* 'paystack' | 'manual' | 'none': how this one is paid right now. */
+          v.method = pay.mode;
+          const ma = r.charge && reqAttempts[r.charge.reference];
+          v.manualPayment = ma
+            ? { reference: ma.reference, status: ma.status, sentAt: (ma.manual && ma.manual.sentAt) || null }
+            : null;
           return v;
         }),
 

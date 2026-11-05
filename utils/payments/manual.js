@@ -239,9 +239,25 @@ function tellClient(a, body) {
 
 function err(http, code, message) { return { http, error: { code, message } }; }
 
+/** { purpose, target, kobo } for a request the client owns and still owes, or { error }. */
+async function resolveRequest(client, body = {}) {
+  const ref = String(body.request || '').trim().toUpperCase();
+  if (!/^EBU-[A-Z0-9]{6}-P[A-Z0-9]{4,14}$/.test(ref)) return { error: [404, 'We could not find that payment request.'] };
+  const own = require('../bookingScope').bookingQuery(client);
+  const j = await ContactInquiry.findOne({ 'paymentRequests.charge.reference': ref, ...own }).lean();
+  const r = j && (j.paymentRequests || []).find((x) => x.charge && x.charge.reference === ref);
+  if (!r) return { error: [404, 'We could not find that payment request.'] };
+  if (r.status === 'paid') return { error: [409, 'This is already paid.', 'ALREADY_PAID'] };
+  if (r.status !== 'awaiting_payment') return { error: [409, 'This request cannot be paid now.'] };
+  if (j.stage === 'cancelled' || j.status === 'cancelled') return { error: [409, 'This booking was cancelled, so there is nothing to pay.'] };
+  const kobo = walletEngine.nairaToKobo(r.amount || 0);
+  try { walletEngine.assertAmount(kobo, 'request'); } catch (e) { return { error: [409, 'This request cannot be paid now.'] }; }
+  return { purpose: 'request', target: ref, kobo };
+}
+
 /**
- * Start, or find again, the client's manual payment for a booking or an
- * order. Only while Paystack is switched off. Returns { http, attempt } or
+ * Start, or find again, the client's manual payment for a booking, an
+ * order or a payment request. Only while Paystack is switched off. Returns { http, attempt } or
  * { http, error }.
  */
 async function start(client, body = {}, { by = 'client' } = {}) {
@@ -250,9 +266,17 @@ async function start(client, body = {}, { by = 'client' } = {}) {
   if (pm.mode !== 'manual') return err(409, 'NOT_MANUAL', 'Paying by bank transfer to EBUTECH is not on right now. Pay from your booking or order.');
   const purpose = String(body.purpose || '');
   if (purpose === 'wallet') return err(409, 'PAYSTACK_OFF', 'Adding money to EBUPAY is paused for now. You can still pay bookings and orders by bank transfer to EBUTECH.');
-  if (purpose !== 'job' && purpose !== 'order') return err(400, 'NOT_PAYABLE', 'Say what the payment is for.');
+  if (purpose !== 'job' && purpose !== 'order' && purpose !== 'request') return err(400, 'NOT_PAYABLE', 'Say what the payment is for.');
 
-  const p = await require('./transfers').resolvePurpose(client, body);
+  /* A PAYMENT REQUEST (materials, workmanship, extra work, a balance) is
+     paid to the company account the same way as the bill, quoting the
+     request's own reference, and staff confirm it the same way: readBill and
+     payBill above already know `request`. Before this, the client was shown
+     the bank details with nothing to press, so nothing told EBUTECH a
+     transfer had been made. */
+  const p = purpose === 'request'
+    ? await resolveRequest(client, body)
+    : await require('./transfers').resolvePurpose(client, body);
   if (p.error) return err(p.error[0], p.error[2] || 'NOT_PAYABLE', p.error[1]);
 
   /* THE NAME THE MONEY MUST COME FROM, fixed now. */

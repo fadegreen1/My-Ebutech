@@ -323,6 +323,8 @@
         var err = new Error(P.failureMessage(d, res.status));
         err.status = res.status;
         err.body = raw ? String(raw).slice(0, 300) : '';
+        // The server's own code (request_open, bill_open, ...): what a screen branches on.
+        err.code = (d && d.code) || null;
         throw err;
       });
     }, function (netErr) {
@@ -1524,7 +1526,8 @@
       '</div>' +
     '</div>';
 
-    if (!cancelled) {
+    // Not before the worker has said yes (the app's job/[id].tsx).
+    if (!cancelled && !(j.stage === 'assigned' && !j.accepted)) {
       var jy = workerJourney(j);
       h += '<div class="jd-nowwrap"><button type="button" class="bk-journey bk-now" data-job-status="' + esc(j.id) + '" ' +
           'aria-label="Now: ' + esc(jy.current) + ', step ' + (jy.at + 1) + ' of ' + jy.total + '. Open every step.">' +
@@ -1646,11 +1649,17 @@
     var name = (j.client && j.client.name) || 'The client';
     var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
     var canSend = !j.chat || j.chat.canSend !== false;
-    var canAsk = ['arrived', 'in_progress', 'completed', 'paid'].indexOf(j.stage) !== -1;
+    // Where the server accepts one: from arrival, never while the bill is out.
+    var canAsk = ['arrived', 'in_progress', 'paid'].indexOf(j.stage) !== -1;
+    var oq = j.openRequest;
+    var deciding = j.stage === 'assigned' && !j.accepted;
     return '<div class="wc-plain jd-places">' +
       wcRow({ ic: 'i-person', label: name, value: j.isRemote ? 'Online job' : (j.address || j.state || ''), attrs: 'data-job-client="' + id + '"' }) +
-      wcRow({ ic: 'i-chat', label: canSend ? 'Message' : 'Messages', badge: unread, attrs: 'data-action="chat" data-id="' + id + '"' }) +
-      (canAsk ? wcRow({ ic: 'i-card', label: 'Request a payment', attrs: 'data-pay-start="' + id + '"' }) : '') +
+      // Not before the worker has said yes: only what is needed to decide.
+      (deciding ? '' : wcRow({ ic: 'i-chat', label: canSend ? 'Message' : 'Messages', badge: unread, attrs: 'data-action="chat" data-id="' + id + '"' })) +
+      (canAsk || oq ? wcRow({ ic: 'i-card', label: 'Request a payment',
+        value: oq ? (oq.status === 'pending_admin' ? 'EBUTECH checking' : 'Waiting for the client') : '',
+        tone: oq ? 'accent' : '', attrs: 'data-pay-start="' + id + '"' }) : '') +
     '</div>';
   }
 
@@ -1808,7 +1817,7 @@
                '</div>' +
                '<p class="hint">Scan their QR or type their 6-digit code.</p>';
       case 'in_progress':
-        return billButton(id);
+        return billButton(id, j);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
                  (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>';
@@ -1821,7 +1830,16 @@
      materials, any equipment, the bill), then Job done. The drafts live in
      state.priceDraft as before, so the input handler and the complete action
      are unchanged; the platform fee is worked out, never typed. */
-  function billButton(id) {
+  function billButton(id, j) {
+    /* ONE QUESTION ABOUT MONEY AT A TIME (server rule): with a request still
+       waiting, the bill waits too, and the button opens that request. */
+    var o = j && j.openRequest;
+    if (o) {
+      return '<p class="hint">' + esc(o.status === 'pending_admin'
+          ? 'EBUTECH is checking your request. You can bill once it is answered.'
+          : 'The client has not paid ' + naira(o.amount) + ' yet. You can bill once they do.') + '</p>' +
+        '<button class="btn btn-quiet" data-pay-start="' + id + '">See the request</button>';
+    }
     return '<p class="hint">Enter your fee and anything you supplied.</p>' +
       '<button class="btn" data-bill-open="' + id + '">' + icon('i-card') + ' Enter the bill</button>';
   }
@@ -1896,7 +1914,7 @@
                '</div>' +
                '<p class="hint">Ask the client for their start code to begin.</p>';
       case 'in_progress':
-        return billButton(id);
+        return billButton(id, j);
       default:
         return '<p class="hint hint-ok">✓ Completed' +
                  (j.quotedAmount ? ' · ' + naira(j.quotedAmount) : '') + '</p>';
@@ -3122,6 +3140,27 @@
         '<button class="btn btn-quiet btn-auto" data-pay-back>Back to the job</button></div></div>';
     }
 
+    /* ONE OPEN REQUEST AT A TIME (paymentRequestController openRequest /
+       billOpen): with one waiting, or the bill out, there is no form, only
+       what is waiting and the way to cancel it (the app's pay-request). */
+    var po = p.options || {};
+    if ((po.openRequest || po.billOpen) && p.step !== 'done') {
+      var orq = po.openRequest;
+      return '<div class="payf"><div class="payf-top"><button class="icon-btn" data-pay-back aria-label="Back">' + icon('i-back') + '</button></div>' +
+        (orq
+          ? '<h1 class="payf-title">' + esc(orq.status === 'pending_admin' ? 'EBUTECH is checking it' : 'Waiting for the client') + '</h1>' +
+            '<p class="payf-sub">You can ask again once this is paid.</p>' +
+            '<div class="payf-review"><div class="payf-rev-row"><span class="lbl">' + esc(orq.label || orq.purpose) + '</span>' +
+              '<span class="val is-big">' + naira(orq.amount) + '</span></div></div>' +
+            payError() +
+            '<button class="btn payf-next" data-pay-done>Back to the job</button>' +
+            '<button class="btn btn-ghost payf-next" data-pay-cancel="' + esc(orq.id) + '"' + (p.sending ? ' disabled' : '') + '>Cancel this request</button>'
+          : '<h1 class="payf-title">The bill is with the client</h1>' +
+            '<p class="payf-sub">You can ask for more once it is paid.</p>' +
+            '<button class="btn payf-next" data-pay-done>Back to the job</button>') +
+      '</div>';
+    }
+
     var body = '';
     if (p.step === 'purpose') body = payStepPurpose();
     else if (p.step === 'items') body = payStepItems();
@@ -3141,21 +3180,13 @@
       return '<div class="payf-top"><button class="icon-btn" data-pay-back aria-label="Back">' +
           icon('i-back') + '</button></div>' +
         '<div class="empty"><div class="empty-title">Nothing to ask for yet</div>' +
-        '<p class="empty-text">There is no payment you can request at this stage of the job. ' +
-        'Materials can be asked for once you have arrived and seen the place.</p>' +
+        '<p class="empty-text">Materials open once you have arrived.</p>' +
         '<button class="btn btn-quiet btn-auto" data-pay-back>Back to the job</button></div>';
     }
 
     /* The ceiling, said BEFORE a figure is typed. A worker who finds out after
        submitting that it went to a desk assumes the feature is broken. */
-    var ceiling = Number(o.goesToAdminAbove) > 0
-      ? '<p class="payf-note">Up to <strong>' + naira(o.goesToAdminAbove) + '</strong> on this job ' +
-        'goes straight to the client. More than that, EBUTECH checks it first. It still gets ' +
-        'sent, it just takes a little longer.</p>'
-      : '';
-
-    return payHead('What is this payment for?',
-      'The client sees this, so pick the one that describes it.') +
+    return payHead('What is it for?', '') +
       '<div class="payf-opts">' +
         list.map(function (x) {
           var off = x.blocked;
@@ -3165,27 +3196,16 @@
             '<span class="payf-opt-t">' + esc(x.label) +
               (x.urgent ? '<span class="payf-tag">urgent</span>' : '') +
             '</span>' +
-            '<span class="payf-opt-s">' +
-              esc(off
-                ? 'You already have one of these waiting with the client.'
-                : (x.hint || '')) +
-            '</span>' +
-            (x.timesRaised > 0 && !off
-              ? '<span class="payf-opt-s is-warn">You have asked for this ' +
-                (x.timesRaised === 1 ? 'once' : x.timesRaised + ' times') +
-                ' already. You will need to say why another is needed.</span>'
-              : '') +
           '</button>';
         }).join('') +
-      '</div>' + ceiling + payError();
+      '</div>' + payError();
   }
 
   function payStepItems() {
     var items = state.pay.items || [];
     var total = payItemsTotal();
 
-    return payHead('What do you need to buy?',
-      'The client sees this list. It is what tells them what they are paying for.') +
+    return payHead('What are you buying?', 'The client sees this list.') +
       '<div class="payf-items">' +
         (items.length
           ? items.map(function (i, n) {
@@ -3208,12 +3228,9 @@
           'inputmode="numeric" placeholder="₦ each" aria-label="Price each, if you know it" />' +
         '<button class="btn btn-quiet payf-additem" data-pay-item-add>Add</button>' +
       '</div>' +
-      '<p class="payf-note">Prices are optional. Add them if you know them. ' +
-        'You will enter the total on the next screen.</p>' +
       (total ? '<p class="payf-note">These add up to <strong>' + naira(total) + '</strong>.</p>' : '') +
       payError() +
-      '<button class="btn payf-next" data-pay-next' + (items.length ? '' : ' disabled') + '>' +
-        'Continue</button>';
+      '<button class="btn payf-next" data-pay-next>Next</button>';
   }
 
   function payStepAmount() {
@@ -3221,8 +3238,7 @@
     var o = state.pay.options || {};
     var suggested = payItemsTotal();
 
-    return payHead('How much, in total?',
-      spec.label ? spec.label + ': the whole amount the client pays for this.' : '') +
+    return payHead('How much?', '') +
       '<div class="payf-money">' +
         '<span class="payf-money-sym">₦</span>' +
         '<input class="payf-money-in" id="payAmount" type="text" inputmode="numeric" ' +
@@ -3230,34 +3246,26 @@
           'aria-label="Amount in naira" />' +
       '</div>' +
       (suggested
-        ? '<button class="payf-chip" data-pay-use="' + suggested + '">Use ' + naira(suggested) +
-          ' (what your list adds up to)</button>'
+        ? '<button class="payf-chip" data-pay-use="' + suggested + '">Use ' + naira(suggested) + ' from your list</button>'
         : '') +
-      (o.estimate && o.estimate.typical
-        ? '<p class="payf-note">EBUTECH quoted this job at about <strong>' +
-          naira(o.estimate.typical) + '</strong>' +
-          (Number(o.alreadyRequested) > 0
-            ? ', and ' + naira(o.alreadyRequested) + ' has already been asked for'
-            : '') + '.</p>'
+      (Number(o.goesToAdminAbove) > 0
+        ? '<p class="payf-note">Over ' + naira(o.goesToAdminAbove) + ': EBUTECH checks it first.</p>'
         : '') +
       payError() +
-      '<button class="btn payf-next" data-pay-next>Continue</button>';
+      '<button class="btn payf-next" data-pay-next>Next</button>';
   }
 
   function payStepReason() {
     var spec = paySpec() || {};
     var second = spec.timesRaised > 0;
-    return payHead(second ? 'Why is another one needed?' : 'What is this for?',
-      second
-        ? 'You have asked for this on this job before. The client and EBUTECH both read this.'
-        : 'A sentence or two. The client reads this before they pay.') +
+    return payHead(second ? 'Why another one?' : 'Why is it needed?', 'The client reads this.') +
       '<textarea class="field payf-text" id="payReason" rows="5" ' +
         'placeholder="' + esc(second
           ? 'e.g. Took the wall down and the old wiring behind it is perished'
           : 'e.g. Two days of work on the rewiring, as we agreed') + '" ' +
         'aria-label="Reason">' + esc(state.pay.reason || '') + '</textarea>' +
       payError() +
-      '<button class="btn payf-next" data-pay-next>Continue</button>';
+      '<button class="btn payf-next" data-pay-next>Next</button>';
   }
 
   function payStepReview() {
@@ -3268,8 +3276,7 @@
     var overCeiling = Number(o.goesToAdminAbove) > 0
       && Number(p.amount) > Number(o.goesToAdminAbove);
 
-    return payHead('This is what the client will see',
-      'Check it over. Nothing is sent until you tap below.') +
+    return payHead('Check and send', '') +
       '<div class="payf-review">' +
         '<div class="payf-rev-row"><span class="lbl">What for</span>' +
           '<span class="val">' + esc(spec.label || p.purpose) + '</span></div>' +
@@ -3288,20 +3295,11 @@
             '<p>' + esc(p.reason) + '</p></div>'
           : '') +
       '</div>' +
-      (spec.blocksWork
-        ? '<p class="payf-note">The client is told work starts as soon as this is paid.</p>'
-        : '') +
-      (overCeiling
-        ? '<p class="payf-note is-warn">This is more than EBUTECH quoted for the job, so we will ' +
-          'check it before the client is asked. You will hear back quickly.</p>'
-        : '') +
-      /* Rule 3, at the moment it matters most: the screen immediately before
-         somebody sends a request for money. */
-      '<p class="payf-note is-rule">The client pays EBUTECH. Never take cash or a transfer into ' +
-        'your own account, even if they offer.</p>' +
+      /* Rule 3, at the moment it matters most. */
+      '<p class="payf-note">' + (overCeiling ? 'EBUTECH checks this first. ' : '') + 'The client pays EBUTECH. Never take cash.</p>' +
       payError() +
       '<button class="btn payf-next" data-pay-send' + (p.sending ? ' disabled' : '') + '>' +
-        (p.sending ? 'Sending…' : 'Send to the client') + '</button>';
+        (p.sending ? 'Sending' : (overCeiling ? 'Send to EBUTECH' : 'Send to the client')) + '</button>';
   }
 
   function payStepDone() {
@@ -3312,7 +3310,7 @@
         icon(toDesk ? 'i-clock' : 'i-check') + '</div>' +
       '<h1 class="payf-title">' +
         (toDesk ? 'With EBUTECH' : 'Sent to the client') + '</h1>' +
-      '<p class="payf-sub">' + esc(r.message || '') + '</p>' +
+      '<p class="payf-sub">' + esc(toDesk ? 'You will be told what is decided.' : 'You will be told when they pay.') + '</p>' +
       '<button class="btn" data-pay-done>Back to the job</button>' +
     '</div>';
   }
@@ -3351,8 +3349,31 @@
       if (!state.pay || state.pay.jobId !== p.jobId) return;
       state.pay.sending = false;
       state.pay.error = err.message || 'Could not send that.';
+      if (err.code === 'request_open' || err.code === 'bill_open') {
+        state.pay.step = 'purpose';
+        loadPayOptions().then(render);
+      }
       render();
     });
+  }
+
+  /* Cancel the request that is waiting, so a new one (or the bill) can go. */
+  function cancelPayRequest(reqId) {
+    var p = state.pay;
+    if (!p || p.sending) return;
+    sheet({ title: 'Cancel this request?', text: 'The client will no longer be asked to pay it.', confirm: 'Cancel it', danger: true })
+      .then(function (ok) {
+        if (ok === null) return;
+        p.sending = true; p.error = null; render();
+        api('/api/worker/jobs/' + encodeURIComponent(p.jobId) + '/payment-requests/' + encodeURIComponent(reqId) + '/cancel', 'POST')
+          .then(function () {
+            p.sending = false;
+            p.step = 'purpose'; p.purpose = null; p.items = []; p.amount = ''; p.reason = '';
+            refreshJobQuietly(p.jobId);
+            return loadPayOptions();
+          }, function (err) { p.sending = false; p.error = err.message || 'Could not cancel it.'; })
+          .then(render);
+      });
   }
 
   /* ══════════════════════════════════════════════════════════════════════════
@@ -4893,8 +4914,26 @@
     var payUse = e.target.closest('[data-pay-use]');
     if (payUse) { state.pay.amount = payUse.dataset.payUse; render(); return; }
 
+    var payCancel = e.target.closest('[data-pay-cancel]');
+    if (payCancel) { cancelPayRequest(payCancel.dataset.payCancel); return; }
+
     if (e.target.closest('[data-pay-next]')) {
       var step = state.pay.step;
+      if (step === 'items') {
+        // What is typed but not yet added counts: Next adds it.
+        var nEl = document.getElementById('payItemName');
+        var qEl = document.getElementById('payItemQty');
+        var aEl = document.getElementById('payItemAmount');
+        var nTyped = (nEl && nEl.value || '').trim();
+        if (nTyped) {
+          state.pay.items.push({
+            name: nTyped.slice(0, 120),
+            qty: Math.max(1, Math.min(9999, parseInt((qEl && qEl.value) || '1', 10) || 1)),
+            amount: Number(String((aEl && aEl.value) || '').replace(/[^\d]/g, '')) || undefined,
+          });
+        }
+        if (!state.pay.items.length) { state.pay.error = 'Add what you are buying.'; render(); return; }
+      }
       if (step === 'amount') {
         var amtIn = document.getElementById('payAmount');
         state.pay.amount = String((amtIn && amtIn.value) || '').replace(/[^\d]/g, '');

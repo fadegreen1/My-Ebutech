@@ -161,6 +161,15 @@ function jobView(j) {
        screen and the client's tracker cannot disagree. */
     awaitingMaterials: blockedOnMaterials(j),
 
+    /* The one request still waiting on the client or EBUTECH (id, label,
+       amount, status), or null. While it is there the worker cannot ask for
+       more money or send the bill: the job screen says so and offers to
+       cancel it (paymentRequestController.openRequest). */
+    openRequest: (() => {
+      const o = require('./paymentRequestController').openRequest(j);
+      return o ? { id: String(o._id), label: o.label, amount: o.amount, status: o.status } : null;
+    })(),
+
     /* The capped adjustment they asked for, and whether the client has
        answered. On the job itself, because a worker waiting on this cannot
        travel and must be able to see why. */
@@ -712,6 +721,19 @@ exports.complete = async (req, res, next) => {
     const job = await loadOwnedJob(req);
     if (job.stage !== 'in_progress') {
       return next(new AppError('You can only complete a job that is in progress.', 409));
+    }
+
+    /* NOT WHILE A REQUEST IS OPEN (the owner's rule, paymentRequestController
+       openRequest): the client answers one question about money at a time,
+       and the main bill is a question about money. */
+    const openReq = require('./paymentRequestController').openRequest(job);
+    if (openReq) {
+      return next(new AppError(
+        openReq.status === 'pending_admin'
+          ? 'EBUTECH is still checking your payment request. Finish the job once it is answered.'
+          : `The client has not paid your request for ${openReq.label || 'this job'} yet. Finish the job once they do, or cancel the request.`,
+        409, 'request_open',
+      ));
     }
 
     const body = req.body || {};
