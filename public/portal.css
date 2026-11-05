@@ -9469,18 +9469,16 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal="worker"] .wduty { position: relative; margin-top: 8px; }
 [data-portal="worker"] .wduty-pill {
   display: inline-flex; align-items: center; gap: 7px;
-  padding: 6px 10px 6px 11px; border: 0; border-radius: var(--radius-pill);
+  /* 40 tall: a smaller pill is a target a thumb misses (check-type-floors). */
+  min-height: 40px; padding: 8px 12px 8px 13px; border: 0; border-radius: var(--radius-pill);
   background: var(--s-raised); color: var(--text); cursor: pointer;
   font: inherit; font-size: 13px; font-weight: 700;
 }
 [data-portal="worker"] .wduty-pill:not(.is-on) { color: var(--n300); }
 [data-portal="worker"] .wduty-pill .dot { width: 7px; height: 7px; }
 [data-portal="worker"] .wduty-pill svg { width: 13px; height: 13px; color: var(--n300); }
-[data-portal="worker"] .wduty-chev {
-  width: 6px; height: 6px; margin: -3px 1px 0 1px;
-  border-right: 1.6px solid var(--n300); border-bottom: 1.6px solid var(--n300);
-  transform: rotate(45deg);
-}
+[data-portal="worker"] .wduty-chev { display: inline-flex; }
+[data-portal="worker"] .wduty-chev svg { width: 12px; height: 12px; color: var(--n300); }
 [data-portal="worker"] .wduty-menu {
   /* In the flow, under the pill: it opens in place and pushes the page
      down, so nothing on the page can draw over it. */

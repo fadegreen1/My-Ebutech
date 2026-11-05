@@ -976,7 +976,7 @@
         (state.dutySaving ? ' disabled' : '') + ' aria-label="Status: ' + (on ? 'available for work' : 'off duty') + '. Change it">' +
         (on ? '<span class="dot"></span>' : icon('i-moon')) +
         '<span class="wduty-t">' + (on ? 'Available' : 'Off duty' + (since ? ' · ' + esc(since) : '')) + '</span>' +
-        '<span class="wduty-chev" aria-hidden="true"></span>' +
+        '<span class="wduty-chev" aria-hidden="true">' + icon('i-down') + '</span>' +
       '</button>' +
       (state.dutyMenu
         ? '<div class="wduty-menu" role="menu" aria-label="Your status">' +
@@ -2480,7 +2480,7 @@
           '<span class="prompt-t">Add your profile photo</span>' +
           '<span class="prompt-s">Clients see it before they open the door.</span>' +
         '</span>' +
-        '<span class="row-chev">' + icon('i-chev') + '</span>' +
+        '<span class="row-chev">' + icon('i-down') + '</span>' +
       '</button>');
     }
 
@@ -2811,7 +2811,7 @@
       '<span class="row-icon">' + icon(ic) + '</span>' +
       '<span class="row-body"><span class="row-label">' + esc(label) + '</span>' +
       (hint ? '<span class="row-hint">' + esc(hint) + '</span>' : '') + '</span>' +
-      '<span class="row-chev">' + icon('i-chev') + '</span>' +
+      '<span class="row-chev">' + icon('i-down') + '</span>' +
     '</button>';
   }
 
