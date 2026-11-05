@@ -187,9 +187,12 @@ async function estimateFor({ services, propertyTypeId = null, propertyTypeName =
  * Deliberately says what it is AND what it is not, in the same breath, because
  * those two facts arriving separately is how an estimate becomes a grievance.
  */
-function estimateSentence(est) {
+function estimateSentence(est, { remote = false } = {}) {
+  /* AN ONLINE JOB is agreed in chat, and nobody "sees the place". */
   if (!est || est.basis === 'none' || !est.typical) {
-    return 'EBUTECH will confirm the price with you on site, before any work starts.';
+    return remote
+      ? 'EBUTECH will confirm the price with you before any work starts.'
+      : 'EBUTECH will confirm the price with you on site, before any work starts.';
   }
   const range = est.min === est.max ? naira(est.typical) : `${naira(est.min)} – ${naira(est.max)}`;
   const head = `Expected: ${naira(est.typical)} (usually ${range})`;
@@ -197,11 +200,11 @@ function estimateSentence(est) {
   const partial = est.basis === 'partial'
     ? ' Some of what you selected is priced on site.'
     : '';
-  const materials = est.excludesMaterials
-    ? ' Materials and equipment are not included. The professional will confirm those once they have seen the place.'
-    : '';
+  const materials = !est.excludesMaterials ? ''
+    : remote ? ' Paid tools such as a domain, hosting or a licence are not included.'
+      : ' Materials and equipment are not included. The professional will confirm those once they have seen the place.';
   return `${head}${where}. This is EBUTECH's estimate, not a final bill: the exact figure is `
-    + `agreed with you in person before work starts.${partial}${materials}`;
+    + `agreed with you ${remote ? 'in chat' : 'in person'} before work starts.${partial}${materials}`;
 }
 
 /**

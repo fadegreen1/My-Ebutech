@@ -140,7 +140,7 @@ exports.getEstimate = async (req, res, next) => {
         ...estimate,
         /* So no surface has to decide how to phrase an estimate, or remember
            to say what it is not. One sentence, written once. */
-        sentence: estimateSentence(estimate),
+        sentence: estimateSentence(estimate, { remote }),
         /* The app needs to know whether to ASK for a property type at all, and
            this is the honest place to answer it — the catalogue knows, the app
            should not guess from a category name. */

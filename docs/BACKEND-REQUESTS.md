@@ -4907,6 +4907,23 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **An online job in its own words (backend + app + both webs).** The
+  lifecycle was already remote-aware (no travel, start code at accept); now
+  the WORDS are too, read off the booking's `isRemote`:
+  - Request purposes (`payment-purposes`, the stored `label`, the worker's
+    and the tracker's `paymentRequests[]`): `materials` reads **Tools and
+    services** ("a domain, hosting or a licence"), `labour` **Milestone**,
+    `extra_work` **Extra work agreed with you** (in chat). Same keys, rules
+    and stages; on-site jobs keep their labels. `specFor(purpose, remote)` in
+    paymentRequestController is the one place a label is read from.
+  - `estimate.sentence` on the tracker and `POST /api/estimate` says "agreed
+    with you in chat", never "on site" / "in person" / "seen the place".
+  - `pricing.parts.label` is **Tools and services** on a remote job.
+  - Booking: a remote booking may send `preferredDate` (YYYY-MM-DD) from
+    "When do you need it?" (this week / two weeks / this month; No rush sends
+    nothing). Existing field, no schema change; workers read it as "Needed
+    by" on an online job.
+  - Checked end to end by `scripts/check-remote-journey.js`.
 - **Payment requests: one money question at a time, and the client can pay
   one by bank transfer (backend + app + both webs).**
   - **One open request, of any kind.** `POST /api/worker/jobs/:id/payment-requests`

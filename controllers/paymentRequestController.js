@@ -136,6 +136,34 @@ const PURPOSES = Object.freeze({
   },
 });
 
+/**
+ * THE SAME FOUR, IN AN ONLINE JOB'S WORDS. A web developer buys a domain, not
+ * a battery; is paid by the finished stage, not for "workmanship"; and agrees
+ * extra work in chat, not on site. Only the words change: the purpose, its
+ * rules and its stages are the same, so nothing about the money moves.
+ * `specFor` is the one place a label is read from.
+ */
+const REMOTE_COPY = Object.freeze({
+  materials: {
+    label: 'Tools and services',
+    clientHint: 'What the professional needs to buy for your project, like a domain, hosting or a licence.',
+  },
+  labour: {
+    label: 'Milestone',
+    clientHint: 'Payment for a finished stage of your project.',
+  },
+  extra_work: {
+    label: 'Extra work agreed with you',
+    clientHint: 'Work beyond what you booked, agreed with you in chat.',
+  },
+});
+
+function specFor(purpose, remote) {
+  const base = PURPOSES[purpose];
+  if (!base) return {};
+  return remote && REMOTE_COPY[purpose] ? { ...base, ...REMOTE_COPY[purpose] } : base;
+}
+
 /** Requests that are still live — waiting on an admin, or on the client. */
 const OPEN_STATUSES = ['pending_admin', 'awaiting_payment'];
 
@@ -183,8 +211,8 @@ function blockedOnMaterials(job) {
 }
 
 /** What the worker, the client and the admin all see. No checkout URL for the worker. */
-function requestView(r, { forClient = false } = {}) {
-  const spec = PURPOSES[r.purpose] || {};
+function requestView(r, { forClient = false, remote = false } = {}) {
+  const spec = specFor(r.purpose, remote);
   return {
     id: String(r._id),
     purpose: r.purpose,
@@ -211,6 +239,7 @@ function requestView(r, { forClient = false } = {}) {
 }
 
 exports.PURPOSES = PURPOSES;
+exports.specFor = specFor;
 exports.openRequest = openRequest;
 exports.billOpen = billOpen;
 exports.__requestView = requestView;
@@ -268,7 +297,7 @@ exports.getPurposes = async (req, res, next) => {
         purposes: Object.keys(PURPOSES)
           .filter((k) => PURPOSES[k].stages.includes(stage))
           .map((k) => {
-            const spec = PURPOSES[k];
+            const spec = specFor(k, job.isRemote);
             const seen = countOfPurpose(job, k);
             return {
               purpose: k,
@@ -299,7 +328,7 @@ exports.getPurposes = async (req, res, next) => {
         blockedOnMaterials: blockedOnMaterials(job),
         /* The request still waiting on the client (or on EBUTECH), so the
            flow can say so and offer to cancel it instead of a form. */
-        openRequest: open ? requestView(open) : null,
+        openRequest: open ? requestView(open, { remote: !!job.isRemote }) : null,
         /* The bill is with the client: nothing more can be asked until it is paid. */
         billOpen: billOpen(job),
       },
@@ -413,7 +442,7 @@ exports.raiseRequest = async (req, res, next) => {
 
     const entry = {
       purpose,
-      label: spec.label,
+      label: specFor(purpose, job.isRemote).label,
       amount: Math.round(amount),
       reason: reason || undefined,
       items,
@@ -476,7 +505,7 @@ exports.raiseRequest = async (req, res, next) => {
         : 'Sent to the client. They pay EBUTECH directly. Never collect cash or a transfer '
           + 'yourself.',
       data: {
-        ...requestView(saved),
+        ...requestView(saved, { remote: !!job.isRemote }),
         needsAdmin,
         /* So the flow's last screen can say which of the two things happened,
            in the worker's own terms, rather than showing a generic receipt. */
@@ -533,7 +562,7 @@ async function attachCharge(job, request, req) {
  * owe — which is why this is `payments` and not `jobUpdates`.
  */
 async function tellTheClient(job, request, req) {
-  const spec = PURPOSES[request.purpose] || {};
+  const spec = specFor(request.purpose, job.isRemote);
   const pm = await paymentMode();
   notifyClientEventInBackground('work_payment_request', {
     booking: job,

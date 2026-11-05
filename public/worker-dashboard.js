@@ -824,7 +824,7 @@
     var big = '', small = '', fig = null;
     if (j.stage === 'assigned') {
       if (waiting) { big = 'Waiting on your answer'; small = who + ' booked you. Accept or decline it.'; }
-      else if (j.isRemote) { big = 'Ready to start'; small = 'Send ' + who + ' the start code when you begin.'; }
+      else if (j.isRemote) { big = 'Ready to start'; small = 'Ask ' + who + ' for the start code when you begin.'; }
       else { big = 'Set off when you are ready'; small = 'Tap On my way as you leave for ' + who + '.'; }
     } else if (j.stage === 'en_route') {
       big = 'Heading to ' + who; small = place || 'Travelling to the client';
@@ -1678,7 +1678,8 @@
     var phone = j.client && j.client.phone;
     var unread = (state.unreadById && state.unreadById[j.id]) || j.unreadMessages || 0;
     var canSend = !j.chat || j.chat.canSend !== false;
-    var meta = [!j.isRemote ? j.propertyType : '', j.preferredDate ? fmtDate(j.preferredDate) : ''].filter(Boolean).join(' · ');
+    // On an online job the date is the client's deadline, so it says so.
+    var meta = [!j.isRemote ? j.propertyType : '', j.preferredDate ? (j.isRemote ? 'Needed by ' : '') + fmtDate(j.preferredDate) : ''].filter(Boolean).join(' · ');
     var round = function (tag, attrs, ic, label, badge) {
       return '<' + tag + ' class="jd-round" ' + attrs + '>' +
         '<span class="jd-well">' + icon(ic) + (badge ? '<b class="jd-badge">' + esc(String(badge > 9 ? '9+' : badge)) + '</b>' : '') + '</span>' +
@@ -1844,36 +1845,47 @@
       '<button class="btn" data-bill-open="' + id + '">' + icon('i-card') + ' Enter the bill</button>';
   }
   var BILL_ORDER = ['fee', 'materials', 'equipment', 'review'];
+  /* AN ONLINE JOB has nothing installed: one step for what was paid for on
+     the client's behalf, no equipment step (the app's ORDER_REMOTE). */
+  var BILL_ORDER_REMOTE = ['fee', 'materials', 'review'];
   var BILL_LEDE = { fee: 'Your fee', materials: 'Any materials?', equipment: 'Any equipment?', review: 'Check the bill' };
+  function jobRemote(id) {
+    var j = state.job[id] || (state.jobs || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    return !!(j && j.isRemote);
+  }
+  function billOrder(id) { return jobRemote(id) ? BILL_ORDER_REMOTE : BILL_ORDER; }
   function viewBill(id) {
     var step = state.billStep[id] || 'fee';
-    var at = BILL_ORDER.indexOf(step);
+    var remote = jobRemote(id);
+    var ORDER = billOrder(id);
+    var at = ORDER.indexOf(step);
     var d = state.priceDraft[id] || {};
     var p = previewPrice(d.service, d.materials, d.equipment);
     var eid = esc(id);
     var h = '<div class="jdet-top">' +
       '<button class="icon-btn" data-bill-back="' + eid + '" aria-label="Back">' + icon('i-back') + '</button>' +
       '<span class="jd-bar">Finish and bill</span></div>' +
-      '<div class="bill-dots" aria-hidden="true">' + BILL_ORDER.map(function (s, i) {
+      '<div class="bill-dots" aria-hidden="true">' + ORDER.map(function (s, i) {
         return '<span class="' + (i <= at ? 'is-on' : '') + '"></span>';
       }).join('') + '</div>' +
       '<div class="bill price-form">' +
-      '<h1 class="bill-lede">' + esc(BILL_LEDE[step]) + '</h1>';
+      '<h1 class="bill-lede">' + esc(remote && step === 'materials' ? 'Anything you paid for?' : BILL_LEDE[step]) + '</h1>';
     if (step === 'fee') {
-      h += '<p class="bill-sub">Your labour, in naira.</p>' +
+      h += '<p class="bill-sub">' + (remote ? 'Your work, in naira.' : 'Your labour, in naira.') + '</p>' +
         '<input class="field bill-big" type="number" min="1" step="1" inputmode="numeric" data-service="' + eid + '" ' +
           'placeholder="0" aria-label="Your service fee in naira" value="' + esc(d.service || '') + '" autofocus />' +
         '<button class="btn" data-bill-next="' + eid + '">Next</button>';
     } else if (step === 'materials' || step === 'equipment') {
       var mat = step === 'materials';
       var amt = mat ? d.materials : d.equipment;
-      h += '<p class="bill-sub">' + (mat ? 'Parts you supplied for the job.' : 'Equipment you supplied and installed.') + '</p>' +
+      h += '<p class="bill-sub">' + (remote ? 'A domain, hosting or a licence, bought for the client.'
+        : mat ? 'Parts you supplied for the job.' : 'Equipment you supplied and installed.') + '</p>' +
         '<label class="field-label">Cost</label>' +
         '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' + (mat ? 'data-materials' : 'data-equipment') + '="' + eid + '" ' +
           'placeholder="0" aria-label="' + (mat ? 'Cost of materials in naira' : 'Cost of equipment in naira') + '" value="' + esc(amt || '') + '" />' +
         '<label class="field-label" style="margin-top:14px">What was it</label>' +
         '<input class="field" type="text" maxlength="600" ' + (mat ? 'data-materials-note' : 'data-equipment-note') + '="' + eid + '" ' +
-          'placeholder="' + (mat ? 'Hinges, bolts, washers' : '200W solar panel, 500L tank') + '" ' +
+          'placeholder="' + (remote ? 'Domain, 1 year' : mat ? 'Hinges, bolts, washers' : '200W solar panel, 500L tank') + '" ' +
           'aria-label="' + (mat ? 'What the materials were' : 'What the equipment was') + '" value="' + esc((mat ? d.note : d.eqNote) || '') + '" />' +
         '<button class="btn" data-bill-next="' + eid + '">' + (Number(amt) > 0 ? 'Next' : 'None, next') + '</button>';
     } else {
@@ -3223,7 +3235,7 @@
         '<input class="field payf-qty" id="payItemQty" type="number" min="1" step="1" ' +
           'value="1" inputmode="numeric" aria-label="How many" />' +
         '<input class="field payf-name" id="payItemName" type="text" ' +
-          'placeholder="e.g. 200Ah battery" aria-label="What it is" />' +
+          'placeholder="' + (p.jobId && jobRemote(p.jobId) ? 'e.g. Domain, 1 year' : 'e.g. 200Ah battery') + '" aria-label="What it is" />' +
         '<input class="field payf-amt" id="payItemAmount" type="text" ' +
           'inputmode="numeric" placeholder="₦ each" aria-label="Price each, if you know it" />' +
         '<button class="btn btn-quiet payf-additem" data-pay-item-add>Add</button>' +
@@ -5068,14 +5080,14 @@
       if (bstep === 'fee' && !previewPrice(bd.service, bd.materials, bd.equipment)) {
         setJobMsg(bid, 'Enter your fee first.', 'error'); return;
       }
-      state.billStep[bid] = BILL_ORDER[BILL_ORDER.indexOf(bstep) + 1] || 'review';
+      state.billStep[bid] = billOrder(bid)[billOrder(bid).indexOf(bstep) + 1] || 'review';
       render(); return;
     }
     var billBack = e.target.closest('[data-bill-back]');
     if (billBack) {
       var kid = billBack.dataset.billBack;
-      var ki = BILL_ORDER.indexOf(state.billStep[kid] || 'fee');
-      if (ki > 0) { state.billStep[kid] = BILL_ORDER[ki - 1]; render(); return; }
+      var ki = billOrder(kid).indexOf(state.billStep[kid] || 'fee');
+      if (ki > 0) { state.billStep[kid] = billOrder(kid)[ki - 1]; render(); return; }
       go('job', kid); return;
     }
 

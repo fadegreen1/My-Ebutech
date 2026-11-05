@@ -213,7 +213,9 @@ function pricingView(job) {
     total: p.total,
     currency: p.currency || 'NGN',
     parts: (hasM || hasE) ? {
-      label: hasM && hasE ? 'Materials & equipment used' : hasE ? 'Equipment used' : 'Material used',
+      /* An online job buys a domain or a licence, not a material. */
+      label: job.isRemote ? 'Tools and services'
+        : hasM && hasE ? 'Materials & equipment used' : hasE ? 'Equipment used' : 'Material used',
       amount: materials + equipment,
       materials: hasM ? { amount: materials, items: materialItems } : null,
       equipment: hasE ? { amount: equipment, items: equipmentItems } : null,

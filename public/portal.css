@@ -8062,6 +8062,15 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .bf-name svg { width: 19px; height: 19px; }
 [data-portal] .bf-name.is-on { background: var(--gold-fill); color: var(--on-gold); }
 [data-portal] .bf-own { margin-top: 10px; font-size: 16px; }
+/* An online job: when it is needed by. Two to a row, wrapping on large text. */
+[data-portal] .bf-needs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+[data-portal] .bf-need {
+  min-height: 48px; padding: 0 12px; border: 0; border-radius: var(--radius-md);
+  background: var(--s-sunken); color: var(--n500); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease), background var(--motion-control) var(--ease);
+}
+[data-portal] .bf-need:active { transform: scale(.94); }
+[data-portal] .bf-need.is-on { background: var(--gold-fill); color: var(--on-gold); }
 [data-portal] .bf-loc {
   display: flex; align-items: flex-start; gap: 10px; padding-left: 14px;
   border: 1px solid var(--e-line); border-radius: var(--radius-md); background: var(--s-raised);

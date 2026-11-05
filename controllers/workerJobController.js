@@ -152,7 +152,7 @@ function jobView(j) {
        (rule 3: the money is not theirs to collect). */
     paymentRequests: (j.paymentRequests || [])
       .filter((r) => r.status !== 'cancelled')
-      .map((r) => paymentRequestView(r)),
+      .map((r) => paymentRequestView(r, { remote: !!j.isRemote })),
 
     /* Why they cannot start. A materials request the client has not paid is
        the single most common reason a worker is standing in a compound doing

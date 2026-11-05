@@ -5357,8 +5357,9 @@
     var remote = bookIsRemote();
     var typed = bookTypedHere();
     var TITLES = {
-      describe: ['Describe the job', 'A few words so your professional knows what to bring.'],
-      where: [remote ? 'Almost done' : 'Where is the job?', remote ? 'Delivered online, so nobody travels.'
+      describe: remote ? ['Describe the job', 'What you need, and any links that help.']
+        : ['Describe the job', 'A few words so your professional knows what to bring.'],
+      where: [remote ? 'Almost done' : 'Where is the job?', remote ? 'Delivered online, so no address.'
         : typed ? 'Where it is and what kind of building.' : 'Tap an address, or add one.'],
       place: ['New address', 'Where it is and what kind of building.'],
     };
@@ -5400,7 +5401,7 @@
         h += '<label class="bf-upload"><input type="file" id="bkPhotos" accept="image/*" multiple hidden />' +
           '<span class="bf-upload-t">' + (b.photos.length ? 'Upload another' : 'Upload') + '</span>' +
           '<svg class="bf-upload-arrow" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>' +
-          '<span class="bf-upload-h">' + (b.photos.length ? b.photos.length + ' of ' + BOOK_PHOTO_MAX : 'a photo, if it helps') + '</span></label>';
+          '<span class="bf-upload-h">' + (b.photos.length ? b.photos.length + ' of ' + BOOK_PHOTO_MAX : remote ? 'a screenshot, if it helps' : 'a photo, if it helps') + '</span></label>';
       }
       h += bookErr('photos');
     }
@@ -5409,7 +5410,14 @@
       var stNow = bookState();
       var place = bookPlace();
       if (remote) {
-        h += '<div class="bf-note">' + icon('i-globe') + '<span><b>Delivered online</b>No address needed. You get a start code when your professional accepts.</span></div>';
+        /* WHEN AN ONLINE JOB IS NEEDED BY, sent as the booking's preferredDate
+           (the app's NEED_BY in request.tsx; keep the two in step). */
+        h += '<span class="bf-label">When do you need it?</span><div class="bf-needs" role="radiogroup" aria-label="When do you need it?">' +
+          BOOK_NEED_BY.map(function (n) {
+            var on = b.needBy === n.key;
+            return '<button type="button" class="bf-need' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" data-bk-need="' + n.key + '">' + esc(n.label) + '</button>';
+          }).join('') + '</div>' +
+          '<p class="hint bf-hint">You get a start code when your professional accepts.</p>';
         h += '<div class="bf-facts">' + bookFact('i-flag', stNow || 'Which state are you in?', !stNow || !!b.errors.state, 'state') + '</div>' + bookErr('state');
       } else if (typed) {
         h += bookPlaceForm(false);
@@ -10692,6 +10700,12 @@
       }
       return;
     }
+    var bkNeed = t.closest('[data-bk-need]');
+    if (bkNeed) {
+      state.book.needBy = state.book.needBy === bkNeed.dataset.bkNeed ? null : bkNeed.dataset.bkNeed;
+      render();
+      return;
+    }
     var bkName = t.closest('[data-bk-name]');
     if (bkName) {
       state.bookCustomName = !bkName.dataset.bkName;
@@ -11067,6 +11081,18 @@
     });
   }
 
+  var BOOK_NEED_BY = [
+    { key: 'week', label: 'This week', days: 7 },
+    { key: 'fortnight', label: 'In two weeks', days: 14 },
+    { key: 'month', label: 'This month', days: 30 },
+    { key: 'open', label: 'No rush', days: 0 },
+  ];
+  function bookNeedByDate(key) {
+    var n = BOOK_NEED_BY.filter(function (x) { return x.key === key; })[0];
+    if (!n || !n.days) return null;
+    return new Date(Date.now() + n.days * 86400000).toISOString().slice(0, 10);
+  }
+
   function sendBooking(c, b, remote, at) {
     var place = bookPlace();
     var fields = {
@@ -11087,6 +11113,7 @@
       address: remote ? '' : String((place && place.address) || '').trim(),
       propertyType: remote ? '' : bookPropertyType(),
       message: String(b.message || '').trim(),
+      preferredDate: remote ? (bookNeedByDate(b.needBy) || undefined) : undefined,
       consent: true,
       // Booked from inside an account, not from an audience page.
       segment: 'general',

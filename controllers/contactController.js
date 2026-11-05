@@ -604,7 +604,7 @@ async function trackView(inquiry) {
         sentence: estimateSentence({
           ...inquiry.estimate.toObject ? inquiry.estimate.toObject() : inquiry.estimate,
           propertyTypeName: inquiry.propertyType || null,
-        }),
+        }, { remote: !!inquiry.isRemote }),
       } : null,
 
       /* ── MONEY THE WORKER HAS ASKED FOR, MID-JOB ──────────────────────
@@ -623,7 +623,7 @@ async function trackView(inquiry) {
       paymentRequests: (inquiry.paymentRequests || [])
         .filter((r) => r.status !== 'cancelled')
         .map((r) => {
-          const v = paymentRequestView(r, { forClient: true });
+          const v = paymentRequestView(r, { forClient: true, remote: !!inquiry.isRemote });
           /* With Paystack off a request is paid to the company account,
              quoting its own reference; its old checkout is not shown. */
           if (pay.mode !== 'paystack') v.checkoutUrl = null;
