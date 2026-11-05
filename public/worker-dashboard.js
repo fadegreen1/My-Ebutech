@@ -3760,7 +3760,7 @@
     var open = (s.convs || []).filter(function (x) { return x.status === 'open'; });
     var latest = (s.convs || [])[0] || null;
     var ctx = supContextCandidate();
-    var h = subHead('EBUTECH Support', '', 'settings');
+    var h = subHead('EBUTECH Support', '', 'home');
     if (s.entering) {
       h += '<div class="ld-cover" role="status" aria-live="polite">' + ebuLoader(80) +
         '<div class="pc-title">Opening EBUTECH Support<span class="pc-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div></div>';
