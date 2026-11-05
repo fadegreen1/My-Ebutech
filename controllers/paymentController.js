@@ -19,6 +19,7 @@ const walletEngine = require('../utils/wallet');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
+const { trackUrl: trackUrlFor } = require('../utils/siteConfig');
 const paystack = require('../utils/paystack');
 const { sendSms } = require('../utils/sms');
 const { notifyWorker, notifyBooking, notifyClient } = require('../utils/push');
