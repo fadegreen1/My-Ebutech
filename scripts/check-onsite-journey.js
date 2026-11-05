@@ -119,8 +119,16 @@ const client = (body) => ({ params: { code: 'EBU-ONS123' }, body, headers: {}, p
   r = await run(jobs.complete, w({ serviceFee: 20000, materials: 3000, materialItems: ['Capacitor'] }));
   check(st(r) === 200 && ['completed', 'awaiting_payment'].includes(JOB.stage) && JOB.pricing && JOB.pricing.total > 23000,
     'then the bill goes through, with its parts and the platform fee', `got ${st(r)} ${cd(r)}, stage ${JOB.stage}, total ${JOB.pricing && JOB.pricing.total}`);
+  /* While the bill is unpaid, no new request, whichever way it is refused:
+     at awaiting_payment no purpose is open at all (wrong_stage); at completed,
+     before a payment is started, it is the bill itself (bill_open). Both are
+     driven, because the second is the one billOpen used to miss. */
   r = await run(pr.raiseRequest, w({ purpose: 'labour', amount: 5000, reason: 'Extra hour' }));
-  check(st(r) === 409 && cd(r) === 'bill_open', 'and while the bill is unpaid, no new request', `got ${st(r)} ${cd(r)}`);
+  check(st(r) === 409 && ['bill_open', 'wrong_stage'].includes(cd(r)), `and while the bill is unpaid, no new request (${JOB.stage}: ${cd(r)})`, `got ${st(r)} ${cd(r)} at ${JOB.stage}`);
+  JOB.stage = 'completed';
+  JOB.payment = { status: 'none', amount: null };
+  r = await run(pr.raiseRequest, w({ purpose: 'labour', amount: 5000, reason: 'Extra hour' }));
+  check(st(r) === 409 && cd(r) === 'bill_open', 'a bill sent but not yet started still blocks a new request (bill_open)', `got ${st(r)} ${cd(r)}`);
 
   console.log(failures ? `\n${failures} step(s) of the on-site journey are wrong.` : '\nok    an on-site job runs from yes to the bill, contingencies included.');
   process.exit(failures ? 1 : 0);

@@ -156,8 +156,11 @@ if (missing.length) {
 
 /* ── 8. every class the new blocks use is styled ──────────────────────────── */
 const NEW = ['decide-reason', 'decide-amount', 'decide-row', 'est-card', 'est-ic',
-  'est-text', 'pr-block', 'pr-top', 'pr-label', 'pr-amount', 'pr-items', 'pr-item',
-  'pr-reason', 'pr-status', 'rep-open', 'rep-row', 'rep-row-b', 'rep-row-l',
+  /* The payment-request card is `rq-*` now: its old `pr-*` names collided
+     with the parts popup's `.pr-item` (opacity 0 until opened), which hid
+     every item on a request. `pr-top`/`pr-item` remain the parts row's. */
+  'est-text', 'pr-top', 'pr-item', 'rq-block', 'rq-head', 'rq-big', 'rq-label', 'rq-list',
+  'rq-item', 'rq-item-amt', 'rq-reason', 'rq-note', 'rep-open', 'rep-row', 'rep-row-b', 'rep-row-l',
   'rep-row-h', 'rep-row-ic', 'rep-block', 'rep-kind', 'rep-status', 'rep-answer',
   'rep-refund', 'btn-danger'];
 const unstyled = NEW.filter((c) => !new RegExp(`\\.${c}[\\s,:{]`).test(css));

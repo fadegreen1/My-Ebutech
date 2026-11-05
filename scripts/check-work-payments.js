@@ -341,7 +341,9 @@ async function theGuards() {
     const second = await asWorker(pay.raiseRequest, {
       purpose: 'materials', amount: 20000, items: [{ name: 'battery' }], reason: 'another one',
     });
-    ok(second.err && second.err.code === 'already_open',
+    /* `request_open` since the owner's rule widened it: ONE open request of
+       any kind, not one per purpose (check-payment-requests holds the rest). */
+    ok(second.err && second.err.code === 'request_open',
       `two LIVE requests for the same thing were allowed (${second.err && second.err.code}), which `
       + 'is how an honest worker ends up looking like they are double-billing');
   }
@@ -916,7 +918,7 @@ function bothSidesCanSeeIt() {
     + "admin's.");
 
   const contact = fs.readFileSync(path.join(ROOT, 'controllers', 'contactController.js'), 'utf8');
-  ok(/paymentRequestView\(r, \{ forClient: true \}\)/.test(contact),
+  ok(/paymentRequestView\(r, \{ forClient: true\b/.test(contact),
     "the client's tracker does not render payment requests with the client view, so they get no "
     + 'checkout link and cannot pay');
   ok(/estimate: inquiry\.estimate && inquiry\.estimate\.typical/.test(contact),
@@ -970,48 +972,59 @@ function bothSidesCanSeeIt() {
     return email.slice(start, after === -1 ? undefined : after);
   };
 
-  const req = emailBody('sendClientWorkPaymentRequestEmail');
-  ok(req, 'sendClientWorkPaymentRequestEmail does not exist');
-  ok(/esc\(i\.name\)/.test(req),
-    'the itemised list is interpolated into HTML WITHOUT escaping. An ampersand in "screws & '
-    + 'rawl plugs" renders as mojibake; an angle bracket ends a tag.');
-  ok(/esc\(reason\)/.test(req), "the worker's reason is interpolated into HTML without escaping");
-  /* ── TWICE, AND THAT IS THE ASSERTION ──────────────────────────────────
-     Every one of these emails is sent as HTML *and* as plain text, and some
-     clients only ever render the second. A sentence present in one copy and
-     not the other is a client who does not read it — which, for these
-     particular sentences, is a client who pays a worker directly.
+  /* ── READ AS THE CLIENT READS IT ────────────────────────────────────
+     These used to match the template SOURCE (`esc(i.name)`, a sentence
+     present twice). The emails are now rendered from the real templates
+     with hostile input (scripts/render-emails.js; nothing is sent), and
+     every sentence must be in BOTH copies a mail client may show: the HTML
+     a reader sees and the plain-text part. Deleting either copy still fails,
+     and so does a template that escapes nothing, which a name match could
+     never prove. */
+  return (async () => {
+    const { CASES, visibleText } = require('./render-emails');
+    const mail = require('../utils/email');
+    const send = async (fn, file, over) => {
+      const SENT = [];
+      const real = global.fetch;
+      global.fetch = async (u, o) => { SENT.push(JSON.parse(o.body)); return { ok: true, json: async () => ({}) }; };
+      await mail[fn]({ ...CASES.find((c) => c[0] === file)[2], ...over });
+      global.fetch = real;
+      return { html: SENT[0].htmlContent, seen: visibleText(SENT[0].htmlContent), text: SENT[0].textContent };
+    };
+    const inBoth = (m, re) => re.test(m.seen) && re.test(m.text);
 
-     An earlier version of this check tested for the sentence anywhere in the
-     function and three mutations walked through it by deleting the HTML copy
-     and leaving the text one. Counting both is what makes it a check. */
-  const twice = (body, re) => (body.match(re) || []).length >= 2;
+    const req = await send('sendClientWorkPaymentRequestEmail', 'c10-request-paystack', {
+      items: [{ name: 'screws & rawl <plugs>', qty: 2, amount: 500 }], reason: 'Bigger <b>bracket</b> & bolts',
+    });
+    ok(req.seen.includes('screws & rawl <plugs>') && !/rawl <plugs>/.test(req.html),
+      'the itemised list is interpolated into HTML WITHOUT escaping. An ampersand in "screws & '
+      + 'rawl plugs" renders as mojibake; an angle bracket ends a tag.');
+    ok(req.seen.includes('Bigger <b>bracket</b> & bolts') && !/<b>bracket/.test(req.html),
+      "the worker's reason is interpolated into HTML without escaping");
+    ok(inBoth(req, /never a (worker|professional)|never collect/i),
+      'the request email does not tell the client to pay EBUTECH and never a worker IN BOTH the '
+      + 'HTML and the plain-text copy. A request for money arriving mid-job is exactly the shape of '
+      + 'the scam they are warned about, and that sentence is what separates the two, in whichever '
+      + 'copy their mail client renders.');
+    ok(inBoth(req, /Do not pay it/i),
+      'the email does not tell the client they can refuse, in both copies. A bill they feel obliged '
+      + 'to pay is not a bill they agreed to.');
 
-  ok(twice(req, /never a worker|never collect/gi),
-    'the request email does not tell the client to pay EBUTECH and never a worker IN BOTH the '
-    + 'HTML and the plain-text copy. A request for money arriving mid-job is exactly the shape of '
-    + 'the scam they are warned about, and that sentence is what separates the two — in whichever '
-    + 'copy their mail client renders.');
-  ok(twice(req, /Do not pay it/gi),
-    'the email does not tell the client they can refuse, in both copies. A bill they feel obliged '
-    + 'to pay is not a bill they agreed to.');
+    const adj = await send('sendClientPriceAdjustmentEmail', 'c13-price-adjustment', { reason: 'A <i>new</i> capacitor & fan' });
+    ok(inBoth(adj, /will not set off until you answer/i),
+      'the adjustment email does not say nobody is travelling until they answer IN BOTH copies. It '
+      + 'is the one fact that makes this urgent and the one that makes it fair.');
+    ok(adj.seen.includes('A <i>new</i> capacitor & fan') && !/A <i>new/.test(adj.html),
+      "the adjustment email interpolates the worker's reason into HTML without escaping");
+    ok(inBoth(adj, /is the most a professional can add/i),
+      'the adjustment email does not state the cap. A ceiling a client can read in advance is a '
+      + 'different proposition from an open box, and it is most of what makes this acceptable.');
 
-  const adj = emailBody('sendClientPriceAdjustmentEmail');
-  ok(adj, 'sendClientPriceAdjustmentEmail does not exist');
-  ok(twice(adj, /Nobody is travelling until you answer/gi),
-    'the adjustment email does not say nobody is travelling until they answer IN BOTH copies. It '
-    + 'is the one fact that makes this urgent and the one that makes it fair.');
-  ok(/esc\(reason\)/.test(adj),
-    "the adjustment email interpolates the worker's reason into HTML without escaping");
-  ok(/is the most a professional can ever add/i.test(adj),
-    'the adjustment email does not state the cap. A ceiling a client can read in advance is a '
-    + 'different proposition from an open box, and it is most of what makes this acceptable.');
-
-  const refund = emailBody('sendClientRefundDecisionEmail');
-  ok(refund, 'sendClientRefundDecisionEmail does not exist');
-  ok(/not ask you for your bank details/i.test(refund),
-    'the refund email does not warn that EBUTECH will never ask for bank details — a refund '
-    + 'message is the perfect cover for exactly that call');
+    const refund = await send('sendClientRefundDecisionEmail', 'c16-refund-refund', {});
+    ok(inBoth(refund, /never ask for your bank details/i),
+      'the refund email does not warn that EBUTECH will never ask for bank details: a refund '
+      + 'message is the perfect cover for exactly that call');
+  })();
 }
 
 /* ══ Run ══════════════════════════════════════════════════════════════════ */
@@ -1025,7 +1038,7 @@ async function main() {
   await theDeskDecides();
   await theCappedAdjustment();
   await theClientCanReportSomething();
-  bothSidesCanSeeIt();
+  await bothSidesCanSeeIt();
 
   if (errs.length) {
     console.error(`\nFAIL — ${errs.length} problem${errs.length === 1 ? '' : 's'}:\n`);

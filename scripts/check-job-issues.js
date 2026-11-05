@@ -588,11 +588,13 @@ function theWorkerSeesTheOutcome() {
      fraud they are warned about. */
   const email = fs.readFileSync(path.join(ROOT, 'utils', 'email.js'), 'utf8');
   const fn = email.slice(email.indexOf('sendClientAdditionalChargeEmail'));
-  ok(/never a worker|never pay a worker/i.test(fn.slice(0, 6000)),
+  /* "professional" is the product's word for a worker on every screen; the
+     property is the same: pay EBUTECH, never the person who did the work. */
+  ok(/never a (worker|professional)|never pay a (worker|professional)/i.test(fn.slice(0, 6000)),
     "the additional-charge email does not tell the client to pay EBUTECH and never a worker. A "
     + 'bill arriving after a receipt is exactly the shape of the scam they are warned about, and '
     + 'this is the sentence that separates the two.');
-  ok(/EBUTECH has reviewed/i.test(fn.slice(0, 6000)),
+  ok(/EBUTECH (has reviewed|approved it)/i.test(fn.slice(0, 6000)),
     'the email does not say EBUTECH approved it, so it reads as the worker demanding more money');
 }
 
