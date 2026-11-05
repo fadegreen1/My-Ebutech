@@ -4907,6 +4907,57 @@ either way.
 - **Placing a store order** covers the page with the EBUTECH loader and
   "Placing your order" (app `LoaderCover`, website `.ld-cover`), and every
   working pay button shows the three dots, not a spinner.
+- **An online job's bill names digital costs, not materials (backend +
+  app + both webs).** The two money fields stay `materials` / `equipment`
+  (ledger and fee untouched), but on a remote job they mean SERVICES that
+  keep running (domain, hosting, SSL, business email, app store fee) and
+  SOFTWARE bought once (theme, plugin, fonts, stock photos). `pricing.parts`
+  now carries a `label` on each group: `Materials` / `Equipment` on site,
+  `Services and subscriptions` / `Software and licences` online; the row
+  label is `Services & licences` when both are present. Clients print the
+  group label (old builds fall back to Materials / Equipment). The request
+  purpose `materials` reads **Services and licences** on a remote job.
+- **Fixed: a worker could ask for more money while the bill was unpaid**
+  with Paystack off (`billOpen` read only `payment.amount`, which manual mode
+  leaves empty until the client opens the transfer). It now reads the bill
+  (`pricing.total` / `quotedAmount`). Found by the new
+  `scripts/check-onsite-journey.js`, which drives an on-site job from yes to
+  the bill through the real controllers (price question gate, email-only
+  answer, one question per job, no code before arrival, wrong code refused,
+  a request blocks the bill, the bill blocks a request).
+- **Every email redesigned and audited, by journey (backend only; no API
+  change the app must follow).** `utils/email.js` keeps every sender's name
+  and arguments; the templates are rebuilt in the product's language (no
+  rules, soft wells, label over value, one button, gold only when money is
+  owed, a few words) and corrected per journey:
+  - **Online jobs** (new optional `remote` on the booking-received,
+    assigned, new-booking (admin), worker-assigned and price-adjustment
+    mails): no "one visit", no "when they arrive", no address or building
+    rows; the date is "Needed by"; a price question holds the START.
+  - **No payment-provider link** in any email, and every one says so, except
+    an admin-approved extra charge with Paystack on: that charge is not on
+    the booking yet, so its email keeps Paystack's checkout (the only card
+    route today). **Ask for the app:** show `issues` extra charges on the
+    booking's Payment tab (with Pay), then that link can go too.
+  - The arrival email no longer promises "an official payment link" (the
+    bill email said the opposite). Receipts now carry the booking, service,
+    professional and time. Times are Nigerian time (Render runs on UTC).
+    Payout emails stop promising "within 2 business days", which nothing
+    in the payout code guarantees.
+  - Fixed: a worker's remote-job email printed "Client Address undefined";
+    "as a Electrician"; support contact came from ADMIN_EMAIL rather than
+    `siteConfig.SUPPORT`.
+  - **Rule 1:** `siteConfig.trackUrl(code, req)` and
+    `siteConfig.workerJobUrl(id, req)` replace eleven hand-built
+    `${baseUrl(req)}/track?code=` strings (emails, SMS, Paystack callbacks)
+    and the worker payout link.
+  - **Bug fixed with it:** a remote worker's start code started the work
+    while their price question was still unanswered (the gate only ran at
+    On my way, which remote jobs never call). `validate-arrival` now answers
+    409 `adjustment_pending` on a remote job in that state.
+  - `scripts/render-emails.js` renders all 54 cases to HTML and text (OUT=…);
+    `scripts/check-emails.js` holds them to the rules (coverage, no em dash,
+    no rules, links, online-job words, Lagos time, escaping).
 - **An online job in its own words (backend + app + both webs).** The
   lifecycle was already remote-aware (no travel, start code at accept); now
   the WORDS are too, read off the booking's `isRemote`:

@@ -48,6 +48,7 @@ const Service = require('../models/Service');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
+const { trackUrl: trackUrlFor } = require('../utils/siteConfig');
 const paystack = require('../utils/paystack');
 const { paymentMode, manualView } = require('../utils/paymentMode');
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
@@ -408,7 +409,7 @@ exports.decideIssue = async (req, res, next) => {
             issueId: String(issue._id),
             kind: 'additional_charge',
           },
-          callbackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+          callbackUrl: trackUrlFor(job.trackingCode, req),
         });
         issue.charge.checkoutUrl = init && init.authorization_url;
       } catch (e) {
@@ -443,7 +444,7 @@ exports.decideIssue = async (req, res, next) => {
         manual: pm.mode === 'manual'
           ? manualView(pm.account, reference, await require('../utils/payments/manual').payerNameFor({ job }))
           : null,
-        trackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+        trackUrl: trackUrlFor(job.trackingCode, req),
       },
       push: {
         title: 'EBUTECH',

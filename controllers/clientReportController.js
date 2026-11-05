@@ -42,6 +42,7 @@ const ContactInquiry = require('../models/ContactInquiry');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
+const { trackUrl: trackUrlFor } = require('../utils/siteConfig');
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
 const { MAX_NAIRA } = require('../utils/platformFee');
 const { naira } = require('../utils/estimator');
@@ -363,7 +364,7 @@ exports.decideReport = async (req, res, next) => {
         outcome,
         amount: refundAmount || null,
         note,
-        trackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+        trackUrl: trackUrlFor(job.trackingCode, req),
       },
       push: {
         title: 'EBUTECH',

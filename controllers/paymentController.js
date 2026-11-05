@@ -55,7 +55,7 @@ async function createJobCheckout(job, req) {
     amountKobo: Math.round(Number(amount) * 100),
     reference,
     metadata: { jobId: String(job._id), trackingCode: job.trackingCode },
-    callbackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+    callbackUrl: trackUrlFor(job.trackingCode, req),
   });
   const payment = {
     status: 'pending',
@@ -118,7 +118,7 @@ async function initiatePaymentForJob(job, req) {
   if (!job.quotedAmount || job.quotedAmount <= 0) {
     throw new AppError('This job has no agreed amount to charge.', 400);
   }
-  const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
+  const trackUrl = trackUrlFor(job.trackingCode, req);
 
   let payment;
   if (mode === 'paystack') {
@@ -679,10 +679,19 @@ async function settleJobAsPaid(job, { channel, gatewayReference, req } = {}) {
      as the booking is rateable. An email a day later is a second ask for
      something already asked. The event is still in the policy table, sending
      nothing, so the decision is visible rather than looking like an omission. */
-  const trackUrl = `${baseUrl(req)}/track?code=${job.trackingCode}`;
+  const trackUrl = trackUrlFor(job.trackingCode, req);
   notifyClientEventInBackground('receipt', {
     booking: job,
-    mail: { name: job.name, email: job.email, amount: job.payment.amount, trackUrl },
+    /* A RECEIPT SAYS WHAT WAS PAID FOR: the booking, the service, who did
+       it, when. It was the amount alone, which is not a record anybody can
+       file. */
+    mail: {
+      name: job.name, email: job.email, amount: job.payment.amount, trackUrl,
+      code: job.trackingCode,
+      serviceName: (job.specificService && job.specificService.name) || (job.serviceCategory && job.serviceCategory.name) || null,
+      workerName: (job.assignedWorker && job.assignedWorker.name) || null,
+      paidAt: job.payment.paidAt || new Date(),
+    },
   });
 
   // Tell the worker the money landed, and nudge the client to rate.

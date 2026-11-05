@@ -316,12 +316,35 @@ function theScopeHelper() {
 /* ══════════════════════════════════════════════════════════════════════════
    And everybody actually shows it. The worker's is the one that costs money.
    ══════════════════════════════════════════════════════════════════════════ */
+/* RENDERED, not grepped: the admin's new-request email and the worker's
+   assignment email, from the real templates with three services, must name
+   all three on the page (scripts/render-emails.js; nothing is sent). */
+async function emailsShowIt() {
+  const { CASES, renderAll } = require('./render-emails');
+  const all = await renderAll();
+  const three = ['Fan repairs', 'Socket replacement', 'Full wiring / rewiring'];
+  for (const [file, what] of [['a01-new-booking', "the ADMIN's new-request email"],
+    ['w02-job-assigned-multi', "the WORKER's assignment email: somebody who arrives for a switch and is asked to rewire a building either refuses in a hallway or does it for the price of a switch"]]) {
+    const caseArgs = CASES.find((c) => c[0] === file);
+    let r = all.find((x) => x.file === file);
+    if (file === 'a01-new-booking' && caseArgs) {
+      const SENT = [];
+      const real = global.fetch;
+      global.fetch = async (u, o) => { SENT.push(JSON.parse(o.body)); return { ok: true, json: async () => ({}) }; };
+      await require('../utils/email').sendContactFormEmail({ ...caseArgs[2], serviceNames: three });
+      global.fetch = real;
+      r = { visible: require('./render-emails').visibleText(SENT[0].htmlContent) };
+    }
+    const seen = (r && r.visible) || '';
+    ok(three.every((n) => seen.includes(n)), `${what} does not show the whole scope when it is rendered. A booking can hold five services and this surface would name only the first.`);
+  }
+}
+
 function everySurfaceShowsIt() {
   const surfaces = [
-    ['utils/email.js', /scopeRow\('Services Booked'/, "the ADMIN's new-request email"],
-    ['utils/email.js', /scopeRow\('Services To Do'/,
-      "the WORKER's assignment email — somebody who arrives for a switch and is asked to rewire a "
-      + 'building either refuses in a hallway or does it for the price of a switch'],
+    /* The two EMAILS are proved by rendering them (emailsShowIt, below):
+       the redesign lists the scope through `list()`, and a source pattern
+       would only ever have proved a function name. */
     ['controllers/workerJobController.js', /all: serviceNames\(j\)/, "the worker's job payload"],
     ['controllers/contactController.js', /services: serviceNames\(inquiry\)/, "the client's tracker"],
     ['public/admin-dashboard.js', /function serviceCell/, "the admin's list"],
@@ -454,6 +477,7 @@ async function main() {
   await theMirrorHolds();
   theScopeHelper();
   everySurfaceShowsIt();
+  await emailsShowIt();
   theAdminCanStillFindIt();
 
   if (errs.length) {

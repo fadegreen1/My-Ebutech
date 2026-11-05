@@ -45,6 +45,7 @@ const ContactInquiry = require('../models/ContactInquiry');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
+const { trackUrl: trackUrlFor } = require('../utils/siteConfig');
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
 const { notifyWorker } = require('../utils/push');
 const { naira } = require('../utils/estimator');
@@ -167,7 +168,9 @@ exports.propose = async (req, res, next) => {
         workerName: job.assignedWorker && job.assignedWorker.name,
         estimateTypical: (job.estimate && job.estimate.typical) || null,
         cap: ADJUSTMENT_CAP_NGN,
-        trackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+        trackUrl: trackUrlFor(job.trackingCode, req),
+        // Remotely nobody travels: the answer holds the START, not the trip.
+        remote: !!job.isRemote,
       },
       push: {
         title: 'EBUTECH',

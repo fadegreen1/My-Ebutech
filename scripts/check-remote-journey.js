@@ -10,11 +10,11 @@
  *   travel is refused         On my way and I've arrived answer 409
  *   accept issues the code    the start code exists from accept, no arrival
  *   the code starts the work  assigned -> in_progress with the client's code
- *   money in its own words    Tools and services / Milestone / Extra work
+ *   money in its own words    Services and licences / Milestone / Extra work
  *                             agreed with you, on the purposes, the stored
  *                             request, the worker's view and the tracker's
  *   the estimate and the bill no "on site", "in person" or "seen the place",
- *                             and the bill's parts row is Tools and services
+ *                             and the bill's parts row is Services and licences
  *   on site is unchanged      the same calls on an on-site job keep its words
  *
  * Runs without a database, the way check-payment-requests does.
@@ -110,6 +110,15 @@ const DOORSTEP = /on site|in person|seen the place|at your door|arriv/i;
   check(SMS.some((s) => /start code/i.test(s) && !/arriv/i.test(s)), 'the text says start code, not arrival', `sms: ${SMS.join(' | ')}`);
   check(PUSH.every((p) => !String(p.body || '').includes(String(code))), 'the push never carries the code (it shows on a lock screen)', 'the code was in a push body');
 
+  // ── a pending price question holds the start ───────────────────────────
+  const held = makeJob({ isRemote: true, accepted: true, arrival: { codeHash: JOB.arrival.codeHash, code, attempts: 0 },
+    priceAdjustment: { amount: 8000, reason: 'A booking page was added', status: 'proposed', proposedAt: new Date() } });
+  const keep = JOB; JOB = held;
+  r = await run(jobs.validateArrival, req({ code }));
+  check(statusOf(r) === 409 && r.err && r.err.code === 'adjustment_pending' && JOB.stage === 'assigned',
+    'the start code cannot start the work while the client has a price question unanswered', `got ${statusOf(r)} ${r.err && r.err.code}, stage ${JOB.stage}`);
+  JOB = keep;
+
   // ── the code starts the work, straight from assigned ────────────────────
   r = await run(jobs.validateArrival, req({ code: '000000' === code ? '111111' : '000000' }));
   check(statusOf(r) === 400 && JOB.stage === 'assigned', 'a wrong start code does not start the work', `got ${statusOf(r)}, stage ${JOB.stage}`);
@@ -119,8 +128,8 @@ const DOORSTEP = /on site|in person|seen the place|at your door|arriv/i;
   // ── money in an online job's words ──────────────────────────────────────
   r = await run(pr.getPurposes, req());
   const labels = ((r.res.body && r.res.body.data && r.res.body.data.purposes) || []).map((p) => p.label);
-  check(labels.includes('Tools and services') && labels.includes('Milestone') && labels.includes('Extra work agreed with you'),
-    'the purposes read Tools and services, Milestone, Extra work agreed with you', `got ${labels.join(', ')}`);
+  check(labels.includes('Services and licences') && labels.includes('Milestone') && labels.includes('Extra work agreed with you'),
+    'the purposes read Services and licences, Milestone, Extra work agreed with you', `got ${labels.join(', ')}`);
   check(!labels.some((l) => DOORSTEP.test(l)) && !labels.includes('Materials and equipment') && !labels.includes('Workmanship'),
     'and none of them is an on-site word', `got ${labels.join(', ')}`);
   const hints = ((r.res.body && r.res.body.data && r.res.body.data.purposes) || []).map((p) => p.hint);
@@ -128,11 +137,11 @@ const DOORSTEP = /on site|in person|seen the place|at your door|arriv/i;
 
   r = await run(pr.raiseRequest, req({ purpose: 'materials', amount: 30000, items: [{ name: 'Domain, 1 year', qty: 1 }] }));
   const saved = JOB.paymentRequests[0];
-  check(statusOf(r) === 201 && saved && saved.label === 'Tools and services', 'the stored request is labelled Tools and services', `got ${statusOf(r)}, label ${saved && saved.label}`);
+  check(statusOf(r) === 201 && saved && saved.label === 'Services and licences', 'the stored request is labelled Services and licences', `got ${statusOf(r)}, label ${saved && saved.label}`);
   const wv = jobs.__jobView(JOB);
-  check(wv.paymentRequests[0] && wv.paymentRequests[0].label === 'Tools and services', "the worker's job view says the same", `got ${wv.paymentRequests[0] && wv.paymentRequests[0].label}`);
+  check(wv.paymentRequests[0] && wv.paymentRequests[0].label === 'Services and licences', "the worker's job view says the same", `got ${wv.paymentRequests[0] && wv.paymentRequests[0].label}`);
   const cv = pr.__requestView ? null : require('../controllers/contactController').__requestView(saved, { forClient: true, remote: true });
-  check(!cv || cv.label === 'Tools and services', "the client's tracker says the same", `got ${cv && cv.label}`);
+  check(!cv || cv.label === 'Services and licences', "the client's tracker says the same", `got ${cv && cv.label}`);
 
   // ── the estimate and the bill ───────────────────────────────────────────
   const est = { basis: 'full', typical: 250000, min: 150000, max: 400000, excludesMaterials: true };
@@ -142,7 +151,11 @@ const DOORSTEP = /on site|in person|seen the place|at your door|arriv/i;
   check(!DOORSTEP.test(sNone), 'an online job with no estimate is not told "on site"', sNone);
   const billed = makeJob({ isRemote: true, pricing: { serviceFee: 200000, materials: 30000, materialItems: ['Domain, 1 year'], platformFee: 1000, total: 231000 } });
   const pv = pricingView(billed);
-  check(pv && pv.parts && pv.parts.label === 'Tools and services', "the bill's parts row reads Tools and services", `got ${pv && pv.parts && pv.parts.label}`);
+  check(pv && pv.parts && pv.parts.label === 'Services and subscriptions' && pv.parts.materials.label === 'Services and subscriptions',
+    "the bill's parts row reads Services and subscriptions", `got ${pv && pv.parts && pv.parts.label}`);
+  const both = pricingView(makeJob({ isRemote: true, pricing: { serviceFee: 200000, materials: 30000, materialItems: ['Domain'], equipment: 40000, equipmentItems: ['Theme licence'], platformFee: 1000, total: 271000 } }));
+  check(both && both.parts.label === 'Services & licences' && both.parts.equipment.label === 'Software and licences',
+    'with software too, the row reads Services & licences and the groups are named', `got ${both && both.parts.label} / ${both && both.parts.equipment && both.parts.equipment.label}`);
 
   // ── on site is unchanged ────────────────────────────────────────────────
   JOB = makeJob({ isRemote: false, stage: 'in_progress' });

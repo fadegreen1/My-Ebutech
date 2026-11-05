@@ -201,7 +201,7 @@ function estimateSentence(est, { remote = false } = {}) {
     ? ' Some of what you selected is priced on site.'
     : '';
   const materials = !est.excludesMaterials ? ''
-    : remote ? ' Paid tools such as a domain, hosting or a licence are not included.'
+    : remote ? ' Services and licences, such as a domain, hosting or a theme, are not included.'
       : ' Materials and equipment are not included. The professional will confirm those once they have seen the place.';
   return `${head}${where}. This is EBUTECH's estimate, not a final bill: the exact figure is `
     + `agreed with you ${remote ? 'in chat' : 'in person'} before work starts.${partial}${materials}`;

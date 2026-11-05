@@ -8902,6 +8902,18 @@ body.chrome-off .jdet-top { padding-top: calc(14px + env(safe-area-inset-top)); 
 [data-portal] .bk-now-l { font-size: 12.5px; font-weight: 700; color: var(--n300); letter-spacing: .01em; }
 [data-portal] .bk-now-more { display: inline-flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 600; color: var(--n300); }
 [data-portal] .bk-now-more svg { width: 15px; height: 15px; }
+/* An online job's bill: quick picks for services and software (viewBill). */
+[data-portal] .bill-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 18px; }
+[data-portal] .bill-pick {
+  min-height: 38px; padding: 0 14px; border: 0; border-radius: var(--radius-pill);
+  background: var(--s-raised); color: var(--n500); font: 700 13.5px/1 inherit; font-family: inherit; cursor: pointer;
+  transition: transform var(--motion-tap) var(--ease), background var(--motion-control) var(--ease);
+}
+[data-portal] .bill-pick:active { transform: scale(.94); }
+[data-portal] .bill-pick.is-on { background: var(--gold-fill); color: var(--on-gold); }
+/* Slim while the worker has something to do (worker-dashboard.js viewJob). */
+[data-portal] .bk-now.is-slim .bk-journey-step { margin: 0; font-weight: 600; flex: 1; min-width: 0; }
+[data-portal] .bk-now.is-slim .bk-now-top { gap: 12px; margin-bottom: 12px; }
 [data-portal] .bk-now .bk-journey-now { display: block; margin-top: 8px; font-size: 22px; font-weight: 800; letter-spacing: -.024em; white-space: normal; }
 [data-portal] .bk-now .bk-journey-step { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.4; color: var(--n300); }
 [data-portal] .bk-now .lv-thread { display: block; }

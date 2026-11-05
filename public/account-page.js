@@ -3479,7 +3479,10 @@
     back.innerHTML = '<div class="pr-card" role="dialog" aria-modal="true" aria-label="' + esc(parts.label) + '">' +
       '<div class="pr-chead"><span class="pr-title">' + esc(parts.label) + '</span>' +
         '<span class="pr-total">' + esc(naira(parts.amount)) + '</span></div>' +
-      '<div class="pr-scroll">' + group('Materials', parts.materials) + group('Equipment', parts.equipment) + '</div>' +
+      /* The server names each group (Services and subscriptions / Software
+         and licences on an online job). */
+      '<div class="pr-scroll">' + group((parts.materials && parts.materials.label) || 'Materials', parts.materials)
+        + group((parts.equipment && parts.equipment.label) || 'Equipment', parts.equipment) + '</div>' +
       '<button type="button" class="pr-done" data-parts-done>Done</button>' +
     '</div>';
     document.body.appendChild(back);

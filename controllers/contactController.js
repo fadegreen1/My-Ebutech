@@ -9,6 +9,7 @@ const AppError = require('../utils/AppError');
 const { avatarUrl } = require('../utils/cloudinary');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
+const { trackUrl: trackUrlFor } = require('../utils/siteConfig');
 const { emailEnabled } = require('../utils/email');
 const { paymentMode, manualView } = require('../utils/paymentMode');
 const manualPayments = require('../utils/payments/manual');
@@ -347,7 +348,7 @@ exports.submitContactForm = async (req, res, next) => {
     const bookedNames = selection.services.map((x) => x.name);
     const serviceLabel = `${selection.serviceCategory.name} › ${serviceSummary({ services: selection.services })}`;
     const portalUrl = `${baseUrl(req)}/admin/dashboard`;
-    const trackUrl = `${baseUrl(req)}/track?code=${inquiry.trackingCode}`;
+    const trackUrl = trackUrlFor(inquiry.trackingCode, req);
 
     /* The ADMIN notification is not a client email and does not go through the
        gate: it is internal, it is not gated on a client's preferences, and it
@@ -363,6 +364,8 @@ exports.submitContactForm = async (req, res, next) => {
         serviceNames: bookedNames,
         submittedAt: inquiry.createdAt,
         trackingCode: inquiry.trackingCode,
+        // An online job: no address or building rows, and the date is a deadline.
+        remote: !!inquiry.isRemote,
         /* The figure the client was shown. The dispatcher reading this email
            needs it: it is the number the worker will be held to on the
            doorstep, and quoting the job without it is quoting blind. */
@@ -395,6 +398,8 @@ exports.submitContactForm = async (req, res, next) => {
         serviceNames: bookedNames,
         trackingCode: inquiry.trackingCode,
         trackUrl,
+        // "One visit" is a promise only an on-site job can make.
+        remote: !!inquiry.isRemote,
       },
     }).then((r) => {
       if (r.emailed) return ContactInquiry.findByIdAndUpdate(inquiry._id, { autoReplySent: true });
@@ -410,7 +415,7 @@ exports.submitContactForm = async (req, res, next) => {
         id: inquiry._id,
         name: inquiry.name,
         trackingCode: inquiry.trackingCode,
-        trackUrl: `/track?code=${inquiry.trackingCode}`,
+        trackUrl: trackUrlFor(inquiry.trackingCode, req),
         serviceCategory: inquiry.serviceCategory,
         serviceGroup: inquiry.serviceGroup,
         specificService: inquiry.specificService,
@@ -1521,6 +1526,10 @@ function announceAssignment(inquiry, worker, assignedAt) {
         profession: worker.profession,
         verificationCode: worker.verificationCode,
       },
+      code: inquiry.trackingCode,
+      trackUrl: trackUrlFor(inquiry.trackingCode),
+      // No door on an online job: the start code is what the client gives.
+      remote: !!inquiry.isRemote,
     },
     push: {
       title: 'EBUTECH',
@@ -1549,6 +1558,8 @@ function announceAssignment(inquiry, worker, assignedAt) {
           preferredDate: inquiry.preferredDate,
           message: inquiry.message,
           assignedAt,
+          remote: !!inquiry.isRemote,
+          portalUrl: require('../utils/siteConfig').workerJobUrl(inquiry._id),
         },
       }).catch((err) => logger.error(`Worker assignment email failed: ${err.message}`)),
     ]);

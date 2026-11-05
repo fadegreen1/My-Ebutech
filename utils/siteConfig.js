@@ -44,6 +44,19 @@ function url(pathname, req) {
   return canonicalOrigin(req) + (p.startsWith('/') ? p : '/' + p);
 }
 
+/** A client's booking, on EBUTECH's own domain: the one link every booking
+ *  email, SMS and Paystack callback uses. It was built by hand in eleven
+ *  places (`${baseUrl(req)}/track?code=…`), which is rule 1 broken eleven
+ *  times. The page opens the app where it is installed (app links). */
+function trackUrl(code, req) {
+  return url(`${LINKS.track}?code=${encodeURIComponent(String(code || ''))}`, req);
+}
+
+/** A job in the worker portal (worker-dashboard.js routes `#/job/<id>`). */
+function workerJobUrl(id, req) {
+  return url(`${LINKS.workerDashboard}#/job/${encodeURIComponent(String(id || ''))}`, req);
+}
+
 // Every public destination, by stable key. The KEY is the contract — the app
 // and the emails reference keys, so a path can change here without breaking
 // anything downstream.
@@ -256,6 +269,8 @@ module.exports = {
   isInApp,
   canonicalOrigin,
   url,
+  trackUrl,
+  workerJobUrl,
   LINKS,
   SUPPORT,
   SOCIAL_PROFILES,

@@ -61,6 +61,7 @@ const ContactInquiry = require('../models/ContactInquiry');
 const AppError = require('../utils/AppError');
 const logger = require('../utils/logger');
 const baseUrl = require('../utils/baseUrl');
+const { trackUrl: trackUrlFor } = require('../utils/siteConfig');
 const paystack = require('../utils/paystack');
 const { paymentMode, manualView } = require('../utils/paymentMode');
 const { notifyClientEventInBackground } = require('../utils/clientNotify');
@@ -145,8 +146,8 @@ const PURPOSES = Object.freeze({
  */
 const REMOTE_COPY = Object.freeze({
   materials: {
-    label: 'Tools and services',
-    clientHint: 'What the professional needs to buy for your project, like a domain, hosting or a licence.',
+    label: 'Services and licences',
+    clientHint: 'What the professional pays for on your behalf, like a domain, hosting or a theme licence.',
   },
   labour: {
     label: 'Milestone',
@@ -192,7 +193,13 @@ function openRequest(job) {
 function billOpen(job) {
   const stage = job.stage || 'requested';
   const p = job.payment || {};
-  return (stage === 'completed' || stage === 'awaiting_payment') && Number(p.amount) > 0 && p.status !== 'paid';
+  /* THE BILL IS OUT FROM THE MOMENT IT IS SENT, not from the moment a
+     payment is started. With Paystack off, `payment.amount` stays empty
+     until the client opens the transfer, so reading only that let a worker
+     ask for more money on a bill the client had not paid: the one thing the
+     owner's rule forbids. check-onsite-journey found it. */
+  const amount = Number(p.amount) || Number(job.pricing && job.pricing.total) || Number(job.quotedAmount);
+  return (stage === 'completed' || stage === 'awaiting_payment') && amount > 0 && p.status !== 'paid';
 }
 
 /** How many of this purpose have ever been raised (open, paid or refused). */
@@ -547,7 +554,7 @@ async function attachCharge(job, request, req) {
         purpose: request.purpose,
         kind: 'payment_request',
       },
-      callbackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+      callbackUrl: trackUrlFor(job.trackingCode, req),
     });
     request.charge.checkoutUrl = init && init.authorization_url;
   } catch (e) {
@@ -583,7 +590,7 @@ async function tellTheClient(job, request, req) {
         ? manualView(pm.account, (request.charge && request.charge.reference) || job.trackingCode,
           await require('../utils/payments/manual').payerNameFor({ job }))
         : null,
-      trackUrl: `${baseUrl(req)}/track?code=${job.trackingCode}`,
+      trackUrl: trackUrlFor(job.trackingCode, req),
     },
     push: {
       title: 'EBUTECH',

@@ -692,11 +692,11 @@
   }
 
   /** The live "What the client pays" block, one source for first paint and typing. */
-  function priceSumHtml(p) {
+  function priceSumHtml(p, remote) {
     return '<div class="eyebrow" style="margin-bottom:12px">What the client pays</div>' +
       moneyRow('Service fee', p ? naira(p.service) : naira(0)) +
-      moneyRow('Material used', p ? naira(p.materials) : naira(0)) +
-      moneyRow('Equipment used', p ? naira(p.equipment) : naira(0)) +
+      moneyRow(remote ? 'Services' : 'Material used', p ? naira(p.materials) : naira(0)) +
+      moneyRow(remote ? 'Software' : 'Equipment used', p ? naira(p.equipment) : naira(0)) +
       moneyRow('Platform', p ? naira(p.platform) : naira(0),
                '1% of the bill, never more than ₦1,000') +
       '<div class="rule"></div>' +
@@ -1529,14 +1529,22 @@
     // Not before the worker has said yes (the app's job/[id].tsx).
     if (!cancelled && !(j.stage === 'assigned' && !j.accepted)) {
       var jy = workerJourney(j);
-      h += '<div class="jd-nowwrap"><button type="button" class="bk-journey bk-now" data-job-status="' + esc(j.id) + '" ' +
+      /* WHILE THERE IS SOMETHING TO DO the action below is the one big thing:
+         the card drops its title and is the count and the thread (the app's
+         `acting` in job/[id].tsx). Waiting or done, the full card. */
+      var acting = ['assigned', 'en_route', 'arrived', 'in_progress'].indexOf(j.stage) >= 0;
+      var stepLine = esc(done ? 'All steps complete'
+        : (j.stage === 'en_route' && j.travel && j.travel.line) ? 'Your client sees: ' + j.travel.line
+        : 'Step ' + (jy.at + 1) + ' of ' + jy.total);
+      h += '<div class="jd-nowwrap"><button type="button" class="bk-journey bk-now' + (acting ? ' is-slim' : '') + '" data-job-status="' + esc(j.id) + '" ' +
           'aria-label="Now: ' + esc(jy.current) + ', step ' + (jy.at + 1) + ' of ' + jy.total + '. Open every step.">' +
-        '<span class="bk-now-top"><span class="bk-now-l">' + (done ? 'Done' : 'Now') + '</span>' +
-          '<span class="bk-now-more">Every step ' + icon('i-arrow') + '</span></span>' +
-        '<span class="bk-journey-now">' + esc(jy.current) + '</span>' +
-        '<span class="bk-journey-step">' + esc(done ? 'All steps complete'
-          : (j.stage === 'en_route' && j.travel && j.travel.line) ? 'Your client sees: ' + j.travel.line
-          : 'Step ' + (jy.at + 1) + ' of ' + jy.total) + '</span>' +
+        (acting
+          ? '<span class="bk-now-top"><span class="bk-journey-step">' + stepLine + '</span>' +
+              '<span class="bk-now-more">Every step ' + icon('i-arrow') + '</span></span>'
+          : '<span class="bk-now-top"><span class="bk-now-l">' + (done ? 'Done' : 'Now') + '</span>' +
+              '<span class="bk-now-more">Every step ' + icon('i-arrow') + '</span></span>' +
+            '<span class="bk-journey-now">' + esc(jy.current) + '</span>' +
+            '<span class="bk-journey-step">' + stepLine + '</span>') +
         jdThread(j.stage, !!j.isRemote, done) +
       '</button></div>';
     }
@@ -1847,7 +1855,21 @@
   var BILL_ORDER = ['fee', 'materials', 'equipment', 'review'];
   /* AN ONLINE JOB has nothing installed: one step for what was paid for on
      the client's behalf, no equipment step (the app's ORDER_REMOTE). */
-  var BILL_ORDER_REMOTE = ['fee', 'materials', 'review'];
+  var BILL_ORDER_REMOTE = ['fee', 'materials', 'equipment', 'review'];
+  /* An online job buys no material: SERVICES that keep running and SOFTWARE
+     bought once, each with quick picks (the app's REMOTE_COPY in bill/[id].tsx;
+     the server names the groups the same way, pricing.parts.*.label). */
+  var BILL_REMOTE = {
+    materials: { lede: 'Any services?', sub: 'What you pay for that keeps running.', picks: ['Domain name', 'Hosting', 'SSL certificate', 'Business email', 'App store fee'], ph: 'Domain, 1 year' },
+    equipment: { lede: 'Any software?', sub: 'What you bought once for the project.', picks: ['Premium theme', 'Plugin', 'Fonts', 'Stock photos', 'Icon set'], ph: 'Theme licence' },
+  };
+  function togglePick(list, pick) {
+    var items = String(list || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    var at = -1;
+    items.forEach(function (x, i) { if (x.toLowerCase() === pick.toLowerCase()) at = i; });
+    if (at >= 0) items.splice(at, 1); else items.push(pick);
+    return items.join(', ');
+  }
   var BILL_LEDE = { fee: 'Your fee', materials: 'Any materials?', equipment: 'Any equipment?', review: 'Check the bill' };
   function jobRemote(id) {
     var j = state.job[id] || (state.jobs || []).filter(function (x) { return String(x.id) === String(id); })[0];
@@ -1869,7 +1891,7 @@
         return '<span class="' + (i <= at ? 'is-on' : '') + '"></span>';
       }).join('') + '</div>' +
       '<div class="bill price-form">' +
-      '<h1 class="bill-lede">' + esc(remote && step === 'materials' ? 'Anything you paid for?' : BILL_LEDE[step]) + '</h1>';
+      '<h1 class="bill-lede">' + esc(remote && BILL_REMOTE[step] ? BILL_REMOTE[step].lede : BILL_LEDE[step]) + '</h1>';
     if (step === 'fee') {
       h += '<p class="bill-sub">' + (remote ? 'Your work, in naira.' : 'Your labour, in naira.') + '</p>' +
         '<input class="field bill-big" type="number" min="1" step="1" inputmode="numeric" data-service="' + eid + '" ' +
@@ -1878,18 +1900,24 @@
     } else if (step === 'materials' || step === 'equipment') {
       var mat = step === 'materials';
       var amt = mat ? d.materials : d.equipment;
-      h += '<p class="bill-sub">' + (remote ? 'A domain, hosting or a licence, bought for the client.'
+      var noteNow = (mat ? d.note : d.eqNote) || '';
+      h += '<p class="bill-sub">' + (remote ? BILL_REMOTE[step].sub
         : mat ? 'Parts you supplied for the job.' : 'Equipment you supplied and installed.') + '</p>' +
+        (remote ? '<div class="bill-picks">' + BILL_REMOTE[step].picks.map(function (pk) {
+          var on = noteNow.split(',').map(function (x) { return x.trim().toLowerCase(); }).indexOf(pk.toLowerCase()) >= 0;
+          return '<button type="button" class="bill-pick' + (on ? ' is-on' : '') + '" role="checkbox" aria-checked="' + on + '" ' +
+            'data-bill-pick="' + eid + '" data-pick-step="' + step + '" data-pick="' + esc(pk) + '">' + esc(pk) + '</button>';
+        }).join('') + '</div>' : '') +
         '<label class="field-label">Cost</label>' +
         '<input class="field" type="number" min="0" step="1" inputmode="numeric" ' + (mat ? 'data-materials' : 'data-equipment') + '="' + eid + '" ' +
           'placeholder="0" aria-label="' + (mat ? 'Cost of materials in naira' : 'Cost of equipment in naira') + '" value="' + esc(amt || '') + '" />' +
         '<label class="field-label" style="margin-top:14px">What was it</label>' +
         '<input class="field" type="text" maxlength="600" ' + (mat ? 'data-materials-note' : 'data-equipment-note') + '="' + eid + '" ' +
-          'placeholder="' + (remote ? 'Domain, 1 year' : mat ? 'Hinges, bolts, washers' : '200W solar panel, 500L tank') + '" ' +
+          'placeholder="' + (remote ? BILL_REMOTE[step].ph : mat ? 'Hinges, bolts, washers' : '200W solar panel, 500L tank') + '" ' +
           'aria-label="' + (mat ? 'What the materials were' : 'What the equipment was') + '" value="' + esc((mat ? d.note : d.eqNote) || '') + '" />' +
-        '<button class="btn" data-bill-next="' + eid + '">' + (Number(amt) > 0 ? 'Next' : 'None, next') + '</button>';
+        '<button class="btn" data-bill-next="' + eid + '">' + (Number(amt) > 0 || noteNow.trim() ? 'Next' : 'None, next') + '</button>';
     } else {
-      h += '<div class="price-sum" aria-live="polite">' + priceSumHtml(p) + '</div>' +
+      h += '<div class="price-sum" aria-live="polite">' + priceSumHtml(p, remote) + '</div>' +
         '<p class="bill-sub">EBUTECH collects this. Never take cash.</p>' +
         '<button class="btn" data-action="complete" data-id="' + eid + '"' + (p ? '' : ' disabled') + '>Job done</button>';
     }
@@ -5072,6 +5100,20 @@
     if (jobClient) { go('jobclient', jobClient.dataset.jobClient); return; }
     var billOpen = e.target.closest('[data-bill-open]');
     if (billOpen) { state.billStep[billOpen.dataset.billOpen] = 'fee'; go('bill', billOpen.dataset.billOpen); return; }
+    var billPick = e.target.closest('[data-bill-pick]');
+    if (billPick) {
+      var pid = billPick.dataset.billPick;
+      var pd = state.priceDraft[pid] = state.priceDraft[pid] || {};
+      var key = billPick.dataset.pickStep === 'materials' ? 'note' : 'eqNote';
+      /* THE LIVE FIELD IS THE TRUTH: render() carries a typed value across
+         (KEEP_INPUTS), so a pick must start from what is in the field and
+         write the result back into it, or the field restores the old list
+         over the new one. */
+      var live = viewEl.querySelector('input[' + (key === 'note' ? 'data-materials-note' : 'data-equipment-note') + '="' + pid + '"]');
+      pd[key] = togglePick(live ? live.value : pd[key], billPick.dataset.pick);
+      if (live) live.value = pd[key];
+      render(); return;
+    }
     var billNext = e.target.closest('[data-bill-next]');
     if (billNext) {
       var bid = billNext.dataset.billNext;
@@ -5079,6 +5121,12 @@
       var bd = state.priceDraft[bid] || {};
       if (bstep === 'fee' && !previewPrice(bd.service, bd.materials, bd.equipment)) {
         setJobMsg(bid, 'Enter your fee first.', 'error'); return;
+      }
+      /* Items named but no cost would bill them as free: ask for it. */
+      var bnote = bstep === 'materials' ? bd.note : bstep === 'equipment' ? bd.eqNote : '';
+      var bamt = bstep === 'materials' ? bd.materials : bd.equipment;
+      if (String(bnote || '').trim() && !(Number(bamt) > 0)) {
+        setJobMsg(bid, 'What did they cost? Add the cost, or clear the list.', 'error'); return;
       }
       state.billStep[bid] = billOrder(bid)[billOrder(bid).indexOf(bstep) + 1] || 'review';
       render(); return;

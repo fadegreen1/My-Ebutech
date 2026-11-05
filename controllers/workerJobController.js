@@ -623,6 +623,17 @@ exports.validateArrival = async (req, res, next) => {
         409,
       ));
     }
+    /* THE SAME GATE AS THE TRIP, FOR A JOB WITH NO TRIP. On site, "the
+       client answers the price before anybody moves" is enforced at On my
+       way. A remote job never calls On my way, so its start code is the
+       first thing the worker does after asking: without this, the work could
+       start (and be billed) on a figure the client never answered. */
+    if (job.isRemote && blockedFromTravelling(job)) {
+      return next(new AppError(
+        'You asked the client about the price and they have not answered yet. Work can start once they do.',
+        409, 'adjustment_pending',
+      ));
+    }
     const code = String((req.body && req.body.code) || '').trim();
     if (!/^\d{6}$/.test(code)) {
       return next(new AppError('Enter the 6-digit code the client received.', 400));

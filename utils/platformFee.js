@@ -212,13 +212,19 @@ function pricingView(job) {
     platformFee: p.platformFee || 0,
     total: p.total,
     currency: p.currency || 'NGN',
+    /* AN ONLINE JOB BUYS NO MATERIAL. A developer or designer pays, on the
+       client's behalf, for SERVICES that keep running (a domain, hosting,
+       business email, an app store fee) and for SOFTWARE bought once (a
+       theme, a plugin, fonts, stock photos). Same two money fields, so the
+       ledger and the fee are untouched; only the words are the job's. Each
+       group carries its own `label`, which both clients print. */
     parts: (hasM || hasE) ? {
-      /* An online job buys a domain or a licence, not a material. */
-      label: job.isRemote ? 'Tools and services'
+      label: job.isRemote
+        ? (hasM && hasE ? 'Services & licences' : hasE ? 'Software and licences' : 'Services and subscriptions')
         : hasM && hasE ? 'Materials & equipment used' : hasE ? 'Equipment used' : 'Material used',
       amount: materials + equipment,
-      materials: hasM ? { amount: materials, items: materialItems } : null,
-      equipment: hasE ? { amount: equipment, items: equipmentItems } : null,
+      materials: hasM ? { label: job.isRemote ? 'Services and subscriptions' : 'Materials', amount: materials, items: materialItems } : null,
+      equipment: hasE ? { label: job.isRemote ? 'Software and licences' : 'Equipment', amount: equipment, items: equipmentItems } : null,
     } : null,
   };
 }
